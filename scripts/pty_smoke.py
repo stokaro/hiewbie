@@ -884,6 +884,36 @@ def discard_resize(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "strings.bin"
+    data = b"\x00alpha-entry\x00\xffbravo-name\x00needle-target\x00tail\n"
+    path.write_bytes(data)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "collect, filter and follow byte strings", read_only=True, record=record) as session:
+        def step(data: bytes, label: str, expect: bytes) -> None:
+            before = len(session.output)
+            session.send(data, label)
+            if session.output.find(expect, before) < 0:
+                session.fail(f"missing string-browser output {expect!r} after {label}")
+
+        session.send(F4, "Select the Hex view")
+        session.send(F2, "Confirm Hex")
+        step(b"\x1b[17;3~", "Alt+F6 collects strings from the file", b" Strings ")
+        step(F9, "Open the wildcard filter", b" Filter ")
+        session.send(b"needle-*\r", "Filter the collection to needle-target")
+        session.expect_file(data, mtime_ns=mtime_ns)
+        session.send(b"\r", "Enter goes to the filtered string's byte range")
+        step(BACKSPACE, "Backspace restores the collection and original viewport", b" Strings ")
+        session.send(ESC, "Close the strings list")
+        step(b"\x17", "Ctrl+W opens the strings list through the fallback", b" Strings ")
+        session.send(ESC, "Close the fallback list")
+        session.send(ESC, "Exit the read-only viewer", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def read_only(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "read-only refusal", read_only=True) as session:
@@ -1184,6 +1214,7 @@ def main() -> int:
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
+    parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("Unix PTYs are required; Windows ConPTY needs a separate harness")
@@ -1205,6 +1236,8 @@ def main() -> int:
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)
             print("PASS: calculator wrapping/checked/endian evaluation, Help, diagnostics, and pending Hex input")
+            strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
+            print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -1322,6 +1355,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Calculator recording: {options.record_calculator}")
+        if options.record_strings is not None:
+            write_recording(
+                options.record_strings,
+                strings_events,
+                title="hiewbie strings: collection, filter, goto, and return",
+                filename="strings.bin",
+            )
+            print(f"Strings recording: {options.record_strings}")
         print("PASS: exact termios and alternate-screen/paste/cursor restoration in all sessions")
         return 0
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:

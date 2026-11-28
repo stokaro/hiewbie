@@ -24,7 +24,7 @@ const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
 const ERROR_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
-const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
+pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
@@ -160,6 +160,7 @@ impl<S: ByteSource> Ui<S> {
         let help = match self.dialog.as_mut() {
             Some(Dialog::Help(help)) => Some(help),
             Some(Dialog::Search(search)) => search.help.as_mut(),
+            Some(Dialog::Strings(browser)) => browser.help.as_mut(),
             Some(Dialog::Calculator) => self.calculator.help.as_mut(),
             _ => None,
         };
@@ -186,6 +187,10 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
         }
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.render(frame, area, self.editor.strings());
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
             Some(Dialog::Search(search)) => render_search(frame, area, search),
@@ -201,7 +206,7 @@ impl<S: ByteSource> Ui<S> {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
-            Some(Dialog::Calculator | Dialog::Help(_)) | None => {}
+            Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_)) | None => {}
         }
     }
 
@@ -419,6 +424,15 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &labels, &[]);
             return;
         }
+        if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
+            render_full_function_bar(
+                frame,
+                area,
+                &browser.function_labels(self.editor.strings()),
+                &[10],
+            );
+            return;
+        }
         let labels = if self.editor.is_searching() {
             Some([""; 10])
         } else {
@@ -624,7 +638,7 @@ fn format_hex_byte(byte: u8, pending: Option<u8>) -> String {
     }
 }
 
-fn row(area: Rect, relative_y: u16) -> Rect {
+pub(super) fn row(area: Rect, relative_y: u16) -> Rect {
     Rect::new(area.x, area.y.saturating_add(relative_y), area.width, 1)
 }
 
@@ -901,7 +915,7 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
     }
 }
 
-fn render_patterned_field(
+pub(super) fn render_patterned_field(
     frame: &mut Frame<'_>,
     field: Rect,
     input: &str,

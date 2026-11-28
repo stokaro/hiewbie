@@ -49,6 +49,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
 | `view.cycle-mode` | None | Cycle Text → Hex → Code → Text |
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
+| `tools.strings` | None | Open the string collection interface in view mode |
+| `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
+| `analysis.string-references` | Index on the current checked page | Start the x86 reference scan for the selected file-backed string address |
 | `file.save` | None | Return a native-save effect; require edit mode and write capability |
 
 The native frontend owns help and input dialogs, key translation, current input
@@ -70,6 +73,42 @@ Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's
 source, rebased after each save.
+
+### String collection
+
+Press Alt+F6 or Ctrl+W while viewing a file. Collection starts with ASCII,
+a minimum of four characters, and the whole file or a completed marked block.
+The list gives the file offset, encoded byte length, encoding, and preview.
+F2 toggles the offsets and F4 rereads the collection. F6 selects ASCII, CP437,
+CP866, UTF-8, UTF-16LE, or UTF-16BE. In that dialog, S selects file, completed
+block, or the selected executable image and P switches between printable and
+alphanumeric characters. Enter applies the settings and Esc restores the list.
+The shared core also accepts an explicit half-open file range.
+
+F9 sets a case-sensitive wildcard filter using `*` and `?` against the first
+1,000 decoded characters, and + and - adjust the minimum length. The scan reads
+at most 64 KiB per step. The list retains at most 512 hits and a preview of
+160 characters for each hit. Long runs retain their full byte span. Page Down
+at the end of a full page collects the next page and Page Up from its first
+row rereads a preceding page. Up to 32 prior checkpoints are retained. F4 starts
+again at the original scope if an older page has been dropped.
+
+Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
+x86 reference scan within the current image or raw file, using the selected
+string's checked address. The scan inherits the existing raw and mapped
+reference rules. G always goes to the data bytes and R explicitly searches
+references. Backspace returns to the list with its previous selection and
+restores the viewport. Escape cancels an active collection without moving.
+
+UTF-16 code units are paired from the first byte of the selected scope.
+Malformed or incomplete sequences and control characters delimit runs.
+The printable policy also excludes bidirectional and invisible format
+characters that could affect terminal layout. Alphanumeric mode accepts
+letters and digits. The complete span and display length remain independent
+for combining and wide characters. The default key behavior is documented
+by HIEW. The encoding and scope options extend it. Original list geometry,
+Store, and the broader reference index remain open. See the
+[terminal recording](evidence/native-strings.cast).
 
 ### File browser
 

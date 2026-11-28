@@ -86,6 +86,11 @@ The diagram also contains planned consumers; it does not claim a browser UI.
   single document generation in bounded steps. A completed scan updates the
   resume point, and a canceled scan leaves the previous completed request
   available. Frontends translate keys and display progress.
+- String collection carries partial Unicode code units and the current run
+  across bounded reads. A result records the full source span and a bounded
+  preview. The editor holds one result page and a bounded set of preceding
+  checkpoints for replay. Result actions revalidate the logical generation,
+  image scope when applicable, and the backing source before navigating.
 - The editor holds eight screen bookmarks per view independently of the search
   resume point and branch-return history. The viewport coordinates are logical
   offsets and columns supplied by the frontend. On restore, the frontend

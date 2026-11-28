@@ -11,6 +11,7 @@ mod block;
 mod bookmark;
 pub mod calculator;
 pub mod capabilities;
+pub mod codepage;
 mod command;
 mod document;
 mod error;
@@ -19,6 +20,7 @@ pub mod instructions;
 mod offset;
 mod references;
 mod search;
+pub mod strings;
 pub mod symbols;
 
 pub use analysis::{BRANCH_LABELS, CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};

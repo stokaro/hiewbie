@@ -1,0 +1,491 @@
+use hiewbie_core::strings::{
+    MAX_STRING_FILTER_CHARS, MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress,
+    StringRequest, StringScan, StringScope,
+};
+use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
+use ratatui::Frame;
+use ratatui::layout::{Margin, Rect};
+use ratatui::style::Color;
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
+
+use super::render::{
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface, render_patterned_field, row,
+};
+use super::{
+    Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
+};
+
+const STEP_BYTES: usize = 32 * 1024;
+const OPTIONS: [StringScope; 3] = [
+    StringScope::File,
+    StringScope::Selection,
+    StringScope::Image,
+];
+
+enum Pane {
+    List,
+    Type(StringRequest),
+    Filter(String),
+}
+
+pub(super) struct StringBrowser {
+    request: StringRequest,
+    pane: Pane,
+    selected: usize,
+    first: usize,
+    rows: usize,
+    offsets: bool,
+    error: Option<String>,
+    pub(super) help: Option<Help>,
+}
+
+pub(super) struct StringReturn {
+    browser: Box<StringBrowser>,
+    mode: ViewMode,
+    cursor: FileOffset,
+    top: u64,
+    column: u16,
+    pub(super) references: bool,
+}
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn open_strings(&mut self) {
+        let scope = if self
+            .editor
+            .block_selection()
+            .is_some_and(|mark| !mark.is_marking)
+        {
+            StringScope::Selection
+        } else {
+            StringScope::File
+        };
+        let request = StringRequest {
+            scope,
+            ..StringRequest::default()
+        };
+        match self.editor.start_strings(&request) {
+            Ok(()) => {
+                self.string_return = None;
+                self.dialog = Some(Dialog::Strings(Box::new(StringBrowser {
+                    request,
+                    pane: Pane::List,
+                    selected: 0,
+                    first: 0,
+                    rows: 1,
+                    offsets: true,
+                    error: None,
+                    help: None,
+                })));
+            }
+            Err(error) => self.notice(error.to_string()),
+        }
+    }
+
+    pub(super) fn strings_scanning(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::Strings(_)))
+            && self
+                .editor
+                .strings()
+                .is_some_and(|scan| scan.progress() == StringProgress::Scanning)
+    }
+
+    pub(super) fn advance_strings(&mut self) {
+        if let Err(error) = self.editor.step_strings(STEP_BYTES) {
+            self.editor.cancel_strings();
+            if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+                browser.error = Some(escaped_text(&error.to_string()));
+            }
+        }
+    }
+
+    pub(super) fn return_from_string_reference(&mut self) -> bool {
+        self.string_return
+            .as_ref()
+            .is_some_and(|origin| origin.references)
+            && self.return_to_strings()
+    }
+
+    pub(super) fn return_to_strings(&mut self) -> bool {
+        let Some(origin) = self.string_return.take() else {
+            return false;
+        };
+        if self.editor.strings().is_none() {
+            self.notice("The strings list is stale. Alt+F6 collects it again.");
+            return true;
+        }
+        let _ = self.editor.dispatch(Command::SetMode(origin.mode));
+        let _ = self.editor.dispatch(Command::Goto(origin.cursor));
+        self.top = origin.top;
+        if origin.mode == ViewMode::Text {
+            self.text.restore_horizontal(origin.column);
+        }
+        self.dialog = Some(Dialog::Strings(origin.browser));
+        true
+    }
+
+    pub(super) fn strings_key(&mut self, mut browser: Box<StringBrowser>, key: KeyEvent) {
+        if let Some(help) = &mut browser.help {
+            if help.closes(key) {
+                browser.help = None;
+            }
+            self.dialog = Some(Dialog::Strings(browser));
+            return;
+        }
+        let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if cancel {
+            if matches!(browser.pane, Pane::List) {
+                self.editor.cancel_strings();
+                return;
+            }
+            browser.pane = Pane::List;
+            browser.error = None;
+            self.dialog = Some(Dialog::Strings(browser));
+            return;
+        }
+
+        if let Some(request) = browser.draft_key(key) {
+            self.refresh_strings(&mut browser, request);
+        } else if matches!(browser.pane, Pane::List)
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        {
+            let len = self.editor.strings().map_or(0, |scan| scan.hits().len());
+            let last = len.saturating_sub(1);
+            match key.code {
+                KeyCode::F(1) => browser.help = Some(Help::new(HelpTopic::Strings)),
+                KeyCode::F(2) => browser.offsets = !browser.offsets,
+                KeyCode::F(4) | KeyCode::Char('+' | '-') => {
+                    let mut request = browser.request.clone();
+                    request.minimum = match key.code {
+                        KeyCode::Char('+') => request.minimum.saturating_add(1),
+                        KeyCode::Char('-') => {
+                            request.minimum.saturating_sub(1).max(MIN_STRING_CHARS)
+                        }
+                        _ => request.minimum,
+                    };
+                    self.refresh_strings(&mut browser, request);
+                }
+                KeyCode::F(6) => {
+                    browser.error = None;
+                    browser.pane = Pane::Type(browser.request.clone());
+                }
+                KeyCode::F(9) => {
+                    browser.error = None;
+                    browser.pane = Pane::Filter(browser.request.filter.clone());
+                }
+                KeyCode::Up => browser.selected = browser.selected.saturating_sub(1),
+                KeyCode::Down => browser.selected = (browser.selected + 1).min(last),
+                KeyCode::Home => browser.selected = 0,
+                KeyCode::End => browser.selected = last,
+                KeyCode::PageUp => {
+                    if browser.selected == 0 && self.editor.previous_string_page().unwrap_or(false)
+                    {
+                        browser.first = 0;
+                    } else {
+                        browser.selected = browser.selected.saturating_sub(browser.rows);
+                    }
+                }
+                KeyCode::PageDown => {
+                    if browser.selected == last && self.editor.next_string_page().unwrap_or(false) {
+                        browser.selected = 0;
+                        browser.first = 0;
+                    } else {
+                        browser.selected = (browser.selected + browser.rows).min(last);
+                    }
+                }
+                KeyCode::Enter | KeyCode::Char('g' | 'G' | 'r' | 'R') if len > 0 => {
+                    let references = matches!(key.code, KeyCode::Char('r' | 'R'))
+                        || (key.code == KeyCode::Enter && self.editor.mode() == ViewMode::Code);
+                    let command = if references {
+                        Command::FindStringReferences(browser.selected)
+                    } else {
+                        Command::GotoString(browser.selected)
+                    };
+                    let mode = self.editor.mode();
+                    let cursor = self.editor.cursor();
+                    let top = self.top;
+                    let column = self.text.horizontal().unwrap_or(0) as u16;
+                    match self.editor.dispatch(command) {
+                        Ok(effect) => {
+                            if let Effect::PositionViewport(offset) = effect {
+                                self.top = offset.get();
+                            }
+                            if references {
+                                self.scan_position = self.editor.reference_scan_position();
+                            }
+                            self.string_return = Some(StringReturn {
+                                browser,
+                                mode,
+                                cursor,
+                                top,
+                                column,
+                                references,
+                            });
+                            return;
+                        }
+                        Err(error) => browser.error = Some(escaped_text(&error.to_string())),
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.dialog = Some(Dialog::Strings(browser));
+    }
+
+    fn refresh_strings(&mut self, browser: &mut StringBrowser, request: StringRequest) {
+        match self.editor.start_strings(&request) {
+            Ok(()) => {
+                browser.request = request;
+                browser.pane = Pane::List;
+                browser.selected = 0;
+                browser.first = 0;
+                browser.error = None;
+            }
+            Err(error) => browser.error = Some(escaped_text(&error.to_string())),
+        }
+    }
+}
+
+impl StringBrowser {
+    pub(super) fn has_caret(&self) -> bool {
+        matches!(self.pane, Pane::Filter(_)) && self.help.is_none()
+    }
+
+    fn draft_key(&mut self, key: KeyEvent) -> Option<StringRequest> {
+        let plain = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+        match &mut self.pane {
+            Pane::List => {}
+            Pane::Type(draft) if plain => {
+                let index = StringEncoding::ALL
+                    .iter()
+                    .position(|e| *e == draft.encoding)
+                    .unwrap_or(0);
+                match key.code {
+                    KeyCode::Enter => return Some(draft.clone()),
+                    KeyCode::Up => draft.encoding = StringEncoding::ALL[index.saturating_sub(1)],
+                    KeyCode::Down => {
+                        draft.encoding =
+                            StringEncoding::ALL[(index + 1).min(StringEncoding::ALL.len() - 1)]
+                    }
+                    KeyCode::Char('s' | 'S') => {
+                        let scope = OPTIONS.iter().position(|s| *s == draft.scope).unwrap_or(0);
+                        draft.scope = OPTIONS[(scope + 1) % OPTIONS.len()];
+                    }
+                    KeyCode::Char('p' | 'P') => {
+                        draft.policy = if draft.policy == StringPolicy::Printable {
+                            StringPolicy::Alphanumeric
+                        } else {
+                            StringPolicy::Printable
+                        };
+                    }
+                    _ => return None,
+                }
+                self.error = None;
+            }
+            Pane::Filter(input) => {
+                match key.code {
+                    KeyCode::Enter if plain => {
+                        return Some(StringRequest {
+                            filter: input.clone(),
+                            ..self.request.clone()
+                        });
+                    }
+                    KeyCode::Backspace if plain => {
+                        input.pop();
+                    }
+                    KeyCode::Char(c)
+                        if plain
+                            && !c.is_control()
+                            && input.chars().count() < MAX_STRING_FILTER_CHARS =>
+                    {
+                        input.push(c)
+                    }
+                    _ if is_control_char(key, 'u') => input.clear(),
+                    _ => return None,
+                }
+                self.error = None;
+            }
+            _ => {}
+        }
+        None
+    }
+
+    pub(super) fn function_labels(&self, scan: Option<&StringScan>) -> [&'static str; 12] {
+        if matches!(self.pane, Pane::List)
+            && scan.is_none_or(|s| s.progress() != StringProgress::Scanning)
+        {
+            [
+                "Help", "Offset", "", "ReRead", "", "Type", "", "", "Filter", "Store", "", "",
+            ]
+        } else {
+            [""; 12]
+        }
+    }
+
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, scan: Option<&StringScan>) {
+        match &self.pane {
+            Pane::Filter(input) => {
+                let content = dialog_surface(frame, area, 72, 6, " Filter ", PANEL);
+                if content.height != 0 {
+                    render_patterned_field(
+                        frame,
+                        row(content, 0),
+                        input,
+                        ACTIVE_SEARCH_FIELD,
+                        true,
+                    );
+                }
+                if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
+                    frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
+                }
+            }
+            Pane::Type(draft) => self.render_type(frame, area, draft),
+            Pane::List => self.render_list(frame, area, scan),
+        }
+    }
+
+    fn render_type(&self, frame: &mut Frame<'_>, area: Rect, draft: &StringRequest) {
+        let content = dialog_surface(frame, area, 55, 13, Line::from(" Type ").centered(), HEADER);
+        let scope_line = format!(
+            "S scope  {}     P policy  {}",
+            scope_name(draft.scope),
+            policy_name(draft.policy)
+        );
+        let count = usize::from(content.height);
+        let highlighted = StringEncoding::ALL
+            .iter()
+            .position(|encoding| *encoding == draft.encoding)
+            .unwrap_or_default();
+        let first = (highlighted + 1).saturating_sub(count);
+        for (i, mode) in StringEncoding::ALL
+            .into_iter()
+            .skip(first)
+            .take(count)
+            .enumerate()
+        {
+            let style = if mode == draft.encoding {
+                FOCUSED_ROW
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+            frame.render_widget(
+                Paragraph::new(mode.to_string()).style(style),
+                row(content, i as u16),
+            );
+        }
+        if count > StringEncoding::ALL.len() {
+            frame.render_widget(
+                Paragraph::new(scope_line).style(HEADER),
+                row(content, StringEncoding::ALL.len() as u16),
+            );
+        }
+        if count > StringEncoding::ALL.len() + 1
+            && let Some(error) = &self.error
+        {
+            frame.render_widget(
+                Paragraph::new(error.as_str()).style(HEADER),
+                row(content, StringEncoding::ALL.len() as u16 + 1),
+            );
+        }
+    }
+
+    fn render_list(&mut self, frame: &mut Frame<'_>, area: Rect, scan: Option<&StringScan>) {
+        let content = dialog_surface(
+            frame,
+            area,
+            area.width.saturating_sub(2),
+            area.height.saturating_sub(4),
+            Line::from(" Strings ").centered(),
+            HEADER,
+        )
+        .inner(Margin::new(1, 0));
+        if content.height == 0 {
+            return;
+        }
+        self.rows = usize::from(content.height.saturating_sub(1)).max(1);
+        let Some(scan) = scan else {
+            frame.render_widget(
+                Paragraph::new(self.error.as_deref().unwrap_or("Reread strings")).style(HEADER),
+                row(content, 0),
+            );
+            return;
+        };
+        let count = scan.hits().len();
+        let noun = if count == 1 { "string" } else { "strings" };
+        let back = if scan.has_previous_page() {
+            "  PgUp back"
+        } else {
+            ""
+        };
+        let summary = match &self.error {
+            Some(error) => error.clone(),
+            None => format!(
+                "{}  {}  min {}  page {}  {}",
+                scan.encoding(),
+                scope_name(self.request.scope),
+                self.request.minimum,
+                scan.page(),
+                match scan.progress() {
+                    StringProgress::Scanning =>
+                        format!("Scanning {}/{}", scan.scanned(), scan.range().len),
+                    StringProgress::More => format!("{count} {noun}  PgDn more{back}"),
+                    StringProgress::Complete => format!("{count} {noun}  end{back}"),
+                },
+            ),
+        };
+        frame.render_widget(Paragraph::new(summary).style(HEADER), row(content, 0));
+        self.selected = self.selected.min(scan.hits().len().saturating_sub(1));
+        self.first = self
+            .first
+            .clamp(self.selected.saturating_sub(self.rows - 1), self.selected);
+        for (index, hit) in scan
+            .hits()
+            .iter()
+            .enumerate()
+            .skip(self.first)
+            .take(usize::from(content.height - 1))
+        {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+            let preview = escaped_text(&hit.preview);
+            let ellipsis = if hit.characters > hit.preview.chars().count() as u64 {
+                "…"
+            } else {
+                ""
+            };
+            let address = if self.offsets {
+                format!("{:08X}  ", hit.range.offset.get())
+            } else {
+                String::new()
+            };
+            let line = format!(
+                "{address}{:>6}  {}  {preview}{ellipsis}",
+                hit.range.len,
+                scan.encoding()
+            );
+            frame.render_widget(
+                Paragraph::new(line).style(style),
+                row(content, (index - self.first) as u16 + 1),
+            );
+        }
+    }
+}
+
+fn scope_name(scope: StringScope) -> &'static str {
+    match scope {
+        StringScope::File => "File",
+        StringScope::Selection => "Block",
+        StringScope::Image => "Image",
+        StringScope::Range(_) => "Range",
+    }
+}
+
+fn policy_name(policy: StringPolicy) -> &'static str {
+    match policy {
+        StringPolicy::Printable => "Printable",
+        StringPolicy::Alphanumeric => "Alphanumeric",
+    }
+}

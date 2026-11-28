@@ -13,6 +13,7 @@ use crate::formats::{Endian, Executable, FileRange, StructureRef, VirtualAddress
 use crate::instructions::{AddressOperand, DecodeMode};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
+use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{ByteSource, Document, Error, FileOffset, SearchProgress, SearchRepeat, SearchRequest};
 use crate::{CodeRow, DecodeContext, MAX_CODE_ROWS, parse_goto, parse_virtual_address};
@@ -52,6 +53,9 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
     OpenCalculator,
+    OpenStrings,
+    GotoString(usize),
+    FindStringReferences(usize),
     Bookmark(BookmarkCommand),
     Move(i64),
     Goto(FileOffset),
@@ -110,6 +114,9 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
             Self::OpenCalculator => "tools.calculator",
+            Self::OpenStrings => "tools.strings",
+            Self::GotoString(_) => "navigate.string",
+            Self::FindStringReferences(_) => "analysis.string-references",
             Self::Bookmark(BookmarkCommand::Store(_)) => "bookmark.store",
             Self::Bookmark(BookmarkCommand::Recall) => "bookmark.recall",
             Self::Bookmark(BookmarkCommand::Select(_)) => "bookmark.select",
@@ -216,6 +223,18 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "block.export",
         description: "Request platform export of the fixed file range",
+    },
+    CommandInfo {
+        id: "tools.strings",
+        description: "Open bounded string collection in the current document",
+    },
+    CommandInfo {
+        id: "navigate.string",
+        description: "Go to a result on the current string page",
+    },
+    CommandInfo {
+        id: "analysis.string-references",
+        description: "Find references to the address of a current string result",
     },
     CommandInfo {
         id: "tools.calculator",
@@ -366,6 +385,7 @@ pub enum Effect {
     Save,
     ExportBlock(FileRange),
     OpenCalculator,
+    OpenStrings,
 }
 
 /// Shared view, cursor, and edit-state semantics around a document.
@@ -378,6 +398,7 @@ pub struct Editor<S: ByteSource> {
     read_only: bool,
     analysis: Analysis,
     search: SearchSession,
+    strings: Option<(StringScope, StringScan)>,
     references: ReferenceSearch,
     block: Option<BlockMark>,
     bookmarks: Bookmarks,
@@ -394,6 +415,7 @@ impl<S: ByteSource> Editor<S> {
             read_only,
             analysis: Analysis::default(),
             search: SearchSession::default(),
+            strings: None,
             references: ReferenceSearch::default(),
             block: None,
             bookmarks: Bookmarks::default(),
@@ -722,6 +744,107 @@ impl<S: ByteSource> Editor<S> {
         Ok(progress)
     }
 
+    /// Start a read-only collection over the current logical generation. A block
+    /// is captured at invocation. An image scan covers the selected file slice.
+    pub fn start_strings(&mut self, request: &StringRequest) -> Result<(), Error> {
+        let len = self.document.len();
+        let range = match request.scope {
+            StringScope::File => FileRange {
+                offset: FileOffset::new(0),
+                len,
+            },
+            StringScope::Selection => self
+                .block_selection()
+                .filter(|block| !block.is_marking)
+                .map(|block| block.range)
+                .ok_or(Error::Block("complete the marked block first"))?,
+            StringScope::Image => {
+                self.refresh_analysis();
+                self.executable()
+                    .map(|image| image.slice)
+                    .ok_or_else(|| analysis_error("no executable image is selected"))?
+            }
+            StringScope::Range(range) => range,
+        };
+        let scan = StringScan::new(request, range, self.document.generation(), len)?;
+        self.strings = Some((request.scope, scan));
+        Ok(())
+    }
+
+    /// Drop the current page and all pending string work without moving.
+    pub fn cancel_strings(&mut self) {
+        self.strings = None;
+    }
+
+    #[must_use]
+    pub fn strings(&self) -> Option<&StringScan> {
+        let (scope, scan) = self.strings.as_ref()?;
+        self.check_strings(*scope, scan).ok().map(|()| scan)
+    }
+
+    pub fn next_string_page(&mut self) -> Result<bool, Error> {
+        self.validate_strings()?;
+        Ok(self
+            .strings
+            .as_mut()
+            .is_some_and(|(_, scan)| scan.next_page()))
+    }
+
+    pub fn previous_string_page(&mut self) -> Result<bool, Error> {
+        self.validate_strings()?;
+        Ok(self
+            .strings
+            .as_mut()
+            .is_some_and(|(_, scan)| scan.previous_page()))
+    }
+
+    pub fn step_strings(&mut self, budget: usize) -> Result<StringProgress, Error> {
+        self.validate_strings()?;
+        let (_, scan) = self
+            .strings
+            .as_mut()
+            .ok_or_else(|| analysis_error("no active string collection"))?;
+        scan.step(&mut self.document, budget)
+    }
+
+    fn check_strings(&self, scope: StringScope, scan: &StringScan) -> Result<(), Error> {
+        scan.check_generation(self.document.generation())?;
+        if scope == StringScope::Image
+            && self.executable().map(|image| image.slice) != Some(scan.range())
+        {
+            return Err(analysis_error("the selected image changed; reread strings"));
+        }
+        Ok(())
+    }
+
+    fn validate_strings(&mut self) -> Result<(), Error> {
+        if let Some((StringScope::Image, _)) = &self.strings {
+            self.refresh_analysis();
+        }
+        let (scope, scan) = self
+            .strings
+            .as_ref()
+            .ok_or_else(|| analysis_error("no active string collection"))?;
+        self.check_strings(*scope, scan)
+    }
+
+    fn string_target(&mut self, index: usize) -> Result<FileOffset, Error> {
+        self.validate_strings()?;
+        let offset = self
+            .strings()
+            .and_then(|scan| scan.hits().get(index))
+            .map(|hit| hit.range.offset)
+            .ok_or_else(|| analysis_error("no string at that index on the current page"))?;
+        // Verify native source identity at the target before moving, even if
+        // no logical edit changed the generation since the scan.
+        if self.document.read_at(offset, &mut [0])? != 1 {
+            return Err(analysis_error(
+                "string target is no longer backed by the document",
+            ));
+        }
+        Ok(offset)
+    }
+
     pub fn dispatch(&mut self, command: Command) -> Result<Effect, Error> {
         match command {
             Command::BeginEdit => {
@@ -800,6 +923,21 @@ impl<S: ByteSource> Editor<S> {
                     BlockBoundary::Last => FileOffset::new(range.offset.get() + range.len - 1),
                 };
                 return self.dispatch(Command::Goto(offset));
+            }
+            Command::OpenStrings => {
+                if self.editing {
+                    return Err(Error::EditingInProgress);
+                }
+                return Ok(Effect::OpenStrings);
+            }
+            Command::GotoString(index) => {
+                let offset = self.string_target(index)?;
+                self.dispatch(Command::Goto(offset))?;
+                return Ok(Effect::PositionViewport(offset));
+            }
+            Command::FindStringReferences(index) => {
+                let offset = self.string_target(index)?;
+                self.start_references(false, Some(offset))?;
             }
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
             Command::ExportBlock => {
@@ -960,8 +1098,8 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::FollowBranch(number) => return self.follow_branch(number),
             Command::ReturnBranch => return self.return_code(),
-            Command::FindReferences => self.start_references(false)?,
-            Command::NextReference => self.start_references(true)?,
+            Command::FindReferences => self.start_references(false, None)?,
+            Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment if !self.editing && self.mode == ViewMode::Code => {
                 self.references.bytewise = !self.references.bytewise;
                 self.references.pending = None;
@@ -1153,8 +1291,11 @@ impl<S: ByteSource> Editor<S> {
         Ok(Effect::None)
     }
 
-    fn start_references(&mut self, resume: bool) -> Result<(), Error> {
-        if self.editing || self.mode == ViewMode::Text || (resume && self.mode != ViewMode::Code) {
+    fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
+        if self.editing
+            || (target.is_none() && self.mode == ViewMode::Text)
+            || (resume && self.mode != ViewMode::Code)
+        {
             return Err(analysis_error(
                 "reference search is available in Hex and Code view",
             ));
@@ -1169,7 +1310,7 @@ impl<S: ByteSource> Editor<S> {
         } else {
             ReferenceScan::new(
                 &self.analysis,
-                self.cursor,
+                target.unwrap_or(self.cursor),
                 self.document.len(),
                 generation,
                 self.references.bytewise,
