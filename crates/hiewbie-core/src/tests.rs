@@ -775,6 +775,8 @@ fn command_registry_contains_every_stable_command_once() {
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
         Command::OpenCalculator,
+        Command::OpenAssembly,
+        Command::NopInstruction,
         Command::OpenStrings,
         Command::GotoString(0),
         Command::FindStringReferences(0),

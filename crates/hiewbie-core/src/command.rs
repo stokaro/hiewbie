@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::analysis::{
     Analysis, BRANCH_LABELS, CodeWindow, Location, LocationKind, analysis_error,
@@ -36,6 +36,10 @@ impl fmt::Display for ViewMode {
     }
 }
 
+mod assembly_patch;
+
+pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
@@ -53,6 +57,8 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
     OpenCalculator,
+    OpenAssembly,
+    NopInstruction,
     OpenStrings,
     GotoString(usize),
     FindStringReferences(usize),
@@ -114,6 +120,8 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
             Self::OpenCalculator => "tools.calculator",
+            Self::OpenAssembly => "edit.open-assembly",
+            Self::NopInstruction => "edit.nop-instruction",
             Self::OpenStrings => "tools.strings",
             Self::GotoString(_) => "navigate.string",
             Self::FindStringReferences(_) => "analysis.string-references",
@@ -162,7 +170,7 @@ pub struct CommandInfo {
     pub description: &'static str,
 }
 
-/// Stable implemented command registry. Textual assembly is a separate capability.
+/// Stable implemented command registry.
 pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "navigate.symbol",
@@ -183,6 +191,14 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "edit.write-byte",
         description: "Overwrite the cursor byte and advance",
+    },
+    CommandInfo {
+        id: "edit.open-assembly",
+        description: "Open the assembler at the current Code edit address",
+    },
+    CommandInfo {
+        id: "edit.nop-instruction",
+        description: "Replace the current instruction with architecture-appropriate NOPs",
     },
     CommandInfo {
         id: "edit.restore-byte",
@@ -385,6 +401,7 @@ pub enum Effect {
     Save,
     ExportBlock(FileRange),
     OpenCalculator,
+    OpenAssembly,
     OpenStrings,
 }
 
@@ -394,7 +411,7 @@ pub struct Editor<S: ByteSource> {
     document: Document<S>,
     cursor: FileOffset,
     mode: ViewMode,
-    editing: bool,
+    edit_session: Option<Arc<()>>,
     read_only: bool,
     analysis: Analysis,
     search: SearchSession,
@@ -411,7 +428,7 @@ impl<S: ByteSource> Editor<S> {
             document,
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
-            editing: false,
+            edit_session: None,
             read_only,
             analysis: Analysis::default(),
             search: SearchSession::default(),
@@ -453,7 +470,7 @@ impl<S: ByteSource> Editor<S> {
 
     #[must_use]
     pub const fn is_editing(&self) -> bool {
-        self.editing
+        self.edit_session.is_some()
     }
 
     #[must_use]
@@ -549,7 +566,7 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
-        assembly::assemble_x86(source, mode, context.endian, address, |name| {
+        assembly::assemble(source, mode, context.endian, address, |name| {
             self.resolve_assembly_symbol(name)
         })
         .map_err(Error::Assembly)
@@ -851,18 +868,34 @@ impl<S: ByteSource> Editor<S> {
                 if self.read_only {
                     return Err(Error::ReadOnly);
                 }
-                if !self.editing {
+                if !self.is_editing() {
                     self.references.pending = None;
                     self.document.discard();
                     self.finish_block();
-                    self.editing = true;
+                    self.edit_session = Some(Arc::new(()));
                 }
             }
             Command::DiscardEdit => {
-                if self.editing {
+                if self.is_editing() {
                     self.document.discard();
-                    self.editing = false;
+                    self.edit_session = None;
                 }
+            }
+            Command::OpenAssembly => {
+                self.assembly_site()?;
+                return Ok(Effect::OpenAssembly);
+            }
+            Command::NopInstruction => {
+                if self.block_selection().is_some() {
+                    return Err(Error::Block("NOP applies only without a marked block"));
+                }
+                let patch = self.preview_assembly_patch(
+                    "nop",
+                    0,
+                    AssemblySpan::CurrentInstruction,
+                    AssemblyPadding::Nop,
+                )?;
+                self.apply_assembly_patch(&patch)?;
             }
             Command::WriteByte(byte) => {
                 self.require_editing()?;
@@ -925,7 +958,7 @@ impl<S: ByteSource> Editor<S> {
                 return self.dispatch(Command::Goto(offset));
             }
             Command::OpenStrings => {
-                if self.editing {
+                if self.is_editing() {
                     return Err(Error::EditingInProgress);
                 }
                 return Ok(Effect::OpenStrings);
@@ -1100,7 +1133,9 @@ impl<S: ByteSource> Editor<S> {
             Command::ReturnBranch => return self.return_code(),
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
-            Command::ToggleReferenceAlignment if !self.editing && self.mode == ViewMode::Code => {
+            Command::ToggleReferenceAlignment
+                if !self.is_editing() && self.mode == ViewMode::Code =>
+            {
                 self.references.bytewise = !self.references.bytewise;
                 self.references.pending = None;
                 self.references.resume = None;
@@ -1123,13 +1158,13 @@ impl<S: ByteSource> Editor<S> {
                 ViewMode::Code => ViewMode::Text,
             }),
             Command::BrowseFiles => {
-                if self.editing {
+                if self.is_editing() {
                     return Err(Error::EditingInProgress);
                 }
                 return Ok(Effect::BrowseFiles);
             }
             Command::FileNavigation(navigation) => {
-                if self.editing {
+                if self.is_editing() {
                     return Err(Error::EditingInProgress);
                 }
                 return Ok(Effect::FileNavigation(navigation));
@@ -1149,12 +1184,12 @@ impl<S: ByteSource> Editor<S> {
         }
         self.document.rebase(source);
         self.analysis.invalidate();
-        self.editing = false;
+        self.edit_session = None;
         self.cursor = self.clamp(self.cursor.get());
     }
 
     fn bookmark(&mut self, command: BookmarkCommand) -> Result<Effect, Error> {
-        if self.editing {
+        if self.is_editing() {
             return Err(Error::EditingInProgress);
         }
         let decode_mode =
@@ -1209,7 +1244,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn require_block_view(&self) -> Result<(), Error> {
-        if self.editing || self.mode == ViewMode::Text {
+        if self.is_editing() || self.mode == ViewMode::Text {
             return Err(Error::Block(
                 "Block marking is available in Hex and Code view",
             ));
@@ -1224,7 +1259,7 @@ impl<S: ByteSource> Editor<S> {
         if self.read_only {
             return Err(Error::ReadOnly);
         }
-        if !self.editing {
+        if !self.is_editing() {
             return Err(Error::NotEditing);
         }
         Ok(())
@@ -1292,7 +1327,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
-        if self.editing
+        if self.is_editing()
             || (target.is_none() && self.mode == ViewMode::Text)
             || (resume && self.mode != ViewMode::Code)
         {

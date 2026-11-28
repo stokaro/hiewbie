@@ -254,12 +254,21 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "assemble.aarch64",
         category: Category::Assembly,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
-        limitations: &["No production textual assembler; research probes do not enable editing."],
-        evidence: &["docs/adr/0006-text-assembler-selection.md"],
+        status: Status::Limited,
+        backend: Some(Backend {
+            name: "hiewbie-core",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &["aarch64"],
+        byte_orders: &["little"],
+        limitations: &[
+            "One four-byte instruction with checked operands and actual address.",
+            "Coverage is limited to the documented instruction forms and checked single-word patches.",
+        ],
+        evidence: &[
+            "docs/aarch64-text-assembly.md",
+            "tests/fixtures/aarch64-assembly.tsv",
+        ],
     },
     Capability {
         id: "assemble.arm",
@@ -361,7 +370,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["x86-16"],
         byte_orders: &["little"],
         limitations: &[
-            "Portable single-instruction encoding. Interactive preview and patch transactions are pending.",
+            "Portable single-instruction encoding with checked patch review and overwrite.",
             "The supported legacy forms are documented in the x86 assembly contract.",
         ],
         evidence: X86_ASSEMBLY_EVIDENCE,
@@ -374,7 +383,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["x86-32"],
         byte_orders: &["little"],
         limitations: &[
-            "Portable single-instruction encoding. Interactive preview and patch transactions are pending.",
+            "Portable single-instruction encoding with checked patch review and overwrite.",
             "The supported legacy forms and baseline AVX are documented in the x86 assembly contract.",
         ],
         evidence: X86_ASSEMBLY_EVIDENCE,
@@ -387,7 +396,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["x86-64"],
         byte_orders: &["little"],
         limitations: &[
-            "Portable single-instruction encoding. Interactive preview and patch transactions are pending.",
+            "Portable single-instruction encoding with checked patch review and overwrite.",
             "The supported legacy forms and baseline AVX are documented in the x86 assembly contract.",
         ],
         evidence: X86_ASSEMBLY_EVIDENCE,
