@@ -9,6 +9,7 @@ mod help;
 mod hex_view;
 mod render;
 mod search;
+mod strings;
 mod structures;
 mod symbols;
 #[cfg(test)]
@@ -22,7 +23,7 @@ mod file_picker;
 
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_document};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
@@ -187,6 +188,7 @@ pub(crate) fn run(
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut redraw = true;
     let mut export: Option<BlockExport> = None;
+    let mut last_strings_frame = Instant::now();
 
     loop {
         if redraw {
@@ -194,7 +196,9 @@ pub(crate) fn run(
             terminal.draw(|frame| ui.render(frame))?;
         }
         redraw = false;
-        let timeout = if ui.editor.is_searching() || export.is_some() {
+        let timeout = if ui.strings_scanning() {
+            Duration::ZERO
+        } else if ui.editor.is_searching() || export.is_some() {
             Duration::from_millis(16)
         } else {
             Duration::from_millis(100)
@@ -296,6 +300,13 @@ pub(crate) fn run(
             ui.advance_search();
             redraw = true;
         }
+        if ui.strings_scanning() {
+            ui.advance_strings();
+            if !ui.strings_scanning() || last_strings_frame.elapsed() >= Duration::from_millis(50) {
+                last_strings_frame = Instant::now();
+                redraw = true;
+            }
+        }
     }
     Ok(())
 }
@@ -373,6 +384,7 @@ enum ModeChoice {
 enum Dialog {
     Input(InputDialog),
     Search(SearchDialog),
+    Strings(Box<strings::StringBrowser>),
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
@@ -405,6 +417,7 @@ struct Ui<S: ByteSource> {
     reopen_required: bool,
     export_in_progress: bool,
     scan_position: Option<FileOffset>,
+    string_return: Option<strings::StringReturn>,
 }
 
 #[derive(Clone, Copy)]
@@ -443,6 +456,7 @@ impl<S: ByteSource> Ui<S> {
             reopen_required: false,
             export_in_progress: false,
             scan_position: None,
+            string_return: None,
         }
     }
 
@@ -472,6 +486,11 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if matches!(command, Command::FindReferences | Command::NextReference) {
                     self.scan_position = self.editor.reference_scan_position();
+                    if command == Command::FindReferences
+                        && let Some(origin) = &mut self.string_return
+                    {
+                        origin.references = false;
+                    }
                 }
                 if self.editor.mode() == ViewMode::Code {
                     let cursor = self.editor.cursor().get();
@@ -507,6 +526,10 @@ impl<S: ByteSource> Ui<S> {
             Ok(Effect::OpenCalculator) => {
                 self.calculator.reopen();
                 self.dialog = Some(Dialog::Calculator);
+                UiAction::Continue
+            }
+            Ok(Effect::OpenStrings) => {
+                self.open_strings();
                 UiAction::Continue
             }
             Ok(Effect::OpenAssembly) => {
@@ -562,10 +585,13 @@ impl<S: ByteSource> Ui<S> {
         self.show_hex_message = false;
         if self.editor.is_searching() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                let reference = self.editor.is_searching_references();
                 self.editor.cancel_search();
                 self.scan_position = None;
-                self.hint("Search canceled; cursor unchanged");
-                self.dialog = Some(Dialog::SearchNotice("Aborted by hacker"));
+                if !reference || !self.return_from_string_reference() {
+                    self.hint("Search canceled; cursor unchanged");
+                    self.dialog = Some(Dialog::SearchNotice("Aborted by hacker"));
+                }
             }
             return UiAction::Continue;
         }
@@ -659,6 +685,18 @@ impl<S: ByteSource> Ui<S> {
                 return action;
             }
         }
+        if !self.editor.is_editing()
+            && ((key.code, key.modifiers) == (KeyCode::F(6), KeyModifiers::ALT)
+                || is_control_char(key, 'w'))
+        {
+            return self.dispatch(Command::OpenStrings);
+        }
+        if !self.editor.is_editing()
+            && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::NONE)
+            && self.return_to_strings()
+        {
+            return UiAction::Continue;
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);
         }
@@ -743,6 +781,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Input(_)) => true,
             Some(Dialog::Search(search)) => search.help.is_none(),
+            Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
@@ -1099,6 +1138,13 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::Search(search) => {
                 self.search_key(search, key);
+                return UiAction::Continue;
+            }
+            Dialog::Strings(strings) => {
+                self.strings_key(strings, key);
+                return UiAction::Continue;
+            }
+            Dialog::ReferenceMiss if self.return_from_string_reference() => {
                 return UiAction::Continue;
             }
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {

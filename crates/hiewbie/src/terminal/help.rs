@@ -22,6 +22,7 @@ pub(super) enum HelpTopic {
     Edit(ViewMode),
     Search,
     Assembly,
+    Strings,
     Calculator,
 }
 
@@ -39,6 +40,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
             Self::Assembly => "[Assembler]",
+            Self::Strings => "[Strings]",
             Self::Calculator => "[Calculator]",
         }
     }
@@ -55,6 +57,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
     }
@@ -248,7 +251,7 @@ const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
 const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");
 const FILL: Entry = function("Alt-F2", "FilBlk", "Fill the marked range (planned)");
 const RELOAD: Entry = function("Alt-F4", "ReLoad", "Load the file again (planned)");
-const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (planned)");
+const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (also Ctrl-W)");
 const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction (planned)");
 const TABLE: Entry = function("Alt-F8", "Table", "Select a character table (planned)");
 const LEAVE: Entry = function("Alt-F10", "Leave", "Close the file (planned)");
@@ -617,6 +620,24 @@ const FIND: &[Entry] = &[
     key("Insert", "Toggle insertion in the field (planned)"),
     key("Ctrl-End, Alt-X", "Trim the rest of the field (planned)"),
     key("Shift-Insert", "Clipboard paste is unavailable"),
+];
+
+const STRING_BROWSER: &[Entry] = &[
+    key(
+        "Enter",
+        "Go to the string in Text/Hex or find its references in Code",
+    ),
+    key("G", "Go directly to the file bytes"),
+    key("R", "Find x86 references to the string address"),
+    key("Escape", "Close the list or cancel collection"),
+    key("Backspace", "Return to the list from the destination view"),
+    key("+ / -", "Adjust the minimum length"),
+    key("Page Down", "Continue to the next result page"),
+    FUNCTIONS,
+    function("F2", "Offset", "Toggle file offsets"),
+    function("F4", "ReRead", "Collect again from the beginning"),
+    function("F6", "Type", "Select encoding, scope, or printable policy"),
+    function("F9", "Filter", "Use a case-sensitive * and ? filter"),
 ];
 
 const CALCULATOR_HELP: &[Entry] = &[

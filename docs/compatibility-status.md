@@ -113,11 +113,11 @@ cover visiting, switching, and reopening files.
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | IO-001 | Implemented | [C], [N], [T]: bounded reads; sparse-file access beyond 4 GiB. |
-| IO-002 | Partial | [C], [F], [S], [D], [A], [Analysis], [Symbols], [Fuzz]: independent viewport, image/symbol reader, decoder, edit/history and search budgets; fuzz adapters measure actual reads and progress; symbols are lazy. Background analysis remains future work. |
+| IO-002 | Partial | [C], [F], [S], [D], [A], [Analysis], [Symbols], [Fuzz]: independent viewport, image/symbol reader, decoder, edit/history and search budgets; [Strings tests] measure capped reads, result pages, and previews; fuzz adapters measure actual reads and progress; symbols are lazy. Background analysis remains future work. |
 | IO-003 | Implemented | [N], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB source and bounded code reads beyond 4 GiB. |
 | IO-004 | Implemented | [N], [Storage]: seek/read strategy and truncation checks; no unsafe file mapping. |
 | IO-005 | Implemented | [C]: bidirectional KMP with cross-chunk matches and bounded steps. |
-| IO-006 | Partial | [C], [T], [Analysis]: search and block output staging provide cancellation and progress. Final export commit, save, and bounded format/decoder reads remain synchronous. |
+| IO-006 | Partial | [C], [T], [Analysis]: search, [string collection][Strings replay], and block output staging provide cancellation and progress. Final export commit, save, and bounded format/decoder reads remain synchronous. |
 | IO-007 | Partial | [Storage], [Analysis]: explicit read, table, row, text and history budgets; reproducible latency/RSS benchmarks pending. |
 
 ## ISA
@@ -182,7 +182,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
-| SEARCH-003 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 
 ## META
@@ -323,6 +323,9 @@ cover visiting, switching, and reopening files.
 [Decode replay]: evidence/decode.cast
 [Text observation]: evidence/hiew-8.63-windows-text.json
 [Search replay]: evidence/search-repeat.cast
+[Strings tests]: ../crates/hiewbie-core/src/strings_tests.rs
+[Strings UI]: ../crates/hiewbie/src/terminal/strings_tests.rs
+[Strings replay]: evidence/native-strings.cast
 [Recording]: evidence/executable-analysis.cast
 [Storage]: adr/0001-document-storage.md
 [Input]: adr/0002-terminal-input.md

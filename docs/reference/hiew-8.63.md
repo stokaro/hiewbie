@@ -454,6 +454,12 @@ I = `hiew8.ini`.
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
 
+The bundled H22 documentation identifies Alt+F6 and distinguishes following
+the string in Text and Hex from searching for its references in Code. It
+describes the marked-block default, a length floor of four, and wildcard
+filtering over the first 1,000 characters. These command facts do not
+establish the shape of the original list or its coding filter.
+
 ## Repeatable reference capture
 
 Run the original locally on Windows or another environment that actually starts

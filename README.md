@@ -5,10 +5,10 @@ Native macOS use is a first-class goal.
 
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
 PE/ELF/Mach-O/TE headers and load mappings, x86/ARM-family decoding, direct branch
-navigation, selected symbol/import/export tables, literal search, overwrite
-transactions, undo/redo, explicit save, and a bounded x86/AArch64
-assembler are implemented. Complete loader metadata, legacy parity, the
-browser UI, and release packages remain planned. See the
+navigation, selected symbol/import/export tables, literal search, string
+collection, overwrite transactions, undo/redo, explicit save, and a bounded
+x86/AArch64 assembler are implemented. Complete loader metadata, legacy
+parity, the browser UI, and release packages remain planned. See the
 [compatibility ledger](docs/compatibility-status.md).
 
 The project aims to preserve HIEW's compact, keyboard-driven workflow: open a
@@ -62,6 +62,8 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | View | F5 / Ctrl+G | Goto: hex, decimal `t`, relative `+` / `-`, or absolute dotted VA |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
+| View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |
+| Strings | F6 / F9 / G | Choose encoding or scope / filter / go to the selected string bytes |
 | Search | Tab / F2 / F4 / F5 | Switch field / reverse direction / file or completed block / last hit |
 | View | Shift+F7 / Ctrl+Enter / Ctrl+R | Repeat in the same direction from the last hit, without wrapping |
 | Hex / Code view | `*` / `[` / `]` | Start, finish, or clear a block / first byte / last byte |

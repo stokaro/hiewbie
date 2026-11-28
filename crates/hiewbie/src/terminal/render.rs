@@ -160,6 +160,7 @@ impl<S: ByteSource> Ui<S> {
         let help = match self.dialog.as_mut() {
             Some(Dialog::Help(help)) => Some(help),
             Some(Dialog::Search(search)) => search.help.as_mut(),
+            Some(Dialog::Strings(browser)) => browser.help.as_mut(),
             Some(Dialog::Calculator) => self.calculator.help.as_mut(),
             Some(Dialog::Assembly(input)) => input.help.as_mut(),
             _ => None,
@@ -187,6 +188,10 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
         }
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.render(frame, area, self.editor.strings());
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
             Some(Dialog::Assembly(input)) => {
@@ -205,7 +210,7 @@ impl<S: ByteSource> Ui<S> {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
-            Some(Dialog::Calculator | Dialog::Help(_)) | None => {}
+            Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_)) | None => {}
         }
     }
 
@@ -421,6 +426,15 @@ impl<S: ByteSource> Ui<S> {
             let mut labels = [""; 12];
             labels[0] = "Help";
             render_full_function_bar(frame, area, &labels, &[]);
+            return;
+        }
+        if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
+            render_full_function_bar(
+                frame,
+                area,
+                &browser.function_labels(self.editor.strings()),
+                &[10],
+            );
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
@@ -943,7 +957,7 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
     }
 }
 
-fn render_patterned_field(
+pub(super) fn render_patterned_field(
     frame: &mut Frame<'_>,
     field: Rect,
     input: &str,
