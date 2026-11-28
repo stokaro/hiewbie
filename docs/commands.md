@@ -355,6 +355,11 @@ unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked
 addresses leave the cursor in place.
 
+In a NetWare header, F5 Entry and F6 Exit follow the file-backed procedures.
+Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
+payloads. H opens numeric fields and T opens structure records. Dotted Goto
+uses a code-relative offset, and an ordinary Goto uses a file offset.
+
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
 Enter follows the target; R follows the source record. Unsupported or zero-fill

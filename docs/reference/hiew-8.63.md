@@ -460,6 +460,11 @@ jumps over checked file ranges. The command list does not establish the
 original DOS dialog geometry, nested overlay-header navigation, or COM
 default selection.
 
+The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
+Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
+Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
+The original NetWare header geometry remains unobserved.
+
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
 the string in Text and Hex from searching for its references in Code. It
 describes the marked-block default, a length floor of four, and wildcard

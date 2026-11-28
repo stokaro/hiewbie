@@ -755,14 +755,18 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "format.netware",
         category: Category::Format,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["nlm-v4", "lan-v4", "dsk-v4"],
+        byte_orders: &["little"],
         limitations: &[
-            "Mandatory legacy format interpretation remains unimplemented; raw byte access is available.",
+            "NetWare/x86 headers, file-backed code, data and custom payloads, allocation-only data, code-relative entry and exit.",
+            "Packed modules, auxiliary headers, autoload, symbols, imports and fixups remain open. No loader or device operations.",
         ],
-        evidence: &["docs/compatibility-status.md"],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/netware_tests.rs",
+            "docs/compatibility-status.md",
+        ],
     },
     Capability {
         id: "format.pe",

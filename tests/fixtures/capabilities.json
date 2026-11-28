@@ -18,6 +18,7 @@
     { "id": "format.te", "category": "format", "status": "limited" },
     { "id": "symbols.elf", "category": "symbols", "status": "limited" },
     { "id": "format.ne", "category": "format", "status": "unavailable" },
+    { "id": "format.netware", "category": "format", "status": "limited" },
     { "id": "extensions.portable", "category": "extensions", "status": "unavailable" },
     { "id": "extensions.hem", "category": "extensions", "status": "unavailable" },
     { "id": "devices.raw", "category": "devices", "status": "unavailable" }

@@ -9,10 +9,12 @@ use std::{error, fmt};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub use dos::{DosAddress, DosHeader};
+pub use netware::NetWareHeader;
 
 mod dos;
 mod elf;
 mod macho;
+mod netware;
 mod pe;
 mod te;
 
@@ -20,6 +22,8 @@ mod te;
 mod dos_tests;
 #[cfg(test)]
 mod macho_tests;
+#[cfg(test)]
+mod netware_tests;
 #[cfg(test)]
 mod te_tests;
 #[cfg(test)]
@@ -140,6 +144,9 @@ impl fmt::Display for Machine {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BinaryFormat {
     Mz,
+    Nlm,
+    Dsk,
+    Lan,
     Pe32,
     Pe64,
     Elf32,
@@ -156,6 +163,9 @@ impl fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Mz => "MZ",
+            Self::Nlm => "NLM",
+            Self::Dsk => "DSK",
+            Self::Lan => "LAN",
             Self::Pe32 => "PE32",
             Self::Pe64 => "PE32+",
             Self::Elf32 => "ELF32",
@@ -205,6 +215,7 @@ pub enum StructureKind {
     Relocation,
     DebugDirectory,
     DebugData,
+    EntryPoint,
 }
 
 impl fmt::Display for StructureKind {
@@ -215,6 +226,7 @@ impl fmt::Display for StructureKind {
             Self::Relocation => "relocation",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
+            Self::EntryPoint => "entry point",
         })
     }
 }
@@ -277,6 +289,7 @@ pub struct Executable {
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
+    pub netware: Option<NetWareHeader>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -501,6 +514,8 @@ fn parse_image<S: ByteSource>(
         dos::parse(reader, generation).map(Some)
     } else if magic.starts_with(b"VZ") {
         te::parse(reader, generation).map(Some)
+    } else if magic == *b"NetW" && netware::has_signature(reader)? {
+        netware::parse(reader, generation).map(Some)
     } else if magic == *b"\x7fELF" {
         elf::parse(reader, generation).map(Some)
     } else if macho::is_thin(magic) {
@@ -706,6 +721,7 @@ fn image<S: ByteSource>(
         entry: None,
         entry_mode: None,
         dos: None,
+        netware: None,
         slice: reader.slice,
         selected_slice: None,
         slices: Vec::new(),

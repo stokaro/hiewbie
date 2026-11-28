@@ -164,12 +164,10 @@ cover visiting, switching, and reopening files.
 | FMT-005 | Partial | [Mach-O], [Records], [S], [Symbols], [Structures CLI]: every bounded load command has raw bytes/status; sections/flags, LC_MAIN/LC_UNIXTHREAD for baseline ISAs, SG_HIGHVM, object/scattered/pair relocations and references in both byte orders. Export tries, dyld bindings/chained fixups, indirect-symbol bindings and loader-specific dynamic relocation targets remain open; no relocation application. |
 | FMT-006 | Implemented | [F], [A], [T], [ACLI]: fat32/fat64 descriptors, explicit selection and global mapping; deterministic first-slice default independent of host, selected thin members only. |
 | FMT-007 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| FMT-008 | Implemented | [TE], [Records], [Structure commands], [Structures UI], [Structures CLI], [DOS]: ../crates/hiewbie-core/src/formats/dos_tests.rs
-[DOS replay]: evidence/native-dos.cast
-[Structures replay]: one 40-byte TE/TE64 header with explicit machine-based widths, stripped-prefix translation, entry/sections, bounded relocation/debug records, raw fallback and exact patch/save/reopen. Unknown types/machines stay explicit. TE naming is specification-based; original HIEW TE dialog parity is not claimed. |
-| FMT-009 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| FMT-008 | Implemented | [TE], [Records], [Structure commands], [Structures UI], [Structures CLI], [Structures replay]: one 40-byte TE/TE64 header with explicit machine-based widths, stripped-prefix translation, entry/sections, bounded relocation/debug records, raw fallback and exact patch/save/reopen. Unknown types/machines stay explicit. TE naming is specification-based; original HIEW TE dialog parity is not claimed. |
+| FMT-009 | Partial | [NetWare], [NetWare replay], [Structures CLI]: type-based NLM/LAN/DSK version 4 x86 headers, bounded code/data/custom spans, checked entry/exit and near branch navigation, allocation-only data and raw fallback. Packed or other variants, loader tables and original-dialog appearance remain open. |
 | FMT-010 | Partial | [Capabilities]: finite evaluated WASM-module and ar-member candidates with generated experiment plans and explicit unavailable entries. The extension loader and added format readers remain unimplemented. |
-| FMT-011 | Partial | [Analysis], [TE], [Records]: TE/TE64 and initial [DOS] MZ inspection are implemented; remaining DOS behavior, NE/LE/LX and NetWare rows remain required. Modern readers do not remove legacy work. |
+| FMT-011 | Partial | [Analysis], [TE], [Records]: TE/TE64, initial [DOS] MZ inspection, and initial [NetWare] NLM/LAN/DSK inspection are available. DOS and NetWare loader behavior, NE/LE/LX and other legacy gaps remain required. |
 | FMT-012 | Implemented | [A], [T], [ACLI]: failed/unsupported detection retains raw access and a diagnostic; --headers fails clearly while --dump remains available. |
 | FMT-013 | Implemented | [F], [S], [T], [ST], [Structure commands], [Structures UI]: interpreted fields, symbols and format records retain exact backing ranges; metadata/source and checked target navigation are separate. |
 | FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, and [DOS] overlay boundaries have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
@@ -288,6 +286,10 @@ cover visiting, switching, and reopening files.
 [Structure commands]: ../crates/hiewbie-core/src/structure_navigation_tests.rs
 [Structures UI]: ../crates/hiewbie/src/terminal/structure_tests.rs
 [Structures CLI]: ../crates/hiewbie/tests/structures_cli.rs
+[DOS]: ../crates/hiewbie-core/src/formats/dos_tests.rs
+[DOS replay]: evidence/native-dos.cast
+[NetWare]: ../crates/hiewbie-core/src/formats/netware_tests.rs
+[NetWare replay]: evidence/native-netware.cast
 [Structures replay]: evidence/format-structures.cast
 [D]: ../crates/hiewbie-core/src/instructions/tests.rs
 [A]: ../crates/hiewbie-core/src/analysis_tests.rs

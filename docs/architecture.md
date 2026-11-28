@@ -165,7 +165,7 @@ Selected terminal stack and remaining dependency candidates:
 | Terminal | Ratatui 0.30.2 / Crossterm 0.29.0 selected | [Input ADR](adr/0002-terminal-input.md); enhanced keys and ConPTY remain gaps |
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
-| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS headers and mappings; bounded Mach-O/TE/DOS structure records; remaining directories, loader metadata and legacy families stay explicit |
+| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS/NetWare headers and mappings with bounded structure records; remaining directories, loader metadata and legacy families stay explicit |
 | Text assembly | In-tree bounded parsers, iced-x86 1.22.0 x86 encoder, and in-tree AArch64 word encoder | [ADR 0006](adr/0006-text-assembler-selection.md), [x86 core](x86-text-assembly.md), [AArch64 core](aarch64-text-assembly.md), and [Decode patch workflow](commands.md#decode-assembler) |
 
 The portable [capability registry](capabilities.md) reports the compiled backend
