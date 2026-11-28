@@ -33,7 +33,7 @@ Options:
       --exports       Print at most 64 parsed exports
       --capabilities  Report compiled features, backends, and limitations
       --json          Emit capability schema v1 JSON (with --capabilities)
-      --offset VALUE  Start at a file offset, or an absolute VA prefixed by .
+      --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
       --entry         Start at the parsed entry point; conflicts with --offset
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --endian ORDER  Override instruction order: little or big
@@ -480,7 +480,32 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
     if let Some(base) = image.image_base {
         writeln!(output, "Image base: VA {:016X}", base.get())?;
     }
-    if let Some(entry) = image.entry {
+    if let Some(dos) = image.dos {
+        writeln!(
+            output,
+            "Entry: DOS {} (load-relative {:X})",
+            dos.entry,
+            dos.entry.linear().get()
+        )?;
+        writeln!(output, "Stack: DOS {}", dos.stack)?;
+        writeln!(
+            output,
+            "DOS load module: FO {:X}+{:X}",
+            dos.load.offset.get(),
+            dos.load.len
+        )?;
+        if let Some(overlay) = dos.overlay {
+            writeln!(
+                output,
+                "DOS overlay: FO {:X}+{:X}",
+                overlay.offset.get(),
+                overlay.len
+            )?;
+        }
+        if let Some(offset) = dos.newer_header {
+            writeln!(output, "Newer header signature: FO {:X}", offset.get())?;
+        }
+    } else if let Some(entry) = image.entry {
         writeln!(output, "Entry: VA {:016X}", entry.get())?;
     } else {
         writeln!(output, "Entry: unavailable")?;
@@ -621,12 +646,17 @@ fn write_disassembly<S: ByteSource>(
     if rows.is_empty() {
         return writeln!(output, "<empty file>");
     }
+    let mapped_domain = if editor.executable().is_some_and(|image| image.dos.is_some()) {
+        "DOS"
+    } else {
+        "VA"
+    };
     for row in rows {
         write!(
             output,
             "FO {:016X} {} {:016X}  ",
             row.offset.get(),
-            if row.mapped { "VA" } else { "FO" },
+            if row.mapped { mapped_domain } else { "FO" },
             row.instruction.address.get()
         )?;
         for byte in row.instruction.bytes() {
@@ -640,7 +670,7 @@ fn write_disassembly<S: ByteSource>(
         if let Some(target) = row.instruction.direct_branch {
             write!(
                 output,
-                "  -> VA {:016X} ({})",
+                "  -> {mapped_domain} {:016X} ({})",
                 target.address.get(),
                 target.mode
             )?;

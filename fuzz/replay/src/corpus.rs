@@ -1,6 +1,8 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE fixture is shared with the existing frontend symbol tests.
 
+#[path = "../../../tests/fixtures/dos_images.rs"]
+mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
@@ -169,6 +171,7 @@ pub fn seeds() -> Vec<Seed> {
     }
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
+        ("dos-mz-relocations", dos_fixture::mz()),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),

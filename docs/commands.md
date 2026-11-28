@@ -345,6 +345,16 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
+For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
+F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
+F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
+when the DOS view is active. H opens exact header fields, and T opens
+relocation records. Enter follows a complete two-byte relocation target.
+R follows the four-byte metadata record. These actions leave stored values
+unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
+`0003:0004`. The segment is relative to the DOS load module. Unbacked
+addresses leave the cursor in place.
+
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
 Enter follows the target; R follows the source record. Unsupported or zero-fill

@@ -62,7 +62,7 @@ impl<S: ByteSource> Editor<S> {
     /// Decode the current file-backed instruction without altering the viewport.
     pub fn assembly_site(&mut self) -> Result<(DecodeMode, DecodedInstruction), Error> {
         self.require_code_edit()?;
-        self.refresh_analysis();
+        self.refresh_flat_assembly()?;
         let context = self.decode_context();
         let mode = context
             .mode
