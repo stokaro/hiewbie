@@ -14,7 +14,11 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `file.previous-argument` / `file.next-argument` | None | Move backward or forward through the argument list |
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
-| `edit.write-byte` | `u8` | Overwrite at the cursor and advance, clamped at EOF |
+| `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
+| `edit.toggle-insert` | None | Switch between overwrite and insert in Hex edit |
+| `edit.insert-fill` | `u64` length, `u8` byte | Insert repeated bytes at the Hex or Code cursor |
+| `edit.delete-bytes` | `u64` length | Delete that many bytes starting at the edit cursor |
+| `edit.truncate` | None | Set logical length to the edit cursor |
 | `edit.open-assembly` | None | Request an assembler dialog at a supported file-backed Code edit address |
 | `edit.nop-instruction` | None | Replace the selected instruction with aligned NOPs in Code edit with no block |
 | `edit.restore-byte` | None | Restore the source byte at the cursor, leaving the cursor in place |
@@ -23,6 +27,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.redo` | None | Reapply one undone command |
 | `block.toggle` | None | Start a mark, fix the tracked range, or clear the fixed block |
 | `block.clear` | None | Cancel or remove the block mark |
+| `block.delete` | None | Delete the fixed Hex or Code block in one transaction |
 | `block.select-all` | None | Fix a block over a nonempty file |
 | `block.resize` | None | Set the tracked endpoint to the cursor and fix the block |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
@@ -66,14 +71,27 @@ shared `parse_virtual_address` accepts full-width absolute addresses and rejects
 relative expressions. No macro/remote protocol compatibility is implied by this list.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
-F9 browses in view and saves in edit mode. F10 truncate remains pending.
+F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.
 
 Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's
-source, rebased after each save.
+source, rebased after each save. After a structural edit, they follow the
+original source offset of a surviving byte. An inserted byte gains a source
+origin after save.
+
+### Size-changing edits
+
+In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
+inserts a byte, Delete removes the byte at the cursor, and Ctrl+End reaches the
+insertion position at EOF. In Hex and Code, Shift+F3 prompts for a hexadecimal
+count and an optional two-digit fill byte, which defaults to `00`. Shift+F2
+confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
+cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
+dialog or discards staged edits when back in edit mode. F9 saves all pending
+changes. The original prompt layouts still require a paired runtime check.
 
 ### Decode assembler
 

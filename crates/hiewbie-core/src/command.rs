@@ -48,6 +48,11 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    ToggleInsert,
+    InsertFill { length: u64, byte: u8 },
+    DeleteBytes(u64),
+    Truncate,
+    DeleteBlock,
     RestoreByte,
     RestorePreviousByte,
     Undo,
@@ -112,6 +117,11 @@ impl Command {
             Self::BeginEdit => "edit.begin",
             Self::DiscardEdit => "edit.discard",
             Self::WriteByte(_) => "edit.write-byte",
+            Self::ToggleInsert => "edit.toggle-insert",
+            Self::InsertFill { .. } => "edit.insert-fill",
+            Self::DeleteBytes(_) => "edit.delete-bytes",
+            Self::Truncate => "edit.truncate",
+            Self::DeleteBlock => "block.delete",
             Self::RestoreByte => "edit.restore-byte",
             Self::RestorePreviousByte => "edit.restore-previous-byte",
             Self::Undo => "edit.undo",
@@ -186,7 +196,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     },
     CommandInfo {
         id: "edit.begin",
-        description: "Begin a pending overwrite transaction",
+        description: "Begin a pending byte edit transaction",
     },
     CommandInfo {
         id: "edit.discard",
@@ -194,7 +204,27 @@ pub const COMMANDS: &[CommandInfo] = &[
     },
     CommandInfo {
         id: "edit.write-byte",
-        description: "Overwrite the cursor byte and advance",
+        description: "Write a byte using the current input mode and advance",
+    },
+    CommandInfo {
+        id: "edit.toggle-insert",
+        description: "Switch between overwrite and insertion in Hex edit",
+    },
+    CommandInfo {
+        id: "edit.insert-fill",
+        description: "Stage a run of bytes at the cursor",
+    },
+    CommandInfo {
+        id: "edit.delete-bytes",
+        description: "Stage deletion of a checked byte range at the cursor",
+    },
+    CommandInfo {
+        id: "edit.truncate",
+        description: "Stage a new file length equal to the cursor",
+    },
+    CommandInfo {
+        id: "block.delete",
+        description: "Stage deletion of the fixed block and enter edit mode",
     },
     CommandInfo {
         id: "edit.open-assembly",
@@ -420,6 +450,7 @@ pub struct Editor<S: ByteSource> {
     cursor: FileOffset,
     mode: ViewMode,
     edit_session: Option<Arc<()>>,
+    insert_mode: bool,
     read_only: bool,
     analysis: Analysis,
     search: SearchSession,
@@ -437,6 +468,7 @@ impl<S: ByteSource> Editor<S> {
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
             edit_session: None,
+            insert_mode: false,
             read_only,
             analysis: Analysis::default(),
             search: SearchSession::default(),
@@ -479,6 +511,12 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub const fn is_editing(&self) -> bool {
         self.edit_session.is_some()
+    }
+
+    /// A Hex edit in this mode accepts insertion positions through EOF.
+    #[must_use]
+    pub const fn is_inserting(&self) -> bool {
+        self.insert_mode
     }
 
     #[must_use]
@@ -897,8 +935,15 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::DiscardEdit => {
                 if self.is_editing() {
+                    let structural = self.document.has_structural_edits();
                     self.document.discard();
                     self.edit_session = None;
+                    self.insert_mode = false;
+                    if structural {
+                        self.structure_changed();
+                    } else {
+                        self.cursor = self.clamp(self.cursor.get());
+                    }
                 }
             }
             Command::OpenAssembly => {
@@ -919,8 +964,60 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::WriteByte(byte) => {
                 self.require_editing()?;
-                self.document.overwrite(self.cursor, &[byte])?;
+                if self.insert_mode {
+                    self.document.insert_fill(self.cursor, 1, byte)?;
+                    self.structure_changed();
+                } else {
+                    self.document.overwrite(self.cursor, &[byte])?;
+                }
                 self.cursor = self.clamp(self.cursor.get().saturating_add(1));
+            }
+            Command::ToggleInsert => {
+                self.require_editing()?;
+                if self.mode != ViewMode::Hex {
+                    return Err(Error::Analysis(
+                        "Insert mode is available in Hex edit".into(),
+                    ));
+                }
+                self.insert_mode = !self.insert_mode;
+                self.cursor = self.clamp(self.cursor.get());
+            }
+            Command::InsertFill { length, byte } => {
+                self.require_resize()?;
+                self.document.insert_fill(self.cursor, length, byte)?;
+                if length != 0 {
+                    self.edit_session.get_or_insert_with(|| Arc::new(()));
+                    self.structure_changed();
+                }
+            }
+            Command::DeleteBytes(length) => {
+                self.require_editing()?;
+                self.require_resize()?;
+                self.document.delete(self.cursor, length)?;
+                if length != 0 {
+                    self.structure_changed();
+                }
+            }
+            Command::Truncate => {
+                self.require_editing()?;
+                self.require_resize()?;
+                let len = self.document.len();
+                self.document.truncate(self.cursor)?;
+                if self.document.len() != len {
+                    self.structure_changed();
+                }
+            }
+            Command::DeleteBlock => {
+                self.require_resize()?;
+                self.require_block_view()?;
+                let block = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .ok_or(Error::Block("Finish marking a block before deleting it"))?;
+                self.document.delete(block.range.offset, block.range.len)?;
+                self.edit_session = Some(Arc::new(()));
+                self.cursor = block.range.offset;
+                self.structure_changed();
             }
             Command::RestoreByte => {
                 self.require_editing()?;
@@ -934,13 +1031,17 @@ impl<S: ByteSource> Editor<S> {
                     self.cursor = offset;
                 }
             }
-            Command::Undo => {
+            Command::Undo | Command::Redo => {
                 self.require_editing()?;
-                self.document.undo()?;
-            }
-            Command::Redo => {
-                self.require_editing()?;
-                self.document.redo()?;
+                let len = self.document.len();
+                if command == Command::Undo {
+                    self.document.undo()?;
+                } else {
+                    self.document.redo()?;
+                }
+                if self.document.len() != len {
+                    self.structure_changed();
+                }
             }
             Command::ToggleBlock => {
                 self.require_block_view()?;
@@ -1214,7 +1315,32 @@ impl<S: ByteSource> Editor<S> {
         self.document.rebase(source);
         self.analysis.invalidate();
         self.edit_session = None;
+        self.insert_mode = false;
         self.cursor = self.clamp(self.cursor.get());
+    }
+
+    fn structure_changed(&mut self) {
+        self.cursor = self.clamp(self.cursor.get());
+        self.block = None;
+        self.bookmarks = Bookmarks::default();
+        self.search = SearchSession::default();
+        self.references = ReferenceSearch::default();
+        self.strings = None;
+        self.analysis.interpretation.slice = None;
+        self.analysis.history.clear();
+        self.analysis.invalidate();
+    }
+
+    fn require_resize(&self) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if self.mode == ViewMode::Text {
+            return Err(Error::Analysis(
+                "Use Hex or Decode to change the file length".into(),
+            ));
+        }
+        Ok(())
     }
 
     fn bookmark(&mut self, command: BookmarkCommand) -> Result<Effect, Error> {
@@ -1266,6 +1392,10 @@ impl<S: ByteSource> Editor<S> {
             self.finish_block();
         }
         self.mode = mode;
+        if mode != ViewMode::Hex && self.insert_mode {
+            self.insert_mode = false;
+            self.cursor = self.clamp(self.cursor.get());
+        }
     }
 
     fn finish_block(&mut self) {
@@ -1490,6 +1620,12 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn clamp(&self, offset: u64) -> FileOffset {
-        FileOffset::new(offset.min(self.document.len().saturating_sub(1)))
+        let length = self.document.len();
+        let last = if self.insert_mode {
+            length
+        } else {
+            length.saturating_sub(1)
+        };
+        FileOffset::new(offset.min(last))
     }
 }

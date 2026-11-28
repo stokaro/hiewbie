@@ -318,8 +318,8 @@ const HEX: &[Entry] = &[
     SAVE_STATE,
     PREV_FILE,
     FOLLOWING_FILE,
-    function("Shift-F2", "DelBlk", "Remove the marked range (planned)"),
-    function("Shift-F3", "Insert", "Insert at the current byte (planned)"),
+    function("Shift-F2", "DelBlk", "Stage removal of the marked range"),
+    function("Shift-F3", "Insert", "Insert a run of bytes at the cursor"),
     function(
         "Shift-F4",
         "PrtBlk",
@@ -479,7 +479,7 @@ const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
 const CRYPT: Entry = function("F7", "Crypt", "Transform the edit range (planned)");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
-const TRUNCATE: Entry = function("F10", "Trunc", "Shorten the file here (planned)");
+const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
 const CRYPT_SETTINGS: Entry = function(
     "Ctrl-F7",
     "CrySet",
@@ -505,6 +505,9 @@ const HEX_EDIT: &[Entry] = &[
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
+    key("Insert, Ctrl-B", "Toggle Hex insertion and overwrite"),
+    key("Shift-F3", "Stage a run of bytes at the cursor"),
+    key("Delete", "Remove the cursor byte in Insert mode"),
     RESTORE_PREVIOUS,
 ];
 
@@ -528,6 +531,7 @@ const CODE_EDIT: &[Entry] = &[
     FIRST_BYTE,
     LAST_BYTE,
     RESTORE_PREVIOUS,
+    key("Shift-F3", "Stage a run of bytes at the cursor"),
 ];
 
 const ASSEMBLY: &[Entry] = &[

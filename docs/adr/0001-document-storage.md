@@ -1,12 +1,12 @@
 # ADR 0001: bounded raw-byte documents and replacement saves
 
-Status: accepted for the first native overwrite editor; not a claim of complete
-M1, device editing, or crash recovery. Related requirements: EDIT-001..022,
+Status: accepted for native overwrite and bounded structural edits.
+Device editing and crash recovery remain open. Related requirements: EDIT-001..022,
 ADDR-001..002, IO-001..007, TEST-002/003/007/013.
 
 ## Decision
 
-`hiewbie-core` owns a fixed-length `Document<S: ByteSource>`. File offsets use the
+`hiewbie-core` owns a logical `Document<S: ByteSource>`. File offsets use the
 explicit `FileOffset(u64)` type. A source supplies bounded random reads; native
 files and in-memory fixtures use the same logical document operations. No mmap
 or whole-file buffer is required. A native source checks both the open handle
@@ -15,25 +15,47 @@ Unix opens use nonblocking flags before checking the opened object's type so
 that an accidental FIFO, including a replacement FIFO, cannot stall the editor.
 Only regular files are accepted by this adapter.
 
-Pending overwrites live in a sparse ordered map containing only differing bytes.
-History records contain the previous and next values for one changed span.
-Validation, source reads, and resource checks precede mutation. Undo/redo need
-no source reads. Overwriting a byte with its original value removes its pending
-entry; a no-op does not erase redo. Insert/delete and a piece-table strategy
-remain a separate decision, not a hidden whole-file copy.
+The logical layout stores ordered runs of source offsets, repeated fill bytes,
+or bounded literal buffers. Adjacent compatible runs coalesce. A splice retains
+its prior layout and deleted overwrite entries for undo. Reads traverse the
+layout and apply sparse overwrite entries keyed by logical offset. Surviving
+entries shift with their bytes. Validation, source reads when needed, and
+resource checks precede mutation. Undo/redo for structural edits needs no
+source reads. An empty insertion or deletion and truncation at EOF preserve
+history and generation. An insertion position can be at EOF, including offset
+zero for an empty source.
+
+Source-byte restore follows each surviving byte to its offset in the persisted
+source. Restoring an inserted byte reports that it has no source origin.
+Deletion followed by a separate insertion creates new bytes without source
+origin, even when the values match. Undoing deletion restores previous source
+provenance and pending overwrites. Discard returns to the original layout.
+A successful save makes every saved byte part of the new source baseline.
+
+Structural changes, including undo and redo, advance the logical generation.
+The editor clamps the numeric cursor and clears block marks, screen bookmarks,
+search and string sessions, reference results, branch-return history, and
+selected image scope. The explicit decoder profile persists. Interpretation
+is refreshed from the logical document. Insert, delete, and truncate operate
+on the specified byte range. Executable headers, checksums, offsets, and
+relocations are interpreted from the resulting bytes and receive no implicit
+updates.
 
 | Resource | Initial bound |
 | --- | ---: |
-| One read / overwrite span | 64 KiB |
+| One read, overwrite, or literal insertion | 64 KiB |
+| Runs in one logical layout | 4,096 |
 | Distinct pending byte offsets | 1 MiB |
-| Combined undo and redo payload | 8 MiB |
+| Combined undo and redo payload, including retained layouts | 8 MiB |
 | Combined history records | 4,096 |
 | Search literal | 4,096 bytes |
 | One search step | At most 64 KiB |
 
-Map/history overhead is additional but bounded by entry/record counts. Limits
-produce explicit errors before changing a transaction. They are not claims of
-measured memory ceilings. Search uses incremental KMP, preserves matches across
+Map/history overhead is additional and bounded by entry and record counts.
+Limits produce explicit errors before changing a transaction. A repeated-byte
+insertion uses a run independent of its length, and deletion retains source
+ranges instead of copying their bytes. Large arbitrary inserts and imports
+still need a spool and a disk-budget/recovery policy. Search uses incremental KMP, preserves matches across
 chunks, and rejects stale document generations. Cancellation drops the search.
 The frontend scans one bounded step per event-loop iteration.
 
@@ -104,7 +126,7 @@ place, and operation-specific I/O errors identify the failed save stage.
 - Save streams the full logical file and can need free space comparable to the
   file size. It is synchronous and has no progress/cancellation UI yet. Sparse
   extents are not preserved by this first copy strategy.
-- Raw devices, in-place patching, Save As, resizing, recovery exports, and
+- Raw devices, in-place patching, Save As, recovery exports, and
   preserving earlier transactions across a completed save are not implemented.
 
 ## Block export
@@ -134,7 +156,11 @@ clean-save timestamps, external changes, replacement, truncation, missing files,
 readonly/link policies, Unix executable mode, and actual sparse-file reads and
 pending edits beyond 4 GiB. The sparse test does not copy/save a multi-gigabyte
 file. [Adapter tests](../../crates/hiewbie/src/file.rs) inject writer failure and
-check temporary-path substitution. PTY tests exercise the real save path.
+check temporary-path substitution. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
+compare an independent byte and provenance oracle and check retained history for
+a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
+records insertion, truncation, block deletion/discard, and EOF append through
+the native save path.
 
 Exact dependency versions, sources, and licenses are in
 [dependencies.md](../dependencies.md). Fixtures are generated by these tests;

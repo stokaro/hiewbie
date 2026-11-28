@@ -71,9 +71,10 @@ The diagram also contains planned consumers; it does not claim a browser UI.
   need to fit in memory or the host address space.
 - Keep pending changes separate from persisted bytes. Text, hex, disassembly,
   structure views, and search all read the same logical document version.
-- Support overwrite efficiently and design insert/delete without cloning the
-  whole document per edit. A piece table, interval map, or equivalent structure
-  is an implementation decision to benchmark.
+- Use a bounded piece layout and sparse overwrites for insert, delete, and
+  truncate without cloning the source. Consecutive equal fill bytes share one
+  run. See the [storage ADR](adr/0001-document-storage.md) for the retained
+  provenance, invalidation policy, and current resource limits.
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit
@@ -103,7 +104,9 @@ The diagram also contains planned consumers; it does not claim a browser UI.
 
 Specify transaction behavior before implementing UI shortcuts. The compatibility
 contract distinguishes entering edit mode, committing an edit, saving, discarding
-an active edit, and undoing a previous command.
+an active edit, and undoing a previous command. Hex insert mode is explicit.
+Truncation and fixed-block deletion stage one reversible edit after confirmation.
+F9 persists the logical document, including pending changes in length.
 
 For ordinary files, provide a persistence strategy that detects conflicting
 external changes, handles partial writes and disk-full failures, and preserves

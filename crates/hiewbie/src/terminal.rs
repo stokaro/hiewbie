@@ -366,6 +366,7 @@ enum EntryColumn {
 enum PromptKind {
     Goto,
     RawBase,
+    Insert,
 }
 
 struct InputDialog {
@@ -381,8 +382,15 @@ enum ModeChoice {
     Code,
 }
 
+struct ResizeConfirmation {
+    command: Command,
+    title: &'static str,
+    detail: String,
+}
+
 enum Dialog {
     Input(InputDialog),
+    Resize(ResizeConfirmation),
     Search(SearchDialog),
     Strings(Box<strings::StringBrowser>),
     SearchNotice(&'static str),
@@ -479,8 +487,12 @@ impl<S: ByteSource> Ui<S> {
             self.notice("Pending hex digit cancelled; no partial byte was applied");
         }
         let previous_mode = self.editor.mode();
+        let previous_len = self.editor.document().len();
         match self.editor.dispatch(command) {
             Ok(Effect::None) => {
+                if self.editor.document().len() != previous_len {
+                    self.reset_structural_view();
+                }
                 if command == Command::NopInstruction {
                     self.pending_nibble = None;
                 }
@@ -544,6 +556,72 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
         }
+    }
+
+    fn reset_structural_view(&mut self) {
+        self.top = self.top.min(self.editor.cursor().get());
+        self.string_return = None;
+        self.scan_position = None;
+    }
+
+    fn apply_size_edit(&mut self, command: Command) -> Result<(), String> {
+        let length = self.editor.document().len();
+        let starting = !self.editor.is_editing();
+        let format = if starting {
+            self.editor.refresh_analysis();
+            self.editor.executable().map(|image| image.format)
+        } else {
+            self.edit_format
+        };
+        self.editor
+            .dispatch(command)
+            .map_err(|error| error.to_string())?;
+        let next = self.editor.document().len();
+        if next != length {
+            self.pending_nibble = None;
+            if starting {
+                self.entry_column = EntryColumn::Hex;
+                self.edit_format = format;
+                self.file_access = FileAccess::Write;
+            }
+            self.reset_structural_view();
+            self.notice(format!(
+                "Length {length:X} → {next:X}h | F9 saves | Esc discards"
+            ));
+        }
+        Ok(())
+    }
+
+    fn confirm_truncate(&mut self) -> UiAction {
+        self.dialog = Some(Dialog::Resize(ResizeConfirmation {
+            command: Command::Truncate,
+            title: " Trunc ",
+            detail: format!("Shorten to {:X}h bytes?", self.editor.cursor().get()),
+        }));
+        UiAction::Continue
+    }
+
+    fn confirm_delete_block(&mut self) -> UiAction {
+        if self.editor.is_read_only() {
+            self.notice("The document is open read-only");
+        } else if let Some(block) = self
+            .editor
+            .block_selection()
+            .filter(|block| !block.is_marking)
+        {
+            self.dialog = Some(Dialog::Resize(ResizeConfirmation {
+                command: Command::DeleteBlock,
+                title: " DelBlk ",
+                detail: format!(
+                    "Delete {:X}h bytes at {:X}h?",
+                    block.range.len,
+                    block.range.offset.get()
+                ),
+            }));
+        } else {
+            self.notice("Finish marking a block before deleting it");
+        }
+        UiAction::Continue
     }
 
     fn reject_paste(&mut self) {
@@ -697,6 +775,20 @@ impl<S: ByteSource> Ui<S> {
         {
             return UiAction::Continue;
         }
+        if self.editor.mode() != ViewMode::Text && key.modifiers == KeyModifiers::SHIFT {
+            match key.code {
+                KeyCode::F(2) if !self.editor.is_editing() => return self.confirm_delete_block(),
+                KeyCode::F(3) => {
+                    if self.editor.is_read_only() {
+                        self.notice("The document is open read-only");
+                    } else {
+                        self.open_prompt(PromptKind::Insert);
+                    }
+                    return UiAction::Continue;
+                }
+                _ => {}
+            }
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);
         }
@@ -785,7 +877,10 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
-            None => self.editor.is_editing() && !self.editor.document().is_empty(),
+            None => {
+                self.editor.is_editing()
+                    && (!self.editor.document().is_empty() || self.editor.is_inserting())
+            }
             _ => false,
         }
     }
@@ -945,6 +1040,16 @@ impl<S: ByteSource> Ui<S> {
     fn edit_key(&mut self, code: KeyCode) -> UiAction {
         match code {
             KeyCode::F(9) => self.save(),
+            KeyCode::F(10) if self.editor.mode() != ViewMode::Text => self.confirm_truncate(),
+            KeyCode::Insert if self.editor.mode() == ViewMode::Hex => {
+                self.dispatch(Command::ToggleInsert)
+            }
+            KeyCode::Delete
+                if self.editor.is_inserting()
+                    && self.editor.cursor().get() < self.editor.document().len() =>
+            {
+                self.dispatch(Command::DeleteBytes(1))
+            }
             KeyCode::Enter | KeyCode::F(2) if self.editor.mode() == ViewMode::Code => {
                 self.dispatch(Command::OpenAssembly)
             }
@@ -1002,7 +1107,11 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 };
                 if let Some(high) = self.pending_nibble.take() {
-                    self.hint("Byte overwrite applied; F9/Ctrl+S saves; Esc discards");
+                    self.hint(if self.editor.is_inserting() {
+                        "Byte inserted; F9/Ctrl+S saves; Esc discards"
+                    } else {
+                        "Byte overwrite applied; F9/Ctrl+S saves; Esc discards"
+                    });
                     self.dispatch(Command::WriteByte((high << 4) | digit as u8))
                 } else {
                     self.pending_nibble = Some(digit as u8);
@@ -1019,7 +1128,11 @@ impl<S: ByteSource> Ui<S> {
                     );
                     UiAction::Continue
                 } else {
-                    self.hint("Byte overwrite applied; F9/Ctrl+S saves; Esc discards");
+                    self.hint(if self.editor.is_inserting() {
+                        "Byte inserted; F9/Ctrl+S saves; Esc discards"
+                    } else {
+                        "Byte overwrite applied; F9/Ctrl+S saves; Esc discards"
+                    });
                     self.dispatch(Command::WriteByte(character as u8))
                 }
             }
@@ -1068,6 +1181,9 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::FindReferences)
             }
             KeyCode::Char('b' | 'B') if !self.editor.is_editing() => self.cycle_bitness(),
+            KeyCode::Char('b' | 'B') if self.editor.mode() == ViewMode::Hex => {
+                self.dispatch(Command::ToggleInsert)
+            }
             KeyCode::Char('a' | 'A') if !self.editor.is_editing() => {
                 self.open_analysis(AnalysisPage::Profiles);
                 UiAction::Continue
@@ -1080,7 +1196,12 @@ impl<S: ByteSource> Ui<S> {
                 let offset = if key.code == KeyCode::Home {
                     0
                 } else {
-                    self.editor.document().len().saturating_sub(1)
+                    let len = self.editor.document().len();
+                    if self.editor.is_inserting() {
+                        len
+                    } else {
+                        len.saturating_sub(1)
+                    }
                 };
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
                 self.editor.reset_search_origin();
@@ -1114,7 +1235,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn open_prompt(&mut self, kind: PromptKind) {
-        self.pending_nibble = None;
+        if kind != PromptKind::Insert {
+            self.pending_nibble = None;
+        }
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,
             input: String::new(),
@@ -1158,6 +1281,16 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::ReferenceMiss => return UiAction::Continue,
+            Dialog::Resize(confirmation) => {
+                if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+                    if let Err(error) = self.apply_size_edit(confirmation.command) {
+                        self.notice(error);
+                    }
+                } else {
+                    self.dialog = Some(Dialog::Resize(confirmation));
+                }
+                return UiAction::Continue;
+            }
             Dialog::Input(input) => input,
             Dialog::Analysis(dialog) => {
                 self.analysis_key(dialog, key);
@@ -1242,6 +1375,28 @@ impl<S: ByteSource> Ui<S> {
 
     fn apply_prompt(&mut self, prompt: &InputDialog) -> Result<(), String> {
         match prompt.kind {
+            PromptKind::Insert => {
+                let mut fields = prompt.input.split_whitespace();
+                let count = fields.next().ok_or("Enter an insertion length in hex")?;
+                let digits = count
+                    .strip_prefix("0x")
+                    .or_else(|| count.strip_prefix("0X"))
+                    .unwrap_or(count);
+                let length =
+                    u64::from_str_radix(digits, 16).map_err(|_| "Invalid insertion length")?;
+                let byte = if let Some(value) = fields.next() {
+                    if value.len() != 2 {
+                        return Err("The fill byte needs two hex digits".into());
+                    }
+                    u8::from_str_radix(value, 16).map_err(|_| "Invalid fill byte")?
+                } else {
+                    0
+                };
+                if length == 0 || fields.next().is_some() {
+                    return Err("Enter a nonzero length and an optional fill byte".into());
+                }
+                self.apply_size_edit(Command::InsertFill { length, byte })
+            }
             PromptKind::Goto => {
                 self.editor
                     .goto_expression(&prompt.input)

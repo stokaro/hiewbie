@@ -1251,6 +1251,48 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "structural.bin"
+    source = b"ABCDE"
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "insert, truncate, delete, and save", record=record) as session:
+        def expect_input(data: bytes, label: str, output: bytes) -> None:
+            start = len(session.output)
+            session.send(data, label)
+            if output not in session.output[start:]:
+                session.fail(f"{label} did not show {output!r}")
+
+        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+        session.send(F3, "Enter Hex overwrite mode")
+        expect_input(b"\x02", "Ctrl+B selects insert mode", b"INSERT")
+        session.send(b"58", "Insert X before C")
+        session.expect_file(source, mtime_ns=mtime)
+        expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
+        session.send(ESC, "Cancel truncation")
+        session.send(F10 + b"\r", "Confirm truncation at offset 3")
+        session.send(b"\x1a\x19", "Undo and redo truncation")
+        session.expect_file(source, mtime_ns=mtime)
+        session.send(F9, "Save the insertion and truncation", commit_path=path)
+        session.expect_file(b"ABX")
+
+        saved_mtime = path.stat().st_mtime_ns
+        session.send(F5 + b"0\r*" + RIGHT + b"*", "Mark the first two bytes")
+        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion confirmation", b"Delete 2h bytes at 0h?")
+        session.send(b"\r", "Stage deletion of the first two bytes")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+        session.send(ESC, "Discard the staged deletion")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+
+        session.send(F3 + b"\x02\x1b[1;5F21", "Enter insert mode and append ! at EOF")
+        session.send(F9, "Save and verify the appended byte", commit_path=path)
+        session.expect_file(b"ABX!")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1338,6 +1380,7 @@ def main() -> int:
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
+    parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
     if os.name != "posix":
@@ -1365,6 +1408,8 @@ def main() -> int:
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
+            print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -1500,6 +1545,14 @@ def main() -> int:
                 filename="assembly.exe",
             )
             print(f"Assembly recording: {options.record_assembly}")
+        if options.record_structural is not None:
+            write_recording(
+                options.record_structural,
+                structural_events,
+                title="hiewbie structural edits: insert, truncate, block delete, and EOF append",
+                filename="structural.bin",
+            )
+            print(f"Structural recording: {options.record_structural}")
         if options.record_strings is not None:
             write_recording(
                 options.record_strings,

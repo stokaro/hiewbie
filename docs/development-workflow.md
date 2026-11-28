@@ -106,7 +106,9 @@ fixtures and preserves the original terminal output.
 bookmarks in a synthetic fixture and verifies that the file remains unchanged.
 `--record-decode PATH` records automatic raw x86, lettered branch follow and
 return, and bitness switching.
-All fourteen PTY scenarios run in the existing native Unix CI jobs even without
+`--record-structural PATH` records explicit insert mode, truncation confirmation,
+fixed-block deletion and discard, and an exact EOF append.
+The PTY scenarios run in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
 [analysis](evidence/executable-analysis.cast),
@@ -114,6 +116,7 @@ recording options. The fixtures are generated. The terminal recordings cover
 [format structures](evidence/format-structures.cast),
 [search repeat](evidence/search-repeat.cast),
 [block workflow](evidence/block-workflow.cast),
+[structural edits](evidence/structural-edits.cast),
 [native cursor](evidence/native-cursor.cast),
 [calculator](evidence/calculator.cast),
 [file selection](evidence/files.cast), [file history](evidence/file-history.cast),

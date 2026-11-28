@@ -94,6 +94,10 @@ beyond 4 GiB, without loading the complete file into memory.
 | Decode, viewing | 1–9 / A–Z / 0 / Backspace | Follow a displayed direct destination, return, or cycle through reference hits |
 | Code, viewing | / | Restart decoding at the current byte |
 | Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
+| Hex edit | Insert / Ctrl+B | Toggle between overwrite and insertion |
+| Hex insert | Delete / Ctrl+End | Delete the current byte / reach the append position |
+| Hex / Code | Shift+F3 / Shift+F2 | Insert repeated bytes / confirm deletion of a completed block |
+| Hex / Code edit | F10 | Confirm pending truncation at the cursor |
 | Edit | F3 / Backspace | Restore the original current / previous byte |
 | Edit | Ctrl+Z / Ctrl+Y | Undo / redo pending byte changes |
 | Edit | F9 / Ctrl+S | Save and complete the transaction |
