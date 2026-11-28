@@ -30,6 +30,13 @@ pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
+        self.render_document(frame);
+        if let Some(prompt) = &self.screen_export {
+            prompt.render(frame, frame.area());
+        }
+    }
+
+    fn render_document(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
         if area.width == 0 || area.height == 0 {
             return;
@@ -905,7 +912,7 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
     }
 }
 
-fn render_input_field(frame: &mut Frame<'_>, field: Rect, input: &str, active: bool) {
+pub(super) fn render_input_field(frame: &mut Frame<'_>, field: Rect, input: &str, active: bool) {
     if field.width == 0 {
         return;
     }

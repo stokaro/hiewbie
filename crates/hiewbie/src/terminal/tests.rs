@@ -2239,3 +2239,74 @@ mod assembly_tests;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;
+
+#[test]
+fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
+    let raw = [0x90, 0xc3, 0x80, b'H', b'i'];
+    for (view, label) in [
+        (ViewMode::Hex, "90 C3 80 48"),
+        (ViewMode::Text, "Hi"),
+        (ViewMode::Code, "nop"),
+    ] {
+        let mut ui = ui(&raw);
+        ui.dispatch(Command::SetMode(view));
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        let completed = terminal.draw(|frame| ui.render(frame)).unwrap();
+        let text = super::screen_export::snapshot(completed.buffer).unwrap();
+        assert_eq!(text.lines().count(), 25);
+        assert!(text.lines().next().unwrap().contains("fixture.bin"));
+        assert!(text.contains(label), "{text}");
+        assert!(text.lines().last().unwrap().contains("Help"));
+        assert!(
+            text.lines()
+                .all(|line| ratatui::text::Span::raw(line).width() == 80)
+        );
+    }
+
+    let mut ui = ui(&raw);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('E'));
+    let pending = ui.pending_nibble;
+    assert_eq!(pending, Some(0xe));
+    let generation = ui.editor.document().generation();
+    let cursor = ui.editor.cursor();
+    let top = ui.top;
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let frame = terminal.draw(|frame| ui.render(frame)).unwrap();
+    let text = super::screen_export::snapshot(frame.buffer).unwrap();
+    assert!(text.contains("E0 C3"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT)),
+        UiAction::CaptureScreen
+    );
+    ui.screen_export = Some(ScreenPrompt::new(text));
+    assert!(screen(&mut ui, 80, 25).contains("Save screen (UTF-8)"));
+    ui.reject_paste();
+    assert!(screen(&mut ui, 80, 25).contains("Paste rejected"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, pending);
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(
+        (
+            ui.editor.cursor(),
+            ui.top,
+            ui.editor.document().generation()
+        ),
+        (cursor, top, generation)
+    );
+    assert_eq!(bytes(&mut ui), raw);
+
+    let mut viewing = self::ui(&raw);
+    key(&mut viewing, KeyCode::F(4));
+    assert_eq!(
+        control(&mut viewing, KeyCode::Char('p')),
+        UiAction::CaptureScreen
+    );
+    let frame = terminal.draw(|frame| viewing.render(frame)).unwrap();
+    let text = super::screen_export::snapshot(frame.buffer).unwrap();
+    assert!(text.contains("Select mode"));
+    viewing.screen_export = Some(ScreenPrompt::new(text));
+    key(&mut viewing, KeyCode::Esc);
+    assert!(matches!(viewing.dialog, Some(Dialog::Mode(_))));
+}

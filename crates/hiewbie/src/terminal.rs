@@ -8,6 +8,7 @@ mod code_view;
 mod help;
 mod hex_view;
 mod render;
+mod screen_export;
 mod search;
 mod strings;
 mod structures;
@@ -50,6 +51,7 @@ use calculator::Calculator;
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
+use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
 pub(crate) fn printable(byte: u8) -> char {
@@ -186,129 +188,159 @@ pub(crate) fn run(
         },
     };
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
-    let mut redraw = true;
     let mut export: Option<BlockExport> = None;
     let mut last_strings_frame = Instant::now();
 
-    loop {
-        if redraw {
-            guard.set_input_caret(ui.has_input_caret())?;
-            terminal.draw(|frame| ui.render(frame))?;
-        }
-        redraw = false;
-        let timeout = if ui.strings_scanning() {
-            Duration::ZERO
-        } else if ui.editor.is_searching() || export.is_some() {
-            Duration::from_millis(16)
-        } else {
-            Duration::from_millis(100)
-        };
-        if event::poll(timeout)? {
-            let action = match event::read()? {
-                Event::Key(key) => ui.key(key),
-                Event::Paste(_) => {
-                    ui.reject_paste();
-                    UiAction::Continue
-                }
-                Event::Resize(_, _) => UiAction::Continue,
-                _ => UiAction::Continue,
+    'draw: loop {
+        guard.set_input_caret(ui.has_input_caret())?;
+        let completed = terminal.draw(|frame| ui.render(frame))?;
+        let action = loop {
+            let timeout = if ui.screen_export.is_some() {
+                Duration::from_millis(100)
+            } else if ui.strings_scanning() {
+                Duration::ZERO
+            } else if ui.editor.is_searching() || export.is_some() {
+                Duration::from_millis(16)
+            } else {
+                Duration::from_millis(100)
             };
-            redraw = true;
-            match action {
-                UiAction::Exit => break,
-                UiAction::BrowseFiles => {
+            if event::poll(timeout)? {
+                let action = match event::read()? {
+                    Event::Key(key) => ui.key(key),
+                    Event::Paste(_) => {
+                        ui.reject_paste();
+                        UiAction::Continue
+                    }
+                    _ => UiAction::Continue,
+                };
+                if action == UiAction::CaptureScreen {
+                    match screen_export::snapshot(completed.buffer) {
+                        Ok(text) => ui.screen_export = Some(ScreenPrompt::new(text)),
+                        Err(error) => ui.notice(error),
+                    }
+                }
+                break action;
+            }
+            if advance_session(&mut ui, &mut export, &mut last_strings_frame) {
+                continue 'draw;
+            }
+        };
+        match action {
+            UiAction::Exit => break,
+            UiAction::BrowseFiles => {
+                choose_file(
+                    &mut terminal,
+                    &mut guard,
+                    &mut picker,
+                    &mut ui,
+                    &mut files,
+                    None,
+                )?;
+            }
+            UiAction::NavigateFile(navigation) => {
+                let list = match navigation {
+                    FileNavigation::History => Some(ListKind::Recent),
+                    FileNavigation::Arguments => Some(ListKind::Arguments),
+                    _ => None,
+                };
+                if let Some(list) = list {
                     choose_file(
                         &mut terminal,
                         &mut guard,
                         &mut picker,
                         &mut ui,
                         &mut files,
-                        None,
+                        Some(list),
                     )?;
-                }
-                UiAction::NavigateFile(navigation) => {
-                    let list = match navigation {
-                        FileNavigation::History => Some(ListKind::Recent),
-                        FileNavigation::Arguments => Some(ListKind::Arguments),
-                        _ => None,
-                    };
-                    if let Some(list) = list {
-                        choose_file(
-                            &mut terminal,
-                            &mut guard,
-                            &mut picker,
-                            &mut ui,
-                            &mut files,
-                            Some(list),
-                        )?;
-                    } else {
-                        files.advance(&mut ui, navigation);
-                    }
-                }
-                UiAction::Save => match save_document(ui.editor.document_mut()) {
-                    Ok(source) => {
-                        ui.editor.complete_save(source);
-                        ui.file_access = FileAccess::Updated;
-                        ui.pending_nibble = None;
-                        ui.hint("Saved; edit transaction completed");
-                    }
-                    Err(error) => ui.save_failed(error),
-                },
-                UiAction::ExportBlock(request) => match BlockExport::begin(
-                    ui.editor.document(),
-                    request.range,
-                    &request.path,
-                    request.offset,
-                    request.replace_existing,
-                ) {
-                    Ok(Some(operation)) => {
-                        export = Some(operation);
-                        ui.export_in_progress = true;
-                        ui.notice("Staging block export | Esc cancels");
-                    }
-                    Ok(None) => ui.confirm_block_output(),
-                    Err(error) => ui.report_export_failure(error.to_string()),
-                },
-                UiAction::CancelBlockExport => {
-                    export = None;
-                    ui.report_export_failure("Block export canceled");
-                }
-                UiAction::Continue => {}
-            }
-        }
-        if let Some(operation) = &mut export {
-            redraw = true;
-            match operation.step(ui.editor.document_mut()) {
-                Ok(ExportProgress::Staging { done, total }) => {
-                    ui.notice(format!(
-                        "Staging block output {done}/{total} bytes | Esc cancels"
-                    ));
-                }
-                Ok(ExportProgress::Complete { block_bytes }) => {
-                    export = None;
-                    ui.export_in_progress = false;
-                    ui.dialog = None;
-                    ui.notice(format!("Exported {block_bytes} block bytes"));
-                }
-                Err(error) => {
-                    export = None;
-                    ui.report_export_failure(error.to_string());
+                } else {
+                    files.advance(&mut ui, navigation);
                 }
             }
+            UiAction::Save => match save_document(ui.editor.document_mut()) {
+                Ok(source) => {
+                    ui.editor.complete_save(source);
+                    ui.file_access = FileAccess::Updated;
+                    ui.pending_nibble = None;
+                    ui.hint("Saved; edit transaction completed");
+                }
+                Err(error) => ui.save_failed(error),
+            },
+            UiAction::ExportBlock(request) => match BlockExport::begin(
+                ui.editor.document(),
+                request.range,
+                &request.path,
+                request.offset,
+                request.replace_existing,
+            ) {
+                Ok(Some(operation)) => {
+                    export = Some(operation);
+                    ui.export_in_progress = true;
+                    ui.notice("Staging block export | Esc cancels");
+                }
+                Ok(None) => ui.confirm_block_output(),
+                Err(error) => ui.report_export_failure(error.to_string()),
+            },
+            UiAction::CancelBlockExport => {
+                export = None;
+                ui.report_export_failure("Block export canceled");
+            }
+            UiAction::SaveScreen => {
+                if let Some(prompt) = &mut ui.screen_export {
+                    match prompt.save(ui.editor.document().source()) {
+                        Ok(true) => ui.screen_export = None,
+                        Ok(false) => {}
+                        Err(error) => prompt.report_failure(error),
+                    }
+                }
+            }
+            UiAction::Continue | UiAction::CaptureScreen => {}
         }
-        if ui.editor.is_searching() {
-            ui.advance_search();
-            redraw = true;
-        }
-        if ui.strings_scanning() {
-            ui.advance_strings();
-            if !ui.strings_scanning() || last_strings_frame.elapsed() >= Duration::from_millis(50) {
-                last_strings_frame = Instant::now();
-                redraw = true;
+        advance_session(&mut ui, &mut export, &mut last_strings_frame);
+    }
+    Ok(())
+}
+
+fn advance_session(
+    ui: &mut Ui<FileSource>,
+    export: &mut Option<BlockExport>,
+    last_strings_frame: &mut Instant,
+) -> bool {
+    if ui.screen_export.is_some() {
+        return false;
+    }
+    let mut redraw = false;
+    if let Some(operation) = export {
+        redraw = true;
+        match operation.step(ui.editor.document_mut()) {
+            Ok(ExportProgress::Staging { done, total }) => {
+                ui.notice(format!(
+                    "Staging block output {done}/{total} bytes | Esc cancels"
+                ));
+            }
+            Ok(ExportProgress::Complete { block_bytes }) => {
+                *export = None;
+                ui.export_in_progress = false;
+                ui.dialog = None;
+                ui.notice(format!("Exported {block_bytes} block bytes"));
+            }
+            Err(error) => {
+                *export = None;
+                ui.report_export_failure(error.to_string());
             }
         }
     }
-    Ok(())
+    if ui.editor.is_searching() {
+        ui.advance_search();
+        redraw = true;
+    }
+    if ui.strings_scanning() {
+        ui.advance_strings();
+        if !ui.strings_scanning() || last_strings_frame.elapsed() >= Duration::from_millis(50) {
+            *last_strings_frame = Instant::now();
+            redraw = true;
+        }
+    }
+    redraw
 }
 
 fn choose_file(
@@ -353,6 +385,8 @@ enum UiAction {
     Save,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
+    CaptureScreen,
+    SaveScreen,
     Exit,
 }
 
@@ -416,6 +450,7 @@ struct Ui<S: ByteSource> {
     dialog: Option<Dialog>,
     reopen_required: bool,
     export_in_progress: bool,
+    screen_export: Option<ScreenPrompt>,
     scan_position: Option<FileOffset>,
     string_return: Option<strings::StringReturn>,
 }
@@ -455,6 +490,7 @@ impl<S: ByteSource> Ui<S> {
             dialog: None,
             reopen_required: false,
             export_in_progress: false,
+            screen_export: None,
             scan_position: None,
             string_return: None,
         }
@@ -473,7 +509,10 @@ impl<S: ByteSource> Ui<S> {
     fn dispatch(&mut self, command: Command) -> UiAction {
         if !matches!(
             command,
-            Command::OpenCalculator | Command::OpenAssembly | Command::NopInstruction
+            Command::OpenCalculator
+                | Command::OpenAssembly
+                | Command::NopInstruction
+                | Command::ExportScreen
         ) && self.pending_nibble.take().is_some()
         {
             self.notice("Pending hex digit cancelled; no partial byte was applied");
@@ -523,6 +562,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(range)));
                 UiAction::Continue
             }
+            Ok(Effect::ExportScreen) => UiAction::CaptureScreen,
             Ok(Effect::OpenCalculator) => {
                 self.calculator.reopen();
                 self.dialog = Some(Dialog::Calculator);
@@ -547,6 +587,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn reject_paste(&mut self) {
+        if let Some(prompt) = &mut self.screen_export {
+            prompt.reject_paste();
+            return;
+        }
         if !matches!(self.dialog, Some(Dialog::Calculator | Dialog::Assembly(_))) {
             self.pending_nibble = None;
         }
@@ -581,6 +625,24 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             };
+        }
+        if let Some(prompt) = &mut self.screen_export {
+            return match prompt.key(key) {
+                ScreenKey::Continue => UiAction::Continue,
+                ScreenKey::Cancel => {
+                    self.screen_export = None;
+                    UiAction::Continue
+                }
+                ScreenKey::Save => UiAction::SaveScreen,
+            };
+        }
+        let export_screen = matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('p' | 'P'), KeyModifiers::ALT)
+        ) || (is_control_char(key, 'p')
+            && !matches!(self.dialog, Some(Dialog::Assembly(_))));
+        if export_screen && !self.export_in_progress {
+            return self.dispatch(Command::ExportScreen);
         }
         self.show_hex_message = false;
         if self.editor.is_searching() {
@@ -775,6 +837,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
+        if self.screen_export.is_some() {
+            return true;
+        }
         if self.reopen_required || self.export_in_progress || self.editor.is_searching() {
             return false;
         }
@@ -791,7 +856,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn editing_caret_visible(&self) -> bool {
-        self.editor.is_editing() && self.dialog.is_none()
+        self.editor.is_editing() && self.dialog.is_none() && self.screen_export.is_none()
     }
 
     fn page_step(&self) -> i64 {

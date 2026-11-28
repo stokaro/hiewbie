@@ -250,6 +250,11 @@ Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.
 
+The screen-export command returns a frontend effect. The native frontend takes
+the character cells from its last completed terminal frame before opening the
+output prompt. The frontend owns encoding and destination handling. The core
+keeps the document and command state independent of the displayed frame.
+
 The WASM product uses the same document/command behavior through a browser
 terminal adapter. It needs real local file import, navigation, edit, and patched
 file export. Native device access and Windows DLL extensions have separate,

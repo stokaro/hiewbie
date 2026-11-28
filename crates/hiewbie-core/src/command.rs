@@ -58,6 +58,7 @@ pub enum Command {
     ResizeBlock,
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
+    ExportScreen,
     OpenCalculator,
     OpenAssembly,
     NopInstruction,
@@ -122,6 +123,7 @@ impl Command {
             Self::ResizeBlock => "block.resize",
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
+            Self::ExportScreen => "view.export-screen",
             Self::OpenCalculator => "tools.calculator",
             Self::OpenAssembly => "edit.open-assembly",
             Self::NopInstruction => "edit.nop-instruction",
@@ -255,6 +257,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "analysis.string-references",
         description: "Find references to the address of a current string result",
+    },
+    CommandInfo {
+        id: "view.export-screen",
+        description: "Request a snapshot of the rendered view",
     },
     CommandInfo {
         id: "tools.calculator",
@@ -408,6 +414,7 @@ pub enum Effect {
     FileNavigation(FileNavigation),
     Save,
     ExportBlock(FileRange),
+    ExportScreen,
     OpenCalculator,
     OpenAssembly,
     OpenStrings,
@@ -993,6 +1000,7 @@ impl<S: ByteSource> Editor<S> {
                 self.start_references(false, Some(offset))?;
             }
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
+            Command::ExportScreen => return Ok(Effect::ExportScreen),
             Command::ExportBlock => {
                 self.require_block_view()?;
                 let block = self

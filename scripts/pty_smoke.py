@@ -1251,6 +1251,54 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "screen.bin"
+    output = directory / "screen.txt"
+    modal = directory / "dialog.txt"
+    original = b"\x90\xc3\x80Hi" * 10
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "UTF-8 screen export", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1bp", "Capture the Hex frame with Alt+P")
+        session.resize(100, 30)
+        session.send(b"screen.txt\r", "Write the frame captured before resize", commit_path=output)
+        captured = output.read_bytes()
+        rows = captured.decode("utf-8").split("\n")
+        if (len(rows) != HEIGHT + 1 or rows[-1] or any(len(row) != WIDTH for row in rows[:-1])
+                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
+                or "90 C3 80 48-69" not in rows[1] or "ÇHi" not in rows[1]
+                or b"\x1b" in captured or b"Save screen" in captured):
+            session.fail("saved text differs from the visible Hex frame before resize")
+
+        session.send(b"\x10", "Capture again with Ctrl+P")
+        session.send(b"screen.txt\r", "Request replacement of the first snapshot")
+        session.send(b"\r", "Enter cannot confirm replacement", require_output=False)
+        session.send(ESC, "Cancel replacement")
+        if output.read_bytes() != captured:
+            session.fail("canceling the replacement changed the existing snapshot")
+
+        session.send(F4, "Open Select mode")
+        session.send(b"\x10", "Capture the visible mode chooser")
+        session.send(b"dialog.txt\r", "Write the mode chooser snapshot", commit_path=modal)
+        captured_modal = modal.read_bytes()
+        if (len(captured_modal.splitlines()) != 30 or b"Select mode" not in captured_modal
+                or b"Save screen" in captured_modal):
+            session.fail("saving the mode chooser did not capture its visible cells")
+
+        session.send(b"\x10", "Capture the restored mode chooser")
+        session.send(b"screen.txt\r", "Request replacement of the Hex snapshot")
+        session.send(b"y", "Confirm replacement with Y", commit_path=output)
+        if output.read_bytes() != captured_modal:
+            session.fail("confirmed replacement differs from the captured mode chooser")
+        session.send(ESC, "Close the restored mode chooser")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1339,6 +1387,7 @@ def main() -> int:
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
+    parser.add_argument("--record-screen", type=Path, help="record screen export before resize, cancel, and replacement")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("Unix PTYs are required; Windows ConPTY needs a separate harness")
@@ -1365,6 +1414,8 @@ def main() -> int:
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
+            print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -1508,6 +1559,14 @@ def main() -> int:
                 filename="strings.bin",
             )
             print(f"Strings recording: {options.record_strings}")
+        if options.record_screen is not None:
+            write_recording(
+                options.record_screen,
+                screen_events,
+                title="hiewbie screen export: frozen frame, mode chooser, cancel, and replacement",
+                filename="screen.bin",
+            )
+            print(f"Screen recording: {options.record_screen}")
         print("PASS: exact termios and alternate-screen/paste/cursor restoration in all sessions")
         return 0
     except (SmokeFailure, OSError, subprocess.SubprocessError) as error:

@@ -54,6 +54,9 @@ The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. The
 [history observations][History observation] and [history replay][History replay]
 cover visiting, switching, and reopening files.
+The [screen replay][Screen replay] covers native Alt+P and Ctrl+P UTF-8 export,
+including modal capture and overwrite confirmation. The original file format
+and browser download remain open in [#35](https://github.com/stokaro/hiewbie/issues/35).
 
 ## KEY
 
@@ -309,6 +312,7 @@ cover visiting, switching, and reopening files.
 [Calculator tests]: ../crates/hiewbie-core/src/calculator_tests.rs
 [Calculator contract]: calculator.md
 [Cursor replay]: evidence/native-cursor.cast
+[Screen replay]: evidence/native-screen.cast
 [Dialog observation]: evidence/hiew-8.63-windows-dialogs.json
 [Hex observation]: evidence/hiew-8.63-windows-hex.json
 [Help observation]: evidence/hiew-8.63-windows-help.json
