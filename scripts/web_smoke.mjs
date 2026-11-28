@@ -79,34 +79,42 @@ try {
     const tabs = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
     const tab = tabs.find((entry) => entry.type === "page");
     assert(tab, "Chromium opened a page target");
-    socket = new WebSocket(tab.webSocketDebuggerUrl);
+    const endpoint = new URL(tab.webSocketDebuggerUrl);
+    assert.equal(endpoint.origin, `ws://127.0.0.1:${debugPort}`);
+    socket = new WebSocket(endpoint);
     await once(socket, "open", { signal: AbortSignal.timeout(15_000) });
     let nextId = 1;
-    const pending = new Map();
+    let pending;
     const browserActions = [];
     socket.addEventListener("message", ({ data }) => {
         const message = JSON.parse(data);
         if (message.method === "Network.requestWillBeSent") {
             browserActions.push(message.params.request);
         }
-        const callback = pending.get(message.id);
-        if (callback) callback(message);
+        const command = pending;
+        if (!command || message.id !== command.id) return;
+        pending = undefined;
+        clearTimeout(command.timer);
+        if (message.error) command.reject(new Error(`${command.method}: ${message.error.message}`));
+        else command.fulfill(message.result);
     });
 
     function cdp(method, params = {}) {
+        assert.equal(pending, undefined, "The smoke test sends one DevTools command at a time");
         const id = nextId++;
         return new Promise((fulfill, reject) => {
             const timer = setTimeout(() => {
-                pending.delete(id);
+                pending = undefined;
                 reject(new Error(`Chromium did not respond to ${method}`));
             }, 20_000);
-            pending.set(id, (message) => {
+            pending = { id, method, timer, fulfill, reject };
+            try {
+                socket.send(JSON.stringify({ id, method, params }));
+            } catch (error) {
                 clearTimeout(timer);
-                pending.delete(id);
-                if (message.error) reject(new Error(`${method}: ${message.error.message}`));
-                else fulfill(message.result);
-            });
-            socket.send(JSON.stringify({ id, method, params }));
+                pending = undefined;
+                reject(error);
+            }
         });
     }
     async function evaluate(expression) {
@@ -242,6 +250,31 @@ try {
     await poll("the large local file", async () => (await text("#filename")) === "large.bin");
     await goto("0000000100000000");
     await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));
+    await evaluate(`
+        (() => {
+            const create = URL.createObjectURL;
+            URL.createObjectURL = (blob) => {
+                globalThis.verifiedDownload = blob;
+                return create.call(URL, blob);
+            };
+        })()
+    `);
+    await key("F3");
+    await poll("large file edit", async () => (await text("#position")).includes("EDITMODE"));
+    await key("D");
+    await key("E");
+    await waitPosition("0000000100000001");
+    await key("F9");
+    await waitStatus("Patched copy ready");
+    // Inspect a six-byte tail so we can verify high-offset export without
+    // writing a sparse-like 4 GiB file to the runner's disk.
+    const tail = await evaluate(`
+        verifiedDownload.slice(4294967292).arrayBuffer()
+            .then((buffer) => [verifiedDownload.size, ...new Uint8Array(buffer)])
+    `);
+    assert.deepEqual(tail, [4294967298, 0, 0, 0, 0, 0xde, 0xc3]);
+    await key("Escape");
+    await poll("discarded high-offset edit", async () => !(await text("#position")).includes("EDITMODE"));
     await goto("0000000000000000");
     await clickLabel("F7 Search");
     await submit("FF EE DD CC");
@@ -252,7 +285,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, and read above 4 GiB.");
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, and read and staged an edit above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;
