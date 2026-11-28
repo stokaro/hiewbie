@@ -180,8 +180,8 @@ impl<'a> Registry<'a> {
 
 /// Query the exact production catalog used by native and headless output.
 ///
-/// The portable core also exposes this API to future browser adapters. It does
-/// not imply that a browser frontend or every required runtime target exists.
+/// Browser adapters can use the same inventory. Runtime support and frontend
+/// command coverage require their own evidence.
 #[must_use]
 pub const fn current() -> CapabilityReport<'static> {
     report(BUILT_INS)

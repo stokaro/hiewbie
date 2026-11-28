@@ -19,8 +19,9 @@ totals and available native-host results for each identified commit.
 
 The [build strategy][Build] retains six native CI targets, compile-only checks
 for RISC-V and FreeBSD x64, and the pinned-toolchain blocker for native FreeBSD
-ARM64. WebAssembly core compilation establishes neither browser execution nor
-a browser frontend. Release packaging remains open. M0-M2 remain partial; M3-M6
+ARM64. The packaged [browser editor][Web editor] has a [Chromium replay][Web test]
+with local import, shared commands, and an exact patched download. Full release
+packaging remains open. M0-M2 remain partial; M3-M6
 and the parent epic remain open.
 
 The [capability catalog][Capabilities] reports compiled implementation scope
@@ -60,7 +61,7 @@ cover visiting, switching, and reopening files.
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
-| KEY-002 | Partial | [A], [T], [ACLI]: terminal dialogs, shortcuts and headless inspection use shared application commands; macro/browser callers pending. |
+| KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [Reference]: hexadecimal, decimal t, relative and dotted absolute-VA syntax reject overflow/unavailable mappings; original current-section-relative dotted interpretation remains open. |
 | KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. Additional buffer, truncation, and timestamp behavior remain open. |
@@ -276,7 +277,7 @@ cover visiting, switching, and reopening files.
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
-| TEST-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The remaining required artifacts still need release qualification. |
 
 ## Evidence index
 
@@ -300,6 +301,8 @@ cover visiting, switching, and reopening files.
 [CLI]: ../crates/hiewbie/tests/cli.rs
 [ACLI]: ../crates/hiewbie/tests/analysis_cli.rs
 [P]: ../scripts/pty_smoke.py
+[Web editor]: ../web/README.md
+[Web test]: ../scripts/web_smoke.mjs
 [PH]: ../scripts/test_pty_smoke.py
 [Block observation]: evidence/hiew-8.63-windows-blocks.json
 [Block export]: ../crates/hiewbie/tests/block_export.rs
