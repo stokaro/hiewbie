@@ -7,6 +7,7 @@ mod calculator;
 mod code_view;
 mod help;
 mod hex_view;
+mod pe_header;
 mod render;
 mod search;
 mod strings;
@@ -1140,6 +1141,10 @@ impl<S: ByteSource> Ui<S> {
                 self.search_key(search, key);
                 return UiAction::Continue;
             }
+            Dialog::Analysis(dialog) => {
+                self.analysis_key(dialog, key);
+                return UiAction::Continue;
+            }
             Dialog::Strings(strings) => {
                 self.strings_key(strings, key);
                 return UiAction::Continue;
@@ -1159,10 +1164,6 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::ReferenceMiss => return UiAction::Continue,
             Dialog::Input(input) => input,
-            Dialog::Analysis(dialog) => {
-                self.analysis_key(dialog, key);
-                return UiAction::Continue;
-            }
             Dialog::Help(mut help) => {
                 if !help.closes(key) {
                     self.dialog = Some(Dialog::Help(help));

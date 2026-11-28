@@ -22,6 +22,8 @@ pub(super) enum HelpTopic {
     Edit(ViewMode),
     Search,
     Assembly,
+    PeHeader,
+    PeSections,
     Strings,
     Calculator,
 }
@@ -40,6 +42,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
             Self::Assembly => "[Assembler]",
+            Self::PeHeader => "[HeaderPE]",
+            Self::PeSections => "[PE Object]",
             Self::Strings => "[Strings]",
             Self::Calculator => "[Calculator]",
         }
@@ -57,6 +61,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
@@ -620,6 +626,23 @@ const FIND: &[Entry] = &[
     key("Insert", "Toggle insertion in the field (planned)"),
     key("Ctrl-End, Alt-X", "Trim the rest of the field (planned)"),
     key("Shift-Insert", "Clipboard paste is unavailable"),
+];
+
+const PE_HEADER: &[Entry] = &[
+    key("Escape", "Return to the document"),
+    key("H", "Browse numeric fields and their source bytes"),
+    key("Alt-F9", "Toggle UTC timestamp display"),
+    FUNCTIONS,
+    function("F4", "GoHdr", "Go to the PE signature"),
+    function("F5", "Entry", "Follow the file-backed entry point"),
+    function("F6", "ObjTbl", "Inspect sections"),
+    function("F7", "Import", "Inspect import records"),
+    function("F9", "Export", "Inspect export records"),
+];
+
+const PE_SECTIONS: &[Entry] = &[
+    key("Enter", "Follow the selected section's file bytes"),
+    key("Escape", "Return to the PE summary"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[

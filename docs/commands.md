@@ -332,9 +332,16 @@ for a read-only source and requires a distinct regular output file.
 
 ## Analysis contexts
 
-F8/Ctrl+O opens executable metadata. F5 follows the entry point; F6 lists PE
-or TE sections, or ELF/Mach-O load regions; F4 lists numeric header fields; S lists fat
-Mach-O slices. Enter follows the selected backed range or selects a slice.
+F8/Ctrl+O opens executable metadata. In the PE summary, F4 GoHdr follows the
+PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
+table. Enter follows the selected section's file bytes. Escape returns one
+level at a time. F1 opens contextual Help, H opens numeric header fields and
+Alt+F9 toggles the timestamp between local time and UTC when the host supplies
+a local offset. The compact layout shows one column below 75 cells.
+
+For other supported formats, F5 follows the entry point, F6 lists TE sections
+or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
+Enter follows the selected backed range or selects a slice.
 F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which

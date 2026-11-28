@@ -28,30 +28,22 @@ pub(super) fn parse<S: ByteSource>(
     if optional_size < 64 {
         return Err(reader.invalid("PE optional header is too short", optional));
     }
-    let bytes = reader.read::<64>(optional)?;
-    let magic = u16_at(&bytes, 0, Endian::Little);
-    let (format, bitness, minimum, base_offset, base_size, base) = match magic {
-        0x10b => (
-            BinaryFormat::Pe32,
-            32,
-            96,
-            28,
-            4,
-            u64::from(u32_at(&bytes, 28, Endian::Little)),
-        ),
-        0x20b => (
-            BinaryFormat::Pe64,
-            64,
-            112,
-            24,
-            8,
-            u64_at(&bytes, 24, Endian::Little),
-        ),
+    let magic = u16::from_le_bytes(reader.read::<2>(optional)?);
+    let (format, bitness, minimum, base_offset, base_size) = match magic {
+        0x10b => (BinaryFormat::Pe32, 32, 96_usize, 28_usize, 4),
+        0x20b => (BinaryFormat::Pe64, 64, 112_usize, 24_usize, 8),
         _ => return Err(FormatError::Unsupported("this PE optional-header magic")),
     };
-    if optional_size < minimum {
+    if optional_size < minimum as u64 {
         return Err(reader.invalid("PE optional header is too short", optional));
     }
+    let mut bytes = [0; 112];
+    reader.read_into(optional, &mut bytes[..minimum])?;
+    let base = if bitness == 64 {
+        u64_at(&bytes, base_offset, Endian::Little)
+    } else {
+        u64::from(u32_at(&bytes, base_offset, Endian::Little))
+    };
     if matches!(
         (machine, bitness),
         (Machine::X86_64 | Machine::Aarch64, 32)
@@ -59,12 +51,11 @@ pub(super) fn parse<S: ByteSource>(
     ) {
         return Err(reader.invalid("PE machine and optional-header width disagree", pe + 4));
     }
-    let directory_bytes = reader.read::<4>(optional + minimum - 4)?;
-    let directories = u64::from(u32_at(&directory_bytes, 0, Endian::Little));
-    if directories > (optional_size - minimum) / 8 {
+    let directories = u64::from(u32_at(&bytes, minimum - 4, Endian::Little));
+    if directories > (optional_size - minimum as u64) / 8 {
         return Err(reader.invalid(
             "PE directory count exceeds the optional header",
-            optional + minimum - 4,
+            optional + minimum as u64 - 4,
         ));
     }
     let table = optional + optional_size;
@@ -77,12 +68,13 @@ pub(super) fn parse<S: ByteSource>(
             optional + 60,
         ));
     }
-    base.checked_add(memory_size)
-        .ok_or_else(|| reader.invalid("PE image address overflow", optional + base_offset))?;
+    base.checked_add(memory_size).ok_or_else(|| {
+        reader.invalid("PE image address overflow", optional + base_offset as u64)
+    })?;
     if bitness == 32 && memory_size > (1_u64 << 32) - base {
         return Err(reader.invalid(
             "PE32 virtual image range exceeds 32 bits",
-            optional + base_offset,
+            optional + base_offset as u64,
         ));
     }
     let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
@@ -121,7 +113,7 @@ pub(super) fn parse<S: ByteSource>(
         &mut result,
         "Optional.ImageBase",
         base,
-        optional + base_offset,
+        optional + base_offset as u64,
         base_size,
     )?;
     reader.field(
@@ -149,9 +141,10 @@ pub(super) fn parse<S: ByteSource>(
         &mut result,
         "Optional.NumberOfRvaAndSizes",
         directories,
-        optional + minimum - 4,
+        optional + minimum as u64 - 4,
         4,
     )?;
+    add_summary_fields(reader, &mut result, pe, &header, optional, &bytes)?;
     reader.region(
         &mut result,
         Region {
@@ -206,4 +199,81 @@ pub(super) fn parse<S: ByteSource>(
         }
     }
     Ok(result)
+}
+
+fn add_summary_fields<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    result: &mut Executable,
+    pe: u64,
+    coff: &[u8; 24],
+    optional: u64,
+    bytes: &[u8; 112],
+) -> Result<(), FormatError> {
+    for (offset, name) in [
+        (8, "COFF.TimeDateStamp"),
+        (12, "COFF.PointerToSymbolTable"),
+        (16, "COFF.NumberOfSymbols"),
+    ] {
+        let value = u64::from(u32_at(coff, offset, Endian::Little));
+        reader.field(result, name, value, pe + offset as u64, 4)?;
+    }
+    for (offset, name) in [
+        (2, "Optional.MajorLinkerVersion"),
+        (3, "Optional.MinorLinkerVersion"),
+    ] {
+        reader.field(
+            result,
+            name,
+            u64::from(bytes[offset]),
+            optional + offset as u64,
+            1,
+        )?;
+    }
+    for (offset, name) in [
+        (4, "Optional.SizeOfCode"),
+        (8, "Optional.SizeOfInitializedData"),
+        (12, "Optional.SizeOfUninitializedData"),
+        (20, "Optional.BaseOfCode"),
+        (32, "Optional.SectionAlignment"),
+        (36, "Optional.FileAlignment"),
+        (64, "Optional.CheckSum"),
+    ] {
+        let value = u64::from(u32_at(bytes, offset, Endian::Little));
+        reader.field(result, name, value, optional + offset as u64, 4)?;
+    }
+    if result.bitness == 32 {
+        let value = u64::from(u32_at(bytes, 24, Endian::Little));
+        reader.field(result, "Optional.BaseOfData", value, optional + 24, 4)?;
+    }
+    for (offset, name) in [
+        (40, "Optional.MajorOperatingSystemVersion"),
+        (42, "Optional.MinorOperatingSystemVersion"),
+        (44, "Optional.MajorImageVersion"),
+        (46, "Optional.MinorImageVersion"),
+        (48, "Optional.MajorSubsystemVersion"),
+        (50, "Optional.MinorSubsystemVersion"),
+        (68, "Optional.Subsystem"),
+    ] {
+        let value = u64::from(u16_at(bytes, offset, Endian::Little));
+        reader.field(result, name, value, optional + offset as u64, 2)?;
+    }
+    let width = if result.bitness == 64 { 8 } else { 4 };
+    for (index, name) in [
+        "Optional.SizeOfStackReserve",
+        "Optional.SizeOfStackCommit",
+        "Optional.SizeOfHeapReserve",
+        "Optional.SizeOfHeapCommit",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let offset = 72 + index * width;
+        let value = if width == 8 {
+            u64_at(bytes, offset, Endian::Little)
+        } else {
+            u64::from(u32_at(bytes, offset, Endian::Little))
+        };
+        reader.field(result, name, value, optional + offset as u64, width as u64)?;
+    }
+    Ok(())
 }

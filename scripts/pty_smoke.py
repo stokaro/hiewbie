@@ -54,6 +54,7 @@ F2 = b"\x1bOQ"
 F3 = b"\x1bOR"
 F4 = b"\x1bOS"
 F5 = b"\x1b[15~"
+F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
 F9 = b"\x1b[20~"
@@ -1051,7 +1052,11 @@ def analyze_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
     os.utime(path, ns=(fixed_ns, fixed_ns))
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "PE code, branches, and virtual goto", record=record) as session:
-        session.send(F8, "F8: inspect PE32+ headers")
+        session.send(F8, "F8: inspect the PE32+ summary")
+        session.send(F6, "Header F6: inspect the section table")
+        session.send(ESC, "Escape: return to the PE summary")
+        session.send(F4, "Header F4: follow the PE signature")
+        session.send(F8, "Reopen the PE32+ summary")
         session.send(F5, "Header F5: goto entry at file 200 / VA 140001000")
         session.send(F4, "F4: choose mode at the entry")
         session.send(DOWN, "select Code in the mode menu")
