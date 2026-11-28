@@ -468,6 +468,12 @@ I = `hiew8.ini`.
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
 
+The bundled H21 DOS header Help identifies F2 GoOvr, F4 Image, F5 Entry,
+F6 NewExe, and F10 GoHdr in the MZ header context. Hiewbie implements these
+jumps over checked file ranges. The command list does not establish the
+original DOS dialog geometry, nested overlay-header navigation, or COM
+default selection.
+
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
 the string in Text and Hex from searching for its references in Code. It
 describes the marked-block default, a length floor of four, and wildcard

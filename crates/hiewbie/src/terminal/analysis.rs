@@ -148,6 +148,36 @@ impl<S: ByteSource> Ui<S> {
         dialog.selected = dialog.selected.min(count.saturating_sub(1));
         let previous = (dialog.page, dialog.selected);
         let mut close = false;
+        let dos = self.editor.executable().and_then(|image| image.dos);
+        if let Some(dos) = dos.filter(|_| dialog.page == AnalysisPage::Overview) {
+            let jump = match key.code {
+                KeyCode::F(2) => Some((dos.overlay.map(|range| range.offset), "DOS overlay")),
+                KeyCode::F(4) => Some((
+                    (dos.load.len != 0).then_some(dos.load.offset),
+                    "DOS load module",
+                )),
+                KeyCode::F(6) => Some((dos.newer_header, "newer executable header")),
+                KeyCode::F(10) => Some((
+                    self.editor.executable().map(|image| image.slice.offset),
+                    "DOS header",
+                )),
+                _ => None,
+            };
+            if let Some((target, label)) = jump {
+                if let Some(offset) = target {
+                    close = self.analysis_dispatch(
+                        Command::Goto(offset),
+                        &format!("Moved to {label} bytes"),
+                    );
+                } else {
+                    self.notice(format!("No file-backed {label}"));
+                }
+                if !close {
+                    self.dialog = Some(Dialog::Analysis(dialog));
+                }
+                return;
+            }
+        }
         match key.code {
             KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
             KeyCode::Down => {
@@ -210,6 +240,10 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('v' | 'V') if dialog.page == AnalysisPage::Profiles => {
                 self.open_prompt(PromptKind::RawBase);
                 return;
+            }
+            KeyCode::Char('h' | 'H') if dos.is_some() && dialog.page != AnalysisPage::Profiles => {
+                dialog.page = AnalysisPage::Fields;
+                dialog.selected = 0;
             }
             KeyCode::F(8) if dialog.page != AnalysisPage::Profiles => {
                 dialog.page = AnalysisPage::Overview;
@@ -350,7 +384,9 @@ impl<S: ByteSource> Ui<S> {
             self.render_structure_dialog(frame, area, dialog);
             return;
         }
+        let dos = self.editor.executable().and_then(|image| image.dos);
         let title = match dialog.page {
+            AnalysisPage::Overview if dos.is_some() => " DOS MZ header ",
             AnalysisPage::Overview => " Executable headers ",
             AnalysisPage::Regions => " Sections / load regions ",
             AnalysisPage::Fields => " Header fields and backing bytes ",
@@ -408,6 +444,39 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(
                 "V sets raw virtual base. Unsupported decoding keeps raw bytes.",
             ));
+        } else if let Some(dos) = dos.filter(|_| dialog.page == AnalysisPage::Overview) {
+            lines.extend([
+                Line::raw(format!(
+                    "Initial CS:IP {}    SS:SP {}",
+                    dos.entry, dos.stack
+                )),
+                Line::raw(format!(
+                    "Load module  FO {:X}+{:X}",
+                    dos.load.offset.get(),
+                    dos.load.len
+                )),
+                Line::raw(dos.overlay.map_or_else(
+                    || "Overlay      none".to_owned(),
+                    |overlay| {
+                        format!(
+                            "Overlay      FO {:X}+{:X}",
+                            overlay.offset.get(),
+                            overlay.len
+                        )
+                    },
+                )),
+                Line::raw("Addresses are relative to the DOS load module."),
+                Line::raw("H fields / T relocations / Esc closes"),
+            ]);
+            if let Some(image) = self.editor.executable() {
+                lines.extend(
+                    image
+                        .notes
+                        .iter()
+                        .take(3)
+                        .map(|note| Line::raw(escaped_text(note))),
+                );
+            }
         } else {
             lines.push(Line::raw(
                 "F5 entry / F6 regions / F4 fields / S slices / F8 overview",

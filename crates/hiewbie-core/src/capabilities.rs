@@ -727,14 +727,18 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "format.mz",
         category: Category::Format,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["mz", "zm", "x86-16"],
+        byte_orders: &["little"],
         limitations: &[
-            "Mandatory legacy format interpretation remains unimplemented; raw byte access is available.",
+            "DOS load ranges, entry and stack registers, overlay bytes and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
+            "Near targets are navigable within the initial code segment. COM interpretation, newer NE/LE/LX formats, and segment-dependent reference scans and assembly remain separate.",
         ],
-        evidence: &["docs/compatibility-status.md"],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/dos_tests.rs",
+            "docs/format-records.md",
+        ],
     },
     Capability {
         id: "format.ne",

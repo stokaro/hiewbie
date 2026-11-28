@@ -1,4 +1,7 @@
-use crate::{Error, formats::VirtualAddress};
+use crate::{
+    Error,
+    formats::{DosAddress, VirtualAddress},
+};
 
 /// An absolute offset in the raw file, independent of virtual-address mappings.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -56,6 +59,22 @@ pub fn parse_goto(input: &str, current: FileOffset, len: u64) -> Result<FileOffs
 pub fn parse_virtual_address(input: &str) -> Result<VirtualAddress, Error> {
     let input = input.trim();
     parse_number(input.strip_prefix('.').unwrap_or(input)).map(VirtualAddress::new)
+}
+
+/// Parse a load-relative DOS segment and offset. Each is an unsigned 16-bit hex value.
+pub fn parse_dos_address(input: &str) -> Result<DosAddress, Error> {
+    let invalid = || Error::InvalidGoto("expected two 16-bit hexadecimal DOS address components");
+    let (segment, offset) = input.trim().split_once(':').ok_or_else(invalid)?;
+    let word = |text: &str| {
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(invalid());
+        }
+        u16::from_str_radix(text, 16).map_err(|_| invalid())
+    };
+    Ok(DosAddress {
+        segment: word(segment)?,
+        offset: word(offset)?,
+    })
 }
 
 pub(super) fn parse_number(value: &str) -> Result<u64, Error> {

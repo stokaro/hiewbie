@@ -1,0 +1,312 @@
+//! DOS load-module metadata. Addresses retain their pre-relocation meaning.
+
+use std::fmt;
+
+use super::{
+    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, Machine, Reader,
+    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
+};
+use crate::{ByteSource, FileOffset};
+
+const HEADER_SIZE: u64 = 28;
+const EXTENDED_HEADER_SIZE: u64 = 64;
+const NEW_POINTER: u64 = 0x3c;
+const RELOCATION_SIZE: usize = 4;
+
+/// An on-disk segment:offset pair relative to the unrelocated DOS load module.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DosAddress {
+    pub segment: u16,
+    pub offset: u16,
+}
+
+impl DosAddress {
+    #[must_use]
+    pub const fn linear(self) -> VirtualAddress {
+        VirtualAddress::new((self.segment as u64) * 16 + self.offset as u64)
+    }
+}
+
+impl fmt::Display for DosAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04X}:{:04X}", self.segment, self.offset)
+    }
+}
+
+/// DOS image information independent of any runtime load segment or A20 state.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DosHeader {
+    pub load: FileRange,
+    pub overlay: Option<FileRange>,
+    pub entry: DosAddress,
+    pub stack: DosAddress,
+    pub newer_header: Option<FileOffset>,
+}
+
+enum NewHeader {
+    None,
+    Invalid(u64),
+    Pe(u64),
+    Unsupported(u64, &'static str),
+}
+
+pub(super) fn parse<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+) -> Result<Executable, FormatError> {
+    let bytes = reader.read::<28>(0)?;
+    let word = |at| u16_at(&bytes, at, Endian::Little);
+    let paragraphs = u64::from(word(8));
+    let relocations = usize::from(word(6));
+    let table = u64::from(word(24));
+    let header_bytes = paragraphs * 16;
+    let new_header = find_new_header(reader, header_bytes, table, relocations)?;
+    if let NewHeader::Pe(offset) = new_header {
+        return match super::pe::parse(reader, generation, offset) {
+            Ok(result) => Ok(result),
+            Err(error @ FormatError::Document(_)) => Err(error),
+            Err(error) => {
+                let mut result =
+                    match parse_dos(reader, generation, &bytes, header_bytes, table, relocations) {
+                        Ok(result) => result,
+                        Err(dos @ FormatError::Document(_)) => return Err(dos),
+                        Err(_) => return Err(error),
+                    };
+                reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
+                if let Some(dos) = &mut result.dos {
+                    dos.newer_header = Some(reader.range(offset, 4)?.offset);
+                }
+                reader.note(&mut result, format!("PE header rejected: {error}"))?;
+                Ok(result)
+            }
+        };
+    }
+
+    let mut result = parse_dos(reader, generation, &bytes, header_bytes, table, relocations)?;
+    match new_header {
+        NewHeader::None => {}
+        NewHeader::Invalid(offset) => {
+            reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
+            reader.note(&mut result, format!("Invalid newer-header pointer at 0x3C: no recognized signature at FO 0x{offset:X}."))?;
+        }
+        NewHeader::Unsupported(offset, family) => {
+            reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
+            if let Some(dos) = &mut result.dos {
+                dos.newer_header = Some(reader.range(offset, 2)?.offset);
+            }
+            reader.note(&mut result, format!("{family} signature at FO 0x{offset:X}; newer-header interpretation is unavailable."))?;
+        }
+        NewHeader::Pe(_) => unreachable!(),
+    }
+    Ok(result)
+}
+
+fn find_new_header<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    header_bytes: u64,
+    table: u64,
+    relocations: usize,
+) -> Result<NewHeader, FormatError> {
+    let table_end = table + relocations as u64 * RELOCATION_SIZE as u64;
+    // A short DOS header can put load bytes at 0x3C. An old relocation table
+    // can also occupy the extension field in a long header. A PE stub with
+    // zero DOS size fields may still point to a valid PE header.
+    if reader.slice.len < EXTENDED_HEADER_SIZE
+        || (header_bytes != 0 && header_bytes < EXTENDED_HEADER_SIZE)
+        || (relocations != 0 && table < EXTENDED_HEADER_SIZE && table_end > NEW_POINTER)
+    {
+        return Ok(NewHeader::None);
+    }
+    let pointer = reader.read::<4>(NEW_POINTER)?;
+    let offset = u64::from(u32_at(&pointer, 0, Endian::Little));
+    if offset == 0 {
+        return Ok(NewHeader::None);
+    }
+    if offset < EXTENDED_HEADER_SIZE.max(header_bytes) || offset > reader.slice.len - 2 {
+        return Ok(NewHeader::Invalid(offset));
+    }
+    let prefix = reader.read::<2>(offset)?;
+    Ok(match &prefix {
+        b"PE" if reader.slice.len - offset >= 4 && reader.read::<4>(offset)? == *b"PE\0\0" => {
+            NewHeader::Pe(offset)
+        }
+        b"NE" => NewHeader::Unsupported(offset, "NE"),
+        b"LE" => NewHeader::Unsupported(offset, "LE"),
+        b"LX" => NewHeader::Unsupported(offset, "LX"),
+        _ => NewHeader::Invalid(offset),
+    })
+}
+
+fn parse_dos<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    bytes: &[u8; 28],
+    header_bytes: u64,
+    table: u64,
+    relocations: usize,
+) -> Result<Executable, FormatError> {
+    let word = |at| u16_at(bytes, at, Endian::Little);
+    let tail = u64::from(word(2));
+    let pages = u64::from(word(4));
+    if tail >= 512 {
+        return Err(reader.invalid("DOS last-page byte count must be below 512", 2));
+    }
+    if pages == 0 {
+        return Err(reader.invalid("DOS page count must be nonzero", 4));
+    }
+    let declared = (pages - 1) * 512 + if tail == 0 { 512 } else { tail };
+    if !(HEADER_SIZE..=declared).contains(&header_bytes) {
+        return Err(reader.invalid("DOS paragraph header is outside the declared image", 8));
+    }
+    let load = reader.range(header_bytes, declared - header_bytes)?;
+    let overlay = (declared < reader.slice.len)
+        .then(|| reader.range(declared, reader.slice.len - declared))
+        .transpose()?;
+    if relocations != 0
+        && (table < HEADER_SIZE
+            || table + relocations as u64 * RELOCATION_SIZE as u64 > header_bytes)
+    {
+        return Err(reader.invalid("DOS relocation table extends outside the header", 24));
+    }
+    let dos = DosHeader {
+        load,
+        overlay,
+        entry: DosAddress {
+            segment: word(22),
+            offset: word(20),
+        },
+        stack: DosAddress {
+            segment: word(14),
+            offset: word(16),
+        },
+        newer_header: None,
+    };
+    let mut result = image(
+        reader,
+        generation,
+        BinaryFormat::Mz,
+        Machine::X86,
+        Endian::Little,
+        16,
+    );
+    result.dos = Some(dos);
+    result.entry = Some(dos.entry.linear());
+    if load.len != 0 {
+        reader.region(
+            &mut result,
+            Region {
+                name: "DOS load module".into(),
+                file: load,
+                address: VirtualAddress::new(0),
+                memory_size: load.len,
+                readable: true,
+                writable: true,
+                executable: true,
+                header: reader.range(0, header_bytes)?,
+            },
+        )?;
+    }
+    for (index, field) in [
+        "e_magic",
+        "e_cblp",
+        "e_cp",
+        "e_crlc",
+        "e_cparhdr",
+        "e_minalloc",
+        "e_maxalloc",
+        "e_ss",
+        "e_sp",
+        "e_csum",
+        "e_ip",
+        "e_cs",
+        "e_lfarlc",
+        "e_ovno",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = index * 2;
+        reader.field(
+            &mut result,
+            format!("DOS.{field}"),
+            u64::from(word(at)),
+            at as u64,
+            2,
+        )?;
+    }
+    if dos.entry.linear().get() >= load.len {
+        reader.note(
+            &mut result,
+            format!(
+                "DOS entry {} has no file-backed load-module byte.",
+                dos.entry
+            ),
+        )?;
+    }
+    if relocations != 0 {
+        read_relocations(
+            reader,
+            &mut result,
+            table,
+            relocations,
+            header_bytes,
+            load.len,
+        )?;
+    }
+    Ok(result)
+}
+
+fn read_relocations<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    result: &mut Executable,
+    table: u64,
+    count: usize,
+    load_offset: u64,
+    load_len: u64,
+) -> Result<(), FormatError> {
+    let retained = count.min(MAX_FORMAT_RECORDS);
+    let mut bytes = vec![0; retained * RELOCATION_SIZE];
+    reader.read_into(table, &mut bytes)?;
+    for (index, raw) in bytes.chunks_exact(RELOCATION_SIZE).enumerate() {
+        let address = DosAddress {
+            segment: u16_at(raw, 2, Endian::Little),
+            offset: u16_at(raw, 0, Endian::Little),
+        };
+        let linear = address.linear().get();
+        let target = (linear + 2 <= load_len)
+            .then(|| reader.range(load_offset + linear, 2))
+            .transpose()?;
+        let (status, detail) = if target.is_some() {
+            (
+                StructureStatus::Interpreted,
+                "stored segment word; relocation unapplied",
+            )
+        } else {
+            (
+                StructureStatus::Unsupported,
+                "no complete word in the load module",
+            )
+        };
+        reader.record(
+            result,
+            StructureRecord {
+                name: format!("DOS relocation {index}"),
+                kind: StructureKind::Relocation,
+                record: reader.range(
+                    table + index as u64 * RELOCATION_SIZE as u64,
+                    RELOCATION_SIZE as u64,
+                )?,
+                target,
+                status,
+                detail: format!("{address} ({linear:05X} load-relative) | {detail}"),
+            },
+        )?;
+    }
+    if retained < count {
+        reader.note(
+            result,
+            format!("DOS relocation list capped at {retained} of {count} records."),
+        )?;
+    }
+    Ok(())
+}
