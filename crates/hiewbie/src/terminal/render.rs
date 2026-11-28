@@ -454,6 +454,29 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
                 }
+                Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Overview => {
+                    self.editor
+                        .executable()
+                        .and_then(|image| image.dos)
+                        .map(|dos| {
+                            [
+                                "",
+                                if dos.overlay.is_some() { "GoOvr" } else { "" },
+                                "",
+                                if dos.load.len != 0 { "Image" } else { "" },
+                                "Entry",
+                                if dos.newer_header.is_some() {
+                                    "NewExe"
+                                } else {
+                                    ""
+                                },
+                                "",
+                                "",
+                                "",
+                                "GoHdr",
+                            ]
+                        })
+                }
                 Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
                 _ => None,

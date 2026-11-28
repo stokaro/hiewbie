@@ -169,7 +169,7 @@ Selected terminal stack and remaining dependency candidates:
 | Terminal | Ratatui 0.30.2 / Crossterm 0.29.0 selected | [Input ADR](adr/0002-terminal-input.md); enhanced keys and ConPTY remain gaps |
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
-| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE headers and mappings; bounded Mach-O/TE structure records; remaining directories, loader metadata and legacy families stay explicit |
+| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS headers and mappings; bounded Mach-O/TE/DOS structure records; remaining directories, loader metadata and legacy families stay explicit |
 | Text assembly | In-tree bounded parsers, iced-x86 1.22.0 x86 encoder, and in-tree AArch64 word encoder | [ADR 0006](adr/0006-text-assembler-selection.md), [x86 core](x86-text-assembly.md), [AArch64 core](aarch64-text-assembly.md), and [Decode patch workflow](commands.md#decode-assembler) |
 
 The portable [capability registry](capabilities.md) reports the compiled backend
@@ -204,6 +204,13 @@ commands validate the originating logical generation and selected slice before
 moving the cursor. Terminal and paged headless output consume the same owned
 records. This does not implement structural rebuilding, relocation application
 or a complete generic structure editor.
+
+DOS MZ keeps the initial CS:IP and SS:SP as typed segment:offset pairs. Its
+region maps only stored load-module bytes, with DOS linear addresses relative
+to the load module. Code resolves near branches using the declared initial CS
+within that segment and filters out targets without backing. Runtime segment
+registers, synthesized memory, and DOS relocation application are outside the
+mapping. A recognized PE remains the primary internal format for PE files.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.

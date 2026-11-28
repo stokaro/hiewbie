@@ -35,7 +35,7 @@ pub use document::{
     MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
 };
 pub use error::Error;
-pub use offset::{FileOffset, parse_goto, parse_virtual_address};
+pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use search::{
     MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
     SearchRequest,

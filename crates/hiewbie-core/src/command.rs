@@ -9,14 +9,16 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::formats::{Endian, Executable, FileRange, StructureRef, VirtualAddress};
+use crate::formats::{DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress};
 use crate::instructions::{AddressOperand, DecodeMode};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{ByteSource, Document, Error, FileOffset, SearchProgress, SearchRepeat, SearchRequest};
-use crate::{CodeRow, DecodeContext, MAX_CODE_ROWS, parse_goto, parse_virtual_address};
+use crate::{
+    CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
+};
 
 /// Views sharing one logical document and file cursor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -67,6 +69,7 @@ pub enum Command {
     Goto(FileOffset),
     GotoVirtual(VirtualAddress),
     GotoDotted(u64),
+    GotoDos(DosAddress),
     GotoEntry,
     GotoRegion(usize),
     GotoSymbol(usize),
@@ -135,6 +138,7 @@ impl Command {
             Self::Goto(_) => "navigate.goto",
             Self::GotoVirtual(_) => "navigate.virtual",
             Self::GotoDotted(_) => "navigate.dotted",
+            Self::GotoDos(_) => "navigate.dos",
             Self::GotoEntry => "navigate.entry",
             Self::GotoRegion(_) => "navigate.region",
             Self::GotoSymbol(_) => "navigate.symbol",
@@ -289,6 +293,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "navigate.dotted",
         description: "Resolve a PE section-local value or an absolute mapped address",
+    },
+    CommandInfo {
+        id: "navigate.dos",
+        description: "Go to file-backed bytes at a DOS load-relative segment:offset",
     },
     CommandInfo {
         id: "navigate.virtual",
@@ -548,10 +556,20 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.context_at(self.document.generation())
     }
 
+    fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
+        self.refresh_analysis();
+        if self.executable().is_some_and(|image| image.dos.is_some()) {
+            return Err(analysis_error(
+                "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+            ));
+        }
+        Ok(())
+    }
+
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        self.refresh_analysis();
+        self.refresh_flat_assembly()?;
         let context = self.decode_context();
         let mode = context
             .mode
@@ -679,12 +697,14 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, relative, and dotted address resolution.
+    /// All adapters share raw, dotted, and DOS segment:offset navigation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if expression.trim().starts_with('.') {
             self.dispatch(Command::GotoDotted(
                 parse_virtual_address(expression)?.get(),
             ))
+        } else if expression.contains(':') {
+            self.dispatch(Command::GotoDos(parse_dos_address(expression)?))
         } else {
             self.dispatch(Command::Goto(parse_goto(
                 expression,
@@ -1016,6 +1036,15 @@ impl<S: ByteSource> Editor<S> {
                     self.analysis
                         .dotted_offset(self.cursor, value, self.document.len())?;
                 return self.dispatch(Command::Goto(offset));
+            }
+            Command::GotoDos(address) => {
+                self.refresh_analysis();
+                if self.executable().and_then(|image| image.dos).is_none() {
+                    return Err(analysis_error(
+                        "DOS segment:offset requires an interpreted DOS MZ image",
+                    ));
+                }
+                return self.dispatch(Command::GotoVirtual(address.linear()));
             }
             Command::GotoEntry => {
                 self.refresh_analysis();

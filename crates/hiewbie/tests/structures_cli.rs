@@ -9,6 +9,8 @@ use std::{
 use hiewbie::file::{FileSource, save_document};
 use hiewbie_core::{Document, FileOffset, formats};
 
+#[path = "../../../tests/fixtures/dos_images.rs"]
+mod dos;
 #[path = "../../../tests/fixtures/macho_records.rs"]
 mod macho;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -178,4 +180,53 @@ fn macho_thread_entry_and_object_relocation_records_are_host_independent() {
     assert_eq!(fs::read(&path).unwrap(), original);
     let records = text(invoke(&path, &["--structures"]));
     assert!(records.contains("Target: FO 0000000000000408+4"));
+}
+
+#[test]
+fn dos_headers_entry_segment_goto_and_relocation_word_save() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("program.exe");
+    let mut original = dos::mz();
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for expected in [
+        "Format: MZ",
+        "Entry: DOS 0003:0004",
+        "Stack: DOS 0040:1234",
+        "DOS load module: FO 40+100",
+        "DOS overlay: FO 140+10",
+        "DOS.e_crlc = 0x2; FO 0000000000000006+2",
+    ] {
+        assert!(headers.contains(expected), "{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("Record: FO 000000000000001C+4"));
+    assert!(structures.contains("Target: FO 000000000000007C+2"));
+    assert!(structures.contains("no complete word in the load module"));
+    let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+    let explicit = text(invoke(&path, &["--disassemble", "--offset=0003:0004"]));
+    assert_eq!(explicit, entry);
+    assert!(entry.contains("Profile: x86-16"));
+    assert!(entry.contains("0000000000000074"));
+    assert!(entry.contains("jmp short 0x000a"));
+    assert!(
+        !invoke(&path, &["--dump", "--offset=0000:0100"])
+            .status
+            .success()
+    );
+    let offset = FileOffset::new(dos::WORD as u64);
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(offset, &[0xef]).unwrap();
+    save_document(&mut document).unwrap();
+    original[dos::WORD] = 0xef;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--headers"])), headers);
+    assert!(text(invoke(&path, &["--dump", "--offset=0003:000C"])).contains("EF 9A"));
+
+    dos::put16(&mut original, 4, 0);
+    fs::write(&path, &original).unwrap();
+    let headers_error = invoke(&path, &["--headers"]);
+    assert!(!headers_error.status.success());
+    assert!(String::from_utf8_lossy(&headers_error.stderr).contains("DOS page count"));
+    assert!(!text(invoke(&path, &["--dump"])).is_empty());
 }

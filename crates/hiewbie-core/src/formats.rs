@@ -8,11 +8,16 @@ use std::{error, fmt};
 
 use crate::{ByteSource, Document, Error, FileOffset};
 
+pub use dos::{DosAddress, DosHeader};
+
+mod dos;
 mod elf;
 mod macho;
 mod pe;
 mod te;
 
+#[cfg(test)]
+mod dos_tests;
 #[cfg(test)]
 mod macho_tests;
 #[cfg(test)]
@@ -134,6 +139,7 @@ impl fmt::Display for Machine {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BinaryFormat {
+    Mz,
     Pe32,
     Pe64,
     Elf32,
@@ -149,6 +155,7 @@ pub enum BinaryFormat {
 impl fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Mz => "MZ",
             Self::Pe32 => "PE32",
             Self::Pe64 => "PE32+",
             Self::Elf32 => "ELF32",
@@ -269,6 +276,7 @@ pub struct Executable {
     pub image_base: Option<VirtualAddress>,
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
+    pub dos: Option<DosHeader>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -507,8 +515,8 @@ fn parse_image<S: ByteSource>(
     magic: [u8; 4],
     generation: u64,
 ) -> Result<Option<Executable>, FormatError> {
-    if magic.starts_with(b"MZ") {
-        pe::parse(reader, generation).map(Some)
+    if magic.starts_with(b"MZ") || magic.starts_with(b"ZM") {
+        dos::parse(reader, generation).map(Some)
     } else if magic.starts_with(b"VZ") {
         te::parse(reader, generation).map(Some)
     } else if magic == *b"\x7fELF" {
@@ -570,20 +578,25 @@ impl<S: ByteSource> Reader<'_, S> {
     }
 
     fn read<const N: usize>(&mut self, offset: u64) -> Result<[u8; N], FormatError> {
-        let range = self.range(offset, N as u64)?;
+        let mut out = [0; N];
+        self.read_into(offset, &mut out)?;
+        Ok(out)
+    }
+
+    fn read_into(&mut self, offset: u64, out: &mut [u8]) -> Result<(), FormatError> {
+        let range = self.range(offset, out.len() as u64)?;
         self.read_bytes = self
             .read_bytes
-            .checked_add(N)
+            .checked_add(out.len())
             .filter(|count| *count <= MAX_FORMAT_READ_BYTES)
             .ok_or(FormatError::Limit {
                 resource: "read bytes",
                 limit: MAX_FORMAT_READ_BYTES,
             })?;
-        let mut out = [0; N];
-        if self.document.read_at(range.offset, &mut out)? != N {
+        if self.document.read_at(range.offset, out)? != out.len() {
             return Err(self.invalid("short structure read", offset));
         }
-        Ok(out)
+        Ok(())
     }
 
     fn table(&self, offset: u64, count: usize, size: u64) -> Result<(), FormatError> {
@@ -710,6 +723,7 @@ fn image<S: ByteSource>(
         image_base: None,
         entry: None,
         entry_mode: None,
+        dos: None,
         slice: reader.slice,
         selected_slice: None,
         slices: Vec::new(),

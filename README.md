@@ -4,8 +4,8 @@ An open-source HIEW-inspired terminal hex editor and disassembler in Rust.
 Native macOS use is a first-class goal.
 
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
-PE/ELF/Mach-O/TE headers and load mappings, x86/ARM-family decoding, direct branch
-navigation, selected symbol/import/export tables, literal search, string
+PE/ELF/Mach-O/TE/DOS MZ headers and load mappings, x86/ARM-family decoding,
+direct branch navigation, selected symbol/import/export tables, literal search, string
 collection, overwrite transactions, undo/redo, explicit save, and a bounded
 x86/AArch64 assembler are implemented. Complete loader metadata, legacy
 parity, the browser UI, and release packages remain planned. See the
@@ -49,7 +49,8 @@ cargo xtask check
 
 `--dump` prints at most 256 bytes; it does not require a terminal. Offsets are
 hexadecimal by default; append `t` for decimal. A leading dot selects an absolute
-virtual address, for example `--offset .401000`. Use `--` before a filename that
+virtual address, for example `--offset .401000`. In DOS MZ, `--offset 0003:0004`
+uses a segment:offset relative to the load module. Use `--` before a filename that
 starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
@@ -160,6 +161,7 @@ visible rows. The headless listing reports each instruction individually.
 | ELF32 / ELF64 | Headers, load segments and section-backed `SYMTAB`/`DYNSYM` in either byte order |
 | Mach-O32 / Mach-O64 | Every load-command record, section flags/ranges, `LC_MAIN` and baseline `LC_UNIXTHREAD` entries, `SG_HIGHVM`, section relocations and `LC_SYMTAB`/nlist in either byte order |
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |
+| DOS MZ | Load module, initial CS:IP and SS:SP, relocation records, overlay, and segment-relative navigation |
 | TE / TE64 | One 40-byte firmware header, machine-based width, checked stripped-header translation, sections, entry, relocation/debug records and raw patch/save/reopen |
 
 The first fat slice is the default, independent of the computer's CPU. Invalid

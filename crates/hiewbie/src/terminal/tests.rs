@@ -1578,7 +1578,7 @@ fn raw_base_endian_and_malformed_headers_remain_explicit() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("raw bytes; executable metadata is unavailable"));
-    assert!(output.contains("PE header overlaps the DOS header"));
+    assert!(output.contains("DOS page count must be nonzero"));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('a'));
     key(&mut ui, KeyCode::Char('v'));

@@ -39,6 +39,7 @@ pub(crate) fn check(data: &[u8]) {
             .then_some(VirtualAddress::new(word(data, 0))),
         entry: None,
         entry_mode: None,
+        dos: None,
         slice: FileRange {
             offset: FileOffset::new(word(data, 8)),
             len: word(data, 16),
