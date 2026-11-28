@@ -185,6 +185,7 @@ impl Analysis {
     pub fn context(&self) -> DecodeContext {
         let parsed = self.executable.as_ref();
         let inferred = parsed.and_then(|image| match image.machine {
+            Machine::X86 if image.bitness == 16 => Some(DecodeMode::X86_16),
             Machine::X86 => Some(DecodeMode::X86_32),
             Machine::X86_64 => Some(DecodeMode::X86_64),
             Machine::Arm => Some(match image.entry_mode {
@@ -436,9 +437,23 @@ impl Analysis {
                     }
                 }
             }
+            let dos = self.executable.as_ref().and_then(|image| image.dos);
+            // Use the declared initial CS where the file byte belongs to that
+            // segment. Other segment-register values cannot be inferred.
+            let dos_ip = dos
+                .filter(|_| mapped && mode == DecodeMode::X86_16)
+                .and_then(|dos| {
+                    let base = u64::from(dos.entry.segment) * 16;
+                    let ip = u16::try_from(address.get().checked_sub(base)?).ok()?;
+                    Some((base, u64::from(ip)))
+                });
+            if let Some((_, ip)) = dos_ip {
+                read_len = read_len.min((0x10000 - ip) as usize);
+            }
             let count = document.read_at(offset, &mut buffer[..read_len])?;
+            let decode_address = dos_ip.map_or(address, |(_, ip)| VirtualAddress::new(ip));
             let Some(mut instruction) =
-                decode_in_profile(&buffer[..count], address, profile, context.endian)
+                decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
             else {
                 break;
             };
@@ -447,7 +462,17 @@ impl Analysis {
                     "decoder returned a non-progressing or out-of-range instruction".into(),
                 ));
             }
-            if !mapped {
+            if dos.is_some() {
+                instruction.address = address;
+                instruction.address_operand = None;
+                instruction.direct_branch = instruction.direct_branch.and_then(|mut target| {
+                    let (base, _) = dos_ip?;
+                    let ip = u16::try_from(target.address.get()).ok()?;
+                    target.address = VirtualAddress::new(base + u64::from(ip));
+                    self.operand_offset(target.address, document.len()).ok()?;
+                    Some(target)
+                });
+            } else if !mapped {
                 instruction.direct_branch = None;
             }
             let first = buffer[0];

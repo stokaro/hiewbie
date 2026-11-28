@@ -1,6 +1,6 @@
 # Bounded executable structure records
 
-The portable format reader exposes navigable records for TE firmware and selected
+The portable format reader exposes navigable DOS relocations, TE firmware records, and selected
 Mach-O load commands, sections, thread states, and relocations. The native
 terminal and `--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
@@ -83,6 +83,43 @@ to the chosen span. It does not edit bytes, apply relocations, repair headers,
 load an image, or save the document. Entry navigation retains its separate
 checked VA translation; an unbacked declared entry remains visible as metadata
 without acquiring a file destination.
+
+## DOS MZ
+
+The fixed 28-byte header supplies the page count, last-page byte count, header
+paragraphs, registers, relocation count and table offset, and overlay number.
+Each field retains its exact two-byte backing. The declared size includes
+the header. A last-page count of zero means a full 512-byte page. The
+load module begins at the header paragraph count multiplied by 16 and ends at
+the declared size. Any remaining file bytes form a raw overlay.
+
+The initial CS:IP and SS:SP are displayed in their on-disk forms. Goto accepts
+two hexadecimal words separated by a colon. Each query translates
+`16 * segment + offset` within the unrelocated load module. The DOS header,
+overlay and stack allocation have no invented mapped bytes. Code selects
+x86-16 automatically. Where the cursor is in the initial CS range, a near
+branch uses that CS and wraps its 16-bit IP within it. Beyond that range,
+the decoder still displays instructions and omits segment-dependent
+navigation. Data references and the textual assembler require a segment-aware
+model and are unavailable in automatic DOS interpretation.
+
+A relocation identifies a complete stored word using its relative segment
+and offset. The structure list exposes the four-byte record independently of
+the checked target word. It retains up to 4,096 entries and displays the
+full declared count when capped. Save follows the ordinary byte-edit
+transaction and preserves unrelated bytes, including the overlay.
+
+A recognized PE signature uses the existing PE parser first. A rejected PE
+chain retains valid DOS metadata and reports the PE diagnostic. NE, LE and LX
+signatures can be followed as raw bytes, with explicit unsupported metadata.
+Short DOS headers and relocation tables that occupy the extension field
+cannot accidentally promote load or relocation bytes into a newer-header
+pointer.
+
+Generated [DOS fixtures](../tests/fixtures/dos_images.rs), [core tests](../crates/hiewbie-core/src/formats/dos_tests.rs),
+[native CLI tests](../crates/hiewbie/tests/structures_cli.rs), and a
+[terminal recording](evidence/native-dos.cast) cover the inspection and edit
+flow. COM interpretation and the original DOS dialog geometry remain open.
 
 ## TE and TE64
 

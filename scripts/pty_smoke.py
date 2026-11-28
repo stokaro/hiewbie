@@ -1219,6 +1219,38 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
     return recording
 
 
+def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "dos.exe"
+    expected = bytearray(0x150)
+    expected[:2] = b"MZ"
+    for offset, word in [(2, 0x140), (4, 1), (6, 1), (8, 4), (20, 4), (22, 3),
+                         (24, 0x1C), (0x1C, 0x0C), (0x1E, 3), (0x7C, 0x9ABC)]:
+        expected[offset:offset + 2] = word.to_bytes(2, "little")
+    expected[0x74:0x76] = b"\xEB\x04"
+    expected[0x7A] = 0xC3
+    expected[0x140:0x147] = b"OVERLAY"
+    path.write_bytes(expected)
+    with PtySession(binary, path, "DOS load, entry, relocation, and overlay", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + F2, "Follow DOS overlay via GoOvr")
+        session.send(F8 + F4, "Follow DOS load module via Image")
+        session.send(F8 + F5, "Follow initial CS:IP via Entry")
+        session.send(F4 + F3, "Decode the entry using automatic x86-16")
+        session.send(b"1", "Follow the near branch in the initial code segment")
+        session.send(BACKSPACE, "Return from the branch")
+        session.send(F4 + F2, "Select Hex for byte editing")
+        session.send(F8 + b"t\r", "Follow the relocation's stored word")
+        session.send(F3 + b"EF" + F9, "Save one byte of the stored word without applying relocation", commit_path=path)
+        expected[0x7C] = 0xEF
+        session.expect_file(bytes(expected))
+        session.send(F5 + b"0003:0004\r", "Go to the load-relative segment:offset")
+        session.send(ESC, "Exit DOS view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1295,6 +1327,7 @@ def main() -> int:
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
+    parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
@@ -1364,6 +1397,8 @@ def main() -> int:
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
+            dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
+            print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
         if options.record is not None:
@@ -1385,6 +1420,14 @@ def main() -> int:
                 filename="symbols.exe",
             )
             print(f"Symbol recording: {options.record_symbols}")
+        if options.record_dos is not None:
+            write_recording(
+                options.record_dos,
+                dos_events,
+                title="hiewbie DOS MZ entry, relocation, and overlay",
+                filename="dos.exe",
+            )
+            print(f"DOS recording: {options.record_dos}")
         if options.record_structures is not None:
             write_recording(options.record_structures, structure_events,
                             title="hiewbie format records: TE targets, metadata and exact byte saves",

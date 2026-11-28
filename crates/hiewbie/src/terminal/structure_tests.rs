@@ -1,6 +1,8 @@
 use super::*;
 use hiewbie_core::formats::{StructureKind, StructureStatus};
 
+#[path = "../../../../tests/fixtures/dos_images.rs"]
+mod dos;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
@@ -101,4 +103,57 @@ fn malformed_te_explains_raw_fallback_and_saved_fields_refresh_in_dialog() {
     assert!(output.contains("stripped size"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
+    let mut original = dos::mz();
+    dos::put32(&mut original, 0x3c, dos::OVERLAY as u32);
+    original[dos::OVERLAY..dos::OVERLAY + 2].copy_from_slice(b"NE");
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    let output = screen(&mut ui, 100, 28);
+    for expected in [
+        "DOS MZ header",
+        "Initial CS:IP 0003:0004    SS:SP 0040:1234",
+        "Load module  FO 40+100",
+        "Overlay      FO 140+10",
+        "NE signature",
+        "2GoOvr",
+        "4Image",
+        "6NewExe",
+        "10GoHdr",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
+    for (function, expected) in [
+        (2, dos::OVERLAY),
+        (4, dos::LOAD),
+        (5, dos::ENTRY),
+        (6, dos::OVERLAY),
+        (10, 0),
+    ] {
+        if ui.dialog.is_none() {
+            key(&mut ui, KeyCode::F(8));
+        }
+        key(&mut ui, KeyCode::F(function));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('h'));
+    assert!(screen(&mut ui, 100, 28).contains("DOS.e_magic = 5A4D  FO 0+2"));
+    key(&mut ui, KeyCode::Char('t'));
+    let output = screen(&mut ui, 100, 28);
+    assert!(output.contains("Record FO 1C+4"));
+    assert!(output.contains("Target FO 7C+2"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), dos::WORD as u64);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "0003:0004");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), dos::ENTRY as u64);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }

@@ -34,6 +34,15 @@ impl ReferenceScan {
         generation: u64,
         bytewise: bool,
     ) -> Result<Self, Error> {
+        if analysis
+            .executable
+            .as_ref()
+            .is_some_and(|image| image.dos.is_some())
+        {
+            return Err(Error::Analysis(
+                "reference scans do not yet model DOS segment registers".into(),
+            ));
+        }
         let context = analysis.context();
         let mode = context
             .mode

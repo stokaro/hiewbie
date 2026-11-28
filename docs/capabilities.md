@@ -70,6 +70,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | ARM/Thumb/AArch64 reference search | None | Unavailable | Direct branch following does not establish reference search |
 | PE/ELF structures | hiewbie-core | Bounded headers and load mappings | Remaining per-format directories and relocations |
 | Mach-O structures | hiewbie-core | Load-command records/status, sections, old thread entries, high-VM mappings, section relocations and selected fat slices | Dyld binding/chained fixups, loader-specific relocation targets, unknown optional types |
+| DOS MZ structures | hiewbie-core | Declared load and overlay ranges, initial registers, bounded relocation records, and load-relative addressing | No relocation application, runtime segments, COM, or NE/LE/LX interpretation |
 | TE/TE64 structures | hiewbie-core | Common header, machine width, stripped-header mapping, section/entry and relocation/debug records | Unknown types remain raw; no PE reconstruction, PDB loading or relocation application |
 | PE/ELF/Mach-O symbols | hiewbie-core | Ordinary PE imports/exports; section-backed ELF symbols; Mach-O nlist | Delay/bound imports, sectionless dynamic ELF, dyld metadata |
 | Portable extensions | None | A descriptive registration contract exists | Loader, executable ABI, permissions, isolation and lifecycle in #82 |

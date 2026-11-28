@@ -9,18 +9,9 @@ use crate::ByteSource;
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,
+    pe: u64,
 ) -> Result<Executable, FormatError> {
-    let dos = reader.read::<64>(0)?;
-    let pe = u64::from(u32_at(&dos, 60, Endian::Little));
-    if pe < 64 {
-        return Err(reader.invalid("PE header overlaps the DOS header", pe));
-    }
     let header = reader.read::<24>(pe)?;
-    if &header[..4] != b"PE\0\0" {
-        return Err(FormatError::Unsupported(
-            "DOS MZ/NE/LE/LX images without a PE signature",
-        ));
-    }
     let raw_machine = u16_at(&header, 4, Endian::Little);
     let machine = match raw_machine {
         0x14c => Machine::X86,
