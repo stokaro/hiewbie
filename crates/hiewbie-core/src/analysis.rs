@@ -7,15 +7,12 @@ use crate::instructions::{
     AddressOperand, DecodeMode, DecodedInstruction, InstructionProfile, decode_in_profile,
 };
 use crate::symbols::{self, SymbolTable};
-use crate::{ByteSource, Document, Error, FileOffset};
+use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
 /// Maximum retained branch-return and forward-walk positions.
 pub const MAX_NAVIGATION_HISTORY: usize = 256;
-
-/// The default HIEW direct-branch shortcuts in their display order.
-pub const BRANCH_LABELS: &[u8] = b"123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CodeWindow {
@@ -46,6 +43,8 @@ pub struct CodeRow {
     /// False marks raw file-offset interpretation of an unmapped image region.
     pub mapped: bool,
     pub branch_number: Option<usize>,
+    /// Configured key for that destination in this viewport.
+    pub branch_label: Option<char>,
     /// Operand with a checked, file-backed address in the selected image.
     pub operand: Option<AddressOperand>,
     /// Address marked at the destination row after resolving an indirect slot.
@@ -81,6 +80,7 @@ pub(crate) enum LocationKind {
 pub(crate) struct Analysis {
     pub interpretation: Interpretation,
     pub hiew_x86: bool,
+    pub jump_table: JumpTable,
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
@@ -411,7 +411,8 @@ impl Analysis {
         let profile = self.instruction_profile(mode);
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
-        let mut branch_destinations = Vec::with_capacity(BRANCH_LABELS.len());
+        let target_count = self.jump_table.target_keys().len();
+        let mut branch_destinations = Vec::with_capacity(target_count);
         for _ in 0..limit {
             let (address, mapped) = self.address_at(offset)?;
             let mut buffer = [0u8; 15];
@@ -505,7 +506,7 @@ impl Analysis {
                 })
                 .or_else(|| {
                     if (branch.is_some() || operand.is_some())
-                        && branch_destinations.len() < BRANCH_LABELS.len()
+                        && branch_destinations.len() < target_count
                     {
                         branch_destinations.push(branch);
                         Some(branch_destinations.len())
@@ -529,6 +530,7 @@ impl Analysis {
                 instruction,
                 mapped,
                 branch_number: numbered,
+                branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                 operand,
                 indirect_target,
             });

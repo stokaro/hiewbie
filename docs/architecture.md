@@ -239,7 +239,10 @@ Hex on a data byte or returning to its Decode window.
 Represent input as semantic events and dispatch through a versioned command
 registry. Context includes view, edit state, selection, active dialog, and current
 backend capabilities. The same registry supplies contextual F-key help,
-keybinding configuration, macro execution, and the scenario driver.
+keybinding configuration, macro execution, and the scenario driver. A validated
+JumpTable lives with the Decode state. It assigns viewport labels and maps
+keystrokes to the stable branch-follow or return command. The native adapter
+reads the selected INI once and supplies the table to each opened document.
 
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired

@@ -1,6 +1,6 @@
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
-use hiewbie_core::{BRANCH_LABELS, ByteSource, CodeRow, FileOffset};
+use hiewbie_core::{ByteSource, CodeRow, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -111,7 +111,7 @@ impl<S: ByteSource> Ui<S> {
             spans.push(Span::raw(" ".repeat(30 - used)));
             let mut labels = rows.iter().filter_map(|source| {
                 (destination_address(source) == Some(row.instruction.address))
-                    .then(|| branch_label(source))
+                    .then_some(source.branch_label)
                     .flatten()
             });
             let incoming = labels.next().map(|first| {
@@ -170,14 +170,6 @@ impl<S: ByteSource> Ui<S> {
 fn code_window_end(rows: &[CodeRow]) -> u64 {
     rows.last()
         .map_or(0, |row| row.offset.get() + row.instruction.length as u64)
-}
-
-fn branch_label(row: &CodeRow) -> Option<char> {
-    let number = row.branch_number?;
-    BRANCH_LABELS
-        .get(number.checked_sub(1)?)
-        .copied()
-        .map(char::from)
 }
 
 fn destination_address(row: &CodeRow) -> Option<VirtualAddress> {
@@ -345,7 +337,7 @@ fn instruction_spans(
 }
 
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
-    if let Some(label) = branch_label(row)
+    if let Some(label) = row.branch_label
         && let Some(address) = row
             .instruction
             .direct_branch

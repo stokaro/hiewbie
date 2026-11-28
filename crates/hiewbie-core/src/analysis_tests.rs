@@ -1211,3 +1211,36 @@ fn raw_aarch64_operand_navigation_refreshes_after_edit_and_undo() {
         Effect::PositionViewport(FileOffset::new(0x30))
     );
 }
+
+#[test]
+fn jump_table_caps_labels_and_keeps_duplicate_destinations_shared() {
+    let mut editor = raw(
+        vec![
+            0xeb, 6, 0xeb, 4, 0xeb, 4, 0xeb, 4, 0xc3, 0xcc, 0xc3, 0xcc, 0xc3,
+        ],
+        DecodeMode::X86_32,
+    );
+    editor.set_jump_table("zQr".parse().unwrap());
+    let rows = editor.code_rows(6).unwrap();
+    assert_eq!(
+        rows.iter()
+            .take(4)
+            .map(|row| (row.branch_number, row.branch_label))
+            .collect::<Vec<_>>(),
+        [
+            (Some(1), Some('Q')),
+            (Some(1), Some('Q')),
+            (Some(2), Some('R')),
+            (None, None),
+        ]
+    );
+    assert!(editor.dispatch(Command::FollowBranch(3)).is_err());
+    assert_eq!(editor.cursor().get(), 0);
+    let table = editor.jump_table();
+    editor.dispatch(table.command('r').unwrap()).unwrap();
+    assert_eq!(editor.cursor().get(), 10);
+    editor.dispatch(table.command('z').unwrap()).unwrap();
+    assert_eq!(editor.cursor().get(), 0);
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+}

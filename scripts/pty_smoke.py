@@ -150,6 +150,7 @@ class PtySession:
         record: bool = False,
         start_in_picker: bool = False,
         additional_files: tuple[str, ...] = (),
+        editor_options: tuple[str, ...] = (),
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -158,6 +159,7 @@ class PtySession:
         self.record = record
         self.start_in_picker = start_in_picker
         self.additional_files = additional_files
+        self.editor_options = editor_options
         self.master: int | None = None
         self.slave: int | None = None
         self.process: subprocess.Popen[bytes] | None = None
@@ -179,7 +181,7 @@ class PtySession:
             self.set_size(WIDTH, HEIGHT)
             self.original_termios = termios.tcgetattr(self.slave)
             os.set_blocking(self.master, False)
-            arguments = [str(self.binary)]
+            arguments = [str(self.binary), *self.editor_options]
             if self.read_only:
                 arguments.append("--read-only")
             if not self.start_in_picker:
@@ -669,6 +671,58 @@ def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
+        return session.events
+
+
+def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    first = directory / "branches.bin"
+    second = directory / "second.bin"
+    data = bytes.fromhex("EB 00") * 14 + bytes.fromhex("C3")
+    for path in (first, second):
+        path.write_bytes(data)
+    first_mtime = first.stat().st_mtime_ns
+    second_mtime = second.stat().st_mtime_ns
+    default_ini = directory / "hiew8.ini"
+    explicit_ini = directory / "branch keys.ini"
+    default_data = b'[HiewIni 5.03]\r\nJumpTable = "YBT"\r\n'
+    explicit_data = b'[HiewIni 5.03]\r\nJumpTable = "ZQS"\r\n'
+    default_ini.write_bytes(default_data)
+    explicit_ini.write_bytes(explicit_data)
+    with PtySession(binary, first, "JumpTable from the working directory") as session:
+        before = len(session.output)
+        session.send(b"\r", "Use the working-directory configuration")
+        changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
+        if "--↓B".encode() not in changed or "--↓T".encode() not in changed:
+            session.fail("working-directory hiew8.ini did not set the Decode labels")
+        session.send(ESC, "Exit the default configuration session", expect_exit=True)
+        session.finish()
+    with PtySession(
+        binary, first, "configured JumpTable follows and returns",
+        record=record, additional_files=(second.name,),
+        editor_options=(f"/INI={explicit_ini.name}",),
+    ) as session:
+        def expect_input(action: bytes, label: str, *checks: bytes) -> None:
+            before = len(session.output)
+            session.send(action, label)
+            changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
+            for check in checks:
+                if check not in changed:
+                    session.fail(f"missing JumpTable output {check!r} after {label}")
+
+        expect_input(b"\r", "Enter Decode with the explicit JumpTable", "--↓Q".encode(), "--↓S".encode())
+        expect_input("Ы".encode(), "Follow the second label using its Cyrillic key", b"\x1b[1;61H4")
+        session.send(b"0", "The old default return key has no mapping", require_output=False)
+        expect_input(b"z", "Use the configured return key", b"\x1b[1;61H0")
+        expect_input(b"\x1b[24;5~", "Switch to the next command-line file", b"second.bin")
+        expect_input(F4 + F3, "The new file uses the same JumpTable", "--↓Q".encode(), "--↓S".encode())
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=first_mtime)
+        if second.read_bytes() != data or second.stat().st_mtime_ns != second_mtime:
+            session.fail("navigation changed the second file")
+        if default_ini.read_bytes() != default_data or explicit_ini.read_bytes() != explicit_data:
+            session.fail("navigation modified the INI files")
         return session.events
 
 
@@ -1332,6 +1386,7 @@ def main() -> int:
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
+    parser.add_argument("--record-jump-table", type=Path, help="record custom Decode branch labels and return")
     parser.add_argument("--record-bookmarks", type=Path, help="record per-mode screen bookmark selection and restoration")
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
@@ -1393,6 +1448,8 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     decode_events = decode_x86(binary, demo / "decode", record=True)
             print("PASS: automatic x86 Decode, lettered branches, return, and bitness")
+            jump_table_events = jump_table_navigation(binary, root / "jump-table", record=options.record_jump_table is not None)
+            print("PASS: default and explicit JumpTable configuration, Cyrillic follow, return, and file switching")
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
@@ -1449,6 +1506,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Block recording: {options.record_block}")
+        if options.record_jump_table is not None:
+            write_recording(
+                options.record_jump_table,
+                jump_table_events,
+                title="hiewbie: configured Decode labels and return from HIEW INI",
+                filename="branches.bin",
+            )
+            print(f"JumpTable recording: {options.record_jump_table}")
         if options.record_decode is not None:
             write_recording(
                 options.record_decode,

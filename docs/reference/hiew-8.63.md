@@ -375,8 +375,22 @@ Backspace in view returns after navigation/search in HIEW. This is separate
 from edit Backspace (`hiew_en.txt`, lines 211–217; `hiew8.hlp`, `[Bookmark]`).
 Hiewbie has bounded direct-branch and reference navigation history in Code.
 General goto/search return and deeper reference viewport behavior remain open.
-Hiewbie uses the default direct target labels 1–9 and A–Z. Both `0` and Code-view
-Backspace return. Customized JumpTable remains open.
+HIEW documents an INI JumpTable whose first key returns and whose remaining
+keys label Decode destinations in order. The supplied example uses 0, followed
+by 1–9 and A–Z. The Russian manual also describes matching Cyrillic keys to their
+QWERTY equivalents (`hiew_en.txt` lines 220–227, `hiew_ru.txt` lines 224–238,
+and `hiew8.ini` lines 35–37). The bundled INI documentation specifies
+`/INI=PATH` and describes probing the working directory first.
+
+Hiewbie implements this documented configuration and preserves Backspace.
+Its second label S is reachable with Ы and its customized first key Z
+returns in the generated fixture. The exact behavior of customized and
+invalid tables in the original Windows 8.63 runtime still needs observation.
+[Native JumpTable recording](../evidence/native-jump-table.cast)
+
+The separate OffTbl, GoCurs, and Jump commands use offsets under the cursor
+(`hiew8.hlp` lines 296–298 and 410–411). The field widths, address rules, and
+dialog geometry require original runtime observation.
 
 The initial analysis supports checked absolute dotted VAs and explicit raw
 bases. A dotted PE address can mean a VA or an

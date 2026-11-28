@@ -106,7 +106,9 @@ fixtures and preserves the original terminal output.
 bookmarks in a synthetic fixture and verifies that the file remains unchanged.
 `--record-decode PATH` records automatic raw x86, lettered branch follow and
 return, and bitness switching.
-All fourteen PTY scenarios run in the existing native Unix CI jobs even without
+`--record-jump-table PATH` records a custom INI, Cyrillic destination input,
+the configured return key, and keeping the table across files.
+The full PTY suite runs in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
 [analysis](evidence/executable-analysis.cast),
@@ -115,6 +117,7 @@ recording options. The fixtures are generated. The terminal recordings cover
 [search repeat](evidence/search-repeat.cast),
 [block workflow](evidence/block-workflow.cast),
 [native cursor](evidence/native-cursor.cast),
+[configured Decode keys](evidence/native-jump-table.cast),
 [calculator](evidence/calculator.cast),
 [file selection](evidence/files.cast), [file history](evidence/file-history.cast),
 [screen bookmarks](evidence/bookmarks.cast), and [x86 Decode](evidence/decode.cast).
