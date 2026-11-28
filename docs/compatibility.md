@@ -81,6 +81,9 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Hex / Code edit | F3 / Backspace | Restore the original current / previous byte |
 | Hex edit | Tab | Switch hex/character input |
 | Code edit | Enter / F2 | Open assembler |
+| Hex edit | F4 / F5 / F6 | Edit byte, word, or dword bits |
+| Hex edit | Alt+F3 / Alt+F4 | Enter a dword or qword value |
+| Bit edit | F2 / F3 / F9 / Backspace | Invert current, restore current, apply, restore previous |
 | View | F5 | Goto |
 | Hex view | F6 | Find data reference |
 | Code view | F6 / Ctrl+F6 | References / next reference |

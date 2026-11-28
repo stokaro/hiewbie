@@ -69,6 +69,9 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | Shift+F7 / Ctrl+Enter / Ctrl+R | Repeat in the same direction from the last hit, without wrapping |
 | Hex / Code view | `*` / `[` / `]` | Start, finish, or clear a block / first byte / last byte |
 | Hex / Code view | Alt+`*` / Ctrl+`*` or Ctrl+K | Move the marked endpoint / select the whole file |
+| Hex edit | F4 / F5 / F6 | Edit bits in one byte, word, or dword |
+| Hex edit | Alt+F3 / Alt+F4 / Ctrl+T | Enter a dword or qword / choose any integer editor |
+| Integer editor | F9 / Esc | Stage the complete field / cancel this field |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
 | Decode edit | F2 / Enter | Open the assembler at the current instruction |
 | Assembler | F4 / Ctrl+P | Toggle CommandSelect / preview the bytes and patch span |

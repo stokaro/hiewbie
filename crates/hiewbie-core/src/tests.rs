@@ -764,6 +764,15 @@ fn command_registry_contains_every_stable_command_once() {
         Command::BeginEdit,
         Command::DiscardEdit,
         Command::WriteByte(0),
+        Command::OpenIntegerEdit(crate::IntegerEditor::ByteBits),
+        Command::WriteInteger {
+            target: crate::IntegerTarget {
+                offset: offset(0),
+                width: crate::IntegerWidth::Byte,
+                order: crate::formats::Endian::Little,
+            },
+            value: 0,
+        },
         Command::RestoreByte,
         Command::RestorePreviousByte,
         Command::Undo,

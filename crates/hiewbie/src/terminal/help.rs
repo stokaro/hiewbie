@@ -22,6 +22,8 @@ pub(super) enum HelpTopic {
     Edit(ViewMode),
     Search,
     Assembly,
+    BitsEdit,
+    IntegerValue,
     Strings,
     Calculator,
 }
@@ -40,6 +42,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
             Self::Assembly => "[Assembler]",
+            Self::BitsEdit => "[BitsEdit]",
+            Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::Calculator => "[Calculator]",
         }
@@ -53,10 +57,13 @@ impl HelpTopic {
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
-            Self::Edit(ViewMode::Text | ViewMode::Hex) => [HEX_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Text) => [TEXT_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Hex) => [HEX_EDIT, &[], &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::BitsEdit => [BITS_EDIT, &[], &[]],
+            Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
@@ -487,25 +494,55 @@ const CRYPT_SETTINGS: Entry = function(
 );
 const RESTORE_PREVIOUS: Entry = key("Backspace", "Restore prior byte or cancel a pending digit");
 
+const TEXT_EDIT: &[Entry] = &[
+    key("Tab", "Switch between Hex and ASCII input"),
+    DISCARD,
+    FUNCTIONS,
+    RESTORE,
+    UPDATE,
+    RESTORE_PREVIOUS,
+];
+
 const HEX_EDIT: &[Entry] = &[
     key("Tab", "Switch between Hex and ASCII input"),
     DISCARD,
     FUNCTIONS,
     RESTORE,
-    function("F4", "Byte", "Open byte bit editing (planned)"),
-    function("F5", "Word", "Open word bit editing (planned)"),
-    function("F6", "Dword", "Open doubleword bit editing (planned)"),
+    function("F4", "Byte", "Edit the bits in the current byte"),
+    function("F5", "Word", "Edit the bits in the current word"),
+    function("F6", "Dword", "Edit the bits in the current doubleword"),
     CRYPT,
     UPDATE,
     TRUNCATE,
     CRYPT_SETTINGS,
-    function("Alt-F3", "Dword", "Edit the doubleword here (planned)"),
-    function("Alt-F4", "Qword", "Edit the quadword here (planned)"),
+    function("Alt-F3", "Dword", "Enter a doubleword value"),
+    function("Alt-F4", "Qword", "Enter a quadword value"),
+    key("Ctrl-T", "Choose a bit or value editor"),
     TABLE,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
     RESTORE_PREVIOUS,
+];
+
+const BITS_EDIT: &[Entry] = &[
+    key("Escape", "Cancel this edit"),
+    FUNCTIONS,
+    function("F2", "Not", "Invert the selected bit"),
+    function("F3", "Undo", "Restore the selected bit"),
+    function("F9", "Update", "Apply the bits to the pending edit"),
+    key("Backspace", "Restore and select the previous bit"),
+    key("0 or 1", "Set the selected bit and advance"),
+    key("Enter, Ctrl-S", "Apply the bits to the pending edit"),
+];
+
+const INTEGER_VALUE: &[Entry] = &[
+    key("Escape", "Cancel this edit"),
+    key("Enter, F9, Ctrl-S", "Apply this value to the pending edit"),
+    key("Ctrl-U", "Clear the value field"),
+    key("Hex", "Use bare hexadecimal or a 0x prefix"),
+    key("Decimal", "Use the t suffix, for example 100t"),
+    key("Minus", "Enter a signed value within the current width"),
 ];
 
 const CODE_EDIT: &[Entry] = &[

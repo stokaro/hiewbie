@@ -39,8 +39,10 @@ impl fmt::Display for ViewMode {
 }
 
 mod assembly_patch;
+mod integer_edit;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,6 +50,8 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    OpenIntegerEdit(IntegerEditor),
+    WriteInteger { target: IntegerTarget, value: u64 },
     RestoreByte,
     RestorePreviousByte,
     Undo,
@@ -112,6 +116,8 @@ impl Command {
             Self::BeginEdit => "edit.begin",
             Self::DiscardEdit => "edit.discard",
             Self::WriteByte(_) => "edit.write-byte",
+            Self::OpenIntegerEdit(_) => "edit.open-integer",
+            Self::WriteInteger { .. } => "edit.write-integer",
             Self::RestoreByte => "edit.restore-byte",
             Self::RestorePreviousByte => "edit.restore-previous-byte",
             Self::Undo => "edit.undo",
@@ -203,6 +209,14 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "edit.nop-instruction",
         description: "Replace the current instruction with architecture-appropriate NOPs",
+    },
+    CommandInfo {
+        id: "edit.open-integer",
+        description: "Read the selected numeric field and open its editor",
+    },
+    CommandInfo {
+        id: "edit.write-integer",
+        description: "Overwrite a checked fixed-width integer as one edit",
     },
     CommandInfo {
         id: "edit.restore-byte",
@@ -410,6 +424,11 @@ pub enum Effect {
     ExportBlock(FileRange),
     OpenCalculator,
     OpenAssembly,
+    OpenIntegerEdit {
+        kind: IntegerEditor,
+        target: IntegerTarget,
+        value: u64,
+    },
     OpenStrings,
 }
 
@@ -922,6 +941,20 @@ impl<S: ByteSource> Editor<S> {
                 self.document.overwrite(self.cursor, &[byte])?;
                 self.cursor = self.clamp(self.cursor.get().saturating_add(1));
             }
+            Command::OpenIntegerEdit(kind) => {
+                let target = IntegerTarget {
+                    offset: self.cursor,
+                    width: kind.width(),
+                    order: Endian::Little,
+                };
+                let value = self.read_integer(target)?;
+                return Ok(Effect::OpenIntegerEdit {
+                    kind,
+                    target,
+                    value,
+                });
+            }
+            Command::WriteInteger { target, value } => self.write_integer(target, value)?,
             Command::RestoreByte => {
                 self.require_editing()?;
                 self.document.restore_byte(self.cursor)?;

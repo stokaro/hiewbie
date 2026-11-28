@@ -17,6 +17,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.write-byte` | `u8` | Overwrite at the cursor and advance, clamped at EOF |
 | `edit.open-assembly` | None | Request an assembler dialog at a supported file-backed Code edit address |
 | `edit.nop-instruction` | None | Replace the selected instruction with aligned NOPs in Code edit with no block |
+| `edit.open-integer` | Byte/Word/Dword bits or Dword/Qword value | Read the exact field using the native Hex editor default of little endian |
+| `edit.write-integer` | File offset, width, byte order, and value bits | Write the checked field as one command without moving the cursor |
 | `edit.restore-byte` | None | Restore the source byte at the cursor, leaving the cursor in place |
 | `edit.restore-previous-byte` | None | Restore the preceding source byte and move there; no-op at offset zero |
 | `edit.undo` | None | Undo one pending command |
@@ -74,6 +76,29 @@ Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's
 source, rebased after each save.
+
+### Bits and fixed-width values
+
+Use F4/F5/F6 in Hex edit to open the 8/16/32-bit editor. Alt+F3 and Alt+F4
+open 32/64-bit value entry. Ctrl+T reaches all five editors on terminals that
+intercept the function keys. The panel displays the width and the little-endian
+order used by the native bindings. The shared integer command also accepts
+explicit big-endian order for other clients.
+
+In a bit editor, the highest-numbered bit is at the left. Move with Left/Right
+or Home/End. F2 inverts the current bit, F3 restores it to the value when the
+panel opened, and Backspace restores the previous bit and moves there. Typing
+0 or 1 sets the bit and advances within the field. The value editor starts with
+the current bit pattern in hex. Accept bare hex, a `0x` prefix, or decimal
+with the `t` suffix. A minus sign selects the signed range and writes the
+two's-complement bit pattern. The parsing rule is hiewbie's documented choice
+until the original key and numeric syntax can be captured.
+
+F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
+F9 from Hex edit to save the pending transaction. Esc closes the field without
+applying it. F1 opens contextual Help and closing it restores the active
+field and caret. Failed reads, invalid values, cancel, and no-op confirmations
+preserve any incomplete Hex nibble. A changed field clears that nibble.
 
 ### Decode assembler
 

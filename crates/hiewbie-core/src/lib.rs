@@ -28,7 +28,7 @@ pub use block::{BlockBoundary, BlockSelection};
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, COMMANDS, Command, CommandInfo, Editor, Effect,
-    FileNavigation, ViewMode,
+    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
 };
 pub use document::{
     ByteSource, Document, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
