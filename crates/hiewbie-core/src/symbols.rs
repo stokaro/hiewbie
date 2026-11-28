@@ -123,6 +123,7 @@ pub fn inspect<S: ByteSource>(
         BinaryFormat::Mz => Err(FormatError::Unsupported(
             "DOS MZ symbol/import/export tables",
         )),
+        BinaryFormat::Ne => Err(FormatError::Unsupported("NE symbol/import/export tables")),
         BinaryFormat::Pe32 | BinaryFormat::Pe64 => pe::parse(&mut reader, image),
         BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::parse(&mut reader, image),
         BinaryFormat::MachO32 | BinaryFormat::MachO64 => macho::parse(&mut reader, image),

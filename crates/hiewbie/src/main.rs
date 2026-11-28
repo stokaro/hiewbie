@@ -505,6 +505,15 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         if let Some(offset) = dos.newer_header {
             writeln!(output, "Newer header signature: FO {:X}", offset.get())?;
         }
+    } else if let Some(ne) = image.ne {
+        writeln!(output, "NE header: FO {:X}", ne.header.offset.get())?;
+        for (label, address) in [("Entry", ne.entry), ("Stack", ne.stack)] {
+            if let Some(address) = address {
+                writeln!(output, "{label}: NE {address}")?;
+            } else {
+                writeln!(output, "{label}: unavailable")?;
+            }
+        }
     } else if let Some(entry) = image.entry {
         writeln!(output, "Entry: VA {:016X}", entry.get())?;
     } else {
@@ -521,10 +530,11 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         )?;
     }
     writeln!(output, "Regions ({}):", image.regions.len())?;
+    let address_domain = if image.ne.is_some() { "NE" } else { "VA" };
     for (index, region) in image.regions.iter().take(MAX_HEADER_ITEMS).enumerate() {
         writeln!(
             output,
-            "  [{index}] {} FO {:016X}+{:X} VA {:016X}+{:X} {}{}{}; header FO {:016X}",
+            "  [{index}] {} FO {:016X}+{:X} {address_domain} {:016X}+{:X} {}{}{}; header FO {:016X}",
             terminal::escaped_text(&region.name),
             region.file.offset.get(),
             region.file.len,
@@ -646,10 +656,10 @@ fn write_disassembly<S: ByteSource>(
     if rows.is_empty() {
         return writeln!(output, "<empty file>");
     }
-    let mapped_domain = if editor.executable().is_some_and(|image| image.dos.is_some()) {
-        "DOS"
-    } else {
-        "VA"
+    let mapped_domain = match editor.executable() {
+        Some(image) if image.dos.is_some() => "DOS",
+        Some(image) if image.ne.is_some() => "NE",
+        _ => "VA",
     };
     for row in rows {
         write!(

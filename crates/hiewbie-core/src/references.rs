@@ -37,6 +37,15 @@ impl ReferenceScan {
         if analysis
             .executable
             .as_ref()
+            .is_some_and(|image| image.ne.is_some())
+        {
+            return Err(Error::Analysis(
+                "reference scans do not yet model NE segment registers".into(),
+            ));
+        }
+        if analysis
+            .executable
+            .as_ref()
             .is_some_and(|image| image.dos.is_some())
         {
             return Err(Error::Analysis(

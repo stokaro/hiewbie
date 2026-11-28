@@ -86,6 +86,7 @@ impl<S: ByteSource> Ui<S> {
         let address = format!("{address_marker}{}", address_digits(address, wide));
         let mode = match format {
             Some(BinaryFormat::Mz) => "MZ",
+            Some(BinaryFormat::Ne) => "NE",
             Some(BinaryFormat::Pe32) => "PE",
             Some(BinaryFormat::Pe64) => "PE+",
             Some(BinaryFormat::Elf32 | BinaryFormat::Elf64) => "ELF",
@@ -148,6 +149,7 @@ impl<S: ByteSource> Ui<S> {
         let context_width = 26 - address_width;
         let detail = match self.hex_format() {
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
+            Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
             Some(BinaryFormat::Pe32) => format!("{context:>4}{:>4}{address:>18}", "PE"),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
             _ => format!("{context:>context_width$}{address:>address_width$}"),

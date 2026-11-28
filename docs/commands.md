@@ -355,6 +355,13 @@ unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked
 addresses leave the cursor in place.
 
+In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
+the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the
+table bytes directly. H opens exact header fields. Outside the dialog, F5
+Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
+dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
+offsets remain available.
+
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
 Enter follows the target; R follows the source record. Unsupported or zero-fill

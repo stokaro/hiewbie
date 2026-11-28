@@ -9,10 +9,12 @@ use std::{error, fmt};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub use dos::{DosAddress, DosHeader};
+pub use ne::{NeAddress, NeHeader};
 
 mod dos;
 mod elf;
 mod macho;
+mod ne;
 mod pe;
 mod te;
 
@@ -20,6 +22,8 @@ mod te;
 mod dos_tests;
 #[cfg(test)]
 mod macho_tests;
+#[cfg(test)]
+mod ne_tests;
 #[cfg(test)]
 mod te_tests;
 #[cfg(test)]
@@ -140,6 +144,7 @@ impl fmt::Display for Machine {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BinaryFormat {
     Mz,
+    Ne,
     Pe32,
     Pe64,
     Elf32,
@@ -156,6 +161,7 @@ impl fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Mz => "MZ",
+            Self::Ne => "NE",
             Self::Pe32 => "PE32",
             Self::Pe64 => "PE32+",
             Self::Elf32 => "ELF32",
@@ -201,6 +207,7 @@ pub enum EntryMode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureKind {
     LoadCommand,
+    Segment,
     Section,
     Relocation,
     DebugDirectory,
@@ -212,6 +219,7 @@ impl fmt::Display for StructureKind {
         f.write_str(match self {
             Self::LoadCommand => "load command",
             Self::Section => "section",
+            Self::Segment => "segment",
             Self::Relocation => "relocation",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
@@ -277,6 +285,7 @@ pub struct Executable {
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
+    pub ne: Option<NeHeader>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -706,6 +715,7 @@ fn image<S: ByteSource>(
         entry: None,
         entry_mode: None,
         dos: None,
+        ne: None,
         slice: reader.slice,
         selected_slice: None,
         slices: Vec::new(),

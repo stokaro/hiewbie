@@ -9,7 +9,9 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::formats::{DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress};
+use crate::formats::{
+    DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef, VirtualAddress,
+};
 use crate::instructions::{AddressOperand, DecodeMode};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
@@ -552,10 +554,14 @@ impl<S: ByteSource> Editor<S> {
 
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
         self.refresh_analysis();
-        if self.executable().is_some_and(|image| image.dos.is_some()) {
-            return Err(analysis_error(
-                "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
-            ));
+        if let Some(image) = self
+            .executable()
+            .filter(|image| image.dos.is_some() || image.ne.is_some())
+        {
+            let family = if image.ne.is_some() { "NE" } else { "DOS" };
+            return Err(analysis_error(format!(
+                "{family} segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+            )));
         }
         Ok(())
     }
@@ -691,12 +697,36 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, dotted-VA, and DOS segment:offset navigation.
+    /// All adapters share raw, dotted, and segmented navigation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if expression.trim().starts_with('.') {
-            self.dispatch(Command::GotoVirtual(parse_virtual_address(expression)?))
+            let mut address = parse_virtual_address(expression)?;
+            self.refresh_analysis();
+            if let Some(image) = self.executable().filter(|image| image.ne.is_some())
+                && let Ok(offset) = u16::try_from(address.get())
+            {
+                let current = image
+                    .file_to_va(self.cursor)
+                    .ok()
+                    .and_then(NeAddress::from_packed)
+                    .ok_or_else(|| analysis_error("Current offset has no NE segment"))?;
+                address = NeAddress { offset, ..current }.packed();
+            }
+            self.dispatch(Command::GotoVirtual(address))
         } else if expression.contains(':') {
-            self.dispatch(Command::GotoDos(parse_dos_address(expression)?))
+            let address = parse_dos_address(expression)?;
+            self.refresh_analysis();
+            if self.executable().is_some_and(|image| image.ne.is_some()) {
+                self.dispatch(Command::GotoVirtual(
+                    NeAddress {
+                        segment: address.segment,
+                        offset: address.offset,
+                    }
+                    .packed(),
+                ))
+            } else {
+                self.dispatch(Command::GotoDos(address))
+            }
         } else {
             self.dispatch(Command::Goto(parse_goto(
                 expression,

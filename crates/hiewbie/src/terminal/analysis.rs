@@ -132,6 +132,31 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page.is_symbols() {
             self.editor.refresh_symbols();
         }
+        let ne = self.editor.executable().and_then(|image| image.ne);
+        if let Some(ne) = ne.filter(|_| dialog.page == AnalysisPage::Overview) {
+            let jump = match (key.code, key.modifiers) {
+                (KeyCode::F(4), KeyModifiers::NONE) => Some((Some(ne.header.offset), "NE header")),
+                (KeyCode::F(2), KeyModifiers::CONTROL) => Some((
+                    ne.segment_table.map(|range| range.offset),
+                    "NE segment table",
+                )),
+                _ => None,
+            };
+            if let Some((target, label)) = jump {
+                if let Some(offset) = target {
+                    if self.analysis_dispatch(
+                        Command::Goto(offset),
+                        &format!("Moved to {label} bytes"),
+                    ) {
+                        return;
+                    }
+                } else {
+                    self.notice(format!("No file-backed {label}"));
+                }
+                self.dialog = Some(Dialog::Analysis(dialog));
+                return;
+            }
+        }
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT
@@ -241,7 +266,9 @@ impl<S: ByteSource> Ui<S> {
                 self.open_prompt(PromptKind::RawBase);
                 return;
             }
-            KeyCode::Char('h' | 'H') if dos.is_some() && dialog.page != AnalysisPage::Profiles => {
+            KeyCode::Char('h' | 'H')
+                if (dos.is_some() || ne.is_some()) && dialog.page != AnalysisPage::Profiles =>
+            {
                 dialog.page = AnalysisPage::Fields;
                 dialog.selected = 0;
             }
@@ -254,7 +281,11 @@ impl<S: ByteSource> Ui<S> {
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
             KeyCode::F(6) if dialog.page != AnalysisPage::Profiles => {
-                dialog.page = AnalysisPage::Regions;
+                dialog.page = if ne.is_some() {
+                    AnalysisPage::Structures
+                } else {
+                    AnalysisPage::Regions
+                };
                 dialog.selected = 0;
             }
             KeyCode::F(4) if dialog.page != AnalysisPage::Profiles => {
@@ -385,7 +416,9 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let dos = self.editor.executable().and_then(|image| image.dos);
+        let ne = self.editor.executable().and_then(|image| image.ne);
         let title = match dialog.page {
+            AnalysisPage::Overview if ne.is_some() => " NE header ",
             AnalysisPage::Overview if dos.is_some() => " DOS MZ header ",
             AnalysisPage::Overview => " Executable headers ",
             AnalysisPage::Regions => " Sections / load regions ",
@@ -477,6 +510,24 @@ impl<S: ByteSource> Ui<S> {
                         .map(|note| Line::raw(escaped_text(note))),
                 );
             }
+        } else if let Some(ne) = ne.filter(|_| dialog.page == AnalysisPage::Overview) {
+            let address = |address: Option<hiewbie_core::formats::NeAddress>| {
+                address.map_or_else(|| "unavailable".to_owned(), |value| value.to_string())
+            };
+            lines.extend([
+                Line::raw(format!(
+                    "Initial CS:IP {}    SS:SP {}",
+                    address(ne.entry),
+                    address(ne.stack)
+                )),
+                Line::raw(format!("NE header    FO {:X}", ne.header.offset.get())),
+                Line::raw(ne.segment_table.map_or_else(
+                    || "Segment table  none".to_owned(),
+                    |table| format!("Segment table  FO {:X}+{:X}", table.offset.get(), table.len),
+                )),
+                Line::raw("F4 header bytes / F5 entry / F6 segments / Ctrl-F2 table bytes"),
+                Line::raw("H fields / Esc closes"),
+            ]);
         } else {
             lines.push(Line::raw(
                 "F5 entry / F6 regions / F4 fields / S slices / F8 overview",

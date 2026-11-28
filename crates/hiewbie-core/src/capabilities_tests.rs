@@ -126,7 +126,7 @@ fn optional_backends_and_research_assembly_remain_explicitly_unavailable() {
         Err(LookupError::Absent)
     );
     assert!(report.get("decode.not-registered").is_none());
-    assert_eq!(report.require("format.ne"), Err(LookupError::Unavailable));
+    assert_eq!(report.require("format.ne").unwrap().status, Status::Limited);
     assert!(report.require("raw.read").is_ok());
     assert!(report.require("raw.overwrite").is_ok());
 }

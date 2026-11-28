@@ -16,6 +16,8 @@ mod macho;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_images;
+#[path = "../../../tests/fixtures/ne_images.rs"]
+mod ne;
 #[path = "../../../tests/fixtures/te_images.rs"]
 mod te;
 
@@ -229,4 +231,51 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
     assert!(!headers_error.status.success());
     assert!(String::from_utf8_lossy(&headers_error.stderr).contains("DOS page count"));
     assert!(!text(invoke(&path, &["--dump"])).is_empty());
+}
+
+#[test]
+fn ne_cli_reports_segment_domains_and_preserves_bytes_after_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("segmented.exe");
+    let mut original = ne::ne();
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for expected in [
+        "Format: NE",
+        "NE header: FO 80",
+        "Entry: NE 0001:0004",
+        "Stack: NE 0003:0028",
+        "NE.InitialIP = 0x4; FO 0000000000000094+2",
+    ] {
+        assert!(headers.contains(expected), "{expected}\n{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "Record: FO 00000000000000C0+8",
+        "Target: FO 0000000000000200+20",
+        "allocation only",
+        "iterated data",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+    assert_eq!(
+        entry,
+        text(invoke(&path, &["--disassemble", "--offset=.10004"]))
+    );
+    assert!(entry.contains("jmp short 0x000a"));
+    assert!(entry.contains("-> NE 000000000001000A"));
+    let failure = invoke(&path, &["--dump", "--offset=.30000"]);
+    assert!(!failure.status.success());
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("zero-fill"));
+    assert!(text(invoke(&path, &["--dump", "--offset=0002:0000"])).contains("42 00"));
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(ne::DATA as u64), &[0x7f])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::DATA] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--headers"])), headers);
 }

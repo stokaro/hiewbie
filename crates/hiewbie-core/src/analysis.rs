@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use crate::formats::{self, Endian, EntryMode, Executable, Machine, VirtualAddress};
+use crate::formats::{self, Endian, EntryMode, Executable, Machine, NeAddress, VirtualAddress};
 use crate::instructions::{
     AddressOperand, DecodeMode, DecodedInstruction, InstructionProfile, decode_in_profile,
 };
@@ -437,21 +437,29 @@ impl Analysis {
                     }
                 }
             }
-            let dos = self.executable.as_ref().and_then(|image| image.dos);
-            // Use the declared initial CS where the file byte belongs to that
-            // segment. Other segment-register values cannot be inferred.
-            let dos_ip = dos
+            let segmented = self
+                .executable
+                .as_ref()
+                .filter(|image| image.dos.is_some() || image.ne.is_some());
+            let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
-                .and_then(|dos| {
-                    let base = u64::from(dos.entry.segment) * 16;
+                .and_then(|image| {
+                    // DOS only declares the initial CS. NE supplies the ordinal
+                    // for every mapped file byte.
+                    let base = if let Some(dos) = image.dos {
+                        u64::from(dos.entry.segment) * 16
+                    } else {
+                        let ne = NeAddress::from_packed(address)?;
+                        NeAddress { offset: 0, ..ne }.packed().get()
+                    };
                     let ip = u16::try_from(address.get().checked_sub(base)?).ok()?;
                     Some((base, u64::from(ip)))
                 });
-            if let Some((_, ip)) = dos_ip {
+            if let Some((_, ip)) = segment_ip {
                 read_len = read_len.min((0x10000 - ip) as usize);
             }
             let count = document.read_at(offset, &mut buffer[..read_len])?;
-            let decode_address = dos_ip.map_or(address, |(_, ip)| VirtualAddress::new(ip));
+            let decode_address = segment_ip.map_or(address, |(_, ip)| VirtualAddress::new(ip));
             let Some(mut instruction) =
                 decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
             else {
@@ -462,11 +470,11 @@ impl Analysis {
                     "decoder returned a non-progressing or out-of-range instruction".into(),
                 ));
             }
-            if dos.is_some() {
+            if segmented.is_some() {
                 instruction.address = address;
                 instruction.address_operand = None;
                 instruction.direct_branch = instruction.direct_branch.and_then(|mut target| {
-                    let (base, _) = dos_ip?;
+                    let (base, _) = segment_ip?;
                     let ip = u16::try_from(target.address.get()).ok()?;
                     target.address = VirtualAddress::new(base + u64::from(ip));
                     self.operand_offset(target.address, document.len()).ok()?;
