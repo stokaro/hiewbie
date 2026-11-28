@@ -112,8 +112,10 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 
 - **KEY-001**: Commands have stable identifiers, independent of physical key events.
 - **KEY-002**: Menus, shortcuts, macros, and automation invoke the same command handlers.
-- **KEY-003**: Preserve goto syntax: hexadecimal default, decimal suffix t, relative +/-,
-  and dotted virtual addresses; reject ambiguous or overflowing expressions.
+- **KEY-003**: Preserve Goto syntax, including the hexadecimal default,
+  decimal suffix t, relative +/-, and dotted addresses. PE uses current-section
+  offsets below its declared alignment and absolute VAs at or above it.
+  Reject ambiguous or overflowing expressions.
 - **KEY-004**: Preserve per-view navigation/bookmark behavior after recording its details.
 - **KEY-005**: Verify edit-state F2 assembly, F3 byte restore, F10 truncation,
   exit/timestamp behavior, and modifier variants against the selected reference.

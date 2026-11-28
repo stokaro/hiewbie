@@ -11,6 +11,9 @@ use std::{
 #[path = "../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
 
+#[path = "../../../tests/fixtures/pe_navigation.rs"]
+mod pe_navigation;
+
 fn invoke(path: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
         .args(arguments)
@@ -340,4 +343,24 @@ fn arm64_macho_and_explicit_raw_mode_share_scalable_vector_decoding() {
         raw.contains("40382104  eor3 z0.d, z0.d, z1.d, z2.d"),
         "{raw}"
     );
+}
+
+#[test]
+fn pe_section_goto_preserves_headless_absolute_and_file_start_coordinates() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("goto.exe");
+    let original = pe_navigation::pe32();
+    fs::write(&path, &original).unwrap();
+    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    let raw = text(&invoke(&path, &["--dump", "--offset=220"]));
+    let absolute = text(&invoke(&path, &["--dump", "--offset=.401020"]));
+    assert_eq!(raw, absolute);
+    assert!(raw.starts_with("0000000000000220  EB 04"));
+    let headers = text(&invoke(&path, &["--headers"]));
+    assert!(headers.contains("Optional.SectionAlignment = 0x1000; FO 00000000000000B8+4"));
+    let outside = invoke(&path, &["--dump", "--offset=.20"]);
+    assert!(!outside.status.success());
+    assert!(String::from_utf8_lossy(&outside.stderr).contains("outside a backed PE section"));
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
 }
