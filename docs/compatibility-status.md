@@ -62,7 +62,7 @@ cover visiting, switching, and reopening files.
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
 | KEY-002 | Partial | [A], [T], [ACLI]: terminal dialogs, shortcuts and headless inspection use shared application commands; macro/browser callers pending. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [Reference]: hexadecimal, decimal t, relative and dotted absolute-VA syntax reject overflow/unavailable mappings; original current-section-relative dotted interpretation remains open. |
-| KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
+| KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. Exact original mixed-history ordering, file-offset table, and configurable Code labels remain open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. Additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
@@ -277,6 +277,9 @@ cover visiting, switching, and reopening files.
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
 | TEST-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+
+[Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
+[Navigation return replay]: evidence/native-navigation-return.cast
 
 ## Evidence index
 

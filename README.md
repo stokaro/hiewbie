@@ -62,6 +62,7 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | View | F5 / Ctrl+G | Goto: hex, decimal `t`, relative `+` / `-`, or absolute dotted VA |
+| View | Backspace | Return after Goto, Search, or an executable target jump |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
 | View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |
 | Strings | F6 / F9 / G | Choose encoding or scope / filter / go to the selected string bytes |
@@ -91,7 +92,7 @@ beyond 4 GiB, without loading the complete file into memory.
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
-| Decode, viewing | 1–9 / A–Z / 0 / Backspace | Follow a displayed direct destination, return, or cycle through reference hits |
+| Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed direct destination, return, or cycle through reference hits |
 | Code, viewing | / | Restart decoding at the current byte |
 | Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
 | Edit | F3 / Backspace | Restore the original current / previous byte |

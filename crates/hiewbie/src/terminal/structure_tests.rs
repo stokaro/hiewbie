@@ -141,6 +141,10 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
         assert!(ui.dialog.is_none());
         assert_eq!(ui.editor.cursor().get(), expected as u64);
     }
+    for expected in [dos::OVERLAY, dos::ENTRY, dos::LOAD, dos::OVERLAY, 0] {
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('h'));
     assert!(screen(&mut ui, 100, 28).contains("DOS.e_magic = 5A4D  FO 0+2"));

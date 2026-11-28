@@ -273,3 +273,31 @@ fn near_branch_wraps_within_initial_cs_and_unbacked_entry_does_not_move() {
         u16::MAX
     );
 }
+
+#[test]
+fn navigation_return_uses_the_origin_of_a_dos_segment_jump() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(mz())), false);
+    editor.dispatch(Command::Goto(offset(WORD))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let origin = crate::BookmarkViewport {
+        top: offset(ENTRY),
+        column: 0,
+    };
+    editor.set_navigation_viewport(origin);
+    editor.goto_expression("3:4").unwrap();
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert!(editor.goto_expression("FFFF:FFFF").is_err());
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        crate::Effect::RestoreNavigation(origin)
+    );
+    assert_eq!(editor.cursor(), offset(WORD));
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        crate::Effect::None
+    );
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+}

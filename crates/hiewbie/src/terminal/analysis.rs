@@ -166,7 +166,7 @@ impl<S: ByteSource> Ui<S> {
             if let Some((target, label)) = jump {
                 if let Some(offset) = target {
                     close = self.analysis_dispatch(
-                        Command::Goto(offset),
+                        Command::GotoFileTarget(offset),
                         &format!("Moved to {label} bytes"),
                     );
                 } else {
@@ -341,7 +341,7 @@ impl<S: ByteSource> Ui<S> {
                         .map(|field| field.range.offset)
                     {
                         close = self.analysis_dispatch(
-                            Command::Goto(offset),
+                            Command::GotoFileTarget(offset),
                             "Moved to the header field's exact backing bytes",
                         );
                     }

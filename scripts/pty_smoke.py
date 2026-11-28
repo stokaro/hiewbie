@@ -646,6 +646,44 @@ def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[lis
         return session.events
 
 
+def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "return.bin"
+    generated = bytearray(b"." * 0xB00)
+    for offset, label in [
+        (0x20, b"OPEN-ORIGIN"),
+        (0x120, b"FIRST-ORIGIN"),
+        (0x520, b"SEARCH-ORIGIN"),
+        (0x950, b"NEEDLE"),
+    ]:
+        generated[offset:offset + len(label)] = label
+    data = bytes(generated)
+    path.write_bytes(data)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "view Backspace restores nested navigation", record=record) as session:
+        def expect_text(action: bytes, label: str, expected: bytes) -> None:
+            before = len(session.output)
+            session.send(action, label)
+            output = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", session.output[before:])
+            if expected not in output:
+                session.fail(f"missing viewport text {expected!r} after {label}")
+
+        expect_text(F5 + b"22E\r", "Scroll Hex to the first position", b"FIRST-ORIGIN")
+        expect_text(F5 + b"600\r", "Goto a second Hex viewport", b"SEARCH-ORIGIN")
+        expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence", b"NEEDLE")
+        session.send(F4 + F3, "Switch to Decode at the search result")
+        expect_text(BACKSPACE, "Backspace restores the Hex view before Search", b"SEARCH-ORIGIN")
+        session.send(F5, "Open Goto without selecting another destination")
+        session.send(ESC, "Cancel Goto without adding another history entry")
+        expect_text(BACKSPACE, "Backspace restores the first Hex viewport", b"FIRST-ORIGIN")
+        expect_text(BACKSPACE, "Backspace reaches the opening screen", b"OPEN-ORIGIN")
+        session.send(BACKSPACE, "Leave the cursor in place when the return history is empty", require_output=False)
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime_ns)
+        return session.events
+
+
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "decode.bin"
@@ -1332,6 +1370,7 @@ def main() -> int:
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
+    parser.add_argument("--record-navigation-return", type=Path, help="record Backspace after Goto and Search")
     parser.add_argument("--record-bookmarks", type=Path, help="record per-mode screen bookmark selection and restoration")
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
@@ -1387,6 +1426,10 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     bookmark_events = screen_bookmarks(binary, demo / "bookmarks", record=True)
             print("PASS: per-view screen bookmarks, exact Hex offset, unchanged bytes and timestamp")
+            return_events = navigation_return(
+                binary, root / "return", record=options.record_navigation_return is not None
+            )
+            print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:
@@ -1449,6 +1492,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Block recording: {options.record_block}")
+        if options.record_navigation_return is not None:
+            write_recording(
+                options.record_navigation_return,
+                return_events,
+                title="hiewbie navigation: Backspace restores Goto and Search viewports",
+                filename="return.bin",
+            )
+            print(f"Navigation return recording: {options.record_navigation_return}")
         if options.record_decode is not None:
             write_recording(
                 options.record_decode,

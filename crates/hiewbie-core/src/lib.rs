@@ -17,6 +17,7 @@ mod document;
 mod error;
 pub mod formats;
 pub mod instructions;
+mod navigation;
 mod offset;
 mod references;
 mod search;
@@ -46,6 +47,8 @@ pub use search::{
 mod aarch64_images;
 #[cfg(test)]
 mod analysis_tests;
+#[cfg(test)]
+mod navigation_tests;
 #[cfg(test)]
 mod structure_navigation_tests;
 #[cfg(test)]

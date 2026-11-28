@@ -975,3 +975,24 @@ fn every_symbol_target_requires_the_mapped_byte_to_remain_inside_the_slice() {
         );
     }
 }
+
+#[test]
+fn navigation_return_restores_symbol_state_when_the_file_offset_is_unchanged() {
+    let mut editor = navigation_editor(arm_navigation_fixture(false));
+    editor.refresh_analysis();
+    let thumb = FileOffset::new(TEXT as u64 + 8);
+    editor.dispatch(Command::Goto(thumb)).unwrap();
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    follow_symbol(&mut editor, "thumb_fn");
+    assert_eq!(editor.cursor(), thumb);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+    assert!(matches!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        crate::Effect::RestoreNavigation(_)
+    ));
+    assert_eq!(editor.cursor(), thumb);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    assert!(!editor.decode_context().overridden);
+    assert!(!editor.document().is_dirty());
+}
