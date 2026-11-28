@@ -58,7 +58,7 @@ pub fn parse_virtual_address(input: &str) -> Result<VirtualAddress, Error> {
     parse_number(input.strip_prefix('.').unwrap_or(input)).map(VirtualAddress::new)
 }
 
-fn parse_number(value: &str) -> Result<u64, Error> {
+pub(super) fn parse_number(value: &str) -> Result<u64, Error> {
     let (radix, digits) = if let Some(digits) = value.strip_suffix(['t', 'T']) {
         (10, digits)
     } else {

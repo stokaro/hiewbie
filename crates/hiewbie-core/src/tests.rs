@@ -798,6 +798,8 @@ fn command_registry_contains_every_stable_command_once() {
         Command::SetDecodeMode(None),
         Command::SetEndian(None),
         Command::SetRawBase(crate::formats::VirtualAddress::new(0)),
+        Command::OpenDisplayBase,
+        Command::SetDisplayBase(crate::DisplayBaseRequest::Add(0)),
         Command::SetRaw(false),
         Command::FindReferences,
         Command::NextReference,

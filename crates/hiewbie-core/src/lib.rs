@@ -13,6 +13,7 @@ pub mod calculator;
 pub mod capabilities;
 pub mod codepage;
 mod command;
+mod display_base;
 mod document;
 mod error;
 pub mod formats;
@@ -30,6 +31,7 @@ pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, COMMANDS, Command, CommandInfo, Editor, Effect,
     FileNavigation, ViewMode,
 };
+pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::{
     ByteSource, Document, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
     MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,

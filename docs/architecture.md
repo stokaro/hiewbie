@@ -91,6 +91,11 @@ The diagram also contains planned consumers; it does not claim a browser UI.
   preview. The editor holds one result page and a bounded set of preceding
   checkpoints for replay. Result actions revalidate the logical generation,
   image scope when applicable, and the backing source before navigating.
+- The editor holds one signed display displacement per open document separately
+  from its raw decoder base and executable mappings. The Base prompt resolves
+  its current-position form against the unshifted address used by the active
+  view. Rendering applies the adjustment after address selection. Navigation,
+  instruction decoding, and the document generation use unchanged coordinates.
 - The editor holds eight screen bookmarks per view independently of the search
   resume point and branch-return history. The viewport coordinates are logical
   offsets and columns supplied by the frontend. On restore, the frontend
