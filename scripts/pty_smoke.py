@@ -1141,7 +1141,8 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         expected[0x444] = 0x91
         session.expect_file(bytes(expected))
         session.send(F8 + b"n", "N: inspect every parsed symbol after record edit")
-        session.send(ESC, "Escape: close the symbol dialog")
+        session.send(ESC, "Escape: return from the symbol table to the PE summary")
+        session.send(ESC, "Escape: close the PE summary")
         session.send(ESC, "Escape: exit the editor", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
