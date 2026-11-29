@@ -1,244 +1,207 @@
 use super::{
-    BinaryFormat, Endian, Executable, FormatError, Machine, Reader, Region, VirtualAddress, image,
-    u16_at, u32_at, u64_at,
+    Endian, Executable, FormatError, MAX_ELF_PROGRAM_READ_BYTES, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_READ_BYTES, Machine, Reader, Region, VirtualAddress, image, u32_at, u64_at,
 };
-use crate::ByteSource;
+use crate::{ByteSource, MAX_READ_BYTES};
 
-// Image identification and PT_LOAD mappings from the System V gABI. Section
-// contents, symbols, relocations, dynamic tags and runtime load bias stay separate.
+mod layout;
+pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
+
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,
 ) -> Result<Executable, FormatError> {
-    let ident = reader.read::<16>(0)?;
-    let (format, bitness, header_size, program_size, section_size) = match ident[4] {
-        1 => (BinaryFormat::Elf32, 32, 52, 32, 40),
-        2 => (BinaryFormat::Elf64, 64, 64, 56, 64),
-        _ => return Err(FormatError::Unsupported("this ELF class")),
-    };
-    let endian = match ident[5] {
-        1 => Endian::Little,
-        2 => Endian::Big,
-        _ => return Err(FormatError::Unsupported("this ELF byte order")),
-    };
-    if ident[6] != 1 {
-        return Err(FormatError::Unsupported("this ELF identification version"));
-    }
-    let mut header = [0; 64];
-    if bitness == 64 {
-        header = reader.read::<64>(0)?;
-    } else {
-        header[..52].copy_from_slice(&reader.read::<52>(0)?);
-    }
-    if u32_at(&header, 20, endian) != 1 {
-        return Err(FormatError::Unsupported("this ELF header version"));
-    }
-    let raw_machine = u16_at(&header, 18, endian);
-    let machine = match raw_machine {
+    let layout = Layout::read(reader.slice, |at, bytes| reader.read_into(at, bytes))?;
+    let machine = match layout.raw_machine {
         3 => Machine::X86,
         62 => Machine::X86_64,
         40 => Machine::Arm,
         183 => Machine::Aarch64,
         value => Machine::Other(u32::from(value)),
     };
-    let (
-        entry,
-        phoff,
-        shoff,
-        ehsize_at,
-        phentsize_at,
-        phnum_at,
-        shentsize_at,
-        shnum_at,
-        shstrndx_at,
-    ) = if bitness == 64 {
+    let mut result = image(
+        reader,
+        generation,
+        layout.format,
+        machine,
+        layout.endian,
+        layout.bitness,
+    );
+    result.entry = (layout.entry != 0).then_some(VirtualAddress::new(layout.entry));
+    let is_64 = layout.bitness == 64;
+    let word_width = u64::from(layout.bitness / 8);
+    for (name, value, offset, width) in [
+        ("Class", if is_64 { 2 } else { 1 }, 4, 1),
         (
-            u64_at(&header, 24, endian),
-            u64_at(&header, 32, endian),
-            u64_at(&header, 40, endian),
-            52,
-            54,
-            56,
-            58,
-            60,
-            62,
-        )
-    } else {
+            "Data",
+            if layout.endian == Endian::Little {
+                1
+            } else {
+                2
+            },
+            5,
+            1,
+        ),
+        ("Type", u64::from(layout.file_type), 16, 2),
+        ("Machine", u64::from(layout.raw_machine), 18, 2),
+        ("Entry", layout.entry, 24, word_width),
         (
-            u64::from(u32_at(&header, 24, endian)),
-            u64::from(u32_at(&header, 28, endian)),
-            u64::from(u32_at(&header, 32, endian)),
-            40,
-            42,
-            44,
-            46,
-            48,
-            50,
-        )
-    };
-    let ehsize = u64::from(u16_at(&header, ehsize_at, endian));
-    if ehsize < header_size {
-        return Err(reader.invalid("ELF declared header is too small", ehsize_at as u64));
+            "ProgramHeaderOffset",
+            layout.programs.offset,
+            if is_64 { 32 } else { 28 },
+            word_width,
+        ),
+        (
+            "SectionHeaderOffset",
+            layout.sections.offset,
+            if is_64 { 40 } else { 32 },
+            word_width,
+        ),
+    ] {
+        reader.field(&mut result, format!("ELF.{name}"), value, offset, width)?;
     }
-    reader.range(0, ehsize)?;
-    let phentsize = u64::from(u16_at(&header, phentsize_at, endian));
-    let phnum = usize::from(u16_at(&header, phnum_at, endian));
-    if phnum != 0 && phentsize < program_size {
-        return Err(reader.invalid("ELF program header entry is too small", phentsize_at as u64));
-    }
-    reader.table(phoff, phnum, phentsize)?;
-    let shentsize = u64::from(u16_at(&header, shentsize_at, endian));
-    let shnum = usize::from(u16_at(&header, shnum_at, endian));
-    let shstrndx = usize::from(u16_at(&header, shstrndx_at, endian));
-    if (shnum == 0 && shoff != 0) || shstrndx == 0xffff {
-        return Err(FormatError::Unsupported("ELF extended section numbering"));
-    }
-    if shnum != 0 {
-        if shentsize < section_size {
-            return Err(
-                reader.invalid("ELF section header entry is too small", shentsize_at as u64)
-            );
-        }
-        if shstrndx >= shnum {
-            return Err(reader.invalid(
-                "ELF section-name table index is outside the section table",
-                shstrndx_at as u64,
-            ));
-        }
-        reader.table(shoff, shnum, shentsize)?;
-    } else if shstrndx != 0 {
-        return Err(reader.invalid(
-            "ELF section-name table index has no section table",
-            shstrndx_at as u64,
-        ));
-    }
-    let mut result = image(reader, generation, format, machine, endian, bitness);
-    result.entry = (entry != 0).then_some(VirtualAddress::new(entry));
-    reader.field(&mut result, "ELF.Class", u64::from(ident[4]), 4, 1)?;
-    reader.field(&mut result, "ELF.Data", u64::from(ident[5]), 5, 1)?;
-    reader.field(
-        &mut result,
-        "ELF.Type",
-        u64::from(u16_at(&header, 16, endian)),
-        16,
-        2,
-    )?;
-    reader.field(&mut result, "ELF.Machine", u64::from(raw_machine), 18, 2)?;
-    reader.field(&mut result, "ELF.Entry", entry, 24, u64::from(bitness / 8))?;
-    reader.field(
-        &mut result,
-        "ELF.ProgramHeaderOffset",
-        phoff,
-        if bitness == 64 { 32 } else { 28 },
-        u64::from(bitness / 8),
-    )?;
-    reader.field(
-        &mut result,
-        "ELF.SectionHeaderOffset",
-        shoff,
-        if bitness == 64 { 40 } else { 32 },
-        u64::from(bitness / 8),
-    )?;
-    reader.field(
-        &mut result,
-        "ELF.ProgramHeaderCount",
-        phnum as u64,
-        phnum_at as u64,
-        2,
-    )?;
-    reader.field(
-        &mut result,
-        "ELF.SectionHeaderCount",
-        shnum as u64,
-        shnum_at as u64,
-        2,
-    )?;
-    for index in 0..phnum {
-        let at = phoff + index as u64 * phentsize;
-        let mut bytes = [0; 56];
-        if bitness == 64 {
-            bytes = reader.read::<56>(at)?;
-        } else {
-            bytes[..32].copy_from_slice(&reader.read::<32>(at)?);
-        }
-        let kind = u32_at(&bytes, 0, endian);
+    for (name, field) in [
+        ("ProgramHeaderCount", layout.programs.count_field),
+        ("SectionHeaderCount", layout.sections.count_field),
+        ("SectionNameIndex", layout.section_names),
+    ] {
         reader.field(
             &mut result,
-            format!("Program[{index}].Type"),
-            u64::from(kind),
-            at,
-            4,
+            format!("ELF.{name}"),
+            field.value,
+            field.offset,
+            field.width,
         )?;
-        if kind != 1 {
-            continue;
-        }
-        let (offset, address, file_size, memory_size, flags, alignment) = if bitness == 64 {
-            (
-                u64_at(&bytes, 8, endian),
-                u64_at(&bytes, 16, endian),
-                u64_at(&bytes, 32, endian),
-                u64_at(&bytes, 40, endian),
-                u32_at(&bytes, 4, endian),
-                u64_at(&bytes, 48, endian),
-            )
-        } else {
-            (
-                u64::from(u32_at(&bytes, 4, endian)),
-                u64::from(u32_at(&bytes, 8, endian)),
-                u64::from(u32_at(&bytes, 16, endian)),
-                u64::from(u32_at(&bytes, 20, endian)),
-                u32_at(&bytes, 24, endian),
-                u64::from(u32_at(&bytes, 28, endian)),
-            )
-        };
-        if file_size > memory_size {
-            return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
-        }
-        if alignment > 1
-            && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
-        {
-            return Err(reader.invalid("ELF load segment has invalid alignment", at));
-        }
-        if bitness == 32 && memory_size > (1_u64 << 32) - address {
-            return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
-        }
-        reader.region(
-            &mut result,
-            Region {
-                name: format!("LOAD[{index}]"),
-                file: reader.range(offset, file_size)?,
-                address: VirtualAddress::new(address),
-                memory_size,
-                readable: flags & 4 != 0,
-                writable: flags & 2 != 0,
-                executable: flags & 1 != 0,
-                header: reader.range(at, program_size)?,
-            },
-        )?;
-        let scalar_size = u64::from(bitness / 8);
-        for (label, value, relative) in [
-            ("Offset", offset, if bitness == 64 { 8 } else { 4 }),
-            (
-                "VirtualAddress",
-                address,
-                if bitness == 64 { 16 } else { 8 },
-            ),
-            ("FileSize", file_size, if bitness == 64 { 32 } else { 16 }),
-            (
-                "MemorySize",
-                memory_size,
-                if bitness == 64 { 40 } else { 20 },
-            ),
-            ("Alignment", alignment, if bitness == 64 { 48 } else { 28 }),
-        ] {
-            reader.field(
-                &mut result,
-                format!("Program[{index}].{label}"),
-                value,
-                at + relative,
-                scalar_size,
-            )?;
+    }
+
+    let table = &layout.programs;
+    let size = table.minimum_stride;
+    let large_table = table.count() > MAX_FORMAT_ENTRIES;
+    let limit = if large_table {
+        MAX_ELF_PROGRAM_READ_BYTES
+    } else {
+        MAX_FORMAT_READ_BYTES
+    };
+    // Read large tables in blocks even with padding so sparse inputs cannot
+    // turn the extended count allowance into one file request per entry.
+    let width = if large_table { table.stride } else { size };
+    if large_table
+        && table.count() as u64 * width as u64 > limit.saturating_sub(reader.read_bytes) as u64
+    {
+        return Err(FormatError::Limit {
+            resource: "read bytes",
+            limit,
+        });
+    }
+    let batch = if width == table.stride {
+        (MAX_READ_BYTES / width).min(table.count()).max(1)
+    } else {
+        1
+    };
+    let mut buffer = vec![0; batch * width];
+    for first in (0..table.count()).step_by(batch) {
+        let count = batch.min(table.count() - first);
+        let at = table.offset + first as u64 * table.stride as u64;
+        let bytes = &mut buffer[..count * width];
+        reader.read_into_with_limit(at, bytes, limit)?;
+        for (relative, bytes) in bytes.chunks_exact(width).enumerate() {
+            let bytes = &bytes[..size];
+            let kind = u32_at(bytes, 0, layout.endian);
+            if large_table && kind == 0 {
+                continue;
+            }
+            let at = at + relative as u64 * table.stride as u64;
+            parse_program(reader, &mut result, bytes, first + relative, kind, at)?;
         }
     }
     Ok(result)
+}
+
+fn parse_program<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    result: &mut Executable,
+    bytes: &[u8],
+    index: usize,
+    kind: u32,
+    at: u64,
+) -> Result<(), FormatError> {
+    reader.field(
+        result,
+        format!("Program[{index}].Type"),
+        u64::from(kind),
+        at,
+        4,
+    )?;
+    if kind != 1 {
+        return Ok(());
+    }
+    let endian = result.endian;
+    let bitness = result.bitness;
+    let (offset, address, file_size, memory_size, flags, alignment) = if bitness == 64 {
+        (
+            u64_at(bytes, 8, endian),
+            u64_at(bytes, 16, endian),
+            u64_at(bytes, 32, endian),
+            u64_at(bytes, 40, endian),
+            u32_at(bytes, 4, endian),
+            u64_at(bytes, 48, endian),
+        )
+    } else {
+        (
+            u64::from(u32_at(bytes, 4, endian)),
+            u64::from(u32_at(bytes, 8, endian)),
+            u64::from(u32_at(bytes, 16, endian)),
+            u64::from(u32_at(bytes, 20, endian)),
+            u32_at(bytes, 24, endian),
+            u64::from(u32_at(bytes, 28, endian)),
+        )
+    };
+    if file_size > memory_size {
+        return Err(reader.invalid("ELF load segment has more file bytes than memory", at));
+    }
+    if alignment > 1 && (!alignment.is_power_of_two() || address % alignment != offset % alignment)
+    {
+        return Err(reader.invalid("ELF load segment has invalid alignment", at));
+    }
+    if bitness == 32 && memory_size > (1_u64 << 32) - address {
+        return Err(reader.invalid("ELF32 virtual range exceeds 32 bits", at));
+    }
+    reader.region(
+        result,
+        Region {
+            name: format!("LOAD[{index}]"),
+            file: reader.range(offset, file_size)?,
+            address: VirtualAddress::new(address),
+            memory_size,
+            readable: flags & 4 != 0,
+            writable: flags & 2 != 0,
+            executable: flags & 1 != 0,
+            header: reader.range(at, bytes.len() as u64)?,
+        },
+    )?;
+    let scalar_size = u64::from(bitness / 8);
+    for (label, value, relative) in [
+        ("Offset", offset, if bitness == 64 { 8 } else { 4 }),
+        (
+            "VirtualAddress",
+            address,
+            if bitness == 64 { 16 } else { 8 },
+        ),
+        ("FileSize", file_size, if bitness == 64 { 32 } else { 16 }),
+        (
+            "MemorySize",
+            memory_size,
+            if bitness == 64 { 40 } else { 20 },
+        ),
+        ("Alignment", alignment, if bitness == 64 { 48 } else { 28 }),
+    ] {
+        reader.field(
+            result,
+            format!("Program[{index}].{label}"),
+            value,
+            at + relative,
+            scalar_size,
+        )?;
+    }
+    Ok(())
 }

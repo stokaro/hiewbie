@@ -167,6 +167,40 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page.is_symbols() {
             self.editor.refresh_symbols();
         }
+        if let Some(image) = self
+            .editor
+            .executable()
+            .filter(|_| dialog.page == AnalysisPage::Overview)
+            && let Some(netware) = &image.netware
+        {
+            let jump = match (key.code, key.modifiers) {
+                (KeyCode::F(6), KeyModifiers::NONE) => Some((netware.exit, "exit procedure")),
+                (KeyCode::F(2), KeyModifiers::CONTROL) => {
+                    Some((netware.custom.map(|range| range.offset), "custom data"))
+                }
+                (KeyCode::F(9), KeyModifiers::CONTROL) => {
+                    Some((netware.code.map(|range| range.offset), "code"))
+                }
+                (KeyCode::F(10), KeyModifiers::CONTROL) => {
+                    Some((netware.data.map(|range| range.offset), "initialized data"))
+                }
+                _ => None,
+            };
+            if let Some((target, label)) = jump {
+                if let Some(offset) = target {
+                    if self.analysis_dispatch(
+                        Command::Goto(offset),
+                        &format!("Moved to NetWare {label}"),
+                    ) {
+                        return;
+                    }
+                } else {
+                    self.notice(format!("No file-backed NetWare {label}"));
+                }
+                self.dialog = Some(Dialog::Analysis(dialog));
+                return;
+            }
+        }
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT
@@ -278,7 +312,14 @@ impl<S: ByteSource> Ui<S> {
                 self.open_prompt(PromptKind::RawBase);
                 return;
             }
-            KeyCode::Char('h' | 'H') if dos.is_some() && dialog.page != AnalysisPage::Profiles => {
+            KeyCode::Char('h' | 'H')
+                if (dos.is_some()
+                    || self
+                        .editor
+                        .executable()
+                        .is_some_and(|image| image.netware.is_some()))
+                    && dialog.page != AnalysisPage::Profiles =>
+            {
                 dialog.page = AnalysisPage::Fields;
                 dialog.selected = 0;
             }
@@ -427,7 +468,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let dos = self.editor.executable().and_then(|image| image.dos);
+        let netware = self
+            .editor
+            .executable()
+            .and_then(|image| image.netware.as_ref().map(|netware| (image, netware)));
         let title = match dialog.page {
+            AnalysisPage::Overview if netware.is_some() => " NetWare module header ",
             AnalysisPage::Overview if dos.is_some() => " DOS MZ header ",
             AnalysisPage::Overview => " Executable headers ",
             AnalysisPage::Regions => " Sections / load regions ",
@@ -488,6 +534,43 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(
                 "V sets raw virtual base. Unsupported decoding keeps raw bytes.",
             ));
+        } else if let Some((image, netware)) =
+            netware.filter(|_| dialog.page == AnalysisPage::Overview)
+        {
+            lines.push(Line::raw(format!(
+                "{}  {}",
+                image.format,
+                escaped_text(&netware.module_name)
+            )));
+            if !netware.description.is_empty() {
+                lines.push(Line::raw(escaped_text(&netware.description)));
+            }
+            for (label, range) in [
+                ("Code", netware.code),
+                ("Data", netware.data),
+                ("Custom", netware.custom),
+            ] {
+                lines.push(Line::raw(range.map_or_else(
+                    || format!("{label:<7} empty"),
+                    |range| format!("{label:<7} FO {:X}+{:X}", range.offset.get(), range.len),
+                )));
+            }
+            let entry = image.entry.map_or_else(
+                || "unavailable".to_owned(),
+                |entry| format!("CO {:X}", entry.get()),
+            );
+            let exit = netware.exit.map_or_else(
+                || "unavailable".to_owned(),
+                |exit| format!("FO {:X}", exit.get()),
+            );
+            lines.extend([
+                Line::raw(format!(
+                    "Entry {entry}    Exit {exit}    Uninitialized {:X}",
+                    netware.bss_size
+                )),
+                Line::raw("Ctrl-F2 Custom / Ctrl-F9 Code / Ctrl-F10 Data"),
+                Line::raw("H fields / T structures / Esc closes"),
+            ]);
         } else if let Some(dos) = dos.filter(|_| dialog.page == AnalysisPage::Overview) {
             lines.extend([
                 Line::raw(format!(

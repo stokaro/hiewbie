@@ -19,8 +19,9 @@ totals and available native-host results for each identified commit.
 
 The [build strategy][Build] retains six native CI targets, compile-only checks
 for RISC-V and FreeBSD x64, and the pinned-toolchain blocker for native FreeBSD
-ARM64. WebAssembly core compilation establishes neither browser execution nor
-a browser frontend. Release packaging remains open. M0-M2 remain partial; M3-M6
+ARM64. The packaged [browser editor][Web editor] has a [Chromium replay][Web test]
+with local import, shared commands, and an exact patched download. Full release
+packaging remains open. M0-M2 remain partial; M3-M6
 and the parent epic remain open.
 
 The [capability catalog][Capabilities] reports compiled implementation scope
@@ -36,9 +37,9 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | --- | --- | --- |
 | UI-001 | Implemented | [A], [T], [P], [Observation]: Text/Hex/Code share the document and cursor; the observed original preserves position across Enter cycling. |
 | UI-002 | Partial | [T], [P], [Commands], [Reference], [Observation]: separate F4 choice/Enter cycle, edit restores, Shift+F7 and Code/header/profile bindings; full modifier and command matrix remains unverified. |
-| UI-003 | Partial | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors now have paired Windows evidence. Decoder profile, overrides, and full state coverage remain open. |
+| UI-003 | Partial | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors now have paired Windows evidence. [Base replay] covers a distinct display-base marker and signed addresses. Decoder profile, overrides, and full state coverage remain open. |
 | UI-004 | Partial | [A], [T]: the cursor survives all three views. Branch return restores position and interpretation. Screen bookmarks restore mode-specific viewport state [Bookmark observation]. Other per-view navigation behavior remains open. |
-| UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. Transient modifier and other overlay details remain open. |
+| UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. [Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing. Transient modifier and other overlay details remain open. |
 | UI-006 | Partial | [T], [Commands], [Hex observation]: Hex uses the observed F-key label positions and dims unsupported commands. Contextual Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Other dialog bars, modes, and modifier layers remain open. |
 | UI-007 | Implemented | [T], [P]: all currently implemented operations are keyboard-accessible. |
 | UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. Complete Decode syntax and navigation, the Text scrollbar, Help content, and header fields remain open. |
@@ -60,10 +61,10 @@ cover visiting, switching, and reopening files.
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
-| KEY-002 | Partial | [A], [T], [ACLI]: terminal dialogs, shortcuts and headless inspection use shared application commands; macro/browser callers pending. |
+| KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [Reference]: hexadecimal, decimal t, relative and dotted absolute-VA syntax reject overflow/unavailable mappings; original current-section-relative dotted interpretation remains open. |
 | KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
-| KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. Additional buffer, truncation, and timestamp behavior remain open. |
+| KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
 | KEY-008 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
@@ -101,7 +102,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | ADDR-001 | Implemented | [F], [A]: distinct FileOffset, VirtualAddress, Rva and SliceOffset types with explicit translations. |
 | ADDR-002 | Implemented | [C], [N], [F], [A], [D], [Fuzz]: checked u64 file/mapping arithmetic, offsets beyond 4 GiB, decoder PC-width semantics and an independent u128 address oracle. |
-| ADDR-003 | Partial | [A], [T], [ACLI]: FO, mapped VA and raw-base context are visible; branch history restores interpretation; annotations pending. |
+| ADDR-003 | Partial | [A], [T], [ACLI]: FO, mapped VA and raw-base context are visible; [Base replay] covers a signed presentation displacement independent of mapped targets. Branch history restores interpretation. Annotation domains remain open. |
 | ADDR-004 | Implemented | [F], [A], [T]: unmapped, zero-fill and ambiguous virtual destinations fail explicitly without moving the cursor. |
 | ADDR-005 | Implemented | [F], [Mach-O], [TE], [Records]: current readers check complete extents, overflow and truncated tables; overlapping mappings remain inspectable but translation reports ambiguity; structure targets validate full spans. |
 | ADDR-006 | Implemented | [F], [Mach-O], [Structure commands], [Structures CLI], [P]: selected fat member maps through validated provenance to global offsets; structure selections reject stale members/generations; nested fat containers remain unsupported. |
@@ -160,16 +161,14 @@ cover visiting, switching, and reopening files.
 | FMT-001 | Partial | [A], [T], [ACLI]: raw viewing/editing and explicit mode/base interpretation are available; COM-specific reference parity remains unverified. |
 | FMT-002 | Partial | [DOS], [DOS replay], [Structures CLI]: bounded MZ/ZM header and relocation records, checked segment addressing and initial-CS x86-16 entry/near navigation, overlay jumps, preserved PE dispatch, and raw fallback. Original DOS dialog geometry and overlay header walking remain open. |
 | FMT-003 | Partial | [F], [S], [SN], [SCLI], [P]: PE32/PE32+ headers, mappings, ordinary named/ordinal imports and exports, aliases and explicit forwarders; [PE directories], [PE replay]: bounded resource trees, base-relocation blocks, certificate and debug descriptors with checked raw ranges. Delay/bound imports, COFF/PDB, deeper TLS/exception/configuration layouts, and original directory UI parity remain open. |
-| FMT-004 | Partial | [F], [S], [Symbols]: ELF32/64 headers, PT_LOAD and section-backed SYMTAB/DYNSYM in both byte orders; ET_REL file targets; sectionless dynamic tables, symbol versions/providers and relocations pending; extended numbering unsupported. |
+| FMT-004 | Partial | [F], [S], [Symbols]: ELF32/64 headers, extended table counts and section-name indices, PT_LOAD, and section-backed SYMTAB/DYNSYM including SHN_XINDEX in both byte orders. ET_REL symbols have checked file targets. Section and relocation browsing, compressed tables, and sectionless dynamic symbols, versions, and providers remain open. |
 | FMT-005 | Partial | [Mach-O], [Records], [S], [Symbols], [Structures CLI]: every bounded load command has raw bytes/status; sections/flags, LC_MAIN/LC_UNIXTHREAD for baseline ISAs, SG_HIGHVM, object/scattered/pair relocations and references in both byte orders. Export tries, dyld bindings/chained fixups, indirect-symbol bindings and loader-specific dynamic relocation targets remain open; no relocation application. |
 | FMT-006 | Implemented | [F], [A], [T], [ACLI]: fat32/fat64 descriptors, explicit selection and global mapping; deterministic first-slice default independent of host, selected thin members only. |
 | FMT-007 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| FMT-008 | Implemented | [TE], [Records], [Structure commands], [Structures UI], [Structures CLI], [DOS]: ../crates/hiewbie-core/src/formats/dos_tests.rs
-[DOS replay]: evidence/native-dos.cast
-[Structures replay]: one 40-byte TE/TE64 header with explicit machine-based widths, stripped-prefix translation, entry/sections, bounded relocation/debug records, raw fallback and exact patch/save/reopen. Unknown types/machines stay explicit. TE naming is specification-based; original HIEW TE dialog parity is not claimed. |
-| FMT-009 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| FMT-008 | Implemented | [TE], [Records], [Structure commands], [Structures UI], [Structures CLI], [Structures replay]: one 40-byte TE/TE64 header with explicit machine-based widths, stripped-prefix translation, entry/sections, bounded relocation/debug records, raw fallback and exact patch/save/reopen. Unknown types/machines stay explicit. TE naming is specification-based; original HIEW TE dialog parity is not claimed. |
+| FMT-009 | Partial | [NetWare], [NetWare replay], [Structures CLI]: type-based NLM/LAN/DSK version 4 x86 headers, bounded code/data/custom spans, checked entry/exit and near branch navigation, allocation-only data and raw fallback. Packed or other variants, loader tables and original-dialog appearance remain open. |
 | FMT-010 | Partial | [Capabilities]: finite evaluated WASM-module and ar-member candidates with generated experiment plans and explicit unavailable entries. The extension loader and added format readers remain unimplemented. |
-| FMT-011 | Partial | [Analysis], [TE], [Records]: TE/TE64 and initial [DOS] MZ inspection are implemented; remaining DOS behavior, NE/LE/LX and NetWare rows remain required. Modern readers do not remove legacy work. |
+| FMT-011 | Partial | [Analysis], [TE], [Records]: TE/TE64, initial [DOS] MZ inspection, and initial [NetWare] NLM/LAN/DSK inspection are available. DOS and NetWare loader behavior, NE/LE/LX and other legacy gaps remain required. |
 | FMT-012 | Implemented | [A], [T], [ACLI]: failed/unsupported detection retains raw access and a diagnostic; --headers fails clearly while --dump remains available. |
 | FMT-013 | Implemented | [F], [S], [T], [ST], [Structure commands], [Structures UI]: interpreted fields, symbols and format records retain exact backing ranges; metadata/source and checked target navigation are separate. |
 | FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, and [DOS] overlay boundaries have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
@@ -184,7 +183,8 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
-| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
+| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Base replay]: evidence/native-display-base.cast
+[Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 
 ## META
@@ -276,11 +276,18 @@ cover visiting, switching, and reopening files.
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
-| TEST-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The remaining required artifacts still need release qualification. |
 
 ## Evidence index
 
+The [integer tests][Integer tests] and [native replay][Integer replay] cover
+checked field widths, byte orders, source-read failure, one-step undo/redo,
+and exact saved bytes for the `EDIT-005`, `EDIT-008`, and `EDIT-009` subsets.
+General block/device behavior and paired original-runtime evidence remain open.
+
 [C]: ../crates/hiewbie-core/src/tests.rs
+[Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs
+[Integer replay]: evidence/integer-edit.cast
 [F]: ../crates/hiewbie-core/src/formats/tests.rs
 [Mach-O]: ../crates/hiewbie-core/src/formats/macho_tests.rs
 [TE]: ../crates/hiewbie-core/src/formats/te_tests.rs
@@ -290,6 +297,10 @@ cover visiting, switching, and reopening files.
 [Structure commands]: ../crates/hiewbie-core/src/structure_navigation_tests.rs
 [Structures UI]: ../crates/hiewbie/src/terminal/structure_tests.rs
 [Structures CLI]: ../crates/hiewbie/tests/structures_cli.rs
+[DOS]: ../crates/hiewbie-core/src/formats/dos_tests.rs
+[DOS replay]: evidence/native-dos.cast
+[NetWare]: ../crates/hiewbie-core/src/formats/netware_tests.rs
+[NetWare replay]: evidence/native-netware.cast
 [Structures replay]: evidence/format-structures.cast
 [D]: ../crates/hiewbie-core/src/instructions/tests.rs
 [A]: ../crates/hiewbie-core/src/analysis_tests.rs
@@ -302,6 +313,8 @@ cover visiting, switching, and reopening files.
 [CLI]: ../crates/hiewbie/tests/cli.rs
 [ACLI]: ../crates/hiewbie/tests/analysis_cli.rs
 [P]: ../scripts/pty_smoke.py
+[Web editor]: ../web/README.md
+[Web test]: ../scripts/web_smoke.mjs
 [PH]: ../scripts/test_pty_smoke.py
 [Block observation]: evidence/hiew-8.63-windows-blocks.json
 [Block export]: ../crates/hiewbie/tests/block_export.rs

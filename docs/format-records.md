@@ -1,10 +1,11 @@
 # Bounded executable structure records
 
-The portable format reader exposes navigable PE directories, DOS relocations, TE firmware records, and selected
-Mach-O load commands, sections, thread states, and relocations. The native
-terminal and `--structures` use the same result from the current logical document,
+The portable format reader exposes navigable PE directories, DOS relocations,
+NetWare code and data records, TE firmware records, and selected Mach-O load
+commands, sections, thread states, and relocations. The native terminal and
+`--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
-FMT-003/005/006/008/011/013/014/015 and ADDR-001/004. It does not complete the broader
+FMT-003/005/006/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
 format-inspector issue #59 or establish full HIEW format parity.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
@@ -55,7 +56,7 @@ information:
 
 | Member | Meaning |
 | --- | --- |
-| `name`, `kind` | Display label and load-command, section, relocation, debug-directory, or debug-data category |
+| `name`, `kind` | Display label and load-command, section, relocation, debug-directory, debug-data, or entry-point category |
 | `record` | Exact range of metadata bytes used for this record |
 | `target` | Optional validated range of destination bytes; its meaning is stated in the detail |
 | `status` | Interpreted metadata or an explicitly unsupported interpretation |
@@ -165,6 +166,33 @@ Generated [DOS fixtures](../tests/fixtures/dos_images.rs), [core tests](../crate
 [native CLI tests](../crates/hiewbie/tests/structures_cli.rs), and a
 [terminal recording](evidence/native-dos.cast) cover the inspection and edit
 flow. COM interpretation and the original DOS dialog geometry remain open.
+
+## NetWare/x86 NLM, LAN, and DSK
+
+The version 4 reader uses the complete NetWare/x86 signature and the
+on-disk module type. Type 0 identifies a generic NLM, 1 identifies LAN and 2
+identifies DSK. Files can have any filename. The fixed header and required
+description, stack size and name fields are bounded before following code,
+initialized data or custom bytes. Empty payloads and uninitialized data have
+metadata records with no file destination. Overlapping and out-of-file
+payloads fail parsing and leave raw bytes available.
+
+Entry, exit and check-unload offsets are relative to the start of the code
+payload. The decoder and dotted Goto use this code-relative address domain,
+shown as `CO` in the CLI. Near branches follow the relative operands stored
+in the file. Initialized data and custom data are navigable at their file
+offsets. Runtime addresses and fixup-dependent operands are outside this model.
+
+F8 opens the header, F5 follows Entry and F6 follows Exit. Ctrl+F2, Ctrl+F9
+and Ctrl+F10 follow Custom, Code and Data respectively. H opens fields and T
+opens shared structure records. Enter follows a checked target and R follows
+its metadata bytes. `--headers`, `--structures` and `--disassemble --entry`
+use the same model. Coverage uses [generated fixtures](../tests/fixtures/netware_images.rs)
+and a [native terminal replay](evidence/native-netware.cast).
+
+Packed modules, other header versions and module types, auxiliary headers,
+autoload, symbols, imports, fixups and original HIEW dialog appearance remain
+open. This reader performs ordinary file inspection.
 
 ## TE and TE64
 
