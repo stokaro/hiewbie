@@ -53,7 +53,7 @@ header mappings.
 | Container | Implemented scope | Remaining limits |
 | --- | --- | --- |
 | PE32 / PE32+ | DOS and PE identification, COFF and optional headers, section descriptors, preferred image base, entry RVA, and file-backed mappings | Data-directory bounds are checked, but imports, exports, relocations, and other directory contents are not interpreted. DOS MZ, NE, LE, and LX remain outside this reader's supported scope |
-| ELF32 / ELF64 | Little- and big-endian headers, program headers, `PT_LOAD` mappings, and entry address | Section-table extents are checked; section contents, symbols, relocations, and extended numbering are not interpreted |
+| ELF32 / ELF64 | Little- and big-endian headers, extended program and section counts, extended section-name index, `PT_LOAD` mappings, and entry address | Section-table extents are checked. Section browsing and relocations remain open. On-demand symbol coverage is in [ADR 0005](0005-symbol-navigation.md). |
 | Thin Mach-O32 / Mach-O64 | Little- and big-endian headers, every bounded raw load-command record with status, sections/flags, `LC_MAIN` and baseline `LC_UNIXTHREAD`, `SG_HIGHVM`, object section mappings and relocation records | Unknown commands/types remain explicit; loader-dependent dynamic relocation destinations and dyld bindings/chained fixups are not resolved; relocations are never applied |
 | Universal Mach-O | 32- and 64-bit fat descriptors, slice validation, selection, and translation to global file offsets | Only a selected thin Mach-O member is parsed. Nested fat containers and non-Mach-O members are unsupported |
 | TE / TE64 | Common 40-byte header, explicit recognized machine width, checked stripped-prefix bias, entry/sections, relocation/debug records and complete target spans | Unknown machines/types remain visible; CodeView fixed headers do not load PDBs; no PE reconstruction, symbol tables or relocation application |
@@ -134,8 +134,8 @@ of terminal layout.
 
 | Resource | Limit |
 | --- | --- |
-| Bytes read during one format inspection | 1 MiB |
-| Entries in a format table | 4,096 |
+| Bytes read during one format inspection | 1 MiB by default, 8 MiB cumulative for ELF program tables above 4,096 entries |
+| Entries in a format table | 4,096 by default, ELF header geometry up to 131,072 entries per table |
 | Recorded header fields | 32,768 |
 | Structure records / inspection notes | 4,096 / 256 |
 | Record name, detail, or note text | 1,024 UTF-8 bytes per string |
@@ -148,6 +148,12 @@ of terminal layout.
 | Headless disassembly output | 32 instructions |
 | Headless header output | 64 items per category |
 | Headless structure output | 64 records per explicit page, all notes |
+
+ELF's escaped counts and section-name index are read from section zero, and
+the resulting numeric fields link to the bytes that supplied their values.
+Large program tables are read in bounded blocks, including padding. Their
+unused `PT_NULL` entries consume read and entry budgets without creating
+individual display rows. Load-region and header-field limits still apply.
 
 These are application limits, not assertions about the largest valid executable
 or every backend's complete internal implementation. Exceeding a reader limit
@@ -222,6 +228,8 @@ Format layouts and address rules were checked against:
   and [image machine constants](https://learn.microsoft.com/en-us/windows/win32/sysinfo/image-file-machine-constants).
 - System V gABI 4.2 [ELF headers](https://gabi.xinuos.com/v42/elf/02-eheader.html)
   and [program headers](https://gabi.xinuos.com/v42/elf/07-pheader.html).
+  Oracle's [Solaris Linkers and Libraries Guide](https://docs.oracle.com/cd/E53394_01/html/E54813/man-s.html)
+  documents the section-zero extended numbering fields, including `PN_XNUM`.
 - Apple XNU at `43a90889846e00bfb5cf1d255cdc0a701a1e05a4`:
   [loader.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h)
   and [fat.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/fat.h).

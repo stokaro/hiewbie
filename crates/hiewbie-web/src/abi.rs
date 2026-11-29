@@ -1,0 +1,138 @@
+//! The dedicated worker owns the only host import and invokes the exports
+//! sequentially. No Rust references are formed from JavaScript pointers.
+
+use std::{cell::RefCell, io};
+
+use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES};
+
+use crate::session::{Request, Session};
+
+const MAX_REQUEST_BYTES: usize = 16 * 1024;
+const MAX_FILE_BYTES: u64 = (1 << 53) - 1;
+
+#[allow(unsafe_code)]
+#[link(wasm_import_module = "hiewbie")]
+unsafe extern "C" {
+    fn read_local_file(offset: u64, destination: *mut u8, length: usize) -> i32;
+}
+
+struct BrowserSource {
+    length: u64,
+}
+
+impl ByteSource for BrowserSource {
+    fn len(&self) -> u64 {
+        self.length
+    }
+
+    fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+        let length = output.len();
+        if length > MAX_READ_BYTES
+            || offset.get() > self.length
+            || length as u64 > self.length - offset.get()
+        {
+            return Err(io::Error::other("invalid browser file read range"));
+        }
+        // The worker copies exactly length bytes into this live mutable buffer
+        // synchronously. It checks the linear-memory bounds and does not retain
+        // the pointer or call another Rust export during this import.
+        #[allow(unsafe_code)]
+        let read = unsafe { read_local_file(offset.get(), output.as_mut_ptr(), length) };
+        if read != length as i32 {
+            return Err(io::Error::other("local file read failed or was truncated"));
+        }
+        Ok(length)
+    }
+}
+
+thread_local! {
+    static SESSION: RefCell<Option<Session<BrowserSource>>> = const { RefCell::new(None) };
+    static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn with_session(run: impl FnOnce(&mut Session<BrowserSource>) -> u32) -> u32 {
+    SESSION.with_borrow_mut(|session| session.as_mut().map_or(0, run))
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_open(length: u64) -> u32 {
+    if length > MAX_FILE_BYTES {
+        return 0;
+    }
+    SESSION.with_borrow_mut(|session| *session = Some(Session::new(BrowserSource { length })));
+    1
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_dirty() -> u32 {
+    with_session(|session| u32::from(session.dirty()))
+}
+
+/// The returned input location is stable until the next reserve.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve(length: usize) -> *mut u8 {
+    if length > MAX_REQUEST_BYTES {
+        return std::ptr::null_mut();
+    }
+    INPUT.with_borrow_mut(|input| {
+        input.resize(length, 0);
+        input.as_mut_ptr()
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_request() -> u32 {
+    with_session(|session| {
+        let request = INPUT.with_borrow(|input| serde_json::from_slice::<Request>(input));
+        match request {
+            Ok(request) => session.request(request),
+            Err(error) => session.error(format_args!("Invalid browser command ({error})")),
+        }
+        1
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_frame() -> u32 {
+    with_session(|session| match serde_json::to_vec(&session.frame()) {
+        Ok(bytes) => {
+            OUTPUT.with_borrow_mut(|output| *output = bytes);
+            1
+        }
+        Err(_) => 0,
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_export() -> u32 {
+    with_session(|session| match session.export() {
+        Ok(bytes) => {
+            OUTPUT.with_borrow_mut(|output| *output = bytes);
+            1
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+/// The output remains valid until another frame or snapshot is generated.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_output() -> *const u8 {
+    OUTPUT.with_borrow(|output| output.as_ptr())
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_output_length() -> usize {
+    OUTPUT.with_borrow(Vec::len)
+}

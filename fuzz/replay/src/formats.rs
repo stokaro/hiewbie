@@ -5,11 +5,16 @@ use hiewbie_core::{Document, FileOffset, formats, symbols};
 use crate::{source::Source, word};
 
 pub(crate) fn check(data: &[u8]) {
+    let format_limit = if data.starts_with(b"\x7fELF") {
+        formats::MAX_ELF_PROGRAM_READ_BYTES
+    } else {
+        formats::MAX_FORMAT_READ_BYTES
+    };
     // Both a physically present input and a virtual sparse file are inspected.
     // Fuzzed count fields therefore cannot hide behind an early small-file EOF.
     for len in [data.len() as u64, word(data, 0).max(data.len() as u64)] {
         let read = Rc::new(Cell::new(0));
-        let limit = Rc::new(Cell::new(formats::MAX_FORMAT_READ_BYTES));
+        let limit = Rc::new(Cell::new(format_limit));
         let source = Source {
             bytes: data,
             len,
@@ -19,7 +24,7 @@ pub(crate) fn check(data: &[u8]) {
         };
         let mut document = Document::new(source);
         let parsed = formats::inspect(&mut document, None);
-        assert!(read.get() <= formats::MAX_FORMAT_READ_BYTES);
+        assert!(read.get() <= format_limit);
         if let Ok(Some(image)) = parsed {
             assert!(image.regions.len() <= formats::MAX_FORMAT_ENTRIES);
             assert!(image.fields.len() <= formats::MAX_FORMAT_FIELDS);

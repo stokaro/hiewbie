@@ -180,8 +180,8 @@ impl<'a> Registry<'a> {
 
 /// Query the exact production catalog used by native and headless output.
 ///
-/// The portable core also exposes this API to future browser adapters. It does
-/// not imply that a browser frontend or every required runtime target exists.
+/// Browser adapters can use the same inventory. Runtime support and frontend
+/// command coverage require their own evidence.
 #[must_use]
 pub const fn current() -> CapabilityReport<'static> {
     report(BUILT_INS)
@@ -624,7 +624,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["elf32", "elf64"],
         byte_orders: &["little", "big"],
         limitations: &[
-            "Headers and PT_LOAD mappings; extended numbering and relocation browsing are not implemented.",
+            "Headers with extended numbering and checked PT_LOAD mappings. Section and relocation browsing remain open.",
         ],
         evidence: &["crates/hiewbie-core/src/formats/tests.rs"],
     },
@@ -755,14 +755,18 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "format.netware",
         category: Category::Format,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["nlm-v4", "lan-v4", "dsk-v4"],
+        byte_orders: &["little"],
         limitations: &[
-            "Mandatory legacy format interpretation remains unimplemented; raw byte access is available.",
+            "NetWare/x86 headers, file-backed code, data and custom payloads, allocation-only data, code-relative entry and exit.",
+            "Packed modules, auxiliary headers, autoload, symbols, imports and fixups remain open. No loader or device operations.",
         ],
-        evidence: &["docs/compatibility-status.md"],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/netware_tests.rs",
+            "docs/compatibility-status.md",
+        ],
     },
     Capability {
         id: "format.pe",
@@ -772,9 +776,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["pe32", "pe32+"],
         byte_orders: &["little"],
         limitations: &[
-            "Headers and load mappings; remaining directory structures, resources and relocations are not implemented.",
+            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers and debug records.",
+            "Exception, TLS, load configuration and other unparsed payloads are exposed as raw ranges. Resource rebuilding, relocation application and signature validation are unavailable.",
         ],
-        evidence: &["crates/hiewbie-core/src/formats/tests.rs"],
+        evidence: &[
+            "docs/format-records.md",
+            "crates/hiewbie-core/src/formats/pe_directory_tests.rs",
+        ],
     },
     Capability {
         id: "format.raw",
@@ -897,7 +905,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Section-backed SYMTAB/DYNSYM only; sectionless dynamic symbols, versioning and providers remain open.",
+            "Section-backed SYMTAB/DYNSYM with extended section indices. Sectionless dynamic symbols, versioning, and providers remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

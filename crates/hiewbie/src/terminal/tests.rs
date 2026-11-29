@@ -381,9 +381,120 @@ fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
     assert!(!ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(4));
-    assert!(ui.dialog.is_none());
+    assert!(matches!(ui.dialog, Some(Dialog::Integer(_))));
+    key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.is_editing());
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), b"0123456789");
+}
+
+#[test]
+fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
+    let original = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('A'));
+    key(&mut ui, KeyCode::F(5));
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let caret = terminal.get_cursor_position().unwrap();
+    let initial_caret = caret;
+    let field = &terminal.backend().buffer()[(caret.x, caret.y)];
+    assert_eq!(field.symbol(), "0");
+    assert_eq!(field.bg, ratatui::style::Color::Cyan);
+    let initial = screen(&mut ui, 80, 25);
+    assert!(initial.contains("Word bits"));
+    assert!(initial.contains("16 bits LE   0201h   Bit 15"));
+    assert!(initial.contains('╔') && initial.contains('╝'));
+    assert!(initial.contains("Not") && initial.contains("Update"));
+
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(1));
+    assert!(!ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("[BitsEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), initial_caret);
+    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert!(ui.has_input_caret());
+    assert_eq!(bytes(&mut ui), original);
+
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.pending_nibble.is_none());
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
+fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context() {
+    let original = [0xa5; 10];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(4));
+    assert!(matches!(ui.dialog, Some(Dialog::Mode(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('F'));
+    control(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 80, 25).contains("5 Qword value"));
+    key(&mut ui, KeyCode::Char('4'));
+    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    let generation = ui.editor.document().generation();
+    type_text(&mut ui, "100000000");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("value does not fit the selected width"));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(ui.pending_nibble, Some(15));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("100000000"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(bytes(&mut ui), original);
+
+    ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    assert!(screen(&mut ui, 80, 25).contains("Dword value"));
+    key(&mut ui, KeyCode::Esc);
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert!(screen(&mut ui, 80, 25).contains("64 bits LE"));
+    type_text(&mut ui, "-9223372036854775808t");
+    control(&mut ui, KeyCode::Char('s'));
+    assert_eq!(bytes(&mut ui), [0, 0, 0, 0, 0, 0, 0, 0x80, 0xa5, 0xa5]);
+
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::Char('A'));
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert!(ui.dialog.is_none());
+    assert!(screen(&mut ui, 80, 25).contains("exceeds document length"));
+    assert_eq!(ui.pending_nibble, Some(10));
+
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]
@@ -2241,6 +2352,100 @@ mod assembly_tests;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;
+
+#[test]
+fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
+    let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
+    let mut ui = ui(&original);
+    control(&mut ui, KeyCode::F(5));
+    assert!(ui.has_input_caret());
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("╔") && prompt.contains(" Base "));
+    assert!(prompt.contains("Signed hex or *address at cursor"));
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let hex = screen(&mut ui, 80, 25);
+    assert!(hex.lines().next().unwrap().contains("B"));
+    assert!(hex.contains("00000100:  EB 04"));
+    key(&mut ui, KeyCode::Enter);
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains("00000100: EB04"), "{code}");
+    assert!(code.contains("000000106 --↓1"), "{code}");
+    key(&mut ui, KeyCode::Char('1'));
+    assert_eq!(ui.editor.cursor().get(), 6);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "6");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    control(&mut ui, KeyCode::Char('x'));
+    control(&mut ui, KeyCode::Char('x'));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.display_base().delta(), -6);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    let anchored = screen(&mut ui, 80, 25);
+    assert!(anchored.lines().next().unwrap().contains("00000000"));
+    assert!(anchored.contains("-00000006: EB04"), "{anchored}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.lines().next().unwrap().contains("00000000"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
+    let original = [0x90; 64];
+    let mut ui = ui(&original);
+    control(&mut ui, KeyCode::Char('x'));
+    type_text(&mut ui, "-10");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), -16);
+    assert!(screen(&mut ui, 80, 25).contains("-00000010:  90"));
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "*xyz");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    let invalid = screen(&mut ui, 80, 25);
+    assert!(invalid.contains("expected hexadecimal"), "{invalid}");
+    let (line, column) = invalid
+        .lines()
+        .enumerate()
+        .find_map(|(line, text)| {
+            let before = text.split_once("*xyz")?.0;
+            Some((line as u16, before.chars().count() as u16))
+        })
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal
+        .backend_mut()
+        .assert_cursor_position((column + 4, line));
+    assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.display_base().delta(), -16);
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "FFFFFFFFFFFFFFFF");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Right);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("!????????`????????")
+    );
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), 0);
+    assert!(screen(&mut ui, 80, 25).contains("00000000:  90"));
+    assert_eq!(bytes(&mut ui), original);
+}
 
 #[test]
 fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {

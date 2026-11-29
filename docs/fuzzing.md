@@ -24,8 +24,9 @@ complete format or command compatibility.
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
 bytes and 128 commands; the address model uses at most eight regions. Parser and
-symbol readers retain their separate production limits, including 1 MiB and
-8 MiB source-read budgets respectively. The counting source checks actual read
+symbol readers retain their separate production limits. Format inspection is
+capped at 1 MiB by default and 8 MiB for large ELF program tables. Symbol
+inspection is capped at 8 MiB. The counting source checks actual read
 work even for short reads. Symbol-name limits apply to source bytes: lossy
 UTF-8 output can be three times larger, while the retained-text budget still
 applies to its actual output size.
