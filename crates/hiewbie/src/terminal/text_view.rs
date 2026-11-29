@@ -11,7 +11,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::hex_view::{BYTE_BODY, draw_scrollbar, pc_glyph};
+use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
 use super::render::{FOCUSED_ROW, HEADER, MARK, dialog_surface};
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 
@@ -484,7 +484,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_text(&mut self, frame: &mut Frame<'_>, body: Rect) {
-        self.mouse_map.begin(body, true);
+        self.mouse_map.begin(body);
         let cursor = self.editor.cursor().get();
         let length = self.editor.document().len();
         if self.reopen_required {
@@ -554,10 +554,10 @@ impl<S: ByteSource> Ui<S> {
                 }
             }) as u64;
         }
-        let track = u128::from(body.height.saturating_sub(3));
+        let track = u128::from(scrollbar_track(body).height);
         let end = u128::from(offset.min(length));
         let filled = (end * track / u128::from(length.max(1))) as u16;
-        draw_scrollbar(frame, body, 0..filled);
+        self.draw_scrollbar(frame, body, 0..filled);
     }
 }
 

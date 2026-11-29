@@ -1099,6 +1099,21 @@ def tall_text_viewport(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def percentbar_mouse(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+    with PtySession(binary, path, "PercentBar jumps and returns") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b"35\r", "Navigate to file offset 35h")
+        session.send(b"\x1b[<0;1;13M\x1b[<0;1;13m", "Click the middle track row", expect_output=b"21A")
+        session.send(b"\x1b[<1;1;13M\x1b[<1;1;13m", "Return with the middle button", expect_output=b"035")
+        session.resize(WIDTH, 8)
+        session.send(b"\x1b[<0;1;5M\x1b[<0;1;5m", "Click the last track row after resize", expect_output=b"3FF")
+        session.send(BACKSPACE, "Return with Backspace", expect_output=b"035")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def native_mouse(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     enable = (b"\x1b[?1000h", b"\x1b[?1006h")
@@ -2022,6 +2037,8 @@ def main() -> int:
             print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")
             native_mouse(binary, root / "mouse")
             print("PASS: mouse navigation, low-digit edit, modal isolation, capture cleanup, and Mouse = Off")
+            percentbar_mouse(binary, root / "percentbar")
+            print("PASS: PercentBar jump, exact return, and resized track geometry")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)
