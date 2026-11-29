@@ -34,13 +34,13 @@ pub use block::{
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
-    AssemblyPadding, AssemblyPatch, AssemblySpan, COMMANDS, Command, CommandInfo, Editor, Effect,
-    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
+    AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan, COMMANDS, Command, CommandInfo,
+    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;
 pub use document::{
-    ByteSource, Document, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
+    ByteSource, Document, EditSnapshot, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
     MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
 };
 pub use error::Error;

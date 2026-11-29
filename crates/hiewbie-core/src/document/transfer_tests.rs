@@ -214,6 +214,57 @@ fn large_cross_boundary_copy_retains_pieces_without_a_block_sized_buffer() {
 }
 
 #[test]
+fn copy_and_move_share_imported_bytes_and_restore_only_moved_provenance() {
+    #[derive(Debug)]
+    struct Imported;
+
+    impl EditSnapshot for Imported {
+        fn len(&self) -> u64 {
+            3
+        }
+
+        fn read_exact_at(&self, offset: FileOffset, output: &mut [u8]) -> io::Result<()> {
+            let at = offset.get() as usize;
+            output.copy_from_slice(&b"XYZ"[at..at + output.len()]);
+            Ok(())
+        }
+    }
+
+    use crate::{
+        BlockPlacement::{Insert, Overwrite},
+        BlockTransfer::{Copy, Move},
+    };
+    let mut doc = Document::new(MemorySource::new(b"abcdef".to_vec()));
+    doc.stage_snapshot(at(1), Arc::new(Imported), false)
+        .unwrap();
+    assert_eq!(bytes(&mut doc), b"aXYZef");
+    doc.transfer_block(range(1, 3), at(3), Copy, Overwrite)
+        .unwrap();
+    assert_eq!(bytes(&mut doc), b"aXYXYZ");
+    assert!(matches!(
+        doc.restore_byte(at(3)),
+        Err(Error::NoSourceOrigin)
+    ));
+    assert!(doc.undo().unwrap());
+    assert_eq!(bytes(&mut doc), b"aXYZef");
+    assert!(doc.redo().unwrap());
+    assert_eq!(bytes(&mut doc), b"aXYXYZ");
+    assert!(doc.undo().unwrap());
+    assert_eq!(
+        doc.transfer_block(range(1, 3), at(6), Move, Insert)
+            .unwrap(),
+        Some(at(3))
+    );
+    assert_eq!(bytes(&mut doc), b"aefXYZ");
+    doc.restore_byte(at(3)).unwrap();
+    assert_eq!(bytes(&mut doc), b"aefbYZ");
+    assert!(doc.undo().unwrap());
+    assert_eq!(bytes(&mut doc), b"aefXYZ");
+    assert!(doc.undo().unwrap());
+    assert_eq!(bytes(&mut doc), b"aXYZef");
+}
+
+#[test]
 fn range_overflow_and_late_source_fault_leave_redo_intact() {
     let mut doc = Document::new(Sparse {
         len: u64::MAX,

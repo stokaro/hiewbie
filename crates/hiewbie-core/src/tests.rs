@@ -800,6 +800,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ResizeBlock,
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
+        Command::OpenBlockImport,
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
         Command::ReviewPatches,
@@ -877,6 +878,36 @@ fn command_registry_contains_every_stable_command_once() {
     }
     assert_eq!(Command::WriteByte(0xFF).id(), "edit.write-byte");
     assert_eq!(Command::Save.id(), "file.save");
+}
+
+#[test]
+fn block_import_can_insert_into_an_empty_document_and_refuses_read_only() {
+    let mut editor = Editor::new(memory(b""), false);
+    assert_eq!(
+        editor.dispatch(Command::OpenBlockImport).unwrap(),
+        Effect::OpenBlockImport
+    );
+    assert!(
+        editor
+            .prepare_block_import(1, BlockPlacement::Overwrite)
+            .is_err()
+    );
+    assert_eq!(
+        editor
+            .prepare_block_import(1, BlockPlacement::Insert)
+            .unwrap()
+            .offset(),
+        offset(0)
+    );
+    editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    assert!(editor.dispatch(Command::OpenBlockImport).is_err());
+    let mut readonly = Editor::new(memory(b""), true);
+    assert!(matches!(
+        readonly.dispatch(Command::OpenBlockImport),
+        Err(Error::ReadOnly)
+    ));
+    assert!(!editor.document().is_dirty());
+    assert!(!readonly.document().is_dirty());
 }
 
 #[test]

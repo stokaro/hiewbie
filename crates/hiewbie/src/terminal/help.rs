@@ -390,7 +390,11 @@ const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction 
 const TABLE: Entry = function("Alt-F8", "Table", "Select a character table (planned)");
 const LEAVE: Entry = function("Alt-F10", "Leave", "Close the file (planned)");
 const ADD_NAME: Entry = function("Alt-F12", "AddNam", "Name an address (planned)");
-const IMPORT: Entry = function("Ctrl-F2", "GetBlk", "Import bytes from a file (planned)");
+const IMPORT: Entry = function(
+    "Ctrl-F2",
+    "GetBlk",
+    "Review and stage bytes from another file",
+);
 const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Reload the current buffer (planned)");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");

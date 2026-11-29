@@ -1,0 +1,268 @@
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use hiewbie_core::{BlockImportPlan, BlockPlacement, EditSnapshot, Editor, formats::FileRange};
+
+use super::*;
+
+const MAX_IMPORT_BYTES: usize = 256 * 1024 * 1024;
+
+/// Bounds the temporary disk space retained by live imports and their history.
+#[derive(Debug, Default)]
+pub struct ImportBudget(Arc<AtomicUsize>);
+
+impl ImportBudget {
+    fn reserve(&self, len: u64) -> Result<Reservation, SaveError> {
+        let limit_error = || hiewbie_core::Error::LimitExceeded {
+            resource: "retained block import bytes",
+            limit: MAX_IMPORT_BYTES,
+        };
+        let bytes = usize::try_from(len).map_err(|_| limit_error())?;
+        self.0
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                used.checked_add(bytes)
+                    .filter(|&next| next <= MAX_IMPORT_BYTES)
+            })
+            .map_err(|_| limit_error())?;
+        Ok(Reservation {
+            used: Arc::clone(&self.0),
+            bytes,
+        })
+    }
+}
+
+#[derive(Debug)]
+struct Reservation {
+    used: Arc<AtomicUsize>,
+    bytes: usize,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
+}
+
+#[derive(Debug)]
+struct Snapshot {
+    file: Mutex<File>,
+    len: u64,
+    _reservation: Reservation,
+}
+
+impl EditSnapshot for Snapshot {
+    fn len(&self) -> u64 {
+        self.len
+    }
+
+    fn read_exact_at(&self, offset: FileOffset, out: &mut [u8]) -> io::Result<()> {
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|_| io::Error::other("import snapshot lock failed"))?;
+        file.seek(SeekFrom::Start(offset.get()))?;
+        file.read_exact(out)
+    }
+}
+
+#[derive(Debug)]
+struct Staging {
+    file: File,
+    reservation: Reservation,
+    buffer: Vec<u8>,
+}
+
+/// A reviewed source range and the temporary file used while copying it.
+#[derive(Debug)]
+pub struct BlockImport {
+    source: FileSource,
+    destination_handle: Handle,
+    destination_fingerprint: Fingerprint,
+    range: FileRange,
+    plan: BlockImportPlan,
+    copied: u64,
+    started: bool,
+    staging: Option<Staging>,
+}
+
+impl BlockImport {
+    pub fn prepare(
+        editor: &Editor<FileSource>,
+        path: &Path,
+        start: FileOffset,
+        len: Option<u64>,
+        placement: BlockPlacement,
+    ) -> Result<Self, SaveError> {
+        if editor.is_read_only() {
+            return Err(hiewbie_core::Error::ReadOnly.into());
+        }
+        let destination = editor.document().source();
+        save_io(
+            "checking the destination before reviewing the import",
+            destination.check_unchanged(),
+        )?;
+        let source = save_io("opening the import source", FileSource::open(path))?;
+        if source.handle == destination.handle {
+            return Err(SaveError::Unsupported(
+                "Choose an import file distinct from the open document",
+            ));
+        }
+        let remaining = source
+            .len()
+            .checked_sub(start.get())
+            .ok_or(SaveError::Unsupported(
+                "The import offset is past the end of the source file",
+            ))?;
+        let len = len.unwrap_or(remaining);
+        if len > remaining {
+            return Err(SaveError::Unsupported(
+                "The import range extends past the end of the source file",
+            ));
+        }
+        let plan = editor.prepare_block_import(len, placement)?;
+        let handle = save_io(
+            "retaining the reviewed destination identity",
+            destination
+                .handle
+                .as_file()
+                .try_clone()
+                .and_then(Handle::from_file),
+        )?;
+        Ok(Self {
+            source,
+            destination_handle: handle,
+            destination_fingerprint: destination.fingerprint.clone(),
+            range: FileRange { offset: start, len },
+            plan,
+            copied: 0,
+            started: false,
+            staging: None,
+        })
+    }
+
+    #[must_use]
+    pub fn source_len(&self) -> u64 {
+        self.source.len()
+    }
+
+    #[must_use]
+    pub const fn source_range(&self) -> FileRange {
+        self.range
+    }
+
+    #[must_use]
+    pub const fn destination(&self) -> FileOffset {
+        self.plan.offset()
+    }
+
+    #[must_use]
+    pub const fn copied(&self) -> u64 {
+        self.copied
+    }
+
+    pub fn start(&mut self, budget: &ImportBudget) -> Result<(), SaveError> {
+        if self.started {
+            return Err(SaveError::Unsupported("The import has already started"));
+        }
+        save_io(
+            "rechecking the reviewed import source",
+            self.source.check_unchanged(),
+        )?;
+        let reservation = budget.reserve(self.range.len)?;
+        let file = save_io("creating a temporary import snapshot", tempfile::tempfile())?;
+        self.staging = Some(Staging {
+            file,
+            reservation,
+            buffer: vec![0; self.range.len.min(MAX_READ_BYTES as u64) as usize],
+        });
+        self.started = true;
+        Ok(())
+    }
+
+    /// Stage one chunk. The following tick after the last chunk is the only
+    /// point at which the editor can be changed.
+    pub fn step(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
+        let result = self.advance(editor);
+        if result.is_err() {
+            self.staging = None;
+        }
+        result
+    }
+
+    fn advance(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
+        let destination = editor.document().source();
+        if destination.handle != self.destination_handle
+            || destination.fingerprint != self.destination_fingerprint
+        {
+            return Err(SaveError::Unsupported("The import destination changed"));
+        }
+        let staging = self
+            .staging
+            .as_mut()
+            .ok_or(SaveError::Unsupported("No active block import"))?;
+        let count = (self.range.len - self.copied).min(staging.buffer.len() as u64) as usize;
+        if count != 0 {
+            let mut read = 0;
+            while read < count {
+                let offset = FileOffset::new(self.range.offset.get() + self.copied + read as u64);
+                let size = save_io(
+                    "reading the import range",
+                    self.source
+                        .read_at(offset, &mut staging.buffer[read..count]),
+                )?;
+                if size == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "the import source was truncated",
+                    )
+                    .into());
+                }
+                read += size;
+            }
+            save_io(
+                "writing the temporary import snapshot",
+                staging.file.write_all(&staging.buffer[..count]),
+            )?;
+            self.copied += count as u64;
+            return Ok(false);
+        }
+
+        save_io(
+            "checking the source before staging the edit",
+            self.source.check_unchanged(),
+        )?;
+        save_io(
+            "checking the document before staging the edit",
+            destination.check_unchanged(),
+        )?;
+        let staging = self
+            .staging
+            .take()
+            .ok_or(SaveError::Unsupported("No active block import"))?;
+        editor.apply_block_import(
+            self.plan,
+            Arc::new(Snapshot {
+                file: Mutex::new(staging.file),
+                len: self.range.len,
+                _reservation: staging.reservation,
+            }),
+        )?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_disk_budget_releases_reservations_when_dropped() {
+        let budget = ImportBudget::default();
+        let reservation = budget.reserve(MAX_IMPORT_BYTES as u64).unwrap();
+        assert!(budget.reserve(1).is_err());
+        drop(reservation);
+        assert!(budget.reserve(1).is_ok());
+    }
+}
