@@ -624,7 +624,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["elf32", "elf64"],
         byte_orders: &["little", "big"],
         limitations: &[
-            "Headers and PT_LOAD mappings; extended numbering and relocation browsing are not implemented.",
+            "Headers with extended numbering and checked PT_LOAD mappings. Section and relocation browsing remain open.",
         ],
         evidence: &["crates/hiewbie-core/src/formats/tests.rs"],
     },
@@ -897,7 +897,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Section-backed SYMTAB/DYNSYM only; sectionless dynamic symbols, versioning and providers remain open.",
+            "Section-backed SYMTAB/DYNSYM with extended section indices. Sectionless dynamic symbols, versioning, and providers remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

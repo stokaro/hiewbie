@@ -184,13 +184,18 @@ impl<S: ByteSource> Reader<'_, S> {
     }
 
     fn read<const N: usize>(&mut self, offset: u64) -> Result<[u8; N], FormatError> {
-        let range = self.range(offset, N as u64)?;
-        self.charge_read(N)?;
         let mut bytes = [0; N];
-        if self.document.read_at(range.offset, &mut bytes)? != N {
+        self.read_into(offset, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn read_into(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), FormatError> {
+        let range = self.range(offset, bytes.len() as u64)?;
+        self.charge_read(bytes.len())?;
+        if self.document.read_at(range.offset, bytes)? != bytes.len() {
             return Err(self.invalid("short symbol structure read", offset));
         }
-        Ok(bytes)
+        Ok(())
     }
 
     fn bytes(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, FormatError> {

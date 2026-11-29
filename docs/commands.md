@@ -396,6 +396,12 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
+For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
+and section counts and section-name index. Escaped values link to their source
+fields in section header zero. A symbol using `SHN_XINDEX` can be followed
+through the same symbol commands when its resolved section provides a valid
+file-backed destination.
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
