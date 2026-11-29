@@ -80,7 +80,7 @@ The frontend scans one bounded step per event-loop iteration.
 7. Recheck the source and staged identities, then replace the source path using
    `fs::rename`. This is the replacement commit point. Windows clears the
    temporary file attribute before this step.
-8. Sync the directory, then the replacement inode. Reopen the replacement read-only,
+8. Sync the replacement and its directory. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
    capturing the new revision. Remove the recovery record after verification,
    then join the worker and adopt the result in the terminal. On success,

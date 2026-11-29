@@ -45,6 +45,12 @@ test "$("$binary" --version)" = "hiewbie $version"
 /mnt/core-tests --test-threads=2
 test -d "$HIEWBIE_FREEBSD_POSIX_FIXTURE"
 test -d "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+# Run the same replacement regression on non-soft-updates UFS as a control
+# before the full suite exercises the default guest filesystem.
+printf '%s\n' 'Persistence control on UFS without soft updates'
+TMPDIR="$HIEWBIE_FREEBSD_POSIX_FIXTURE" /mnt/persistence-tests \
+    --exact save_preserves_untouched_bytes_across_copy_boundaries
+printf '%s\n' 'Persistence suite on the default guest filesystem'
 /mnt/persistence-tests --test-threads=2
 
 # Execute AArch64 instructions in the editor's decoder on an x64 host.

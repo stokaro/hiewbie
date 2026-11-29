@@ -357,12 +357,13 @@ impl PendingReplacement {
     }
 
     pub(super) fn finish(self, path: PathBuf) -> Result<FileSource, SaveError> {
-        // The staged contents were already synced before rename. Sync the
-        // directory change first, then flush the resulting inode metadata.
+        // A filesystem can settle metadata from rename while syncing the new
+        // file or its parent. Capture the new source fingerprint after both.
         #[cfg(test)]
         fail_at(Fault::ReplacedSync).map_err(SaveError::ReplacedButRefreshFailed)?;
-        sync_directory(&self.journal)
-            .and_then(|()| self.staged_file.sync_all())
+        self.staged_file
+            .sync_all()
+            .and_then(|()| sync_directory(&self.journal))
             .map_err(SaveError::ReplacedButRefreshFailed)?;
         #[cfg(test)]
         fail_at(Fault::Reopen).map_err(SaveError::ReplacedButRefreshFailed)?;

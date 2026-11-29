@@ -134,7 +134,7 @@ if ! python3 build/freebsd/run_guest.py "$guest" "$work/freebsd.raw" "$work/medi
     tail -70 "$out/runtime.log"
     exit 1
 fi
-grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:' "$out/runtime.log"
+grep -aE '^HIEWBIE_RUNTIME_JSON=|^test result:|^Persistence (control|suite)' "$out/runtime.log"
 
 python3 build/freebsd/evidence.py runtime-verified "$out"
 cargo xtask validate-evidence "${args[@]}" --evidence "$out/runtime-verified.json"
