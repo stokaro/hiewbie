@@ -1,0 +1,138 @@
+use std::sync::Arc;
+
+use crate::{
+    BlockFillProgress, BlockPattern, ByteSource, Error, FileOffset, MAX_READ_BYTES,
+    formats::FileRange, instructions::DecodeMode,
+};
+
+use super::Editor;
+
+#[derive(Debug)]
+pub(super) struct BlockFill {
+    range: FileRange,
+    generation: u64,
+    pattern: BlockPattern,
+    checked: u64,
+    changed: bool,
+    buffer: Vec<u8>,
+}
+
+impl<S: ByteSource> Editor<S> {
+    /// Raw Hex fills default to the original 16-bit assembler.
+    /// Refresh format analysis before asking for the mode.
+    #[must_use]
+    pub fn block_assembly_mode(&self) -> Option<DecodeMode> {
+        let context = self.decode_context();
+        if context.raw && self.mode == crate::ViewMode::Hex && self.decode_mode_override().is_none()
+        {
+            Some(DecodeMode::X86_16)
+        } else {
+            context
+                .mode
+                .filter(|mode| mode.is_x86() || *mode == DecodeMode::Aarch64)
+        }
+    }
+
+    /// Assemble a contribution to the fill draft without staging document bytes.
+    pub fn assemble_block_pattern(
+        &mut self,
+        source: &str,
+        position: usize,
+    ) -> Result<Vec<u8>, Error> {
+        self.require_block_view()?;
+        if position >= crate::MAX_BLOCK_PATTERN_BYTES {
+            return Err(Error::Block("The fill pattern is full"));
+        }
+        let offset = self
+            .block_selection()
+            .filter(|block| !block.is_marking)
+            .and_then(|block| block.range.offset.get().checked_add(position as u64))
+            .ok_or(Error::Block("No valid block assembly position"))?;
+        self.assemble_at_offset(source, FileOffset::new(offset), true)?
+            .into_iter()
+            .next()
+            .ok_or(Error::Block("The instruction has no encoding"))
+    }
+
+    pub(super) fn start_block_fill(&mut self, pattern: BlockPattern) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        self.require_block_view()?;
+        let block = self
+            .block_selection()
+            .filter(|block| !block.is_marking)
+            .ok_or(Error::Block("Finish marking a block before filling it"))?;
+        if self.block_fill.is_some() {
+            return Err(Error::Block("A fill is already in progress"));
+        }
+        self.block_fill = Some(BlockFill {
+            range: block.range,
+            generation: self.document.generation(),
+            pattern,
+            checked: 0,
+            changed: false,
+            buffer: vec![0; block.range.len.min(MAX_READ_BYTES as u64) as usize],
+        });
+        Ok(())
+    }
+
+    #[must_use]
+    pub const fn block_fill_position(&self) -> Option<(u64, u64)> {
+        match &self.block_fill {
+            Some(fill) => Some((fill.checked, fill.range.len)),
+            None => None,
+        }
+    }
+
+    pub fn cancel_block_fill(&mut self) {
+        self.block_fill = None;
+    }
+
+    /// Check at most one bounded chunk. The final step publishes a single edit.
+    /// A canceled or invalidated fill leaves the prior transaction unchanged.
+    pub fn advance_block_fill(&mut self) -> Result<BlockFillProgress, Error> {
+        let mut fill = self
+            .block_fill
+            .take()
+            .ok_or(Error::Block("No pending block fill"))?;
+        if fill.generation != self.document.generation()
+            || fill.generation == u64::MAX
+            || self.require_block_view().is_err()
+            || !self
+                .block_selection()
+                .is_some_and(|block| !block.is_marking && block.range == fill.range)
+        {
+            return Err(Error::Block("The document or selected block changed"));
+        }
+
+        let remaining = fill.range.len - fill.checked;
+        let count = remaining.min(fill.buffer.len() as u64) as usize;
+        let offset = FileOffset::new(fill.range.offset.get() + fill.checked);
+        self.document.read_at(offset, &mut fill.buffer[..count])?;
+        if !fill.changed {
+            let pattern = fill.pattern.bytes();
+            let phase = (fill.checked % pattern.len() as u64) as usize;
+            fill.changed = fill.buffer[..count]
+                .iter()
+                .zip(pattern[phase..].iter().chain(pattern.iter().cycle()))
+                .any(|(current, replacement)| current != replacement);
+        }
+        fill.checked += count as u64;
+
+        if fill.checked < fill.range.len {
+            let checked = fill.checked;
+            let total = fill.range.len;
+            self.block_fill = Some(fill);
+            return Ok(BlockFillProgress::Checking { checked, total });
+        }
+
+        if fill.changed {
+            self.document.stage_pattern(fill.range, fill.pattern)?;
+            self.edit_session = Some(Arc::new(()));
+        }
+        Ok(BlockFillProgress::Complete {
+            changed: fill.changed,
+        })
+    }
+}

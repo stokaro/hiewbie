@@ -186,7 +186,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
-        if self.editor.is_searching() {
+        if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             let content = draw_dialog(
                 frame,
                 Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
@@ -247,6 +247,7 @@ impl<S: ByteSource> Ui<S> {
                 super::assembly::render_assembly(frame, area, input, self.assembly_select)
             }
             Some(Dialog::Search(search)) => render_search(frame, area, search),
+            Some(Dialog::Fill(input)) => super::fill::render_fill(frame, area, input),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::BlockWrite(dialog)) => {
@@ -526,7 +527,7 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
         }
-        let labels = if self.editor.is_searching() {
+        let labels = if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
@@ -536,6 +537,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::LineFeed(_)) => {
                     Some(["CR/LF", "CR", "LF", "NULL", "", "Next", "", "", "", ""])
                 }
+                Some(Dialog::Fill(input)) => Some(input.function_labels()),
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
                 }

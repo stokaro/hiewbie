@@ -265,3 +265,35 @@ fn full_history_rejects_the_whole_transfer() {
     assert!(doc.redo().unwrap());
     assert_eq!(bytes(&mut doc), before);
 }
+
+#[test]
+fn filled_block_copy_preserves_phase_and_move_preserves_provenance() {
+    for transfer in [Copy, Move] {
+        let mut doc = Document::new(MemorySource::new(b"0123456789".to_vec()));
+        let pattern = crate::BlockPattern::new(b"ABC").unwrap();
+        doc.stage_pattern(range(2, 4), pattern).unwrap();
+        let destination = doc
+            .transfer_block(range(3, 2), at(8), transfer, Insert)
+            .unwrap()
+            .unwrap();
+        let mut moved_bytes = [0; 2];
+        doc.read_at(destination, &mut moved_bytes).unwrap();
+        assert_eq!(&moved_bytes, b"BC");
+        match transfer {
+            Copy => {
+                assert!(matches!(
+                    doc.restore_byte(destination),
+                    Err(Error::NoSourceOrigin)
+                ));
+                doc.restore_byte(at(3)).unwrap();
+                doc.read_at(destination, &mut moved_bytes).unwrap();
+                assert_eq!(&moved_bytes, b"BC");
+            }
+            Move => {
+                doc.restore_byte(destination).unwrap();
+                doc.read_at(destination, &mut moved_bytes).unwrap();
+                assert_eq!(&moved_bytes, b"3C");
+            }
+        }
+    }
+}

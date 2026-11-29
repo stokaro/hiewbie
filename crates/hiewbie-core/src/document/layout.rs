@@ -11,7 +11,15 @@ pub(super) enum Origin {
     Source(u64),
     CopiedSource(u64),
     Fill(u8),
-    Literal { bytes: Arc<[u8]>, start: usize },
+    Literal {
+        bytes: Arc<[u8]>,
+        start: usize,
+    },
+    Pattern {
+        bytes: Arc<[u8]>,
+        phase: usize,
+        source: Option<u64>,
+    },
 }
 
 impl Origin {
@@ -24,6 +32,25 @@ impl Origin {
                 bytes: Arc::clone(bytes),
                 start: start + by as usize,
             },
+            Self::Pattern {
+                bytes,
+                phase,
+                source,
+            } => Self::Pattern {
+                bytes: Arc::clone(bytes),
+                phase: pattern_phase(*phase, by, bytes.len()),
+                source: source.map(|at| at + by),
+            },
+        }
+    }
+
+    fn source_at(&self, relative: u64) -> Option<u64> {
+        match self {
+            Self::Source(at)
+            | Self::Pattern {
+                source: Some(at), ..
+            } => Some(at + relative),
+            _ => None,
         }
     }
 
@@ -43,6 +70,22 @@ impl Origin {
                     start: right,
                 },
             ) => Arc::ptr_eq(a, b) && left + len as usize == *right,
+            (
+                Self::Pattern {
+                    bytes: a,
+                    phase: left,
+                    source: first,
+                },
+                Self::Pattern {
+                    bytes: b,
+                    phase: right,
+                    source: second,
+                },
+            ) => {
+                Arc::ptr_eq(a, b)
+                    && pattern_phase(*left, len, a.len()) == *right
+                    && first.map(|at| at + len) == *second
+            }
             _ => false,
         }
     }
@@ -99,10 +142,39 @@ impl Layout {
 
     pub fn source_offset(&self, offset: u64) -> Option<u64> {
         let piece = self.pieces.get(self.first_piece(offset))?;
-        match piece.origin {
-            Origin::Source(source) => Some(source + (offset - piece.start)),
-            _ => None,
-        }
+        piece.origin.source_at(offset - piece.start)
+    }
+
+    pub fn is_modified(&self, offset: u64) -> bool {
+        self.pieces
+            .get(self.first_piece(offset))
+            .is_some_and(|piece| !matches!(piece.origin, Origin::Source(_)))
+    }
+
+    pub fn is_pattern(&self, offset: u64) -> bool {
+        self.pieces
+            .get(self.first_piece(offset))
+            .is_some_and(|piece| matches!(piece.origin, Origin::Pattern { .. }))
+    }
+
+    pub fn with_pattern(&self, at: u64, end: u64, bytes: Arc<[u8]>) -> Result<Self, Error> {
+        self.splice_with(at, end - at, |next| {
+            for piece in &self.pieces[self.first_piece(at)..] {
+                let start = at.max(piece.start);
+                let stop = end.min(piece.end);
+                if start >= stop {
+                    break;
+                }
+                next.push(
+                    stop - start,
+                    Origin::Pattern {
+                        phase: pattern_phase(0, start - at, bytes.len()),
+                        bytes: Arc::clone(&bytes),
+                        source: piece.origin.source_at(start - piece.start),
+                    },
+                );
+            }
+        })
     }
 
     pub fn retained_bytes(&self) -> usize {
@@ -161,8 +233,12 @@ impl Layout {
                 break;
             }
             let mut origin = piece.origin.advance(start - piece.start);
-            if copying && let Origin::Source(offset) = origin {
-                origin = Origin::CopiedSource(offset);
+            if copying {
+                match &mut origin {
+                    Origin::Source(offset) => origin = Origin::CopiedSource(*offset),
+                    Origin::Pattern { source, .. } => *source = None,
+                    _ => {}
+                }
             }
             self.push(end - start, origin);
         }
@@ -185,4 +261,8 @@ impl Layout {
             origin,
         });
     }
+}
+
+pub(super) fn pattern_phase(phase: usize, offset: u64, width: usize) -> usize {
+    (phase + (offset % width as u64) as usize) % width
 }

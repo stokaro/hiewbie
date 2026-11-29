@@ -298,7 +298,11 @@ const QUIT: Entry = function(
 const MODULES: Entry = function("F11", "Hem", "Manage extensions (planned)");
 const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
 const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");
-const FILL: Entry = function("Alt-F2", "FilBlk", "Fill the marked range (planned)");
+const FILL: Entry = function(
+    "Alt-F2",
+    "FilBlk",
+    "Fill the marked range with a repeating pattern",
+);
 const RELOAD: Entry = function("Alt-F4", "ReLoad", "Load the file again (planned)");
 const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (also Ctrl-W)");
 const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction (planned)");

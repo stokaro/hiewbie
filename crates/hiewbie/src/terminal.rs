@@ -5,6 +5,7 @@ mod assembly;
 mod block;
 mod calculator;
 mod code_view;
+mod fill;
 mod help;
 mod hex_view;
 mod integer_edit;
@@ -194,7 +195,7 @@ pub(crate) fn run(
     ui.editor.set_jump_table(jump_table);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
-    let mut last_strings_frame = Instant::now();
+    let mut last_background_frame = Instant::now();
 
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
@@ -202,7 +203,7 @@ pub(crate) fn run(
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
-            } else if ui.strings_scanning() {
+            } else if ui.strings_scanning() || ui.editor.block_fill_position().is_some() {
                 Duration::ZERO
             } else if ui.editor.is_searching() || export.is_some() {
                 Duration::from_millis(16)
@@ -226,7 +227,7 @@ pub(crate) fn run(
                 }
                 break action;
             }
-            if advance_session(&mut ui, &mut export, &mut last_strings_frame) {
+            if advance_session(&mut ui, &mut export, &mut last_background_frame) {
                 continue 'draw;
             }
         };
@@ -300,7 +301,7 @@ pub(crate) fn run(
             }
             UiAction::Continue | UiAction::CaptureScreen => {}
         }
-        advance_session(&mut ui, &mut export, &mut last_strings_frame);
+        advance_session(&mut ui, &mut export, &mut last_background_frame);
     }
     Ok(())
 }
@@ -308,7 +309,7 @@ pub(crate) fn run(
 fn advance_session(
     ui: &mut Ui<FileSource>,
     export: &mut Option<BlockExport>,
-    last_strings_frame: &mut Instant,
+    last_background_frame: &mut Instant,
 ) -> bool {
     if ui.screen_export.is_some() {
         return false;
@@ -338,10 +339,19 @@ fn advance_session(
         ui.advance_search();
         redraw = true;
     }
+    if ui.editor.block_fill_position().is_some() {
+        ui.advance_fill();
+        if ui.editor.block_fill_position().is_none()
+            || last_background_frame.elapsed() >= Duration::from_millis(50)
+        {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
     if ui.strings_scanning() {
         ui.advance_strings();
-        if !ui.strings_scanning() || last_strings_frame.elapsed() >= Duration::from_millis(50) {
-            *last_strings_frame = Instant::now();
+        if !ui.strings_scanning() || last_background_frame.elapsed() >= Duration::from_millis(50) {
+            *last_background_frame = Instant::now();
             redraw = true;
         }
     }
@@ -448,6 +458,7 @@ enum Dialog {
     Input(InputDialog),
     Resize(ResizeConfirmation),
     Search(SearchDialog),
+    Fill(fill::FillInput),
     Strings(Box<strings::StringBrowser>),
     SearchNotice(&'static str),
     ReferenceMiss,
@@ -782,6 +793,13 @@ impl<S: ByteSource> Ui<S> {
                 ScreenKey::Save => UiAction::SaveScreen,
             };
         }
+        if self.editor.block_fill_position().is_some() {
+            if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                self.editor.cancel_block_fill();
+                self.notice("Block fill canceled");
+            }
+            return UiAction::Continue;
+        }
         let export_screen = matches!(
             (key.code, key.modifiers),
             (KeyCode::Char('p' | 'P'), KeyModifiers::ALT)
@@ -970,6 +988,12 @@ impl<S: ByteSource> Ui<S> {
         {
             return self.dispatch(Command::NopInstruction);
         }
+        if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::ALT)
+            && !self.editor.is_editing()
+            && self.editor.mode() != ViewMode::Text
+        {
+            return self.open_fill();
+        }
         if key.modifiers.contains(KeyModifiers::ALT)
             || (!matches!(key.code, KeyCode::Char(_)) && !key.modifiers.is_empty())
         {
@@ -1033,11 +1057,15 @@ impl<S: ByteSource> Ui<S> {
         if self.screen_export.is_some() {
             return true;
         }
-        if self.reopen_required || self.export_in_progress || self.editor.is_searching() {
+        if self.reopen_required
+            || self.export_in_progress
+            || self.editor.is_searching()
+            || self.editor.block_fill_position().is_some()
+        {
             return false;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Input(_)) => true,
+            Some(Dialog::Input(_) | Dialog::Fill(_)) => true,
             Some(Dialog::Search(search)) => search.help.is_none(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
@@ -1423,6 +1451,7 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::BlockWrite(dialog) => return self.block_write_key(dialog, key),
+            Dialog::Fill(input) => return self.fill_key(input, key),
             Dialog::Integer(panel) => return self.integer_key(panel, key),
             Dialog::IntegerChoice(index) => return self.integer_choice_key(index, key),
             Dialog::Assembly(input) => {

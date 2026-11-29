@@ -36,6 +36,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
 | `block.export` | None | Request export of the completed block using a platform effect |
+| `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
 | `navigate.dotted` | Unsigned numeric value | Apply the PE section-alignment rule before checked address translation |
@@ -440,6 +441,19 @@ clears it. Esc cancels an active mark. `[` and `]` jump to the first and last
 byte. Alt+`*` moves the endpoint opposite the original anchor to the cursor
 and fixes the range. Ctrl+`*` or Ctrl+K marks the whole nonempty file.
 Switching to Text or entering edit mode fixes a live mark.
+
+Alt+F2 opens FilBlk for a fixed, writable Hex or Code block. Input starts in
+Hex. Tab switches to the ASCII field, which uses CP437 in this form. The fields
+show the same bytes. Hex spaces are ignored and an unmatched high digit uses a
+zero low digit. F7 assembles one instruction at a time into the pattern, up to
+the same 20-byte limit. The nested prompt stays open after each instruction.
+Esc returns from the assembler or cancels the pattern form.
+
+Enter repeats the nonempty pattern from the first marked byte, stopping at the
+inclusive last byte. The file length is preserved. Esc cancels the bounded
+range check before publication. A changed result stages one undoable edit.
+Use F9 to save or Esc to discard after staging. HIEW returns to viewing on
+Enter. Hiewbie retains its standard edit transaction until save or discard.
 
 Shift+F5 CpyBlk and Shift+F6 MovBlk use the fixed block and the current file
 position in Hex or Decode view. Insert toggles placement before opening the

@@ -77,8 +77,10 @@ The graph also guides planned consumers such as macros.
 - Keep pending changes separate from persisted bytes. Text, hex, disassembly,
   structure views, and search all read the same logical document version.
 - Use a bounded piece layout and sparse overwrites for insert, delete, and
-  truncate without cloning the source. Consecutive equal fill bytes share one
-  run. See the [storage ADR](adr/0001-document-storage.md) for the retained
+  truncate without cloning the source. Marked-block fills use repeating
+  pattern pieces that retain original byte provenance. A cancellable check
+  reads the captured range and generation in bounded chunks before publishing
+  one edit. See the [storage ADR](adr/0001-document-storage.md) for the retained
   provenance, invalidation policy, and current resource limits.
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
