@@ -214,6 +214,19 @@ confirmation before updating an existing export file. Its export currently
 offers raw bytes. The original file chooser, translation-table selection,
 cross-file block history, and import remain open.
 
+### Copy and move a marked block
+
+On the 80 by 25 Windows console, Shift+F5 and Shift+F6 read the destination
+from the current byte. Insert visibly changed the placement before
+confirmation. The original asked for Yes or No in a red dialog. A confirmed
+overwrite move removed only the source bytes outside the destination.
+An insertion move into the block left the bytes alone. See the [console
+observation](../evidence/hiew-8.63-windows-block-transfer.json).
+
+The original wrote on Yes. Hiewbie stages the transfer in one undoable edit
+and uses F9 for persistence. Code uses the same transfer rules. Its original
+Code transfer screens remain unmeasured in this observation.
+
 ### Calculator
 
 Alt+= opens the same dialog in view and Hex editing. Enter updates signed

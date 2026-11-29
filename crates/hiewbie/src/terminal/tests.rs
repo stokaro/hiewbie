@@ -2120,6 +2120,97 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
 }
 
 #[test]
+fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
+    use ratatui::style::Color;
+
+    let original = b"ABCDEFGHIJKL";
+    let mut ui = ui(original);
+    let shifted = |ui: &mut Ui<MemorySource>, function| {
+        ui.key(KeyEvent::new(KeyCode::F(function), KeyModifiers::SHIFT))
+    };
+    for code in [
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Left,
+    ] {
+        key(&mut ui, code);
+    }
+    let block = ui.editor.block_selection().unwrap();
+    assert_eq!(block.range.offset.get(), 2);
+    assert_eq!(block.range.len, 3);
+
+    shifted(&mut ui, 5);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(61, 10)].symbol(), "[");
+    assert_eq!(cells[(18, 11)].symbol(), "╔");
+    assert_eq!(cells[(61, 13)].symbol(), "╝");
+    assert_eq!(cells[(18, 11)].fg, Color::LightYellow);
+    assert_eq!(cells[(18, 11)].bg, Color::Red);
+    let text = screen(&mut ui, 80, 25);
+    assert!(
+        text.lines()
+            .nth(12)
+            .unwrap()
+            .contains("Copy and overwrite block")
+    );
+    assert!(text.lines().nth(13).unwrap().contains("(Y)es or (N)o ?"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::BlockTransfer(_))));
+    key(&mut ui, KeyCode::Char('n'));
+    assert_eq!(ui.editor.block_selection(), Some(block));
+    assert!(!ui.editor.is_editing());
+    assert_eq!(bytes(&mut ui), original);
+
+    shifted(&mut ui, 5);
+    key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor().get(), 3);
+    assert!(ui.editor.block_selection().is_none());
+    assert_eq!(bytes(&mut ui), b"ABCCDEGHIJKL");
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), b"ABCCDEGHIJKL");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+
+    let mut ui = self::ui(original);
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(8)));
+    key(&mut ui, KeyCode::Insert);
+    assert!(screen(&mut ui, 80, 25).contains("FRI"));
+    shifted(&mut ui, 6);
+    let insert = screen(&mut ui, 80, 25);
+    assert_eq!(
+        insert
+            .lines()
+            .nth(12)
+            .unwrap()
+            .chars()
+            .skip(18)
+            .take(44)
+            .collect::<String>(),
+        "║          Move and insert block           ║"
+    );
+    key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.is_inserting());
+    assert_eq!(ui.editor.cursor().get(), 8);
+    assert_eq!(bytes(&mut ui), b"ABFGHCDEIJKL");
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
 fn block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking() {
     use ratatui::style::Color;
 

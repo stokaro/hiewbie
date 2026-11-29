@@ -90,6 +90,8 @@ scenario also checks file-global record navigation in a second fat Mach-O member
 independent cursor movement, followed by an exact one-byte save.
 `--record-structural PATH` records explicit insert mode, truncation confirmation,
 fixed-block deletion and discard, and an exact EOF append.
+`--record-block-transfer PATH` records overlapping copy, cancellation, undo,
+redo, and exact persistence. The same PTY run also validates an insertion move.
 `--record-block PATH` records reverse block marking, scoped search, an exact
 edit, export cancellation, raw export, and confirmed append.
 `--record-cursor PATH` records native Hex and ASCII caret coordinates and

@@ -123,6 +123,10 @@ contract distinguishes entering edit mode, committing an edit, saving, discardin
 an active edit, and undoing a previous command. Hex insert mode is explicit.
 Truncation and fixed-block deletion stage one reversible edit after confirmation.
 F9 persists the logical document, including pending changes in length.
+Block copy and move snapshot the source by sharing its pieces and capturing
+its sparse overwrites. A move groups its placement and removal into one
+logical edit. See the [storage ADR](adr/0001-document-storage.md#block-transfers)
+for overlap, provenance, and memory bounds.
 
 For ordinary files, provide a persistence strategy that detects conflicting
 external changes, handles partial writes and disk-full failures, and preserves
