@@ -165,10 +165,11 @@ place, and operation-specific I/O errors identify the failed save stage.
   and attempts to preserve a different primary group on the empty stage.
   It refuses replacement if the owner, group, or integrity label cannot
   match. It rechecks the source security information and restores the original
-  DACL and inheritance setting immediately before rename. Windows rebuilds the
-  inherited entries from the parent directory. The editor requires the full
-  ordered list of entries and the protection setting to match before rename.
-  A failed rename restores private access to the retained stage.
+  DACL and inheritance settings immediately before rename. It copies a bounded
+  native backup security descriptor for the owner, group, and DACL so Windows
+  retains the ordered entries and inheritance control flags. It verifies the
+  descriptor before rename. A failed rename restores private access to the
+  retained stage.
 - Windows audit SACLs and raw FreeBSD system-namespace attributes still need
   native preservation support. FreeBSD ACLs use the filesystem's ACL interface.
   The extended-attribute policy covers names visible through the opened handle

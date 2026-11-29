@@ -140,7 +140,6 @@ fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -
     let name_len = u32::try_from(stream.suffix.len() * 2)
         .map_err(|_| io::Error::other("stream name is too long"))?;
     let length = HEADER_BYTES + name_len as usize + bytes.len();
-    let count = u32::try_from(length).map_err(|_| io::Error::other("stream is too large"))?;
     let mut buffer = Vec::with_capacity(length);
     buffer.extend_from_slice(&BACKUP_ALTERNATE_DATA.to_le_bytes());
     buffer.extend_from_slice(&0_u32.to_le_bytes()); // STREAM_NORMAL_ATTRIBUTE
@@ -151,10 +150,20 @@ fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -
     }
     buffer.extend_from_slice(bytes);
 
+    backup_write(handle, &buffer, false)
+}
+
+pub(super) fn backup_write(
+    handle: BorrowedHandle<'_>,
+    buffer: &[u8],
+    process_security: bool,
+) -> io::Result<()> {
+    let count =
+        u32::try_from(buffer.len()).map_err(|_| io::Error::other("backup data is too large"))?;
     let mut context = ptr::null_mut();
     let mut written = 0;
     // SAFETY: The handle is synchronous. The buffer and output slots are live
-    // for both calls. The record contains only validated alternate data.
+    // for both calls. The caller encoded a validated native backup record.
     let success = unsafe {
         BackupWrite(
             handle.as_raw_handle(),
@@ -162,7 +171,7 @@ fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -
             count,
             &mut written,
             0,
-            0,
+            i32::from(process_security),
             &mut context,
         )
     };
@@ -171,7 +180,7 @@ fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -
     } else if written != count {
         Err(io::Error::new(
             io::ErrorKind::WriteZero,
-            "incomplete Windows stream write",
+            "incomplete Windows backup record write",
         ))
     } else {
         Ok(())

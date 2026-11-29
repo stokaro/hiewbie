@@ -1,4 +1,4 @@
-use crate::native::{reopen_synchronous, volume_flags};
+use crate::native::{backup_write, reopen_synchronous, volume_flags};
 use std::{
     ffi::c_void,
     io,
@@ -8,20 +8,20 @@ use std::{
     slice,
 };
 use windows_sys::Win32::{
-    Foundation::{ERROR_SUCCESS, LocalFree},
+    Foundation::{ERROR_SUCCESS, GENERIC_WRITE, LocalFree},
     Security::{
         ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, ACL_SIZE_INFORMATION, AclSizeInformation,
         AddAccessAllowedAce,
         Authorization::{GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo},
         DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, GetAclInformation, GetLengthSid,
-        GetSecurityDescriptorControl, GetSecurityDescriptorSacl, GetTokenInformation,
-        INHERITED_ACE, InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION,
+        GetSecurityDescriptorControl, GetSecurityDescriptorLength, GetSecurityDescriptorSacl,
+        GetTokenInformation, InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION,
         OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT,
-        SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER, TokenUser,
-        UNPROTECTED_DACL_SECURITY_INFORMATION,
+        SE_DACL_PROTECTED, SECURITY_DESCRIPTOR_RELATIVE, TOKEN_QUERY, TOKEN_USER, TokenUser,
     },
     Storage::FileSystem::{
-        FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+        BACKUP_SECURITY_DATA, FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC,
+        WRITE_OWNER,
     },
     System::{
         SystemServices::FILE_PERSISTENT_ACLS,
@@ -55,28 +55,38 @@ struct Access {
 
 /// The file's owner, primary group, DACL, and visible mandatory integrity label.
 #[derive(Debug, Eq, PartialEq)]
-pub struct SecuritySnapshot(Option<Access>);
+pub struct SecuritySnapshot(Option<Snapshot>);
+
+#[derive(Debug, Eq, PartialEq)]
+struct Snapshot {
+    access: Access,
+    descriptor: Vec<u8>,
+}
 
 impl SecuritySnapshot {
     pub fn read(handle: BorrowedHandle<'_>) -> io::Result<Self> {
         if volume_flags(handle)? & FILE_PERSISTENT_ACLS == 0 {
             return Ok(Self(None));
         }
-        read_access(handle).map(|access| Self(Some(access)))
+        Ok(Self(Some(Snapshot {
+            access: read_access(handle)?,
+            descriptor: backup_descriptor(handle)?,
+        })))
     }
 
     /// Remove inherited access before staging any payload. Grant the process
     /// account full access so it can finish or clean up its own temporary file.
     pub fn make_private(handle: BorrowedHandle<'_>) -> io::Result<()> {
-        let Some(before) = Self::read(handle)?.0 else {
+        if volume_flags(handle)? & FILE_PERSISTENT_ACLS == 0 {
             return Ok(());
-        };
+        }
+        let before = read_access(handle)?;
         let private = Dacl {
             acl: Some(private_acl()?),
             protected: true,
         };
         let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_DAC)?;
-        set_dacl(writer.as_handle(), &private)?;
+        set_protected_dacl(writer.as_handle(), &private)?;
         let expected = Access {
             dacl: private,
             ..before
@@ -87,10 +97,10 @@ impl SecuritySnapshot {
     /// Verify owner and integrity policy before staging data. Attempt the
     /// source's primary group only if the empty stage uses a different group.
     pub fn prepare_stage(&self, handle: BorrowedHandle<'_>) -> io::Result<()> {
-        let staged = Self::read(handle)?;
-        let (source, stage) = match (&self.0, staged.0) {
-            (None, None) => return Ok(()),
-            (Some(source), Some(stage)) => (source, stage),
+        let maintains_acls = volume_flags(handle)? & FILE_PERSISTENT_ACLS != 0;
+        let (source, stage) = match (&self.0, maintains_acls) {
+            (None, false) => return Ok(()),
+            (Some(source), true) => (&source.access, read_access(handle)?),
             _ => {
                 return Err(unsupported(
                     "the stage cannot preserve Windows access control",
@@ -141,9 +151,10 @@ impl SecuritySnapshot {
         handle: BorrowedHandle<'_>,
         rename: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
-        let Some(expected) = &self.0 else {
+        let Some(source) = &self.0 else {
             return rename();
         };
+        let expected = &source.access;
         let before = read_access(handle)?;
         if before.owner != expected.owner
             || before.group != expected.group
@@ -153,18 +164,32 @@ impl SecuritySnapshot {
                 "the staged Windows ownership or integrity label changed",
             ));
         }
-        if before.dacl == expected.dacl {
+        if before.dacl == expected.dacl && backup_descriptor(handle)? == source.descriptor {
             return rename();
+        }
+        if !before.dacl.protected {
+            return Err(unsupported("the Windows save stage is no longer private"));
         }
         // Keep the authorized handle open until success or rollback. The
         // source DACL need not grant WRITE_DAC on newly opened descriptors.
-        let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_DAC)?;
-        let published = set_dacl(writer.as_handle(), &expected.dacl)
+        let writer = reopen_synchronous(
+            handle,
+            READ_CONTROL | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE,
+        )?;
+        let published = write_backup_descriptor(writer.as_handle(), &source.descriptor)
             .and_then(|()| check_access(handle, expected))
+            .and_then(|()| {
+                if backup_descriptor(handle)? != source.descriptor {
+                    return Err(unsupported(
+                        "the staged Windows backup descriptor did not match",
+                    ));
+                }
+                Ok(())
+            })
             .and_then(|()| sync(handle))
             .and_then(|()| rename());
         if let Err(error) = published {
-            if let Err(restore) = set_dacl(writer.as_handle(), &before.dacl)
+            if let Err(restore) = set_protected_dacl(writer.as_handle(), &before.dacl)
                 .and_then(|()| check_access(handle, &before))
                 .and_then(|()| sync(handle))
             {
@@ -337,24 +362,18 @@ fn private_acl() -> io::Result<Words> {
     Ok(Words(acl))
 }
 
-fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
-    let explicit;
-    let (flag, acl) = if dacl.protected {
-        (PROTECTED_DACL_SECURITY_INFORMATION, dacl.acl.as_ref())
-    } else {
-        // Windows can regenerate inherited entries from the parent. Give it
-        // only explicit entries, then compare the full, ordered result.
-        explicit = dacl.acl.as_ref().map(explicit_aces).transpose()?;
-        (UNPROTECTED_DACL_SECURITY_INFORMATION, explicit.as_ref())
-    };
-    let acl = acl.map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
+fn set_protected_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
+    let acl = dacl
+        .acl
+        .as_ref()
+        .map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
     // SAFETY: The ACL pointer is null for an explicit null DACL or points to
     // a valid, aligned owned ACL. The descriptor stays open for the call.
     status(unsafe {
         SetSecurityInfo(
             handle.as_raw_handle(),
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | flag,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
             ptr::null_mut(),
             ptr::null_mut(),
             acl,
@@ -363,38 +382,46 @@ fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
     })
 }
 
-fn explicit_aces(acl: &Words) -> io::Result<Words> {
-    const WORD_BYTES: usize = size_of::<u32>();
-    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid Windows ACL entry size");
-    let (header, mut remaining) = acl
-        .0
-        .split_at_checked(size_of::<ACL>() / WORD_BYTES)
-        .ok_or_else(invalid)?;
-    let mut words = header.to_vec();
-    let mut count = 0;
-    for _ in 0..header[1] {
-        // Each Windows ACE header is one little-endian word.
-        let [_, flags, size_low, size_high] = remaining.first().ok_or_else(invalid)?.to_le_bytes();
-        let size = usize::from(u16::from_le_bytes([size_low, size_high]));
-        if size < WORD_BYTES || !size.is_multiple_of(WORD_BYTES) {
-            return Err(invalid());
-        }
-        let (entry, tail) = remaining
-            .split_at_checked(size / WORD_BYTES)
-            .ok_or_else(invalid)?;
-        if u32::from(flags) & INHERITED_ACE == 0 {
-            words.extend_from_slice(entry);
-            count += 1;
-        }
-        remaining = tail;
+fn backup_descriptor(handle: BorrowedHandle<'_>) -> io::Result<Vec<u8>> {
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: The output slot is writable and the handle is live. Request
+    // only owner, group, and DACL. The security stream must omit the SACL.
+    status(unsafe {
+        GetSecurityInfo(
+            handle.as_raw_handle(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut descriptor,
+        )
+    })?;
+    let descriptor = Descriptor(
+        NonNull::new(descriptor)
+            .ok_or_else(|| io::Error::other("missing Windows backup security descriptor"))?,
+    );
+    // SAFETY: GetSecurityInfo returned a live self-relative descriptor.
+    let len = unsafe { GetSecurityDescriptorLength(descriptor.0.as_ptr()) } as usize;
+    if !(size_of::<SECURITY_DESCRIPTOR_RELATIVE>()..=128 * 1024).contains(&len) {
+        return Err(io::Error::other(
+            "invalid Windows backup security descriptor size",
+        ));
     }
-    if !remaining.is_empty() {
-        return Err(invalid());
-    }
-    let len = (words.len() * WORD_BYTES) as u32;
-    words[0] = (header[0] & 0xff) | (len << 16);
-    words[1] = count;
-    Ok(Words(words))
+    // SAFETY: Windows reported this length for the live, contiguous descriptor.
+    Ok(unsafe { slice::from_raw_parts(descriptor.0.as_ptr().cast::<u8>(), len) }.to_vec())
+}
+
+fn write_backup_descriptor(handle: BorrowedHandle<'_>, descriptor: &[u8]) -> io::Result<()> {
+    const STREAM_CONTAINS_SECURITY: u32 = 2;
+    let mut record = Vec::with_capacity(20 + descriptor.len());
+    record.extend_from_slice(&BACKUP_SECURITY_DATA.to_le_bytes());
+    record.extend_from_slice(&STREAM_CONTAINS_SECURITY.to_le_bytes());
+    record.extend_from_slice(&(descriptor.len() as u64).to_le_bytes());
+    record.extend_from_slice(&0_u32.to_le_bytes()); // Unnamed security stream
+    record.extend_from_slice(descriptor);
+    backup_write(handle, &record, true)
 }
 
 fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()> {

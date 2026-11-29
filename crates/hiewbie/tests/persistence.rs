@@ -354,9 +354,7 @@ mod windows {
         let output = std::process::Command::new("powershell.exe")
             .args([
                 "-NoProfile", "-NonInteractive", "-Command",
-                // Windows can set the DACL's auto-inheritance bookkeeping
-                // marker when it recomputes the same inherited ACEs.
-                r"$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; [regex]::Replace($a.Sddl, 'D:(P?)(AR)?AI(?=\(|$|S:)', 'D:$1$2')",
+                "$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; $a.Sddl",
             ])
             .env("HIEWBIE_ACL_FIXTURE", path)
             .output()
