@@ -221,8 +221,10 @@ around each source read, and again before publication. Ordinary document reads
 and F9 still check the current source path. For example, moving a directory and
 placing a different file at the old path can leave the original file object
 verifiable even when F9 refuses. In-place content changes and metadata changes
-that alter the original fingerprint cause recovery to fail. Metadata checks have
-the same external-writer limits described for ordinary saves.
+that alter the original fingerprint cause recovery to fail. The Windows reader
+also checks the original handle's change time when available, including after a
+writer restores the opening modification time. Metadata checks have the same
+external-writer limits described for ordinary saves.
 
 The destination must be a new path. A private sibling file uses the same
 64 KiB staging, cancellation, and sparse policy as F9. The final operation

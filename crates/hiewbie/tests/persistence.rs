@@ -165,6 +165,85 @@ fn source_change_after_staging_prevents_replacement() {
     assert!(document.undo().unwrap());
 }
 
+fn same_length_write_with_original_mtime(path: &std::path::Path) -> SystemTime {
+    const BYTES: &[u8] = b"external";
+    let before = fs::metadata(path).unwrap();
+    assert_eq!(before.len(), BYTES.len() as u64);
+    let modified = before.modified().unwrap();
+    let file = fs::File::open(path).unwrap();
+    #[cfg(windows)]
+    let change_time = {
+        use std::os::windows::io::AsHandle;
+        hiewbie_windows_metadata::change_time(file.as_handle()).unwrap()
+    };
+    // A filesystem can report the same change time for multiple writes in a
+    // clock tick. Assert that the fixture advances it before testing detection.
+    for _ in 0..8 {
+        std::thread::sleep(Duration::from_millis(25));
+        fs::write(path, BYTES).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let after = file.metadata().unwrap();
+        assert_eq!(after.len(), before.len());
+        assert_eq!(after.modified().unwrap(), modified);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (after.ctime(), after.ctime_nsec()) != (before.ctime(), before.ctime_nsec()) {
+                return modified;
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsHandle;
+            if hiewbie_windows_metadata::change_time(file.as_handle()).unwrap() != change_time {
+                return modified;
+            }
+        }
+    }
+    panic!("the fixture filesystem did not advance its change time");
+}
+
+#[test]
+fn recovery_copy_refuses_a_same_length_external_write_with_original_mtime() {
+    for change_after_staging in [false, true] {
+        let (directory, path, mut document) = fixture(b"original");
+        let output = directory.path().join("recovered.bin");
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let staged = change_after_staging.then(|| stage_copy(&mut document, &output));
+        let original_modified = same_length_write_with_original_mtime(&path);
+
+        let error = if let Some(job) = staged {
+            job.commit(&document).err()
+        } else {
+            SaveJob::begin_copy(&document, &output, false).err()
+        }
+        .expect("recovery accepted an externally modified baseline");
+        #[cfg(windows)]
+        assert!(
+            error.to_string().contains("Windows source change time"),
+            "{error}"
+        );
+        #[cfg(not(windows))]
+        assert!(
+            error.to_string().contains("can no longer be verified"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"external");
+        assert_eq!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            original_modified
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert!(document.is_dirty());
+        assert!(document.undo().unwrap());
+    }
+}
+
 #[test]
 fn save_accepts_a_pre_epoch_file_timestamp() {
     let (_directory, path, document) = fixture(b"original");
@@ -189,17 +268,7 @@ fn save_refuses_a_same_length_external_write_with_saved_mtime() {
     let mut job = start_save(&document);
     job.step(&mut document).unwrap();
     assert!(job.is_staged());
-    let original_modified = fs::metadata(&path).unwrap().modified().unwrap();
-
-    #[cfg(windows)]
-    std::thread::sleep(Duration::from_millis(25));
-    fs::write(&path, b"external").unwrap();
-    fs::File::options()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(original_modified)
-        .unwrap();
+    let original_modified = same_length_write_with_original_mtime(&path);
 
     assert!(job.commit(&document).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"external");
@@ -258,16 +327,7 @@ fn restore_modified_on_close_refuses_an_external_write_with_saved_mtime() {
     let (_directory, path, mut document) = fixture(b"original");
     document.overwrite(FileOffset::new(0), b"O").unwrap();
     let saved = save_document(&mut document).unwrap();
-    let saved_time = fs::metadata(&path).unwrap().modified().unwrap();
-    // Leave enough time for the Windows filesystem clock to advance.
-    std::thread::sleep(Duration::from_millis(25));
-    fs::write(&path, b"external").unwrap();
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(saved_time)
-        .unwrap();
+    let saved_time = same_length_write_with_original_mtime(&path);
 
     assert!(saved.restore_modified_on_close().is_err());
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), saved_time);

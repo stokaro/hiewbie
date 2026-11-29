@@ -44,6 +44,8 @@ enum SaveTarget {
 struct RecoveryBaseline {
     file: File,
     fingerprint: Fingerprint,
+    #[cfg(windows)]
+    change_time: Option<i64>,
 }
 
 impl RecoveryBaseline {
@@ -55,6 +57,8 @@ impl RecoveryBaseline {
         let baseline = Self {
             file,
             fingerprint: source.fingerprint.clone(),
+            #[cfg(windows)]
+            change_time: source.change_time,
         };
         let metadata = save_io(
             "verifying the original bytes for recovery",
@@ -70,6 +74,8 @@ impl RecoveryBaseline {
                 "the original bytes can no longer be verified for a recovery copy",
             ));
         }
+        #[cfg(windows)]
+        super::verify_windows_change_time(&self.file, self.change_time)?;
         Ok(metadata)
     }
 }

@@ -345,21 +345,24 @@ impl FileSource {
             return Err(SaveError::Unsupported(restriction.refusal()));
         }
         #[cfg(windows)]
-        if let Some(expected) = self.change_time {
-            use std::os::windows::io::AsHandle;
-
-            let observed = save_io(
-                "checking the Windows source change time",
-                hiewbie_windows_metadata::change_time(self.handle.as_file().as_handle()),
-            )?;
-            if expected != observed {
-                return Err(SaveError::Unsupported(
-                    "the Windows source change time differs; reopen before saving",
-                ));
-            }
-        }
+        save_io(
+            "checking the Windows source change time",
+            verify_windows_change_time(self.handle.as_file(), self.change_time),
+        )?;
         Ok(metadata)
     }
+}
+
+#[cfg(windows)]
+fn verify_windows_change_time(file: &File, expected: Option<i64>) -> io::Result<()> {
+    use std::os::windows::io::AsHandle;
+
+    if let Some(expected) = expected
+        && hiewbie_windows_metadata::change_time(file.as_handle())? != expected
+    {
+        return Err(io::Error::other("the Windows source change time differs"));
+    }
+    Ok(())
 }
 
 impl ByteSource for FileSource {
