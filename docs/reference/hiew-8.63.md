@@ -450,12 +450,24 @@ diagnostics.
 
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
-case maps (`hiew_en.txt`, XLT file structure). Hiewbie reads the output map of
-user-supplied files and offers built-in Auto, CP437, CP866, UTF-8, and UTF-16
-display. The original XlatTable help documents the F6 Even/Odd control.
-Hiewbie stages this setting for UTF-16 in the chooser and preserves the byte
-offset on confirmation. The original picker and chart geometry and Unicode
-settings still need paired runtime observations. F9 in
+case maps. Hiewbie reads the output map of user-supplied files and offers
+built-in Auto, CP437, CP866, UTF-8, and UTF-16 display.
+
+A Windows Console observation at 80×25 with generated XLT records confirmed
+the original F9 byte chart. Its 58×21 gray panel has a double frame, a table
+name at the top, a 16×16 byte grid labeled in hexadecimal, and a color sample
+in the lower border. Left and Right cycle the foreground nibble. Up and Down
+cycle the background nibble. The sample keeps its value across openings.
+Page Up and Page Down preview adjacent byte tables and stop at the ends.
+Closing the chart with Enter or Esc restores the chooser's previous highlight.
+F1 opens chart Help over the preview. Hiewbie includes CP866 in the chart order
+as an additional built-in profile.
+
+The original F8 selector displays a Unicode OEM table and enables its F4 code
+page prompt and F6 alignment control when that entry is highlighted.
+Hiewbie stages alignment for UTF-16 in the chooser and preserves the byte
+offset on confirmation. Original F8 chooser geometry and the Unicode code
+page conversion remain open. F9 in
 view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9

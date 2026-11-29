@@ -20,6 +20,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::TextEncoding(picker) => picker.chart_help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
@@ -37,6 +38,7 @@ pub(super) enum HelpTopic {
     View(ViewMode),
     Edit(ViewMode),
     Search,
+    TextChart,
     Assembly,
     PeHeader,
     PeSections,
@@ -59,6 +61,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
+            Self::TextChart => "[XlatChart]",
             Self::Assembly => "[Assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
@@ -81,6 +84,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, &[], &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
+            Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
@@ -318,6 +322,13 @@ impl Entry {
         }
     }
 }
+
+const TEXT_CHART: &[Entry] = &[
+    key("Up/Down", "Change the background color"),
+    key("Left/Right", "Change the foreground color"),
+    key("PgUp/PgDn", "Show the previous or next byte table"),
+    key("Esc", "Return to the table chooser"),
+];
 
 const ESCAPE: Entry = key("Escape", "Exit the current file");
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
