@@ -152,8 +152,8 @@ cannot provide.
 Native save stages one bounded chunk of the selected document revision at a
 time. The terminal reports progress and accepts cancellation until it displays
 the final replacement phase. A scoped worker then syncs the staged bytes and
-publishes a bounded recovery record before rechecking identities and replacing
-the path. The terminal continues processing resize events during finalization.
+publishes a bounded recovery record before applying and flushing metadata,
+rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
 It defers keyboard commands until successful adoption and consumes late
 cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original

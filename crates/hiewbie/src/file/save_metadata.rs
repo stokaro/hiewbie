@@ -255,16 +255,16 @@ impl ReplacementMetadata {
 
     pub(super) fn apply(
         &self,
-        stage: &tempfile::NamedTempFile,
+        destination: &File,
+        path: &Path,
         sparse: bool,
     ) -> Result<(), SaveError> {
         #[cfg(not(windows))]
-        let _ = sparse;
-        let destination = stage.as_file();
+        let _ = (path, sparse);
         #[cfg(windows)]
         save_io(
             "preserving and verifying Windows named streams",
-            self.streams.apply(stage),
+            self.streams.apply(destination, path),
         )?;
         save_io(
             "preserving file permissions",

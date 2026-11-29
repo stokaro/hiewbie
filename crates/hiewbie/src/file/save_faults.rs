@@ -1,6 +1,12 @@
 //! Test-only fault boundaries for the actual staged-save implementation.
 
-use std::{cell::Cell, fs, io, path::PathBuf};
+use std::{
+    cell::{Cell, RefCell},
+    fs, io,
+    path::PathBuf,
+    thread,
+    time::Duration,
+};
 
 use super::{
     FileSource, Recovery, RecoveryState, SaveError, SaveJob, SaveStart, recovery_pending,
@@ -17,6 +23,8 @@ pub(super) enum Fault {
     StageSync,
     RecordSync,
     DirectorySync,
+    MetadataApply,
+    MetadataSync,
     Replace,
     ReplacedSync,
     Reopen,
@@ -34,6 +42,8 @@ impl Fault {
             Self::StageSync
             | Self::RecordSync
             | Self::DirectorySync
+            | Self::MetadataApply
+            | Self::MetadataSync
             | Self::ReplacedSync
             | Self::Reopen => io::ErrorKind::Other,
         }
@@ -42,9 +52,24 @@ impl Fault {
 
 thread_local! {
     static NEXT_FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
+    static PAUSE_AT: RefCell<Option<(Fault, PathBuf)>> = const { RefCell::new(None) };
+}
+
+pub(super) fn pause_at(point: Fault, marker: PathBuf) {
+    PAUSE_AT.with(|pause| assert!(pause.replace(Some((point, marker))).is_none()));
 }
 
 pub(super) fn fail_at(point: Fault) -> io::Result<()> {
+    PAUSE_AT.with(|pause| {
+        if let Some((target, marker)) = pause.borrow().as_ref()
+            && *target == point
+        {
+            fs::write(marker, []).unwrap();
+            // The supervising process terminates this child without unwinding.
+            thread::sleep(Duration::from_secs(30));
+            panic!("supervisor did not terminate the save fixture");
+        }
+    });
     NEXT_FAULT.with(|next| {
         if next.get() == Some(point) {
             next.set(None);
@@ -205,6 +230,8 @@ fn a_partial_write_retries_the_same_chunk_despite_the_advanced_file_cursor() {
 fn failures_with_a_published_record_preserve_recoverable_contents() {
     for point in [
         Fault::DirectorySync,
+        Fault::MetadataApply,
+        Fault::MetadataSync,
         Fault::Replace,
         Fault::ReplacedSync,
         Fault::Reopen,

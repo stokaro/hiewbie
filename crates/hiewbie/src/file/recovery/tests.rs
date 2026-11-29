@@ -1,4 +1,8 @@
 use super::*;
+use crate::file::{
+    save_document,
+    save_faults::{Fault, pause_at},
+};
 use std::{
     process::{Child, Command, Stdio},
     thread,
@@ -50,26 +54,19 @@ fn interruptible_save_child() {
     let source = directory.join("source.bin");
     let mut document = Document::new(FileSource::open(source).unwrap());
     document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
-    let mut temporary = tempfile::Builder::new()
-        .prefix(STAGE_PREFIX)
-        .rand_bytes(STAGE_RANDOM_BYTES)
-        .tempfile_in(&directory)
-        .unwrap();
-    temporary.write_all(STAGED).unwrap();
-    #[cfg(windows)]
-    let temporary = super::super::normalize_temporary_attributes(temporary).unwrap();
-    temporary.as_file().sync_all().unwrap();
-    let pending =
-        PendingReplacement::arm(temporary, &document, Sha256::digest(STAGED).into()).unwrap();
-    if std::env::var_os("HIEWBIE_TEST_RECOVERY_AFTER_RENAME").is_some() {
-        pending
-            .replace(document.source(), |_, from, to| fs::rename(from, to))
-            .unwrap();
-    }
-    fs::write(directory.join("ready"), []).unwrap();
-    // Parent kills the process with the recovery lock and bindings intact.
-    thread::sleep(Duration::from_secs(30));
-    assert!(pending.journal.exists());
+    let fault = match std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE")
+        .unwrap()
+        .as_str()
+    {
+        "before-metadata" => Fault::MetadataApply,
+        "before-metadata-sync" => Fault::MetadataSync,
+        "before-replace" => Fault::Replace,
+        "before-reopen" => Fault::Reopen,
+        other => panic!("unknown interruption boundary {other}"),
+    };
+    pause_at(fault, directory.join("ready"));
+    save_document(&mut document).unwrap();
+    panic!("save fixture did not pause");
 }
 
 struct RunningChild(Child);
@@ -81,18 +78,15 @@ impl Drop for RunningChild {
     }
 }
 
-fn interrupt(directory: &Path, committed: bool) {
+fn interrupt(directory: &Path, boundary: &str) {
     let source = directory.join("source.bin");
     fs::write(&source, SOURCE).unwrap();
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "file::recovery::tests::interruptible_save_child"])
         .env("HIEWBIE_TEST_RECOVERY_DIRECTORY", directory)
-        .env_remove("HIEWBIE_TEST_RECOVERY_AFTER_RENAME")
+        .env("HIEWBIE_TEST_RECOVERY_PAUSE", boundary)
         .stdout(Stdio::null());
-    if committed {
-        command.env("HIEWBIE_TEST_RECOVERY_AFTER_RENAME", "1");
-    }
     let mut child = RunningChild(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(8);
     while !directory.join("ready").exists() && Instant::now() < deadline {
@@ -113,9 +107,14 @@ fn interrupt(directory: &Path, committed: bool) {
 
 #[test]
 fn interrupted_replacement_reconciles_both_sides_of_the_commit_point() {
-    for committed in [false, true] {
+    for (boundary, committed) in [
+        ("before-metadata", false),
+        ("before-metadata-sync", false),
+        ("before-replace", false),
+        ("before-reopen", true),
+    ] {
         let directory = tempfile::tempdir().unwrap();
-        interrupt(directory.path(), committed);
+        interrupt(directory.path(), boundary);
         let source = directory.path().join("source.bin");
         let original = if committed { STAGED } else { SOURCE };
         let state = if committed {
@@ -149,7 +148,7 @@ fn interrupted_replacement_reconciles_both_sides_of_the_commit_point() {
 #[test]
 fn interrupted_replacement_does_not_claim_an_external_same_mtime_write_was_untouched() {
     let directory = tempfile::tempdir().unwrap();
-    interrupt(directory.path(), false);
+    interrupt(directory.path(), "before-metadata");
     let source = directory.path().join("source.bin");
     let modified = fs::metadata(&source).unwrap().modified().unwrap();
     #[cfg(windows)]
@@ -178,7 +177,7 @@ fn interrupted_replacement_does_not_claim_an_external_same_mtime_write_was_untou
 #[test]
 fn legacy_windows_record_still_recovers_bytes_with_uncertain_source_revision() {
     let directory = tempfile::tempdir().unwrap();
-    interrupt(directory.path(), false);
+    interrupt(directory.path(), "before-metadata");
     let source = directory.path().join("source.bin");
     let journal = journal_path(&source).unwrap();
     let mut record: serde_json::Value =
@@ -207,7 +206,7 @@ fn legacy_windows_record_still_recovers_bytes_with_uncertain_source_revision() {
 #[test]
 fn corrupt_record_or_payload_cannot_publish_or_remove_any_bytes() {
     let directory = tempfile::tempdir().unwrap();
-    interrupt(directory.path(), false);
+    interrupt(directory.path(), "before-metadata");
     let source = directory.path().join("source.bin");
     let output = directory.path().join("output");
     let recovery = Recovery::open(&source).unwrap();
@@ -233,7 +232,7 @@ fn corrupt_record_or_payload_cannot_publish_or_remove_any_bytes() {
 #[test]
 fn an_unreadable_record_cannot_claim_that_the_committed_bytes_were_not_written() {
     let directory = tempfile::tempdir().unwrap();
-    interrupt(directory.path(), true);
+    interrupt(directory.path(), "before-reopen");
     let source = directory.path().join("source.bin");
     let journal = journal_path(&source).unwrap();
     fs::write(&journal, b"{\"version\":1").unwrap();

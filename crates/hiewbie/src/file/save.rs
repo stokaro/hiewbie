@@ -302,9 +302,6 @@ impl SaveJob {
         #[cfg(test)]
         save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
-        if let SaveTarget::Replacement { metadata, .. } = &target {
-            metadata.apply(&temporary, sparse)?;
-        }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
         #[cfg(test)]
@@ -321,8 +318,9 @@ impl SaveJob {
             } => {
                 let pending =
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
-                metadata
-                    .verify_source(document.source())
+                pending
+                    .apply_metadata(&metadata, sparse)
+                    .and_then(|()| metadata.verify_source(document.source()))
                     .and_then(|()| {
                         pending.replace(document.source(), |file, from, to| {
                             metadata.rename(file, from, to)

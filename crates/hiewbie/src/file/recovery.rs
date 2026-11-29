@@ -4,6 +4,7 @@
 #[cfg(test)]
 use super::save_faults::{Fault, fail_at};
 
+use super::save_metadata::ReplacementMetadata;
 use super::{
     FileSource, Fingerprint, SaveError, check_temporary_identity, open_regular, resolved_entry,
     save_io,
@@ -97,7 +98,9 @@ impl Revision {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Phase {
-    ReadyToReplace,
+    // Keep the version 1/2 spelling. This phase seals the logical bytes.
+    #[serde(rename = "ready_to_replace")]
+    DefaultStreamReady,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -279,7 +282,7 @@ impl PendingReplacement {
         });
         let record = Record {
             version: VERSION,
-            phase: Phase::ReadyToReplace,
+            phase: Phase::DefaultStreamReady,
             journal_name: journal
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -348,6 +351,30 @@ impl PendingReplacement {
             stage,
             staged_file,
         })
+    }
+
+    pub(super) fn apply_metadata(
+        &self,
+        metadata: &ReplacementMetadata,
+        sparse: bool,
+    ) -> Result<(), SaveError> {
+        save_io(
+            "checking the staged recovery data before applying metadata",
+            check_entry(&self.stage, &self.staged_file),
+        )?;
+        save_io(
+            "checking the published recovery record before applying metadata",
+            check_entry(&self.journal, &self.record_file.0),
+        )?;
+        #[cfg(test)]
+        save_io(
+            "applying replacement metadata",
+            fail_at(Fault::MetadataApply),
+        )?;
+        metadata.apply(&self.staged_file, &self.stage, sparse)?;
+        #[cfg(test)]
+        save_io("syncing replacement metadata", fail_at(Fault::MetadataSync))?;
+        save_io("syncing replacement metadata", self.staged_file.sync_all())
     }
 
     pub(super) fn replace(

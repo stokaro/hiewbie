@@ -73,13 +73,13 @@ The frontend scans one bounded step per event-loop iteration.
    The terminal continues polling and redraws the finishing dialog on resize
    without reading the file being replaced. It holds up to 32 ordinary key
    events for the editor after success. Late Escape and Ctrl+C are consumed
-   during finalization. Preserve ordinary permissions and verify that the
-   staged file retains the original Unix owner and group.
-6. Sync the temporary file and publish a checked recovery record. Leave both
-   entries available if the process stops or replacement fails after this point.
-7. Recheck the source and staged identities, then replace the source path using
-   `fs::rename`. This is the replacement commit point. Windows clears the
-   temporary file attribute before this step.
+   during finalization.
+6. Set the final length, sync the logical bytes, and publish a checked recovery
+   record. On Windows, clear the temporary file attribute before publication.
+   The record and staged bytes survive a failure or process stop from this point.
+7. Apply and sync supported metadata to the recorded staging file. Recheck the
+   source and staged identities, then replace the source path using `fs::rename`.
+   This rename is the replacement commit point.
 8. Sync the replacement and its directory. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
    capturing the new revision. Remove the recovery record after verification,
@@ -98,8 +98,10 @@ flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]
     Validate --> Finish["Worker takes the staged save; terminal handles resize"]
     Finish --> Record["Sync staged bytes and publish intent"]
-    Record --> Replace["Recheck and replace"]
+    Record --> Metadata["Apply and sync metadata"]
+    Metadata --> Replace["Recheck and replace"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
+    Metadata -->|"failure or process stops"| Recover
     Replace --> Verify["Verify new source"]
     Verify --> Adopt["Clear transaction and continue"]
     Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
@@ -241,9 +243,12 @@ conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
 ## Interrupted replacement
 
-After complete staging, F9 publishes an exclusive, locked sibling record with
-a version, an explicit ready-to-replace phase, the original object and metadata
-revision, and the staged identity, length, and SHA-256. It includes up to 256
+After complete byte staging and the data flush, F9 publishes an exclusive,
+locked sibling record before applying the destination's metadata. The record
+carries the original object and metadata revision, and the staged identity,
+length, and SHA-256. The version 1 and 2 wire phase `ready_to_replace` records
+the verified logical bytes. Recovery checks the pathname and object identity
+to establish whether replacement happened. It includes up to 256
 ordered source and target ranges. Larger lists retain the full replacement
 extent. The reader limits the record to 64 KiB and validates version, phase,
 identity, generated filename, and range coordinates before examining the bytes.
@@ -270,8 +275,10 @@ a second hiewbie process from copying or clearing while a save is committing.
 Cancellation before publication drops the temporary file and retains the
 in-memory transaction. A process stop before the complete record is published
 can leave a scratch file without a corresponding record. Incomplete staging and edits
-made without starting F9 cannot be recovered by this record. The process-crash
-regressions terminate a child immediately before and after rename.
+made without starting F9 cannot be recovered by this record. Process-crash
+regressions run the actual save job and terminate it before metadata application,
+before its flush, before replacement, and before reopening the committed file. The recovered
+copy contains the verified logical bytes and can be written to a new path.
 
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
@@ -280,7 +287,7 @@ save path with real staged files and injected I/O failures:
 | Failure boundary | Source and recovery outcome |
 | --- | --- |
 | Sibling creation, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
-| Directory sync after publication, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
+| Directory sync after publication, metadata apply or sync, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
 | Replacement sync, reopen, verified-record cleanup | Disk contains the replacement. Reconciliation verifies the committed bytes and a stale transaction cannot save again. |
 
 A retry of a partially written chunk seeks to its logical staging offset

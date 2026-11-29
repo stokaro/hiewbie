@@ -99,8 +99,7 @@ impl Snapshot {
         Ok(())
     }
 
-    pub(super) fn apply(&self, stage: &tempfile::NamedTempFile) -> io::Result<()> {
-        let base = stage.as_file();
+    pub(super) fn apply(&self, base: &File, path: &Path) -> io::Result<()> {
         let handle = base.as_handle();
         if !streams(handle)?.is_empty() {
             return Err(io::Error::other(
@@ -125,7 +124,7 @@ impl Snapshot {
         for entry in &self.entries {
             // Reopen for flushing only, with no creation, truncation, or write.
             // Verify the stream's base identity before using the opened handle.
-            let stream = open_stream(stage.path(), base, &entry.info, true)?;
+            let stream = open_stream(path, base, &entry.info, true)?;
             if !matches_bytes(&stream, &entry.data, &mut buffer)? {
                 return Err(io::Error::other(
                     "the staged named stream bytes did not match",
