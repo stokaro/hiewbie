@@ -174,6 +174,8 @@ impl<S: ByteSource> Ui<S> {
         let bookmarks: String;
         let state = if self.reopen_required {
             "REOPEN  "
+        } else if self.editor.is_inserting() {
+            "INSERT  "
         } else if self.editor.is_editing() {
             "EDITMODE"
         } else {
@@ -237,7 +239,7 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        if length == 0 {
+        if length == 0 && !self.editor.is_inserting() {
             let message = Rect::new(body.x + 1, body.y, body.width - 1, 1);
             frame.render_widget(
                 Paragraph::new("<empty file - overwrite requires existing bytes>").style(BYTE_BODY),
@@ -262,9 +264,10 @@ impl<S: ByteSource> Ui<S> {
             }
         };
 
+        let eof_insert = self.editor.is_inserting() && self.editor.cursor().get() == length;
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
-            if relative < count as u64 {
+            if relative < count as u64 || (eof_insert && relative == count as u64) {
                 let index = relative as usize % layout.bytes_per_row;
                 let row = relative as usize / layout.bytes_per_row;
                 let column = match self.entry_column {
@@ -276,7 +279,7 @@ impl<S: ByteSource> Ui<S> {
                 render::set_body_caret(frame, body, column, row);
             }
         }
-        let rows = bytes[..count]
+        let mut rows = bytes[..count]
             .chunks(layout.bytes_per_row)
             .enumerate()
             .map(|(row, bytes)| {
@@ -284,6 +287,12 @@ impl<S: ByteSource> Ui<S> {
                 self.hex_line(offset, bytes, layout)
             })
             .collect::<Vec<_>>();
+        if eof_insert
+            && count.is_multiple_of(layout.bytes_per_row)
+            && rows.len() < self.visible_rows
+        {
+            rows.push(self.hex_line(self.top + count as u64, &[], layout));
+        }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
         render_scrollbar(frame, body, self.top, length, wanted as u64);
     }

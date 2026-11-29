@@ -686,6 +686,38 @@ fn pending_header_changes_have_new_generation_and_discard_restores_metadata() {
     assert_ne!(restored.generation, before.generation);
 }
 
+#[test]
+fn structural_edits_preserve_executable_fields_without_relocation() {
+    let source = pe_fixture(32);
+    let mut document = Document::new(MemorySource::new(source.clone()));
+    let before = inspect(&mut document, None).unwrap().unwrap();
+
+    document
+        .insert_fill(FileOffset::new(0x200), 2, 0xcc)
+        .unwrap();
+    let edited = inspect(&mut document, None).unwrap().unwrap();
+    let entry = before.entry.unwrap();
+    assert_ne!(edited.generation, before.generation);
+    assert_eq!(edited.entry, Some(entry));
+    assert_eq!(edited.va_to_file(entry), before.va_to_file(entry));
+    let mut expected = source.clone();
+    expected.splice(0x200..0x200, [0xcc, 0xcc]);
+    let mut bytes = vec![0; expected.len()];
+    assert_eq!(
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap(),
+        expected.len()
+    );
+    assert_eq!(bytes, expected);
+
+    assert!(document.undo().unwrap());
+    let mut bytes = vec![0; source.len()];
+    assert_eq!(
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap(),
+        source.len()
+    );
+    assert_eq!(bytes, source);
+}
+
 struct SparseSource {
     header: Vec<u8>,
     len: u64,

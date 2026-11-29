@@ -76,17 +76,17 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| EDIT-001 | Implemented | [C], [N]: raw source plus overlay are authoritative. |
+| EDIT-001 | Implemented | [C], [N]: persisted source, logical piece layout, and sparse overwrite entries are authoritative. |
 | EDIT-002 | Implemented | [C], [N], [P]: pending changes do not write until explicit save. |
 | EDIT-003 | Implemented | [C], [N], [P]: discard restores original bytes and does not rewrite mtime. |
 | EDIT-004 | Implemented | [C], [N], [T]: successful save rebases and clears transaction/history. |
-| EDIT-005 | Partial | [C], [A], [T]: bounded overwrite/restore command undo/redo refreshes Code and remains distinct from source-byte restoration. [Patch preview] and [Assembly replay] verify one undo boundary per textual patch. Block edits remain open. |
-| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite and native raw block export implemented. Insert/delete/copy/move/fill/import remain open. |
+| EDIT-005 | Partial | [C], [A], [T]: bounded overwrite/restore command undo/redo refreshes Code and remains distinct from source-byte restoration. [Patch preview] and [Assembly replay] verify one undo boundary per textual patch. [Structural tests] cover reversible insert/delete/truncate with shifted overwrites. General block transactions remain open. |
+| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite, raw block export, and [Structural replay] for insert/delete/truncate. Copy/move, pattern fill, and arbitrary import remain open. |
 | EDIT-007 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 | EDIT-008 | Partial | [C], [N], [Fuzz]: ranges and limits validated before mutation; bounded command fuzzing checks rejected operations and retained history against an independent byte model. Later edit operations remain pending. |
 | EDIT-009 | Partial | [C], [N], [Storage]: atomic logical edits and documented replacement commit point. |
-| EDIT-010 | Partial | [T]: edit entry column visible; size-changing insert mode unavailable. |
-| EDIT-011 | Implemented | [C], [F], [A], [SN], [T]: generation changes invalidate search, metadata, symbols, decoding and direct targets after overwrites, source-byte restores, undo/redo, discard and save. |
+| EDIT-010 | Implemented | [T], [Structural replay]: explicit Hex insert/overwrite state, visible before entry, via Insert or Ctrl+B. |
+| EDIT-011 | Implemented | [C], [F], [A], [SN], [T]: generation changes invalidate search, metadata, symbols, decoding and direct targets after overwrites, structural edits, source-byte restores, undo/redo, discard and save. Structural changes also clear shift-sensitive positions. |
 | EDIT-012 | Implemented | [N], [P]: saved logical bytes preserve untouched ranges, including copy boundaries. |
 | EDIT-013 | Implemented | [A], [SN], [N], [ST], [P]: header-field and symbol-record navigation lead to ordinary byte edits; no format repair or checksum rewrite is invoked. |
 | EDIT-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
@@ -96,7 +96,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-018 | Partial | [N], [Storage]: ordinary modes/links/partial-I/O policy; ACL/xattrs/ADS and durability gaps remain. |
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
 | EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
-| EDIT-021 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Partial | [T], [CLI], [D]: Text view renders CP437 controls and high bytes without changing the document. Code retains undecodable raw bytes. Unicode document decoding and encoding-aware Text editing remain pending. |
 
 ## ADDR
@@ -273,7 +273,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs; per-commit results are recorded in PR/CI, while the full required host/runtime matrix remains incomplete. |
 | TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows; interactive large-file benchmark pending. |
 | TEST-008 | Partial | [C], [T]: chunk-boundary literal matches in both directions, cancellation, and [native PTY search replay][Search replay]; latency benchmark pending. |
-| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact output and append. Overlapping block edits and EOF insertion/deletion remain open. |
+| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact output and append. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. Overlapping block copy/move and general import remain open. |
 | TEST-010 | Implemented | [F], [D], [A], [ACLI], [Fuzz]: generated malformed/truncated formats, arithmetic overflow, overlaps, zero-fill and unmapped VAs; native/WASM corpus replay and separately budgeted coverage-guided CI. No exhaustive or complete-conformance claim. |
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
@@ -327,6 +327,8 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Block observation]: evidence/hiew-8.63-windows-blocks.json
 [Block export]: ../crates/hiewbie/tests/block_export.rs
 [Block replay]: evidence/block-workflow.cast
+[Structural replay]: evidence/structural-edits.cast
+[Structural tests]: ../crates/hiewbie-core/src/document/structural_tests.rs
 [Calculator observation]: evidence/hiew-8.63-windows-calculator.json
 [Calculator replay]: evidence/calculator.cast
 [Calculator tests]: ../crates/hiewbie-core/src/calculator_tests.rs

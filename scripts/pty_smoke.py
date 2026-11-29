@@ -823,6 +823,48 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "structural.bin"
+    source = b"ABCDE"
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "insert, truncate, delete, and save", record=record) as session:
+        def expect_input(data: bytes, label: str, output: bytes) -> None:
+            start = len(session.output)
+            session.send(data, label)
+            if output not in session.output[start:]:
+                session.fail(f"{label} did not show {output!r}")
+
+        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+        session.send(F3, "Enter Hex overwrite mode")
+        expect_input(b"\x02", "Ctrl+B selects insert mode", b"INSERT")
+        session.send(b"58", "Insert X before C")
+        session.expect_file(source, mtime_ns=mtime)
+        expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
+        session.send(ESC, "Cancel truncation")
+        session.send(F10 + b"\r", "Confirm truncation at offset 3")
+        session.send(b"\x1a\x19", "Undo and redo truncation")
+        session.expect_file(source, mtime_ns=mtime)
+        session.send(F9, "Save the insertion and truncation", commit_path=path)
+        session.expect_file(b"ABX")
+
+        saved_mtime = path.stat().st_mtime_ns
+        session.send(F5 + b"0\r*" + RIGHT + b"*", "Mark the first two bytes")
+        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion confirmation", b"Delete 2h bytes at 0h?")
+        session.send(b"\r", "Stage deletion of the first two bytes")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+        session.send(ESC, "Discard the staged deletion")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+
+        session.send(F3 + b"\x02\x1b[1;5F21", "Enter insert mode and append ! at EOF")
+        session.send(F9, "Save and verify the appended byte", commit_path=path)
+        session.expect_file(b"ABX!")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "integers.bin"
@@ -1231,7 +1273,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "review x86 instruction patches", record=record) as session:
         def step(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            session.send(data, label, expect_output=checks[-1] if checks else None)
             for check in checks:
                 if session.output.find(check, before) < 0:
                     session.fail(f"missing assembler output {check!r} after {label}")
@@ -1262,10 +1304,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "reopen x86 instruction patch") as session:
         open_code(session)
         session.send(F3, "Begin a clean transaction on the reopened file")
-        before = len(session.output)
-        session.send(F2, "Seed assembly from the saved NOP")
-        if b"nop" not in session.output[before:]:
-            session.fail("reopened Decode view did not seed the saved NOP")
+        session.send(F2, "Seed assembly from the saved NOP", expect_output=b"nop")
         session.expect_file(bytes(expected))
         session.send(ESC, "Close assembly without changes")
         session.send(ESC, "Discard the clean edit transaction")
@@ -1696,6 +1735,7 @@ def main() -> int:
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
+    parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
     parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
@@ -1731,6 +1771,8 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
+            print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
@@ -1872,6 +1914,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Search recording: {options.record_search}")
+        if options.record_structural is not None:
+            write_recording(
+                options.record_structural,
+                structural_events,
+                title="hiewbie structural edits: insert, truncate, block delete, and EOF append",
+                filename="structural.bin",
+            )
+            print(f"Structural recording: {options.record_structural}")
         if options.record_integers is not None:
             write_recording(
                 options.record_integers,

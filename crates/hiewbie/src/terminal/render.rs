@@ -209,6 +209,25 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
+            Some(Dialog::Resize(confirmation)) => {
+                let body = dialog_surface(frame, area, 52, 6, confirmation.title, PANEL);
+                if body.height > 0 {
+                    frame.render_widget(
+                        Paragraph::new(confirmation.detail.as_str())
+                            .centered()
+                            .style(PANEL),
+                        row(body, 0),
+                    );
+                }
+                if body.height > 1 {
+                    frame.render_widget(
+                        Paragraph::new("Enter stages | Esc cancels")
+                            .centered()
+                            .style(PANEL),
+                        row(body, 1),
+                    );
+                }
+            }
             Some(Dialog::Assembly(input)) => {
                 super::assembly::render_assembly(frame, area, input, self.assembly_select)
             }
@@ -546,7 +565,9 @@ impl<S: ByteSource> Ui<S> {
                             ]
                         })
                 }
-                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
+                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::Resize(_)) => {
+                    Some([""; 10])
+                }
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
                 _ => None,
             }
@@ -613,9 +634,9 @@ impl<S: ByteSource> Ui<S> {
                             mode.is_x86() || mode == hiewbie_core::instructions::DecodeMode::Aarch64
                         })
                     {
-                        &[4, 5, 6, 7, 8, 10]
+                        &[4, 5, 6, 7, 8]
                     } else {
-                        &[2, 4, 5, 6, 7, 8, 10]
+                        &[2, 4, 5, 6, 7, 8]
                     },
                 )
             } else {
@@ -963,18 +984,23 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         }
         return;
     }
-    let display = input.kind == PromptKind::DisplayBase;
-    let (width, title, hint) = if display {
-        (50, " Base ", "Signed hex or *address at cursor")
-    } else {
-        (
+    let (width, title, label, hint) = match input.kind {
+        PromptKind::Insert => (
+            66,
+            " Insert ",
+            " Count ",
+            "Hex count and optional fill byte (00).",
+        ),
+        PromptKind::DisplayBase => (50, " Base ", " Base ", "Signed hex or *address at cursor"),
+        PromptKind::RawBase => (
             66,
             " Raw virtual base ",
+            " Base ",
             "Absolute hexadecimal or decimal with suffix t.",
-        )
+        ),
+        PromptKind::Goto => unreachable!(),
     };
     let content = dialog_surface(frame, area, width, 7, title, PANEL);
-    let label = " Base ";
     if content.width <= label.len() as u16 || content.height == 0 {
         return;
     }
@@ -986,7 +1012,7 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         content.width - label_width,
         1,
     );
-    if display {
+    if input.kind == PromptKind::DisplayBase {
         render_patterned_field(frame, field, &input.input, ACTIVE_SEARCH_FIELD, true);
     } else {
         render_input_field(frame, field, &input.input, true);

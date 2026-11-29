@@ -276,3 +276,45 @@ mod unix {
         assert_eq!(&bytes, b"END");
     }
 }
+
+#[test]
+fn structural_save_streams_a_sixteen_mib_run_and_untouched_bytes() {
+    use std::io::Read;
+
+    const RUN: u64 = 16 * 1024 * 1024;
+    let (_directory, path, mut document) = fixture(b"prefix--suffix");
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    document.delete(FileOffset::new(6), 2).unwrap();
+    document.insert_fill(FileOffset::new(6), RUN, 0xa5).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"prefix--suffix");
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    let replacement = save_document(&mut document).unwrap();
+    assert_eq!(replacement.len(), RUN + 12);
+    document.rebase(replacement);
+    assert!(!document.is_dirty());
+    let mut saved = fs::File::open(&path).unwrap();
+    let mut end = [0; 6];
+    saved.read_exact(&mut end).unwrap();
+    assert_eq!(&end, b"prefix");
+    let mut buffer = vec![0; MAX_READ_BYTES];
+    for _ in 0..RUN / MAX_READ_BYTES as u64 {
+        saved.read_exact(&mut buffer).unwrap();
+        assert!(buffer.iter().all(|&byte| byte == 0xa5));
+    }
+    saved.read_exact(&mut end).unwrap();
+    assert_eq!(&end, b"suffix");
+    assert_eq!(saved.read(&mut end).unwrap(), 0);
+}
+
+#[test]
+fn structural_save_conflict_retains_the_transaction_and_unedited_source() {
+    let (_directory, path, mut document) = fixture(b"original");
+    document.truncate(FileOffset::new(4)).unwrap();
+    fs::write(&path, b"another writer").unwrap();
+    assert!(save_document(&mut document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"another writer");
+    assert_eq!(document.len(), 4);
+    assert!(document.undo().unwrap());
+    assert_eq!(document.len(), 8);
+    assert!(!document.is_dirty());
+}

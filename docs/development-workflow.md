@@ -88,6 +88,8 @@ unsupported-relocation record navigation with byte-save assertions. The same
 scenario also checks file-global record navigation in a second fat Mach-O member.
 `--record-search PATH` records the two-field dialog and backward repeat after
 independent cursor movement, followed by an exact one-byte save.
+`--record-structural PATH` records explicit insert mode, truncation confirmation,
+fixed-block deletion and discard, and an exact EOF append.
 `--record-block PATH` records reverse block marking, scoped search, an exact
 edit, export cancellation, raw export, and confirmed append.
 `--record-cursor PATH` records native Hex and ASCII caret coordinates and
@@ -122,6 +124,7 @@ recording options. The fixtures are generated. The terminal recordings cover
 [format structures](evidence/format-structures.cast),
 [search repeat](evidence/search-repeat.cast),
 [block workflow](evidence/block-workflow.cast),
+[structural edits](evidence/structural-edits.cast),
 [native cursor](evidence/native-cursor.cast),
 [configured Decode keys](evidence/native-jump-table.cast),
 [integer editing](evidence/integer-edit.cast),

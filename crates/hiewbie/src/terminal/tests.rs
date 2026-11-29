@@ -697,6 +697,10 @@ fn code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles() {
     assert!(edit.lines().nth(4).unwrap().contains("[CodeEdit]"));
     assert!(edit.lines().nth(5).unwrap().contains("Discard"));
     assert!(edit.lines().nth(8).unwrap().contains("F2       - Asm"));
+    key(&mut ui, KeyCode::End);
+    let last = screen(&mut ui, 80, 25);
+    assert!(last.lines().nth(4).unwrap().contains("[CodeEdit]"));
+    assert!(last.contains("Stage a run of bytes at the cursor"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.is_editing());
     assert_eq!(bytes(&mut ui), [0x90; 64]);
@@ -883,8 +887,13 @@ fn key_release_and_modifier_collisions_do_not_trigger_default_bindings() {
     let mut release = KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;
     ui.key(release);
-    ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
     assert!(!ui.editor.is_editing());
+    ui.key(KeyEvent::new(
+        KeyCode::F(3),
+        KeyModifiers::SHIFT | KeyModifiers::CONTROL,
+    ));
+    assert!(!ui.editor.is_editing());
+    assert!(ui.dialog.is_none());
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
     assert!(ui.dialog.is_none());
     ui.dispatch(Command::SetMode(ViewMode::Code));
@@ -2058,6 +2067,56 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
     assert_eq!(bytes(&mut ui), b"ABC\nabc\nAbC");
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
+    let mut ui = ui(b"ABCDE");
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::F(10));
+    assert!(screen(&mut ui, 80, 25).contains("Shorten to 2h bytes?"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+    assert!(ui.has_input_caret());
+
+    control(&mut ui, KeyCode::Char('b'));
+    assert!(screen(&mut ui, 80, 25).contains("INSERT"));
+    key(&mut ui, KeyCode::Char('5'));
+    key(&mut ui, KeyCode::Char('8'));
+    assert_eq!(bytes(&mut ui), b"ABXCDE");
+    key(&mut ui, KeyCode::F(10));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), b"ABX");
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), b"ABXCDE");
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), b"ABX");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+    assert!(!ui.editor.is_editing());
+
+    key(&mut ui, KeyCode::Home);
+    ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
+    assert!(screen(&mut ui, 80, 25).contains("Hex count and optional fill byte"));
+    for character in "2 A5".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), b"\xA5\xA5ABCDE");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Char('*'));
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::SHIFT));
+    assert!(screen(&mut ui, 80, 25).contains("Delete 2h bytes at 0h?"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), b"CDE");
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
 }
 
 #[test]

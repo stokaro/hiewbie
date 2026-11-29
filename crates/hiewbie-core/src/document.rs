@@ -1,4 +1,9 @@
-use std::{collections::BTreeMap, io, mem::size_of};
+use std::{collections::BTreeMap, io, mem::size_of, sync::Arc};
+
+mod layout;
+#[cfg(test)]
+mod structural_tests;
+use layout::{Layout, Origin};
 
 use crate::{Error, FileOffset};
 
@@ -8,7 +13,7 @@ pub const MAX_READ_BYTES: usize = 64 * 1024;
 pub const MAX_EDIT_BYTES: usize = 64 * 1024;
 /// Maximum distinct bytes in the pending sparse overlay.
 pub const MAX_PENDING_BYTES: usize = 1024 * 1024;
-/// Maximum combined undo/redo payload, measured as stored `Option<u8>` bytes.
+/// Maximum combined undo/redo payload and retained structural metadata.
 pub const MAX_HISTORY_BYTES: usize = 8 * 1024 * 1024;
 /// Maximum combined undo/redo commands, also bounding record overhead.
 pub const MAX_HISTORY_ENTRIES: usize = 4096;
@@ -84,32 +89,60 @@ pub struct Patch {
 }
 
 #[derive(Debug)]
-struct Edit {
+struct Overwrite {
     offset: u64,
     before: Vec<Option<u8>>,
     after: Vec<Option<u8>>,
 }
 
-impl Edit {
+impl Overwrite {
     fn payload_bytes(&self) -> usize {
         (self.before.len() + self.after.len()) * size_of::<Option<u8>>()
     }
 }
 
-/// A fixed-length byte document with a pending overwrite transaction.
+#[derive(Debug)]
+struct Splice {
+    offset: u64,
+    removed_len: u64,
+    inserted_len: u64,
+    before: Arc<Layout>,
+    after: Arc<Layout>,
+    removed_patches: Vec<(u64, u8)>,
+    literal_bytes: usize,
+}
+
+#[derive(Debug)]
+enum Edit {
+    Overwrite(Overwrite),
+    Splice(Splice),
+}
+
+impl Edit {
+    fn payload_bytes(&self) -> usize {
+        match self {
+            Self::Overwrite(edit) => edit.payload_bytes(),
+            Self::Splice(edit) => {
+                edit.after.retained_bytes()
+                    + edit.removed_patches.capacity() * size_of::<(u64, u8)>()
+                    + edit.literal_bytes
+            }
+        }
+    }
+}
+
+/// A bounded logical byte document over its current save baseline.
 ///
-/// The overlay stores only bytes that differ from the source. Each history
-/// record stores the prior and next overlay values for one bounded span; no
-/// operation clones the whole source or the whole pending overlay. The explicit
-/// limits above bound distinct overlay entries, history payload, record count,
-/// and temporary read/edit buffers independently of source length.
-///
-/// All range, limit, and source-I/O checks precede mutation. Undo and redo need no
-/// source I/O. Discard and successful persistence reset transaction history.
+/// A piece layout maps logical offsets to source bytes or inserted data. The
+/// sparse overlay stores differing overwrites at logical offsets. Structural
+/// undo/redo keeps shared piece layouts and moves surviving overwrite entries.
+/// Validation and resource checks precede transaction mutation.
 #[derive(Debug)]
 pub struct Document<S: ByteSource> {
     source: S,
     len: u64,
+    source_len: u64,
+    layout: Arc<Layout>,
     overlay: BTreeMap<u64, u8>,
     undo: Vec<Edit>,
     redo: Vec<Edit>,
@@ -124,6 +157,8 @@ impl<S: ByteSource> Document<S> {
         Self {
             source,
             len,
+            source_len: len,
+            layout: Arc::new(Layout::original(len)),
             overlay: BTreeMap::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -144,13 +179,21 @@ impl<S: ByteSource> Document<S> {
 
     #[must_use]
     pub fn is_dirty(&self) -> bool {
-        !self.overlay.is_empty()
+        !self.overlay.is_empty() || self.has_structural_edits()
     }
 
-    /// Report whether this file byte differs from the source in the pending overlay.
+    /// The current piece layout differs from the persisted source layout.
+    #[must_use]
+    pub fn has_structural_edits(&self) -> bool {
+        !self.layout.is_original(self.source_len)
+    }
+
+    /// Report whether this logical byte was inserted or has a pending replacement.
     #[must_use]
     pub fn is_byte_modified(&self, offset: FileOffset) -> bool {
-        self.overlay.contains_key(&offset.get())
+        offset.get() < self.len
+            && (self.layout.source_offset(offset.get()).is_none()
+                || self.overlay.contains_key(&offset.get()))
     }
 
     /// Logical byte revision. Searches reject the exhausted `u64::MAX` state.
@@ -181,7 +224,7 @@ impl<S: ByteSource> Document<S> {
         let count = out
             .len()
             .min((self.len - offset.get()).min(MAX_READ_BYTES as u64) as usize);
-        self.read_source_exact(offset, &mut out[..count])?;
+        self.read_baseline(offset, &mut out[..count])?;
         let end = offset.get() + count as u64;
         for (&position, &byte) in self.overlay.range(offset.get()..end) {
             out[(position - offset.get()) as usize] = byte;
@@ -206,7 +249,7 @@ impl<S: ByteSource> Document<S> {
         }
 
         let mut original = vec![0; bytes.len()];
-        self.read_source_exact(offset, &mut original)?;
+        self.read_baseline(offset, &mut original)?;
         let mut before = vec![None; bytes.len()];
         let mut after = vec![None; bytes.len()];
         let mut pending_len = self.overlay.len();
@@ -231,31 +274,115 @@ impl<S: ByteSource> Document<S> {
                 limit: MAX_PENDING_BYTES,
             });
         }
-        self.commit_edit(Edit {
+        self.commit_edit(Edit::Overwrite(Overwrite {
             offset: offset.get(),
             before,
             after,
-        })
+        }))
+    }
+
+    /// Insert literal bytes at a logical offset, including the end of the file.
+    pub fn insert(&mut self, offset: FileOffset, bytes: &[u8]) -> Result<(), Error> {
+        if bytes.len() > MAX_EDIT_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "literal insertion span",
+                limit: MAX_EDIT_BYTES,
+            });
+        }
+        self.splice(
+            offset,
+            0,
+            bytes.len() as u64,
+            Origin::Literal {
+                bytes: Arc::from(bytes),
+                start: 0,
+            },
+            bytes.len(),
+        )
+    }
+
+    /// Insert a run of indistinguishable bytes without allocating its length.
+    pub fn insert_fill(&mut self, offset: FileOffset, length: u64, byte: u8) -> Result<(), Error> {
+        self.splice(offset, 0, length, Origin::Fill(byte), 0)
+    }
+
+    /// Remove a checked half-open range. Removing an empty range is a no-op.
+    pub fn delete(&mut self, offset: FileOffset, length: u64) -> Result<(), Error> {
+        self.splice(offset, length, 0, Origin::Fill(0), 0)
+    }
+
+    /// Stage a shorter logical length without writing the backing source.
+    pub fn truncate(&mut self, length: FileOffset) -> Result<(), Error> {
+        self.check_range(length, 0)?;
+        self.delete(length, self.len - length.get())
+    }
+
+    fn splice(
+        &mut self,
+        offset: FileOffset,
+        removed_len: u64,
+        inserted_len: u64,
+        origin: Origin,
+        literal_bytes: usize,
+    ) -> Result<(), Error> {
+        self.check_range(offset, removed_len)?;
+        if removed_len == 0 && inserted_len == 0 {
+            return Ok(());
+        }
+        (self.len - removed_len)
+            .checked_add(inserted_len)
+            .ok_or(Error::OutOfBounds {
+                offset: offset.get(),
+                length: inserted_len,
+                document_len: self.len,
+            })?;
+        let at = offset.get();
+        let after = self.layout.splice(at, removed_len, inserted_len, origin)?;
+        let mut removed_patches = Vec::new();
+        let max_removed = MAX_HISTORY_BYTES / size_of::<(u64, u8)>();
+        for (&position, &byte) in self.overlay.range(at..at + removed_len) {
+            if removed_patches.len() == max_removed {
+                return Err(Error::LimitExceeded {
+                    resource: "undo/redo payload bytes",
+                    limit: MAX_HISTORY_BYTES,
+                });
+            }
+            removed_patches.push((position, byte));
+        }
+        self.commit_edit(Edit::Splice(Splice {
+            offset: at,
+            removed_len,
+            inserted_len,
+            before: Arc::clone(&self.layout),
+            after: Arc::new(after),
+            removed_patches,
+            literal_bytes,
+        }))
     }
 
     /// Restore one byte to the backing source value for this transaction.
     ///
     /// This removes that byte's pending replacement rather than undoing the
     /// last command. The restoration itself can be undone/redone. An unchanged
-    /// byte preserves history and generation; source failures leave the entire
-    /// transaction unchanged.
+    /// source-backed byte preserves history and generation. An inserted byte
+    /// has no source origin until save establishes a new baseline. Source
+    /// failures leave the entire transaction unchanged.
     pub fn restore_byte(&mut self, offset: FileOffset) -> Result<(), Error> {
         self.check_range(offset, 1)?;
+        let source = self
+            .layout
+            .source_offset(offset.get())
+            .ok_or(Error::NoSourceOrigin)?;
         let Some(before) = self.overlay.get(&offset.get()).copied() else {
             return Ok(());
         };
         // Ensure the original byte remains readable before exposing it again.
-        self.read_source_exact(offset, &mut [0])?;
-        self.commit_edit(Edit {
+        Self::read_source_exact(&mut self.source, source, &mut [0])?;
+        self.commit_edit(Edit::Overwrite(Overwrite {
             offset: offset.get(),
             before: vec![Some(before)],
             after: vec![None],
-        })
+        }))
     }
 
     /// Undo one pending command. Returns false when no command can be undone.
@@ -265,7 +392,7 @@ impl<S: ByteSource> Document<S> {
         }
         let generation = self.next_generation()?;
         if let Some(edit) = self.undo.pop() {
-            Self::apply(&mut self.overlay, edit.offset, &edit.before);
+            self.apply_edit(&edit, false);
             self.redo.push(edit);
         }
         self.generation = generation;
@@ -279,7 +406,7 @@ impl<S: ByteSource> Document<S> {
         }
         let generation = self.next_generation()?;
         if let Some(edit) = self.redo.pop() {
-            Self::apply(&mut self.overlay, edit.offset, &edit.after);
+            self.apply_edit(&edit, true);
             self.undo.push(edit);
         }
         self.generation = generation;
@@ -288,7 +415,7 @@ impl<S: ByteSource> Document<S> {
 
     /// Discard all pending edits and history without writing the source.
     pub fn discard(&mut self) {
-        if !self.overlay.is_empty() {
+        if self.is_dirty() {
             self.invalidate_generation();
         }
         self.clear_transaction();
@@ -299,13 +426,17 @@ impl<S: ByteSource> Document<S> {
     /// Callers must supply the successfully persisted logical document. This
     /// method does not itself perform or report filesystem writes.
     pub fn rebase(&mut self, source: S) {
-        self.len = source.len();
+        self.source_len = source.len();
         self.source = source;
         self.clear_transaction();
         self.invalidate_generation();
     }
 
-    /// Copy pending differences into sorted, non-overlapping contiguous ranges.
+    /// Copy overwritten ranges at their current logical offsets.
+    ///
+    /// Consumers reconstructing a source file from these patches must first
+    /// check `has_structural_edits()`. A structurally edited file can be
+    /// exported in full through bounded logical reads.
     ///
     /// The total byte payload is at most [`MAX_PENDING_BYTES`]. This review
     /// snapshot allocates only in proportion to pending edits, never file size.
@@ -349,7 +480,7 @@ impl<S: ByteSource> Document<S> {
         }
         let generation = self.next_generation()?;
 
-        Self::apply(&mut self.overlay, edit.offset, &edit.after);
+        self.apply_edit(&edit, true);
         self.redo.clear();
         self.undo.push(edit);
         self.history_bytes = history_bytes;
@@ -368,11 +499,38 @@ impl<S: ByteSource> Document<S> {
         }
     }
 
-    fn read_source_exact(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<(), Error> {
+    fn read_baseline(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<(), Error> {
+        let mut start = offset.get();
+        let mut capacity = out;
+        for piece in &self.layout.pieces[self.layout.first_piece(start)..] {
+            if capacity.is_empty() {
+                break;
+            }
+            let count = (piece.end - start).min(capacity.len() as u64) as usize;
+            let relative = start - piece.start;
+            let (target, remaining) = capacity.split_at_mut(count);
+            match &piece.origin {
+                Origin::Source(origin) => {
+                    Self::read_source_exact(&mut self.source, origin + relative, target)?
+                }
+                Origin::Fill(byte) => target.fill(*byte),
+                Origin::Literal { bytes, start } => {
+                    let at = start + relative as usize;
+                    target.copy_from_slice(&bytes[at..at + count]);
+                }
+            }
+            start += count as u64;
+            capacity = remaining;
+        }
+        debug_assert!(capacity.is_empty());
+        Ok(())
+    }
+
+    fn read_source_exact(source: &mut S, offset: u64, out: &mut [u8]) -> Result<(), Error> {
         let mut completed = 0;
         while completed < out.len() {
-            let next = FileOffset::new(offset.get() + completed as u64);
-            let read = self.source.read_at(next, &mut out[completed..])?;
+            let next = FileOffset::new(offset + completed as u64);
+            let read = source.read_at(next, &mut out[completed..])?;
             if read == 0 {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
@@ -390,6 +548,34 @@ impl<S: ByteSource> Document<S> {
             completed += read;
         }
         Ok(())
+    }
+
+    fn apply_edit(&mut self, edit: &Edit, forward: bool) {
+        match edit {
+            Edit::Overwrite(edit) => Self::apply(
+                &mut self.overlay,
+                edit.offset,
+                if forward { &edit.after } else { &edit.before },
+            ),
+            Edit::Splice(edit) => {
+                let (removed, inserted, layout) = if forward {
+                    (edit.removed_len, edit.inserted_len, &edit.after)
+                } else {
+                    (edit.inserted_len, edit.removed_len, &edit.before)
+                };
+                let mut tail = self.overlay.split_off(&edit.offset);
+                let old_end = edit.offset + removed;
+                let new_end = edit.offset + inserted;
+                for (at, byte) in tail.split_off(&old_end) {
+                    self.overlay.insert(new_end + (at - old_end), byte);
+                }
+                if !forward {
+                    self.overlay.extend(edit.removed_patches.iter().copied());
+                }
+                self.len = layout.len();
+                self.layout = Arc::clone(layout);
+            }
+        }
     }
 
     fn apply(overlay: &mut BTreeMap<u64, u8>, offset: u64, bytes: &[Option<u8>]) {
@@ -419,6 +605,8 @@ impl<S: ByteSource> Document<S> {
     }
 
     fn clear_transaction(&mut self) {
+        self.len = self.source_len;
+        self.layout = Arc::new(Layout::original(self.len));
         self.overlay.clear();
         self.undo.clear();
         self.redo.clear();
