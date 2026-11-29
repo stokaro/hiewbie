@@ -451,7 +451,21 @@ unchanged. F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes. F8 translation tables are pending.
+offsets for Goto, Search, and mode changes.
+
+F8 opens the Text translation chooser. Auto uses the existing UTF-8 detection.
+As Is uses CP437 console glyphs, CP866 uses DOS Cyrillic, and UTF-8 selects
+Unicode decoding explicitly with a byte fallback for malformed sequences.
+Arrows or F8 move the highlight, Enter applies it, and Esc cancels. F9 shows
+the selected single-byte chart. Esc returns from the chart to the chooser.
+The choice follows the current file when reopening it through History.
+
+An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
+beside that INI file. Otherwise look in the working directory and then beside
+the executable. XLT output bytes use the CP437 console mapping. Invalid table
+files report an error when opening F8, with the built-in choices still
+available. Translation applies to Text display. Search and export continue to
+use their existing byte semantics.
 
 ### Search
 

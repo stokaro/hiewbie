@@ -31,6 +31,7 @@ struct Position {
     mode: ViewMode,
     offset: FileOffset,
     top: u64,
+    text_encoding: usize,
 }
 
 impl Position {
@@ -39,6 +40,7 @@ impl Position {
             mode: ui.editor.mode(),
             offset: ui.editor.cursor(),
             top: ui.top,
+            text_encoding: ui.text.encoding.current(),
         }
     }
 
@@ -46,6 +48,7 @@ impl Position {
         ui.dispatch(Command::SetMode(self.mode));
         ui.dispatch(Command::Goto(self.offset));
         ui.top = self.top.min(ui.editor.cursor().get());
+        ui.text.encoding.select(self.text_encoding);
     }
 }
 
@@ -135,6 +138,7 @@ impl FileSession {
         let previous = self.visit_index(&path);
         let mut next = ui_for_picked_file(source, self.read_only);
         next.editor.set_jump_table(ui.editor.jump_table());
+        next.text.encoding.copy_tables_from(&ui.text.encoding);
         if let Some(index) = previous {
             self.recent[index].position.restore(&mut next);
             if promote {

@@ -978,6 +978,89 @@ fn large_offsets_and_large_windows_only_read_a_bounded_viewport() {
 }
 
 #[test]
+fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let fixture = b"\x80Z\n\x80";
+    let mut ui = ui(fixture);
+    let mut xlt = vec![0; 16 + 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    xlt[16..20].copy_from_slice(b"Demo");
+    for (value, byte) in xlt[32..288].iter_mut().enumerate() {
+        *byte = value as u8;
+    }
+    xlt[32 + 0x80] = b'Q';
+    xlt[32 + 0x0a] = b'T';
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(screen(&mut ui, 80, 25).contains("ÇZ"));
+
+    key(&mut ui, KeyCode::F(8));
+    let chooser = screen(&mut ui, 80, 25);
+    assert!(chooser.contains("Select table") && chooser.contains("Demo"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::F(9));
+    assert!(screen(&mut ui, 80, 25).contains("80 Q"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("ÇZ"));
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let view = screen(&mut ui, 80, 25);
+    assert_eq!(view.lines().nth(1).unwrap(), "↑QZ");
+    assert!(view.lines().nth(2).unwrap().ends_with('Q'));
+    assert_eq!(pointer(&mut ui, Down(Left), 2, 1), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor().get(), 1);
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor().get(), 3);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let fixture = b"\xc3\xa9\x80";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with('А')
+    );
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("éÇ")
+    );
+    assert_eq!(pointer(&mut ui, Down(Left), 2, 1), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor().get(), 2);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_fills_tall_windows_and_pages_by_displayed_rows() {
     let lines: Vec<_> = (0..100)
         .map(|i| format!("Line {i:03}: {}\r\n", "€".repeat(500)))

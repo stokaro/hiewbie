@@ -1083,6 +1083,28 @@ def mouse_block_marking(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
 
 
+def text_translation_table(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "legacy.txt"
+    original = b"\x80Z\n\x80"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    header = b"HiewXlat\0" + bytes(5) + bytes((5, 0x40))
+    output = bytearray(range(256))
+    output[0x80] = ord("Q")
+    title = b"Generated XLT".ljust(16, b"\0")
+    (directory / "hiew.xlt").write_bytes(header + title + output + bytes(512))
+    with PtySession(binary, path, "Text F8 translation and chart") as session:
+        session.send(F4 + b"\x1bOP", "Select Text", expect_output="ÇZ".encode())
+        session.send(F8, "Open the translation chooser", expect_output=b"Generated XLT")
+        session.send(b"\x1b[F" + F9, "Preview the external table without applying", expect_output=b"80 Q")
+        session.send(ESC, "Return from the chart", expect_output=b"Select table")
+        session.send(b"\r", "Apply the selected output map", expect_output=b"Q")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def unicode_text_lines(binary: Path, directory: Path) -> None:
     directory.mkdir()
     for name, delimiter in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
@@ -2061,6 +2083,7 @@ def main() -> int:
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             unicode_text_lines(binary, root / "unicode-text")
+            text_translation_table(binary, root / "text-translation-table")
             tall_text_viewport(binary, root / "tall-text-viewport")
             print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")
             native_mouse(binary, root / "mouse")

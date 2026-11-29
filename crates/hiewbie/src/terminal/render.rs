@@ -263,6 +263,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
+            Some(Dialog::TextEncoding(picker)) => self.render_text_encoding(frame, area, picker),
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
             Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_) | Dialog::Mode(_))
             | None => {}
@@ -560,6 +561,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::LineFeed(_)) => {
                     Some(["CR/LF", "CR", "LF", "NULL", "", "Next", "", "", "", ""])
                 }
+                Some(Dialog::TextEncoding(picker)) => Some(self.text_encoding_labels(picker)),
                 Some(Dialog::Fill(input)) => Some(input.function_labels()),
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
@@ -736,7 +738,7 @@ impl<S: ByteSource> Ui<S> {
                 "Files",
                 "Quit",
             ];
-            render_function_slots(frame, area, &labels, &[8, 10]);
+            render_function_slots(frame, area, &labels, &[10]);
             return;
         }
         let labels = if self.editor.is_editing() {
