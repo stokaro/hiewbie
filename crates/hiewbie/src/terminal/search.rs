@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use hiewbie_core::formats::FileRange;
+use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
     SearchRepeat, SearchRequest, ViewMode,
@@ -21,18 +23,27 @@ pub(super) struct SearchDialog {
     pub(super) field: SearchField,
     pub(super) direction: SearchDirection,
     pub(super) scope: Option<FileRange>,
-    pub(super) input: String,
+    input: String,
+    translated: Option<Box<TranslatedSearch>>,
     pub(super) error: Option<String>,
     pub(super) help: Option<super::Help>,
 }
 
+struct TranslatedSearch {
+    table: TranslationTable,
+    bytes: Vec<u8>,
+}
+
 impl SearchDialog {
     fn request(&self) -> Result<SearchRequest, String> {
-        let mut request = match self.field {
-            SearchField::Text => {
+        let mut request = match (self.field, &self.translated) {
+            (SearchField::Text, Some(input)) => {
+                SearchRequest::mapped_bytes(input.bytes.clone(), input.table.search_case())
+            }
+            (SearchField::Text, None) => {
                 SearchRequest::utf8(self.input.clone(), SearchCase::AsciiInsensitive)
             }
-            SearchField::Hex => SearchRequest::bytes(parse_hex_pattern(&self.input)?),
+            (SearchField::Hex, _) => SearchRequest::bytes(parse_hex_pattern(&self.input)?),
         }
         .map_err(|error| error.to_string())?;
         request.direction = self.direction;
@@ -42,22 +53,23 @@ impl SearchDialog {
         Ok(request)
     }
 
-    pub(super) fn alternate_input(&self) -> Result<String, String> {
-        if self.input.is_empty() {
-            return Ok(String::new());
+    pub(super) fn input(&self) -> Cow<'_, str> {
+        match (self.field, &self.translated) {
+            (SearchField::Text, Some(input)) => Cow::Owned(input.display(&input.bytes)),
+            _ => Cow::Borrowed(&self.input),
         }
-        match self.field {
-            SearchField::Text => {
-                let mut hex = String::with_capacity(self.input.len() * 3);
-                for byte in self.input.bytes() {
-                    if !hex.is_empty() {
-                        hex.push(' ');
-                    }
-                    let _ = write!(hex, "{byte:02X}");
-                }
-                Ok(hex)
+    }
+
+    pub(super) fn alternate_input(&self) -> Result<String, String> {
+        match (self.field, &self.translated) {
+            (SearchField::Text, Some(input)) => Ok(format_hex(&input.bytes)),
+            (SearchField::Text, None) => Ok(format_hex(self.input.as_bytes())),
+            (SearchField::Hex, _) if self.input.is_empty() => Ok(String::new()),
+            (SearchField::Hex, Some(input)) => {
+                let bytes = parse_hex_pattern(&self.input)?;
+                Ok(input.display(&bytes))
             }
-            SearchField::Hex => {
+            (SearchField::Hex, None) => {
                 let text = String::from_utf8(parse_hex_pattern(&self.input)?)
                     .map_err(|_| "Hex query is not valid UTF-8; Ctrl+U clears it")?;
                 if text.chars().any(char::is_control) {
@@ -67,19 +79,110 @@ impl SearchDialog {
             }
         }
     }
+
+    fn switch_field(&mut self) -> Result<(), String> {
+        match (self.field, &mut self.translated) {
+            (SearchField::Hex, Some(input)) => {
+                // Keep the original bytes when a display glyph has aliases.
+                input.bytes = if self.input.is_empty() {
+                    Vec::new()
+                } else {
+                    parse_hex_pattern(&self.input)?
+                };
+                self.input.clear();
+            }
+            (SearchField::Text, Some(input)) => {
+                self.input = format_hex(&input.bytes);
+                input.bytes.clear();
+            }
+            _ => self.input = self.alternate_input()?,
+        }
+        self.field = match self.field {
+            SearchField::Hex => SearchField::Text,
+            SearchField::Text => SearchField::Hex,
+        };
+        Ok(())
+    }
+
+    fn clear(&mut self) {
+        self.input.clear();
+        if let Some(input) = &mut self.translated {
+            input.bytes.clear();
+        }
+    }
+
+    fn backspace(&mut self) {
+        match (self.field, &mut self.translated) {
+            (SearchField::Text, Some(input)) => {
+                input.bytes.pop();
+            }
+            _ => {
+                self.input.pop();
+            }
+        }
+    }
+
+    fn push(&mut self, character: char) -> Result<(), String> {
+        if self.field == SearchField::Text
+            && let Some(input) = &mut self.translated
+        {
+            if input.bytes.len() == MAX_SEARCH_PATTERN_BYTES {
+                return Err("Input limit reached".into());
+            }
+            let byte = input.table.encode(character).ok_or_else(|| {
+                "Character is outside the PC console map; use Hex bytes".to_owned()
+            })?;
+            input.bytes.push(byte);
+            return Ok(());
+        }
+        let limit = match self.field {
+            SearchField::Text => MAX_SEARCH_PATTERN_BYTES,
+            SearchField::Hex => MAX_SEARCH_PATTERN_BYTES * 3,
+        };
+        if self.input.len() + character.len_utf8() > limit {
+            return Err("Input limit reached".into());
+        }
+        self.input.push(character);
+        Ok(())
+    }
+}
+
+impl TranslatedSearch {
+    fn display(&self, bytes: &[u8]) -> String {
+        bytes.iter().map(|&byte| self.table.glyph(byte)).collect()
+    }
+}
+
+fn format_hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(bytes.len() * 3);
+    for byte in bytes {
+        if !hex.is_empty() {
+            hex.push(' ');
+        }
+        let _ = write!(hex, "{byte:02X}");
+    }
+    hex
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_search_prompt(&mut self) {
+        let (field, translated) = if self.editor.mode() == ViewMode::Text {
+            let translated = self.text.encoding.active_table().cloned().map(|table| {
+                Box::new(TranslatedSearch {
+                    table,
+                    bytes: Vec::new(),
+                })
+            });
+            (SearchField::Text, translated)
+        } else {
+            (SearchField::Hex, None)
+        };
         self.dialog = Some(Dialog::Search(SearchDialog {
-            field: if self.editor.mode() == ViewMode::Text {
-                SearchField::Text
-            } else {
-                SearchField::Hex
-            },
+            field,
             direction: SearchDirection::Forward,
             scope: None,
             input: String::new(),
+            translated,
             error: None,
             help: None,
         }));
@@ -95,7 +198,7 @@ impl<S: ByteSource> Ui<S> {
             self.hint("Search dialog canceled");
             return;
         } else if is_control_char(key, 'u') {
-            dialog.input.clear();
+            dialog.clear();
             dialog.error = None;
         } else {
             match (key.code, key.modifiers) {
@@ -139,34 +242,17 @@ impl<S: ByteSource> Ui<S> {
                     dialog.error = Some("No match recorded for the current document bytes".into());
                 }
                 (KeyCode::Tab | KeyCode::Up | KeyCode::Down, KeyModifiers::NONE)
-                | (KeyCode::BackTab, KeyModifiers::SHIFT) => match dialog.alternate_input() {
-                    Ok(input) => {
-                        dialog.input = input;
-                        dialog.field = match dialog.field {
-                            SearchField::Text => SearchField::Hex,
-                            SearchField::Hex => SearchField::Text,
-                        };
-                        dialog.error = None;
-                    }
-                    Err(error) => dialog.error = Some(error),
-                },
+                | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
+                    dialog.error = dialog.switch_field().err();
+                }
                 (KeyCode::Backspace, KeyModifiers::NONE) => {
-                    dialog.input.pop();
+                    dialog.backspace();
                     dialog.error = None;
                 }
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
                     if !character.is_control() =>
                 {
-                    let limit = match dialog.field {
-                        SearchField::Text => MAX_SEARCH_PATTERN_BYTES,
-                        SearchField::Hex => MAX_SEARCH_PATTERN_BYTES * 3,
-                    };
-                    if dialog.input.len() + character.len_utf8() <= limit {
-                        dialog.input.push(character);
-                        dialog.error = None;
-                    } else {
-                        dialog.error = Some("Input limit reached".into());
-                    }
+                    dialog.error = dialog.push(character).err();
                 }
                 _ => {}
             }

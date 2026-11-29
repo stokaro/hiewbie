@@ -1154,6 +1154,33 @@ fn scoped_literal_search_matches_reference_windows_at_each_budget_and_direction(
 }
 
 #[test]
+fn mapped_search_folds_each_side_once_across_chunks_and_in_both_directions() {
+    let mut map = std::array::from_fn(|index| index as u8);
+    for byte in [0x80, 0x81, 0x82] {
+        map[byte] = 0x90;
+    }
+    map[0x90] = 0x91;
+    map[b'Q' as usize] = 0xA0;
+    map[b'q' as usize] = 0xA0;
+    let mut document = memory(&[0x90, b'Q', 0x81, b'q', 0x82, b'Q']);
+    let mut request = SearchRequest::mapped_bytes(vec![0x80, b'Q'], map.into()).unwrap();
+
+    for (direction, start, expected) in [
+        (SearchDirection::Forward, 0, 2),
+        (SearchDirection::Backward, 5, 4),
+    ] {
+        request.direction = direction;
+        for budget in [1, 2, 6] {
+            let mut search = Search::from_request(&request, offset(start), document.generation());
+            let result = (0..document.len())
+                .map(|_| search.step(&mut document, budget).unwrap())
+                .find(|progress| !matches!(progress, SearchProgress::Pending { .. }));
+            assert_eq!(result, Some(SearchProgress::Found(offset(expected))));
+        }
+    }
+}
+
+#[test]
 fn reverse_search_retains_prefix_across_bounded_reads_at_large_offsets() {
     let boundary = 1 << 32;
     let mut document = Document::new(HugeSource::new(u64::MAX));

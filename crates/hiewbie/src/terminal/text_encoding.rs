@@ -137,6 +137,11 @@ impl TextEncoding {
         self.decoder_for(self.selection, detected)
     }
 
+    pub(super) fn active_table(&self) -> Option<&TranslationTable> {
+        let index = self.selection.index.checked_sub(BUILT_IN.len())?;
+        self.tables().get(index)
+    }
+
     fn decoder_for(
         &self,
         selection: EncodingSelection,

@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
@@ -19,16 +20,32 @@ pub enum SearchCase {
     AsciiInsensitive,
 }
 
-/// A validated byte or UTF-8 query. UTF-8 case folding affects ASCII bytes only.
 #[derive(Clone, Debug, Eq, PartialEq)]
-enum SearchPattern {
-    Bytes(Vec<u8>),
-    Utf8(String, SearchCase),
+enum SearchFold {
+    Exact,
+    Ascii,
+    Map(Arc<[u8; 256]>),
 }
 
+impl SearchFold {
+    fn apply(&self, bytes: &mut [u8]) {
+        match self {
+            Self::Exact => {}
+            Self::Ascii => bytes.make_ascii_lowercase(),
+            Self::Map(map) => {
+                for byte in bytes {
+                    *byte = map[usize::from(*byte)];
+                }
+            }
+        }
+    }
+}
+
+/// A validated byte query with optional length-preserving case folding.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SearchRequest {
-    pattern: SearchPattern,
+    pattern: Vec<u8>,
+    fold: SearchFold,
     pub direction: SearchDirection,
     /// Half-open file byte range. A match must fit entirely inside it.
     pub scope: Option<Range<FileOffset>>,
@@ -38,22 +55,27 @@ pub struct SearchRequest {
 
 impl SearchRequest {
     pub fn bytes(bytes: Vec<u8>) -> Result<Self, Error> {
-        Self::new(SearchPattern::Bytes(bytes))
+        Self::new(bytes, SearchFold::Exact)
     }
 
     pub fn utf8(text: String, case: SearchCase) -> Result<Self, Error> {
-        Self::new(SearchPattern::Utf8(text, case))
+        let fold = match case {
+            SearchCase::Exact => SearchFold::Exact,
+            SearchCase::AsciiInsensitive => SearchFold::Ascii,
+        };
+        Self::new(text.into_bytes(), fold)
     }
 
-    fn new(pattern: SearchPattern) -> Result<Self, Error> {
-        let len = match &pattern {
-            SearchPattern::Bytes(bytes) => bytes.len(),
-            SearchPattern::Utf8(text, _) => text.len(),
-        };
-        if len == 0 {
+    /// Compare already encoded bytes through the same map on both sides.
+    pub fn mapped_bytes(bytes: Vec<u8>, map: Arc<[u8; 256]>) -> Result<Self, Error> {
+        Self::new(bytes, SearchFold::Map(map))
+    }
+
+    fn new(pattern: Vec<u8>, fold: SearchFold) -> Result<Self, Error> {
+        if pattern.is_empty() {
             return Err(Error::InvalidPattern("the pattern is empty"));
         }
-        if len > MAX_SEARCH_PATTERN_BYTES {
+        if pattern.len() > MAX_SEARCH_PATTERN_BYTES {
             return Err(Error::LimitExceeded {
                 resource: "search pattern bytes",
                 limit: MAX_SEARCH_PATTERN_BYTES,
@@ -61,6 +83,7 @@ impl SearchRequest {
         }
         Ok(Self {
             pattern,
+            fold,
             direction: SearchDirection::Forward,
             scope: None,
             even: false,
@@ -85,7 +108,7 @@ pub enum SearchProgress {
 pub struct Search {
     pattern: Vec<u8>,
     prefixes: Vec<usize>,
-    case: SearchCase,
+    fold: SearchFold,
     direction: SearchDirection,
     scope: Option<Range<FileOffset>>,
     even: bool,
@@ -108,13 +131,8 @@ impl Search {
     /// Search from an inclusive candidate start offset in the requested direction.
     #[must_use]
     pub fn from_request(request: &SearchRequest, start: FileOffset, generation: u64) -> Self {
-        let (mut pattern, case) = match &request.pattern {
-            SearchPattern::Bytes(bytes) => (bytes.clone(), SearchCase::Exact),
-            SearchPattern::Utf8(text, case) => (text.as_bytes().to_vec(), *case),
-        };
-        if case == SearchCase::AsciiInsensitive {
-            pattern.make_ascii_lowercase();
-        }
+        let mut pattern = request.pattern.clone();
+        request.fold.apply(&mut pattern);
         if request.direction == SearchDirection::Backward {
             pattern.reverse();
         }
@@ -127,7 +145,7 @@ impl Search {
         Self {
             pattern,
             prefixes,
-            case,
+            fold: request.fold.clone(),
             direction: request.direction,
             scope: request.scope.clone(),
             even: request.even,
@@ -204,9 +222,7 @@ impl Search {
         if !forward {
             buffer.reverse();
         }
-        if self.case == SearchCase::AsciiInsensitive {
-            buffer.make_ascii_lowercase();
-        }
+        self.fold.apply(&mut buffer);
         for byte in buffer {
             self.matched = prefix_match(&self.pattern, &self.prefixes, self.matched, byte);
             next = if forward { next + 1 } else { next - 1 };

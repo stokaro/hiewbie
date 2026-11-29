@@ -153,9 +153,12 @@ case mappings (`hiew_en.txt`, lines 516–521). The 8.63 in-program help
 for the last hit, F6 for even/odd alignment in Unicode search, and F7 for
 assembler input.
 
-Hiewbie displays UTF-8 and Hex representations of one query, folds only
-ASCII letters in the UTF-8 field, supports F2 direction and F5 GoLast, and
-keeps the continuation point independent of movement. Ctrl+Home/End and
+Hiewbie displays character and Hex representations of one query. It folds
+ASCII letters in the UTF-8 field. When Text has a user XLT table selected,
+character entry uses its input map, and confirmation in the character field
+uses its case map. The Hex field continues to compare exact bytes. Hiewbie
+supports F2 direction and F5 GoLast and keeps the continuation point
+independent of movement. Ctrl+Home/End and
 successful Goto restart the retained request from the destination. Cancel
 preserves the prior completed search. These implementation rules and the
 no-wrap boundary policy have hiewbie regressions. Original execution and
@@ -450,7 +453,10 @@ diagnostics.
 
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
-case maps. Hiewbie reads the output map of user-supplied files.
+case maps. Hiewbie applies the output map to Text display and uses the
+input and case maps in the Text search prompt. The mapping roles come from
+the author documentation. Original runtime comparison of translated field
+entry, case matching, and search after a table change is still pending.
 
 Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
 generated XLT records establish the F8 picker cells. The centered 26-column

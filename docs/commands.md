@@ -493,8 +493,8 @@ An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping. Invalid table
 files report an error when opening F8, with the built-in choices still
-available. Translation applies to Text display. Search and export continue to
-use their existing byte semantics.
+available. The input and case maps are used by the Text [search](#search)
+dialog. Block export continues to write raw bytes.
 
 ### Search
 
@@ -502,6 +502,12 @@ F7/Ctrl+F opens the search dialog. The field labeled ASCII accepts UTF-8 and
 folds ASCII A–Z and a–z.
 Other UTF-8 bytes and Hex input compare exactly.
 Tab or Up/Down converts the query to the other representation when possible.
+When opened from Text with an XLT table selected, ASCII entry encodes PC
+console glyphs through the table's input map. Its Hex field shows the exact
+encoded bytes. Enter from ASCII compares the stored bytes through the table's
+case map. Enter from Hex compares the bytes directly. Switching fields keeps
+the raw pattern, including when multiple bytes display as the same glyph.
+The retained search keeps the case map selected when it was confirmed.
 F2 switches between forward and backward scans. F5 in the dialog jumps to the
 most recent hit in the current document generation. F1 describes the active
 bindings.
@@ -520,7 +526,7 @@ Following an edit, repeat keeps the request and starts from the current cursor.
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. Repeat uses the range captured at confirmation even
 if the visible mark later changes. An even-offset constraint exists in the
-engine. Unicode alignment controls, legacy case mappings, wildcards, and
+engine. Unicode alignment controls, built-in legacy case mappings, wildcards, and
 instruction search remain tracked in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 

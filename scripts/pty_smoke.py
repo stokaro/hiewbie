@@ -1086,16 +1086,20 @@ def mouse_block_marking(binary: Path, directory: Path) -> None:
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
-    original = b"\x80Z\n\x80"
+    original = b"Z\x81\n\x80"
     path.write_bytes(original)
     mtime = path.stat().st_mtime_ns
     header = b"HiewXlat\0" + bytes(5) + bytes((5, 0x40))
     output = bytearray(range(256))
-    output[0x80] = ord("Q")
+    output[0x80:0x82] = b"Qq"
+    input_map = bytearray(range(256))
+    input_map[ord("Q")] = 0x80
+    case_map = bytearray(range(256))
+    case_map[0x80] = case_map[0x81] = 0x90
     title = b"Generated XLT".ljust(16, b"\0")
-    (directory / "hiew.xlt").write_bytes(header + title + output + bytes(512))
-    with PtySession(binary, path, "Text F8 translation and chart") as session:
-        session.send(F4 + b"\x1bOP", "Select Text", expect_output="ÇZ".encode())
+    (directory / "hiew.xlt").write_bytes(header + title + output + input_map + case_map)
+    with PtySession(binary, path, "Text F8 translation, chart, and search") as session:
+        session.send(F4 + b"\x1bOP", "Select Text", expect_output="Zü".encode())
         session.send(F8, "Open the translation chooser", expect_output=b"Generated XLT")
         session.send(b"\x1bOP", "Open table F1 Help", expect_output=b"XlatTable")
         session.send(ESC, "Return to the F8 chooser", expect_output=b"Select table")
@@ -1108,6 +1112,22 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         session.send(F8, "Next applies the following confirmed table", expect_output=b"Q")
         session.send(b"\x1b[19;5~", "Open the separate encoding list", expect_output=b"UTF-16BE")
         session.send(ESC, "Return to Text", expect_output=b"LnFeed")
+
+        def check_match(name: str, offset: int) -> None:
+            snapshot = directory / name
+            session.send(b"\x1bp", "Capture the match position")
+            session.send(name.encode() + b"\r", "Export the match frame", commit_path=snapshot)
+            if f"{offset:08X}".encode() not in snapshot.read_bytes().split(b"\n", 1)[0]:
+                session.fail(f"Text search did not reach raw byte {offset}")
+
+        session.send(F7, "Open Text F7", expect_output=b"ASCII:")
+        session.send(b"Q", "Translate the typed glyph to byte 80", expect_output=b"80")
+        session.send(b"\r", "Find the case-equivalent byte 81")
+        check_match("folded.txt", 1)
+        session.send(F5 + b"0\r", "Reset the next search to the start")
+        session.send(F7 + b"Q\t", "Confirm the same pattern from Hex", expect_output=b"80")
+        session.send(b"\r", "Find byte 80 exactly")
+        check_match("exact.txt", 3)
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
@@ -2141,6 +2161,7 @@ def main() -> int:
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             text_translation_table(binary, root / "text-translation-table")
+            print("PASS: Text XLT chart, input and case maps, exact Hex, raw offsets, and unchanged file")
             text_code_page(binary, root / "text-code-page")
             print("PASS: Text CodePg staging, invalid input, exact UTF-16 offset, and unchanged file")
             tall_text_viewport(binary, root / "tall-text-viewport")

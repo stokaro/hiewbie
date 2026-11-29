@@ -2562,7 +2562,7 @@ fn search_cells_show_both_representations_direction_and_context() {
         Some(" 1Help   2Direct 3       4Area   5GoLast 6       7       8       9      10")
     );
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("UTF-8 folds ASCII letters only"));
+    assert!(screen(&mut ui, 80, 25).contains("ASCII folds with XLT or UTF-8 ASCII rules"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), cells);
     key(&mut ui, KeyCode::Esc);
@@ -2592,6 +2592,73 @@ fn search_keeps_exact_hex_separate_and_rejects_unconvertible_input() {
     key(&mut ui, KeyCode::F(5));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+}
+
+#[test]
+fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() {
+    let fixture = b"Q\x81\x80\x82\x80";
+    let mut ui = ui(fixture);
+    let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40Search map\0\0\0\0\0\0".to_vec();
+    for _ in 0..3 {
+        xlt.extend(0..=u8::MAX);
+    }
+    xlt[32 + 0x80..32 + 0x83].copy_from_slice(b"QqQ");
+    xlt[288 + usize::from(b'Q')] = 0x80;
+    xlt[544 + 0x80] = 0x90;
+    xlt[544 + 0x81] = 0x90;
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "QQ");
+    key(&mut ui, KeyCode::Backspace);
+    type_text(&mut ui, "Ж");
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("ASCII: Q░"));
+    assert!(fields.contains("Hex: 80░"));
+    assert!(fields.contains("Character is outside the PC console map"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "Q");
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "82");
+    key(&mut ui, KeyCode::Tab);
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("ASCII: Q░") && fields.contains("Hex: 82░"));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
