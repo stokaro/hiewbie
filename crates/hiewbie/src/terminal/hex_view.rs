@@ -234,7 +234,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_hex(&mut self, frame: &mut Frame<'_>, body: Rect, layout: &HexLayout) {
-        self.mouse_map.begin(body, true);
+        self.mouse_map.begin(body);
         let length = self.editor.document().len();
         if self.reopen_required {
             frame.render_widget(
@@ -250,7 +250,7 @@ impl<S: ByteSource> Ui<S> {
                 Paragraph::new("<empty file - overwrite requires existing bytes>").style(BYTE_BODY),
                 message,
             );
-            render_scrollbar(frame, body, 0, 0, 0);
+            self.render_scrollbar(frame, body, 0, 0, 0);
             return;
         }
         let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES);
@@ -305,7 +305,7 @@ impl<S: ByteSource> Ui<S> {
             rows.push(self.hex_line(self.top + count as u64, &[], layout));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
-        render_scrollbar(frame, body, self.top, length, wanted as u64);
+        self.render_scrollbar(frame, body, self.top, length, wanted as u64);
     }
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
@@ -397,38 +397,55 @@ pub(super) fn address_digits(value: u64, wide: bool) -> String {
     }
 }
 
-pub(super) fn render_scrollbar(
-    frame: &mut Frame<'_>,
-    body: Rect,
-    top: u64,
-    length: u64,
-    page: u64,
-) {
-    let track = body.height.saturating_sub(3);
-    let scale = |offset: u64| {
-        let fraction = u128::from(offset.min(length)) * u128::from(track + 1);
-        ((fraction / u128::from(length.max(1))) as u16).saturating_sub(1)
-    };
-    let start = scale(top);
-    let end = if length <= page {
-        track
-    } else {
-        scale(top.saturating_add(page))
-    };
-    draw_scrollbar(frame, body, start..end);
+pub(super) fn scrollbar_track(body: Rect) -> Rect {
+    Rect::new(
+        body.x,
+        body.y.saturating_add(1),
+        body.width.min(1),
+        body.height.saturating_sub(3),
+    )
 }
 
-pub(super) fn draw_scrollbar(frame: &mut Frame<'_>, body: Rect, filled: std::ops::Range<u16>) {
-    let track = body.height.saturating_sub(3);
-    let mut lines = Vec::with_capacity(usize::from(body.height));
-    lines.push(Line::raw("↑"));
-    lines.extend((0..track).map(|row| Line::raw(if filled.contains(&row) { "▓" } else { "░" })));
-    lines.push(Line::raw("↓"));
-    lines.push(Line::raw("▼"));
-    frame.render_widget(
-        Paragraph::new(lines).style(SCROLLBAR),
-        Rect::new(body.x, body.y, 1, body.height),
-    );
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn render_scrollbar(
+        &mut self,
+        frame: &mut Frame<'_>,
+        body: Rect,
+        top: u64,
+        length: u64,
+        page: u64,
+    ) {
+        let track = scrollbar_track(body).height;
+        let scale = |offset: u64| {
+            let fraction = u128::from(offset.min(length)) * u128::from(track + 1);
+            ((fraction / u128::from(length.max(1))) as u16).saturating_sub(1)
+        };
+        let start = scale(top);
+        let end = if length <= page {
+            track
+        } else {
+            scale(top.saturating_add(page))
+        };
+        self.draw_scrollbar(frame, body, start..end);
+    }
+
+    pub(super) fn draw_scrollbar(
+        &mut self,
+        frame: &mut Frame<'_>,
+        body: Rect,
+        filled: std::ops::Range<u16>,
+    ) {
+        let track = scrollbar_track(body).height;
+        let area = Rect::new(body.x, body.y, body.width.min(1), body.height);
+        let mut lines = Vec::with_capacity(usize::from(body.height));
+        lines.push(Line::raw("↑"));
+        lines
+            .extend((0..track).map(|row| Line::raw(if filled.contains(&row) { "▓" } else { "░" })));
+        lines.push(Line::raw("↓"));
+        lines.push(Line::raw("▼"));
+        frame.render_widget(Paragraph::new(lines).style(SCROLLBAR), area);
+        self.mouse_map.record_scrollbar();
+    }
 }
 
 pub(super) use hiewbie_core::codepage::pc_glyph;

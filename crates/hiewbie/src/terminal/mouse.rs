@@ -61,12 +61,27 @@ struct Hit {
 }
 
 impl MouseMap {
-    pub(super) fn begin(&mut self, body: Rect, scrollbar: bool) {
+    pub(super) fn begin(&mut self, body: Rect) {
         self.body = body;
-        self.scrollbar = scrollbar;
+        self.scrollbar = false;
         self.covered_row = None;
         self.hits.clear();
         self.instructions.clear();
+    }
+
+    pub(super) fn record_scrollbar(&mut self) {
+        self.scrollbar = true;
+    }
+
+    fn scrollbar_target(&self, position: Position, length: u64) -> Option<FileOffset> {
+        let track = super::hex_view::scrollbar_track(self.body);
+        if !self.scrollbar || length == 0 || !track.contains(position) {
+            return None;
+        }
+        let row = u128::from(position.y - track.y);
+        let last_row = u128::from(track.height.saturating_sub(1).max(1));
+        let offset = row * u128::from(length - 1) / last_row;
+        Some(FileOffset::new(offset as u64))
     }
 
     pub(super) fn cover_row(&mut self, row: u16) {
@@ -131,6 +146,18 @@ impl<S: ByteSource> Ui<S> {
 
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                if !self.editor.is_editing()
+                    && let Some(offset) = self
+                        .mouse_map
+                        .scrollbar_target(position, self.editor.document().len())
+                {
+                    if offset != self.editor.cursor() {
+                        self.show_hex_message = false;
+                        self.capture_navigation_viewport();
+                        return Some(self.dispatch(Command::GotoFileTarget(offset)));
+                    }
+                    return None;
+                }
                 self.select_hit(self.mouse_map.hit(position)?, position.x);
                 Some(UiAction::Continue)
             }

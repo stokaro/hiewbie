@@ -7,9 +7,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::hex_view::{
-    BYTE_BODY, address_digits, display_address, pc_glyph, render_scrollbar, wide_display_address,
-};
+use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
 use super::render::{MARK, set_body_caret};
 use super::{EntryColumn, Ui, escaped_text};
 
@@ -27,7 +25,7 @@ pub(super) struct CodeViewport {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
-        self.mouse_map.begin(body, true);
+        self.mouse_map.begin(body);
         let length = self.editor.document().len();
         if self.reopen_required || length == 0 {
             let text = if self.reopen_required {
@@ -39,7 +37,7 @@ impl<S: ByteSource> Ui<S> {
                 Paragraph::new(text).style(BYTE_BODY),
                 Rect::new(body.x + 1, body.y, body.width - 1, 1),
             );
-            render_scrollbar(frame, body, 0, length, 0);
+            self.render_scrollbar(frame, body, 0, length, 0);
             return;
         }
         let cursor = self.editor.cursor();
@@ -164,7 +162,7 @@ impl<S: ByteSource> Ui<S> {
                 .unwrap_or(0),
         };
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
-        render_scrollbar(frame, body, self.top, length, end.saturating_sub(self.top));
+        self.render_scrollbar(frame, body, self.top, length, end.saturating_sub(self.top));
     }
 
     fn decode_code_viewport(

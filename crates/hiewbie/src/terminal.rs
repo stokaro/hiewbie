@@ -801,6 +801,17 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn capture_navigation_viewport(&mut self) {
+        self.editor.set_navigation_viewport(BookmarkViewport {
+            top: if self.editor.mode() == ViewMode::Text {
+                self.editor.cursor()
+            } else {
+                FileOffset::new(self.top.min(self.editor.cursor().get()))
+            },
+            column: self.text.horizontal().unwrap_or(0) as u16,
+        });
+    }
+
     fn key(&mut self, key: KeyEvent) -> UiAction {
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
@@ -838,14 +849,7 @@ impl<S: ByteSource> Ui<S> {
             return self.dispatch(Command::ExportScreen);
         }
         self.show_hex_message = false;
-        self.editor.set_navigation_viewport(BookmarkViewport {
-            top: if self.editor.mode() == ViewMode::Text {
-                self.editor.cursor()
-            } else {
-                FileOffset::new(self.top.min(self.editor.cursor().get()))
-            },
-            column: self.text.horizontal().unwrap_or(0) as u16,
-        });
+        self.capture_navigation_viewport();
         if self.editor.is_searching() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 let reference = self.editor.is_searching_references();

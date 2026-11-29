@@ -247,9 +247,11 @@ Store, and the broader reference index remain open. See the
 In the native editor, a left click selects a displayed byte in Text or Hex.
 In Decode, clicking an opcode byte selects that byte. Clicking the instruction
 text selects its start. The wheel moves through rows using the current view's
-navigation, or moves a page when it is over the scroll bar. In view mode,
-pressing the wheel uses the same navigation return as Backspace. While editing, clicks in the Hex or ASCII column choose the entry
-column. Selecting the low Hex digit of an existing byte allows changing just
+navigation, or moves a page when it is over the scroll bar. In view mode, click
+the scroll bar's shaded track to jump proportionally between byte zero and the
+last byte. Backspace or a wheel click restores the previous view and position.
+While editing, clicks in the Hex or ASCII column choose the entry column.
+Selecting the low Hex digit of an existing byte allows changing just
 that digit in overwrite mode. Clicks in unused cells and clicks behind an open
 dialog leave the document and editor focus unchanged.
 

@@ -3248,6 +3248,87 @@ fn mouse_ignores_covered_bytes_and_preserves_a_pending_digit_at_its_cell() {
 }
 
 #[test]
+fn percentbar_jumps_and_restores_the_rendered_position_in_each_view() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
+
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(&[b'A'; 400]);
+        ui.dispatch(Command::SetMode(mode));
+        ui.dispatch(Command::Goto(FileOffset::new(48)));
+        ui.top = 32;
+        screen(&mut ui, 80, 25);
+        if mode == ViewMode::Text {
+            key(&mut ui, KeyCode::Right);
+        }
+        let before = screen(&mut ui, 80, 25);
+        let left = Down(MouseButton::Left);
+        assert_eq!(pointer(&mut ui, left, 0, 1), None); // Up arrow
+        assert_eq!(pointer(&mut ui, left, 0, 22), None); // Down arrow
+        assert_eq!(pointer(&mut ui, left, 0, 23), None); // Lower marker
+        assert_eq!(pointer(&mut ui, left, 0, 12), Some(UiAction::Continue));
+        assert_eq!(ui.editor.cursor().get(), 210);
+        screen(&mut ui, 80, 25);
+        if mode == ViewMode::Text {
+            key(&mut ui, KeyCode::Right);
+        }
+        pointer(&mut ui, Down(MouseButton::Middle), 0, 12).unwrap();
+        assert_eq!(ui.editor.cursor().get(), 48);
+        assert_eq!(ui.editor.mode(), mode);
+        assert_eq!(screen(&mut ui, 80, 25), before);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn percentbar_handles_large_offsets_resize_and_pending_hex_input() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let largest = Rc::new(Cell::new(0));
+    let source = LargeSource {
+        len: u64::MAX,
+        largest_read: Rc::clone(&largest),
+    };
+    let mut large = Ui::new(
+        Editor::new(Document::new(source), true),
+        "large sparse model".into(),
+    );
+    large.dispatch(Command::SetMode(ViewMode::Hex));
+    screen(&mut large, 80, 8);
+    assert_eq!(
+        pointer(&mut large, Down(Left), 0, 4),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(large.editor.cursor().get(), u64::MAX - 1);
+    screen(&mut large, 80, 25);
+    assert_eq!(
+        pointer(&mut large, Down(Left), 0, 2),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(large.editor.cursor().get(), 0);
+    assert!(largest.get() <= hiewbie_core::MAX_READ_BYTES);
+
+    let mut empty = ui(b"");
+    screen(&mut empty, 80, 25);
+    assert_eq!(pointer(&mut empty, Down(Left), 0, 12), None);
+
+    let mut editing = ui(&[0x11; 400]);
+    key(&mut editing, KeyCode::F(3));
+    type_text(&mut editing, "A");
+    screen(&mut editing, 80, 25);
+    assert_eq!(pointer(&mut editing, Down(Left), 0, 12), None);
+    assert_eq!(editing.editor.cursor().get(), 0);
+    assert_eq!(editing.pending_nibble, Some(0xA));
+    assert_eq!(bytes(&mut editing), [0x11; 400]);
+    assert!(!editing.editor.document().is_dirty());
+
+    let mut viewing = ui(&[0x11; 400]);
+    key(&mut viewing, KeyCode::F(4));
+    screen(&mut viewing, 80, 25);
+    assert_eq!(pointer(&mut viewing, Down(Left), 0, 12), None);
+    assert_eq!(viewing.editor.cursor().get(), 0);
+}
+
+#[test]
 fn mouse_scrollbar_pages_and_middle_click_returns_only_while_viewing() {
     use ratatui::crossterm::event::{MouseButton::Middle, MouseEventKind::*};
 
