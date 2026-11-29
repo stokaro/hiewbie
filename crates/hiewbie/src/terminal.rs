@@ -217,7 +217,7 @@ pub(crate) fn run(
     let mut ui = match start {
         Some((editor, path, recovery_pending)) => {
             let mut ui = Ui::new(editor, path.to_string_lossy().into_owned());
-            ui.notice_pending_recovery(recovery_pending);
+            ui.report_open_file_constraints(recovery_pending);
             ui
         }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
@@ -642,10 +642,24 @@ pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<File
 }
 
 impl Ui<FileSource> {
-    fn notice_pending_recovery(&mut self, pending: bool) {
+    fn report_open_file_constraints(&mut self, pending: bool) {
         self.recovery_on_open = pending;
+        self.replacement_notice = match self.editor.document().source().replacement_restriction() {
+            Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
+                Some("Symbolic link. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(Some(hiewbie::file::ReplacementRestriction::HardLinked)) => {
+                Some("Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(Some(hiewbie::file::ReplacementRestriction::ReadOnly)) => {
+                Some("Read-only file. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(None) | Err(_) => None,
+        };
         if self.recovery_on_open {
             self.notice("Save recovery record found. Run hiewbie --recovery FILE.");
+        } else if let Some(message) = self.replacement_notice {
+            self.notice(message);
         }
     }
 }
@@ -655,7 +669,7 @@ fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let (editor, recovery_pending) = open_document(source, read_only);
     let mut ui = Ui::new(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
-    ui.notice_pending_recovery(recovery_pending);
+    ui.report_open_file_constraints(recovery_pending);
     ui
 }
 
@@ -787,6 +801,7 @@ struct Ui<S: ByteSource> {
     dialog: Option<Dialog>,
     reopen_required: bool,
     recovery_on_open: bool,
+    replacement_notice: Option<&'static str>,
     save_display: Option<SaveDisplay>,
     export_in_progress: bool,
     import_in_progress: bool,
@@ -835,6 +850,7 @@ impl<S: ByteSource> Ui<S> {
             dialog: None,
             reopen_required: false,
             recovery_on_open: false,
+            replacement_notice: None,
             save_display: None,
             export_in_progress: false,
             import_in_progress: false,
@@ -1127,6 +1143,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn save_failed(&mut self, error: SaveError) {
         match error {
+            SaveError::RecoveryRetained(error) => self.notice(format!(
+                "Save needs review. Run hiewbie --recovery FILE. {error}"
+            )),
             SaveError::ReplacedButRefreshFailed(error) => {
                 // The replacement happened. Stop writes through the stale source.
                 self.reopen_required = true;
@@ -1610,6 +1629,9 @@ impl<S: ByteSource> Ui<S> {
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
             self.file_access = FileAccess::Write;
+            if let Some(message) = self.replacement_notice {
+                self.notice(message);
+            }
         }
         action
     }

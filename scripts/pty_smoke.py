@@ -964,6 +964,37 @@ def recovery_copy(binary: Path, directory: Path) -> None:
     print("PASS: source conflict, Save Copy As, and exact recovery reopen")
 
 
+def linked_save_copy(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for symbolic in (True, False):
+        root = directory / ("symlink" if symbolic else "hardlink")
+        root.mkdir()
+        original = root / "original.bin"
+        original.write_bytes(b"AB")
+        alias = root / "alias.bin"
+        if symbolic:
+            alias.symlink_to(original.name)
+        else:
+            os.link(original, alias)
+        notice = b"Symbolic link." if symbolic else b"Hard-linked file."
+        output = root / "copy.bin"
+        with PtySession(binary, alias, "linked file save policy and recovery copy") as session:
+            if notice not in session.output:
+                session.fail("the replacement restriction was absent on open")
+            session.send(F3 + b"58", "Edit the first byte of the linked file")
+            session.send(F9, "Refuse replacement of the linked file", expect_output=b"Save failed")
+            session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
+            session.send(b"copy.bin\r", "Write the pending bytes to a new path", commit_path=output)
+            if output.read_bytes() != b"XB" or original.read_bytes() != b"AB":
+                session.fail("copy output is incorrect or the linked original changed")
+            if not os.path.samefile(original, alias) or alias.is_symlink() != symbolic:
+                session.fail("the source link was replaced")
+            session.send(ESC, "Discard the pending edit")
+            session.send(ESC, "Exit the linked file", expect_exit=True)
+            session.finish()
+    print("PASS: symbolic and hard link save restrictions with exact recovery copies")
+
+
 def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "integers.bin"
@@ -2505,6 +2536,7 @@ def main() -> int:
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             cancel_staged_save(binary, root / "save-cancel")
             recovery_copy(binary, root / "save-copy")
+            linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)

@@ -121,7 +121,9 @@ changes. The original prompt layouts still require a paired runtime check.
 
 ### Recovery copy
 
-Alt+S opens Save Copy As from view or edit mode. Type a new path and press
+When a file has multiple links, a symbolic-link entry, or read-only
+permissions, the terminal shows the save restriction on open and when editing
+starts. Alt+S opens Save Copy As from view or edit mode. Type a new path and press
 Enter. The copy includes pending byte and length changes and leaves the source
 transaction open. Escape cancels the prompt or staging. Open the resulting file
 to work from its saved bytes. This is an additive hiewbie command.

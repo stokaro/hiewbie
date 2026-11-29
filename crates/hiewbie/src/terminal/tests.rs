@@ -80,6 +80,40 @@ fn screen<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> String {
 }
 
 #[test]
+fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
+    let mut ui = ui(b"AB");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let prepare = |ui: &Ui<MemorySource>| SaveDisplay::DenseChoice {
+        bytes: 4_294_967_315,
+        revision: ui.editor.document().revision().unwrap(),
+        destination: SaveDestination::Original,
+    };
+    ui.save_display = Some(prepare(&ui));
+    assert!(screen(&mut ui, 80, 25).contains("A dense copy may need 4294967315 bytes."));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(ui.save_display.is_some());
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+    assert!(ui.save_display.is_none());
+    assert_eq!(bytes(&mut ui), b"XB");
+
+    ui.save_display = Some(prepare(&ui));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(1), b"Y")
+        .unwrap();
+    assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::Continue);
+    assert!(ui.save_display.is_none());
+    assert_eq!(bytes(&mut ui), b"XY");
+
+    ui.save_display = Some(prepare(&ui));
+    assert_eq!(
+        key(&mut ui, KeyCode::Char('y')),
+        UiAction::SaveDense(SaveDestination::Original)
+    );
+}
+
+#[test]
 fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
     let mut ui = ui(b"AB");
     let shortcut = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT);

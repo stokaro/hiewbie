@@ -76,9 +76,9 @@ The frontend scans one bounded step per event-loop iteration.
 7. Recheck the source and staged identities, then replace the source path using
    `fs::rename`. This is the replacement commit point. Windows clears the
    temporary file attribute before this step.
-8. Verify the new handle and path and remove the recovery record. Only then
-   does the editor clear its overlay and history, leave edit mode, and display
-   success.
+8. Sync the replacement and its directory before capturing the verified
+   source identity. Remove the recovery record after verification, then clear
+   the overlay and history, leave edit mode, and display success.
 
 ```mermaid
 flowchart TD
@@ -112,9 +112,10 @@ place, and operation-specific I/O errors identify the failed save stage.
 
 ## Initial policy and limits
 
-- Read-only files, symbolic-link saves, and hard-linked saves are refused.
-  Reading through a symlink remains allowed. Refusing links avoids silently
-  breaking the relationship between aliases during replacement.
+- Replacement requires a writable source with one file-system link and a
+  regular directory entry. On open and on entry to edit mode, the terminal
+  identifies a symbolic link, hard-linked file, or read-only file and offers
+  Alt+S to save the pending edits at a new path.
 - The original file length, modification time, identity, and available metadata
   must stay unchanged. Unix also compares device/inode, link count, mode,
   owner/group, and change time. Access time is excluded because reads may change
@@ -202,6 +203,19 @@ made without starting F9 cannot be recovered by this record. The process-crash
 regressions terminate a child immediately before and after rename.
 
 
+[Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
+save path with real staged files and injected I/O failures:
+
+| Failure boundary | Source and recovery outcome |
+| --- | --- |
+| Sibling creation, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
+| Directory sync after publication, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
+| Replacement sync, reopen, verified-record cleanup | Disk contains the replacement. Reconciliation verifies the committed bytes and a stale transaction cannot save again. |
+
+A retry of a partially written chunk seeks to its logical staging offset
+before writing. Progress and the digest update after a complete write.
+
+
 ## Block transfers
 
 Both endpoints of a fixed block are included. The document validates the
@@ -281,9 +295,13 @@ pending edits beyond 4 GiB. The focused sparse-save regression stages a 16 MiB
 insertion beyond 4 GiB, verifies its bytes after replacement, and bounds the
 resulting allocation. Run it on a sparse filesystem with
 `cargo test --locked -p hiewbie --test persistence sparse_save_streams -- --ignored`.
-The [native PTY suite](../../scripts/pty_smoke.py) covers Esc after the staging
-dialog appears and an exact retry. [Adapter tests](../../crates/hiewbie/src/file.rs) inject writer failure and
-check temporary-path substitution. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
+The Windows persistence regression creates a sparse source beyond 4 GiB using
+[`fsutil sparse setflag`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-sparse).
+It checks the displayed-space value before any dense staging and verifies the
+approved dense path on a small, truncated logical result.
+The [native PTY suite](../../scripts/pty_smoke.py) covers Esc during staging,
+an exact retry, and link notices with exact copy output.
+[Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
 a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
 records insertion, truncation, block deletion/discard, and EOF append through

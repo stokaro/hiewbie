@@ -1,5 +1,8 @@
 //! Cancellable native save staging. The source is replaced only by commit.
 
+#[cfg(test)]
+use super::save_faults::{Fault, fail_at};
+
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
@@ -160,6 +163,11 @@ impl SaveJob {
         let parent = path.parent().ok_or(SaveError::Unsupported(
             "the destination path has no parent directory",
         ))?;
+        #[cfg(test)]
+        save_io(
+            "creating the temporary save file",
+            fail_at(Fault::StageCreate),
+        )?;
         let temporary = save_io(
             "creating the temporary save file",
             tempfile::Builder::new()
@@ -259,6 +267,8 @@ impl SaveJob {
             total,
             ..
         } = self;
+        #[cfg(test)]
+        save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
         if let SaveTarget::Replacement { permissions, .. } = &target {
             save_io(
@@ -268,6 +278,8 @@ impl SaveJob {
         }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
+        #[cfg(test)]
+        save_io("syncing the temporary save file", fail_at(Fault::StageSync))?;
         save_io(
             "syncing the temporary save file",
             temporary.as_file().sync_all(),
@@ -276,7 +288,9 @@ impl SaveJob {
             SaveTarget::Replacement { digest, .. } => {
                 let pending =
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
-                pending.replace(document.source())?;
+                pending
+                    .replace(document.source())
+                    .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
                 pending.finish(path).map(SaveCommit::Replacement)
             }
             SaveTarget::Copy(baseline) => {
@@ -358,18 +372,19 @@ pub(super) fn write_chunk(
     offset: u64,
     bytes: &[u8],
 ) -> Result<(), SaveError> {
-    if sparse {
-        if bytes.iter().all(|byte| *byte == 0) {
-            return Ok(());
-        }
-        save_io(
-            "seeking to the staged data",
-            output.seek(SeekFrom::Start(offset)),
-        )?;
+    if sparse && bytes.iter().all(|byte| *byte == 0) {
+        return Ok(());
     }
-    write_bytes(output, bytes)
-}
-
-pub(super) fn write_bytes(output: &mut impl Write, bytes: &[u8]) -> Result<(), SaveError> {
+    // A short write can move the file cursor without completing this chunk.
+    // Each retry starts at the last fully published staging offset.
+    save_io(
+        "seeking to the staged data",
+        output.seek(SeekFrom::Start(offset)),
+    )?;
+    #[cfg(test)]
+    if let Err(error) = fail_at(Fault::PartialWrite) {
+        output.write_all(&bytes[..bytes.len().min(3)])?;
+        return save_io("writing the temporary save file", Err(error));
+    }
     save_io("writing the temporary save file", output.write_all(bytes))
 }

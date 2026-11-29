@@ -136,3 +136,17 @@ fn corrupt_record_or_payload_cannot_publish_or_remove_any_bytes() {
     assert!(Recovery::open(&source).is_err());
     assert_eq!(fs::read(&source).unwrap(), SOURCE);
 }
+
+#[test]
+fn an_unreadable_record_cannot_claim_that_the_committed_bytes_were_not_written() {
+    let directory = tempfile::tempdir().unwrap();
+    interrupt(directory.path(), true);
+    let source = directory.path().join("source.bin");
+    let journal = journal_path(&source).unwrap();
+    fs::write(&journal, b"{\"version\":1").unwrap();
+
+    let error = Recovery::open(&source).err().unwrap();
+    assert!(!error.to_string().contains("before replacement"));
+    assert_eq!(fs::read(source).unwrap(), STAGED);
+    assert!(journal.exists());
+}

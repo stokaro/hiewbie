@@ -1,6 +1,9 @@
 //! Native recovery for the F9 replacement boundary. The durable intent is
 //! published before replacement and reconciled against actual files on reopen.
 
+#[cfg(test)]
+use super::save_faults::{Fault, fail_at};
+
 use super::{
     FileSource, Fingerprint, SaveError, check_temporary_identity, open_regular, resolved_entry,
     save_io,
@@ -275,6 +278,8 @@ impl PendingReplacement {
         record_file.write_all(b"\n")?;
         #[cfg(windows)]
         let record_file = super::normalize_temporary_attributes(record_file)?;
+        #[cfg(test)]
+        save_io("syncing the recovery record", fail_at(Fault::RecordSync))?;
         save_io(
             "syncing the recovery record",
             record_file.as_file().sync_all(),
@@ -297,7 +302,13 @@ impl PendingReplacement {
         // Recovery now owns the staged entry, even if rename returns an error.
         let (staged_file, mut cleanup) = temporary.into_parts();
         cleanup.disable_cleanup(true);
-        save_io("syncing the recovery directory", sync_directory(&journal))?;
+        let sync = || -> io::Result<()> {
+            #[cfg(test)]
+            fail_at(Fault::DirectorySync)?;
+            sync_directory(&journal)
+        };
+        save_io("syncing the recovery directory", sync())
+            .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
         Ok(Self {
             journal,
             record_file,
@@ -316,6 +327,8 @@ impl PendingReplacement {
             "checking the published recovery record",
             check_entry(&self.journal, &self.record_file),
         )?;
+        #[cfg(test)]
+        save_io("replacing the original file", fail_at(Fault::Replace))?;
         save_io(
             "replacing the original file",
             fs::rename(&self.stage, source.path()),
@@ -323,10 +336,21 @@ impl PendingReplacement {
     }
 
     pub(super) fn finish(self, path: PathBuf) -> Result<FileSource, SaveError> {
+        // A filesystem can settle metadata from rename while syncing the new
+        // file or its parent. Capture the new source fingerprint after both.
+        #[cfg(test)]
+        fail_at(Fault::ReplacedSync).map_err(SaveError::ReplacedButRefreshFailed)?;
+        self.staged_file
+            .sync_all()
+            .and_then(|()| sync_directory(&self.journal))
+            .map_err(SaveError::ReplacedButRefreshFailed)?;
+        #[cfg(test)]
+        fail_at(Fault::Reopen).map_err(SaveError::ReplacedButRefreshFailed)?;
         let verified = FileSource::from_file(path, self.staged_file)
             .map_err(SaveError::ReplacedButRefreshFailed)?;
-        sync_directory(&self.journal)
-            .and_then(|()| check_entry(&self.journal, &self.record_file))
+        #[cfg(test)]
+        fail_at(Fault::Cleanup).map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
+        check_entry(&self.journal, &self.record_file)
             .and_then(|()| fs::remove_file(&self.journal))
             .map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
         Ok(verified)

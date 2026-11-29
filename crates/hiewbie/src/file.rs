@@ -3,6 +3,9 @@
 //! No operation writes through the source handle. Pending edits remain in the
 //! portable document until the caller adopts a successfully returned source.
 
+#[cfg(test)]
+mod save_faults;
+
 mod block_export;
 mod block_import;
 mod patch_export;
@@ -95,6 +98,26 @@ fn epoch_nanos(time: SystemTime) -> i128 {
     }
 }
 
+/// A property of the open file that prevents replacement saves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplacementRestriction {
+    SymbolicLink,
+    HardLinked,
+    ReadOnly,
+}
+
+impl ReplacementRestriction {
+    fn refusal(self) -> &'static str {
+        match self {
+            Self::SymbolicLink => {
+                "saving through a symbolic link is not supported; open its target directly"
+            }
+            Self::HardLinked => "replacement saving of a hard-linked file is not supported",
+            Self::ReadOnly => "the source file is read-only",
+        }
+    }
+}
+
 /// A read-only byte adapter with a fixed length and external-change checks.
 #[derive(Debug)]
 pub struct FileSource {
@@ -144,28 +167,30 @@ impl FileSource {
         Ok(())
     }
 
-    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+    /// Report the reason a replacement save would be refused.
+    pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
+        self.inspect_save_target()
+            .map(|(_, restriction)| restriction)
+    }
+
+    fn inspect_save_target(&self) -> Result<(Metadata, Option<ReplacementRestriction>), SaveError> {
         save_io(
             "checking source identity and metadata",
             self.check_unchanged(),
         )?;
-        if save_io(
-            "checking the source directory entry",
-            fs::symlink_metadata(&self.path),
-        )?
-        .file_type()
-        .is_symlink()
-        {
-            return Err(SaveError::Unsupported(
-                "saving through a symbolic link is not supported; open its target directly",
-            ));
-        }
         let metadata = save_io(
             "reading source permissions",
             self.handle.as_file().metadata(),
         )?;
+        let entry = save_io(
+            "checking the source directory entry",
+            fs::symlink_metadata(&self.path),
+        )?;
+        if entry.file_type().is_symlink() {
+            return Ok((metadata, Some(ReplacementRestriction::SymbolicLink)));
+        }
         if metadata.permissions().readonly() {
-            return Err(SaveError::Unsupported("the source file is read-only"));
+            return Ok((metadata, Some(ReplacementRestriction::ReadOnly)));
         }
         #[cfg(unix)]
         let links = metadata.nlink();
@@ -177,9 +202,15 @@ impl FileSource {
         .number_of_links();
         #[cfg(any(unix, windows))]
         if links != 1 {
-            return Err(SaveError::Unsupported(
-                "replacement saving of a hard-linked file is not supported",
-            ));
+            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
+        }
+        Ok((metadata, None))
+    }
+
+    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+        let (metadata, restriction) = self.inspect_save_target()?;
+        if let Some(restriction) = restriction {
+            return Err(SaveError::Unsupported(restriction.refusal()));
         }
         Ok(metadata)
     }
@@ -229,6 +260,7 @@ pub enum SaveError {
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
     SparseUnavailable { dense_bytes: u64 },
+    RecoveryRetained(Box<SaveError>),
     ReplacedButRefreshFailed(io::Error),
     ReplacedButRecoveryCleanupFailed(io::Error),
     CopyPublishedButRefreshFailed(io::Error),
@@ -237,12 +269,16 @@ pub enum SaveError {
 impl fmt::Display for SaveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(formatter, "save failed before replacement: {error}"),
-            Self::Document(error) => write!(formatter, "save failed before replacement: {error}"),
+            Self::Io(error) => error.fmt(formatter),
+            Self::Document(error) => error.fmt(formatter),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
             Self::SparseUnavailable { dense_bytes } => write!(
                 formatter,
                 "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
+            ),
+            Self::RecoveryRetained(error) => write!(
+                formatter,
+                "the recovery record remains. Review it with --recovery FILE: {error}"
             ),
             Self::CopyPublishedButRefreshFailed(error) => write!(
                 formatter,
@@ -268,6 +304,7 @@ impl std::error::Error for SaveError {
             | Self::ReplacedButRecoveryCleanupFailed(error)
             | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
+            Self::RecoveryRetained(error) => Some(error.as_ref()),
             Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
     }
@@ -406,7 +443,7 @@ fn check_temporary_identity(temporary: &tempfile::NamedTempFile) -> io::Result<(
     let named = Handle::from_file(open_regular(temporary.path())?)?;
     if written != named {
         return Err(io::Error::other(
-            "the temporary save file was replaced; the original was not changed",
+            "the temporary save file entry was replaced",
         ));
     }
     Ok(())
@@ -415,7 +452,6 @@ fn check_temporary_identity(temporary: &tempfile::NamedTempFile) -> io::Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::MemorySource;
 
     #[test]
     fn save_io_errors_retain_the_operation_kind_and_original_error() {
@@ -547,27 +583,5 @@ mod tests {
         fs::remove_file(temporary.path()).unwrap();
         fifo(temporary.path());
         assert!(check_temporary_identity(&temporary).is_err());
-    }
-
-    #[test]
-    fn a_failing_writer_does_not_consume_the_transaction() {
-        struct Full;
-        impl Write for Full {
-            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-                Err(io::Error::other("simulated full disk"))
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-        let mut document = Document::new(MemorySource::new(vec![1; MAX_READ_BYTES + 5]));
-        document
-            .overwrite(FileOffset::new(MAX_READ_BYTES as u64), &[2])
-            .unwrap();
-        let error = save::write_bytes(&mut Full, &[0; 4]);
-        assert!(error.is_err());
-        assert!(document.is_dirty());
-        assert!(document.undo().unwrap());
-        assert!(!document.is_dirty());
     }
 }
