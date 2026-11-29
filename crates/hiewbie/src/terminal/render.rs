@@ -195,10 +195,6 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
-            Some(Dialog::Integer(input)) => input.render(frame, area),
-            Some(Dialog::IntegerChoice(index)) => {
-                super::integer_edit::render_choices(frame, area, *index)
-            }
             Some(Dialog::Assembly(input)) => {
                 super::assembly::render_assembly(frame, area, input, self.assembly_select)
             }
@@ -209,6 +205,10 @@ impl<S: ByteSource> Ui<S> {
                 if !self.export_in_progress {
                     render_block_write(frame, area, dialog);
                 }
+            }
+            Some(Dialog::Integer(input)) => input.render(frame, area),
+            Some(Dialog::IntegerChoice(index)) => {
+                super::integer_edit::render_choices(frame, area, *index)
             }
             Some(Dialog::Mode(selected)) => render_mode_picker(frame, area, *selected),
             Some(Dialog::LineFeed(selected)) => {
@@ -457,6 +457,10 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &labels, &[]);
             return;
         }
+        if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
+            return;
+        }
         let labels = if self.editor.is_searching() {
             Some([""; 10])
         } else {
@@ -493,9 +497,7 @@ impl<S: ByteSource> Ui<S> {
                             ]
                         })
                 }
-                Some(
-                    Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::IntegerChoice(_),
-                ) => Some([""; 10]),
+                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
                 _ => None,
             }
@@ -560,10 +562,8 @@ impl<S: ByteSource> Ui<S> {
                         })
                     {
                         &[4, 5, 6, 7, 8, 10]
-                    } else if is_code {
-                        &[2, 4, 5, 6, 7, 8, 10]
                     } else {
-                        &[2, 7, 8, 10]
+                        &[2, 4, 5, 6, 7, 8, 10]
                     },
                 )
             } else {
@@ -595,7 +595,16 @@ impl<S: ByteSource> Ui<S> {
                     },
                 )
             };
-            render_full_function_bar(frame, area, &labels, disabled);
+            if self.editor.is_editing() && !is_code {
+                let disabled: Vec<_> = disabled
+                    .iter()
+                    .copied()
+                    .filter(|slot| !(4..=6).contains(slot))
+                    .collect();
+                render_full_function_bar(frame, area, &labels, &disabled);
+            } else {
+                render_full_function_bar(frame, area, &labels, disabled);
+            }
             return;
         }
         if self.text_navigation() {

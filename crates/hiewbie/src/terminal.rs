@@ -621,6 +621,23 @@ impl<S: ByteSource> Ui<S> {
         if self.dialog.is_some() {
             return self.dialog_key(key);
         }
+        if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
+            let kind = match (key.code, key.modifiers) {
+                (KeyCode::F(4), KeyModifiers::NONE) => Some(IntegerEditor::ByteBits),
+                (KeyCode::F(5), KeyModifiers::NONE) => Some(IntegerEditor::WordBits),
+                (KeyCode::F(6), KeyModifiers::NONE) => Some(IntegerEditor::DwordBits),
+                (KeyCode::F(3), KeyModifiers::ALT) => Some(IntegerEditor::DwordValue),
+                (KeyCode::F(4), KeyModifiers::ALT) => Some(IntegerEditor::QwordValue),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                return self.dispatch(Command::OpenIntegerEdit(kind));
+            }
+            if is_control_char(key, 't') {
+                self.dialog = Some(Dialog::IntegerChoice(0));
+                return UiAction::Continue;
+            }
+        }
         if matches!(
             (key.code, key.modifiers),
             (KeyCode::Char('='), KeyModifiers::ALT)
@@ -712,23 +729,6 @@ impl<S: ByteSource> Ui<S> {
             && self.return_to_strings()
         {
             return UiAction::Continue;
-        }
-        if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
-            let kind = match (key.code, key.modifiers) {
-                (KeyCode::F(4), KeyModifiers::NONE) => Some(IntegerEditor::ByteBits),
-                (KeyCode::F(5), KeyModifiers::NONE) => Some(IntegerEditor::WordBits),
-                (KeyCode::F(6), KeyModifiers::NONE) => Some(IntegerEditor::DwordBits),
-                (KeyCode::F(3), KeyModifiers::ALT) => Some(IntegerEditor::DwordValue),
-                (KeyCode::F(4), KeyModifiers::ALT) => Some(IntegerEditor::QwordValue),
-                _ => None,
-            };
-            if let Some(kind) = kind {
-                return self.dispatch(Command::OpenIntegerEdit(kind));
-            }
-            if is_control_char(key, 't') {
-                self.dialog = Some(Dialog::IntegerChoice(0));
-                return UiAction::Continue;
-            }
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);

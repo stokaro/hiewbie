@@ -388,6 +388,114 @@ fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
 }
 
 #[test]
+fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
+    let original = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('A'));
+    key(&mut ui, KeyCode::F(5));
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let caret = terminal.get_cursor_position().unwrap();
+    let initial_caret = caret;
+    let field = &terminal.backend().buffer()[(caret.x, caret.y)];
+    assert_eq!(field.symbol(), "0");
+    assert_eq!(field.bg, ratatui::style::Color::Cyan);
+    let initial = screen(&mut ui, 80, 25);
+    assert!(initial.contains("Word bits"));
+    assert!(initial.contains("16 bits LE   0201h   Bit 15"));
+    assert!(initial.contains('╔') && initial.contains('╝'));
+    assert!(initial.contains("Not") && initial.contains("Update"));
+
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(1));
+    assert!(!ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("[BitsEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), initial_caret);
+    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert!(ui.has_input_caret());
+    assert_eq!(bytes(&mut ui), original);
+
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.pending_nibble.is_none());
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
+fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context() {
+    let original = [0xa5; 10];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(4));
+    assert!(matches!(ui.dialog, Some(Dialog::Mode(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('F'));
+    control(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 80, 25).contains("5 Qword value"));
+    key(&mut ui, KeyCode::Char('4'));
+    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    let generation = ui.editor.document().generation();
+    type_text(&mut ui, "100000000");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("value does not fit the selected width"));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(ui.pending_nibble, Some(15));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("100000000"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(bytes(&mut ui), original);
+
+    ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    assert!(screen(&mut ui, 80, 25).contains("Dword value"));
+    key(&mut ui, KeyCode::Esc);
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert!(screen(&mut ui, 80, 25).contains("64 bits LE"));
+    type_text(&mut ui, "-9223372036854775808t");
+    control(&mut ui, KeyCode::Char('s'));
+    assert_eq!(bytes(&mut ui), [0, 0, 0, 0, 0, 0, 0, 0x80, 0xa5, 0xa5]);
+
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::Char('A'));
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert!(ui.dialog.is_none());
+    assert!(screen(&mut ui, 80, 25).contains("exceeds document length"));
+    assert_eq!(ui.pending_nibble, Some(10));
+
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn help_and_paste_cannot_execute_or_discard_edits() {
     let mut ui = ui(b"ABC");
     key(&mut ui, KeyCode::F(3));
@@ -2242,111 +2350,3 @@ mod assembly_tests;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;
-
-#[test]
-fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
-    let original = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-    let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::Char('A'));
-    key(&mut ui, KeyCode::F(5));
-
-    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
-    terminal.draw(|frame| ui.render(frame)).unwrap();
-    let caret = terminal.get_cursor_position().unwrap();
-    let initial_caret = caret;
-    let field = &terminal.backend().buffer()[(caret.x, caret.y)];
-    assert_eq!(field.symbol(), "0");
-    assert_eq!(field.bg, ratatui::style::Color::Cyan);
-    let initial = screen(&mut ui, 80, 25);
-    assert!(initial.contains("Word bits"));
-    assert!(initial.contains("16 bits LE   0201h   Bit 15"));
-    assert!(initial.contains('╔') && initial.contains('╝'));
-    assert!(initial.contains("Not") && initial.contains("Update"));
-
-    key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
-    assert!(!ui.editor.document().is_dirty());
-    key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
-    key(&mut ui, KeyCode::F(2));
-    key(&mut ui, KeyCode::Right);
-    key(&mut ui, KeyCode::Backspace);
-    assert!(screen(&mut ui, 80, 25).contains("0201h   Bit 15"));
-    key(&mut ui, KeyCode::F(2));
-    key(&mut ui, KeyCode::F(1));
-    assert!(!ui.has_input_caret());
-    assert!(screen(&mut ui, 80, 25).contains("[BitsEdit]"));
-    key(&mut ui, KeyCode::Esc);
-    terminal.draw(|frame| ui.render(frame)).unwrap();
-    assert_eq!(terminal.get_cursor_position().unwrap(), initial_caret);
-    assert!(screen(&mut ui, 80, 25).contains("8201h   Bit 15"));
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(ui.pending_nibble, Some(10));
-    assert!(ui.has_input_caret());
-    assert_eq!(bytes(&mut ui), original);
-
-    key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
-    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
-    assert!(ui.pending_nibble.is_none());
-    control(&mut ui, KeyCode::Char('z'));
-    assert_eq!(bytes(&mut ui), original);
-    control(&mut ui, KeyCode::Char('y'));
-    assert_eq!(bytes(&mut ui), [1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
-    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
-}
-
-#[test]
-fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context() {
-    let original = [0xa5; 10];
-    let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(4));
-    assert!(matches!(ui.dialog, Some(Dialog::Mode(_))));
-    key(&mut ui, KeyCode::Esc);
-    key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::Char('F'));
-    control(&mut ui, KeyCode::Char('t'));
-    assert!(screen(&mut ui, 80, 25).contains("5 Qword value"));
-    key(&mut ui, KeyCode::Char('4'));
-    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
-    let generation = ui.editor.document().generation();
-    type_text(&mut ui, "100000000");
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("value does not fit the selected width"));
-    assert_eq!(ui.editor.document().generation(), generation);
-    assert_eq!(ui.pending_nibble, Some(15));
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
-    key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("100000000"));
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(ui.pending_nibble, Some(15));
-    assert_eq!(bytes(&mut ui), original);
-
-    ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
-    assert!(screen(&mut ui, 80, 25).contains("Dword value"));
-    key(&mut ui, KeyCode::Esc);
-    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
-    assert!(screen(&mut ui, 80, 25).contains("64 bits LE"));
-    type_text(&mut ui, "-9223372036854775808t");
-    control(&mut ui, KeyCode::Char('s'));
-    assert_eq!(bytes(&mut ui), [0, 0, 0, 0, 0, 0, 0, 0x80, 0xa5, 0xa5]);
-
-    ui.dispatch(Command::Goto(FileOffset::new(3)));
-    key(&mut ui, KeyCode::Char('A'));
-    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
-    assert!(ui.dialog.is_none());
-    assert!(screen(&mut ui, 80, 25).contains("exceeds document length"));
-    assert_eq!(ui.pending_nibble, Some(10));
-
-    key(&mut ui, KeyCode::Esc);
-    ui.dispatch(Command::SetMode(ViewMode::Code));
-    key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::F(4));
-    assert!(ui.dialog.is_none());
-    assert_eq!(bytes(&mut ui), original);
-}

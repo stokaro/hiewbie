@@ -717,6 +717,49 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "integers.bin"
+    source = bytes([0xA5, 2, 3, 4, 5, 6, 7, 8, 9, 0xAC])
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "bit and typed integer edits", record=record) as session:
+        def expect_input(data: bytes, label: str, output: bytes) -> None:
+            start = len(session.output)
+            session.send(data, label)
+            if output not in session.output[start:]:
+                session.fail(f"{label} did not show {output!r}")
+
+        session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
+        expect_input(F5, "Open the Word bit editor", b"16 bits LE")
+        session.send(F2, "Toggle bit 15 in the draft")
+        expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
+        session.send(ESC, "Return to the bit draft")
+        session.send(ESC, "Cancel the bit draft")
+        session.expect_file(source, mtime_ns=mtime)
+
+        expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
+        session.send(F2 + F9, "Toggle bit 7 and stage one byte")
+        session.send(RIGHT + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
+        expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
+        session.send(b"\x150x11223344\r", "Stage a little-endian Dword")
+        session.send(b"\x1a\x19", "Undo and redo the entire Dword")
+        session.expect_file(source, mtime_ns=mtime)
+        session.send(F9, "Save the pending Byte and Dword edits", commit_path=path)
+        expected = bytes([0xA5, 0x82, 0x44, 0x33, 0x22, 0x11, 7, 8, 9, 0xAC])
+        session.expect_file(expected)
+
+        session.send(F3, "Start a separate edit transaction")
+        expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"64 bits LE")
+        session.send(b"-1\r", "Stage signed minus one across eight bytes")
+        session.expect_file(expected)
+        session.send(F9, "Save the Qword", commit_path=path)
+        session.expect_file(bytes([0xA5, 0x82]) + bytes([0xFF]) * 8)
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -1251,49 +1294,6 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
-def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
-    directory.mkdir()
-    path = directory / "integers.bin"
-    source = bytes([0xA5, 2, 3, 4, 5, 6, 7, 8, 9, 0xAC])
-    path.write_bytes(source)
-    mtime = path.stat().st_mtime_ns
-    with PtySession(binary, path, "bit and typed integer edits", record=record) as session:
-        def expect_input(data: bytes, label: str, output: bytes) -> None:
-            start = len(session.output)
-            session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
-
-        session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
-        expect_input(F5, "Open the Word bit editor", b"16 bits LE")
-        session.send(F2, "Toggle bit 15 in the draft")
-        expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
-        session.send(ESC, "Return to the bit draft")
-        session.send(ESC, "Cancel the bit draft")
-        session.expect_file(source, mtime_ns=mtime)
-
-        expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
-        session.send(F2 + F9, "Toggle bit 7 and stage one byte")
-        session.send(RIGHT + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
-        expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
-        session.send(b"\x150x11223344\r", "Stage a little-endian Dword")
-        session.send(b"\x1a\x19", "Undo and redo the entire Dword")
-        session.expect_file(source, mtime_ns=mtime)
-        session.send(F9, "Save the pending Byte and Dword edits", commit_path=path)
-        expected = bytes([0xA5, 0x82, 0x44, 0x33, 0x22, 0x11, 7, 8, 9, 0xAC])
-        session.expect_file(expected)
-
-        session.send(F3, "Start a separate edit transaction")
-        expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"64 bits LE")
-        session.send(b"-1\r", "Stage signed minus one across eight bytes")
-        session.expect_file(expected)
-        session.send(F9, "Save the Qword", commit_path=path)
-        session.expect_file(bytes([0xA5, 0x82]) + bytes([0xFF]) * 8)
-        session.send(ESC, "Exit Hex view", expect_exit=True)
-        session.finish()
-        return sanitized_events(session.events, str(path.parent.resolve()))
-
-
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1368,6 +1368,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
+    parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
@@ -1382,7 +1383,6 @@ def main() -> int:
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
-    parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("Unix PTYs are required; Windows ConPTY needs a separate harness")
@@ -1396,6 +1396,8 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
+            print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
@@ -1409,8 +1411,6 @@ def main() -> int:
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
-            integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
-            print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -1487,6 +1487,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Search recording: {options.record_search}")
+        if options.record_integers is not None:
+            write_recording(
+                options.record_integers,
+                integer_events,
+                title="hiewbie integer edits: bit toggles, typed values and exact saves",
+                filename="integers.bin",
+            )
+            print(f"Integer editing recording: {options.record_integers}")
         if options.record_block is not None:
             write_recording(
                 options.record_block,
@@ -1546,14 +1554,6 @@ def main() -> int:
                 filename="assembly.exe",
             )
             print(f"Assembly recording: {options.record_assembly}")
-        if options.record_integers is not None:
-            write_recording(
-                options.record_integers,
-                integer_events,
-                title="hiewbie integer edits: bit toggles, typed values and exact saves",
-                filename="integers.bin",
-            )
-            print(f"Integer editing recording: {options.record_integers}")
         if options.record_strings is not None:
             write_recording(
                 options.record_strings,

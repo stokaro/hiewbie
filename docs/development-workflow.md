@@ -106,9 +106,7 @@ fixtures and preserves the original terminal output.
 bookmarks in a synthetic fixture and verifies that the file remains unchanged.
 `--record-decode PATH` records automatic raw x86, lettered branch follow and
 return, and bitness switching.
-`--record-integers PATH` records Hex bit and typed value editing, nested Help,
-overflow rejection, undo/redo, and exact saves.
-The PTY scenarios run in the existing native Unix CI jobs even without
+All fourteen PTY scenarios run in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
 [analysis](evidence/executable-analysis.cast),
@@ -122,6 +120,10 @@ recording options. The fixtures are generated. The terminal recordings cover
 [file selection](evidence/files.cast), [file history](evidence/file-history.cast),
 [screen bookmarks](evidence/bookmarks.cast), and [x86 Decode](evidence/decode.cast).
 Byte assertions, state assertions, and cleanup checks are the regression gate.
+
+`--record-integers PATH` records Hex bit and typed value editing, nested Help,
+overflow rejection, undo/redo, and exact saves. Native Unix CI also runs this
+scenario when no recording is requested.
 
 The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.

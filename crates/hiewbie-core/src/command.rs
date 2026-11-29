@@ -50,8 +50,6 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
-    OpenIntegerEdit(IntegerEditor),
-    WriteInteger { target: IntegerTarget, value: u64 },
     RestoreByte,
     RestorePreviousByte,
     Undo,
@@ -63,6 +61,8 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
     OpenCalculator,
+    OpenIntegerEdit(IntegerEditor),
+    WriteInteger { target: IntegerTarget, value: u64 },
     OpenAssembly,
     NopInstruction,
     OpenStrings,
@@ -116,8 +116,6 @@ impl Command {
             Self::BeginEdit => "edit.begin",
             Self::DiscardEdit => "edit.discard",
             Self::WriteByte(_) => "edit.write-byte",
-            Self::OpenIntegerEdit(_) => "edit.open-integer",
-            Self::WriteInteger { .. } => "edit.write-integer",
             Self::RestoreByte => "edit.restore-byte",
             Self::RestorePreviousByte => "edit.restore-previous-byte",
             Self::Undo => "edit.undo",
@@ -129,6 +127,8 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
             Self::OpenCalculator => "tools.calculator",
+            Self::OpenIntegerEdit(_) => "edit.open-integer",
+            Self::WriteInteger { .. } => "edit.write-integer",
             Self::OpenAssembly => "edit.open-assembly",
             Self::NopInstruction => "edit.nop-instruction",
             Self::OpenStrings => "tools.strings",
@@ -920,6 +920,20 @@ impl<S: ByteSource> Editor<S> {
                     self.edit_session = None;
                 }
             }
+            Command::OpenIntegerEdit(kind) => {
+                let target = IntegerTarget {
+                    offset: self.cursor,
+                    width: kind.width(),
+                    order: Endian::Little,
+                };
+                let value = self.read_integer(target)?;
+                return Ok(Effect::OpenIntegerEdit {
+                    kind,
+                    target,
+                    value,
+                });
+            }
+            Command::WriteInteger { target, value } => self.write_integer(target, value)?,
             Command::OpenAssembly => {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);
@@ -941,20 +955,6 @@ impl<S: ByteSource> Editor<S> {
                 self.document.overwrite(self.cursor, &[byte])?;
                 self.cursor = self.clamp(self.cursor.get().saturating_add(1));
             }
-            Command::OpenIntegerEdit(kind) => {
-                let target = IntegerTarget {
-                    offset: self.cursor,
-                    width: kind.width(),
-                    order: Endian::Little,
-                };
-                let value = self.read_integer(target)?;
-                return Ok(Effect::OpenIntegerEdit {
-                    kind,
-                    target,
-                    value,
-                });
-            }
-            Command::WriteInteger { target, value } => self.write_integer(target, value)?,
             Command::RestoreByte => {
                 self.require_editing()?;
                 self.document.restore_byte(self.cursor)?;
