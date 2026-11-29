@@ -765,67 +765,62 @@ mod windows {
         assert!(document.is_dirty());
     }
 
-    #[test]
-    fn sparse_windows_save_requires_an_explicit_dense_choice_before_staging() {
-        use std::{os::windows::fs::MetadataExt, process::Command};
+    fn exercise_windows_sparse_save(logical_len: u64) {
+        use std::{
+            io::{Read, Seek, SeekFrom, Write},
+            os::windows::{fs::MetadataExt, io::AsHandle},
+        };
 
-        const ATTRIBUTE_SPARSE_FILE: u32 = 0x200;
-        const LARGE: u64 = (1_u64 << 32) + 19;
-        let (directory, path, document) = fixture(b"header");
+        const SPARSE: u32 = 0x200;
+        const MIB: u64 = 1024 * 1024;
+        let (_directory, path, document) = fixture(b"header");
         drop(document);
-        let result = Command::new("fsutil")
-            .args(["sparse", "setflag"])
-            .arg(&path)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "NTFS sparse fixture unavailable: {result:?}"
-        );
-        assert_ne!(
-            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
-            0
-        );
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_len(LARGE)
-            .unwrap();
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
+        let marker = logical_len - MIB;
+        file.seek(SeekFrom::Start(marker)).unwrap();
+        file.write_all(b"tail").unwrap();
+        file.set_len(logical_len).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
         let mut document = Document::new(FileSource::open(&path).unwrap());
         document.overwrite(FileOffset::new(0), b"H").unwrap();
+        document.overwrite(FileOffset::new(marker), b"T").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_eq!(document.len(), logical_len);
 
-        assert!(matches!(
-            SaveJob::begin(&document, false),
-            Err(SaveError::SparseUnavailable { dense_bytes: LARGE })
-        ));
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
-        assert!(document.is_dirty());
-
-        // Confirm the exact dense result for a small logical suffix removal.
-        // The original stays above 4 GiB throughout preflight and staging.
-        document.truncate(FileOffset::new(8)).unwrap();
-        assert!(matches!(
-            SaveJob::begin(&document, false),
-            Err(SaveError::SparseUnavailable { dense_bytes: 8 })
-        ));
-        let SaveStart::Staging(mut job) = SaveJob::begin(&document, true).unwrap() else {
-            panic!("the confirmed dense save should stage");
-        };
-        job.step(&mut document).unwrap();
-        assert!(job.is_staged());
-        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
-        assert!(matches!(
-            job.commit(&document).unwrap(),
-            SaveCommit::Replacement(_)
-        ));
-        assert_eq!(fs::read(&path).unwrap(), b"Header\0\0");
-        assert_eq!(
-            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
-            0
+        let mut file = fs::File::open(&path).unwrap();
+        let metadata = file.metadata().unwrap();
+        assert_ne!(metadata.file_attributes() & SPARSE, 0);
+        assert_eq!(metadata.len(), logical_len);
+        let allocated = hiewbie_windows_metadata::allocated_bytes(file.as_handle()).unwrap();
+        assert!(
+            allocated <= MIB,
+            "allocated {allocated} bytes for {logical_len} logical bytes"
         );
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        let mut bytes = [0; 6];
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"Header");
+        file.seek(SeekFrom::Start(marker - 1)).unwrap();
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"\0Tail\0");
+        file.seek(SeekFrom::End(-6)).unwrap();
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes, [0; 6]);
+    }
+
+    #[test]
+    fn windows_sparse_save_keeps_the_middle_hole_and_zero_tail() {
+        exercise_windows_sparse_save(8 * 1024 * 1024 + 19);
+    }
+
+    #[test]
+    #[ignore = "streams more than 4 GiB of logical bytes"]
+    fn windows_sparse_save_keeps_holes_beyond_four_gib() {
+        exercise_windows_sparse_save((1 << 32) + 2 * 1024 * 1024 + 19);
     }
 
     #[test]

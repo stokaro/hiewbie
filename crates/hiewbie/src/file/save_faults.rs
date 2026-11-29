@@ -11,6 +11,7 @@ use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Fault {
     StageCreate,
+    SparseUnsupported,
     PartialWrite,
     StageResize,
     StageSync,
@@ -26,6 +27,7 @@ impl Fault {
     fn error_kind(self) -> io::ErrorKind {
         match self {
             Self::StageCreate | Self::Cleanup => io::ErrorKind::PermissionDenied,
+            Self::SparseUnsupported => io::ErrorKind::Unsupported,
             Self::PartialWrite => io::ErrorKind::StorageFull,
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
@@ -108,6 +110,43 @@ fn assert_retry_is_exact(path: &std::path::Path, document: &mut Document<FileSou
     assert!(!document.is_dirty());
     assert!(!document.undo().unwrap());
     assert_eq!(fs::read(path).unwrap(), TARGET);
+}
+
+#[cfg(windows)]
+#[test]
+fn sparse_fallback_requires_a_fresh_dense_confirmation() {
+    use std::{fs::File, os::windows::io::AsHandle};
+
+    const LARGE: u64 = (1 << 32) + 33;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    let file = File::create(&path).unwrap();
+    assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
+    file.set_len(LARGE).unwrap();
+    drop(file);
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"NEW").unwrap();
+    let decline = |doc: &Document<FileSource>, size| {
+        with_fault(Fault::SparseUnsupported, || {
+            assert!(matches!(
+                SaveJob::begin(doc, false),
+                Err(SaveError::SparseUnavailable { dense_bytes }) if dense_bytes == size
+            ));
+        });
+    };
+    decline(&document, LARGE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
+
+    document.truncate(FileOffset::new(4)).unwrap();
+    decline(&document, 4);
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, true).unwrap() else {
+        panic!("expected a separately confirmed dense save");
+    };
+    job.step(&mut document).unwrap();
+    job.commit(&document).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"NEW\0");
+    assert!(!super::save::source_is_sparse(&fs::metadata(path).unwrap()));
 }
 
 #[test]

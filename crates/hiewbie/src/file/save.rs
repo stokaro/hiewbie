@@ -303,7 +303,7 @@ impl SaveJob {
         save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
         if let SaveTarget::Replacement { metadata, .. } = &target {
-            metadata.apply(&temporary)?;
+            metadata.apply(&temporary, sparse)?;
         }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
@@ -375,19 +375,42 @@ pub(super) fn source_is_sparse(metadata: &Metadata) -> bool {
 }
 
 pub(super) fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
+    #[cfg(any(unix, windows))]
+    const PROBE_BYTES: u64 = 1024 * 1024;
+    #[cfg(test)]
+    if fail_at(Fault::SparseUnsupported).is_err() {
+        return Ok(false);
+    }
     #[cfg(unix)]
     {
         // Check the actual staging filesystem before committing to a sparse
         // strategy. Clean up the small probe before writing document bytes.
-        save_io("probing sparse allocation", temporary.set_len(1024 * 1024))?;
+        save_io("probing sparse allocation", temporary.set_len(PROBE_BYTES))?;
         let sparse = source_is_sparse(&save_io("reading sparse allocation", temporary.metadata())?);
         save_io("clearing the sparse allocation probe", temporary.set_len(0))?;
         Ok(sparse)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        // Windows needs FSCTL_SET_SPARSE on the new file. Until the native
-        // adapter can request it, require an explicit dense fallback.
+        use std::os::windows::io::AsHandle;
+
+        if !save_io(
+            "enabling sparse allocation",
+            hiewbie_windows_metadata::enable_sparse(temporary.as_handle()),
+        )? {
+            return Ok(false);
+        }
+        save_io("probing sparse allocation", temporary.set_len(PROBE_BYTES))?;
+        let allocation = hiewbie_windows_metadata::allocated_bytes(temporary.as_handle());
+        save_io("clearing the sparse allocation probe", temporary.set_len(0))?;
+        match allocation {
+            Ok(bytes) => Ok(bytes < PROBE_BYTES),
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(false),
+            Err(error) => save_io("verifying sparse allocation", Err(error)),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
         let _ = temporary;
         Ok(false)
     }

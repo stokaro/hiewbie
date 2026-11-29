@@ -253,7 +253,13 @@ impl ReplacementMetadata {
         }
     }
 
-    pub(super) fn apply(&self, stage: &tempfile::NamedTempFile) -> Result<(), SaveError> {
+    pub(super) fn apply(
+        &self,
+        stage: &tempfile::NamedTempFile,
+        sparse: bool,
+    ) -> Result<(), SaveError> {
+        #[cfg(not(windows))]
+        let _ = sparse;
         let destination = stage.as_file();
         #[cfg(windows)]
         save_io(
@@ -287,10 +293,15 @@ impl ReplacementMetadata {
         }
         #[cfg(not(windows))]
         let preserved = actual.permissions() == self.permissions;
-        // Windows staging is dense. A sparse source can reach this point only
-        // after an explicit choice to create a dense replacement.
         #[cfg(windows)]
-        let preserved = actual.file_attributes() == (self.attributes & !WINDOWS_SPARSE_FILE);
+        let preserved = {
+            let expected = if sparse {
+                self.attributes | WINDOWS_SPARSE_FILE
+            } else {
+                self.attributes & !WINDOWS_SPARSE_FILE
+            };
+            actual.file_attributes() == expected
+        };
         if !preserved {
             return Err(SaveError::Unsupported(
                 "the staged file could not preserve the original permissions",

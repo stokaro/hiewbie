@@ -12,11 +12,16 @@ use windows_sys::Win32::{
         INVALID_HANDLE_VALUE,
     },
     Storage::FileSystem::{
-        BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo, FileStreamInfo,
-        GetFileInformationByHandleEx, GetVolumeInformationByHandleW, ReOpenFile,
+        BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_COMPRESSION_INFO,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo,
+        FileCompressionInfo, FileStreamInfo, GetFileInformationByHandleEx,
+        GetVolumeInformationByHandleW, ReOpenFile,
     },
-    System::SystemServices::FILE_NAMED_STREAMS,
+    System::{
+        IO::DeviceIoControl,
+        Ioctl::FSCTL_SET_SPARSE,
+        SystemServices::{FILE_NAMED_STREAMS, FILE_SUPPORTS_SPARSE_FILES},
+    },
 };
 
 const MAX_INFO_BYTES: usize = 64 * 1024;
@@ -116,6 +121,57 @@ fn volume_information(handle: BorrowedHandle<'_>, name: &mut [u16]) -> io::Resul
         return Err(io::Error::last_os_error());
     }
     Ok(flags)
+}
+
+/// Mark a synchronous, writable staging file sparse before storing data.
+pub fn enable_sparse(handle: BorrowedHandle<'_>) -> io::Result<bool> {
+    if volume_flags(handle)? & FILE_SUPPORTS_SPARSE_FILES == 0 {
+        return Ok(false);
+    }
+    let mut received = 0;
+    // SAFETY: The live handle belongs to a synchronous file. With no input
+    // buffer, FSCTL_SET_SPARSE sets the flag and has no output payload.
+    let success = unsafe {
+        DeviceIoControl(
+            handle.as_raw_handle(),
+            FSCTL_SET_SPARSE,
+            ptr::null(),
+            0,
+            ptr::null_mut(),
+            0,
+            &mut received,
+            ptr::null_mut(),
+        )
+    };
+    if success != 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED) => Ok(false),
+        _ => Err(error),
+    }
+}
+
+/// Query the on-disk bytes occupied by the default stream, including on NTFS
+/// sparse files where the allocated size can be far below the logical length.
+pub fn allocated_bytes(handle: BorrowedHandle<'_>) -> io::Result<u64> {
+    let mut allocation = FILE_COMPRESSION_INFO::default();
+    // SAFETY: The buffer is live and writable at the size and alignment
+    // required for FileCompressionInfo, and the file handle stays open.
+    let success = unsafe {
+        GetFileInformationByHandleEx(
+            handle.as_raw_handle(),
+            FileCompressionInfo,
+            (&mut allocation as *mut FILE_COMPRESSION_INFO).cast(),
+            std::mem::size_of::<FILE_COMPRESSION_INFO>() as u32,
+        )
+    };
+    if success == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    u64::try_from(allocation.CompressedFileSize)
+        .map_err(|_| io::Error::other("negative Windows file allocation size"))
 }
 
 pub fn write_streams<'a>(

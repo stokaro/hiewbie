@@ -197,15 +197,15 @@ place, and operation-specific I/O errors identify the failed save stage.
   directory is synced before and after replacement. Power-loss durability has
   not been qualified. Atomic path replacement depends on the filesystem's
   rename semantics.
-- Save reads the full logical file. For an already sparse source on Unix, it
-  probes the staging filesystem, leaves all-zero 64 KiB blocks unallocated,
-  and sets the final logical length even when the file ends in a hole. Syncing
-  dirty extents before extending the zero tail avoids dense preallocation on
-  APFS.
-  Original extent boundaries can change. If sparse staging is unavailable for
-  a detected sparse source, including on Windows, the terminal presents the
-  logical size and asks the user to approve a dense copy. A dense save can
-  require free space comparable to the edited file size.
+- Save reads the full logical file. For a sparse source, it checks the staging
+  filesystem, leaves all-zero 64 KiB blocks unallocated, and sets the logical
+  length even when the file ends in a hole. On Windows it uses
+  [FSCTL_SET_SPARSE](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse)
+  and measures the allocation of a small empty-file probe. Syncing dirty
+  extents before extending the zero tail avoids dense preallocation on APFS.
+  Original extent boundaries can change. If sparse staging is unavailable,
+  the terminal presents the logical size and asks the user to approve a dense
+  copy. A dense save can require free space comparable to the edited file size.
 - Raw devices, in-place patching, and preserving earlier transactions across
   a completed save remain open.
 
@@ -392,10 +392,12 @@ pending edits beyond 4 GiB. The focused sparse-save regression stages a 16 MiB
 insertion beyond 4 GiB, verifies its bytes after replacement, and bounds the
 resulting allocation. Run it on a sparse filesystem with
 `cargo test --locked -p hiewbie --test persistence sparse_save_streams -- --ignored`.
-The Windows persistence regression creates a sparse source beyond 4 GiB using
-[`fsutil sparse setflag`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-sparse).
-It checks the displayed-space value before any dense staging and verifies the
-approved dense path on a small, truncated logical result.
+The Windows persistence tests create generated sparse sources with the native
+file control. They check the saved markers, logical length, trailing zero range,
+and allocated bytes returned by the opened file. The Windows x64 CI target
+also runs the same save beyond 4 GiB. The fallback test injects a backend
+without sparse support, verifies the displayed cost before staging, and checks
+a separately approved dense save after truncation.
 The [native PTY suite](../../scripts/pty_smoke.py) sends Esc during staging of
 an actual sparse file beyond 4 GiB after data reaches the temporary file.
 Its native CI budget is one second from sending Esc through receiving the

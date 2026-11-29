@@ -101,6 +101,9 @@ jobs:
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored
+      - name: Save a sparse Windows file beyond 4 GiB
+        if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
+        run: cargo test --locked -p hiewbie --test persistence -- --ignored --exact windows::windows_sparse_save_keeps_holes_beyond_four_gib
       - name: Run the text assembler evaluation
         run: |
           cargo fmt --manifest-path experiments/assembler/Cargo.toml -- --check

@@ -31,6 +31,13 @@ The x64 Linux native CI job also runs this test. The fixture stores less than
 an independent expected checksum, cancellation, and rejection of a preview
 after the document changes.
 
+The x64 Windows job also saves a sparse file beyond 4 GiB and checks its bytes
+and physical allocation. Run this fixture on an NTFS volume with:
+
+```sh
+cargo test --locked -p hiewbie --test persistence -- --ignored --exact windows::windows_sparse_save_keeps_holes_beyond_four_gib
+```
+
 For documentation changes, review affected links, requirement references, and
 status claims; run `git diff --check` in a Git checkout. Do not create tooling
 merely to validate a documentation edit.
