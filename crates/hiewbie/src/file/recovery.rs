@@ -183,13 +183,26 @@ pub(super) fn require_new_record(path: &Path) -> Result<(), SaveError> {
     Ok(())
 }
 
-fn lock(file: &File) -> io::Result<()> {
-    file.try_lock().map_err(|error| match error {
-        std::fs::TryLockError::WouldBlock => {
-            io::Error::new(io::ErrorKind::WouldBlock, "the save is still running")
-        }
-        std::fs::TryLockError::Error(error) => error,
-    })
+struct RecordLock(File);
+
+impl RecordLock {
+    fn acquire(file: File) -> io::Result<Self> {
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => {
+                io::Error::new(io::ErrorKind::WouldBlock, "the save is still running")
+            }
+            std::fs::TryLockError::Error(error) => error,
+        })?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for RecordLock {
+    fn drop(&mut self) {
+        // A concurrent fork can keep the open description alive until exec.
+        // Release the lock before closing our handle so recovery can start now.
+        let _ = self.0.unlock();
+    }
 }
 
 fn sync_directory(path: &Path) -> io::Result<()> {
@@ -215,7 +228,7 @@ fn check_entry(path: &Path, handle: &File) -> io::Result<()> {
 /// Owns the recovery-record lock across the original file replacement.
 pub(super) struct PendingReplacement {
     journal: PathBuf,
-    record_file: File,
+    record_file: RecordLock,
     stage: PathBuf,
     staged_file: File,
 }
@@ -285,7 +298,14 @@ impl PendingReplacement {
             "syncing the recovery record",
             record_file.as_file().sync_all(),
         )?;
-        save_io("locking the recovery record", lock(record_file.as_file()))?;
+        let lock_handle = save_io(
+            "duplicating the recovery record handle",
+            record_file.as_file().try_clone(),
+        )?;
+        let locked_record = save_io(
+            "locking the recovery record",
+            RecordLock::acquire(lock_handle),
+        )?;
         save_io(
             "checking temporary file identity",
             check_temporary_identity(&temporary),
@@ -294,7 +314,7 @@ impl PendingReplacement {
             "checking recovery record identity",
             check_temporary_identity(&record_file),
         )?;
-        let record_file = save_io(
+        save_io(
             "publishing the recovery record",
             record_file
                 .persist_noclobber(&journal)
@@ -312,7 +332,7 @@ impl PendingReplacement {
             .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
         Ok(Self {
             journal,
-            record_file,
+            record_file: locked_record,
             stage,
             staged_file,
         })
@@ -326,7 +346,7 @@ impl PendingReplacement {
         )?;
         save_io(
             "checking the published recovery record",
-            check_entry(&self.journal, &self.record_file),
+            check_entry(&self.journal, &self.record_file.0),
         )?;
         #[cfg(test)]
         save_io("replacing the original file", fail_at(Fault::Replace))?;
@@ -362,7 +382,7 @@ impl PendingReplacement {
         let verified = reopen().map_err(SaveError::ReplacedButRefreshFailed)?;
         #[cfg(test)]
         fail_at(Fault::Cleanup).map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
-        check_entry(&self.journal, &self.record_file)
+        check_entry(&self.journal, &self.record_file.0)
             .and_then(|()| fs::remove_file(&self.journal))
             .map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
         Ok(verified)
@@ -381,7 +401,7 @@ pub enum RecoveryState {
 pub struct Recovery {
     original: PathBuf,
     journal: PathBuf,
-    record_file: File,
+    record_file: RecordLock,
     record: Record,
 }
 
@@ -392,11 +412,13 @@ impl Recovery {
         if !fs::symlink_metadata(&journal)?.is_file() {
             return Err(invalid("recovery record must be a regular file").into());
         }
-        let mut record_file = open_regular(&journal)?;
-        save_io("locking the recovery record", lock(&record_file))?;
-        check_entry(&journal, &record_file)?;
+        let mut record_file = save_io(
+            "locking the recovery record",
+            RecordLock::acquire(open_regular(&journal)?),
+        )?;
+        check_entry(&journal, &record_file.0)?;
         let mut data = Vec::new();
-        Read::by_ref(&mut record_file)
+        Read::by_ref(&mut record_file.0)
             .take(MAX_RECORD_BYTES + 1)
             .read_to_end(&mut data)?;
         if data.len() as u64 > MAX_RECORD_BYTES {
@@ -423,7 +445,7 @@ impl Recovery {
     }
 
     fn payload(&self) -> Result<(bool, FileSource), SaveError> {
-        check_entry(&self.journal, &self.record_file)?;
+        check_entry(&self.journal, &self.record_file.0)?;
         if let Ok(source) = FileSource::open(&self.original)
             && FileId::read(source.handle.as_file())? == self.record.staged_id
         {
@@ -535,7 +557,7 @@ impl Recovery {
         let (staged, mut payload) = self.payload()?;
         self.verify_payload(&mut payload, |_, _| Ok(()))?;
         let state = self.reconciled_state(staged, &payload)?;
-        check_entry(&self.journal, &self.record_file)?;
+        check_entry(&self.journal, &self.record_file.0)?;
         if staged {
             let stage = self.journal.with_file_name(&self.record.staged_name);
             check_entry(&stage, payload.handle.as_file())?;

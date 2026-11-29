@@ -8,6 +8,39 @@ use std::{
 const SOURCE: &[u8] = b"original";
 const STAGED: &[u8] = b"or!!iginal";
 
+#[cfg(unix)]
+#[test]
+fn pending_replacement_releases_the_record_lock_with_a_duplicate_descriptor_alive() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    fs::write(&source, SOURCE).unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
+    let mut temporary = tempfile::Builder::new()
+        .prefix(STAGE_PREFIX)
+        .rand_bytes(STAGE_RANDOM_BYTES)
+        .tempfile_in(directory.path())
+        .unwrap();
+    temporary.write_all(STAGED).unwrap();
+    let pending =
+        PendingReplacement::arm(temporary, &document, Sha256::digest(STAGED).into()).unwrap();
+
+    // A subprocess can temporarily inherit the same open description during fork.
+    let duplicate = pending.record_file.0.try_clone().unwrap();
+    assert!(matches!(
+        Recovery::open(&source),
+        Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock
+    ));
+    drop(pending);
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(recovery.state().unwrap(), RecoveryState::Prepared);
+    let output = directory.path().join("recovered.bin");
+    recovery.copy(&output).unwrap();
+    assert_eq!(fs::read(&source).unwrap(), SOURCE);
+    assert_eq!(fs::read(output).unwrap(), STAGED);
+    drop(duplicate);
+}
+
 #[test]
 fn interruptible_save_child() {
     let Some(directory) = std::env::var_os("HIEWBIE_TEST_RECOVERY_DIRECTORY") else {
