@@ -108,7 +108,10 @@ asserts that a cancellation request after publication waits for verification.
 The staging worker test stalls a chunk and checks cancellation and resize
 before releasing it. It verifies that no later chunk starts and that retry
 produces exact bytes. The import test sends Escape after the worker stages
-all bytes and checks that the undo history is preserved.
+all bytes and checks that the undo history is preserved. The save preparation
+test applies Escape while the worker is waiting and verifies that its eventual
+temporary output is discarded. The import test rejects a verified snapshot
+applied to another open document with the same generation.
 The interrupted-save scenario
 kills only the editor that it launched and requires a SIGKILL exit status.
 The ordinary session checks still require exact terminal restoration.

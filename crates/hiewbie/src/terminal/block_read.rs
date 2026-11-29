@@ -224,17 +224,24 @@ impl<S: ByteSource> Ui<S> {
 impl Ui<hiewbie::file::FileSource> {
     pub(super) fn complete_block_import(
         &mut self,
-        mut operation: hiewbie::file::BlockImport,
-        result: Result<(), hiewbie::file::SaveError>,
+        result: Result<hiewbie::file::PreparedBlockImport, hiewbie::file::SaveError>,
     ) {
-        if matches!(result, Err(hiewbie::file::SaveError::Canceled)) {
-            self.import_in_progress = false;
-            self.dialog = None;
-            self.notice("Block import canceled");
-            return;
-        }
+        let prepared = match result {
+            Ok(prepared) => prepared,
+            Err(hiewbie::file::SaveError::Canceled) => {
+                self.import_in_progress = false;
+                self.dialog = None;
+                self.notice("Block import canceled");
+                return;
+            }
+            Err(error) => {
+                self.block_import_failed(error.to_string());
+                return;
+            }
+        };
         let old_len = self.editor.document().len();
-        if let Err(error) = result.and_then(|()| operation.apply(&mut self.editor)) {
+        let imported = prepared.imported_bytes();
+        if let Err(error) = prepared.apply(&mut self.editor) {
             self.block_import_failed(error.to_string());
             return;
         }
@@ -247,8 +254,7 @@ impl Ui<hiewbie::file::FileSource> {
         self.entry_column = super::EntryColumn::Hex;
         self.file_access = super::FileAccess::Write;
         self.notice(format!(
-            "Staged {} imported bytes | F9 saves | Esc discards",
-            operation.source_range().len
+            "Staged {imported} imported bytes | F9 saves | Esc discards"
         ));
     }
 }

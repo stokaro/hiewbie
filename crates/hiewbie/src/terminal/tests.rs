@@ -243,6 +243,12 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Exit);
 }
 
+fn begin_test_save(ui: &mut Ui<FileSource>) -> Option<hiewbie::file::SaveJob> {
+    let destination = SaveDestination::Original;
+    let started = destination.prepare(ui.editor.document(), false);
+    ui.complete_save_preparation(destination, started)
+}
+
 fn stage_save(ui: &mut Ui<FileSource>, save: &mut Option<hiewbie::file::SaveJob>) {
     let mut job = staging::Job::Save(save.as_mut().unwrap());
     let result = staging::with_events(
@@ -266,7 +272,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     let mut ui = Ui::new(Editor::new(document, false), "slow-save.bin".into());
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "4E");
-    let mut save = ui.begin_save(SaveDestination::Original, false);
+    let mut save = begin_test_save(&mut ui);
     assert!(matches!(
         ui.save_display,
         Some(SaveDisplay::Checkpoint { copied: 0, .. })
@@ -279,7 +285,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         Some(SaveDisplay::SyncingCheckpoint)
     ));
     let synced = save.as_mut().unwrap().sync_checkpoint(ui.editor.document());
-    ui.complete_checkpoint_sync(&mut save, Some(synced));
+    ui.complete_checkpoint_sync(&mut save, synced);
     assert!(matches!(ui.save_display, Some(SaveDisplay::Staging { .. })));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
     stage_save(&mut ui, &mut save);
@@ -459,6 +465,88 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
 }
 
 #[test]
+fn escape_during_save_preparation_discards_the_result_of_pending_io() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("save-preflight.bin");
+    std::fs::write(&path, b"AB").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "save-preflight.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let revision = ui.editor.document().revision().unwrap();
+
+    let document = ui.editor.document();
+    let (resume, blocked) = std::sync::mpsc::channel();
+    let mut resume = Some(resume);
+    let mut events = [
+        Event::Resize(66, 18),
+        Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        )),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Resize(52, 11),
+    ]
+    .into_iter();
+    let mut frames = Vec::new();
+    let result = save::prepare_with_events(
+        move || {
+            blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+            SaveDestination::Original.prepare(document, false)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(resume) = resume.take() {
+                resume.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |canceled| {
+            assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+            let mut terminal = Terminal::new(TestBackend::new(66, 18)).unwrap();
+            terminal
+                .draw(|frame| {
+                    render::render_file_preparation(frame, FilePreparation::Save, canceled)
+                })
+                .unwrap();
+            let cells: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(cells.contains(if canceled {
+                "Waiting for pending file I/O"
+            } else {
+                "Checking the save path and metadata"
+            }));
+            frames.push(canceled);
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(frames, [false, true, true]);
+    assert!(
+        ui.complete_save_preparation(SaveDestination::Original, result)
+            .is_none()
+    );
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), b"AB");
+    assert!(revision.matches(ui.editor.document()));
+    assert_eq!(bytes(&mut ui), b"XB");
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(path).unwrap(), b"XB");
+}
+
+#[test]
 fn save_staging_acknowledges_escape_while_io_is_blocked() {
     use hiewbie::file::{SaveError, recovery_pending};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -473,13 +561,13 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
     let mut ui = Ui::new(Editor::new(document, false), "staging.bin".into());
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "58");
-    let mut pending = ui.begin_save(SaveDestination::Original, false);
+    let mut pending = begin_test_save(&mut ui);
     stage_save(&mut ui, &mut pending);
     let synced = pending
         .as_mut()
         .unwrap()
         .sync_checkpoint(ui.editor.document());
-    ui.complete_checkpoint_sync(&mut pending, Some(synced));
+    ui.complete_checkpoint_sync(&mut pending, synced);
     assert!(recovery_pending(&path).unwrap());
 
     let (resume, stall) = mpsc::channel();
@@ -610,7 +698,7 @@ fn escape_after_import_stages_all_bytes_prevents_applying_the_snapshot() {
     assert!(matches!(result, Err(SaveError::Canceled)));
     assert!(operation.is_staged());
     assert!(revision.matches(ui.editor.document()));
-    ui.complete_block_import(operation, result);
+    ui.complete_block_import(result.and_then(|()| operation.prepare_apply(&ui.editor)));
     assert!(!ui.import_in_progress);
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(bytes(&mut ui), b"AB");
@@ -630,7 +718,7 @@ fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
     let mut ui = Ui::new(Editor::new(document, false), "checkpoint.bin".into());
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "4E");
-    let mut pending = ui.begin_save(SaveDestination::Original, false);
+    let mut pending = begin_test_save(&mut ui);
     stage_save(&mut ui, &mut pending);
     assert_eq!(pending.as_ref().unwrap().progress(), (0, 9));
     assert!(screen(&mut ui, 80, 25).contains("Syncing recovery checkpoint"));
@@ -652,7 +740,7 @@ fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
     let mut redraws = Vec::new();
     let job = pending.as_mut().unwrap();
     let document = ui.editor.document();
-    let outcome = save::checkpoint_sync_with_events(
+    let outcome = save::prepare_with_events(
         move || {
             parked.recv_timeout(Duration::from_secs(5)).unwrap();
             job.sync_checkpoint(document)
@@ -693,7 +781,7 @@ fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
     )
     .unwrap();
     assert_eq!(redraws, [false, true, true]);
-    assert!(outcome.is_none());
+    assert!(matches!(outcome, Err(SaveError::Canceled)));
     assert!(hiewbie::file::recovery_pending(&path).unwrap());
     ui.complete_checkpoint_sync(&mut pending, outcome);
     assert!(pending.is_none());

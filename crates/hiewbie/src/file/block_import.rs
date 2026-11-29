@@ -3,7 +3,9 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use hiewbie_core::{BlockImportPlan, BlockPlacement, EditSnapshot, Editor, formats::FileRange};
+use hiewbie_core::{
+    BlockImportPlan, BlockPlacement, DocumentRevision, EditSnapshot, Editor, formats::FileRange,
+};
 
 use super::*;
 
@@ -248,19 +250,32 @@ impl BlockImport {
         Ok(())
     }
 
-    /// Apply once, after the terminal has finished polling for cancellation.
+    /// Apply a complete snapshot on the same editor that reviewed it.
     pub fn apply(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        let prepared = self.prepare_apply(editor)?;
+        prepared.apply(editor)
+    }
+
+    /// Verify the completed snapshot before handing it back to the editor.
+    /// Dropping the result releases its disk reservation without editing.
+    pub fn prepare_apply(
+        &mut self,
+        editor: &Editor<FileSource>,
+    ) -> Result<PreparedBlockImport, SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("The import snapshot is incomplete"));
         }
-        let result = self.apply_staged(editor);
+        let result = self.prepare_staged(editor);
         if result.is_err() {
             self.staging = None;
         }
         result
     }
 
-    fn apply_staged(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+    fn prepare_staged(
+        &mut self,
+        editor: &Editor<FileSource>,
+    ) -> Result<PreparedBlockImport, SaveError> {
         self.check_destination(editor)?;
         let destination = editor.document().source();
         save_io(
@@ -275,14 +290,36 @@ impl BlockImport {
             .staging
             .take()
             .ok_or(SaveError::Unsupported("No active block import"))?;
-        editor.apply_block_import(
-            self.plan,
-            Arc::new(Snapshot {
+        Ok(PreparedBlockImport {
+            plan: self.plan,
+            revision: editor.document().revision()?,
+            snapshot: Arc::new(Snapshot {
                 file: Mutex::new(staging.file),
                 len: self.range.len,
                 _reservation: staging.reservation,
             }),
-        )?;
+        })
+    }
+}
+
+pub struct PreparedBlockImport {
+    plan: BlockImportPlan,
+    revision: DocumentRevision,
+    snapshot: Arc<Snapshot>,
+}
+
+impl PreparedBlockImport {
+    pub fn imported_bytes(&self) -> u64 {
+        self.snapshot.len
+    }
+
+    /// Adopt the snapshot without revisiting the filesystem. The logical
+    /// revision includes the document identity as well as its generation.
+    pub fn apply(self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        if !self.revision.matches(editor.document()) {
+            return Err(SaveError::Unsupported("The import destination changed"));
+        }
+        editor.apply_block_import(self.plan, self.snapshot)?;
         Ok(())
     }
 }

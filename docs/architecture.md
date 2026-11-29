@@ -149,7 +149,9 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
-Native save first records and syncs the pending edit ranges in a private
+A scoped worker checks the native save path, reads metadata, and creates the
+private stage. The terminal accepts cancellation while those checks run.
+Native save then records and syncs the pending edit ranges in a private
 checkpoint. A scoped worker flushes it while the terminal handles resize and
 cancellation. A cancellation request stops full-image staging after a pending
 filesystem call returns. A scoped worker stages the selected document revision
@@ -197,9 +199,11 @@ for destination collision and cancellation behavior.
 Native block import follows the existing piece layout and composite history.
 The native adapter captures the source identity, stages the reviewed range
 in bounded chunks on a scoped worker, and hands an immutable snapshot to the
-shared editor. An Escape received after the final read still discards the
-snapshot before apply. The editor validates the destination revision before
-publishing one splice.
+shared editor. A worker opens, stages, and verifies the input. Canceling before
+apply drops the snapshot and releases its disk reservation. The editor validates
+the captured document identity and revision before publishing one splice.
+Screen export checks the output path on a worker and uses the same cancellation
+boundary as other native exports.
 The snapshot stays available to logical reads, undo/redo, and F9 save
 through a shared backing object. See the [storage ADR](adr/0001-document-storage.md#block-import).
 

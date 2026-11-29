@@ -7,7 +7,7 @@ use std::time::Duration;
 use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
 };
-use hiewbie_core::{ByteSource, DocumentRevision};
+use hiewbie_core::{ByteSource, Document, DocumentRevision};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::{FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char};
@@ -18,18 +18,35 @@ pub(super) enum SaveDestination {
     Copy(PathBuf),
 }
 
+impl SaveDestination {
+    pub(super) fn prepare(
+        &self,
+        document: &Document<FileSource>,
+        allow_dense: bool,
+    ) -> Result<SaveStart, SaveError> {
+        match self {
+            Self::Original => SaveJob::begin(document, allow_dense),
+            Self::Copy(path) => {
+                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum FileWrite {
     Replace,
     Copy,
     Block,
     Patch,
+    Screen,
 }
 
 pub(super) enum CompletedWrite {
     Save(SaveCommit),
     Block(u64),
     Patch,
+    Screen,
 }
 
 pub(super) enum SaveDisplay {
@@ -120,18 +137,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl Ui<FileSource> {
-    pub(super) fn begin_save(
+    pub(super) fn complete_save_preparation(
         &mut self,
         destination: SaveDestination,
-        allow_dense: bool,
+        started: Result<SaveStart, SaveError>,
     ) -> Option<SaveJob> {
-        let document = self.editor.document();
-        let started = match &destination {
-            SaveDestination::Original => SaveJob::begin(document, allow_dense),
-            SaveDestination::Copy(path) => {
-                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
-            }
-        };
         match started {
             Ok(SaveStart::Unchanged(source)) => {
                 self.finish_save(Ok(SaveCommit::Replacement(source)));
@@ -140,16 +150,22 @@ impl Ui<FileSource> {
                 self.show_save_progress(&job);
                 return Some(job);
             }
-            Err(SaveError::SparseUnavailable { dense_bytes }) => match document.revision() {
-                Ok(revision) => {
-                    self.save_display = Some(SaveDisplay::DenseChoice {
-                        bytes: dense_bytes,
-                        revision,
-                        destination,
-                    });
+            Err(SaveError::SparseUnavailable { dense_bytes }) => {
+                match self.editor.document().revision() {
+                    Ok(revision) => {
+                        self.save_display = Some(SaveDisplay::DenseChoice {
+                            bytes: dense_bytes,
+                            revision,
+                            destination,
+                        });
+                    }
+                    Err(error) => self.save_failed(error.into()),
                 }
-                Err(error) => self.save_failed(error.into()),
-            },
+            }
+            Err(SaveError::Canceled) => {
+                self.save_display = None;
+                self.notice("Save canceled. Pending edits retained.");
+            }
             Err(error) => self.save_failed(error),
         }
         None
@@ -195,19 +211,19 @@ impl Ui<FileSource> {
     pub(super) fn complete_checkpoint_sync(
         &mut self,
         save: &mut Option<SaveJob>,
-        result: Option<Result<(), SaveError>>,
+        result: Result<(), SaveError>,
     ) {
         match result {
-            Some(Ok(())) => {
+            Ok(()) => {
                 if let Some(job) = save {
                     self.show_save_progress(job);
                 }
             }
-            Some(Err(error)) => {
+            Err(SaveError::Canceled) => self.cancel_save(save),
+            Err(error) => {
                 *save = None;
                 self.finish_save(Err(error));
             }
-            None => self.cancel_save(save),
         }
     }
 
@@ -248,17 +264,27 @@ impl Ui<FileSource> {
             Ok(CompletedWrite::Patch) => {
                 self.report_patch_export("Patch exported; source unchanged")
             }
+            Ok(CompletedWrite::Screen) => self.screen_export = None,
             Err(SaveError::Canceled) => match write {
                 FileWrite::Replace | FileWrite::Copy => {
                     self.notice("Save canceled. Pending edits retained.");
                 }
                 FileWrite::Block => self.report_export_failure("Block export canceled."),
                 FileWrite::Patch => self.report_patch_export("Patch export canceled."),
+                FileWrite::Screen => {
+                    self.screen_export = None;
+                    self.notice("Screen export canceled");
+                }
             },
             Err(error) => match write {
                 FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
                 FileWrite::Patch => self.report_patch_export(error.to_string()),
+                FileWrite::Screen => {
+                    if let Some(prompt) = &mut self.screen_export {
+                        prompt.report_failure(error);
+                    }
+                }
             },
         }
     }
@@ -305,15 +331,15 @@ pub(super) fn commit_with_events<T: Send>(
     result
 }
 
-/// Honor cancellation while the filesystem finishes syncing a private
-/// checkpoint. The caller discards the job after joining the worker.
-pub(super) fn checkpoint_sync_with_events(
-    sync: impl FnOnce() -> Result<(), SaveError> + Send,
+/// Keep polling input while the worker prepares a private file or validates
+/// a source. The result is adopted only if cancellation was not requested.
+pub(super) fn prepare_with_events<T: Send>(
+    prepare: impl FnOnce() -> Result<T, SaveError> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
-) -> io::Result<Option<Result<(), SaveError>>> {
+) -> io::Result<Result<T, SaveError>> {
     let mut canceled = false;
-    let result = file_write_with_events(sync, next_event, |event, _| match event {
+    let result = file_write_with_events(prepare, next_event, |event, _| match event {
         Some(Event::Resize(_, _)) => redraw(canceled),
         Some(Event::Key(key))
             if !canceled
@@ -325,7 +351,11 @@ pub(super) fn checkpoint_sync_with_events(
         }
         _ => Ok(()),
     })?;
-    Ok((!canceled).then_some(result))
+    if canceled {
+        Ok(Err(SaveError::Canceled))
+    } else {
+        Ok(result)
+    }
 }
 
 const FINISHING_INPUT_LIMIT: usize = 32;

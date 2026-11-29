@@ -62,7 +62,8 @@ The frontend scans one bounded step per event-loop iteration.
 
 ## Save sequence and commit point
 
-1. Verify source identity/metadata and the supported save policy.
+1. Verify source identity, metadata, and the supported save policy. The terminal
+   runs these checks and private stage creation on a scoped worker.
 2. For a clean transaction, reopen the verified source without rewriting it.
 3. Create a private sibling temporary file in the destination directory.
 4. Stream the changed byte ranges to a private checkpoint. A scoped worker

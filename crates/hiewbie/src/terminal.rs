@@ -41,6 +41,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
+    ScreenDestination,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
@@ -68,6 +69,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
+use render::FilePreparation;
 use save::{CompletedWrite, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
@@ -232,6 +234,7 @@ pub(crate) fn run(
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
+    let mut screen_destination: Option<(ScreenDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
     let mut deferred_keys = VecDeque::new();
     let mut last_background_frame = Instant::now();
@@ -241,7 +244,7 @@ pub(crate) fn run(
             guard.set_input_caret(false)?;
             terminal.draw(|frame| render::render_syncing_checkpoint(frame, false))?;
             let document = ui.editor.document();
-            let result = save::checkpoint_sync_with_events(
+            let result = save::prepare_with_events(
                 || {
                     save.as_mut()
                         .ok_or(SaveError::Unsupported("no active save"))?
@@ -283,6 +286,21 @@ pub(crate) fn run(
                         .ok_or(SaveError::Unsupported("no staged patch export"))?
                         .publish_with_publication(document, publication)
                         .map(|()| CompletedWrite::Patch),
+                    FileWrite::Screen => {
+                        let (destination, confirmed) = screen_destination
+                            .take()
+                            .ok_or(SaveError::Unsupported("no checked screen destination"))?;
+                        let prompt = ui
+                            .screen_export
+                            .as_ref()
+                            .ok_or(SaveError::Unsupported("no screen snapshot"))?;
+                        destination.write_with_publication(
+                            prompt.text(),
+                            confirmed,
+                            publication,
+                        )?;
+                        Ok(CompletedWrite::Screen)
+                    }
                 },
                 |timeout| event::poll(timeout)?.then(event::read).transpose(),
                 |phase| {
@@ -344,8 +362,17 @@ pub(crate) fn run(
                     }
                 },
                 Progress::Import(..) => {
-                    let operation = import.take().expect("staged block import");
-                    ui.complete_block_import(operation, result);
+                    let mut operation = import.take().expect("staged block import");
+                    let verified = match result {
+                        Ok(()) => prepare_file(
+                            &mut terminal,
+                            &mut guard,
+                            FilePreparation::ImportVerify,
+                            || operation.prepare_apply(&ui.editor),
+                        )?,
+                        Err(error) => Err(error),
+                    };
+                    ui.complete_block_import(verified);
                 }
             }
             continue 'draw;
@@ -455,58 +482,98 @@ pub(crate) fn run(
                 }
             }
             UiAction::Save => {
-                save = ui.begin_save(SaveDestination::Original, false);
+                save = prepare_save(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    SaveDestination::Original,
+                    false,
+                )?;
             }
             UiAction::SaveCopy(path) => {
-                save = ui.begin_save(SaveDestination::Copy(path), false);
+                save = prepare_save(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    SaveDestination::Copy(path),
+                    false,
+                )?;
             }
             UiAction::SaveDense(destination) => {
-                save = ui.begin_save(destination, true);
+                save = prepare_save(&mut ui, &mut terminal, &mut guard, destination, true)?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
-            UiAction::ExportBlock(request) => match BlockExport::begin_with_format(
-                ui.editor.document(),
-                request.range,
-                &request.path,
-                request.offset,
-                request.replace_existing,
-                request.format,
-            ) {
-                Ok(Some(operation)) => {
-                    export = Some(operation);
-                    ui.export_in_progress = true;
-                    ui.notice("Staging block export | Esc cancels");
+            UiAction::ExportBlock(request) => {
+                let prepared = prepare_file(
+                    &mut terminal,
+                    &mut guard,
+                    FilePreparation::BlockExport,
+                    || {
+                        BlockExport::begin_with_format(
+                            ui.editor.document(),
+                            request.range,
+                            &request.path,
+                            request.offset,
+                            request.replace_existing,
+                            request.format,
+                        )
+                    },
+                )?;
+                match prepared {
+                    Ok(Some(operation)) => {
+                        export = Some(operation);
+                        ui.export_in_progress = true;
+                        ui.notice("Staging block export | Esc cancels");
+                    }
+                    Ok(None) => ui.confirm_block_output(),
+                    Err(error) => {
+                        ui.report_export_failure(staging::failure(error, "Block export canceled"))
+                    }
                 }
-                Ok(None) => ui.confirm_block_output(),
-                Err(error) => ui.report_export_failure(error.to_string()),
-            },
+            }
             UiAction::CancelBlockExport => {
                 export = None;
                 ui.report_export_failure("Block export canceled");
             }
-            UiAction::ReviewBlockImport(request) => match BlockImport::prepare(
-                &ui.editor,
-                &request.path,
-                request.start,
-                request.len,
-                request.placement,
-            ) {
-                Ok(operation) => {
-                    ui.review_block_import(
-                        operation.source_range(),
-                        operation.source_len(),
-                        operation.destination(),
-                    );
-                    import = Some(operation);
+            UiAction::ReviewBlockImport(request) => {
+                let prepared = prepare_file(
+                    &mut terminal,
+                    &mut guard,
+                    FilePreparation::ImportReview,
+                    || {
+                        BlockImport::prepare(
+                            &ui.editor,
+                            &request.path,
+                            request.start,
+                            request.len,
+                            request.placement,
+                        )
+                    },
+                )?;
+                match prepared {
+                    Ok(operation) => {
+                        ui.review_block_import(
+                            operation.source_range(),
+                            operation.source_len(),
+                            operation.destination(),
+                        );
+                        import = Some(operation);
+                    }
+                    Err(error) => {
+                        import = None;
+                        ui.block_import_failed(staging::failure(error, "Block import canceled"));
+                    }
                 }
-                Err(error) => {
-                    import = None;
-                    ui.block_import_failed(error.to_string());
-                }
-            },
+            }
             UiAction::StartBlockImport => {
                 if let Some(operation) = &mut import {
-                    match operation.start(&import_budget) {
+                    let prepared = prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::ImportStart,
+                        || operation.start(&import_budget),
+                    )?;
+                    match prepared {
                         Ok(()) => {
                             ui.edit_format = ui.editor.executable().map(|image| image.format);
                             ui.import_in_progress = true;
@@ -514,7 +581,10 @@ pub(crate) fn run(
                         }
                         Err(error) => {
                             import = None;
-                            ui.block_import_failed(error.to_string());
+                            ui.block_import_failed(staging::failure(
+                                error,
+                                "Block import canceled",
+                            ));
                         }
                     }
                 }
@@ -527,19 +597,30 @@ pub(crate) fn run(
             }
             UiAction::ExportPatch(request) => {
                 if let Some(plan) = ui.patch_plan() {
-                    match PatchExport::begin(
-                        ui.editor.document(),
-                        plan,
-                        &request.path,
-                        request.replace_existing,
-                    ) {
+                    let prepared = prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::PatchExport,
+                        || {
+                            PatchExport::begin(
+                                ui.editor.document(),
+                                plan,
+                                &request.path,
+                                request.replace_existing,
+                            )
+                        },
+                    )?;
+                    match prepared {
                         Ok(Some(operation)) => {
                             patch_export = Some(operation);
                             ui.patch_export_in_progress = true;
                             ui.patch_export_progress("Preparing patch | Esc cancels");
                         }
                         Ok(None) => ui.confirm_patch_output(),
-                        Err(error) => ui.report_patch_export(error.to_string()),
+                        Err(error) => ui.report_patch_export(staging::failure(
+                            error,
+                            "Patch export canceled; source unchanged",
+                        )),
                     }
                 }
             }
@@ -549,9 +630,31 @@ pub(crate) fn run(
             }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
-                    match prompt.save(ui.editor.document().source()) {
-                        Ok(true) => ui.screen_export = None,
-                        Ok(false) => {}
+                    let confirmed = prompt.take_confirmed_destination();
+                    let already_confirmed = confirmed.is_some();
+                    let prepared = match confirmed {
+                        Some(destination) => Ok(destination),
+                        None => prepare_file(
+                            &mut terminal,
+                            &mut guard,
+                            FilePreparation::ScreenExport,
+                            || prompt.prepare_destination(ui.editor.document().source()),
+                        )?,
+                    };
+                    match prepared {
+                        Ok(destination)
+                            if destination.requires_confirmation() && !already_confirmed =>
+                        {
+                            prompt.confirm_destination(destination);
+                        }
+                        Ok(destination) => {
+                            screen_destination = Some((destination, already_confirmed));
+                            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Screen));
+                        }
+                        Err(SaveError::Canceled) => {
+                            ui.screen_export = None;
+                            ui.notice("Screen export canceled");
+                        }
                         Err(error) => prompt.report_failure(error),
                     }
                 }
@@ -561,6 +664,38 @@ pub(crate) fn run(
         advance_session(&mut ui, &mut last_background_frame);
     }
     Ok(())
+}
+
+fn prepare_file<T: Send>(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    guard: &mut TerminalGuard,
+    preparation: FilePreparation,
+    work: impl FnOnce() -> Result<T, SaveError> + Send,
+) -> io::Result<Result<T, SaveError>> {
+    guard.set_input_caret(false)?;
+    terminal.draw(|frame| render::render_file_preparation(frame, preparation, false))?;
+    save::prepare_with_events(
+        work,
+        |timeout| event::poll(timeout)?.then(event::read).transpose(),
+        |canceled| {
+            terminal.draw(|frame| render::render_file_preparation(frame, preparation, canceled))?;
+            Ok(())
+        },
+    )
+}
+
+fn prepare_save(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    guard: &mut TerminalGuard,
+    destination: SaveDestination,
+    allow_dense: bool,
+) -> io::Result<Option<SaveJob>> {
+    let document = ui.editor.document();
+    let result = prepare_file(terminal, guard, FilePreparation::Save, || {
+        destination.prepare(document, allow_dense)
+    })?;
+    Ok(ui.complete_save_preparation(destination, result))
 }
 
 fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant) -> bool {

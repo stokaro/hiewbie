@@ -110,21 +110,26 @@ impl ScreenPrompt {
         self.error = Some("Paste rejected. Type the path or press Esc.".into());
     }
 
-    pub(super) fn save(&mut self, source: &FileSource) -> Result<bool, SaveError> {
-        if let Some(confirmed) = self.overwrite.take() {
-            confirmed.write(&self.text, true)?;
-            return Ok(true);
-        }
+    pub(super) fn prepare_destination(
+        &self,
+        source: &FileSource,
+    ) -> Result<ScreenDestination, SaveError> {
         if self.path.is_empty() {
             return Err(SaveError::Unsupported("enter an output file path"));
         }
-        let destination = ScreenDestination::prepare(source, Path::new(&self.path))?;
-        if destination.requires_confirmation() {
-            self.overwrite = Some(destination);
-            return Ok(false);
-        }
-        destination.write(&self.text, false)?;
-        Ok(true)
+        ScreenDestination::prepare(source, Path::new(&self.path))
+    }
+
+    pub(super) fn confirm_destination(&mut self, destination: ScreenDestination) {
+        self.overwrite = Some(destination);
+    }
+
+    pub(super) fn take_confirmed_destination(&mut self) -> Option<ScreenDestination> {
+        self.overwrite.take()
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.text
     }
 
     pub(super) fn report_failure(&mut self, error: SaveError) {

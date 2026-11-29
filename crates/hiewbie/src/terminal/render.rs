@@ -92,6 +92,76 @@ pub(super) fn render_staging(
     render_write_notice(frame, area, title, lines);
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum FilePreparation {
+    Save,
+    BlockExport,
+    PatchExport,
+    ScreenExport,
+    ImportReview,
+    ImportStart,
+    ImportVerify,
+}
+
+pub(super) fn render_file_preparation(
+    frame: &mut Frame<'_>,
+    preparation: FilePreparation,
+    canceled: bool,
+) {
+    use FilePreparation::*;
+
+    let (title, work, cancel) = match preparation {
+        Save => (
+            " Save ",
+            "Checking the save path and metadata",
+            "Canceling save",
+        ),
+        BlockExport => (
+            " Export ",
+            "Checking the block export path",
+            "Canceling block export",
+        ),
+        PatchExport => (
+            " Export ",
+            "Checking the patch export path",
+            "Canceling patch export",
+        ),
+        ScreenExport => (
+            " Export ",
+            "Checking the screen export path",
+            "Canceling screen export",
+        ),
+        ImportReview => (
+            " Import ",
+            "Checking the block import source",
+            "Canceling block import",
+        ),
+        ImportStart => (
+            " Import ",
+            "Opening the private import snapshot",
+            "Canceling block import",
+        ),
+        ImportVerify => (
+            " Import ",
+            "Verifying the block import snapshot",
+            "Canceling block import",
+        ),
+    };
+    let lines = if canceled {
+        [cancel, "Waiting for pending file I/O"]
+    } else {
+        [work, "Esc cancels"]
+    };
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_notice(
+        frame,
+        area,
+        title,
+        lines.into_iter().map(Line::raw).collect(),
+    );
+}
+
 pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
@@ -139,13 +209,18 @@ fn render_finishing_dialog(
             "Finishing patch export",
             "Published patch export",
         ),
+        FileWrite::Screen => (
+            " Export ",
+            "Finishing screen export",
+            "Published screen export",
+        ),
     };
     let lines = match phase {
         PublicationPhase::Preparing => [finishing, "Esc cancels"],
         PublicationPhase::Canceled => [
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Canceling save",
-                FileWrite::Block | FileWrite::Patch => "Canceling export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Canceling export",
             },
             "Waiting for pending file I/O",
         ],
@@ -154,7 +229,7 @@ fn render_finishing_dialog(
             after_publish,
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
-                FileWrite::Block | FileWrite::Patch => "Completing export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Completing export",
             },
         ],
     };
