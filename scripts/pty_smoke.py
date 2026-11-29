@@ -1090,12 +1090,16 @@ def native_mouse(binary: Path, directory: Path) -> None:
     config = directory / "mouse-off.ini"
     config.write_text("[HiewIni 5.03]\nMouse = Off\n")
     with PtySession(binary, path, "INI disables native mouse capture", editor_options=("--ini", config.name)) as session:
-        session.send(click_low, "Ignore a mouse report when capture is disabled", require_output=False)
+        session.send(F3, "Begin editing with mouse capture disabled")
+        session.send(b"\x1b[<0;18;2M", "Ignore an injected click on the second byte", require_output=False)
+        session.send(b"E7", "Edit the first byte using the keyboard")
+        session.send(F9, "Save the keyboard edit", commit_path=path)
+        expected[0] = 0xE7
+        session.expect_file(bytes(expected))
         session.send(ESC, "Exit using the keyboard", expect_exit=True)
         session.finish()
         if any(mode in session.output for mode in enable + disable):
             session.fail("Mouse = Off changed the terminal's mouse protocols")
-        session.expect_file(bytes(expected))
 
 
 def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
