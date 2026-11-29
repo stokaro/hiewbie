@@ -176,7 +176,7 @@ visible rows. The headless listing reports each instruction individually.
 | Input | Current interpretation |
 | --- | --- |
 | PE32 / PE32+ | Headers, mappings, entry, ordinary name/ordinal imports and exports, explicit forwarders |
-| ELF32 / ELF64 | Headers, load segments and section-backed `SYMTAB`/`DYNSYM` in either byte order |
+| ELF32 / ELF64 | Extended numbering; program/section records, section-backed `SYMTAB`/`DYNSYM`, REL/RELA scalar relocations and RELR in either byte order ([scope and bounds](docs/elf-structures.md)) |
 | Mach-O32 / Mach-O64 | Every load-command record, section flags/ranges, `LC_MAIN` and baseline `LC_UNIXTHREAD` entries, `SG_HIGHVM`, section relocations and `LC_SYMTAB`/nlist in either byte order |
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |
 | DOS MZ | Load module, initial CS:IP and SS:SP, relocation records, overlay, and segment-relative navigation |
@@ -225,7 +225,8 @@ record, including unresolved names, forwarders and definitions without file
 bytes. Names are escaped before terminal or CLI output.
 
 Coverage is deliberately explicit: PE delay imports and bound-only reconstruction,
-ELF sectionless dynamic lookup, symbol versions and GOT/PLT relocations, and
+ELF compressed content decoding, sectionless dynamic lookup, symbol versions
+and full GOT/PLT loader semantics, and
 Mach-O export tries, dyld binding streams and chained fixups remain open. Parsed
 Mach-O nlist exports do not establish the complete runtime export inventory.
 See [symbol interpretation and bounds](docs/adr/0005-symbol-navigation.md) and

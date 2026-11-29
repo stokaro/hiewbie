@@ -608,6 +608,13 @@ fields in section header zero. A symbol using `SHN_XINDEX` can be followed
 through the same symbol commands when its resolved section provides a valid
 file-backed destination.
 
+ELF header T and `--structures` additionally expose program/section records,
+REL/RELA scalar relocations and section-backed RELR. Enter on a relocation
+follows its checked affected bytes; the companion `.Symbol` row instead follows
+the exact raw symbol entry. R follows the source metadata in either case.
+Compressed records distinguish the stored payload from unavailable decoded
+bytes. See [ELF coverage and address domains](elf-structures.md).
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature

@@ -1,11 +1,11 @@
 # Bounded executable structure records
 
-The portable format reader exposes navigable PE directories, DOS relocations, NE segments,
+The portable format reader exposes navigable ELF sections and relocations, PE directories, DOS relocations, NE segments,
 NetWare code and data records, TE firmware records, and selected Mach-O load
 commands, sections, thread states, and relocations. The native terminal and
 `--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
-FMT-003/005/006/007/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
+FMT-003/004/005/006/007/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
 format-inspector issue #59 or establish full HIEW format parity.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
@@ -37,6 +37,7 @@ Headless output prints complete details for at most 64 records per page:
 
 ```sh
 hiewbie --structures firmware.te
+hiewbie --structures object.o
 hiewbie --structures --structure-page 1 image.bin
 hiewbie --structures --slice 1 universal.bin
 ```
@@ -84,6 +85,16 @@ to the chosen span. It does not edit bytes, apply relocations, repair headers,
 load an image, or save the document. Entry navigation retains its separate
 checked VA translation; an unbacked declared entry remains visible as metadata
 without acquiring a file destination.
+
+## ELF32 and ELF64
+
+[ELF structure inspection](elf-structures.md) documents program and section
+records, extended numbering, REL/RELA scalar relocation coverage, section-backed
+RELR, and the distinction between a relocation's source bytes, affected bytes
+and raw symbol record. Both byte orders use the shared structure dialog and
+paged headless output. Compressed sections retain their exact stored range;
+decoded content and navigation require the bounded logical-view work in
+[#148](https://github.com/stokaro/hiewbie/issues/148).
 
 ## PE32 and PE32+
 

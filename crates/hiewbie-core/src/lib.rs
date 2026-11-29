@@ -56,6 +56,11 @@ mod aarch64_images;
 #[cfg(test)]
 mod analysis_tests;
 #[cfg(test)]
+#[path = "../../../tests/fixtures/elf_structures.rs"]
+mod elf_structure_fixtures;
+#[cfg(test)]
+mod elf_structure_navigation_tests;
+#[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
 mod pe_navigation_tests;
