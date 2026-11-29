@@ -105,6 +105,10 @@ redraws before the filesystem call returns. The staged save tests also cancel
 during final checks and immediately before rename. They check the original
 entry, pending transaction, journal cleanup, and exact retry. A separate test
 asserts that a cancellation request after publication waits for verification.
+The staging worker test stalls a chunk and checks cancellation and resize
+before releasing it. It verifies that no later chunk starts and that retry
+produces exact bytes. The import test sends Escape after the worker stages
+all bytes and checks that the undo history is preserved.
 The interrupted-save scenario
 kills only the editor that it launched and requires a SIGKILL exit status.
 The ordinary session checks still require exact terminal restoration.

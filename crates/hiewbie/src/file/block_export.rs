@@ -186,6 +186,10 @@ impl BlockExport {
         })
     }
 
+    pub const fn progress(&self) -> (u64, u64) {
+        (self.position, self.output_len)
+    }
+
     /// The temporary contains all output bytes and has not been published.
     pub fn is_staged(&self) -> bool {
         self.position == self.output_len && self.temporary.is_some()

@@ -20,6 +20,7 @@ mod render;
 mod save;
 mod screen_export;
 mod search;
+mod staging;
 mod strings;
 mod structures;
 mod symbols;
@@ -39,11 +40,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use hiewbie::file::{
-    BlockExport, BlockImport, ExportProgress, FileSource, ImportBudget, PatchExport, SaveError,
-    SaveJob,
+    BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
-use hiewbie_core::patch::PatchProgress;
 use hiewbie_core::{
     BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
     Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
@@ -69,7 +68,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
-use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
+use save::{CompletedWrite, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -238,9 +237,9 @@ pub(crate) fn run(
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
-        guard.set_input_caret(ui.has_input_caret())?;
-        let completed = terminal.draw(|frame| ui.render(frame))?;
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
+            guard.set_input_caret(false)?;
+            terminal.draw(|frame| render::render_syncing_checkpoint(frame, false))?;
             let document = ui.editor.document();
             let result = save::checkpoint_sync_with_events(
                 || {
@@ -258,6 +257,14 @@ pub(crate) fn run(
             continue 'draw;
         }
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
+            guard.set_input_caret(false)?;
+            terminal.draw(|frame| {
+                render::render_finishing_write(
+                    frame,
+                    write,
+                    hiewbie::file::PublicationPhase::Preparing,
+                )
+            })?;
             let document = ui.editor.document();
             let result = save::commit_with_events(
                 |publication| match write {
@@ -288,6 +295,63 @@ pub(crate) fn run(
             ui.finish_write(write, result);
             continue 'draw;
         }
+        let staging = if let Some(job) = &mut save {
+            Some(staging::Job::Save(job))
+        } else if let Some(job) = &mut export {
+            Some(staging::Job::Block(job))
+        } else if let Some(job) = &mut patch_export {
+            Some(staging::Job::Patch(job))
+        } else if ui.import_in_progress {
+            import.as_mut().map(staging::Job::Import)
+        } else {
+            None
+        };
+        if let Some(mut job) = staging {
+            use staging::Progress;
+
+            let initial = job.progress();
+            guard.set_input_caret(false)?;
+            terminal.draw(|frame| render::render_staging(frame, initial, false))?;
+            let result = staging::with_events(
+                initial,
+                || job.step(&mut ui.editor),
+                |timeout| event::poll(timeout)?.then(event::read).transpose(),
+                |progress, canceled| {
+                    terminal.draw(|frame| render::render_staging(frame, progress, canceled))?;
+                    Ok(())
+                },
+            )?;
+            ui.clear_dialog_pointer();
+            match initial {
+                Progress::Checkpoint(..) | Progress::Save(..) => {
+                    ui.complete_save_staging(&mut save, result);
+                }
+                Progress::Block(..) => match result {
+                    Ok(()) => ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block)),
+                    Err(error) => {
+                        export = None;
+                        ui.report_export_failure(staging::failure(error, "Block export canceled"));
+                    }
+                },
+                Progress::Patch(..) => match result {
+                    Ok(()) => ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Patch)),
+                    Err(error) => {
+                        patch_export = None;
+                        ui.report_patch_export(staging::failure(
+                            error,
+                            "Patch export canceled; source unchanged",
+                        ));
+                    }
+                },
+                Progress::Import(..) => {
+                    let operation = import.take().expect("staged block import");
+                    ui.complete_block_import(operation, result);
+                }
+            }
+            continue 'draw;
+        }
+        guard.set_input_caret(ui.has_input_caret())?;
+        let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
@@ -296,12 +360,9 @@ pub(crate) fn run(
                 || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
                 || ui.editor.block_transfer_position().is_some()
-                || ui.import_in_progress
-                || patch_export.is_some()
-                || save.is_some()
             {
                 Duration::ZERO
-            } else if ui.editor.is_searching() || export.is_some() {
+            } else if ui.editor.is_searching() {
                 Duration::from_millis(16)
             } else {
                 Duration::from_millis(100)
@@ -322,14 +383,7 @@ pub(crate) fn run(
                         if let Some(action) = action {
                             action
                         } else {
-                            if advance_session(
-                                &mut ui,
-                                &mut export,
-                                &mut import,
-                                &mut patch_export,
-                                &mut save,
-                                &mut last_background_frame,
-                            ) {
+                            if advance_session(&mut ui, &mut last_background_frame) {
                                 continue 'draw;
                             }
                             continue;
@@ -353,14 +407,7 @@ pub(crate) fn run(
                 }
                 break action;
             }
-            if advance_session(
-                &mut ui,
-                &mut export,
-                &mut import,
-                &mut patch_export,
-                &mut save,
-                &mut last_background_frame,
-            ) {
+            if advance_session(&mut ui, &mut last_background_frame) {
                 continue 'draw;
             }
         };
@@ -511,133 +558,16 @@ pub(crate) fn run(
             }
             UiAction::Continue | UiAction::CaptureScreen => {}
         }
-        advance_session(
-            &mut ui,
-            &mut export,
-            &mut import,
-            &mut patch_export,
-            &mut save,
-            &mut last_background_frame,
-        );
+        advance_session(&mut ui, &mut last_background_frame);
     }
     Ok(())
 }
 
-fn advance_session(
-    ui: &mut Ui<FileSource>,
-    export: &mut Option<BlockExport>,
-    import: &mut Option<BlockImport>,
-    patch_export: &mut Option<PatchExport>,
-    save: &mut Option<SaveJob>,
-    last_background_frame: &mut Instant,
-) -> bool {
+fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant) -> bool {
     if ui.screen_export.is_some() {
         return false;
     }
-    let changed_save = match ui.progress_save(save) {
-        SaveAdvance::Idle => false,
-        SaveAdvance::Copied => last_background_frame.elapsed() >= Duration::from_millis(50),
-        SaveAdvance::ChangedPhase => true,
-    };
-    if changed_save {
-        *last_background_frame = Instant::now();
-    }
-    let mut redraw = changed_save;
-    if let Some(operation) = patch_export {
-        if operation.is_staged() {
-            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Patch));
-            return true;
-        }
-        match operation.step(ui.editor.document_mut()) {
-            Ok(PatchProgress::Progress {
-                stage,
-                completed,
-                total,
-            }) => {
-                ui.patch_export_progress(format!(
-                    "{} {completed}/{total} bytes | Esc cancels",
-                    patches::stage_name(stage)
-                ));
-                if operation.is_staged()
-                    || last_background_frame.elapsed() >= Duration::from_millis(50)
-                {
-                    *last_background_frame = Instant::now();
-                    redraw = true;
-                }
-            }
-            Ok(PatchProgress::Complete) => {
-                *patch_export = None;
-                ui.report_patch_export("Patch exported; source unchanged");
-                redraw = true;
-            }
-            Err(error) => {
-                *patch_export = None;
-                ui.report_patch_export(error.to_string());
-                redraw = true;
-            }
-        }
-    }
-    if let Some(operation) = export {
-        if operation.is_staged() {
-            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block));
-            return true;
-        }
-        redraw = true;
-        match operation.step(ui.editor.document_mut()) {
-            Ok(ExportProgress::Staging { done, total }) => {
-                ui.notice(format!(
-                    "Staging block output {done}/{total} bytes | Esc cancels"
-                ));
-            }
-            Ok(ExportProgress::Complete { block_bytes }) => {
-                *export = None;
-                ui.report_export_success(block_bytes);
-            }
-            Err(error) => {
-                *export = None;
-                ui.report_export_failure(error.to_string());
-            }
-        }
-    }
-    if ui.import_in_progress
-        && let Some(operation) = import
-    {
-        let old_len = ui.editor.document().len();
-        match operation.step(&mut ui.editor) {
-            Ok(false) => {
-                if last_background_frame.elapsed() >= Duration::from_millis(50) {
-                    ui.notice(format!(
-                        "Staging block import {}/{} bytes | Esc cancels",
-                        operation.copied(),
-                        operation.source_range().len,
-                    ));
-                    *last_background_frame = Instant::now();
-                    redraw = true;
-                }
-            }
-            Ok(true) => {
-                let len = operation.source_range().len;
-                *import = None;
-                ui.import_in_progress = false;
-                ui.dialog = None;
-                if old_len != ui.editor.document().len() {
-                    ui.reset_structural_view();
-                }
-                ui.clear_hex_entry();
-                ui.entry_column = EntryColumn::Hex;
-                ui.file_access = FileAccess::Write;
-                ui.notice(format!(
-                    "Staged {len} imported bytes | F9 saves | Esc discards"
-                ));
-                redraw = true;
-            }
-            Err(error) => {
-                *import = None;
-                ui.block_import_failed(error.to_string());
-                redraw = true;
-            }
-        }
-    }
+    let mut redraw = false;
     if ui.editor.is_searching() {
         ui.advance_search();
         redraw = true;

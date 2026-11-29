@@ -69,9 +69,11 @@ The frontend scans one bounded step per event-loop iteration.
    syncs and publishes the checkpoint before full staging starts. During the
    flush, the terminal redraws on resize and acknowledges Esc or Ctrl+C with
    a cancellation message. Any filesystem call already in progress can finish
-   before cleanup. Stream the complete logical document in 64 KiB blocks.
-   Canceling at any of these stages retains the edit history and drops the
-   checkpoint and temporary stage.
+   before cleanup. A scoped worker streams both the checkpoint and the complete
+   logical document in 64 KiB blocks. While a filesystem call is pending, the
+   terminal can show cancellation and continue redrawing without reading the
+   document. The worker stops before its next chunk. After it joins, the editor
+   drops the checkpoint and stage and retains the edit history.
 5. Show the finishing phase before handing the staged file to a scoped worker.
    The terminal handles resize and accepts Esc or Ctrl+C until publication
    starts. It holds up to 32 ordinary key events for the editor after success.
@@ -371,8 +373,9 @@ outputs require confirmation and must pass destination identity, permission,
 ownership, and link checks. Append uses the verified output length. Absolute
 offsets preserve outside bytes and can create a sparse, zero-filled gap.
 
-The export steps stage at most one 64 KiB copy buffer of logical or existing
-output bytes per iteration. Source and existing-destination identities are
+Scoped workers stage at most one 64 KiB copy buffer of logical or existing
+output bytes per iteration. The terminal can redraw and acknowledge cancellation
+while a chunk's file I/O is pending. Source and existing-destination identities are
 checked before commit. A newly created destination uses a no-clobber commit.
 Existing destinations follow the same replacement, temporary-path checks,
 metadata limits, and final-check race policy as save. Esc drops the temporary

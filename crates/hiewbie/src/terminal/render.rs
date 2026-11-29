@@ -43,6 +43,56 @@ pub(super) fn render_finishing_write(
     render_finishing_dialog(frame, area, write, phase);
 }
 
+pub(super) fn render_staging(
+    frame: &mut Frame<'_>,
+    progress: super::staging::Progress,
+    canceled: bool,
+) {
+    use super::staging::Progress;
+
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    let (title, cancel_status) = match progress {
+        Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
+        Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
+        Progress::Import(..) => (" Import ", "Canceling block import"),
+    };
+    let mut lines = if canceled {
+        vec![
+            Line::raw(cancel_status),
+            Line::raw("Waiting for pending file I/O"),
+        ]
+    } else {
+        match progress {
+            Progress::Checkpoint(copied, total) => vec![
+                Line::raw("Recording recovery checkpoint"),
+                Line::raw(format!("{copied} / {total} bytes")),
+            ],
+            Progress::Save(copied, total) => vec![
+                Line::raw(format!("Staged: {copied} bytes")),
+                Line::raw(format!("Total: {total} bytes")),
+            ],
+            Progress::Block(copied, total) => vec![
+                Line::raw("Staging block output"),
+                Line::raw(format!("{copied}/{total} bytes")),
+            ],
+            Progress::Patch(Some((stage, completed, total))) => vec![
+                Line::raw(super::patches::stage_name(stage)),
+                Line::raw(format!("{completed}/{total} bytes")),
+            ],
+            Progress::Patch(None) => vec![Line::raw("Preparing patch")],
+            Progress::Import(copied, total) => vec![
+                Line::raw("Staging block import"),
+                Line::raw(format!("{copied}/{total} bytes")),
+            ],
+        }
+    };
+    if !canceled {
+        lines.push(Line::raw("Esc cancels"));
+    }
+    render_write_notice(frame, area, title, lines);
+}
+
 pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);

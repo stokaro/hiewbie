@@ -184,51 +184,85 @@ impl BlockImport {
     /// Stage one chunk. The following tick after the last chunk is the only
     /// point at which the editor can be changed.
     pub fn step(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
-        let result = self.advance(editor);
+        if self.is_staged() {
+            self.apply(editor)?;
+            return Ok(true);
+        }
+        self.stage_step(editor)?;
+        Ok(false)
+    }
+
+    /// The private snapshot is complete and can be reviewed before applying it.
+    pub const fn is_staged(&self) -> bool {
+        self.staging.is_some() && self.copied == self.range.len
+    }
+
+    pub fn stage_step(&mut self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
+        let result = self
+            .check_destination(editor)
+            .and_then(|()| self.copy_chunk());
         if result.is_err() {
             self.staging = None;
         }
         result
     }
 
-    fn advance(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
+    fn check_destination(&self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
         let destination = editor.document().source();
         if destination.handle != self.destination_handle
             || destination.fingerprint != self.destination_fingerprint
         {
             return Err(SaveError::Unsupported("The import destination changed"));
         }
+        Ok(())
+    }
+
+    fn copy_chunk(&mut self) -> Result<(), SaveError> {
         let staging = self
             .staging
             .as_mut()
             .ok_or(SaveError::Unsupported("No active block import"))?;
         let count = (self.range.len - self.copied).min(staging.buffer.len() as u64) as usize;
-        if count != 0 {
-            let mut read = 0;
-            while read < count {
-                let offset = FileOffset::new(self.range.offset.get() + self.copied + read as u64);
-                let size = save_io(
-                    "reading the import range",
-                    self.source
-                        .read_at(offset, &mut staging.buffer[read..count]),
-                )?;
-                if size == 0 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::UnexpectedEof,
-                        "the import source was truncated",
-                    )
-                    .into());
-                }
-                read += size;
-            }
-            save_io(
-                "writing the temporary import snapshot",
-                staging.file.write_all(&staging.buffer[..count]),
+        let mut read = 0;
+        while read < count {
+            let offset = FileOffset::new(self.range.offset.get() + self.copied + read as u64);
+            let size = save_io(
+                "reading the import range",
+                self.source
+                    .read_at(offset, &mut staging.buffer[read..count]),
             )?;
-            self.copied += count as u64;
-            return Ok(false);
+            if size == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the import source was truncated",
+                )
+                .into());
+            }
+            read += size;
         }
+        save_io(
+            "writing the temporary import snapshot",
+            staging.file.write_all(&staging.buffer[..count]),
+        )?;
+        self.copied += count as u64;
+        Ok(())
+    }
 
+    /// Apply once, after the terminal has finished polling for cancellation.
+    pub fn apply(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        if !self.is_staged() {
+            return Err(SaveError::Unsupported("The import snapshot is incomplete"));
+        }
+        let result = self.apply_staged(editor);
+        if result.is_err() {
+            self.staging = None;
+        }
+        result
+    }
+
+    fn apply_staged(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        self.check_destination(editor)?;
+        let destination = editor.document().source();
         save_io(
             "checking the source before staging the edit",
             self.source.check_unchanged(),
@@ -249,7 +283,7 @@ impl BlockImport {
                 _reservation: staging.reservation,
             }),
         )?;
-        Ok(true)
+        Ok(())
     }
 }
 

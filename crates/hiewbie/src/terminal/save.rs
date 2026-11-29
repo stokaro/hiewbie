@@ -155,32 +155,29 @@ impl Ui<FileSource> {
         None
     }
 
-    pub(super) fn progress_save(&mut self, save: &mut Option<SaveJob>) -> SaveAdvance {
-        let Some(job) = save.as_mut() else {
-            return SaveAdvance::Idle;
-        };
-        if job.checkpoint_needs_sync() {
-            self.save_display = Some(SaveDisplay::SyncingCheckpoint);
-            return SaveAdvance::ChangedPhase;
-        }
-        if job.is_staged() {
-            self.save_display = Some(SaveDisplay::Finishing(if job.is_copy() {
-                FileWrite::Copy
-            } else {
-                FileWrite::Replace
-            }));
-            return SaveAdvance::ChangedPhase;
-        }
-        if let Err(error) = job.stage_step(self.editor.document_mut()) {
-            *save = None;
-            self.finish_save(Err(error));
-            return SaveAdvance::ChangedPhase;
-        }
-        self.show_save_progress(job);
-        if job.is_staged() || job.checkpoint_needs_sync() {
-            SaveAdvance::ChangedPhase
-        } else {
-            SaveAdvance::Copied
+    pub(super) fn complete_save_staging(
+        &mut self,
+        save: &mut Option<SaveJob>,
+        result: Result<(), SaveError>,
+    ) {
+        match result {
+            Ok(()) => {
+                let job = save.as_ref().expect("staged save");
+                self.save_display = Some(if job.checkpoint_needs_sync() {
+                    SaveDisplay::SyncingCheckpoint
+                } else {
+                    SaveDisplay::Finishing(if job.is_copy() {
+                        FileWrite::Copy
+                    } else {
+                        FileWrite::Replace
+                    })
+                });
+            }
+            Err(SaveError::Canceled) => self.cancel_save(save),
+            Err(error) => {
+                *save = None;
+                self.finish_save(Err(error));
+            }
         }
     }
 
@@ -333,7 +330,7 @@ pub(super) fn checkpoint_sync_with_events(
 
 const FINISHING_INPUT_LIMIT: usize = 32;
 
-fn file_write_with_events<T: Send>(
+pub(super) fn file_write_with_events<T: Send>(
     write: impl FnOnce() -> Result<T, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
@@ -364,10 +361,4 @@ fn file_write_with_events<T: Send>(
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     })
-}
-
-pub(super) enum SaveAdvance {
-    Idle,
-    Copied,
-    ChangedPhase,
 }

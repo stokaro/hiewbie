@@ -152,8 +152,9 @@ cannot provide.
 Native save first records and syncs the pending edit ranges in a private
 checkpoint. A scoped worker flushes it while the terminal handles resize and
 cancellation. A cancellation request stops full-image staging after a pending
-filesystem call returns. The terminal then stages the selected document revision
-in bounded chunks. A scoped worker syncs the staged bytes and upgrades the
+filesystem call returns. A scoped worker stages the selected document revision
+in bounded chunks. Resize and cancellation remain available while a chunk is
+being read or written. A scoped worker syncs the staged bytes and upgrades the
 checkpoint to a complete recovery record before applying and flushing metadata
 and rechecking identities. The terminal processes resize and cancellation
 during these checks. The worker claims the publication phase immediately before
@@ -195,8 +196,10 @@ for destination collision and cancellation behavior.
 
 Native block import follows the existing piece layout and composite history.
 The native adapter captures the source identity, stages the reviewed range
-in bounded chunks, and hands an immutable snapshot to the shared editor.
-The editor validates the destination revision before publishing one splice.
+in bounded chunks on a scoped worker, and hands an immutable snapshot to the
+shared editor. An Escape received after the final read still discards the
+snapshot before apply. The editor validates the destination revision before
+publishing one splice.
 The snapshot stays available to logical reads, undo/redo, and F9 save
 through a shared backing object. See the [storage ADR](adr/0001-document-storage.md#block-import).
 
