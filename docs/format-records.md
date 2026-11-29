@@ -98,9 +98,11 @@ decoded content and navigation require the bounded logical-view work in
 
 ## PE32 and PE32+
 
-In the PE header overview, F10 opens the directory inventory and F12 opens a
-list of resource data entries. T opens the complete structure list, including
-resource links, base relocation blocks and individual certificate records. F8
+In the PE header overview, F10 opens the directory inventory, F11 goes to the
+first stored TLS callback when it has checked file backing, and F12 lists
+resource data entries. An absent or unmappable first callback leaves the
+header and cursor in place. T opens the complete structure list, including
+each TLS callback record and its checked target. F8
 returns to the header overview; Enter and R follow the selected content and
 metadata respectively.
 
@@ -117,7 +119,10 @@ RVA without a span.
 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
 | Debug | 28-byte descriptors, type, size and both address fields; explicit file-only payloads work, and conflicting pointers have no destination |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
-| Exception, TLS, Load Configuration, remaining declared indices | Raw descriptor and checked bytes. Machine-specific unwind records, callbacks, versioned loader fields and remaining payloads stay uninterpreted |
+| TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
+| Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
+| Load Configuration | Size-versioned PE32 and PE32+ fields through GuardLongJumpTargetCount. Checked cookie and CFG pointer storage. Bounded x86 SafeSEH, Guard CF function, and address-taken IAT records |
+| Remaining declared indices | Raw descriptor and checked bytes; payload interpretation is unavailable |
 
 Resource names and child offsets are relative to the resource root. Leaf
 payloads use the image RVA domain and may be outside the resource directory.
@@ -130,14 +135,27 @@ remain available if traversal stops on malformed content or a resource limit.
 A mapped range must fit entirely in one nonoverlapping file-backed region. A
 partial overlap, cross-region extent, zero-fill, or disk padding yields no
 fabricated target. Security and file-only debug data use raw file offsets.
-Certificate records describe a table's presence. Editing a resource or
-relocation as raw bytes saves exactly the pending byte changes. The editor
+The Load Configuration view uses preferred image VAs for its pointer
+fields and RVAs for table entries. Cookie and CFG pointers lead to file-backed
+storage, never to inferred runtime contents. Guard CF and address-taken IAT
+entries preserve their declared stride including extra metadata bytes.
+Tables above 256 entries keep a checked raw target. Long-jump table contents,
+partial fields, later revisions, and bytes beyond the embedded size stay raw.
+[PE field layouts](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format),
+[Guard CF metadata](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata),
+[AArch64 unwind layout](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling).
+
+Certificate records describe a table's presence. Editing resource, relocation,
+or loader data as raw bytes saves exactly the pending byte changes. The editor
 preserves certificate and overlay bytes and makes no signature-validity claim
 after an edit. Signature impact and checksum repair are tracked in #80.
 
 [Generated fixtures](../tests/fixtures/pe_directories.rs) cover duplicate named and
 ordinal paths, cyclic metadata, machine-specific relocation types, overlapping
-spans, malformed sizes, and file-only certificates.
+spans, malformed sizes, file-only certificates, TLS callbacks, and versioned
+configuration. Core tests cover AMD64 and AArch64 exception layouts and
+bounded PE32/PE32+ reads on a synthetic 1 TiB source. The native integration
+test verifies paged record output and exact file bytes after raw writes.
 [Native terminal replay](evidence/pe-directories.cast) follows both descriptor and
 payload targets and verifies the saved bytes and untouched overlay.
 

@@ -336,3 +336,20 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn pe_f11_uses_only_the_first_stored_tls_callback() {
+    for (first, expected) in [(0x401030, Some(0x230)), (0x499000, None), (0, None)] {
+        let mut original = pe_directories::runtime_sample(0x8664);
+        pe_directories::dword(&mut original, 0x560, first);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        let header = screen(&mut ui, 110, 30);
+        assert!(header.lines().last().unwrap().contains("Tls"), "{header}");
+        key(&mut ui, KeyCode::F(11));
+        assert_eq!(ui.editor.cursor().get(), expected.unwrap_or(0));
+        assert_eq!(ui.dialog.is_none(), expected.is_some());
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}

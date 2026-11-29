@@ -851,6 +851,7 @@ const PE_HEADER: &[Entry] = &[
     function("F7", "Import", "Inspect import records"),
     function("F9", "Export", "Inspect export records"),
     function("F10", "Dir", "Inspect PE data directories"),
+    function("F11", "Tls", "Go to the first stored TLS callback"),
     function("F12", "Resour", "Inspect resource payload records"),
 ];
 

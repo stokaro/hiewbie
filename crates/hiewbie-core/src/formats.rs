@@ -238,6 +238,10 @@ pub enum StructureKind {
     Certificate,
     DebugDirectory,
     DebugData,
+    ThreadLocal,
+    TlsCallback,
+    LoadConfiguration,
+    Unwind,
     EntryPoint,
 }
 
@@ -254,6 +258,10 @@ impl fmt::Display for StructureKind {
             Self::Certificate => "certificate",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
+            Self::ThreadLocal => "TLS",
+            Self::TlsCallback => "TLS callback",
+            Self::LoadConfiguration => "load configuration",
+            Self::Unwind => "unwind",
             Self::EntryPoint => "entry point",
         })
     }
