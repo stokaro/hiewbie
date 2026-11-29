@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "observation_date": "2026-11-29",
+  "reference_version": "8.63",
+  "environment": {
+    "runtime": "Windows Server Core LTSC 2022 container, process isolation, x86-64",
+    "terminal_cells": "80x25",
+    "console_transport": "Interactive Windows console with WriteConsoleInputW key events"
+  },
+  "fixture": {
+    "provenance": "generated",
+    "bytes": "20 through 5F inclusive",
+    "marked_file_offsets": [2, 4],
+    "offsets_are_inclusive": true
+  },
+  "dialog": {
+    "outer_rect_xywh_zero_based": [2, 9, 75, 7],
+    "double_border_left_top_right_bottom_zero_based": [4, 10, 74, 14],
+    "shadow_offset_xy": [2, 1],
+    "text_field_xy_width": [13, 11, 20],
+    "hex_field_xy_width": [13, 13, 60],
+    "empty_field_glyph": "░",
+    "panel_console_attribute": "70",
+    "active_field_console_attribute": "3F",
+    "initial_caret_xy": [13, 13],
+    "caret_after_one_hex_digit_xy": [14, 13],
+    "caret_after_two_hex_digits_xy": [16, 13],
+    "assembler_initial_caret_xy": [8, 16],
+    "assembler_bottom_title": "CodeSize: 16, CommandSelect: Off"
+  },
+  "observations": [
+    {"action": "Enter ABCD in the initial Hex field and confirm once.", "marked_result_hex": "AB CD AB"},
+    {"action": "Enter A in Hex and confirm.", "marked_result_hex": "A0 A0 A0"},
+    {"action": "Enter A B1 in Hex and confirm.", "marked_result_hex": "AB 10 AB"},
+    {"action": "Switch to ASCII with Tab, enter 1234, and confirm.", "marked_result_hex": "31 32 33"},
+    {"action": "Press Enter with an empty pattern, or cancel the form with Esc.", "marked_result_hex": "22 23 24"},
+    {"action": "Press F7, enter NOP, and confirm in the nested prompt.", "result": "The parent form shows byte 90 and its OEM character. The nested prompt stays open with cleared input and Esc returns to the parent form."}
+  ],
+  "hiewbie_comparison": {
+    "target": "x86_64-pc-windows-gnu",
+    "execution": "Native Windows process in the same container class",
+    "matched_dialog_cells": "Outer panel, double frame, and fields on first open, after one and two Hex digits, on ASCII focus, and on nested assembler entry",
+    "matched_main_dialog_attributes": "Rows 10 through 14 in each checked state",
+    "matched_caret_xy": [[13, 13], [14, 13], [16, 13], [13, 11], [8, 16]],
+    "hiewbie_native_caret_size_percent": 25,
+    "persisted_marked_bytes_after_explicit_save": ["AB CD AB", "31 32 33", "90 AB 90", "A0 A0 A0"],
+    "canceled_draft_marked_bytes": "22 23 24",
+    "untouched_bytes_preserved_in_all_cases": true
+  },
+  "open": [
+    "F2 OpSize, F4 CommandSelect, and PC-relative addressing in the nested assembler.",
+    "Alternate translation tables, width changes, and graphical Windows Terminal behavior."
+  ],
+  "distribution_and_raw_capture_in_repository": false
+}

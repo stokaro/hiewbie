@@ -27,7 +27,9 @@ pub mod strings;
 pub mod symbols;
 
 pub use analysis::{CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
-pub use block::{BlockBoundary, BlockSelection};
+pub use block::{
+    BlockBoundary, BlockFillProgress, BlockPattern, BlockSelection, MAX_BLOCK_PATTERN_BYTES,
+};
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, COMMANDS, Command, CommandInfo, Editor, Effect,

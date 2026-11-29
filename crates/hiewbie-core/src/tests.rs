@@ -784,6 +784,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ResizeBlock,
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
+        Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
         Command::OpenCalculator,
         Command::OpenAssembly,
@@ -1346,4 +1347,173 @@ fn screen_export_requests_the_frontend_without_mutating_an_edit() {
         .read_at(FileOffset::new(0), &mut bytes)
         .unwrap();
     assert_eq!(bytes, [0xa5, 2, 3]);
+}
+
+#[test]
+fn block_fill_is_one_reversible_edit_with_original_byte_provenance() {
+    let mut editor = Editor::new(memory(b"0123456789"), false);
+    editor.dispatch(Command::Goto(offset(6))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    let selection = editor.block_selection();
+    let pattern = BlockPattern::new(&[0xAB, 0xCD]).unwrap();
+
+    assert_eq!(
+        editor.dispatch(Command::FillBlock(pattern)).unwrap(),
+        Effect::None
+    );
+    assert_eq!(editor.block_fill_position(), Some((0, 5)));
+    assert!(!editor.is_editing());
+    assert_eq!(logical(editor.document_mut()), b"0123456789");
+    assert_eq!(
+        editor.advance_block_fill().unwrap(),
+        BlockFillProgress::Complete { changed: true }
+    );
+    assert!(editor.is_editing());
+    assert_eq!(editor.block_selection(), selection);
+    assert_eq!(logical(editor.document_mut()), b"01\xAB\xCD\xAB\xCD\xAB789");
+
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(editor.document_mut()), b"0123456789");
+    editor.dispatch(Command::Redo).unwrap();
+    editor.dispatch(Command::Goto(offset(3))).unwrap();
+    assert!(editor.document().is_byte_modified(offset(3)));
+    editor.dispatch(Command::RestoreByte).unwrap();
+    assert!(!editor.document().is_byte_modified(offset(3)));
+    assert_eq!(logical(editor.document_mut()), b"01\xAB3\xAB\xCD\xAB789");
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(editor.document_mut()), b"01\xAB\xCD\xAB\xCD\xAB789");
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert_eq!(logical(editor.document_mut()), b"0123456789");
+}
+
+#[test]
+fn block_fill_checks_one_chunk_at_a_time_and_publishes_only_after_success() {
+    struct SparseSource {
+        len: u64,
+        failure: Rc<Cell<Option<u64>>>,
+        largest_read: Rc<Cell<usize>>,
+    }
+
+    impl ByteSource for SparseSource {
+        fn len(&self) -> u64 {
+            self.len
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            self.largest_read
+                .set(self.largest_read.get().max(out.len()));
+            if self
+                .failure
+                .get()
+                .is_some_and(|failure| offset.get() >= failure)
+            {
+                return Err(io::Error::other("late block read failed"));
+            }
+            out.fill(0xEE);
+            Ok(out.len())
+        }
+    }
+
+    let first = (1 << 32) - 17;
+    let span = 16 * 1024 * 1024 + 1;
+    let failure = Rc::new(Cell::new(None));
+    let largest_read = Rc::new(Cell::new(0));
+    let source = SparseSource {
+        len: first + span + 1,
+        failure: Rc::clone(&failure),
+        largest_read: Rc::clone(&largest_read),
+    };
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::Goto(offset(first))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    editor
+        .dispatch(Command::Goto(offset(first + span - 1)))
+        .unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    let original_generation = editor.document().generation();
+    let pattern = BlockPattern::new(&[1, 2, 3]).unwrap();
+    editor.dispatch(Command::FillBlock(pattern)).unwrap();
+    assert_eq!(
+        editor.advance_block_fill().unwrap(),
+        BlockFillProgress::Checking {
+            checked: MAX_READ_BYTES as u64,
+            total: span
+        }
+    );
+    editor.cancel_block_fill();
+    assert!(editor.block_fill_position().is_none());
+    assert_eq!(editor.document().generation(), original_generation);
+
+    failure.set(Some(first + MAX_READ_BYTES as u64));
+    editor.dispatch(Command::FillBlock(pattern)).unwrap();
+    editor.advance_block_fill().unwrap();
+    assert!(editor.advance_block_fill().is_err());
+    assert!(editor.block_fill_position().is_none());
+    assert_eq!(editor.document().generation(), original_generation);
+    assert!(!editor.is_editing());
+    assert!(!editor.document().is_dirty());
+
+    failure.set(None);
+    editor.dispatch(Command::FillBlock(pattern)).unwrap();
+    while matches!(
+        editor.advance_block_fill().unwrap(),
+        BlockFillProgress::Checking { .. }
+    ) {}
+    assert_eq!(largest_read.get(), MAX_READ_BYTES);
+    let mut bytes = [0; 4];
+    let tail = first + span - 3;
+    editor
+        .document_mut()
+        .read_at(offset(tail), &mut bytes)
+        .unwrap();
+    let phase = ((span - 3) % 3) as usize;
+    assert_eq!(
+        bytes,
+        [
+            pattern.bytes()[phase],
+            pattern.bytes()[(phase + 1) % 3],
+            pattern.bytes()[(phase + 2) % 3],
+            0xEE
+        ]
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    editor
+        .document_mut()
+        .read_at(offset(tail), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, [0xEE; 4]);
+}
+
+#[test]
+fn block_fill_requires_a_finished_writable_mark_and_ignores_an_unchanged_pattern() {
+    let zero = BlockPattern::new(&[0]).unwrap();
+    assert!(BlockPattern::new(&[]).is_err());
+    assert!(BlockPattern::new(&[0; MAX_BLOCK_PATTERN_BYTES + 1]).is_err());
+    let mut readonly = Editor::new(memory(&[0; 5]), true);
+    readonly.dispatch(Command::SelectWholeBlock).unwrap();
+    assert!(matches!(
+        readonly.dispatch(Command::FillBlock(zero)),
+        Err(Error::ReadOnly)
+    ));
+
+    let mut editor = Editor::new(memory(&[0; 5]), false);
+    assert!(editor.dispatch(Command::FillBlock(zero)).is_err());
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    assert!(editor.dispatch(Command::FillBlock(zero)).is_err());
+    editor.dispatch(Command::SelectWholeBlock).unwrap();
+    let original_generation = editor.document().generation();
+    editor.dispatch(Command::FillBlock(zero)).unwrap();
+    assert_eq!(
+        editor.advance_block_fill().unwrap(),
+        BlockFillProgress::Complete { changed: false }
+    );
+    assert_eq!(editor.document().generation(), original_generation);
+    assert!(!editor.is_editing());
+
+    editor.dispatch(Command::FillBlock(zero)).unwrap();
+    editor.dispatch(Command::ClearBlock).unwrap();
+    assert!(editor.advance_block_fill().is_err());
+    assert!(editor.block_fill_position().is_none());
 }

@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, io, mem::size_of, sync::Arc};
 mod layout;
 #[cfg(test)]
 mod structural_tests;
-use layout::{Layout, Origin};
+use layout::{Layout, Origin, pattern_phase};
 
 use crate::{Error, FileOffset};
 
@@ -192,8 +192,7 @@ impl<S: ByteSource> Document<S> {
     #[must_use]
     pub fn is_byte_modified(&self, offset: FileOffset) -> bool {
         offset.get() < self.len
-            && (self.layout.source_offset(offset.get()).is_none()
-                || self.overlay.contains_key(&offset.get()))
+            && (self.layout.is_modified(offset.get()) || self.overlay.contains_key(&offset.get()))
     }
 
     /// Logical byte revision. Searches reject the exhausted `u64::MAX` state.
@@ -317,6 +316,21 @@ impl<S: ByteSource> Document<S> {
         self.delete(length, self.len - length.get())
     }
 
+    pub(crate) fn stage_pattern(
+        &mut self,
+        range: crate::formats::FileRange,
+        pattern: crate::BlockPattern,
+    ) -> Result<(), Error> {
+        self.check_range(range.offset, range.len)?;
+        if range.len == 0 {
+            return Ok(());
+        }
+        let at = range.offset.get();
+        let bytes: Arc<[u8]> = Arc::from(pattern.bytes());
+        let after = self.layout.with_pattern(at, at + range.len, bytes)?;
+        self.commit_splice(at, range.len, range.len, after, pattern.bytes().len())
+    }
+
     fn splice(
         &mut self,
         offset: FileOffset,
@@ -338,6 +352,17 @@ impl<S: ByteSource> Document<S> {
             })?;
         let at = offset.get();
         let after = self.layout.splice(at, removed_len, inserted_len, origin)?;
+        self.commit_splice(at, removed_len, inserted_len, after, literal_bytes)
+    }
+
+    fn commit_splice(
+        &mut self,
+        at: u64,
+        removed_len: u64,
+        inserted_len: u64,
+        after: Layout,
+        literal_bytes: usize,
+    ) -> Result<(), Error> {
         let mut removed_patches = Vec::new();
         let max_removed = MAX_HISTORY_BYTES / size_of::<(u64, u8)>();
         for (&position, &byte) in self.overlay.range(at..at + removed_len) {
@@ -373,6 +398,12 @@ impl<S: ByteSource> Document<S> {
             .layout
             .source_offset(offset.get())
             .ok_or(Error::NoSourceOrigin)?;
+        if self.layout.is_pattern(offset.get()) {
+            // Restore the original source extent, including its modification
+            // state, rather than adding a sparse patch over the fill.
+            Self::read_source_exact(&mut self.source, source, &mut [0])?;
+            return self.splice(offset, 1, 1, Origin::Source(source), 0);
+        }
         let Some(before) = self.overlay.get(&offset.get()).copied() else {
             return Ok(());
         };
@@ -514,6 +545,15 @@ impl<S: ByteSource> Document<S> {
                     Self::read_source_exact(&mut self.source, origin + relative, target)?
                 }
                 Origin::Fill(byte) => target.fill(*byte),
+                Origin::Pattern { bytes, phase, .. } => {
+                    let at = pattern_phase(*phase, relative, bytes.len());
+                    for (out, byte) in target
+                        .iter_mut()
+                        .zip(bytes[at..].iter().chain(bytes.iter().cycle()))
+                    {
+                        *out = *byte;
+                    }
+                }
                 Origin::Literal { bytes, start } => {
                     let at = start + relative as usize;
                     target.copy_from_slice(&bytes[at..at + count]);

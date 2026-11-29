@@ -2,7 +2,7 @@ use std::{fmt, sync::Arc};
 
 use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
 use crate::assembly::{self, AssemblyError};
-use crate::block::{BlockBoundary, BlockMark, BlockSelection};
+use crate::block::{BlockBoundary, BlockMark, BlockPattern, BlockSelection};
 use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
@@ -44,7 +44,10 @@ impl fmt::Display for ViewMode {
 }
 
 mod assembly_patch;
+mod block_fill;
 mod integer_edit;
+
+use block_fill::BlockFill;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
@@ -69,6 +72,7 @@ pub enum Command {
     SelectWholeBlock,
     ResizeBlock,
     GotoBlockBoundary(BlockBoundary),
+    FillBlock(BlockPattern),
     ExportBlock,
     ExportScreen,
     OpenCalculator,
@@ -147,6 +151,7 @@ impl Command {
             Self::SelectWholeBlock => "block.select-all",
             Self::ResizeBlock => "block.resize",
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
+            Self::FillBlock(_) => "block.fill",
             Self::ExportBlock => "block.export",
             Self::ExportScreen => "view.export-screen",
             Self::OpenCalculator => "tools.calculator",
@@ -302,6 +307,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "block.goto-boundary",
         description: "Go to the first or last selected byte",
+    },
+    CommandInfo {
+        id: "block.fill",
+        description: "Check and stage a repeated pattern over the completed block",
     },
     CommandInfo {
         id: "block.export",
@@ -526,6 +535,7 @@ pub struct Editor<S: ByteSource> {
     strings: Option<(StringScope, StringScan)>,
     references: ReferenceSearch,
     block: Option<BlockMark>,
+    block_fill: Option<BlockFill>,
     bookmarks: Bookmarks,
     navigation: NavigationHistory,
     display_base: DisplayBase,
@@ -546,6 +556,7 @@ impl<S: ByteSource> Editor<S> {
             strings: None,
             references: ReferenceSearch::default(),
             block: None,
+            block_fill: None,
             bookmarks: Bookmarks::default(),
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
@@ -719,22 +730,32 @@ impl<S: ByteSource> Editor<S> {
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
+        self.assemble_at_offset(source, self.cursor, false)
+    }
+
+    fn assemble_at_offset(
+        &mut self,
+        source: &str,
+        offset: FileOffset,
+        block_pattern: bool,
+    ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
-        let mode = context
-            .mode
-            .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        let (address, mapped) = self.analysis.address_at(self.cursor)?;
-        if !mapped || self.cursor.get() >= self.document.len() {
+        let mode = if block_pattern {
+            self.block_assembly_mode()
+        } else {
+            context.mode
+        }
+        .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
+        let (address, mapped) = self.analysis.address_at(offset)?;
+        if !mapped || (offset.get() >= self.document.len() && !(block_pattern && context.raw)) {
             return Err(analysis_error(
                 "Current offset has no file-backed instruction address",
             ));
         }
-        // Object sections may share a virtual range while owning distinct file
-        // bytes. A forward mapping alone cannot identify the instruction's PC.
-        // Raw addresses already use checked base + offset arithmetic above.
+        // Object sections can share a virtual range while owning distinct file bytes.
         if self.analysis.executable.is_some()
-            && self.analysis.operand_offset(address, self.document.len())? != self.cursor
+            && self.analysis.operand_offset(address, self.document.len())? != offset
         {
             return Err(analysis_error(
                 "Instruction address does not map back to the current offset",
@@ -1284,6 +1305,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
             Command::ExportScreen => return Ok(Effect::ExportScreen),
+            Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
             Command::ExportBlock => {
                 self.require_block_view()?;
                 let block = self

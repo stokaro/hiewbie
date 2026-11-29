@@ -977,6 +977,33 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    path, mtime_ns = fixture(directory)
+    alt_f2 = b"\x1b[1;3Q"
+    with PtySession(binary, path, "repeat a pattern over the marked block", record=record) as session:
+        session.send(F5 + b"4\r", "Goto offset 4")
+        session.send(b"*" + LEFT * 2 + b"*", "Mark offsets 2–4 in reverse")
+        session.send(alt_f2, "Open FilBlk", expect_output=b"Hex:")
+        session.send(b"00", "Draft a Hex pattern")
+        session.send(ESC, "Cancel the draft")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+        session.send(alt_f2, "Open FilBlk again", expect_output=b"Hex:")
+        session.send(F7, "Open the pattern assembler", expect_output=b"CodeSize: 16")
+        session.send(b"NOP\r", "Append one NOP to the pattern")
+        session.send(ESC, "Return to the fill form")
+        session.send(b"AB", "Append byte AB")
+        session.send(b"\r", "Stage the repeated pattern")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(F9, "Commit the marked block", commit_path=path)
+        expected = bytearray(FIXTURE_BYTES)
+        expected[2:5] = b"\x90\xAB\x90"
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
@@ -1745,6 +1772,7 @@ def main() -> int:
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
+    parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
     parser.add_argument("--record-jump-table", type=Path, help="record custom Decode branch labels and return")
@@ -1779,6 +1807,8 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
+            fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
+            print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
@@ -1938,6 +1968,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Block recording: {options.record_block}")
+        if options.record_block_fill is not None:
+            write_recording(
+                options.record_block_fill,
+                fill_events,
+                title="hiewbie block fill: repeating Hex pattern, nested assembly, and save",
+                filename=FIXTURE_NAME,
+            )
+            print(f"Block fill recording: {options.record_block_fill}")
         if options.record_jump_table is not None:
             write_recording(
                 options.record_jump_table,

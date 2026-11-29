@@ -81,7 +81,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-003 | Implemented | [C], [N], [P]: discard restores original bytes and does not rewrite mtime. |
 | EDIT-004 | Implemented | [C], [N], [T]: successful save rebases and clears transaction/history. |
 | EDIT-005 | Partial | [C], [A], [T]: bounded overwrite/restore command undo/redo refreshes Code and remains distinct from source-byte restoration. [Patch preview] and [Assembly replay] verify one undo boundary per textual patch. [Structural tests] cover reversible insert/delete/truncate with shifted overwrites. General block transactions remain open. |
-| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite, raw block export, and [Structural replay] for insert/delete/truncate. Copy/move, pattern fill, and arbitrary import remain open. |
+| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite, raw block export, and [Structural replay] for insert/delete/truncate. [Block fill observation] and [Block fill replay] cover repeated Hex/ASCII patterns, nested assembly, and staged save. Copy/move and arbitrary import remain open. |
 | EDIT-007 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 | EDIT-008 | Partial | [C], [N], [Fuzz]: ranges and limits validated before mutation; bounded command fuzzing checks rejected operations and retained history against an independent byte model. Later edit operations remain pending. |
 | EDIT-009 | Partial | [C], [N], [Storage]: atomic logical edits and documented replacement commit point. |
@@ -152,7 +152,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | ASM-002 | Partial | [Assembly] and [AArch64 Assembly]: mode, instruction order and checked mapped or raw address drive encoding. Additional ISA and profile coverage remains open. |
 | ASM-003 | Partial | [Patch preview] and [Commands]: Ctrl+P reviews actual bytes, ISA, address, and range. The HIEW default applies a fitting encoding immediately. Browser integration remains open. |
 | ASM-004 | Implemented | [Patch preview] and [Assembly UI] reject larger candidates until the user explicitly widens the contiguous file-backed span. Rejected actions preserve bytes and undo state. |
-| ASM-005 | Partial | [Patch preview] and [Assembly UI]: explicit x86 or aligned A64 NOP padding and Alt+F2 without a marked block. Full original Alt+F2 behavior remains open. |
+| ASM-005 | Partial | [Patch preview] and [Assembly UI]: explicit x86 or aligned A64 NOP padding and Alt+F2 without a marked block. [Block fill observation] covers the separate marked-block dialog and nested assembler entry. Full original nested assembler controls remain open. |
 | ASM-006 | Partial | [Assembly] and [AArch64 Assembly]: syntax, range and missing names preserve bytes, cursor, generation and undo/redo in the core adapter. [Assembly UI] exercises the nested alert and cancellation. Broader grammar and original diagnostics remain open. |
 | ASM-007 | Partial | [Assembly] and [AArch64 Assembly]: published mode, syntax, labels and implemented families. Complete HIEW grammar and wider extension support remain open. |
 | ASM-008 | Partial | [Assembly] and [AArch64 Assembly]: range, address, mode, symbol and byte-order regressions plus independent A64 words. [Assembly replay] exercises the interactive routes on Unix PTY. Full platform qualification remains open. |
@@ -273,7 +273,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs; per-commit results are recorded in PR/CI, while the full required host/runtime matrix remains incomplete. |
 | TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows; interactive large-file benchmark pending. |
 | TEST-008 | Partial | [C], [T]: chunk-boundary literal matches in both directions, cancellation, and [native PTY search replay][Search replay]; latency benchmark pending. |
-| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact output and append. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. Overlapping block copy/move and general import remain open. |
+| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact output and append. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. [Block fill replay] covers selection, cancellation, and exact save. Core tests cover chunked failure, undo, and original-byte restoration. Overlapping block copy/move and general import remain open. |
 | TEST-010 | Implemented | [F], [D], [A], [ACLI], [Fuzz]: generated malformed/truncated formats, arithmetic overflow, overlaps, zero-fill and unmapped VAs; native/WASM corpus replay and separately budgeted coverage-guided CI. No exhaustive or complete-conformance claim. |
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
@@ -327,6 +327,8 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Block observation]: evidence/hiew-8.63-windows-blocks.json
 [Block export]: ../crates/hiewbie/tests/block_export.rs
 [Block replay]: evidence/block-workflow.cast
+[Block fill observation]: evidence/hiew-8.63-windows-block-fill.json
+[Block fill replay]: evidence/block-fill.cast
 [Structural replay]: evidence/structural-edits.cast
 [Structural tests]: ../crates/hiewbie-core/src/document/structural_tests.rs
 [Calculator observation]: evidence/hiew-8.63-windows-calculator.json

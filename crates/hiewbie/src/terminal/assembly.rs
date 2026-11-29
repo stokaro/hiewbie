@@ -81,35 +81,8 @@ impl AssemblyInput {
     }
 
     fn input_key(&mut self, key: KeyEvent) {
-        match (key.code, key.modifiers) {
-            (KeyCode::Left, KeyModifiers::NONE) => self.caret = self.caret.saturating_sub(1),
-            (KeyCode::Right, KeyModifiers::NONE) => {
-                self.caret = (self.caret + 1).min(self.source.len());
-            }
-            (KeyCode::Home, KeyModifiers::NONE) => self.caret = 0,
-            (KeyCode::End, KeyModifiers::NONE) => self.caret = self.source.len(),
-            (KeyCode::Backspace, KeyModifiers::NONE) if self.caret > 0 => {
-                self.caret -= 1;
-                self.source.remove(self.caret);
-            }
-            (KeyCode::Delete, KeyModifiers::NONE) if self.caret < self.source.len() => {
-                self.source.remove(self.caret);
-            }
-            _ if is_control_char(key, 'u') => {
-                self.source.clear();
-                self.caret = 0;
-            }
-            (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                if character.is_ascii() && !character.is_ascii_control() =>
-            {
-                if self.source.len() < MAX_SOURCE_BYTES {
-                    self.source.insert(self.caret, character);
-                    self.caret += 1;
-                } else {
-                    self.reject(Error::Assembly(AssemblyError::SourceLimit));
-                }
-            }
-            _ => {}
+        if let Err(error) = edit_source(key, &mut self.source, &mut self.caret) {
+            self.reject(Error::Assembly(error));
         }
     }
 
@@ -120,6 +93,41 @@ impl AssemblyInput {
             other => escaped_text(&other.to_string()),
         });
     }
+}
+
+pub(super) fn edit_source(
+    key: KeyEvent,
+    source: &mut String,
+    caret: &mut usize,
+) -> Result<(), AssemblyError> {
+    match (key.code, key.modifiers) {
+        (KeyCode::Left, KeyModifiers::NONE) => *caret = caret.saturating_sub(1),
+        (KeyCode::Right, KeyModifiers::NONE) => *caret = (*caret + 1).min(source.len()),
+        (KeyCode::Home, KeyModifiers::NONE) => *caret = 0,
+        (KeyCode::End, KeyModifiers::NONE) => *caret = source.len(),
+        (KeyCode::Backspace, KeyModifiers::NONE) if *caret > 0 => {
+            *caret -= 1;
+            source.remove(*caret);
+        }
+        (KeyCode::Delete, KeyModifiers::NONE) if *caret < source.len() => {
+            source.remove(*caret);
+        }
+        _ if is_control_char(key, 'u') => {
+            source.clear();
+            *caret = 0;
+        }
+        (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
+            if character.is_ascii() && !character.is_ascii_control() =>
+        {
+            if source.len() >= MAX_SOURCE_BYTES {
+                return Err(AssemblyError::SourceLimit);
+            }
+            source.insert(*caret, character);
+            *caret += 1;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn seed_source(mode: DecodeMode, instruction: DecodedInstruction) -> String {

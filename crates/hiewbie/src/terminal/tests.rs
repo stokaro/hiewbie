@@ -2912,3 +2912,80 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     assert_eq!(bytes(&mut ui), original);
     assert_eq!(ui.editor.document().generation(), 0);
 }
+
+#[test]
+fn block_fill_draws_the_reference_frame_focus_and_shadow() {
+    use ratatui::style::Color;
+
+    let mut ui = ui(b"012345");
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    assert!(ui.has_input_caret());
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), (13, 13).into());
+    let buffer = terminal.backend().buffer();
+    for (x, y, symbol) in [
+        (4, 10, "╔"),
+        (74, 10, "╗"),
+        (4, 14, "╚"),
+        (74, 14, "╝"),
+        (74, 9, "["),
+    ] {
+        assert_eq!(buffer[(x, y)].symbol(), symbol);
+    }
+    assert_eq!(buffer[(78, 15)].bg, Color::Black);
+    assert_eq!(buffer[(13, 11)].bg, Color::Gray);
+    assert_eq!(buffer[(13, 13)].bg, Color::Cyan);
+
+    type_text(&mut ui, "A B1");
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), (17, 13).into());
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10 ░"));
+    key(&mut ui, KeyCode::Tab);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), (15, 11).into());
+    assert_eq!(terminal.backend().buffer()[(13, 11)].bg, Color::Cyan);
+    assert_eq!(terminal.backend().buffer()[(13, 13)].bg, Color::Gray);
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.has_input_caret());
+    ui.advance_fill();
+    assert_eq!(bytes(&mut ui), [0xAB, 0x10, 0xAB, 0x10, 0xAB, 0x10]);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), b"012345");
+}
+
+#[test]
+fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
+    let mut ui = ui(b"01234");
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::F(7));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame
+            .lines()
+            .nth(17)
+            .unwrap()
+            .contains("CodeSize: 16, CommandSelect: Off")
+    );
+    type_text(&mut ui, "NOP");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 90 ░"));
+    assert_eq!(bytes(&mut ui), b"01234");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.block_fill_position().is_none());
+    assert_eq!(bytes(&mut ui), b"01234");
+
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "é1");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_fill();
+    assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
+}
