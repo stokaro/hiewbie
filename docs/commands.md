@@ -250,6 +250,11 @@ Text at offset zero. Enter on `..` returns to its parent and highlights the
 previous directory. Esc returns to the current document and retains the
 browser's directory, selection, sort, and mask for the next F9.
 
+Windows Files shows the actual read-only, archive, system, and hidden flags in
+the four-cell Attr column. Unix Files shows file type and permission bits,
+including special mode bits, in a Mode column. A symbolic link to a listed
+file or directory displays its own mode and follows the target on Enter.
+
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. F8 reverses the
 active sort. Alt+F4 reloads the current directory. F10 edits the filename mask with `*` and `?` wildcards

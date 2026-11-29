@@ -70,6 +70,11 @@ fn file_picker_has_reference_frame_metadata_selection_and_filter_caret() {
     let path = root.path();
     let file = path.join("space name.asm");
     fs::write(&file, b"abc").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    }
     let timestamp = UNIX_EPOCH + Duration::from_secs(1_776_428_430);
     fs::OpenOptions::new()
         .write(true)
@@ -84,15 +89,19 @@ fn file_picker_has_reference_frame_metadata_selection_and_filter_caret() {
     terminal.draw(|frame| picker.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
     let row = |y| (0..80).map(|x| buffer[(x, y)].symbol()).collect::<String>();
-    assert_eq!(buffer[(13, 3)].symbol(), "╔");
-    assert_eq!(buffer[(66, 21)].symbol(), "╝");
+    #[cfg(windows)]
+    let (left, right, heading, mode) = (13, 66, "Attr", ".a..");
+    #[cfg(unix)]
+    let (left, right, heading, mode) = (10, 69, "Mode      ", "-rw-r-----");
+    assert_eq!(buffer[(left, 3)].symbol(), "╔");
+    assert_eq!(buffer[(right, 21)].symbol(), "╝");
     assert_eq!(buffer[(39, 21)].symbol(), "*");
-    assert_eq!(buffer[(66, 2)].symbol(), "[");
+    assert_eq!(buffer[(right, 2)].symbol(), "[");
     assert_eq!(buffer[(15, 5)].bg, Color::Black);
     assert_eq!(buffer[(15, 4)].bg, Color::Cyan);
-    assert!(row(4).contains("│>UP---DIR<│Attr│---Date---│--Time--"));
+    assert!(row(4).contains(&format!("│>UP---DIR<│{heading}│---Date---│--Time--")));
     let (date, time) = timestamp::columns(&fs::metadata(&file).unwrap());
-    assert!(row(5).contains(&format!("space name.asm│         3│.a..│{date}│{time}")));
+    assert!(row(5).contains(&format!("space name.asm│         3│{mode}│{date}│{time}")));
 
     press(&mut picker, KeyCode::F(10));
     terminal.draw(|frame| picker.render(frame)).unwrap();
@@ -157,4 +166,67 @@ fn wildcard_filter_matches_full_names_and_can_retry_a_star() {
     ] {
         assert_eq!(filter::matches(pattern, name), expect, "{pattern} {name}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_file_picker_shows_modes_and_link_type_and_can_reveal_dotfiles() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let root = tempfile::tempdir().unwrap();
+    let ordinary = root.path().join("ordinary");
+    fs::write(&ordinary, b"x").unwrap();
+    fs::set_permissions(&ordinary, fs::Permissions::from_mode(0o600)).unwrap();
+    let hidden = root.path().join(".hidden");
+    fs::write(&hidden, b"").unwrap();
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o644)).unwrap();
+    let directory = root.path().join("directory");
+    fs::create_dir(&directory).unwrap();
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o750)).unwrap();
+    let link = root.path().join("link");
+    symlink(&directory, &link).unwrap();
+
+    let mut picker = FilePicker::new(root.path().into(), Some(&link));
+    picker.reload();
+    assert_eq!(names(&picker), ["..", "directory", "link", "ordinary"]);
+    assert_eq!(picker.selected_name(), link.file_name());
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let screen = |terminal: &Terminal<TestBackend>| {
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(80)
+            .map(|cells| cells.iter().map(|cell| cell.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let shown = screen(&terminal);
+    assert!(shown.contains("directory   │>SUB--DIR<│drwxr-x---│"));
+    assert!(shown.contains("link        │>SUB--DIR<│l"));
+    assert!(shown.contains("ordinary    │         1│-rw-------│"));
+    assert!(!shown.contains(".hidden"));
+
+    press(&mut picker, KeyCode::F(2));
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    assert!(screen(&terminal).contains(".hidden     │         0│-rw-r--r--│"));
+    assert_eq!(picker.selected_name(), link.file_name());
+    press(&mut picker, KeyCode::Enter);
+    assert_eq!(picker.directory, link);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_file_picker_uses_the_read_only_and_archive_flags() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("file.bin");
+    fs::write(&file, b"x").unwrap();
+    let ordinary = fs::metadata(&file).unwrap().permissions();
+    let mut read_only = ordinary.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&file, read_only).unwrap();
+    let flags = attributes::cells(&fs::metadata(&file).unwrap());
+    fs::set_permissions(&file, ordinary).unwrap();
+    assert_eq!(flags, ['r', 'a', '.', '.']);
 }

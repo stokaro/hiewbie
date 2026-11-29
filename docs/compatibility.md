@@ -58,6 +58,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   dimensions, terminal settings, and application state match. Include border
   types, padding, shadows, field positions, and native caret in the comparison.
   Preserve the dense 80x25 layout and verify resize behavior separately.
+  Display native filesystem attributes with the host's conventions, including
+  HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
 - **UI-010**: Keep every command reachable when the terminal cannot transmit its usual chord.
 - **UI-011**: Record visible deviations explicitly; never silently redefine a familiar command.
