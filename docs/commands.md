@@ -58,6 +58,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.resynchronize` | None | Start decoding at the selected byte and clear cached movement boundaries |
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
 | `view.cycle-mode` | None | Cycle Text → Hex → Code → Text |
+| `view.export-screen` | None | Request a text snapshot of the visible frame from the frontend |
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
 | `tools.strings` | None | Open the string collection interface in view mode |
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
@@ -283,6 +284,23 @@ Text's horizontal scroll when wrapping is off, or the active Code decoder
 mode. Bookmarks are held for the current open document. Stored bookmarks
 across separate openings, annotations, and general navigation return remain
 separate repository work.
+
+### Screen export
+
+Alt+P or Ctrl+P captures the visible native terminal frame, including the
+title, function keys, and any open editor dialog. In the assembler, Alt+P
+captures the screen and Ctrl+P opens the patch preview. Type a destination
+and press Enter. For an existing output, press Y to replace it or N to edit
+the path. Esc cancels. The source file and its aliases are refused as destinations.
+
+The snapshot contains UTF-8 text with LF line endings and spaces through the
+last column of each row. It includes characters rendered by the editor and
+omits colors and the terminal cursor. Resizing the window while the prompt is
+open leaves the captured frame at its original dimensions. Export preserves
+the open document, its pending edits, and the dialog underneath the prompt.
+
+The file format produced by HIEW 8.63 and browser download support remain
+tracked in [#35](https://github.com/stokaro/hiewbie/issues/35).
 
 ### Terminal focus
 

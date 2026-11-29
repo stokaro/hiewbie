@@ -774,6 +774,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ResizeBlock,
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
+        Command::ExportScreen,
         Command::OpenCalculator,
         Command::OpenAssembly,
         Command::NopInstruction,
@@ -1312,4 +1313,27 @@ fn browsing_files_preserves_the_document_and_is_unavailable_during_editing() {
     assert!(editor.is_editing());
     assert_eq!(logical(editor.document_mut()), b"aXc");
     assert_eq!(editor.dispatch(Command::Save).unwrap(), Effect::Save);
+}
+
+#[test]
+fn screen_export_requests_the_frontend_without_mutating_an_edit() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![1, 2, 3])), false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0xa5)).unwrap();
+    let cursor = editor.cursor();
+    let generation = editor.document().generation();
+    assert_eq!(
+        editor.dispatch(Command::ExportScreen).unwrap(),
+        Effect::ExportScreen
+    );
+    assert_eq!(editor.cursor(), cursor);
+    assert_eq!(editor.document().generation(), generation);
+    assert!(editor.is_editing());
+    assert!(editor.document().is_dirty());
+    let mut bytes = [0; 3];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, [0xa5, 2, 3]);
 }

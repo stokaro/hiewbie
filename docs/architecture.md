@@ -280,6 +280,11 @@ Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.
 
+The screen-export command returns a frontend effect. The native frontend takes
+the character cells from its last completed terminal frame before opening the
+output prompt. The frontend owns encoding and destination handling. The core
+keeps the document and command state independent of the displayed frame.
+
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated
 Web Worker. The browser keeps the user-selected `File` and supplies bounded
 synchronous reads to the portable core through the worker. There is one WASM

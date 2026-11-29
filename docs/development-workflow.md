@@ -95,6 +95,8 @@ shapes, restoration of pending Hex and Search input after Help, and the mode cho
 `--record-calculator PATH` records wrapping and checked expression evaluation,
 explicit and mixed LE/BE reads, Help, invalid-order and arithmetic diagnostics,
 logical overlay reads, and restoration of a pending Hex digit.
+`--record-screen PATH` records screen export before resize, mode chooser
+capture, cancellation, and confirmed replacement.
 `--record-files PATH` records startup Files, the mask dialog, a directory
 change, reopening and canceling F9, and an exact byte save to the selected file.
 This recording uses a generated demo path before rendering. Its terminal
@@ -125,7 +127,8 @@ recording options. The fixtures are generated. The terminal recordings cover
 [integer editing](evidence/integer-edit.cast),
 [calculator](evidence/calculator.cast),
 [file selection](evidence/files.cast), [file history](evidence/file-history.cast),
-[screen bookmarks](evidence/bookmarks.cast), and [x86 Decode](evidence/decode.cast).
+[screen bookmarks](evidence/bookmarks.cast), [x86 Decode](evidence/decode.cast),
+and [screen export](evidence/native-screen.cast).
 Byte assertions, state assertions, and cleanup checks are the regression gate.
 
 `--record-integers PATH` records Hex bit and typed value editing, nested Help,

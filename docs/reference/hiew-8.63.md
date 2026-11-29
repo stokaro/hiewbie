@@ -560,6 +560,8 @@ with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies
 No macro file was supplied, and its serialization format is not documented.
 Record the first macro through Hiew itself before using startup playback; do not
 invent a macro encoding. Screen-export format also needs an initial capture.
+The native hiewbie command explicitly labels its output UTF-8 with LF line
+endings. Its [terminal replay](../evidence/native-screen.cast) records hiewbie.
 On Windows, a future runner can use console input/output APIs to deliver keys,
 capture cells, and verify file changes. That runner and native reference results
 remain open work, not delivered automation in this change.

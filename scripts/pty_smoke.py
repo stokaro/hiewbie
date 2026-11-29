@@ -1018,6 +1018,54 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "screen.bin"
+    output = directory / "screen.txt"
+    modal = directory / "dialog.txt"
+    original = b"\x90\xc3\x80Hi" * 10
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "UTF-8 screen export", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1bp", "Capture the Hex frame with Alt+P")
+        session.resize(100, 30)
+        session.send(b"screen.txt\r", "Write the frame captured before resize", commit_path=output)
+        captured = output.read_bytes()
+        rows = captured.decode("utf-8").split("\n")
+        if (len(rows) != HEIGHT + 1 or rows[-1] or any(len(row) != WIDTH for row in rows[:-1])
+                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
+                or "90 C3 80 48-69" not in rows[1] or "ÇHi" not in rows[1]
+                or b"\x1b" in captured or b"Save screen" in captured):
+            session.fail("saved text differs from the visible Hex frame before resize")
+
+        session.send(b"\x10", "Capture again with Ctrl+P")
+        session.send(b"screen.txt\r", "Request replacement of the first snapshot")
+        session.send(b"\r", "Enter cannot confirm replacement", require_output=False)
+        session.send(ESC, "Cancel replacement")
+        if output.read_bytes() != captured:
+            session.fail("canceling the replacement changed the existing snapshot")
+
+        session.send(F4, "Open Select mode")
+        session.send(b"\x10", "Capture the visible mode chooser")
+        session.send(b"dialog.txt\r", "Write the mode chooser snapshot", commit_path=modal)
+        captured_modal = modal.read_bytes()
+        if (len(captured_modal.splitlines()) != 30 or b"Select mode" not in captured_modal
+                or b"Save screen" in captured_modal):
+            session.fail("saving the mode chooser did not capture its visible cells")
+
+        session.send(b"\x10", "Capture the restored mode chooser")
+        session.send(b"screen.txt\r", "Request replacement of the Hex snapshot")
+        session.send(b"y", "Confirm replacement with Y", commit_path=output)
+        if output.read_bytes() != captured_modal:
+            session.fail("confirmed replacement differs from the captured mode chooser")
+        session.send(ESC, "Close the restored mode chooser")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def discard_resize(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "discard and resize") as session:
@@ -1664,6 +1712,7 @@ def main() -> int:
     parser.add_argument("--record-bookmarks", type=Path, help="record per-mode screen bookmark selection and restoration")
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
+    parser.add_argument("--record-screen", type=Path, help="record screen export before resize, cancel, and replacement")
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
@@ -1688,6 +1737,8 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
+            screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
+            print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)
@@ -1881,6 +1932,14 @@ def main() -> int:
                 title="hiewbie Files: startup, directory navigation, filtering, and a byte save",
             )
             print(f"Files recording: {options.record_files}")
+        if options.record_screen is not None:
+            write_recording(
+                options.record_screen,
+                screen_events,
+                title="hiewbie screen export: frozen frame, mode chooser, cancel, and replacement",
+                filename="screen.bin",
+            )
+            print(f"Screen recording: {options.record_screen}")
         if options.record_cursor is not None:
             write_recording(
                 options.record_cursor,

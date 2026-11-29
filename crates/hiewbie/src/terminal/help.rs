@@ -270,7 +270,7 @@ impl Entry {
 const ESCAPE: Entry = key("Escape", "Exit the current file");
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
-const SCREEN: Entry = key("Alt-P", "Export the screen (planned)");
+const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen as UTF-8");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
 const INFORMATION: Entry = key("Ctrl-Alt", "Show file information (planned)");
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
@@ -566,6 +566,7 @@ const HEX_EDIT: &[Entry] = &[
     function("Alt-F4", "Qword", "Enter a quadword value"),
     key("Ctrl-T", "Choose a bit or value editor"),
     TABLE,
+    SCREEN,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
@@ -608,6 +609,7 @@ const CODE_EDIT: &[Entry] = &[
         "Replace the current instruction with NOPs when no block is marked",
     ),
     TABLE,
+    SCREEN,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
