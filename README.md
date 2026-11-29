@@ -4,7 +4,7 @@ An open-source HIEW-inspired terminal hex editor and disassembler in Rust.
 Native macOS use is a first-class goal.
 
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
-PE/ELF/Mach-O/TE/DOS MZ headers and load mappings, x86/ARM-family decoding,
+PE/ELF/Mach-O/TE/DOS MZ/NetWare headers and load mappings, x86/ARM-family decoding,
 direct branch navigation, selected symbol/import/export tables, literal search, string
 collection, overwrite transactions, undo/redo, explicit save, and a bounded
 x86/AArch64 assembler are implemented. Complete loader metadata, legacy
@@ -50,7 +50,8 @@ cargo xtask check
 `--dump` prints at most 256 bytes; it does not require a terminal. Offsets are
 hexadecimal by default; append `t` for decimal. A leading dot selects an absolute
 virtual address, for example `--offset .401000`. In DOS MZ, `--offset 0003:0004`
-uses a segment:offset relative to the load module. Use `--` before a filename that
+uses a segment:offset relative to the load module. For NetWare modules, a dotted
+offset is relative to the code payload. Use `--` before a filename that
 starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
@@ -63,6 +64,7 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | View | F5 / Ctrl+G | Goto: hex, decimal `t`, relative `+` / `-`, or absolute dotted VA |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
+| Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
 | View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |
 | Strings | F6 / F9 / G | Choose encoding or scope / filter / go to the selected string bytes |
@@ -70,6 +72,9 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | Shift+F7 / Ctrl+Enter / Ctrl+R | Repeat in the same direction from the last hit, without wrapping |
 | Hex / Code view | `*` / `[` / `]` | Start, finish, or clear a block / first byte / last byte |
 | Hex / Code view | Alt+`*` / Ctrl+`*` or Ctrl+K | Move the marked endpoint / select the whole file |
+| Hex edit | F4 / F5 / F6 | Edit bits in one byte, word, or dword |
+| Hex edit | Alt+F3 / Alt+F4 / Ctrl+T | Enter a dword or qword / choose any integer editor |
+| Integer editor | F9 / Esc | Stage the complete field / cancel this field |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
 | Decode edit | F2 / Enter | Open the assembler at the current instruction |
 | Assembler | F4 / Ctrl+P | Toggle CommandSelect / preview the bytes and patch span |
@@ -163,6 +168,7 @@ visible rows. The headless listing reports each instruction individually.
 | Mach-O32 / Mach-O64 | Every load-command record, section flags/ranges, `LC_MAIN` and baseline `LC_UNIXTHREAD` entries, `SG_HIGHVM`, section relocations and `LC_SYMTAB`/nlist in either byte order |
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |
 | DOS MZ | Load module, initial CS:IP and SS:SP, relocation records, overlay, and segment-relative navigation |
+| NetWare NLM / LAN / DSK | Version 4 x86 headers, code/data/custom payloads, code-relative entry and exit, and allocation-only data records |
 | TE / TE64 | One 40-byte firmware header, machine-based width, checked stripped-header translation, sections, entry, relocation/debug records and raw patch/save/reopen |
 
 The first fat slice is the default, independent of the computer's CPU. Invalid

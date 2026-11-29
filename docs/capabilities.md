@@ -19,7 +19,9 @@ options are rejected instead of being silently ignored. `--json` is scoped to
 native CLI and headless callers share one catalog.
 
 The same ordinary Rust API is available when the core is compiled for WASM.
-There is no browser frontend, JavaScript binding or browser runtime claim here.
+The initial [browser editor](../web/README.md) is verified through a separate
+real-browser acceptance workflow. Its coverage remains narrower than the
+portable capability inventory.
 The future adapter in [#96](https://github.com/stokaro/hiewbie/issues/96) must
 query its loaded core, then add only its own implemented file/terminal
 capabilities. It must not copy a native feature list.
@@ -68,8 +70,10 @@ additional IDs and fields while rejecting unknown required schema versions.
 | AArch64 textual assembly | hiewbie-core | [One checked little-endian A64 word](aarch64-text-assembly.md) with explicit scalar and extension forms and native patch review | Wider ISA coverage |
 | x86 reference search | iced-x86 and hiewbie-core | Bounded near branches, selected mapped memory and literal operands | General references, loader resolution and control-flow analysis |
 | ARM/Thumb/AArch64 reference search | None | Unavailable | Direct branch following does not establish reference search |
-| PE/ELF structures | hiewbie-core | Bounded headers and load mappings | Remaining per-format directories and relocations |
+| PE structures | hiewbie-core | Headers, load mappings, directory inventory, resource trees, base relocation blocks, debug records, and certificate headers | Raw TLS, exception, load configuration and other remaining payloads; no relocation application or signing |
+| ELF structures | hiewbie-core | Bounded headers and load mappings | Remaining per-format directories and relocations |
 | Mach-O structures | hiewbie-core | Load-command records/status, sections, old thread entries, high-VM mappings, section relocations and selected fat slices | Dyld binding/chained fixups, loader-specific relocation targets, unknown optional types |
+| NetWare structures | hiewbie-core | Version 4 x86 NLM/LAN/DSK types, headers, checked code and data records and procedure navigation | Packed binaries, auxiliary and loader tables, runtime fixups, and original dialog appearance remain open |
 | DOS MZ structures | hiewbie-core | Declared load and overlay ranges, initial registers, bounded relocation records, and load-relative addressing | No relocation application, runtime segments, COM, or NE/LE/LX interpretation |
 | TE/TE64 structures | hiewbie-core | Common header, machine width, stripped-header mapping, section/entry and relocation/debug records | Unknown types remain raw; no PE reconstruction, PDB loading or relocation application |
 | PE/ELF/Mach-O symbols | hiewbie-core | Ordinary PE imports/exports; section-backed ELF symbols; Mach-O nlist | Delay/bound imports, sectionless dynamic ELF, dyld metadata |

@@ -1,0 +1,38 @@
+name: Browser editor
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    name: Packaged editor in Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned WebAssembly toolchain
+        run: rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown --component clippy
+      - name: Check the browser module and package the local site
+        run: |
+          cargo clippy --locked --package hiewbie-web --target wasm32-unknown-unknown -- -D warnings
+          python3 scripts/build_web.py
+      - name: Exercise the packaged browser editor
+        run: |
+          google-chrome --version
+          node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome dist/browser-edit.png
+      - name: Retain the tested archive and edit frame
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-browser-${{ github.sha }}
+          path: |
+            dist/hiewbie-web.zip
+            dist/browser-edit.png
+          if-no-files-found: error

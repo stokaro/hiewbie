@@ -1,23 +1,25 @@
 //! Section-backed ELF symbols, decoded from the System V gABI integer fields.
 //! Loader relocation, library binding and symbol-version resolution stay separate.
 
+use std::collections::BTreeMap;
+
 use super::{
-    BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOLS, Reader, Symbol, SymbolKind,
-    SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
+    BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader,
+    Symbol, SymbolKind, SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
 };
 use crate::ByteSource;
+use crate::formats::elf::{Layout, SHN_LORESERVE, SHN_XINDEX};
 use crate::formats::{MAX_FORMAT_ENTRIES, Machine};
 
 const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
 const SHT_NOBITS: u32 = 8;
 const SHT_DYNSYM: u32 = 11;
+const SHT_SYMTAB_SHNDX: u32 = 18;
 const SHF_ALLOC: u64 = 2;
 const SHF_COMPRESSED: u64 = 0x800;
-const SHN_LORESERVE: u16 = 0xff00;
 const SHN_ABS: u16 = 0xfff1;
 const SHN_COMMON: u16 = 0xfff2;
-const SHN_XINDEX: u16 = 0xffff;
 
 #[derive(Clone, Copy)]
 struct Section {
@@ -47,32 +49,17 @@ pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
-    let is_64 = image.format == BinaryFormat::Elf64;
-    let endian = image.endian;
-    let mut header = [0; 64];
-    if is_64 {
-        header = reader.read::<64>(0)?;
-    } else {
-        header[..52].copy_from_slice(&reader.read::<52>(0)?);
+    let layout = Layout::read(reader.slice, |at, bytes| reader.read_into(at, bytes))?;
+    if layout.format != image.format || layout.endian != image.endian {
+        return Err(reader.invalid("ELF header disagrees with executable metadata", 0));
     }
-    let file_type = u16_at(&header, 16, endian);
-    let (section_offset, stride_at, count_at, names_at, section_size) = if is_64 {
-        (u64_at(&header, 40, endian), 58, 60, 62, 64)
-    } else {
-        (u64::from(u32_at(&header, 32, endian)), 46, 48, 50, 40)
-    };
-    let stride = u64::from(u16_at(&header, stride_at, endian));
-    let count = usize::from(u16_at(&header, count_at, endian));
-    let names = u16_at(&header, names_at, endian);
+    let file_type = layout.file_type;
     let mut result = SymbolTable::new(image);
     reader.note(
         &mut result,
         "ELF coverage: named SHT_SYMTAB/SHT_DYNSYM entries; loader relocations, library bindings and symbol versions are not resolved.",
     )?;
-    if (count == 0 && section_offset != 0) || names == SHN_XINDEX {
-        return Err(FormatError::Unsupported("ELF extended section numbering"));
-    }
-    if count == 0 {
+    if layout.sections.count() == 0 {
         reader.note(
             &mut result,
             "ELF has no section table; dynamic symbols from PT_DYNAMIC are not decoded. This is not a complete import/export inventory.",
@@ -82,25 +69,8 @@ pub(super) fn parse<S: ByteSource>(
     if !matches!(file_type, 1..=3) {
         return Err(FormatError::Unsupported("symbols for this ELF file type"));
     }
-    if count > MAX_FORMAT_ENTRIES {
-        return Err(FormatError::Limit {
-            resource: "ELF symbol sections",
-            limit: MAX_FORMAT_ENTRIES,
-        });
-    }
-    if section_offset == 0 || stride < section_size {
-        return Err(reader.invalid("invalid ELF section header table", stride_at as u64));
-    }
-    reader.table(section_offset, count as u64, stride)?;
-    let mut sections = Vec::with_capacity(count);
-    for index in 0..count {
-        // The complete product and range were checked by table().
-        let at = section_offset + index as u64 * stride;
-        sections.push(read_section(reader, at, is_64, endian)?);
-    }
-    if sections[0].kind != 0 {
-        return Err(reader.invalid("ELF section zero is not SHT_NULL", section_offset));
-    }
+    let sections = read_sections(reader, &layout)?;
+    let extended = extended_index_tables(reader, &sections)?;
     if sections
         .iter()
         .any(|section| matches!(section.kind, 0x6fff_fffd..=0x6fff_ffff))
@@ -112,7 +82,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     let mut records = 0_u64;
     let mut found_table = false;
-    for section in &sections {
+    for (index, section) in sections.iter().enumerate() {
         if !matches!(section.kind, SHT_SYMTAB | SHT_DYNSYM) {
             continue;
         }
@@ -122,7 +92,7 @@ pub(super) fn parse<S: ByteSource>(
             image,
             &mut result,
             &sections,
-            section,
+            (section, extended.get(&index).map(|&at| &sections[at])),
             file_type,
             &mut records,
         )?;
@@ -136,39 +106,92 @@ pub(super) fn parse<S: ByteSource>(
     Ok(result)
 }
 
-fn read_section<S: ByteSource>(
+fn read_sections<S: ByteSource>(
     reader: &mut Reader<'_, S>,
-    at: u64,
-    is_64: bool,
-    endian: Endian,
-) -> Result<Section, FormatError> {
-    if is_64 {
-        let bytes = reader.read::<64>(at)?;
-        Ok(Section {
-            kind: u32_at(&bytes, 4, endian),
-            flags: u64_at(&bytes, 8, endian),
-            address: u64_at(&bytes, 16, endian),
-            offset: u64_at(&bytes, 24, endian),
-            size: u64_at(&bytes, 32, endian),
-            link: u32_at(&bytes, 40, endian),
-            info: u32_at(&bytes, 44, endian),
-            entry_size: u64_at(&bytes, 56, endian),
-            header: at,
-        })
+    layout: &Layout,
+) -> Result<Vec<Section>, FormatError> {
+    let table = &layout.sections;
+    let size = table.minimum_stride;
+    let count = table.count();
+    let mut sections = Vec::with_capacity(count);
+    if table.stride == size || count > MAX_FORMAT_ENTRIES {
+        let length = usize::try_from(count as u64 * table.stride as u64).map_err(|_| {
+            FormatError::Limit {
+                resource: "symbol read bytes",
+                limit: MAX_SYMBOL_READ_BYTES,
+            }
+        })?;
+        let bytes = reader.bytes(table.offset, length)?;
+        for (index, bytes) in bytes.chunks_exact(table.stride).enumerate() {
+            sections.push(section_header(
+                &bytes[..size],
+                table.offset + index as u64 * table.stride as u64,
+                layout,
+            ));
+        }
     } else {
-        let bytes = reader.read::<40>(at)?;
-        Ok(Section {
-            kind: u32_at(&bytes, 4, endian),
-            flags: u64::from(u32_at(&bytes, 8, endian)),
-            address: u64::from(u32_at(&bytes, 12, endian)),
-            offset: u64::from(u32_at(&bytes, 16, endian)),
-            size: u64::from(u32_at(&bytes, 20, endian)),
-            link: u32_at(&bytes, 24, endian),
-            info: u32_at(&bytes, 28, endian),
-            entry_size: u64::from(u32_at(&bytes, 36, endian)),
-            header: at,
-        })
+        let mut bytes = [0; 64];
+        for index in 0..count {
+            let at = table.offset + index as u64 * table.stride as u64;
+            reader.read_into(at, &mut bytes[..size])?;
+            sections.push(section_header(&bytes[..size], at, layout));
+        }
     }
+    Ok(sections)
+}
+
+fn section_header(bytes: &[u8], at: u64, layout: &Layout) -> Section {
+    let endian = layout.endian;
+    let (link_at, entry_size_at, width) = if layout.bitness == 64 {
+        (40, 56, 8)
+    } else {
+        (24, 36, 4)
+    };
+    let word = |offset| {
+        if width == 8 {
+            u64_at(bytes, offset, endian)
+        } else {
+            u64::from(u32_at(bytes, offset, endian))
+        }
+    };
+    Section {
+        kind: u32_at(bytes, 4, endian),
+        flags: word(8),
+        address: word(8 + width),
+        offset: word(8 + 2 * width),
+        size: word(8 + 3 * width),
+        link: u32_at(bytes, link_at, endian),
+        info: u32_at(bytes, link_at + 4, endian),
+        entry_size: word(entry_size_at),
+        header: at,
+    }
+}
+
+fn extended_index_tables<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    sections: &[Section],
+) -> Result<BTreeMap<usize, usize>, FormatError> {
+    let mut tables = BTreeMap::new();
+    for (index, section) in sections.iter().enumerate() {
+        if section.kind != SHT_SYMTAB_SHNDX {
+            continue;
+        }
+        let link = section.link as usize;
+        if section.info != 0
+            || !sections
+                .get(link)
+                .is_some_and(|linked| matches!(linked.kind, SHT_SYMTAB | SHT_DYNSYM))
+        {
+            return Err(reader.invalid(
+                "ELF index table must link to a symbol table",
+                section.header,
+            ));
+        }
+        if tables.insert(link, index).is_some() {
+            return Err(reader.invalid("duplicate ELF symbol section index table", section.header));
+        }
+    }
+    Ok(tables)
 }
 
 fn parse_table<S: ByteSource>(
@@ -176,7 +199,7 @@ fn parse_table<S: ByteSource>(
     image: &Executable,
     result: &mut SymbolTable,
     sections: &[Section],
-    section: &Section,
+    (section, indices): (&Section, Option<&Section>),
     file_type: u16,
     records: &mut u64,
 ) -> Result<(), FormatError> {
@@ -209,6 +232,22 @@ fn parse_table<S: ByteSource>(
             section.header,
         ));
     }
+    let indices = if let Some(indices) = indices {
+        if indices.flags & SHF_COMPRESSED != 0 {
+            return Err(FormatError::Unsupported(
+                "compressed ELF symbol section index table",
+            ));
+        }
+        if indices.entry_size != 4 || indices.size != count * 4 {
+            return Err(reader.invalid(
+                "ELF index table must contain one word per symbol",
+                indices.header,
+            ));
+        }
+        Some(reader.bytes(indices.offset, indices.size as usize)?)
+    } else {
+        None
+    };
     let strings = sections
         .get(section.link as usize)
         .filter(|strings| strings.kind == SHT_STRTAB)
@@ -233,6 +272,34 @@ fn parse_table<S: ByteSource>(
     for index in 0..count {
         let at = section.offset + index * section.entry_size;
         let entry = read_entry(reader, at, is_64, image.endian)?;
+        let extended_index = indices
+            .as_deref()
+            .map_or(0, |bytes| u32_at(bytes, index as usize * 4, image.endian));
+        let section_index = match entry.section {
+            SHN_XINDEX
+                if extended_index >= u32::from(SHN_LORESERVE)
+                    && (extended_index as usize) < sections.len() =>
+            {
+                Some(extended_index as usize)
+            }
+            SHN_XINDEX => {
+                return Err(
+                    reader.invalid("missing or invalid ELF extended symbol section index", at)
+                );
+            }
+            _ if extended_index != 0 => {
+                return Err(
+                    reader.invalid("ELF index table has a value for a non-extended symbol", at)
+                );
+            }
+            1..SHN_LORESERVE if usize::from(entry.section) < sections.len() => {
+                Some(usize::from(entry.section))
+            }
+            1..SHN_LORESERVE => {
+                return Err(reader.invalid("ELF symbol section index is out of range", at));
+            }
+            _ => None,
+        };
         if index == 0 {
             if entry.name != 0
                 || entry.value != 0
@@ -248,14 +315,6 @@ fn parse_table<S: ByteSource>(
         }
         if (index < u64::from(section.info)) != (entry.binding == 0) {
             return Err(reader.invalid("ELF local symbols disagree with sh_info", at));
-        }
-        if entry.section == SHN_XINDEX {
-            return Err(FormatError::Unsupported(
-                "ELF extended symbol section indices",
-            ));
-        }
-        if entry.section < SHN_LORESERVE && usize::from(entry.section) >= sections.len() {
-            return Err(reader.invalid("ELF symbol section index is out of range", at));
         }
         if entry.name == 0 {
             reader.note(
@@ -286,7 +345,13 @@ fn parse_table<S: ByteSource>(
                 "ELF OS/processor-specific symbol attributes are shown numerically; their binding/type extensions are not resolved.",
             )?;
         }
-        let (target, interpretation) = target(reader, image, sections, entry, file_type)?;
+        let (target, interpretation) = target(
+            reader,
+            image,
+            section_index.map(|index| &sections[index]),
+            entry,
+            file_type,
+        )?;
         let table_name = if section.kind == SHT_DYNSYM {
             "dynsym"
         } else {
@@ -298,7 +363,7 @@ fn parse_table<S: ByteSource>(
             type_name(entry.kind),
             visibility_name(entry.other),
             entry.value,
-            entry.section,
+            section_index.unwrap_or(usize::from(entry.section)),
         );
         reader.push(
             result,
@@ -358,28 +423,20 @@ fn read_entry<S: ByteSource>(
 fn target<S: ByteSource>(
     reader: &Reader<'_, S>,
     image: &Executable,
-    sections: &[Section],
+    section: Option<&Section>,
     entry: Entry,
     file_type: u16,
 ) -> Result<(SymbolTarget, &'static str), FormatError> {
     let unavailable = SymbolTarget::Unavailable;
-    match entry.section {
-        0 => {
-            return Ok((
-                unavailable,
-                "undefined; no resolved definition or import slot",
-            ));
-        }
-        SHN_ABS => return Ok((unavailable, "absolute value; no section-backed target")),
-        SHN_COMMON => return Ok((unavailable, "unallocated common; value is alignment")),
-        SHN_LORESERVE.. => {
-            return Ok((
-                unavailable,
-                "reserved section index; target not interpreted",
-            ));
-        }
-        _ => {}
-    }
+    let Some(section) = section else {
+        let detail = match entry.section {
+            0 => "undefined; no resolved definition or import slot",
+            SHN_ABS => "absolute value; no section-backed target",
+            SHN_COMMON => "unallocated common; value is alignment",
+            _ => "reserved section index; target not interpreted",
+        };
+        return Ok((unavailable, detail));
+    };
     if entry.kind == 6 {
         return Ok((unavailable, "TLS offset; no process-independent address"));
     }
@@ -398,7 +455,6 @@ fn target<S: ByteSource>(
             "OS/processor-specific symbol type; target not interpreted",
         ));
     }
-    let section = &sections[usize::from(entry.section)];
     if section.kind == SHT_NOBITS {
         return Ok((unavailable, "zero-fill section; no file-backed target"));
     }

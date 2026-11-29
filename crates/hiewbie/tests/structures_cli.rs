@@ -16,6 +16,8 @@ mod macho;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_images;
+#[path = "../../../tests/fixtures/netware_images.rs"]
+mod netware;
 #[path = "../../../tests/fixtures/te_images.rs"]
 mod te;
 
@@ -229,4 +231,67 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
     assert!(!headers_error.status.success());
     assert!(String::from_utf8_lossy(&headers_error.stderr).contains("DOS page count"));
     assert!(!text(invoke(&path, &["--dump"])).is_empty());
+}
+
+#[test]
+fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("not-a-netware-extension.bin");
+    for (module_type, format) in [(0, "NLM"), (1, "LAN"), (2, "DSK")] {
+        fs::write(&path, netware::netware(module_type)).unwrap();
+        let headers = text(invoke(&path, &["--headers"]));
+        assert!(headers.contains(&format!("Format: {format}")));
+        assert!(headers.contains("Entry: CO 4"));
+    }
+    let records = text(invoke(&path, &["--structures"]));
+    assert!(records.contains("Initialized data"));
+    assert!(records.contains("Target: FO 0000000000000130+10"));
+    assert!(records.contains("Record: FO 000000000000003A+4"));
+    let code = text(invoke(&path, &["--disassemble", "--entry"]));
+    assert_eq!(code, text(invoke(&path, &["--disassemble", "--offset=.4"])));
+    assert!(code.contains("FO 0000000000000104 CO 0000000000000004"));
+    assert!(code.contains("-> CO 000000000000000A"));
+
+    let mut original = netware::netware(2);
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(netware::DATA as u64), &[0x7f])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[netware::DATA] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert!(text(invoke(&path, &["--dump", "--offset=130"])).contains("7F 00"));
+
+    netware::put32(&mut original, 24, 5);
+    fs::write(&path, original).unwrap();
+    let error = invoke(&path, &["--headers"]);
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("NetWare fixed header version"));
+    assert!(text(invoke(&path, &["--dump"])).contains("4E 65 74 57"));
+}
+
+#[path = "../../../tests/fixtures/pe_directories.rs"]
+mod pe_directories;
+
+#[test]
+fn pe_directory_cli_and_native_save_preserve_certificates_and_overlay() {
+    for (machine, name) in [(0x14c, "pe32.exe"), (0x8664, "pe64.exe")] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        let mut expected = pe_directories::sample(machine);
+        fs::write(&path, &expected).unwrap();
+        let output = text(invoke(&path, &["--structures"]));
+        assert!(output.contains("PE.Directory[4] Security"));
+        assert!(output.contains("PE.ResourceData type #10 / name \"Café\" / language #1033"));
+        assert!(output.contains("PE.Relocation[0:1] HIGHADJ"));
+        assert!(output.contains("PE.Certificate[1]"));
+        assert!(output.contains("signature not verified"));
+        assert!(output.contains("debug RVA and file pointer disagree"));
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0x500), b"Z").unwrap();
+        save_document(&mut document).unwrap();
+        expected[0x500] = b'Z';
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        assert_eq!(text(invoke(&path, &["--structures"])), output);
+    }
 }

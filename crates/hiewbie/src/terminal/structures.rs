@@ -6,7 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
-use super::analysis::AnalysisDialog;
+use super::analysis::{AnalysisDialog, AnalysisPage};
 use super::render::{PANEL, dialog_surface};
 use super::{ByteSource, Ui, escaped_text};
 
@@ -17,7 +17,12 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) {
-        let content = dialog_surface(frame, area, 110, 26, " Format structure records ", PANEL);
+        let title = match dialog.page {
+            AnalysisPage::PeDirectories => " PE directories ",
+            AnalysisPage::PeResources => " PE resources ",
+            _ => " Format structure records ",
+        };
+        let content = dialog_surface(frame, area, 110, 26, title, PANEL);
         let mut lines = vec![
             Line::raw("Enter target / R record / F8 headers / Esc close"),
             Line::raw("Up/Down, PgUp/PgDn, Home/End select; Left/Right scroll detail"),
@@ -26,7 +31,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(image) = self.editor.executable() {
             lines.push(Line::raw(format!(
                 "{} records | generation {} | {} coverage notes",
-                image.records.len(),
+                dialog.page.structure_rows(image).count(),
                 image.generation,
                 image.notes.len()
             )));
@@ -34,8 +39,14 @@ impl<S: ByteSource> Ui<S> {
             // be printed completely through the same paged CLI record model.
             let visible = content.height.saturating_sub(9).clamp(1, 8) as usize;
             let start = dialog.selected.saturating_sub(visible.saturating_sub(1));
-            for (index, record) in image.records.iter().enumerate().skip(start).take(visible) {
-                let style = if index == dialog.selected {
+            for (row, (index, record)) in dialog
+                .page
+                .structure_rows(image)
+                .enumerate()
+                .skip(start)
+                .take(visible)
+            {
+                let style = if row == dialog.selected {
                     Style::new().fg(Color::Black).bg(Color::Yellow)
                 } else {
                     PANEL
@@ -50,7 +61,7 @@ impl<S: ByteSource> Ui<S> {
                     style,
                 ));
             }
-            if let Some(record) = image.records.get(dialog.selected) {
+            if let Some((index, record)) = dialog.page.structure_rows(image).nth(dialog.selected) {
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}",
                     record.record.offset.get(),
@@ -65,7 +76,7 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::raw(format!(
                     "Detail at character {}; --structures --structure-page {} prints in full",
                     dialog.detail_scroll,
-                    dialog.selected / crate::structure_output::PAGE_SIZE
+                    index / crate::structure_output::PAGE_SIZE
                 )));
                 detail = escaped_text(&record.detail)
                     .chars()
