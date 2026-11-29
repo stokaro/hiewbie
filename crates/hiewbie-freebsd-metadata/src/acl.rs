@@ -55,13 +55,19 @@ fn status(result: c_int) -> io::Result<()> {
     }
 }
 
-fn read_extended(fd: BorrowedFd<'_>) -> io::Result<Option<Allocation>> {
+fn read_acl(fd: BorrowedFd<'_>) -> io::Result<Option<Allocation>> {
     // SAFETY: The borrowed descriptor stays open for the call. FreeBSD's
     // acl_get_fd selects POSIX.1e or NFSv4 using the filesystem capability.
-    let acl = match Allocation::new(unsafe { acl_get_fd(fd.as_raw_fd()) }) {
-        Ok(acl) => acl,
-        Err(error) if error.kind() == io::ErrorKind::Unsupported => return Ok(None),
-        Err(error) => return Err(error),
+    match Allocation::new(unsafe { acl_get_fd(fd.as_raw_fd()) }) {
+        Ok(acl) => Ok(Some(acl)),
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_extended(fd: BorrowedFd<'_>) -> io::Result<Option<Allocation>> {
+    let Some(acl) = read_acl(fd)? else {
+        return Ok(None);
     };
     let mut trivial = 0;
     // SAFETY: The allocation is an ACL, and the out parameter is writable.
@@ -92,6 +98,19 @@ fn write(fd: BorrowedFd<'_>, acl: &Allocation) -> io::Result<()> {
 pub struct AclSnapshot(Option<CString>);
 
 impl AclSnapshot {
+    /// The on-disk system attribute handled by the active file ACL API.
+    /// A directory's POSIX default ACL does not belong to a regular file.
+    pub fn backing_attribute(fd: BorrowedFd<'_>) -> io::Result<Option<&'static [u8]>> {
+        let Some(acl) = read_acl(fd)? else {
+            return Ok(None);
+        };
+        match acl_type(&acl)? {
+            ACL_TYPE_ACCESS => Ok(Some(b"posix1e.acl_access")),
+            ACL_TYPE_NFS4 => Ok(Some(b"nfs4.acl")),
+            _ => Err(io::Error::other("unknown FreeBSD ACL attribute")),
+        }
+    }
+
     pub fn read(fd: BorrowedFd<'_>) -> io::Result<Self> {
         let Some(acl) = read_extended(fd)? else {
             return Ok(Self::default());

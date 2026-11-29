@@ -1450,6 +1450,50 @@ mod freebsd_metadata {
         }
     }
 
+    #[test]
+    fn replacement_refuses_unhandled_system_attributes_before_staging() {
+        let Some(directory) = fixture(POSIX_FIXTURE) else {
+            return;
+        };
+        let path = directory.path().join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        let attribute = "hiewbie.system-policy";
+        acl_tool("setextattr", &["system", attribute, "opaque"], &path);
+        let original_attribute = acl_tool("getextattr", &["system", attribute], &path);
+        let original = fs::metadata(&path).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted an unhandled system attribute"),
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("cannot preserve FreeBSD system extended attribute"),
+            "{message}"
+        );
+        assert!(message.contains(attribute), "{message}");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+
+        let output = directory.path().join("recovery.bin");
+        let copy = stage_copy(&mut document, &output);
+        assert!(matches!(
+            copy.commit(&document).unwrap(),
+            SaveCommit::Copy(_)
+        ));
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::metadata(&path).unwrap().ino(), original.ino());
+        assert_eq!(
+            acl_tool("getextattr", &["system", attribute], &path),
+            original_attribute
+        );
+        assert!(document.is_dirty());
+        assert!(document.undo().unwrap());
+        assert!(!document.is_dirty());
+    }
+
     fn exercise_acl(directory: &Path, entry: &[&str], inherit: &[&str]) {
         let path = directory.join("source.bin");
         fs::write(&path, b"original").unwrap();

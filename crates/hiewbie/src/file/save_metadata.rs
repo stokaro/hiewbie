@@ -27,6 +27,37 @@ mod windows_streams;
 #[cfg(windows)]
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
+#[cfg(target_os = "freebsd")]
+fn check_freebsd_system_attributes(file: &File) -> Result<(), SaveError> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let fd = file.as_fd();
+    let Some(names) = save_io(
+        "reading FreeBSD system extended attribute names",
+        hiewbie_freebsd_metadata::xattr::system_names(fd, xattrs::MAX_NAMES_BYTES),
+    )?
+    else {
+        return Ok(());
+    };
+    if names.is_empty() {
+        return Ok(());
+    }
+    let acl_name = save_io(
+        "identifying the FreeBSD ACL backing attribute",
+        ExtendedAcl::backing_attribute(fd),
+    )?;
+    for name in names.split_inclusive(|byte| *byte == 0) {
+        let name = &name[..name.len() - 1];
+        if Some(name) != acl_name {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, format!(
+                "replacement cannot preserve FreeBSD system extended attribute {:?}. Save Copy As is available",
+                OsStr::from_bytes(name),
+            )).into());
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
     #[cfg(windows)]
     save_io(
@@ -78,6 +109,8 @@ pub(super) struct ReplacementMetadata {
 
 impl ReplacementMetadata {
     pub(super) fn capture(source: &FileSource, metadata: &Metadata) -> Result<Self, SaveError> {
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(source.handle.as_file())?;
         #[cfg(target_os = "macos")]
         {
             let status = save_io(
@@ -128,6 +161,8 @@ impl ReplacementMetadata {
     }
 
     pub(super) fn prepare_stage(&self, file: &File) -> Result<(), SaveError> {
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(file)?;
         #[cfg(windows)]
         save_io(
             "preparing Windows save-stage ownership and integrity",
@@ -163,6 +198,8 @@ impl ReplacementMetadata {
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(source.handle.as_file())?;
         #[cfg(windows)]
         save_io(
             "rechecking the source named streams",
@@ -239,6 +276,8 @@ impl ReplacementMetadata {
             "preserving and verifying the source ACL",
             self.acl.apply(destination.as_fd(), self.permissions.mode()),
         )?;
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(destination)?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
         #[cfg(unix)]
         if (actual.uid(), actual.gid()) != self.ownership {
@@ -313,7 +352,7 @@ mod xattrs {
         }
     }
 
-    const MAX_NAMES_BYTES: usize = 64 * 1024;
+    pub(super) const MAX_NAMES_BYTES: usize = 64 * 1024;
     const MAX_VALUE_BYTES: usize = 8 * 1024 * 1024;
     const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
 

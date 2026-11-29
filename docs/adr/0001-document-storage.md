@@ -176,10 +176,14 @@ place, and operation-specific I/O errors identify the failed save stage.
   retains the ordered entries and inheritance control flags. It verifies the
   descriptor before rename. A failed rename restores private access to the
   retained stage.
-- Windows audit SACLs and raw FreeBSD system-namespace attributes still need
-  native preservation support. FreeBSD ACLs use the filesystem's ACL interface.
-  The extended-attribute policy covers names visible through the opened handle
-  in the supported namespaces.
+- FreeBSD replacement checks system-namespace names when the process has
+  permission to list them. An attribute other than the active file ACL's
+  backing attribute refuses replacement before staging. The adapter checks the
+  source again before rename and also checks the stage. Save Copy As remains
+  available for logical bytes. A process without system-namespace privileges
+  can still save using the user namespace and the native ACL interface. That
+  path cannot verify hidden system attributes. Windows audit SACLs still need
+  native preservation support.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee
