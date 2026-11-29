@@ -686,16 +686,19 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
     path.write_bytes(data)
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "view Backspace restores nested navigation", record=record) as session:
-        def expect_text(action: bytes, label: str, expected: bytes) -> None:
+        def expect_text(action: bytes, label: str, expected: bytes, *, ready: bytes | None = None) -> None:
             before = len(session.output)
-            session.send(action, label)
+            session.send(action, label, expect_output=ready)
             output = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", session.output[before:])
             if expected not in output:
                 session.fail(f"missing viewport text {expected!r} after {label}")
 
         expect_text(F5 + b"22E\r", "Scroll Hex to the first position", b"FIRST-ORIGIN")
         expect_text(F5 + b"600\r", "Goto a second Hex viewport", b"SEARCH-ORIGIN")
-        expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence", b"NEEDLE")
+        # The input dialog echoes NEEDLE before the search. Wait until the
+        # Hex view's DatRef slot returns before checking the result.
+        expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence",
+                    b"NEEDLE", ready=b"DatRef")
         session.send(F4 + F3, "Switch to Decode at the search result")
         expect_text(BACKSPACE, "Backspace restores the Hex view before Search", b"SEARCH-ORIGIN")
         session.send(F5, "Open Goto without selecting another destination")
