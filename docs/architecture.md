@@ -148,8 +148,10 @@ cannot provide.
 
 Native save stages one bounded chunk of the selected document revision at a
 time. The terminal reports progress and accepts cancellation until it displays
-the final replacement phase. That phase synchronously syncs the temporary file,
-rechecks both identities, replaces the path, and verifies the resulting source.
+the final replacement phase. That phase syncs the staged bytes and publishes
+a bounded recovery record before rechecking identities and replacing the path.
+On restart, the adapter reconciles that record with the actual file identities
+and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
 for sparse-file allocation and explicit dense fallback.
 

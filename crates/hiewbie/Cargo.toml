@@ -9,7 +9,9 @@ repository.workspace = true
 
 [dependencies]
 hiewbie-core.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+sha2 = "=0.10.9"
 ratatui.workspace = true
 unicode-segmentation = "=1.13.3"
 tempfile.workspace = true

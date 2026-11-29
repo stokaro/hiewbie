@@ -6,12 +6,14 @@
 mod block_export;
 mod block_import;
 mod patch_export;
+mod recovery;
 mod save;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
+pub use recovery::{Recovery, RecoveryState, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
@@ -20,7 +22,7 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
@@ -47,11 +49,12 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 /// Metadata that must stay unchanged while a document is open.
 /// Access time is deliberately excluded because reading can update it.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 struct Fingerprint {
     len: u64,
-    modified: SystemTime,
-    created: Option<SystemTime>,
+    modified: i128,
+    created: Option<i128>,
     read_only: bool,
     #[cfg(unix)]
     unix: (u64, u64, u64, u32, u32, u32, i64, i64),
@@ -67,8 +70,8 @@ impl Fingerprint {
         }
         Ok(Self {
             len: metadata.len(),
-            modified: metadata.modified()?,
-            created: metadata.created().ok(),
+            modified: epoch_nanos(metadata.modified()?),
+            created: metadata.created().ok().map(epoch_nanos),
             read_only: metadata.permissions().readonly(),
             #[cfg(unix)]
             unix: (
@@ -82,6 +85,13 @@ impl Fingerprint {
                 metadata.ctime_nsec(),
             ),
         })
+    }
+}
+
+fn epoch_nanos(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos() as i128,
+        Err(error) => -(error.duration().as_nanos() as i128),
     }
 }
 
@@ -220,6 +230,7 @@ pub enum SaveError {
     Unsupported(&'static str),
     SparseUnavailable { dense_bytes: u64 },
     ReplacedButRefreshFailed(io::Error),
+    ReplacedButRecoveryCleanupFailed(io::Error),
     CopyPublishedButRefreshFailed(io::Error),
 }
 
@@ -237,6 +248,10 @@ impl fmt::Display for SaveError {
                 formatter,
                 "the recovery copy was published. Its new path could not be verified: {error}"
             ),
+            Self::ReplacedButRecoveryCleanupFailed(error) => write!(
+                formatter,
+                "the file was replaced and verified. Recovery record cleanup failed: {error}"
+            ),
             Self::ReplacedButRefreshFailed(error) => write!(
                 formatter,
                 "file was replaced, but its new state could not be verified; reopen it: {error}"
@@ -250,6 +265,7 @@ impl std::error::Error for SaveError {
         match self {
             Self::Io(error)
             | Self::ReplacedButRefreshFailed(error)
+            | Self::ReplacedButRecoveryCleanupFailed(error)
             | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
             Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,

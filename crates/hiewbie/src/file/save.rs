@@ -2,11 +2,13 @@
 
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
+use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
 use super::{
     FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
-    checked_file_read_len, commit_temporary, read_file_at, resolved_entry, save_io,
+    checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Metadata, Permissions},
     io::{self, Seek, SeekFrom, Write},
@@ -24,7 +26,10 @@ pub enum SaveCommit {
 }
 
 enum SaveTarget {
-    Replacement(Permissions),
+    Replacement {
+        permissions: Permissions,
+        digest: Box<Sha256>,
+    },
     Copy(RecoveryBaseline),
 }
 
@@ -100,7 +105,11 @@ impl SaveJob {
             return save_io("refreshing the clean edit session", FileSource::open(path))
                 .map(SaveStart::Unchanged);
         }
-        let target = SaveTarget::Replacement(metadata.permissions());
+        require_new_record(&path)?;
+        let target = SaveTarget::Replacement {
+            permissions: metadata.permissions(),
+            digest: Box::new(Sha256::new()),
+        };
         Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
     }
 
@@ -154,10 +163,11 @@ impl SaveJob {
         let temporary = save_io(
             "creating the temporary save file",
             tempfile::Builder::new()
-                .prefix(".hiewbie-")
+                .prefix(STAGE_PREFIX)
+                .rand_bytes(STAGE_RANDOM_BYTES)
                 .tempfile_in(parent),
         )?;
-        if matches!(target, SaveTarget::Replacement(_)) {
+        if matches!(target, SaveTarget::Replacement { .. }) {
             check_replacement_owner(&temporary, metadata)?;
         }
         let sparse = !allow_dense && source_is_sparse(metadata);
@@ -207,17 +217,11 @@ impl SaveJob {
         }
         let offset = FileOffset::new(self.copied);
         let count = match &mut self.target {
-            SaveTarget::Replacement(_) => document.read_at(offset, &mut self.buffer)?,
+            SaveTarget::Replacement { .. } => document.read_at(offset, &mut self.buffer)?,
             SaveTarget::Copy(baseline) => {
                 document.read_at_from(baseline, offset, &mut self.buffer)?
             }
         };
-        self.write_chunk(offset, count)?;
-        self.copied += count as u64;
-        Ok(())
-    }
-
-    fn write_chunk(&mut self, offset: FileOffset, count: usize) -> Result<(), SaveError> {
         if count == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
@@ -226,17 +230,17 @@ impl SaveJob {
             .into());
         }
         let bytes = &self.buffer[..count];
-        let output = self.temporary.as_file_mut();
-        if self.sparse {
-            if bytes.iter().all(|byte| *byte == 0) {
-                return Ok(());
-            }
-            save_io(
-                "seeking to the staged data",
-                output.seek(SeekFrom::Start(offset.get())),
-            )?;
+        write_chunk(
+            self.temporary.as_file_mut(),
+            self.sparse,
+            offset.get(),
+            bytes,
+        )?;
+        if let SaveTarget::Replacement { digest, .. } = &mut self.target {
+            digest.update(bytes);
         }
-        write_bytes(output, bytes)
+        self.copied += count as u64;
+        Ok(())
     }
 
     /// Finalize staging and verify the newly published file entry.
@@ -251,14 +255,12 @@ impl SaveJob {
             path,
             temporary,
             target,
+            sparse,
             total,
             ..
         } = self;
-        save_io(
-            "setting the final file length",
-            temporary.as_file().set_len(total),
-        )?;
-        if let SaveTarget::Replacement(permissions) = &target {
+        finish_staged_length(temporary.as_file(), sparse, total)?;
+        if let SaveTarget::Replacement { permissions, .. } = &target {
             save_io(
                 "preserving file permissions",
                 temporary.as_file().set_permissions(permissions.clone()),
@@ -271,16 +273,11 @@ impl SaveJob {
             temporary.as_file().sync_all(),
         )?;
         match target {
-            SaveTarget::Replacement(_) => {
-                document.source().check_save_policy()?;
-                save_io(
-                    "checking temporary file identity",
-                    check_temporary_identity(&temporary),
-                )?;
-                let persisted = commit_temporary(temporary, &path)?;
-                FileSource::from_file(path, persisted)
-                    .map(SaveCommit::Replacement)
-                    .map_err(SaveError::ReplacedButRefreshFailed)
+            SaveTarget::Replacement { digest, .. } => {
+                let pending =
+                    PendingReplacement::arm(temporary, document, digest.finalize().into())?;
+                pending.replace(document.source())?;
+                pending.finish(path).map(SaveCommit::Replacement)
             }
             SaveTarget::Copy(baseline) => {
                 save_io(
@@ -305,7 +302,7 @@ impl SaveJob {
     }
 }
 
-fn source_is_sparse(metadata: &Metadata) -> bool {
+pub(super) fn source_is_sparse(metadata: &Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -324,7 +321,7 @@ fn source_is_sparse(metadata: &Metadata) -> bool {
     }
 }
 
-fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
+pub(super) fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
     #[cfg(unix)]
     {
         // Check the actual staging filesystem before committing to a sparse
@@ -341,6 +338,36 @@ fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
         let _ = temporary;
         Ok(false)
     }
+}
+
+pub(super) fn finish_staged_length(file: &File, sparse: bool, total: u64) -> Result<(), SaveError> {
+    if sparse && save_io("reading the staged file length", file.metadata())?.len() < total {
+        // APFS can allocate the entire zero tail when extending a file with
+        // dirty writes. Sync the written extents before extending the hole.
+        save_io(
+            "syncing sparse extents before setting the final length",
+            file.sync_all(),
+        )?;
+    }
+    save_io("setting the final file length", file.set_len(total))
+}
+
+pub(super) fn write_chunk(
+    output: &mut File,
+    sparse: bool,
+    offset: u64,
+    bytes: &[u8],
+) -> Result<(), SaveError> {
+    if sparse {
+        if bytes.iter().all(|byte| *byte == 0) {
+            return Ok(());
+        }
+        save_io(
+            "seeking to the staged data",
+            output.seek(SeekFrom::Start(offset)),
+        )?;
+    }
+    write_bytes(output, bytes)
 }
 
 pub(super) fn write_bytes(output: &mut impl Write, bytes: &[u8]) -> Result<(), SaveError> {

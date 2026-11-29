@@ -196,7 +196,7 @@ impl Drop for TerminalGuard {
 }
 
 pub(crate) fn run(
-    start: Option<(Editor<FileSource>, &Path)>,
+    start: Option<(Editor<FileSource>, &Path, bool)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
@@ -213,9 +213,13 @@ pub(crate) fn run(
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
     let mut picker = None;
-    let first_argument = start.as_ref().map(|(_, path)| *path);
+    let first_argument = start.as_ref().map(|(_, path, _)| *path);
     let mut ui = match start {
-        Some((editor, path)) => Ui::new(editor, path.to_string_lossy().into_owned()),
+        Some((editor, path, recovery_pending)) => {
+            let mut ui = Ui::new(editor, path.to_string_lossy().into_owned());
+            ui.notice_pending_recovery(recovery_pending);
+            ui
+        }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
             BrowseOutcome::Open(source) => ui_for_picked_file(source, read_only),
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
@@ -629,10 +633,29 @@ fn choose_file(
     }
 }
 
+pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<FileSource>, bool) {
+    let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
+    (
+        Editor::new(Document::new(source), read_only || pending),
+        pending,
+    )
+}
+
+impl Ui<FileSource> {
+    fn notice_pending_recovery(&mut self, pending: bool) {
+        self.recovery_on_open = pending;
+        if self.recovery_on_open {
+            self.notice("Save recovery record found. Run hiewbie --recovery FILE.");
+        }
+    }
+}
+
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let label = source.path().to_string_lossy().into_owned();
-    let mut ui = Ui::new(Editor::new(Document::new(source), read_only), label);
+    let (editor, recovery_pending) = open_document(source, read_only);
+    let mut ui = Ui::new(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
+    ui.notice_pending_recovery(recovery_pending);
     ui
 }
 
@@ -763,6 +786,7 @@ struct Ui<S: ByteSource> {
     assembly_select: bool,
     dialog: Option<Dialog>,
     reopen_required: bool,
+    recovery_on_open: bool,
     save_display: Option<SaveDisplay>,
     export_in_progress: bool,
     import_in_progress: bool,
@@ -810,6 +834,7 @@ impl<S: ByteSource> Ui<S> {
             assembly_select: false,
             dialog: None,
             reopen_required: false,
+            recovery_on_open: false,
             save_display: None,
             export_in_progress: false,
             import_in_progress: false,
@@ -839,6 +864,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dispatch(&mut self, command: Command) -> UiAction {
+        if self.recovery_on_open && command == Command::BeginEdit {
+            self.notice("Review the save with hiewbie --recovery FILE, then reopen.");
+            return UiAction::Continue;
+        }
         if !matches!(
             command,
             Command::OpenCalculator
@@ -1097,15 +1126,21 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn save_failed(&mut self, error: SaveError) {
-        if let SaveError::ReplacedButRefreshFailed(error) = error {
-            // Replacement already happened. Retain the overlay until explicit
-            // exit, but do not write through the stale source or claim rollback.
-            self.reopen_required = true;
-            self.notice(format!(
-                "File replaced; reopen required. Esc exits. Verification failed: {error}"
-            ));
-        } else {
-            self.notice(format!("Save failed; pending edits retained: {error}"));
+        match error {
+            SaveError::ReplacedButRefreshFailed(error) => {
+                // The replacement happened. Stop writes through the stale source.
+                self.reopen_required = true;
+                self.notice(format!(
+                    "File replaced; reopen required. Esc exits. Verification failed: {error}"
+                ));
+            }
+            SaveError::ReplacedButRecoveryCleanupFailed(error) => {
+                self.reopen_required = true;
+                self.notice(format!(
+                    "File saved and verified. Recovery record remains. Esc exits. {error}"
+                ));
+            }
+            error => self.notice(format!("Save failed; pending edits retained: {error}")),
         }
     }
 

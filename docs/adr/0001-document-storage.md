@@ -1,7 +1,7 @@
 # ADR 0001: bounded raw-byte documents and replacement saves
 
 Status: accepted for native overwrite and bounded structural edits.
-Device editing and crash recovery remain open. Related requirements: EDIT-001..022,
+Device editing and recovery before completed save staging remain open. Related requirements: EDIT-001..022,
 ADDR-001..002, IO-001..007, TEST-002/003/007/013.
 
 ## Decision
@@ -71,18 +71,21 @@ The frontend scans one bounded step per event-loop iteration.
 5. Show the final replacement phase before entering its synchronous boundary.
    Escape is disabled during this phase. Preserve ordinary permissions and
    require unchanged Unix owner/group.
-6. Sync the temporary file; recheck the source and temporary-file identities.
-7. Replace the source path with the temporary file. This is the replacement
-   commit point. Unix uses `NamedTempFile::persist`; Windows uses the pinned
-   standard library's `fs::rename` after clearing the temporary file attribute.
-   A cleanup guard remains active until the rename succeeds.
-8. Verify the new handle/path and return it. Only then does the editor clear its
-   overlay and history, leave edit mode, and display success.
+6. Sync the temporary file and publish a checked recovery record. Leave both
+   entries available if the process stops or replacement fails after this point.
+7. Recheck the source and staged identities, then replace the source path using
+   `fs::rename`. This is the replacement commit point. Windows clears the
+   temporary file attribute before this step.
+8. Verify the new handle and path and remove the recovery record. Only then
+   does the editor clear its overlay and history, leave edit mode, and display
+   success.
 
 ```mermaid
 flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]
-    Validate --> Replace["Sync, recheck, replace"]
+    Validate --> Record["Sync staged bytes and publish intent"]
+    Record --> Replace["Recheck and replace"]
+    Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
     Replace --> Verify["Verify new source"]
     Verify --> Adopt["Clear transaction and continue"]
     Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
@@ -125,18 +128,21 @@ place, and operation-specific I/O errors identify the failed save stage.
   evade metadata checks. No cross-process locking or hostile-writer guarantee
   is claimed. Concurrent truncation is an I/O/conflict error, not a mapped-page
   fault. Temporary-path substitution is checked before rename.
-- The temporary file is synced, but the containing directory is not fsynced.
-  Power-loss durability and recovery journals remain open work. Atomic path
-  replacement depends on the underlying filesystem's rename semantics.
+- The temporary file and recovery record are synced. On Unix the containing
+  directory is synced before and after replacement. Power-loss durability has
+  not been qualified. Atomic path replacement depends on the filesystem's
+  rename semantics.
 - Save reads the full logical file. For an already sparse source on Unix, it
   probes the staging filesystem, leaves all-zero 64 KiB blocks unallocated,
-  and sets the final logical length even when the file ends in a hole.
+  and sets the final logical length even when the file ends in a hole. Syncing
+  dirty extents before extending the zero tail avoids dense preallocation on
+  APFS.
   Original extent boundaries can change. If sparse staging is unavailable for
   a detected sparse source, including on Windows, the terminal presents the
   logical size and asks the user to approve a dense copy. A dense save can
   require free space comparable to the edited file size.
-- Raw devices, in-place patching, crash recovery, and preserving earlier
-  transactions across a completed save remain open.
+- Raw devices, in-place patching, and preserving earlier transactions across
+  a completed save remain open.
 
 ## Recovery copy
 
@@ -159,13 +165,42 @@ syncs the staged bytes and publishes without replacing an existing entry,
 including one created after the prompt. The adapter verifies the published
 entry before showing success. A failure after publication reports uncertainty
 about the new path. Neither form of failure changes the current transaction.
-Recovery after a crash or an uncertain F9 replacement still requires further
-work.
+After an interrupted F9 save, use the recovery record described below.
 
 [Persistence tests](../../crates/hiewbie/tests/persistence.rs) cover read-only
 input, a Unix directory-path conflict, output collisions, cancellation, and
 a changed original. The [PTY scenario](../../scripts/pty_smoke.py) checks
 conflict, canceled prompt, exact copy, and reopen from the native terminal.
+
+## Interrupted replacement
+
+After complete staging, F9 publishes an exclusive, locked sibling record with
+a version, an explicit ready-to-replace phase, the original object and metadata
+revision, and the staged identity, length, and SHA-256. It includes up to 256
+ordered source and target ranges. Larger lists retain the full replacement
+extent. The reader limits the record to 64 KiB and validates version, phase,
+identity, generated filename, and range coordinates before examining the bytes.
+
+On reopen, the terminal reports the record and requires a review before
+starting another edit. `hiewbie --recovery FILE` checks the persisted state.
+A verified original revision and stage mean replacement did not reach the
+source path. A source entry with the staged identity and digest verifies that
+the replacement completed. A changed or missing source with intact staged
+bytes leaves the source status uncertain and the staged output available.
+
+`hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
+private temporary file and publishes only to a new path. Open that copy
+explicitly to adopt its bytes. `hiewbie --clear-recovery FILE` explicitly
+discards a verified record and any still-staged file. No recovery command
+writes to the source. A corrupt record or payload is refused. The lock prevents
+a second hiewbie process from copying or clearing while a save is committing.
+
+Cancellation before publication drops the temporary file and retains the
+in-memory transaction. A process stop before the complete record is published
+can leave a scratch file without a corresponding record. Incomplete staging and edits
+made without starting F9 cannot be recovered by this record. The process-crash
+regressions terminate a child immediately before and after rename.
+
 
 ## Block transfers
 

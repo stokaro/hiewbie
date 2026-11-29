@@ -3,7 +3,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use hiewbie::file::{FileSource, SaveCommit, SaveJob, SaveStart, save_document};
+use hiewbie::file::{
+    FileSource, Recovery, RecoveryState, SaveCommit, SaveJob, SaveStart, save_document,
+};
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<FileSource>) {
@@ -151,8 +153,33 @@ fn source_change_after_staging_prevents_replacement() {
     fs::write(&path, b"changed externally").unwrap();
     assert!(job.commit(&document).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"changed externally");
-    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    let recovery = Recovery::open(&path).unwrap();
+    let output = directory.path().join("verified-copy");
+    assert_eq!(
+        recovery.copy(&output).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(&output).unwrap(), b"pendingl");
+    assert_eq!(recovery.clear().unwrap(), RecoveryState::SourceChanged);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
     assert!(document.undo().unwrap());
+}
+
+#[test]
+fn save_accepts_a_pre_epoch_file_timestamp() {
+    let (_directory, path, document) = fixture(b"original");
+    drop(document);
+    let old_timestamp = std::time::UNIX_EPOCH - Duration::from_secs(42);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old_timestamp)
+        .unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    save_document(&mut document).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"Original");
 }
 
 #[test]
@@ -468,9 +495,16 @@ mod unix {
             file.write_all(b"head").unwrap();
             file.seek(SeekFrom::Start(INSERT)).unwrap();
             file.write_all(b"tail").unwrap();
+            // Settle data extents before creating the trailing sparse region.
+            file.sync_all().unwrap();
             file.set_len(INSERT + MIB).unwrap();
+            file.sync_all().unwrap();
         }
-        assert!(allocated_bytes(&path) <= MIB);
+        let original_allocation = allocated_bytes(&path);
+        assert!(
+            original_allocation <= MIB,
+            "fixture allocated {original_allocation} bytes"
+        );
         let mut document = Document::new(FileSource::open(&path).unwrap());
         document
             .insert_fill(FileOffset::new(INSERT), RUN, 0x5a)
@@ -480,7 +514,14 @@ mod unix {
         document.rebase(replacement);
         assert!(!document.is_dirty());
         assert_eq!(document.len(), INSERT + RUN + MIB);
-        assert!(allocated_bytes(&path) <= RUN + MIB);
+        let saved_allocation = allocated_bytes(&path);
+        assert!(
+            saved_allocation <= RUN + MIB,
+            "save allocated {saved_allocation} bytes"
+        );
+        eprintln!(
+            "sparse allocation: {original_allocation} source bytes, {saved_allocation} saved bytes"
+        );
 
         let mut saved = fs::File::open(path).unwrap();
         let mut edge = [0; 4];

@@ -131,6 +131,12 @@ original fingerprint. The command refuses an existing output and an unverifiable
 original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
 source checks and commit behavior.
 
+After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
+record and reports what reached the source path. Use
+`hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
+Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
+and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
+
 ### Pending patch review and export
 
 Ctrl+U or Alt+J opens the pending-patch list from view or edit mode. It displays

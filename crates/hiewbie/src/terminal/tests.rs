@@ -209,6 +209,19 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
 }
 
 #[test]
+fn verified_replacement_reports_recovery_cleanup_without_claiming_a_failed_write() {
+    let mut ui = ui(b"original");
+    key(&mut ui, KeyCode::F(3));
+    ui.save_failed(SaveError::ReplacedButRecoveryCleanupFailed(
+        io::Error::other("test cleanup refusal"),
+    ));
+    assert!(ui.reopen_required);
+    let screen = screen(&mut ui, 80, 25);
+    assert!(screen.contains("File saved and verified. Recovery record remains."));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Exit);
+}
+
+#[test]
 fn bookmarks_restore_hex_viewport_and_show_the_active_slot_in_each_title() {
     let mut ui = ui(&[b'A'; 0x700]);
     ui.dispatch(Command::Goto(FileOffset::new(0x221)));
