@@ -376,9 +376,12 @@ const HEX: &[Entry] = &[
     ),
 ];
 
+const COPY_BLOCK: Entry = function("Shift-F5", "CpyBlk", "Copy the fixed block at the cursor");
+const MOVE_BLOCK: Entry = function("Shift-F6", "MovBlk", "Move the fixed block to the cursor");
+
 const HEX_MORE: &[Entry] = &[
-    function("Shift-F5", "CpyBlk", "Duplicate the marked bytes (planned)"),
-    function("Shift-F6", "MovBlk", "Relocate the marked bytes (planned)"),
+    COPY_BLOCK,
+    MOVE_BLOCK,
     NEXT_SEARCH,
     function("Shift-F9", "OffTbl", "Show offsets at the cursor (planned)"),
     function(
@@ -516,6 +519,8 @@ const CODE_MORE: &[Entry] = &[
     key("PgUp / PgDn", "Move by decoded pages"),
     key("Shift-F1 / Ctrl-A", "Choose decoder, endian, or raw base"),
     key("Ctrl-X", "Open Base without the function-key chord"),
+    COPY_BLOCK,
+    MOVE_BLOCK,
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[

@@ -3,6 +3,9 @@ use std::{collections::BTreeMap, io, mem::size_of, sync::Arc};
 mod layout;
 #[cfg(test)]
 mod structural_tests;
+mod transfer;
+#[cfg(test)]
+mod transfer_tests;
 use layout::{Layout, Origin};
 
 use crate::{Error, FileOffset};
@@ -109,24 +112,32 @@ struct Splice {
     before: Arc<Layout>,
     after: Arc<Layout>,
     removed_patches: Vec<(u64, u8)>,
+    inserted_patches: Vec<(u64, u8)>,
     literal_bytes: usize,
+}
+
+impl Splice {
+    fn payload_bytes(&self) -> usize {
+        self.after.retained_bytes()
+            + (self.removed_patches.capacity() + self.inserted_patches.capacity())
+                * size_of::<(u64, u8)>()
+            + self.literal_bytes
+    }
 }
 
 #[derive(Debug)]
 enum Edit {
     Overwrite(Overwrite),
     Splice(Splice),
+    Move(Box<[Splice; 2]>),
 }
 
 impl Edit {
     fn payload_bytes(&self) -> usize {
         match self {
             Self::Overwrite(edit) => edit.payload_bytes(),
-            Self::Splice(edit) => {
-                edit.after.retained_bytes()
-                    + edit.removed_patches.capacity() * size_of::<(u64, u8)>()
-                    + edit.literal_bytes
-            }
+            Self::Splice(edit) => edit.payload_bytes(),
+            Self::Move(edits) => edits[0].payload_bytes() + edits[1].payload_bytes(),
         }
     }
 }
@@ -338,17 +349,7 @@ impl<S: ByteSource> Document<S> {
             })?;
         let at = offset.get();
         let after = self.layout.splice(at, removed_len, inserted_len, origin)?;
-        let mut removed_patches = Vec::new();
-        let max_removed = MAX_HISTORY_BYTES / size_of::<(u64, u8)>();
-        for (&position, &byte) in self.overlay.range(at..at + removed_len) {
-            if removed_patches.len() == max_removed {
-                return Err(Error::LimitExceeded {
-                    resource: "undo/redo payload bytes",
-                    limit: MAX_HISTORY_BYTES,
-                });
-            }
-            removed_patches.push((position, byte));
-        }
+        let removed_patches = self.patches_in(at..at + removed_len)?;
         self.commit_edit(Edit::Splice(Splice {
             offset: at,
             removed_len,
@@ -356,6 +357,7 @@ impl<S: ByteSource> Document<S> {
             before: Arc::clone(&self.layout),
             after: Arc::new(after),
             removed_patches,
+            inserted_patches: Vec::new(),
             literal_bytes,
         }))
     }
@@ -397,6 +399,11 @@ impl<S: ByteSource> Document<S> {
         }
         self.generation = generation;
         Ok(true)
+    }
+
+    pub(crate) fn next_history_changes_layout(&self, redo: bool) -> bool {
+        let history = if redo { &self.redo } else { &self.undo };
+        matches!(history.last(), Some(Edit::Splice(_) | Edit::Move(_)))
     }
 
     /// Reapply one undone command. Returns false when redo history is empty.
@@ -510,7 +517,7 @@ impl<S: ByteSource> Document<S> {
             let relative = start - piece.start;
             let (target, remaining) = capacity.split_at_mut(count);
             match &piece.origin {
-                Origin::Source(origin) => {
+                Origin::Source(origin) | Origin::CopiedSource(origin) => {
                     Self::read_source_exact(&mut self.source, origin + relative, target)?
                 }
                 Origin::Fill(byte) => target.fill(*byte),
@@ -557,25 +564,40 @@ impl<S: ByteSource> Document<S> {
                 edit.offset,
                 if forward { &edit.after } else { &edit.before },
             ),
-            Edit::Splice(edit) => {
-                let (removed, inserted, layout) = if forward {
-                    (edit.removed_len, edit.inserted_len, &edit.after)
-                } else {
-                    (edit.inserted_len, edit.removed_len, &edit.before)
-                };
-                let mut tail = self.overlay.split_off(&edit.offset);
-                let old_end = edit.offset + removed;
-                let new_end = edit.offset + inserted;
-                for (at, byte) in tail.split_off(&old_end) {
-                    self.overlay.insert(new_end + (at - old_end), byte);
-                }
-                if !forward {
-                    self.overlay.extend(edit.removed_patches.iter().copied());
-                }
-                self.len = layout.len();
-                self.layout = Arc::clone(layout);
+            Edit::Splice(edit) => self.apply_splice(edit, forward),
+            Edit::Move(edits) => {
+                let [first, second] = if forward { [0, 1] } else { [1, 0] };
+                self.apply_splice(&edits[first], forward);
+                self.apply_splice(&edits[second], forward);
             }
         }
+    }
+
+    fn apply_splice(&mut self, edit: &Splice, forward: bool) {
+        let (removed, inserted, layout, patches) = if forward {
+            (
+                edit.removed_len,
+                edit.inserted_len,
+                &edit.after,
+                &edit.inserted_patches,
+            )
+        } else {
+            (
+                edit.inserted_len,
+                edit.removed_len,
+                &edit.before,
+                &edit.removed_patches,
+            )
+        };
+        let mut tail = self.overlay.split_off(&edit.offset);
+        let old_end = edit.offset + removed;
+        let new_end = edit.offset + inserted;
+        for (at, byte) in tail.split_off(&old_end) {
+            self.overlay.insert(new_end + (at - old_end), byte);
+        }
+        self.overlay.extend(patches.iter().copied());
+        self.len = layout.len();
+        self.layout = Arc::clone(layout);
     }
 
     fn apply(overlay: &mut BTreeMap<u64, u8>, offset: u64, bytes: &[Option<u8>]) {

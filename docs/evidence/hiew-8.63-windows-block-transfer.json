@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "reference_version": "8.63",
+  "environment": "Native x64 Windows Console in isolated Windows Server Core, 80 by 25, generated 64-byte fixture",
+  "input": "Native key records for Shift+F5, Shift+F6 and Insert",
+  "source": { "first_inclusive": 2, "last_inclusive": 4, "bytes": [34, 35, 36] },
+  "confirmation": {
+    "outer_zero_based_x_y_width_height": [16, 10, 48, 5],
+    "inner_frame_zero_based_x_y_width_height": [18, 11, 44, 3],
+    "palette": "Light yellow on dark red",
+    "answer": "Y changes the file directly in the observed reference",
+    "insert": "Insert in Hex view changes the access label from FRO to FRI and the confirmation from overwrite to insert"
+  },
+  "cases": [
+    { "operation": "copy overwrite", "destination": 8, "result_length": 64, "final_block_start": 8, "cursor": 8 },
+    { "operation": "copy overwrite", "destination": 3, "result_length": 64, "final_block_start": 3, "cursor": 3 },
+    { "operation": "move overwrite", "destination": 8, "result_length": 61, "final_block_start": 5, "cursor": 5 },
+    { "operation": "move overwrite", "destination": 3, "result_length": 63, "final_block_start": 2, "cursor": 2 },
+    { "operation": "move overwrite", "destination": 0, "result_length": 62, "final_block_start": 0, "cursor": 0 },
+    { "operation": "move overwrite", "destination": 5, "result_length": 61, "final_block_start": 2, "cursor": 2 },
+    { "operation": "copy insert", "destination": 8, "result_length": 67, "final_block_start": 8, "cursor": 8 },
+    { "operation": "move insert", "destination": 8, "result_length": 64, "final_block_start": 5, "cursor": 8 },
+    { "operation": "move insert", "destination": 3, "result_length": 64, "result": "unchanged" }
+  ],
+  "limits": "Hex view measurements at this console size. No Windows candidate console replay is included in this record."
+}

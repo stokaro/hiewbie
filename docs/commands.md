@@ -33,6 +33,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.select-all` | None | Fix a block over a nonempty file |
 | `block.resize` | None | Set the tracked endpoint to the cursor and fix the block |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
+| `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
+| `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
 | `block.export` | None | Request export of the completed block using a platform effect |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
@@ -438,6 +440,19 @@ clears it. Esc cancels an active mark. `[` and `]` jump to the first and last
 byte. Alt+`*` moves the endpoint opposite the original anchor to the cursor
 and fixes the range. Ctrl+`*` or Ctrl+K marks the whole nonempty file.
 Switching to Text or entering edit mode fixes a live mark.
+
+Shift+F5 CpyBlk and Shift+F6 MovBlk use the fixed block and the current file
+position in Hex or Decode view. Insert toggles placement before opening the
+confirmation. Insert or Ctrl+B also switches placement inside the confirmation.
+Y stages one edit. N or Esc preserves the mark and bytes. Undo and redo apply
+to the whole transfer. F9 writes the result.
+
+An overwrite copies the starting bytes and must fit inside the file. For an
+overwrite move, delete only the portion of the original block outside the
+destination, and put the cursor at the block's surviving start. Insertion
+moves keep the original cursor position. An insertion into the moving block,
+including its end boundary, leaves the document unchanged. Successful
+transfers clear the mark and invalidate positions tied to the old layout.
 
 F2 opens raw block export. Enter accepts the path, output offset, and raw
 format in sequence. Tab and Shift+Tab move between fields. A blank offset is
