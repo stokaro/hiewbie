@@ -119,6 +119,8 @@ struct TerminalGuard {
     mouse_enabled: bool,
     cursor_hidden: bool,
     caret: Option<ActiveCaret>,
+    #[cfg(unix)]
+    enhanced_keyboard: bool,
 }
 
 impl TerminalGuard {
@@ -131,6 +133,8 @@ impl TerminalGuard {
             mouse_enabled: false,
             cursor_hidden: false,
             caret: None,
+            #[cfg(unix)]
+            enhanced_keyboard: false,
         };
         enable_raw_mode()?;
         guard.alternate = true;
@@ -139,6 +143,11 @@ impl TerminalGuard {
         execute!(io::stdout(), EnableBracketedPaste)?;
         guard.cursor_hidden = true;
         execute!(io::stdout(), Hide)?;
+        #[cfg(unix)]
+        if ratatui::crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false) {
+            guard.enhanced_keyboard = true;
+            input::enable_enhanced_keyboard()?;
+        }
         Ok(guard)
     }
 
@@ -189,6 +198,10 @@ impl Drop for TerminalGuard {
         }
         if self.paste {
             let _ = execute!(io::stdout(), DisableBracketedPaste);
+        }
+        #[cfg(unix)]
+        if self.enhanced_keyboard {
+            input::restore_keyboard();
         }
         if self.alternate {
             let _ = execute!(io::stdout(), LeaveAlternateScreen);
@@ -884,6 +897,8 @@ struct Ui<S: ByteSource> {
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
     held_modifiers: KeyModifiers,
+    #[cfg(unix)]
+    modifier_keys: input::ModifierKeys,
     shortcut_pointer: mouse::ListPointer,
     message: String,
     show_hex_message: bool,
@@ -935,6 +950,8 @@ impl<S: ByteSource> Ui<S> {
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
             held_modifiers: KeyModifiers::empty(),
+            #[cfg(unix)]
+            modifier_keys: input::ModifierKeys::default(),
             shortcut_pointer: mouse::ListPointer::default(),
             message: "F1 help | Enter cycle | F4 select mode | F8 headers | Esc quit".into(),
             show_hex_message: false,
@@ -1296,7 +1313,17 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn key(&mut self, key: KeyEvent) -> UiAction {
-        self.held_modifiers &= key.modifiers;
+        #[cfg(unix)]
+        if let KeyCode::Modifier(modifier) = key.code {
+            if let Some(held) = self.modifier_keys.update(modifier, key.kind) {
+                self.update_held_modifiers(held, key.kind == KeyEventKind::Press);
+            }
+            return UiAction::Continue;
+        }
+        #[cfg(windows)]
+        {
+            self.held_modifiers &= key.modifiers;
+        }
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
         }

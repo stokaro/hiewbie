@@ -125,10 +125,18 @@ Core console replay of the editor covered each held layer, release, focus loss,
 Alt+F6 dispatch, Ctrl+Alt license display, and normal exit. The input was
 injected as Win32 console records.
 
-Some console hosts and legacy VT transports omit independent modifier events.
-The Help menu covers those transports. The [Kitty keyboard protocol][kitty-keys]
-defines a separate enhancement path for VT terminals. ConHost and Windows
-Terminal physical-key and paired reference captures remain to be qualified.
+On Unix, the editor queries keyboard support inside the alternate screen.
+A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the
+left and right key edges. The editor restores its keyboard stack and stops
+focus reporting before leaving that screen. Command/Super is recognized
+without a HIEW function-key layer. The macOS Kitty probe confirmed delivery
+of Shift, Ctrl, Option, and Command edges. Kitty's injected Ctrl+Option
+opened the license in the native macOS editor. The PTY regression covers
+press, release, focus loss, and keyboard-stack restoration. A user
+separately confirmed physical modifiers in their Windows console. Legacy
+VT sessions use F1
+then Tab for the layers. Broader terminal and multiplexer coverage remains
+open.
 
 [windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement

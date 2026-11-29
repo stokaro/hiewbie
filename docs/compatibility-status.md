@@ -226,11 +226,11 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [RISC-V qualifier] and [FreeBSD qualifier] run the packaged editor in Ubuntu 24.04 RISC-V and FreeBSD 14.5 x64 and ARM64 under QEMU. Inspect the source commit's CI evidence for results. The full required host/runtime matrix remains incomplete. |
-| TERM-002 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| TERM-002 | Partial | [Input]: The macOS Kitty probe confirmed standalone modifier edges. Terminal.app and iTerm2 editor sessions remain to be qualified. |
 | TERM-003 | Partial | [P], [T]: Unix PTY exercises Code, headers, branch navigation, and editing. A Windows Server Core console replay injects native modifier records and checks the bar and license. Windows Terminal physical input coverage is pending. |
 | TERM-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| TERM-005 | Partial | [Input]: legacy fallback documented; enhanced protocol negotiation pending. |
-| TERM-006 | Partial | [T], [P]: Ordinary F-keys, modified editor commands, and a legacy PTY scenario for the modifier menu. The Windows console reader handles standalone modifier records. Physical-key behavior across terminal hosts and the Option/Alt and modified-key matrix remain pending. |
+| TERM-005 | Partial | [Input]: Kitty keyboard negotiation and restoration on Unix plus the legacy Help fallback. |
+| TERM-006 | Partial | [T], [P]: Ordinary F-keys, modified editor commands, and a legacy PTY scenario for the modifier menu. The Windows console reader handles standalone modifier records. A user confirmed physical modifier keys on Windows. The full terminal, Option/Alt, and modified-key matrix remains pending. |
 | TERM-007 | Implemented | [Input], [README]: Fn/media-key conflicts and Ctrl fallbacks documented; no settings changed. |
 | TERM-008 | Partial | [T], [Input], [Commands]: The editor Help menu exposes modified F-key commands and license information through ordinary keys. Comprehensive command-menu access is pending. |
 | TERM-009 | Implemented | [T], [P]: bracketed paste identified and rejected without command execution. |

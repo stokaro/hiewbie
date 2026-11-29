@@ -173,6 +173,7 @@ class PtySession:
         start_in_picker: bool = False,
         additional_files: tuple[str, ...] = (),
         editor_options: tuple[str, ...] = (),
+        kitty_keyboard: bool = False,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -182,6 +183,8 @@ class PtySession:
         self.start_in_picker = start_in_picker
         self.additional_files = additional_files
         self.editor_options = editor_options
+        self.kitty_keyboard = kitty_keyboard
+        self.keyboard_query_answered = False
         self.master: int | None = None
         self.slave: int | None = None
         self.process: subprocess.Popen[bytes] | None = None
@@ -304,6 +307,12 @@ class PtySession:
                 self.fail(f"terminal output exceeded {MAX_OUTPUT_BYTES} bytes")
             self.output.extend(chunk)
             self.event("o", self.decoder.decode(chunk))
+            if not self.keyboard_query_answered and b"\x1b[?u\x1b[c" in self.output:
+                self.keyboard_query_answered = True
+                reply = b"\x1b[?62;52;c"
+                if self.kitty_keyboard:
+                    reply = b"\x1b[?0u" + reply
+                os.write(self.master, reply)
         return read
 
     def wait_started(self) -> None:
@@ -1585,6 +1594,37 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def kitty_modifier_help(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[57441u", "Press left Shift", expect_output=b"Insert")
+        session.send(b"\x1b[57447u", "Press right Shift", require_output=False)
+        session.send(b"\x1b[57441;2:3u", "Release left Shift", require_output=False)
+        before = len(session.output)
+        session.send(b"\x1b[57447;2:3u", "Release right Shift", expect_output=b"Mode")
+        if b"Insert" in session.output[before:]:
+            session.fail("releasing both Shift keys did not restore the regular bar")
+        session.send(b"\x1b[57444;9u", "Press Cmd", require_output=False)
+        session.send(b"\x1b[57444;9:3u", "Release Cmd", require_output=False)
+        session.send(b"\x1b[57443u", "Press Option", expect_output=b"String")
+        session.send(b"\x1b[57442;7u", "Press Ctrl with Option held", expect_output=b"MIT")
+        session.send(b"\x1b[57443;7:3u", "Release Option", require_output=False)
+        session.send(b"\x1b[57442;5:3u", "Release Ctrl", require_output=False)
+        session.send(b"\x1b[27u", "Close license")
+        session.send(b"\x1b[57442u", "Press Ctrl", expect_output=b"Base")
+        session.send(b"\x1b[O", "Lose focus while Ctrl is held", expect_output=b"Mode")
+        session.send(b"\x1b[27u", "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        push = session.output.find(b"\x1b[>15u")
+        pop = session.output.find(b"\x1b[<1u")
+        if not 0 <= push < pop < session.output.find(b"\x1b[?1049l"):
+            session.fail("keyboard mode was not pushed and popped inside the alternate screen")
+        if session.output.count(b"\x1b[?1004h") != 1 or session.output.count(b"\x1b[?1004l") != 1:
+            session.fail("focus reporting was not acquired and released exactly once")
+
+
 def tall_text_viewport(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "tall.txt"
@@ -2701,6 +2741,8 @@ def main() -> int:
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             modifier_help(binary, root / "modifier-help")
             print("PASS: legacy PTY modifier layers, command activation, and license information")
+            kitty_modifier_help(binary, root / "kitty-modifiers")
+            print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             structural_restore(binary, root / "structural-restore")

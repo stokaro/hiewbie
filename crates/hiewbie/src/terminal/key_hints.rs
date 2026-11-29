@@ -82,7 +82,7 @@ pub(super) struct KeyHints {
 }
 
 pub(super) enum LicenseReturn {
-    #[cfg(any(windows, test))]
+    #[cfg(any(unix, windows, test))]
     Editor,
     Help(Help),
     KeyHints(KeyHints),
@@ -91,7 +91,7 @@ pub(super) enum LicenseReturn {
 impl LicenseReturn {
     pub(super) fn restore(self) -> Option<Dialog> {
         match self {
-            #[cfg(any(windows, test))]
+            #[cfg(any(unix, windows, test))]
             Self::Editor => None,
             Self::Help(help) => Some(Dialog::Help(help)),
             Self::KeyHints(hints) => Some(Dialog::KeyHints(hints)),
@@ -100,7 +100,7 @@ impl LicenseReturn {
 }
 
 impl<S: ByteSource> Ui<S> {
-    #[cfg(any(windows, test))]
+    #[cfg(any(unix, windows, test))]
     pub(super) fn update_held_modifiers(&mut self, held: KeyModifiers, pressed: bool) {
         let previous = std::mem::replace(&mut self.held_modifiers, held);
         let license = KeyModifiers::CONTROL | KeyModifiers::ALT;
@@ -111,6 +111,8 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn clear_held_modifiers(&mut self) {
         self.held_modifiers = KeyModifiers::empty();
+        #[cfg(unix)]
+        self.modifier_keys.clear();
     }
 
     fn editor_modifiers_available(&self) -> bool {
