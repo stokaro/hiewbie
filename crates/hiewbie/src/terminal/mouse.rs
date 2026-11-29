@@ -299,7 +299,7 @@ impl<S: ByteSource> Ui<S> {
             picker.pointer = ListPointer::default();
         }
         if let Some(Dialog::TextEncoding(picker)) = &mut self.dialog {
-            picker.clear_chart_pointer();
+            picker.clear_pointer();
         }
         if let Some(help) = self.active_help() {
             help.clear_pointer();
@@ -314,12 +314,8 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             });
         }
-        if let Some(Dialog::TextEncoding(picker)) = &self.dialog
-            && event.modifiers.is_empty()
-            && event.kind == MouseEventKind::Down(MouseButton::Left)
-            && picker.chart_close_at(Position::new(event.column, event.row))
-        {
-            return Some(self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        if matches!(self.dialog, Some(Dialog::TextEncoding(_))) {
+            return self.text_encoding_mouse(event, now);
         }
         let Some(Dialog::Mode(picker)) = &mut self.dialog else {
             return None;

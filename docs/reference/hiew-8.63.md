@@ -450,8 +450,22 @@ diagnostics.
 
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
-case maps. Hiewbie reads the output map of user-supplied files and offers
-built-in Auto, CP437, CP866, UTF-8, and UTF-16 display.
+case maps. Hiewbie reads the output map of user-supplied files.
+
+Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
+generated XLT records establish the F8 picker cells. The centered 26-column
+cyan panel uses a double frame, a shadow offset two columns right and one row
+down, and an 18-cell selection stripe. As Is appears first, followed by the
+XLT records in file order, Unicode, and Utf-8. Unavailable function labels
+stay visible in gray. Home, End, Page Up, and Page Down move to the
+corresponding endpoint. With fifteen XLT records and 25 console rows,
+seventeen entries are visible and the unused frame row remains blank.
+At 24 console rows, sixteen entries are centered between one blank row
+above and one below. All eighteen entries fit at 26 console rows.
+F8 Next applies the table following the confirmed table, even if the
+highlight has moved. It closes the chooser and wraps from Utf-8 to As Is.
+F1 opens the table-specific Help panel. Hiewbie exposes Auto, CP866, and
+direct UTF-16LE/BE through Ctrl+F8.
 
 A Windows Console observation at 80×25 with generated XLT records confirmed
 the original F9 byte chart. Its 58×21 gray panel has a double frame, a table
@@ -460,8 +474,8 @@ in the lower border. Left and Right cycle the foreground nibble. Up and Down
 cycle the background nibble. The sample keeps its value across openings.
 Page Up and Page Down preview adjacent byte tables and stop at the ends.
 Closing the chart with Enter or Esc restores the chooser's previous highlight.
-F1 opens chart Help over the preview. Hiewbie includes CP866 in the chart order
-as an additional built-in profile.
+F1 opens chart Help over the preview. CP866 also has a chart in Hiewbie's
+separate encoding list.
 
 The original F8 selector displays a Unicode OEM table and enables F4 CodePg
 and F6 alignment when that entry is highlighted. Windows Console
@@ -479,8 +493,9 @@ Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
 As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
 all hosts. A numeric selection can override those aliases. The direct
 UTF-16LE and UTF-16BE profiles preserve their existing Unicode display and
-raw malformed-byte fallback. Full F8 chooser geometry, host-dependent
-aliases, and the complete modern Windows conversion matrix remain open.
+raw malformed-byte fallback. Host-dependent aliases and the complete modern
+Windows conversion matrix remain open. Hiewbie scrolls the full chooser when
+the window is short. The original rejects the tested 60×14 video mode.
 F9 in
 view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.

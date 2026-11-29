@@ -177,8 +177,15 @@ impl<S: ByteSource> Ui<S> {
             self.render_analysis_dialog(frame, area, dialog);
         }
         self.render_text_encoding(frame, area);
+        let text_picker = matches!(self.dialog, Some(Dialog::TextEncoding(_)));
         if let Some(help) = self.active_help() {
-            render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
+            render_wide_function_bar(
+                frame,
+                row(area, area.height - 1),
+                &[""; 12],
+                &[],
+                text_picker,
+            );
             help.render(frame, area);
             return;
         }
@@ -557,6 +564,11 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
         }
+        if let Some(Dialog::TextEncoding(picker)) = self.dialog.as_ref() {
+            let (labels, disabled) = self.text_encoding_labels(picker);
+            render_wide_function_bar(frame, area, &labels, &disabled, true);
+            return;
+        }
         let labels = if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             Some([""; 10])
         } else {
@@ -567,7 +579,6 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::LineFeed(_)) => {
                     Some(["CR/LF", "CR", "LF", "NULL", "", "Next", "", "", "", ""])
                 }
-                Some(Dialog::TextEncoding(picker)) => Some(self.text_encoding_labels(picker)),
                 Some(Dialog::Fill(input)) => Some(input.function_labels()),
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
@@ -776,25 +787,59 @@ pub(super) fn render_full_function_bar(
     labels: &[&str; 12],
     disabled: &[usize],
 ) {
+    render_wide_function_bar(frame, area, labels, disabled, false);
+}
+
+fn render_wide_function_bar(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str; 12],
+    disabled: &[usize],
+    gray_inactive: bool,
+) {
     let slots = (area.width / 8).clamp(10, 12);
-    render_function_slots(frame, area, &labels[..usize::from(slots)], disabled);
+    render_function_slot_colors(
+        frame,
+        area,
+        &labels[..usize::from(slots)],
+        disabled,
+        gray_inactive,
+    );
     let tail = area.width.saturating_sub(slots * 8);
     if tail != 0 {
+        let tail_style = if gray_inactive {
+            FOCUSED_ROW.fg(Color::Gray)
+        } else {
+            FOCUSED_ROW
+        };
         frame.render_widget(
-            Paragraph::new("▒".repeat(usize::from(tail))).style(FOCUSED_ROW),
+            Paragraph::new("▒".repeat(usize::from(tail))).style(tail_style),
             Rect::new(area.right() - tail, area.y, tail, 1),
         );
     }
 }
 
 fn render_function_slots(frame: &mut Frame<'_>, area: Rect, labels: &[&str], disabled: &[usize]) {
+    render_function_slot_colors(frame, area, labels, disabled, false);
+}
+
+fn render_function_slot_colors(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str],
+    disabled: &[usize],
+    gray_inactive: bool,
+) {
     let mut spans = Vec::with_capacity(labels.len() * 2);
     for (index, label) in labels.iter().enumerate() {
         spans.push(Span::styled(
             format!("{:>2}", index + 1),
             Style::new().fg(Color::Gray).bg(Color::Black),
         ));
-        let style = if label.contains('-') || disabled.contains(&(index + 1)) {
+        let disabled = disabled.contains(&(index + 1));
+        let style = if gray_inactive && (label.is_empty() || disabled) {
+            HEADER.fg(Color::Gray)
+        } else if label.contains('-') || disabled {
             HEADER.fg(Color::DarkGray)
         } else {
             HEADER
@@ -940,11 +985,35 @@ pub(super) fn byte_chart_surface<'a>(
     )
 }
 
+pub(super) fn text_table_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    height: u16,
+    title: Line<'a>,
+) -> DialogSurface {
+    let center = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    draw_dialog(
+        frame,
+        center,
+        26,
+        height,
+        title,
+        HEADER,
+        DialogFrame::TextTable,
+    )
+}
+
 enum DialogFrame<'a> {
     Default,
     BottomTitle,
     WithoutClose,
     TintedShadow,
+    TextTable,
     ByteChart(Line<'a>),
 }
 
@@ -968,14 +1037,17 @@ fn draw_dialog<'a>(
     .intersection(available);
     if !matches!(
         frame_style,
-        DialogFrame::TintedShadow | DialogFrame::ByteChart(_)
+        DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::ByteChart(_)
     ) {
         frame.render_widget(Clear, shadow);
     }
-    frame.render_widget(
-        Block::default().style(Style::new().bg(Color::Black)),
-        shadow,
-    );
+    let shadow_style = Style::new().bg(Color::Black);
+    let shadow_style = if matches!(frame_style, DialogFrame::TextTable) {
+        shadow_style.fg(Color::Cyan)
+    } else {
+        shadow_style
+    };
+    frame.render_widget(Block::default().style(shadow_style), shadow);
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
     let close = if !matches!(frame_style, DialogFrame::WithoutClose)
@@ -994,7 +1066,11 @@ fn draw_dialog<'a>(
 
     let inset = surface.inner(Margin::new(
         if surface.width >= 27
-            || (surface.width >= 6 && matches!(frame_style, DialogFrame::TintedShadow))
+            || (surface.width >= 6
+                && matches!(
+                    frame_style,
+                    DialogFrame::TintedShadow | DialogFrame::TextTable
+                ))
         {
             2
         } else {

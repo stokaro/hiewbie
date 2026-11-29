@@ -1450,6 +1450,10 @@ impl<S: ByteSource> Ui<S> {
             {
                 self.cycle_bitness()
             }
+            KeyCode::F(8) if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
+                self.open_text_encoding(true);
+                UiAction::Continue
+            }
             KeyCode::F(6) if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
                 self.toggle_text_tabs()
             }
