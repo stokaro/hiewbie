@@ -95,7 +95,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-017 | Partial | [N], [T], [Storage]: precommit errors retain edits; postcommit uncertainty requires reopen; recovery export pending. |
 | EDIT-018 | Partial | [N], [Storage]: ordinary modes/links/partial-I/O policy; ACL/xattrs/ADS and durability gaps remain. |
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
-| EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
+| EDIT-020 | Implemented | [Patch format], [Patch core tests], [Patch native tests], [Patch UI tests], [Patch verifier], [Patch replay]: bounded original/current range review and deterministic JSONL export for overwrite, insert/delete/truncate, fill, copy and move; source/range/target SHA-256 preconditions, generation checks, cancellation, independent reconstruction and separate source save. Native UI implemented; browser presentation remains separate. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case maps are exercised by Text search tests. Encoding-aware editing remains pending. |
 
@@ -381,6 +381,12 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Commands]: commands.md
 [README]: ../README.md
 [Reference]: reference/hiew-8.63.md
+[Patch format]: patch-format.md
+[Patch core tests]: ../crates/hiewbie-core/src/patch/tests.rs
+[Patch native tests]: ../crates/hiewbie/tests/patch_export.rs
+[Patch UI tests]: ../crates/hiewbie/src/terminal/patches_tests.rs
+[Patch verifier]: ../scripts/test_patch_verify.py
+[Patch replay]: evidence/native-patches.cast
 
 - [Core unit/command/search tests][C]
 - [Generated format/mapping fixtures][F], [decoder fixtures and bounded corpora][D], and [shared analysis/navigation regressions][A]

@@ -76,6 +76,14 @@ python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
 
+Patch export also has an independent, standard-library format verifier. Its
+malformed-input, source-precondition and publication regressions run in every
+native CI job:
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_patch_verify.py' -v
+```
+
 If `CARGO_TARGET_DIR` is set, pass the executable from that directory. The PTY
 script uses Python's standard library and generated temporary fixtures. Its
 `--record PATH` option records the successful edit workflow as asciinema v2;
@@ -101,6 +109,10 @@ explicit and mixed LE/BE reads, Help, invalid-order and arithmetic diagnostics,
 logical overlay reads, and restoration of a pending Hex digit.
 `--record-screen PATH` records screen export before resize, mode chooser
 capture, cancellation, and confirmed replacement.
+`--record-patches PATH` records byte and structural patch review/export, nested
+Help, pending Hex input, cancellation, resize and navigation return. The scenario
+reproduces both exported files with the independent verifier before separately
+saving the source. See [the patch recording](evidence/native-patches.cast).
 `--record-files PATH` records startup Files, the mask dialog, a directory
 change, reopening and canceling F9, and an exact byte save to the selected file.
 This recording uses a generated demo path before rendering. Its terminal

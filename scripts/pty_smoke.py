@@ -34,6 +34,8 @@ import sys
 import tempfile
 import time
 
+from patch_verify import apply_patch as reproduce_patch
+
 if os.name == "posix":
     import fcntl
     import pty
@@ -1476,6 +1478,64 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    """Review and export transactions without saving; independently replay JSONL."""
+    directory.mkdir()
+    path = directory / "patch.bin"
+    one = directory / "one.hbp"
+    structural = directory / "structural.hbp"
+    original = b"ABCDE"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    review = b"\x15"  # Ctrl+U; Ctrl+J aliases Enter in legacy terminals.
+    with PtySession(binary, path, "patch review and independent reconstruction", record=record) as session:
+        session.send(F4 + F2 + RIGHT * 2 + F3 + b"58A", "Stage X at byte two and leave a pending A nibble")
+        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Pending patches")
+        session.send(b"\x1bOP", "Open patch Help", expect_output=b"[Patches]")
+        session.send(ESC, "Return to review without losing the pending nibble")
+        session.send(F2, "Open patch export", expect_output=b"precondition;")
+        session.send(b"cancel.hbp", "Enter a disposable destination")
+        session.send(ESC, "Cancel the export prompt")
+        if (directory / "cancel.hbp").exists():
+            session.fail("canceling patch export created a destination")
+        session.send(F2 + b"one.hbp\r", "Export one byte without saving the source", commit_path=one)
+        session.expect_file(original, mtime_ns=mtime_ns)
+        reproduced = directory / "one.bin"
+        reproduce_patch(path, one, reproduced)
+        exported_bytes = one.read_bytes()
+        records = [json.loads(line) for line in exported_bytes.splitlines()]
+        data = b"".join(bytes.fromhex(row["hex"]) for row in records if row["type"] == "data")
+        if reproduced.read_bytes() != b"ABXDE" or data != b"X":
+            session.fail("one-byte patch did not reproduce exactly one changed byte")
+
+        session.send(F2 + b"one.hbp\r", "Ask before replacing an existing patch")
+        session.send(ESC, "Cancel replacement and keep the exported patch")
+        if one.read_bytes() != exported_bytes:
+            session.fail("canceling replacement changed the patch bytes")
+        session.send(ESC, "Close review and return to the pending nibble")
+        session.send(b"5", "Complete the preserved A5 byte")
+        session.send(b"\x1a", "Undo the A5 edit, keeping the earlier X edit")
+        session.send(LEFT + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
+        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Pending patches")
+        session.send(DOWN, "Inspect the next range")
+        session.send(b"\r", "Go to the reviewed range")
+        session.send(review, "Return to the same review and prior viewport", expect_output=b"Pending patches")
+        session.resize(36, 10)
+        session.resize(WIDTH, HEIGHT)
+        session.send(F2 + b"structural.hbp\r", "Export the structural transaction", commit_path=structural)
+        session.expect_file(original, mtime_ns=mtime_ns)
+        reproduced = directory / "structural.bin"
+        reproduce_patch(path, structural, reproduced)
+        if reproduced.read_bytes() != b"ABXYZD":
+            session.fail("structural patch does not reproduce the intended source-coordinate edits")
+        session.send(ESC, "Close patch review")
+        session.send(F9, "Save only after both independent exports", commit_path=path)
+        session.expect_file(b"ABXYZD")
+        session.send(ESC, "Exit the saved file", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(directory.resolve()))
+
+
 def discard_resize(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "discard and resize") as session:
@@ -2123,6 +2183,7 @@ def main() -> int:
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
     parser.add_argument("--record-screen", type=Path, help="record screen export before resize, cancel, and replacement")
+    parser.add_argument("--record-patches", type=Path, help="record patch review, cancel, export, independent replay, and separate save")
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
@@ -2157,6 +2218,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
+            print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
             unicode_text_lines(binary, root / "unicode-text")
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
@@ -2398,6 +2461,13 @@ def main() -> int:
                 filename="screen.bin",
             )
             print(f"Screen recording: {options.record_screen}")
+        if options.record_patches is not None:
+            write_recording(
+                options.record_patches, patch_events,
+                title="hiewbie patch review: byte and structural export, independent replay, separate save",
+                filename="patch.bin",
+            )
+            print(f"Patch recording: {options.record_patches}")
         if options.record_cursor is not None:
             write_recording(
                 options.record_cursor,

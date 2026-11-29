@@ -67,6 +67,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
 | `view.cycle-mode` | None | Cycle Text → Hex → Code → Text |
 | `view.export-screen` | None | Request a text snapshot of the visible frame from the frontend |
+| `patch.review` | None | Review original/current ranges of pending changes without altering the transaction |
+| `patch.export` | None | Request a reproducible patch export through a platform effect, independently of source saving |
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
 | `tools.strings` | None | Open the string collection interface in view mode |
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
@@ -114,6 +116,21 @@ confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
+
+### Pending patch review and export
+
+Ctrl+U or Alt+J opens the pending-patch list from view or edit mode. It displays
+original/current offsets and lengths, before/after byte previews and the file
+size delta. Arrows and paging select a range. Enter visits it; Ctrl+U returns
+to the same list and prior viewport, including incomplete Hex input.
+
+F2 or E opens the output prompt. Enter exports, an existing destination requires
+Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
+checks bind the versioned JSONL stream to precise bytes. The export never saves
+the source; F9 from the editor is still required for that. See the
+[patch format](patch-format.md) for offsets after structural changes, bounded
+work, stale-state rejection, source/output policy, and the independent Python
+reproduction command. This is an additive hiewbie workflow.
 
 ### Navigation return
 

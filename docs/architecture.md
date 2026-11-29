@@ -155,6 +155,17 @@ bytes and instruction length. Reject oversized output before changing the
 document; padding and widening a patch are explicit operations. Encoding failure
 must leave bytes, undo history, and dirty state unchanged.
 
+Pending-patch review uses the portable `PatchPlan`, which pins document identity
+and generation while retaining bounded source/target splice metadata. The
+planner selects monotonic unchanged anchors from the source-piece layout;
+sparse overwrites and structural changes become ordered replacement ranges.
+`PatchEncoder` hashes and serializes the plan in bounded steps through an
+arbitrary writer. Native `PatchExport` adds temporary-file staging, source and
+destination identity checks, explicit replacement confirmation and publication.
+Neither review nor export changes the source transaction. The versioned
+[patch format](patch-format.md) defines original-byte preconditions and exact
+coordinates; the independent Python verifier reproduces into a new output.
+
 The editor core prepares a single reviewed encoding in the current Code edit
 session. The default span is one decoded instruction before viewport grouping.
 The caller may explicitly widen it to a contiguous file-backed span within the

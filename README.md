@@ -6,7 +6,7 @@ Native macOS use is a first-class goal.
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
 PE/ELF/Mach-O/TE/DOS MZ/NE/NetWare headers and load mappings, x86/ARM-family decoding,
 direct branch navigation, selected symbol/import/export tables, literal search, string
-collection, overwrite transactions, undo/redo, explicit save, and a bounded
+collection, overwrite transactions, undo/redo, pending-patch review/export, explicit save, and a bounded
 x86/AArch64 assembler are implemented. Complete loader metadata, legacy
 parity, the browser UI, and release packages remain planned. See the
 [compatibility ledger](docs/compatibility-status.md).
@@ -80,6 +80,8 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Hex edit | F4 / F5 / F6 | Edit bits in one byte, word, or dword |
 | Hex edit | Alt+F3 / Alt+F4 / Ctrl+T | Enter a dword or qword / choose any integer editor |
 | Integer editor | F9 / Esc | Stage the complete field / cancel this field |
+| View / edit | Ctrl+U / Alt+J | Review pending patches, with original/current ranges and byte previews |
+| Pending patches | Enter / Ctrl+U / F2 | Visit the selected range / return to review / export a reproducible patch without saving the source |
 | Completed block | Alt+F2 | Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
 | Completed block | Shift+F5 / Shift+F6 | Copy or move to the cursor. Insert switches placement and Y stages the transfer |

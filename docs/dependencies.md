@@ -89,7 +89,7 @@ the [research probe](../experiments/assembler/README.md).
 | --- | --- | --- | --- |
 | [crossterm](https://docs.rs/crossterm/0.29.0/crossterm/) | `0.29.0` | Transitive through Ratatui and used through its re-export for key events, paste handling, raw mode, cursor, and alternate-screen lifecycle | `MIT`; `LICENSE`, with the Timon notice |
 | [serde](https://docs.rs/serde/1.0.229/serde/) | `1.0.229` | Core capability serialization and typed `xtask` target/evidence validation, with `derive` | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
-| [serde_json](https://docs.rs/serde_json/1.0.154/serde_json/) | `1.0.154` | Native `--capabilities --json` and `xtask` manifest/evidence input and output | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
+| [serde_json](https://docs.rs/serde_json/1.0.154/serde_json/) | `1.0.154` | Portable patch JSONL, native `--capabilities --json`, and `xtask` manifest/evidence input and output | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
 
 The split Ratatui core, Crossterm backend, and widget crates ship the
 same MIT notice as Ratatui. The layout package resolves `lru 0.18.5`
@@ -102,13 +102,17 @@ The workspace manifests allow the Serde `1.0` version line; the committed
 lockfile fixes the versions recorded here. Use locked dependency resolution for
 verification and update this inventory when the lockfile changes.
 
-## Artifact evidence hashing
+## Artifact evidence and portable patch hashing
 
 `xtask` pins `sha2 =0.10.9` to calculate SHA-256 while streaming an artifact.
 The digest binds inspection and runtime records to the same bytes; it does not
 prove who built them or turn a declared result into an independent attestation.
-This dependency is confined to build tooling. The native editor and portable core
-do not depend on it. Existing application dependencies were not upgraded.
+The portable core also uses the same pinned `sha2 =0.10.9` for the
+[patch format](patch-format.md): complete source/target revision hashes and
+original-range preconditions are calculated in bounded chunks. This adds the
+already reviewed hashing graph below to the native and WASM application graph;
+it does not add a native C engine or upgrade any dependency. Patch checksums do
+not authenticate an author or invoke executable signing.
 On Unix, `xtask` also uses the already reviewed `libc =0.2.191` constant
 `O_NONBLOCK` to reject non-regular artifact inputs without blocking on a FIFO.
 

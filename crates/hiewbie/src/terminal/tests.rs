@@ -3306,6 +3306,9 @@ mod assembly_tests;
 #[path = "strings_tests.rs"]
 mod strings_tests;
 
+#[path = "patches_tests.rs"]
+mod patches_tests;
+
 #[test]
 fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];

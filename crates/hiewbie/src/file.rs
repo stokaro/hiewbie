@@ -4,9 +4,11 @@
 //! portable document until the caller adopts a successfully returned source.
 
 mod block_export;
+mod patch_export;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportOffset, ExportProgress};
+pub use patch_export::PatchExport;
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
 use std::{

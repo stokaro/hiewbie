@@ -212,6 +212,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area, self.editor.strings());
             return;
         }
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+            browser.render(frame, area);
+            return;
+        }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             render_mode_picker(frame, area, picker);
             return;
@@ -276,6 +280,7 @@ impl<S: ByteSource> Ui<S> {
                 Dialog::Calculator
                 | Dialog::Help(_)
                 | Dialog::Strings(_)
+                | Dialog::Patches(_)
                 | Dialog::Mode(_)
                 | Dialog::TextEncoding(_),
             )
@@ -543,6 +548,15 @@ impl<S: ByteSource> Ui<S> {
                 &browser.function_labels(self.editor.strings()),
                 &[10],
             );
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::Patches(_))) {
+            let mut labels = [""; 12];
+            if !self.patch_export_in_progress {
+                labels[0] = "Help";
+                labels[1] = "Export";
+            }
+            render_full_function_bar(frame, area, &labels, &[]);
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
