@@ -17,7 +17,6 @@ case "$target" in
         base_file=base-amd64.txz
         image=FreeBSD-14.5-RELEASE-amd64-BASIC-CI-ufs.raw.xz
         emulator=qemu-system-x86_64
-        origins=(https://download.freebsd.org https://ftp.freebsd.org/pub/FreeBSD)
         ;;
     aarch64-unknown-freebsd)
         guest=arm64
@@ -26,11 +25,11 @@ case "$target" in
         base_file=base-aarch64.txz
         image=FreeBSD-14.5-RELEASE-arm64-aarch64-BASIC-CI-ufs.raw.xz
         emulator=qemu-system-aarch64
-        # The canonical download and legacy ftp hosts share FreeBSD's CDN.
-        origins=(https://mirrors.rit.edu/FreeBSD https://ftp.de.freebsd.org/FreeBSD https://download.freebsd.org)
         ;;
     *) echo "Unsupported FreeBSD release target: $target" >&2; exit 2 ;;
 esac
+# The canonical download and legacy ftp hosts share FreeBSD's CDN.
+origins=(https://mirrors.rit.edu/FreeBSD https://ftp.de.freebsd.org/FreeBSD https://download.freebsd.org)
 mkdir "$out"
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 root=$PWD
