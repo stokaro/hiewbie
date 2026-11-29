@@ -333,8 +333,13 @@ The Windows persistence regression creates a sparse source beyond 4 GiB using
 [`fsutil sparse setflag`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-sparse).
 It checks the displayed-space value before any dense staging and verifies the
 approved dense path on a small, truncated logical result.
-The [native PTY suite](../../scripts/pty_smoke.py) covers Esc during staging,
-an exact retry, and link notices with exact copy output.
+The [native PTY suite](../../scripts/pty_smoke.py) sends Esc during staging of
+an actual sparse file beyond 4 GiB after data reaches the temporary file.
+Its native CI budget is one second from sending Esc through receiving the
+canceled frame and settling the PTY. The test proves that the source stays
+unchanged, that staging is removed, and that the retained edit can be saved
+on retry. The budget applies to this local-filesystem fixture. Stalled
+filesystem calls can delay polling between chunks.
 [Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution.
 The native persistence fixtures cover binary and empty xattrs, an xattr-only
 concurrent change, and a Linux named-user ACL. Generated macOS fixtures check

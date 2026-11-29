@@ -46,6 +46,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+SAVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
 FIXTURE_BYTES = bytes(range(256)) * 4
@@ -918,11 +919,20 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         if os.write(session.master, F9) != len(F9):
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-        while session.output.find(b"Esc cancels", before) < 0 and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            if session.output.find(b"Esc cancels", before) >= 0 and any(
+                (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
+                for stage in directory.glob(".hiewbie-save-*")
+            ):
+                break
             session.read_available(0.025)
-        if session.output.find(b"Esc cancels", before) < 0:
-            session.fail("save staging did not show cancellation")
+        else:
+            session.fail("save staging did not publish cancellable progress with data already staged")
+        cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
+        cancel_elapsed = time.monotonic() - cancel_started
+        if cancel_elapsed > SAVE_CANCEL_SECONDS:
+            session.fail(f"save cancellation took {cancel_elapsed:.3f}s on the native sparse fixture")
         current = path.stat()
         with path.open("rb") as fixture:
             original_prefix = fixture.read(2)
@@ -940,7 +950,10 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         session.expect_file(b"X")
         session.send(ESC, "Exit after saving", expect_exit=True)
         session.finish()
-    print("PASS: Escape cancels native save staging beyond 4 GiB and a retry retains the edit")
+    print(
+        f"PASS: Escape cancels native save staging beyond 4 GiB in {cancel_elapsed:.3f}s "
+        "including PTY settling; a retry retains the edit"
+    )
 
 
 def recovery_copy(binary: Path, directory: Path) -> None:
