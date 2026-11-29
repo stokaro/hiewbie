@@ -42,7 +42,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. [Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing. Transient modifier and other overlay details remain open. |
 | UI-006 | Partial | [T], [Commands], [Hex observation]: Hex uses the observed F-key label positions and dims unsupported commands. Contextual Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Other dialog bars, modes, and modifier layers remain open. |
 | UI-007 | Implemented | [T], [P]: all currently implemented operations are keyboard-accessible. |
-| UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. Complete Decode syntax and navigation, the Text scrollbar, Help content, and header fields remain open. |
+| UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. PE header columns, framing, contextual Help, and section selection have [PE header replay] and cell tests. Complete Decode syntax, the Text scrollbar, exact PE section spacing, remaining header actions, and new paired Windows captures remain open. |
 | UI-009 | Partial | [T], [Observation]: blue/cyan default aligns with the observed palette; block bytes use yellow on magenta. Search focus, modal alerts, and Help use state-specific colors. Complete palette and accessible theme coverage remain open. |
 | UI-010 | Partial | [T], [Commands]: Ctrl alternatives and keyboard header/profile dialogs; comprehensive command-menu and intercepted-key coverage pending. |
 | UI-011 | Partial | [T], [ST], [Input], [Commands], [Reference], [Observation]: visible deviations and unavailable commands are explicit; the observed runtime now covers primary views and dialogs, while the remaining matrix stays open. |
@@ -63,7 +63,7 @@ cover visiting, switching, and reopening files.
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
 | KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [PE Goto tests], [PE Goto replay]: hexadecimal, decimal t, relative, absolute dotted VA, and checked PE current-section dotted use. Paired original boundary behavior and additional legacy formats remain open. |
-| KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
+| KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. Exact original mixed-history ordering, file-offset table, and configurable Code labels remain open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
@@ -277,6 +277,9 @@ cover visiting, switching, and reopening files.
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
 | TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The remaining required artifacts still need release qualification. |
 
+[Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
+[Navigation return replay]: evidence/native-navigation-return.cast
+
 ## Evidence index
 
 The [integer tests][Integer tests] and [native replay][Integer replay] cover
@@ -348,6 +351,7 @@ General block/device behavior and paired original-runtime evidence remain open.
 [PE Goto tests]: ../crates/hiewbie-core/src/pe_navigation_tests.rs
 [PE Goto replay]: evidence/native-pe-goto.cast
 [Recording]: evidence/executable-analysis.cast
+[PE header replay]: evidence/executable-analysis.cast
 [Storage]: adr/0001-document-storage.md
 [Input]: adr/0002-terminal-input.md
 [Observation]: evidence/hiew-8.63-windows-observation.json

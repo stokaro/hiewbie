@@ -183,3 +183,19 @@ fn mixed_arm_thumb_te_entry_selects_mode_and_normalizes_only_the_state_bit() {
         assert_eq!(editor.code_rows(1).unwrap()[0].offset.get(), 0xf18);
     }
 }
+
+#[test]
+fn navigation_return_does_not_restore_a_previous_mach_o_member() {
+    let mut editor = editor(macho_fixtures::fat_records());
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    editor.goto_expression("+10").unwrap();
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let cursor = editor.cursor();
+    let view = editor.executable().unwrap().slice;
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+    assert_eq!(editor.cursor(), cursor);
+    assert_eq!(editor.executable().unwrap().slice, view);
+}

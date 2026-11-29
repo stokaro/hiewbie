@@ -1275,27 +1275,126 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
 }
 
 #[test]
-fn headers_navigate_entry_regions_and_exact_field_bytes() {
+fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     let mut ui = ui(&pe_fixture());
     control(&mut ui, KeyCode::Char('o'));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Format PE32+ | machine x86-64 | 64 bit"));
-    assert!(output.contains("Entry VA 0000000140001000"));
+    assert!(output.contains("Machine                    AMD64"));
+    assert!(output.contains("Entry point             00001000"));
     key(&mut ui, KeyCode::F(5));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x200);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    assert!(screen(&mut ui, 80, 25).contains(".text FO 200+200 VA 140001000+20"));
-    key(&mut ui, KeyCode::Down);
+    let sections = screen(&mut ui, 80, 25);
+    assert!(sections.contains(".text"));
+    assert!(sections.contains("00000020 00001000 00000200 00000200 60000020"));
+    assert!(!sections.contains("headers FO"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.message.contains("unavailable"));
+    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[PE Object]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Count of sections"));
+    key(&mut ui, KeyCode::F(6));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x200);
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::Char('h'));
     assert!(screen(&mut ui, 80, 25).contains("DOS.e_lfanew = 80  FO 3C+4"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x3c);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.cursor().get(), 0x80);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[HeaderPE]"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Count of sections"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), pe_fixture());
+}
+
+#[test]
+fn pe_header_snapshot_preserves_two_columns_frame_and_shadow() {
+    use ratatui::style::Color;
+
+    let mut fixture = pe_fixture();
+    fixture[0x98 + 2] = 3;
+    fixture[0x98 + 3] = 14;
+    fixture[0x98 + 68..0x98 + 70].copy_from_slice(&3_u16.to_le_bytes());
+    fixture[0x98 + 72..0x98 + 80].copy_from_slice(&0x8_0020_0000_u64.to_le_bytes());
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(8));
+    ui.key(KeyEvent::new(KeyCode::F(9), KeyModifiers::ALT));
+    let output = screen(&mut ui, 80, 25);
+    let lines = output.lines().collect::<Vec<_>>();
+    assert!(
+        lines[5].contains("Count of sections              1 │ Machine                    AMD64")
+    );
+    assert!(lines[6].contains("00000000[00000000] │         Thu Jan 01 00:00:00 1970"));
+    assert!(lines[8].contains("Linker version              3.14"));
+    assert!(lines[14].contains("00000001`40000000 │ Subsystem                Console"));
+    assert!(lines[16].contains("Stack          00000008`00200000"));
+    for label in ["4GoHdr", "5Entry", "6ObjTbl"] {
+        assert!(lines[24].contains(label), "{}", lines[24]);
+    }
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let (x, y) = ((width - 75) / 2, (height - 18) / 2);
+        assert_eq!(buffer[(x + 2, y + 1)].symbol(), "╔");
+        assert_eq!(buffer[(x + 72, y + 16)].symbol(), "╝");
+        assert_eq!(buffer[(x + 37, y + 2)].symbol(), "│");
+        assert_eq!(buffer[(x + 72, y)].symbol(), "[");
+        assert_eq!(buffer[(x + 4, y + 2)].fg, Color::Black);
+        assert_eq!(buffer[(x + 4, y + 2)].bg, Color::Gray);
+        assert_eq!(buffer[(x + 4, y + 18)].bg, Color::Black);
+        assert_eq!(buffer[(x + 76, y + 3)].bg, Color::Black);
+    }
+    assert!(screen(&mut ui, 52, 17).contains("Count of sections"));
+    assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn pe32_summary_includes_the_data_base_and_32_bit_values() {
+    let mut fixture = pe_fixture();
+    let optional = 0x98;
+    fixture[0x84..0x86].copy_from_slice(&0x014c_u16.to_le_bytes());
+    fixture[0x94..0x96].copy_from_slice(&0x00e0_u16.to_le_bytes());
+    fixture[optional..optional + 2].copy_from_slice(&0x010b_u16.to_le_bytes());
+    fixture[optional + 24..optional + 28].copy_from_slice(&0x2000_u32.to_le_bytes());
+    fixture[optional + 28..optional + 32].copy_from_slice(&0x400000_u32.to_le_bytes());
+    fixture[optional + 72..optional + 76].copy_from_slice(&0xa023_4567_u32.to_le_bytes());
+    fixture.copy_within(optional + 0xf0..optional + 0xf0 + 40, optional + 0xe0);
+
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(8));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("Machine                     I386"));
+    assert!(output.contains("Base of data            00002000"));
+    assert!(output.contains("Image base              00400000"));
+    assert!(output.contains("Stack                   A0234567"));
+    key(&mut ui, KeyCode::F(6));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let name = (0..80)
+        .map(|x| buffer[(x, 12)].symbol())
+        .collect::<String>();
+    assert!(name.contains(".text"), "{name}");
+    use ratatui::style::Color;
+    assert_eq!(buffer[(13, 12)].fg, Color::White);
+    assert_eq!(buffer[(13, 12)].bg, Color::Black);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x200);
 }
 
 #[test]
@@ -2445,6 +2544,114 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
     assert_eq!(ui.editor.display_base().delta(), 0);
     assert!(screen(&mut ui, 80, 25).contains("00000000:  90"));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
+    let mut fixture = vec![0x90; 0x900];
+    fixture[0x738..0x73a].copy_from_slice(&[0xe7, 0x4b]);
+    let mut ui = ui(&fixture);
+    ui.top = 0x200;
+    ui.dispatch(Command::Goto(FileOffset::new(0x24a)));
+    let before = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "600");
+    key(&mut ui, KeyCode::Enter);
+    let before_search = screen(&mut ui, 80, 25);
+    let before_search_top = ui.top;
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "E74B");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), 0x738);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x600);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.top, before_search_top);
+    assert_eq!(screen(&mut ui, 80, 25), before_search);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".99999999");
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x24a);
+    assert_eq!(ui.top, 0x200);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "40");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "b7");
+    assert!(ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x40);
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), fixture);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x40);
+}
+
+#[test]
+fn navigation_return_restores_text_horizontal_scroll() {
+    let source = b"0123456789ABCDEFGHIJ\r\n".repeat(16);
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    if ui.text.horizontal().is_none() {
+        key(&mut ui, KeyCode::F(2));
+    }
+    for _ in 0..5 {
+        key(&mut ui, KeyCode::Right);
+    }
+    let before = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "30");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.text.horizontal(), Some(5));
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn navigation_return_rebuilds_the_saved_decode_window() {
+    let source = [0x83, 0xc0, 1].repeat(0x300);
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x21c)));
+    ui.top = 0x210;
+    let before = screen(&mut ui, 80, 25);
+    assert!(before.contains("00000210: 83C001"));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "600");
+    key(&mut ui, KeyCode::Enter);
+    let moved = screen(&mut ui, 80, 25);
+    assert_ne!(moved, before);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), 0x21c);
+    assert_eq!(ui.top, 0x210);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert_eq!(bytes(&mut ui), source);
 }
 
 #[test]

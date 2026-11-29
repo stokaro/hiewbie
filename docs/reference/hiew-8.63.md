@@ -385,12 +385,21 @@ sequence, returning to a previously open file started with empty bookmark slots.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-bookmarks.json)
 
-Backspace in view returns after navigation/search in HIEW. This is separate
-from edit Backspace (`hiew_en.txt`, lines 211–217; `hiew8.hlp`, `[Bookmark]`).
-Hiewbie has bounded direct-branch and reference navigation history in Code.
-General goto/search return and deeper reference viewport behavior remain open.
-Hiewbie uses the default direct target labels 1–9 and A–Z. Both `0` and Code-view
-Backspace return. Customized JumpTable remains open.
+HIEW documents view Backspace after Goto, find, and code reference
+(`hiew8.hlp`, `[Bookmark]`, line 144). Edit Backspace is documented
+separately at line 337. The numbered screen slots in `hiew_en.txt` lines
+211–217 have their own keys.
+
+Hiewbie restores the cursor, viewport, mode, and interpretation after a
+successful Goto, literal search, or jump from executable metadata. It retains
+up to 256 origins per document and invalidates them after byte or image changes.
+When a direct branch or reference hit is the latest eligible transition,
+Backspace preserves the observed Code return behavior. `0` remains available
+for Code branches and the reference hit cycle. Mixed Goto/search/reference
+sequences, exact viewport restoration in the original, and configurable
+JumpTable labels still need paired observations.
+
+[Native navigation return recording](../evidence/native-navigation-return.cast)
 
 For H16, the original manual describes using an offset below PE object
 alignment relative to the current section and gives an absolute VA example
@@ -501,6 +510,14 @@ The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
 Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
 The original NetWare header geometry remains unobserved.
+
+The Windows H21 observation and supplied PE32+ header screenshot show an inset
+double frame, gray fill, black shadow, and two columns separated by a single
+line. The PE summary uses the checked COFF and optional-header fields. The
+section table follows the observed columns and inverse selection. F4 GoHdr
+follows the PE signature. Escape from a child view returns to the summary.
+The section header spacing, local time on the original, unavailable actions,
+and a new side-by-side Windows console run remain open.
 
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
 the string in Text and Hex from searching for its references in Code. It

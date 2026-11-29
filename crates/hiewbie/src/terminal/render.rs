@@ -11,6 +11,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use super::block::{BlockField, BlockWrite};
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
+use super::pe_header;
 use super::search::{SearchDialog, SearchField};
 use super::{
     Dialog, EntryColumn, InputDialog, ModeChoice, PromptKind, Ui, escaped_text, printable,
@@ -157,8 +158,14 @@ impl<S: ByteSource> Ui<S> {
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             render_calculator(frame, area, &self.calculator);
         }
+        if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
+            && dialog.help.is_some()
+        {
+            self.render_analysis_dialog(frame, area, dialog);
+        }
         let help = match self.dialog.as_mut() {
             Some(Dialog::Help(help)) => Some(help),
+            Some(Dialog::Analysis(dialog)) => dialog.help.as_mut(),
             Some(Dialog::Search(search)) => search.help.as_mut(),
             Some(Dialog::Strings(browser)) => browser.help.as_mut(),
             Some(Dialog::Calculator) => self.calculator.help.as_mut(),
@@ -427,6 +434,23 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
+            && self.editor.executable().is_some_and(pe_header::is_pe)
+        {
+            let slots: Option<(&[&str], &[usize])> = match dialog.page {
+                super::AnalysisPage::Overview => {
+                    Some((&pe_header::SUMMARY_LABELS, pe_header::SUMMARY_UNAVAILABLE))
+                }
+                super::AnalysisPage::Regions => {
+                    Some((&pe_header::SECTION_LABELS, pe_header::SECTION_UNAVAILABLE))
+                }
+                _ => None,
+            };
+            if let Some((labels, disabled)) = slots {
+                render_function_slots(frame, area, labels, disabled);
+                return;
+            }
+        }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             let mut labels = [""; 12];
             labels[0] = "Help";

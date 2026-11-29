@@ -120,7 +120,11 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   decimal suffix t, relative +/-, and dotted addresses. PE uses current-section
   offsets below its declared alignment and absolute VAs at or above it.
   Reject ambiguous or overflowing expressions.
-- **KEY-004**: Preserve per-view navigation/bookmark behavior after recording its details.
+- **KEY-004**: Preserve per-view navigation/bookmark behavior after recording
+  its details. Remain within the active file and selected image when returning
+  across successful Goto, search, reference, and executable target transitions. Keep
+  the numbered screen slots, byte search continuation, and Code reference cycle
+  available independently.
 - **KEY-005**: Verify edit-state F2 assembly, F3 byte restore, F10 truncation,
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
