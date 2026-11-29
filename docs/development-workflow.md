@@ -108,9 +108,13 @@ bookmarks in a synthetic fixture and verifies that the file remains unchanged.
 return, and bitness switching.
 `--record-jump-table PATH` records a custom INI, Cyrillic destination input,
 the configured return key, and keeping the table across files.
+`--record-navigation-return PATH` captures nested Goto and Search return,
+including the previous viewport after a view switch and a canceled prompt.
+The full PTY suite runs in the existing native Unix CI jobs even without
 The full PTY suite runs in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
+[nested navigation return](evidence/native-navigation-return.cast),
 [analysis](evidence/executable-analysis.cast),
 [symbol navigation](evidence/symbol-navigation.cast),
 [format structures](evidence/format-structures.cast),

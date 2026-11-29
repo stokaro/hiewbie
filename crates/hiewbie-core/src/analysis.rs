@@ -11,7 +11,7 @@ use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
-/// Maximum retained branch-return and forward-walk positions.
+/// Maximum retained positions in each navigation history.
 pub const MAX_NAVIGATION_HISTORY: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +66,7 @@ pub(crate) struct Location {
     pub interpretation: Interpretation,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
+    pub order: u64,
     pub kind: LocationKind,
 }
 

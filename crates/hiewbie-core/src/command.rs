@@ -11,6 +11,7 @@ use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress,
 };
 use crate::instructions::{AddressOperand, DecodeMode};
+use crate::navigation::{NavigationHistory, NavigationPosition};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
@@ -79,6 +80,8 @@ pub enum Command {
     GotoDos(DosAddress),
     GotoEntry,
     GotoRegion(usize),
+    GotoFileTarget(FileOffset),
+    GotoLastSearchHit,
     GotoSymbol(usize),
     GotoSymbolRecord(usize),
     GotoStructure(StructureRef),
@@ -92,6 +95,7 @@ pub enum Command {
     SetRaw(bool),
     FollowBranch(usize),
     ReturnBranch,
+    ReturnNavigation,
     FindReferences,
     NextReference,
     ToggleReferenceAlignment,
@@ -152,6 +156,8 @@ impl Command {
             Self::GotoDos(_) => "navigate.dos",
             Self::GotoEntry => "navigate.entry",
             Self::GotoRegion(_) => "navigate.region",
+            Self::GotoFileTarget(_) => "navigate.file-target",
+            Self::GotoLastSearchHit => "navigate.last-search-hit",
             Self::GotoSymbol(_) => "navigate.symbol",
             Self::GotoSymbolRecord(_) => "navigate.symbol-record",
             Self::GotoStructure(_) => "navigate.structure-target",
@@ -165,6 +171,7 @@ impl Command {
             Self::SetRaw(_) => "analysis.set-raw",
             Self::FollowBranch(_) => "navigate.follow-branch",
             Self::ReturnBranch => "navigate.return-branch",
+            Self::ReturnNavigation => "navigate.return",
             Self::FindReferences => "analysis.find-references",
             Self::NextReference => "analysis.next-reference",
             Self::ToggleReferenceAlignment => "analysis.toggle-reference-alignment",
@@ -332,6 +339,14 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Go to a selected file-backed section or segment",
     },
     CommandInfo {
+        id: "navigate.file-target",
+        description: "Visit a checked file offset and keep the view origin",
+    },
+    CommandInfo {
+        id: "navigate.last-search-hit",
+        description: "Go to the last recorded byte search match",
+    },
+    CommandInfo {
         id: "navigate.structure-target",
         description: "Follow a checked metadata target in the current image generation",
     },
@@ -388,6 +403,10 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Restore the position before a branch or cycle through reference hits",
     },
     CommandInfo {
+        id: "navigate.return",
+        description: "Return from the latest available view navigation",
+    },
+    CommandInfo {
         id: "navigate.code",
         description: "Advance decoded instructions or retrace visited boundaries",
     },
@@ -438,6 +457,7 @@ pub const COMMANDS: &[CommandInfo] = &[
 pub enum Effect {
     None,
     RestoreBookmark(BookmarkViewport),
+    RestoreNavigation(BookmarkViewport),
     PositionViewport(FileOffset),
     BrowseFiles,
     FileNavigation(FileNavigation),
@@ -468,6 +488,7 @@ pub struct Editor<S: ByteSource> {
     references: ReferenceSearch,
     block: Option<BlockMark>,
     bookmarks: Bookmarks,
+    navigation: NavigationHistory,
     display_base: DisplayBase,
 }
 
@@ -486,6 +507,7 @@ impl<S: ByteSource> Editor<S> {
             references: ReferenceSearch::default(),
             block: None,
             bookmarks: Bookmarks::default(),
+            navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
         }
     }
@@ -780,16 +802,13 @@ impl<S: ByteSource> Editor<S> {
         if expression.trim().starts_with('.') {
             self.dispatch(Command::GotoDotted(
                 parse_virtual_address(expression)?.get(),
-            ))
+            ))?;
         } else if expression.contains(':') {
-            self.dispatch(Command::GotoDos(parse_dos_address(expression)?))
+            self.dispatch(Command::GotoDos(parse_dos_address(expression)?))?;
         } else {
-            self.dispatch(Command::Goto(parse_goto(
-                expression,
-                self.cursor,
-                self.document.len(),
-            )?))
-        }?;
+            let offset = parse_goto(expression, self.cursor, self.document.len())?;
+            self.dispatch(Command::GotoFileTarget(offset))?;
+        }
         self.reset_search_origin();
         Ok(Effect::None)
     }
@@ -801,14 +820,20 @@ impl<S: ByteSource> Editor<S> {
 
     pub fn start_search(&mut self, request: SearchRequest) {
         self.references.pending = None;
+        self.navigation.search_origin = Some(self.navigation_position());
         self.search
             .start(request, self.cursor, self.document.generation());
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {
         self.references.pending = None;
-        self.search
-            .repeat(self.cursor, self.document.generation(), self.document.len())
+        let repeat =
+            self.search
+                .repeat(self.cursor, self.document.generation(), self.document.len());
+        if repeat == SearchRepeat::Started {
+            self.navigation.search_origin = Some(self.navigation_position());
+        }
+        repeat
     }
 
     pub fn reset_search_origin(&mut self) {
@@ -816,6 +841,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn cancel_search(&mut self) {
+        self.navigation.search_origin = None;
         self.search.cancel();
         self.references.pending = None;
     }
@@ -860,11 +886,17 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        let progress = self.search.step(&mut self.document, budget)?;
-        if let Some(SearchProgress::Found(offset)) = progress {
-            self.dispatch(Command::Goto(offset))?;
+        let progress = self.search.step(&mut self.document, budget);
+        if !matches!(progress, Ok(Some(SearchProgress::Pending { .. }))) {
+            let origin = self.navigation.search_origin.take();
+            if let Ok(Some(SearchProgress::Found(offset))) = progress {
+                self.dispatch(Command::Goto(offset))?;
+                if let Some(origin) = origin {
+                    self.remember_navigation(origin);
+                }
+            }
         }
-        Ok(progress)
+        progress
     }
 
     /// Start a read-only collection over the current logical generation. A block
@@ -969,6 +1001,29 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn dispatch(&mut self, command: Command) -> Result<Effect, Error> {
+        let origin = matches!(
+            command,
+            Command::GotoVirtual(_)
+                | Command::GotoDotted(_)
+                | Command::GotoDos(_)
+                | Command::GotoEntry
+                | Command::GotoRegion(_)
+                | Command::GotoFileTarget(_)
+                | Command::GotoLastSearchHit
+                | Command::GotoSymbol(_)
+                | Command::GotoSymbolRecord(_)
+                | Command::GotoStructure(_)
+                | Command::GotoStructureRecord(_)
+        )
+        .then(|| self.navigation_position());
+        let effect = self.apply_command(command)?;
+        if let Some(origin) = origin {
+            self.remember_navigation(origin);
+        }
+        Ok(effect)
+    }
+
+    fn apply_command(&mut self, command: Command) -> Result<Effect, Error> {
         match command {
             Command::BeginEdit => {
                 if self.read_only {
@@ -1136,7 +1191,7 @@ impl<S: ByteSource> Editor<S> {
                         "DOS segment:offset requires an interpreted DOS MZ image",
                     ));
                 }
-                return self.dispatch(Command::GotoVirtual(address.linear()));
+                return self.apply_command(Command::GotoVirtual(address.linear()));
             }
             Command::GotoEntry => {
                 self.refresh_analysis();
@@ -1159,8 +1214,26 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.walk.clear();
                 self.cursor = offset;
             }
+            Command::GotoFileTarget(offset) => {
+                let document_len = self.document.len();
+                if offset.get() >= document_len.max(1) {
+                    return Err(Error::OutOfBounds {
+                        offset: offset.get(),
+                        length: 1,
+                        document_len,
+                    });
+                }
+                return self.dispatch(Command::Goto(offset));
+            }
+            Command::GotoLastSearchHit => {
+                let offset = self.last_search_hit().ok_or_else(|| {
+                    analysis_error("no match recorded for the current document bytes")
+                })?;
+                return self.dispatch(Command::Goto(offset));
+            }
             Command::SelectSlice(index) => {
                 self.cursor = self.analysis.select_slice(&mut self.document, index)?;
+                self.navigation.clear();
             }
             Command::GotoStructure(selection) | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
@@ -1280,6 +1353,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::FollowBranch(number) => return self.follow_branch(number),
             Command::ReturnBranch => return self.return_code(),
+            Command::ReturnNavigation => return self.return_navigation(),
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment
@@ -1332,6 +1406,7 @@ impl<S: ByteSource> Editor<S> {
             self.block = None;
         }
         self.document.rebase(source);
+        self.navigation.clear();
         self.analysis.invalidate();
         self.edit_session = None;
         self.cursor = self.clamp(self.cursor.get());
@@ -1503,18 +1578,108 @@ impl<S: ByteSource> Editor<S> {
             )?
         };
         self.search.cancel();
+        self.navigation.search_origin = None;
         self.references.pending = Some(scan);
         Ok(())
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
+        let order = self.navigation.next_order();
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
             symbol_mode: self.analysis.symbol_mode,
             generation: self.document.generation(),
+            order,
             kind,
         });
+    }
+
+    /// Update the adapter's logical viewport at the current cursor. It will be
+    /// captured with the origin of a jump, or at invocation of a byte search.
+    pub fn set_navigation_viewport(&mut self, viewport: BookmarkViewport) {
+        self.navigation.viewport = Some((self.mode, self.cursor, viewport));
+    }
+
+    fn navigation_position(&self) -> NavigationPosition {
+        let generation = self.document.generation();
+        let viewport = self
+            .navigation
+            .viewport
+            .filter(|&(mode, offset, _)| mode == self.mode && offset == self.cursor)
+            .map_or(
+                BookmarkViewport {
+                    top: self.cursor,
+                    column: 0,
+                },
+                |(_, _, viewport)| viewport,
+            );
+        NavigationPosition {
+            offset: self.cursor,
+            mode: self.mode,
+            viewport,
+            interpretation: self.analysis.interpretation,
+            symbol_mode: self
+                .analysis
+                .symbol_mode
+                .filter(|_| self.analysis.is_current(generation)),
+            generation,
+        }
+    }
+
+    fn remember_navigation(&mut self, origin: NavigationPosition) {
+        if !self.is_editing()
+            && origin.generation != u64::MAX
+            && origin.generation == self.document.generation()
+            && (origin.offset != self.cursor
+                || origin.mode != self.mode
+                || origin.symbol_mode != self.analysis.symbol_mode)
+        {
+            self.navigation.remember(origin);
+        }
+    }
+
+    fn return_navigation(&mut self) -> Result<Effect, Error> {
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        let generation = self.document.generation();
+        let current = |saved| generation != u64::MAX && saved == generation;
+        while self
+            .navigation
+            .returns
+            .back()
+            .is_some_and(|(_, origin)| !current(origin.generation))
+        {
+            self.navigation.returns.pop_back();
+        }
+        let jump_order = self.navigation.returns.back().map(|&(order, _)| order);
+        if let Some(location) = self.analysis.history.back()
+            && (self.mode == ViewMode::Code
+                || (self.mode == ViewMode::Hex && self.has_data_operand_return()))
+            // A branch origin is a physical coordinate. Reference hits
+            // describe decoded bytes and expire when those bytes change.
+            && (current(location.generation) || !matches!(location.kind, LocationKind::ReferenceHit))
+            && location.interpretation.slice == self.analysis.interpretation.slice
+            && jump_order.is_none_or(|order| location.order > order)
+        {
+            return self.return_code();
+        }
+        let Some((_, origin)) = self.navigation.returns.pop_back() else {
+            return Ok(Effect::None);
+        };
+        if self.analysis.interpretation == origin.interpretation {
+            self.analysis.reset_code_window();
+        } else {
+            self.analysis.interpretation = origin.interpretation;
+            self.analysis.invalidate();
+        }
+        self.refresh_analysis();
+        self.analysis.symbol_mode = origin.symbol_mode;
+        self.set_mode(origin.mode);
+        self.cursor = origin.offset;
+        self.set_navigation_viewport(origin.viewport);
+        Ok(Effect::RestoreNavigation(origin.viewport))
     }
 
     fn return_code(&mut self) -> Result<Effect, Error> {

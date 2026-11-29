@@ -67,6 +67,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. A dotted value can select a PE section offset or a mapped VA |
+| View | Backspace | Return after Goto, Search, or an executable target jump |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
 | View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |
@@ -100,7 +101,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
-| Decode, viewing | 1–9 / A–Z / 0 / Backspace | Follow a displayed destination, return, or cycle through reference hits. `JumpTable` configures the labeled keys |
+| Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed destination, return, or cycle through reference hits. `JumpTable` configures the labeled keys |
 | Code, viewing | / | Restart decoding at the current byte |
 | Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
 | Edit | F3 / Backspace | Restore the original current / previous byte |
