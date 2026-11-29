@@ -7,6 +7,8 @@ use super::save_faults::{Fault, fail_at};
 use super::normalize_temporary_attributes;
 use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
 use super::save_metadata::ReplacementMetadata;
+#[cfg(windows)]
+use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::{
     FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
     checked_file_read_len, read_file_at, resolved_entry, save_io,
@@ -324,8 +326,7 @@ pub(super) fn source_is_sparse(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_SPARSE_FILE
-        metadata.file_attributes() & 0x200 != 0
+        metadata.file_attributes() & WINDOWS_SPARSE_FILE != 0
     }
     #[cfg(not(any(unix, windows)))]
     {

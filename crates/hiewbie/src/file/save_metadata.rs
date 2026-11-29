@@ -2,9 +2,16 @@
 
 use super::{FileSource, SaveError, save_io};
 use std::fs::{File, Metadata, Permissions};
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+
+#[cfg(windows)]
+pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
 pub(super) struct ReplacementMetadata {
     permissions: Permissions,
+    #[cfg(windows)]
+    attributes: u32,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
 }
@@ -30,6 +37,8 @@ impl ReplacementMetadata {
         save_io("checking the metadata source", source.check_unchanged())?;
         Ok(Self {
             permissions: metadata.permissions(),
+            #[cfg(windows)]
+            attributes: metadata.file_attributes(),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             xattrs,
         })
@@ -55,7 +64,13 @@ impl ReplacementMetadata {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         self.xattrs.apply(destination)?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
-        if actual.permissions() != self.permissions {
+        #[cfg(not(windows))]
+        let preserved = actual.permissions() == self.permissions;
+        // Windows staging is dense. A sparse source can reach this point only
+        // after an explicit choice to create a dense replacement.
+        #[cfg(windows)]
+        let preserved = actual.file_attributes() == (self.attributes & !WINDOWS_SPARSE_FILE);
+        if !preserved {
             return Err(SaveError::Unsupported(
                 "the staged file could not preserve the original permissions",
             ));

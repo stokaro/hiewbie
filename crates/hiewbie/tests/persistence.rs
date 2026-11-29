@@ -388,6 +388,10 @@ mod windows {
             SaveCommit::Replacement(_)
         ));
         assert_eq!(fs::read(&path).unwrap(), b"Header\0\0");
+        assert_eq!(
+            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
+            0
+        );
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
