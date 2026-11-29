@@ -1,6 +1,7 @@
 //! PE image directory inventory and bounded, read-only structure traversal.
 
 mod arm64_exception;
+mod codeview;
 mod exception;
 mod load_config;
 mod resources;
@@ -88,6 +89,8 @@ pub(super) fn inspect<S: ByteSource>(
                     3 => "raw range; runtime-function layout for this machine remains unsupported",
                     9 => "preferred VAs, template bytes, loader index, and stored callbacks",
                     10 => "versioned fields through GuardLongJumpTargetCount; later bytes are raw",
+                    11 => "bound DLL and forwarder records in the Symbols view",
+                    13 => "delay import thunks in Imports; DLL descriptors in Symbols",
                     _ => "raw range; payload layout not decoded",
                 };
                 detail.push_str("; ");
@@ -355,9 +358,8 @@ fn debug_entries<S: ByteSource>(
         let size = le32(&fields, 16);
         let rva = le32(&fields, 20);
         let file = le32(&fields, 24);
-        let mut detail = format!(
-            "type {kind}; size 0x{size:X}; RVA 0x{rva:X}; file offset 0x{file:X}; payload kept raw"
-        );
+        let mut detail =
+            format!("type {kind}; size 0x{size:X}; RVA 0x{rva:X}; file offset 0x{file:X}");
         let mapped = match (size, rva, file) {
             (0, _, _) => Ok(None),
             (_, 0, 0) => Err("debug data has no declared location"),
@@ -373,7 +375,15 @@ fn debug_entries<S: ByteSource>(
                     }
                 }),
         };
-        let (status, target) = describe_target(&mut detail, mapped);
+        let (_, target) = describe_target(&mut detail, mapped);
+        let status = if let Some(payload) = target
+            && kind == 2
+        {
+            codeview::describe(reader, payload, &mut detail)?
+        } else {
+            detail.push_str("; payload kept raw");
+            StructureStatus::Unsupported
+        };
         reader.record(
             image,
             StructureRecord {

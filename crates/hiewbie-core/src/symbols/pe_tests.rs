@@ -515,7 +515,7 @@ fn named_aliases_and_ordinal_only_exports_share_the_row_budget() {
 }
 
 #[test]
-fn repeated_bound_descriptors_cannot_exceed_the_read_budget() {
+fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
     let mut bytes = fixture(64);
     resize_section(&mut bytes, 64, 0x30000);
     bytes[0x200..].fill(0);
@@ -531,8 +531,310 @@ fn repeated_bound_descriptors_cannot_exceed_the_read_budget() {
     assert!(matches!(
         inspect(bytes),
         Err(FormatError::Limit {
-            resource: "symbol read bytes",
+            resource: "symbol read bytes" | "symbol text bytes",
             ..
         })
     ));
+}
+
+#[path = "../../../../tests/fixtures/pe_loader.rs"]
+mod loader_fixture;
+
+#[test]
+fn delay_imports_bound_dependencies_and_coff_definitions_keep_their_provenance() {
+    use loader_fixture as f;
+    for (bits, va) in [(32, false), (32, true), (64, false)] {
+        let (mut document, image) = loaded(f::image(bits, va));
+        let table = crate::symbols::inspect(&mut document, &image).unwrap();
+        let row = |name| {
+            table
+                .entries
+                .iter()
+                .find(|entry| entry.name == name)
+                .unwrap()
+        };
+        let width = u64::from(bits / 8);
+        for (name, index, ordinal) in [("named_symbol", 0, None), ("#17", 1, Some(17))] {
+            let entry = row(name);
+            assert_eq!(entry.ordinal, ordinal);
+            assert_eq!(entry.library.as_deref(), Some("probe.dll"));
+            assert_eq!(entry.record.offset.get(), f::LOOKUP as u64 + index * width);
+            assert_eq!(entry.record.len, width);
+            assert_eq!(
+                entry.target.file_offset(&image).unwrap().get(),
+                f::IAT as u64 + index * width
+            );
+            assert!(
+                entry
+                    .detail
+                    .contains(if va { "legacy VA" } else { "RVA descriptor" })
+            );
+        }
+        let owner = table
+            .entries
+            .iter()
+            .find(|entry| entry.detail.starts_with("bound DLL"))
+            .unwrap();
+        assert_eq!(owner.record.offset.get(), f::BOUND as u64);
+        assert_eq!(owner.target, SymbolTarget::Unavailable);
+        let forwarder = row("forward.dll");
+        assert_eq!(forwarder.kind, SymbolKind::Dependency);
+        assert_eq!(forwarder.record.offset.get(), (f::BOUND + 8) as u64);
+        assert!(forwarder.detail.contains("bound forwarder from probe.dll"));
+        let local = row("local");
+        assert_eq!(local.record.offset.get(), f::COFF as u64);
+        assert_eq!(local.record.len, 18);
+        assert!(local.detail.contains("1 auxiliary records"));
+        assert_eq!(
+            local.target.file_offset(&image).unwrap().get(),
+            f::CODE as u64
+        );
+        let absolute = row("absolute_long_symbol");
+        assert_eq!(absolute.record.offset.get(), (f::COFF + 36) as u64);
+        assert_eq!(absolute.target, SymbolTarget::Unavailable);
+        assert_eq!(row("external").target, SymbolTarget::Unavailable);
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn codeview_refs_keep_the_debug_directory_and_payload_ranges_separate() {
+    use loader_fixture as f;
+    let (_, image) = loaded(f::image(64, false));
+    let debug: Vec<_> = image
+        .records
+        .iter()
+        .filter(|record| record.name.starts_with("PE.Debug["))
+        .collect();
+    assert_eq!(debug.len(), 3);
+    let rsds = debug[0];
+    assert_eq!(rsds.record.offset.get(), f::DEBUG as u64);
+    assert_eq!(rsds.target.unwrap().offset.get(), f::RSDS as u64);
+    assert!(
+        rsds.detail
+            .contains("12345678-ABCD-1357-2468-010203040506; age 3")
+    );
+    assert!(rsds.detail.contains("external PDB path C:\\probe.pdb"));
+    assert!(rsds.detail.contains("external symbols not loaded"));
+    assert_eq!(rsds.status, crate::formats::StructureStatus::Interpreted);
+    assert!(
+        debug[1]
+            .detail
+            .contains("CodeView NB10 offset 0x0; signature 0x12345678; age 7")
+    );
+    assert!(debug[1].detail.contains("old.pdb"));
+    assert_eq!(
+        debug[2].status,
+        crate::formats::StructureStatus::Unsupported
+    );
+    assert_eq!(debug[2].target.unwrap().offset.get(), f::UNKNOWN as u64);
+    assert!(debug[2].detail.contains("unknown CodeView signature"));
+    let coff = image
+        .records
+        .iter()
+        .find(|row| row.name == "PE.COFF.SymbolTable")
+        .unwrap();
+    assert_eq!(coff.record.offset.get(), 0x8c);
+    assert_eq!(coff.target.unwrap().offset.get(), f::COFF as u64);
+}
+
+#[test]
+fn corrupt_optional_tables_keep_independent_records_and_precise_notes() {
+    use loader_fixture as f;
+    for (at, value, message) in [
+        (
+            f::DELAY + 12,
+            f::rva(f::LOOKUP),
+            "overlapping PE delay thunk tables",
+        ),
+        (
+            f::DELAY,
+            2,
+            "reserved attributes in PE delay import descriptor",
+        ),
+        (
+            0x98 + 112 + 13 * 8 + 4,
+            32,
+            "unterminated PE delay import directory",
+        ),
+        (f::IAT + 16, 5, "PE IAT lacks its matching terminator"),
+        (
+            f::BOUND + 4,
+            8 | (1 << 16),
+            "PE bound library name overlaps records",
+        ),
+        (
+            f::BOUND + 12,
+            34 | (1 << 16),
+            "nonzero reserved PE bound-forwarder field",
+        ),
+        (0x90, u32::MAX, "symbol table entries"),
+        (
+            f::COFF + 40,
+            1,
+            "PE COFF long name is outside its string table",
+        ),
+    ] {
+        let mut bytes = f::image(64, false);
+        f::dword(&mut bytes, at, value);
+        let (mut document, image) = loaded(bytes);
+        let result = crate::symbols::inspect(&mut document, &image).unwrap();
+        assert!(
+            result.notes.iter().any(|note| note.contains(message)),
+            "{message}: {:?}",
+            result.notes
+        );
+        assert!(
+            result
+                .entries
+                .iter()
+                .any(|row| row.name == "forward.dll" || row.name == "local")
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name == "PE.Debug[0]" && row.target.is_some())
+        );
+        assert!(!document.is_dirty());
+    }
+    let unsupported = inspect(f::image(64, true)).unwrap();
+    assert!(
+        unsupported
+            .notes
+            .iter()
+            .any(|note| note.contains("legacy VA-form delay descriptor in PE32+"))
+    );
+    assert!(
+        unsupported
+            .entries
+            .iter()
+            .all(|row| row.kind != SymbolKind::Import)
+    );
+}
+
+#[test]
+fn edited_int_drops_stale_delay_targets_without_touching_the_iat() {
+    use crate::{Command, Editor};
+    use loader_fixture as f;
+    let original = f::image(64, false);
+    let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+    editor.refresh_symbols();
+    assert!(editor.symbols().is_some());
+    editor.dispatch(Command::GotoSymbolRecord(0)).unwrap();
+    assert_eq!(editor.cursor().get(), f::LOOKUP as u64);
+    editor.dispatch(Command::GotoSymbol(0)).unwrap();
+    assert_eq!(editor.cursor().get(), f::IAT as u64);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(f::LOOKUP as u64), &[0xff; 8])
+        .unwrap();
+    assert!(editor.symbols().is_none());
+    editor.refresh_symbols();
+    assert!(
+        editor
+            .symbols()
+            .unwrap()
+            .entries
+            .iter()
+            .all(|row| row.kind != SymbolKind::Import)
+    );
+    assert!(editor.dispatch(Command::GotoSymbol(0)).is_err());
+    let mut actual = [0; 16];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(f::IAT as u64), &mut actual)
+        .unwrap();
+    assert_eq!(actual, original[f::IAT..f::IAT + actual.len()]);
+}
+
+#[test]
+fn pe_delay_slot_supports_bounded_code_reference_search() {
+    use crate::{Command, Editor, SearchProgress, ViewMode};
+    use loader_fixture as f;
+    let mut editor = Editor::new(Document::new(MemorySource::new(f::image(64, false))), true);
+    editor.refresh_symbols();
+    editor.dispatch(Command::GotoSymbol(0)).unwrap();
+    assert_eq!(editor.cursor().get(), f::IAT as u64);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for expected in [f::CODE, f::CODE + 16] {
+        let mut terminal = None;
+        for _ in 0..128 {
+            let progress = editor.step_search(16).unwrap();
+            if !matches!(progress, Some(SearchProgress::Pending { .. })) {
+                terminal = progress;
+                break;
+            }
+        }
+        assert_eq!(
+            terminal,
+            Some(SearchProgress::Found(FileOffset::new(expected as u64)))
+        );
+        editor.dispatch(Command::NextReference).unwrap();
+    }
+    editor.cancel_search();
+    for expected in [f::CODE + 16, f::CODE, f::CODE + 16] {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor().get(), expected as u64);
+    }
+}
+
+#[test]
+fn coff_string_table_can_cross_four_gib_with_bounded_on_demand_reads() {
+    use loader_fixture as f;
+    struct Sparse {
+        head: Vec<u8>,
+        coff: Vec<u8>,
+        offset: u64,
+        bytes: usize,
+    }
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            self.offset + self.coff.len() as u64
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            let at = offset.get();
+            let len = self.len().saturating_sub(at).min(out.len() as u64) as usize;
+            out[..len].fill(0);
+            for (start, data) in [
+                (0, self.head.as_slice()),
+                (self.offset, self.coff.as_slice()),
+            ] {
+                let from = at.max(start);
+                let to = (at + len as u64).min(start + data.len() as u64);
+                if from < to {
+                    out[(from - at) as usize..(to - at) as usize]
+                        .copy_from_slice(&data[(from - start) as usize..(to - start) as usize]);
+                }
+            }
+            self.bytes += len;
+            Ok(len)
+        }
+    }
+    let mut head = f::image(64, false);
+    let offset = (1u64 << 32) - 16;
+    let coff = head.split_off(f::COFF);
+    f::dword(&mut head, 0x8c, offset as u32);
+    let mut document = Document::new(Sparse {
+        head,
+        coff,
+        offset,
+        bytes: 0,
+    });
+    let image = formats::inspect(&mut document, None).unwrap().unwrap();
+    let initial = document.source().bytes;
+    assert!(initial < 1024);
+    let table = crate::symbols::inspect(&mut document, &image).unwrap();
+    assert!(document.source().bytes - initial < 1024);
+    let external = table
+        .entries
+        .iter()
+        .find(|entry| entry.name == "external")
+        .unwrap();
+    assert_eq!(external.record.offset.get(), offset + 54);
+    assert!(external.record.offset.get() > 1u64 << 32);
+    assert_eq!(external.target, SymbolTarget::Unavailable);
 }

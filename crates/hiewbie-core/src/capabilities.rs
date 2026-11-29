@@ -786,7 +786,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["pe32", "pe32+"],
         byte_orders: &["little"],
         limitations: &[
-            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers, debug records, TLS templates and callbacks, AMD64 and AArch64 runtime functions, and the versioned Load Configuration prefix with SafeSEH and CFG tables.",
+            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers, debug records with CodeView RSDS/NB10 references, TLS templates and callbacks, AMD64 and AArch64 runtime functions, and the versioned Load Configuration prefix with SafeSEH and CFG tables.",
             "Other exception layouts, unwind operations and language-specific data, later configuration fields and remaining unparsed payloads are exposed as raw ranges. Resource rebuilding, relocation application and signature validation are unavailable.",
         ],
         evidence: &[
@@ -945,7 +945,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Ordinary imports and exports only; delay/bound imports, COFF/debug and loader resolution remain open.",
+            "Ordinary and delay imports, exports, bound DLL/forwarder records, embedded COFF symbols, and offline CodeView references. Runtime bindings, external PDBs and other debug payloads are unavailable.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

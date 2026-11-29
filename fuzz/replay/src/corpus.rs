@@ -19,6 +19,8 @@ mod ne_fixture;
 mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
+#[path = "../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
 mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
@@ -340,6 +342,16 @@ pub fn seeds() -> Vec<Seed> {
     let mut cyclic_resource = pe_fixture::sample(0x14c);
     put32(&mut cyclic_resource, 0x314, 0x8000_0000);
     add(Target::FormatsSymbols, "pe-resource-cycle", cyclic_resource);
+    for (bits, legacy, seed) in [
+        (32, false, "pe-delay32-rva"),
+        (32, true, "pe-delay32-va"),
+        (64, false, "pe-delay64-rva"),
+    ] {
+        add(Target::FormatsSymbols, seed, pe_loader::image(bits, legacy));
+    }
+    let mut bad_bound_name = pe_loader::image(64, false);
+    pe_loader::word(&mut bad_bound_name, pe_loader::BOUND + 4, 8);
+    add(Target::FormatsSymbols, "pe-bound-overlap", bad_bound_name);
 
     let mut invalid_te = compact_te(te_fixture::te32());
     put16(&mut invalid_te, 6, 39);

@@ -83,9 +83,9 @@ file targets retain the manual-profile limitation described below.
 The [PE reader](../../crates/hiewbie-core/src/symbols/pe.rs) reads ordinary import
 descriptors, lookup thunks, hint/name strings, ordinal imports, and the export
 directory. An absent lookup table can use a structurally valid, unbound IAT.
-A bound descriptor without a lookup table produces an explicit omission note;
-its external addresses are not interpreted as names. Valid imports target IAT
-slots. Their records are the lookup entries, or IAT entries for the fallback.
+A bound descriptor without a lookup table retains its DLL name and source
+record. Valid named imports target IAT slots. Their records are the lookup
+entries, or IAT entries for the unbound fallback.
 
 Exports preserve named aliases and ordinal-only entries. Records identify EAT
 entries. Empty unnamed EAT holes are skipped; a named empty entry is displayed
@@ -93,9 +93,24 @@ without a target. Forwarder strings must terminate within the export-directory
 RVA interval and remain unresolved. Other exports retain their VA, with checked
 file translation when followed.
 
-Delay-load imports, bound-directory resolution, COFF symbols, and debug/PDB
-symbols remain unsupported. Applicable directory/COFF declarations produce
-coverage notes. This result is not a complete Windows loader inventory.
+Delay-load descriptors support RVA fields in PE32 and PE32+ and legacy VA
+fields in PE32. Both forms use the checked import name table, including ordinal
+entries. Targets are checked delay-IAT slots. Optional bound and unload tables
+have independent mapped spans and matching terminators. The bound-import
+directory records each DLL, forwarder, and timestamp with exact descriptor
+bytes. Bound addresses do not supply symbol names or runtime destinations.
+
+The on-demand COFF reader validates 18-byte symbols, auxiliary counts, the
+separate string-table extent, and section-relative values. Named local and
+external definitions follow uniquely backed bytes. Undefined, common, absolute,
+debug-only and unsupported storage classes remain inspectable records.
+Auxiliary payloads remain raw.
+
+Structures retains the CodeView directory entry and its checked payload. RSDS
+exposes GUID, age and the external PDB path. NB10 exposes the offset, timestamp
+signature, age, and path. Unknown or damaged payloads retain raw access where
+a range is valid. Inspection never opens external symbol files or resolves
+process imports. Optional delay, bound and COFF families fail independently.
 
 ### ELF32 and ELF64
 

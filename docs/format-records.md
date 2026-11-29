@@ -117,8 +117,10 @@ RVA without a span.
 | Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
 | Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
-| Debug | 28-byte descriptors, type, size and both address fields; explicit file-only payloads work, and conflicting pointers have no destination |
+| Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
+| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
+| COFF Symbol Table | Exact pointer/count descriptor and bounded table range. Symbols shows short/long names and checked section-relative definitions |
 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
 | Load Configuration | Size-versioned PE32 and PE32+ fields through GuardLongJumpTargetCount. Checked cookie and CFG pointer storage. Bounded x86 SafeSEH, Guard CF function, and address-taken IAT records |
@@ -135,6 +137,10 @@ remain available if traversal stops on malformed content or a resource limit.
 A mapped range must fit entirely in one nonoverlapping file-backed region. A
 partial overlap, cross-region extent, zero-fill, or disk padding yields no
 fabricated target. Security and file-only debug data use raw file offsets.
+CodeView paths are bounded to 512 stored bytes and describe an external
+dependency. Enter opens the in-file debug payload and R opens its descriptor.
+The reported path is display data. Hiewbie does not open or download it.
+
 The Load Configuration view uses preferred image VAs for its pointer
 fields and RVAs for table entries. Cookie and CFG pointers lead to file-backed
 storage, never to inferred runtime contents. Guard CF and address-taken IAT

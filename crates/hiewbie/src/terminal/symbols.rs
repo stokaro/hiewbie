@@ -18,7 +18,7 @@ impl<S: ByteSource> Ui<S> {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, symbol)| page.symbol_kind().is_none_or(|kind| symbol.kind == kind))
+            .filter(|(_, symbol)| symbol.kind.matches_view(page.symbol_kind()))
             .nth(selected)
             .map(|(index, _)| index)
     }
@@ -43,12 +43,7 @@ impl<S: ByteSource> Ui<S> {
             let count = table
                 .entries
                 .iter()
-                .filter(|symbol| {
-                    dialog
-                        .page
-                        .symbol_kind()
-                        .is_none_or(|kind| symbol.kind == kind)
-                })
+                .filter(|symbol| symbol.kind.matches_view(dialog.page.symbol_kind()))
                 .count();
             lines.push(Line::raw(format!(
                 "{count} parsed entries | {} coverage notes | generation {}",
@@ -63,12 +58,7 @@ impl<S: ByteSource> Ui<S> {
                 .entries
                 .iter()
                 .enumerate()
-                .filter(|(_, symbol)| {
-                    dialog
-                        .page
-                        .symbol_kind()
-                        .is_none_or(|kind| symbol.kind == kind)
-                })
+                .filter(|(_, symbol)| symbol.kind.matches_view(dialog.page.symbol_kind()))
                 .enumerate()
                 .skip(start)
                 .take(visible)

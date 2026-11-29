@@ -681,6 +681,11 @@ Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
 payloads. H opens numeric fields and T opens structure records. Dotted Goto
 uses a code-relative offset, and an ordinary Goto uses a file offset.
 
+For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
+Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
+external PDB path is shown as metadata.
+
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
 Enter follows the target; R follows the source record. Unsupported or zero-fill
