@@ -12,6 +12,8 @@ use hiewbie_core::{MAX_SEARCH_PATTERN_BYTES, SearchRequest};
 
 #[path = "../../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
+#[path = "../../../../tests/fixtures/pe_navigation.rs"]
+mod pe_navigation;
 
 #[path = "structure_tests.rs"]
 mod structures;
@@ -2551,4 +2553,55 @@ fn navigation_return_rebuilds_the_saved_decode_window() {
     assert_eq!(ui.top, 0x210);
     assert_eq!(screen(&mut ui, 80, 25), before);
     assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
+    let original = pe_navigation::pe32();
+    let mut ui = ui(&original);
+    let start = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".20");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("outside a backed PE section"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), start);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".401001");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x201);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".20");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x220);
+    assert!(ui.dialog.is_none());
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains(".00401020")
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert!(screen(&mut ui, 80, 25).contains("EB04"));
+    control(&mut ui, KeyCode::Char('g'));
+    type_text(&mut ui, ".200");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x220);
+    assert!(screen(&mut ui, 80, 25).contains("zero-fill memory"));
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, ".402010");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x410);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".20");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x420);
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), original);
+    assert_eq!(ui.editor.document().generation(), 0);
 }
