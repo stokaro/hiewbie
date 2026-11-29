@@ -1242,6 +1242,7 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
     let alternate = search
         .alternate_input()
         .unwrap_or_else(|_| "<unavailable>".into());
+    let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };
     for (index, field, label) in [
         (0, SearchField::Text, " ASCII: "),
@@ -1251,7 +1252,11 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
             break;
         }
         let active = field == search.field;
-        let input = if active { &search.input } else { &alternate };
+        let input = if active {
+            active_input.as_ref()
+        } else {
+            &alternate
+        };
         let label_width = label.len() as u16;
         frame.render_widget(Paragraph::new(label).style(panel), row(content, index));
         let preferred_width = match field {

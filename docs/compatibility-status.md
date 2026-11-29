@@ -97,7 +97,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
 | EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
-| EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case mappings and encoding-aware editing remain pending. |
+| EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case maps are exercised by Text search tests. Encoding-aware editing remains pending. |
 
 ## ADDR
 
@@ -184,7 +184,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
+| SEARCH-001 | Partial | [C], [T], [Reference]: Exact bytes, UTF-8 with ASCII case folding, and user XLT input and case maps in native Text. Tests cover original byte offsets, exact Hex confirmation, and retained translated queries. Built-in legacy case mappings, Unicode alignment, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
 | SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |

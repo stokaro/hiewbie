@@ -796,7 +796,10 @@ const FIND: &[Entry] = &[
     ),
     key("Alt-?", "Insert a wildcard byte (planned)"),
     key("Tab, Up, Down", "Switch between ASCII and Hex"),
-    key("Enter", "Search. UTF-8 folds ASCII letters only"),
+    key(
+        "Enter",
+        "ASCII folds with XLT or UTF-8 ASCII rules. Hex is exact",
+    ),
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns (planned)"),

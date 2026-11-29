@@ -93,7 +93,9 @@ The graph also guides planned consumers such as macros.
 - The editor owns the search request and resume point. A pending scan reads a
   single document generation in bounded steps. A completed scan updates the
   resume point, and a canceled scan leaves the previous completed request
-  available. Frontends translate keys and display progress.
+  available. Frontends encode text entry and display progress. The core owns
+  any immutable byte case map alongside the encoded query. Applying a
+  case map to the pattern and each read preserves raw match offsets.
 - String collection carries partial Unicode code units and the current run
   across bounded reads. A result records the full source span and a bounded
   preview. The editor holds one result page and a bounded set of preceding

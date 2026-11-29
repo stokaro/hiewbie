@@ -1,4 +1,4 @@
-//! Discover an optional user-supplied display table file.
+//! Discover an optional user-supplied translation table file.
 
 use std::io;
 use std::path::Path;
