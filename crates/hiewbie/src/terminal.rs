@@ -225,7 +225,11 @@ pub(crate) fn run(
                 Duration::from_millis(100)
             };
             if event::poll(timeout)? {
-                let action = match event::read()? {
+                let event = event::read()?;
+                if matches!(event, Event::Resize(_, _)) {
+                    ui.mouse_map.reset_block_clicks();
+                }
+                let action = match event {
                     Event::Key(key) => ui.key(key),
                     Event::Mouse(event) => {
                         let action = guard.mouse_enabled.then(|| ui.mouse(event)).flatten();
@@ -788,6 +792,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn reject_paste(&mut self) {
+        self.mouse_map.reset_block_clicks();
         if let Some(prompt) = &mut self.screen_export {
             prompt.reject_paste();
             return;
@@ -831,6 +836,7 @@ impl<S: ByteSource> Ui<S> {
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
         }
+        self.mouse_map.reset_block_clicks();
         if self.reopen_required {
             return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 UiAction::Exit

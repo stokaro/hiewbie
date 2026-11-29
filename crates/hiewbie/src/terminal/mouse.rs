@@ -2,8 +2,9 @@
 
 use std::io;
 use std::ops::Range;
+use std::time::{Duration, Instant};
 
-use hiewbie_core::{ByteSource, FileOffset};
+use hiewbie_core::{ByteSource, FileOffset, ViewMode};
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -49,6 +50,7 @@ pub(super) struct MouseMap {
     covered_row: Option<u16>,
     hits: Vec<Hit>,
     instructions: Vec<FileOffset>,
+    block_clicks: BlockClicks,
 }
 
 #[derive(Clone, Copy)]
@@ -58,6 +60,101 @@ struct Hit {
     end: u16,
     row: u16,
     entry: Option<EntryColumn>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct BlockClick {
+    cell: Position,
+    body: Rect,
+    offset: FileOffset,
+    mode: ViewMode,
+}
+
+#[derive(Default)]
+struct BlockClicks {
+    pressed: Option<BlockClick>,
+    completed: Option<(BlockClick, Instant)>,
+}
+
+impl BlockClicks {
+    fn press(&mut self, target: BlockClick) {
+        if self.pressed.replace(target).is_some() {
+            self.completed = None;
+        }
+    }
+
+    fn release(&mut self, target: Option<BlockClick>, now: Instant) -> bool {
+        let pressed = self.pressed.take();
+        let completed = self.completed.take();
+        let Some(target) = target.filter(|target| Some(*target) == pressed) else {
+            return false;
+        };
+        if completed.is_some_and(|(previous, when)| {
+            previous == target && now.saturating_duration_since(when) <= Duration::from_millis(500)
+        }) {
+            true
+        } else {
+            self.completed = Some((target, now));
+            false
+        }
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
+    fn track_block_click(&mut self, kind: MouseEventKind, cell: Position, now: Instant) -> bool {
+        let mode = self.editor.mode();
+        let down = kind == MouseEventKind::Down(MouseButton::Left);
+        if self.editor.is_editing()
+            || mode == ViewMode::Text
+            || (!down && kind != MouseEventKind::Up(MouseButton::Left))
+        {
+            return false;
+        }
+        let target = self.mouse_map.hit(cell).map(|hit| BlockClick {
+            cell,
+            body: self.mouse_map.body,
+            offset: hit.offset,
+            mode,
+        });
+        match (down, target) {
+            (true, Some(target)) => self.mouse_map.block_clicks.press(target),
+            (true, None) => self.mouse_map.reset_block_clicks(),
+            (false, target) => {
+                let target = target.filter(|target| target.offset == self.editor.cursor());
+                return self.mouse_map.block_clicks.release(target, now);
+            }
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn block_double_click_requires_two_matching_completed_clicks_in_time() {
+    let target = BlockClick {
+        cell: Position::new(20, 5),
+        body: Rect::new(0, 1, 80, 23),
+        offset: FileOffset::new(1),
+        mode: ViewMode::Hex,
+    };
+    let another_frame = BlockClick {
+        body: Rect::new(0, 1, 80, 24),
+        ..target
+    };
+    let first = Instant::now();
+    let mut clicks = BlockClicks::default();
+    clicks.press(target);
+    assert!(!clicks.release(Some(target), first));
+    clicks.press(target);
+    assert!(!clicks.release(Some(target), first + Duration::from_millis(501)));
+    clicks.press(target);
+    assert!(!clicks.release(Some(another_frame), first + Duration::from_millis(502)));
+    clicks.press(target);
+    clicks.press(target);
+    assert!(!clicks.release(Some(target), first + Duration::from_millis(503)));
+    clicks.press(target);
+    assert!(clicks.release(Some(target), first + Duration::from_millis(504)));
+    assert!(!clicks.release(Some(target), first + Duration::from_millis(505)));
 }
 
 impl MouseMap {
@@ -86,6 +183,10 @@ impl MouseMap {
 
     pub(super) fn cover_row(&mut self, row: u16) {
         self.covered_row = Some(row);
+    }
+
+    pub(super) fn reset_block_clicks(&mut self) {
+        self.block_clicks = BlockClicks::default();
     }
 
     pub(super) fn add(
@@ -131,6 +232,20 @@ impl MouseMap {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn mouse(&mut self, event: MouseEvent) -> Option<UiAction> {
+        self.mouse_at(event, Instant::now())
+    }
+
+    pub(super) fn mouse_at(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
+        if !event.modifiers.is_empty()
+            || !matches!(
+                event.kind,
+                MouseEventKind::Down(MouseButton::Left)
+                    | MouseEventKind::Up(MouseButton::Left)
+                    | MouseEventKind::Moved
+            )
+        {
+            self.mouse_map.reset_block_clicks();
+        }
         let position = Position::new(event.column, event.row);
         if self.screen_export.is_some()
             || self.reopen_required
@@ -138,6 +253,9 @@ impl<S: ByteSource> Ui<S> {
             || self.editor.block_fill_position().is_some()
             || self.export_in_progress
         {
+            if event.kind != MouseEventKind::Moved {
+                self.mouse_map.reset_block_clicks();
+            }
             return None;
         }
         if self.dialog.is_some() {
@@ -148,6 +266,9 @@ impl<S: ByteSource> Ui<S> {
         }
 
         match event.kind {
+            _ if self.track_block_click(event.kind, position, now) => {
+                Some(self.key(KeyEvent::new(KeyCode::Char('*'), KeyModifiers::NONE)))
+            }
             MouseEventKind::Down(MouseButton::Left) => {
                 if !self.editor.is_editing()
                     && let Some(offset) = self

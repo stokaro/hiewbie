@@ -3241,6 +3241,90 @@ fn help_mouse_restores_pending_edit_and_search_carets() {
 }
 
 #[test]
+fn mouse_double_click_uses_the_existing_block_mark_in_hex_and_decode() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+
+    let now = Instant::now();
+
+    for (mode, anchor, edge) in [
+        (ViewMode::Hex, (28, 1), (22, 1)),
+        (ViewMode::Code, (43, 6), (43, 4)),
+    ] {
+        let original = [0x50; 80];
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(mode));
+        let click = |ui: &mut Ui<_>, (x, y)| {
+            let event = |kind| MouseEvent {
+                kind,
+                column: x,
+                row: y,
+                modifiers: KeyModifiers::NONE,
+            };
+            screen(ui, 80, 25);
+            assert_eq!(
+                ui.mouse_at(event(Down(Left)), now),
+                Some(UiAction::Continue)
+            );
+            screen(ui, 80, 25);
+            ui.mouse_at(event(Up(Left)), now)
+        };
+
+        assert_eq!(click(&mut ui, anchor), None);
+        assert_eq!(ui.editor.cursor().get(), 5);
+        assert!(ui.editor.block_selection().is_none());
+        assert_eq!(click(&mut ui, anchor), Some(UiAction::Continue));
+        let tracking = ui.editor.block_selection().unwrap();
+        assert!(tracking.is_marking);
+        assert_eq!(tracking.range.offset.get(), 5);
+        assert_eq!(tracking.range.len, 1);
+        assert!(screen(&mut ui, 80, 25).contains("00000001/1"));
+
+        assert_eq!(click(&mut ui, edge), None);
+        assert_eq!(ui.editor.cursor().get(), 3);
+        assert!(screen(&mut ui, 80, 25).contains("00000003/3"));
+        assert_eq!(click(&mut ui, edge), Some(UiAction::Continue));
+        let fixed = ui.editor.block_selection().unwrap();
+        assert!(!fixed.is_marking);
+        assert_eq!(fixed.range.offset.get(), 3);
+        assert_eq!(fixed.range.len, 3);
+        assert!(!screen(&mut ui, 80, 25).contains("00000003/3"));
+
+        assert_eq!(click(&mut ui, edge), None);
+        assert_eq!(click(&mut ui, edge), Some(UiAction::Continue));
+        assert!(ui.editor.block_selection().is_none());
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn block_clicks_respect_modal_focus_and_pending_edit_input() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(&[0x11; 64]);
+    screen(&mut ui, 80, 25);
+    pointer(&mut ui, Down(Left), 13, 1);
+    pointer(&mut ui, Up(Left), 13, 1);
+    key(&mut ui, KeyCode::F(7));
+    screen(&mut ui, 80, 25);
+    assert_eq!(pointer(&mut ui, Down(Left), 13, 1), None);
+    assert_eq!(pointer(&mut ui, Up(Left), 13, 1), None);
+    assert!(ui.editor.block_selection().is_none());
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    screen(&mut ui, 80, 25);
+    for _ in 0..2 {
+        pointer(&mut ui, Down(Left), 13, 1);
+        assert_eq!(pointer(&mut ui, Up(Left), 13, 1), None);
+    }
+    assert_eq!(ui.pending_nibble, Some(0xB));
+    assert!(ui.editor.block_selection().is_none());
+    assert_eq!(bytes(&mut ui), [0x11; 64]);
+}
+
+#[test]
 fn mouse_selects_rendered_hex_cells_and_represents_a_low_digit_without_an_edit() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
 

@@ -1057,6 +1057,32 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
+def mouse_block_marking(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+
+    def click(column: int) -> bytes:
+        report = f"\x1b[<0;{column + 1};2"
+        return (report + "M" + report + "m").encode()
+
+    anchor, edge = click(28), click(22)
+    with PtySession(binary, path, "mouse block marking") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(anchor, "Click byte five once")
+        session.resize(WIDTH, HEIGHT + 1)
+        before = len(session.output)
+        session.send(anchor, "Click once after resize", require_output=False)
+        if b"Marking block" in session.output[before:]:
+            session.fail("a click before resize was counted toward a new block mark")
+        session.send(F4, "Open the mode chooser")
+        session.send(ESC, "Cancel the chooser")
+        session.send(anchor * 2, "Start a block at byte five", expect_output=b"00000001/1")
+        session.send(edge * 2, "Fix the reversed block at byte three", expect_output=b"marked | [ first")
+        session.send(edge * 2, "Clear the fixed block", expect_output=b"cleared")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def unicode_text_lines(binary: Path, directory: Path) -> None:
     directory.mkdir()
     for name, delimiter in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
@@ -2028,6 +2054,8 @@ def main() -> int:
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
+            mouse_block_marking(binary, root / "mouse-block-marking")
+            print("PASS: mouse block marking, reversed range, and click reset after resize")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
