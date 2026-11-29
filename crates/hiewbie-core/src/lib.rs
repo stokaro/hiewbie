@@ -29,7 +29,7 @@ pub use block::{BlockBoundary, BlockSelection};
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, COMMANDS, Command, CommandInfo, Editor, Effect,
-    FileNavigation, ViewMode,
+    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::{

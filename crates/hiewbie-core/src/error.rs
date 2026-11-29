@@ -20,6 +20,8 @@ pub enum Error {
     },
     /// A goto expression could not be interpreted safely.
     InvalidGoto(&'static str),
+    /// A fixed-width integer field or value is invalid.
+    InvalidInteger(&'static str),
     /// Virtual addresses require an address-mapping backend.
     UnsupportedAddress,
     /// An interpretation or navigation operation is unavailable or invalid.
@@ -61,6 +63,7 @@ impl fmt::Display for Error {
                 )
             }
             Self::InvalidGoto(reason) => write!(formatter, "invalid goto expression: {reason}"),
+            Self::InvalidInteger(reason) => formatter.write_str(reason),
             Self::UnsupportedAddress => write!(
                 formatter,
                 "dotted virtual addresses require an address-mapping backend"

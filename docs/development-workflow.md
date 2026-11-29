@@ -115,10 +115,15 @@ recording options. The fixtures are generated. The terminal recordings cover
 [search repeat](evidence/search-repeat.cast),
 [block workflow](evidence/block-workflow.cast),
 [native cursor](evidence/native-cursor.cast),
+[integer editing](evidence/integer-edit.cast),
 [calculator](evidence/calculator.cast),
 [file selection](evidence/files.cast), [file history](evidence/file-history.cast),
 [screen bookmarks](evidence/bookmarks.cast), and [x86 Decode](evidence/decode.cast).
 Byte assertions, state assertions, and cleanup checks are the regression gate.
+
+`--record-integers PATH` records Hex bit and typed value editing, nested Help,
+overflow rejection, undo/redo, and exact saves. Native Unix CI also runs this
+scenario when no recording is requested.
 
 The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.

@@ -163,6 +163,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Strings(browser)) => browser.help.as_mut(),
             Some(Dialog::Calculator) => self.calculator.help.as_mut(),
             Some(Dialog::Assembly(input)) => input.help.as_mut(),
+            Some(Dialog::Integer(input)) => input.help.as_mut(),
             _ => None,
         };
         if let Some(help) = help {
@@ -204,6 +205,10 @@ impl<S: ByteSource> Ui<S> {
                 if !self.export_in_progress {
                     render_block_write(frame, area, dialog);
                 }
+            }
+            Some(Dialog::Integer(input)) => input.render(frame, area),
+            Some(Dialog::IntegerChoice(index)) => {
+                super::integer_edit::render_choices(frame, area, *index)
             }
             Some(Dialog::Mode(selected)) => render_mode_picker(frame, area, *selected),
             Some(Dialog::LineFeed(selected)) => {
@@ -441,6 +446,21 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &input.function_labels(), &[]);
             return;
         }
+        if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
+            let mut labels = [""; 12];
+            labels[0] = "Help";
+            if input.is_bits() {
+                labels[1] = "Not";
+                labels[2] = "Undo";
+            }
+            labels[8] = "Update";
+            render_full_function_bar(frame, area, &labels, &[]);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
+            return;
+        }
         let labels = if self.editor.is_searching() {
             Some([""; 10])
         } else {
@@ -578,7 +598,16 @@ impl<S: ByteSource> Ui<S> {
                     },
                 )
             };
-            render_full_function_bar(frame, area, &labels, disabled);
+            if self.editor.is_editing() && !is_code {
+                let disabled: Vec<_> = disabled
+                    .iter()
+                    .copied()
+                    .filter(|slot| !(4..=6).contains(slot))
+                    .collect();
+                render_full_function_bar(frame, area, &labels, &disabled);
+            } else {
+                render_full_function_bar(frame, area, &labels, disabled);
+            }
             return;
         }
         if self.text_navigation() {

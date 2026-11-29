@@ -38,7 +38,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-002 | Partial | [T], [P], [Commands], [Reference], [Observation]: separate F4 choice/Enter cycle, edit restores, Shift+F7 and Code/header/profile bindings; full modifier and command matrix remains unverified. |
 | UI-003 | Partial | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors now have paired Windows evidence. [Base replay] covers a distinct display-base marker and signed addresses. Decoder profile, overrides, and full state coverage remain open. |
 | UI-004 | Partial | [A], [T]: the cursor survives all three views. Branch return restores position and interpretation. Screen bookmarks restore mode-specific viewport state [Bookmark observation]. Other per-view navigation behavior remains open. |
-| UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. Transient modifier and other overlay details remain open. |
+| UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. [Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing. Transient modifier and other overlay details remain open. |
 | UI-006 | Partial | [T], [Commands], [Hex observation]: Hex uses the observed F-key label positions and dims unsupported commands. Contextual Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Other dialog bars, modes, and modifier layers remain open. |
 | UI-007 | Implemented | [T], [P]: all currently implemented operations are keyboard-accessible. |
 | UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. Complete Decode syntax and navigation, the Text scrollbar, Help content, and header fields remain open. |
@@ -63,7 +63,7 @@ cover visiting, switching, and reopening files.
 | KEY-002 | Partial | [A], [T], [ACLI]: terminal dialogs, shortcuts and headless inspection use shared application commands; macro/browser callers pending. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [Reference]: hexadecimal, decimal t, relative and dotted absolute-VA syntax reject overflow/unavailable mappings; original current-section-relative dotted interpretation remains open. |
 | KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
-| KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. Additional buffer, truncation, and timestamp behavior remain open. |
+| KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
 | KEY-008 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
@@ -281,7 +281,14 @@ cover visiting, switching, and reopening files.
 
 ## Evidence index
 
+The [integer tests][Integer tests] and [native replay][Integer replay] cover
+checked field widths, byte orders, source-read failure, one-step undo/redo,
+and exact saved bytes for the `EDIT-005`, `EDIT-008`, and `EDIT-009` subsets.
+General block/device behavior and paired original-runtime evidence remain open.
+
 [C]: ../crates/hiewbie-core/src/tests.rs
+[Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs
+[Integer replay]: evidence/integer-edit.cast
 [F]: ../crates/hiewbie-core/src/formats/tests.rs
 [Mach-O]: ../crates/hiewbie-core/src/formats/macho_tests.rs
 [TE]: ../crates/hiewbie-core/src/formats/te_tests.rs

@@ -411,6 +411,15 @@ edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9
 need measurement before changing persistence policy.
 
+The bundled `hiew8.hlp` `[HexEdit]` section documents byte/word/dword bit
+editing on F4–F6 and dword/qword value editing on Alt+F3/Alt+F4. Its
+`[BitsEdit]` section documents F2 inversion, F3 current-bit restore, Backspace
+previous-bit restore, and F9 Update. These bindings are author documentation
+evidence. Hiewbie's [integer editor contract](../commands.md#bits-and-fixed-width-values)
+records the implemented numeric parsing, draft baseline, and separate file save.
+The original field geometry, caret, numeric syntax, and exact F9 persistence
+transition still need a matching runtime observation under [#49](https://github.com/stokaro/hiewbie/issues/49).
+
 Hiewbie now provides bounded header-context F7 imports and F9 exports for its
 implemented PE/ELF/Mach-O tables. N (all parsed symbols) and R (metadata record)
 are additive controls. The H21 generated scenarios cover table failures and

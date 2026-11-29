@@ -44,8 +44,10 @@ impl fmt::Display for ViewMode {
 }
 
 mod assembly_patch;
+mod integer_edit;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,6 +66,8 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
     OpenCalculator,
+    OpenIntegerEdit(IntegerEditor),
+    WriteInteger { target: IntegerTarget, value: u64 },
     OpenAssembly,
     NopInstruction,
     OpenStrings,
@@ -130,6 +134,8 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
             Self::OpenCalculator => "tools.calculator",
+            Self::OpenIntegerEdit(_) => "edit.open-integer",
+            Self::WriteInteger { .. } => "edit.write-integer",
             Self::OpenAssembly => "edit.open-assembly",
             Self::NopInstruction => "edit.nop-instruction",
             Self::OpenStrings => "tools.strings",
@@ -212,6 +218,14 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "edit.nop-instruction",
         description: "Replace the current instruction with architecture-appropriate NOPs",
+    },
+    CommandInfo {
+        id: "edit.open-integer",
+        description: "Read the selected numeric field and open its editor",
+    },
+    CommandInfo {
+        id: "edit.write-integer",
+        description: "Overwrite a checked fixed-width integer as one edit",
     },
     CommandInfo {
         id: "edit.restore-byte",
@@ -427,6 +441,11 @@ pub enum Effect {
     ExportBlock(FileRange),
     OpenCalculator,
     OpenAssembly,
+    OpenIntegerEdit {
+        kind: IntegerEditor,
+        target: IntegerTarget,
+        value: u64,
+    },
     OpenStrings,
     OpenDisplayBase,
 }
@@ -952,6 +971,20 @@ impl<S: ByteSource> Editor<S> {
                     self.edit_session = None;
                 }
             }
+            Command::OpenIntegerEdit(kind) => {
+                let target = IntegerTarget {
+                    offset: self.cursor,
+                    width: kind.width(),
+                    order: Endian::Little,
+                };
+                let value = self.read_integer(target)?;
+                return Ok(Effect::OpenIntegerEdit {
+                    kind,
+                    target,
+                    value,
+                });
+            }
+            Command::WriteInteger { target, value } => self.write_integer(target, value)?,
             Command::OpenAssembly => {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);

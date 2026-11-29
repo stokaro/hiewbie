@@ -143,6 +143,13 @@ generation, mapping, and original bytes in the reviewed span. The native
 [Decode assembler](commands.md#decode-assembler) owns presentation and key
 bindings and uses the same preview and apply APIs.
 
+A fixed-width integer edit identifies its file offset, byte width, byte order,
+and value bits. Reading a field requires its full span to fit. The native bit
+and value editors keep draft input in the dialog until confirmation. A
+confirmed edit uses the shared document overwrite path for range validation,
+source reads, a single undo entry, and generation changes. There is no
+interpretation-dependent expansion of the byte range.
+
 An arbitrary byte patch must not silently rebuild sections, move instructions,
 repair checksums, alter signatures, or rewrite relocations. Such operations may
 exist as named, separately tested commands.

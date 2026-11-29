@@ -814,6 +814,15 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ResyncCode,
         Command::SetMode(ViewMode::Hex),
         Command::CycleMode,
+        Command::OpenIntegerEdit(crate::IntegerEditor::ByteBits),
+        Command::WriteInteger {
+            target: crate::IntegerTarget {
+                offset: offset(0),
+                width: crate::IntegerWidth::Byte,
+                order: crate::formats::Endian::Little,
+            },
+            value: 0,
+        },
         Command::BrowseFiles,
         Command::FileNavigation(FileNavigation::History),
         Command::FileNavigation(FileNavigation::NextRecent),
