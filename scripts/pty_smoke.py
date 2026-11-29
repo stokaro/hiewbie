@@ -59,6 +59,7 @@ F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
+F11 = b"\x1b[23~"
 CTRL_F10 = b"\x1b[21;5~"
 SHIFT_F7 = b"\x1b[18;2~"
 UP = b"\x1b[A"
@@ -981,6 +982,31 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def extensions(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    (directory / "local.hxe").write_text(
+        "hiewbie-extension 1\nid=demo\nname=Local complement\noperation=invert-block\n",
+        encoding="ascii",
+    )
+    with PtySession(binary, path, "portable extension catalog and exact save") as session:
+        session.send(F5 + b"1\r*" + RIGHT * 2 + b"*", "Mark bytes 1 through 3")
+        session.send(F11, "Open the catalog with F11",
+                     expect_output=b"Original Windows HEM loader unavailable")
+        session.send(ESC, "Close the catalog")
+        session.send(b"\x15" + F2 + b"local.hxe\r", "Open with Ctrl+U and load a local manifest",
+                     expect_output=b"Local complement")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(b"\r", "Stage the selected extension")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(b"\x1a\x19", "Undo and redo the single extension transaction")
+        session.send(F9, "Save the extension edit", commit_path=path)
+        expected = bytearray(FIXTURE_BYTES)
+        expected[1:4] = bytes([0xfe, 0xfd, 0xfc])
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
 
 
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -2175,6 +2201,8 @@ def main() -> int:
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
             mouse_block_marking(binary, root / "mouse-block-marking")
             print("PASS: mouse block marking, reversed range, and click reset after resize")
+            extensions(binary, root / "extensions")
+            print("PASS: F11/Ctrl+U extension discovery, local manifest, undo/redo, and exact save")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)

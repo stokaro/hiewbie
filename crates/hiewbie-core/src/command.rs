@@ -9,6 +9,7 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
+use crate::extensions::{MAX_EXTENSION_BYTES, Operation};
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef,
     VirtualAddress,
@@ -93,6 +94,8 @@ pub enum Command {
     OpenAssembly,
     NopInstruction,
     OpenStrings,
+    OpenExtensions,
+    RunExtension(Operation),
     GotoString(usize),
     FindStringReferences(usize),
     Bookmark(BookmarkCommand),
@@ -179,6 +182,8 @@ impl Command {
             Self::WriteInteger { .. } => "edit.write-integer",
             Self::OpenAssembly => "edit.open-assembly",
             Self::NopInstruction => "edit.nop-instruction",
+            Self::OpenExtensions => "extensions.open",
+            Self::RunExtension(_) => "extensions.run",
             Self::OpenStrings => "tools.strings",
             Self::GotoString(_) => "navigate.string",
             Self::FindStringReferences(_) => "analysis.string-references",
@@ -236,6 +241,14 @@ pub struct CommandInfo {
 
 /// Stable implemented command registry.
 pub const COMMANDS: &[CommandInfo] = &[
+    CommandInfo {
+        id: "extensions.open",
+        description: "Open the portable extension catalog",
+    },
+    CommandInfo {
+        id: "extensions.run",
+        description: "Run a validated portable extension operation",
+    },
     CommandInfo {
         id: "navigate.symbol",
         description: "Follow a file-backed symbol definition or import pointer slot",
@@ -546,6 +559,7 @@ pub enum Effect {
         value: u64,
     },
     OpenStrings,
+    OpenExtensions,
     OpenDisplayBase,
 }
 
@@ -1348,6 +1362,48 @@ impl<S: ByteSource> Editor<S> {
                 };
                 return self.dispatch(Command::Goto(offset));
             }
+            Command::OpenExtensions => {
+                self.require_extension_context()?;
+                return Ok(Effect::OpenExtensions);
+            }
+            Command::RunExtension(operation) => {
+                self.require_extension_context()?;
+                if operation == Operation::InvertBlock && self.read_only {
+                    return Err(Error::ReadOnly);
+                }
+                self.require_block_view()?;
+                let range = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .ok_or(Error::Block(
+                        "Finish marking a block before running this extension",
+                    ))?
+                    .range;
+                match operation {
+                    Operation::FirstBlockByte => {
+                        return self.dispatch(Command::GotoFileTarget(range.offset));
+                    }
+                    Operation::InvertBlock => {
+                        let count = usize::try_from(range.len)
+                            .ok()
+                            .filter(|count| *count <= MAX_EXTENSION_BYTES)
+                            .ok_or(Error::LimitExceeded {
+                                resource: "extension block",
+                                limit: MAX_EXTENSION_BYTES,
+                            })?;
+                        let mut bytes = vec![0; count];
+                        if self.document.read_at(range.offset, &mut bytes)? != count {
+                            return Err(Error::Block("Extension block extends beyond the file"));
+                        }
+                        for byte in &mut bytes {
+                            *byte = !*byte;
+                        }
+                        self.document.overwrite(range.offset, &bytes)?;
+                        self.edit_session = Some(Arc::new(()));
+                        self.insert_mode = false;
+                    }
+                }
+            }
             Command::OpenStrings => {
                 if self.is_editing() {
                     return Err(Error::EditingInProgress);
@@ -1722,6 +1778,18 @@ impl<S: ByteSource> Editor<S> {
         }
         if self.document.is_empty() {
             return Err(Error::Block("An empty file has no bytes to mark"));
+        }
+        Ok(())
+    }
+
+    fn require_extension_context(&self) -> Result<(), Error> {
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        if self.is_searching() || self.block_fill.is_some() {
+            return Err(Error::Analysis(
+                "Finish or cancel the active operation first".into(),
+            ));
         }
         Ok(())
     }

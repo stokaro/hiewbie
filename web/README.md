@@ -19,3 +19,10 @@ text encodings, and remaining dialogs are still under parity work. The browser
 uses the core's bounded fixed-length overwrite transaction. Structural edits
 and large spooled edits remain open. Arbitrary filesystem paths, devices, and
 native HEM DLLs require native integrations.
+
+The Hem button opens the portable extension catalog. Mark a block in Hex or
+Decode by pressing `*` at both endpoints. The bundled entries can jump to its
+first byte or stage the bitwise complement of up to 64 KiB. The manifest
+picker loads local descriptors into the current document session. A
+transformation shares the worker's edit transaction and patched-copy export.
+[Manifest format and limits](../docs/commands.md#portable-extensions)

@@ -774,6 +774,8 @@ fn command_registry_contains_every_stable_command_once() {
         index: 0,
     };
     let commands = [
+        Command::OpenExtensions,
+        Command::RunExtension(crate::extensions::Operation::InvertBlock),
         Command::BeginEdit,
         Command::DiscardEdit,
         Command::WriteByte(0),

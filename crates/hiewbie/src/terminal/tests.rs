@@ -4326,3 +4326,43 @@ fn text_utf8_replaces_directional_controls_and_keeps_malformed_bytes_visible() {
     assert_eq!(ui.editor.cursor().get(), at + "AB\u{202e}CD\n".len() as u64);
     assert_eq!(bytes(&mut ui), source);
 }
+
+#[test]
+fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_context() {
+    let mut ui = ui(&[0x10, 0x20, 0x30]);
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("example.hxe");
+    std::fs::write(
+        &manifest,
+        "hiewbie-extension 1\nid=example\nname=Test complement\noperation=invert-block\n",
+    )
+    .unwrap();
+    control(&mut ui, KeyCode::Char('k'));
+    key(&mut ui, KeyCode::F(11));
+    let layout = screen(&mut ui, 80, 25);
+    for expected in [
+        "╔",
+        "╝",
+        "[x]",
+        "Extensions",
+        "First block byte",
+        "Original Windows HEM loader unavailable",
+    ] {
+        assert!(layout.contains(expected), "{expected} missing in {layout}");
+    }
+    let _ = screen(&mut ui, 2, 3);
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, manifest.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Test complement"));
+    assert_eq!(bytes(&mut ui), [0x10, 0x20, 0x30]);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0xef, 0xdf, 0xcf]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), [0x10, 0x20, 0x30]);
+    key(&mut ui, KeyCode::Char('A'));
+    assert_eq!(ui.pending_nibble, Some(0xa));
+    control(&mut ui, KeyCode::Char('u'));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.pending_nibble, Some(0xa));
+}

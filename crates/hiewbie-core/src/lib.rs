@@ -16,6 +16,7 @@ mod command;
 mod display_base;
 mod document;
 mod error;
+pub mod extensions;
 pub mod formats;
 pub mod instructions;
 mod jump_table;

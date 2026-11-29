@@ -587,19 +587,19 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Original Windows HEM binary compatibility is not implemented and requires a separate decision.",
+            "Original Windows HEM DLL loading is deferred. Portable extensions remain available.",
         ],
         evidence: &["https://github.com/stokaro/hiewbie/issues/84"],
     },
     Capability {
         id: "extensions.portable",
         category: Category::Extensions,
-        status: Status::Unavailable,
-        backend: None,
+        status: Status::Limited,
+        backend: Some(CORE),
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Capability registration is descriptive; no portable extension loader, ABI or plugin execution exists.",
+            "Version 1 manifests select two bounded block operations. Native DLLs, executable plugins and other extension points are unavailable.",
         ],
         evidence: &[
             "docs/capabilities.md",

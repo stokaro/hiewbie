@@ -238,6 +238,12 @@ Their production implementation issues are
 The report exposes the compiled x86 and AArch64 assembly subsets. The native
 [Decode assembler](commands.md#decode-assembler) uses their shared patch API.
 
+## Extension capabilities
+
+`extensions.portable` reports the limited version 1 manifest support through
+the shared editor. `extensions.hem` reports the separately deferred original
+DLL adapter. [Extension decision and platform matrix](adr/0007-extension-boundary.md)
+
 ## Automated evidence
 
 - [Core capability tests](../crates/hiewbie-core/src/capabilities_tests.rs):

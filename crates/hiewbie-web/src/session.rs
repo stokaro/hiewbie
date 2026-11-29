@@ -1,4 +1,5 @@
 use hiewbie_core::codepage::pc_glyph;
+use hiewbie_core::extensions::Catalog;
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, BRANCH_LABELS, ByteSource, Command, Document, Editor,
     FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRequest,
@@ -49,6 +50,13 @@ pub(crate) enum Request {
     },
     SearchStep,
     SearchCancel,
+    MarkBlock,
+    RegisterExtension {
+        input: String,
+    },
+    RunExtension {
+        index: usize,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -58,6 +66,7 @@ enum Style {
     Edge,
     Selected,
     Changed,
+    Marked,
     Caret,
 }
 
@@ -84,6 +93,8 @@ pub(crate) struct Frame {
     ascii_input: bool,
     searching: bool,
     status: String,
+    extensions: Vec<String>,
+    block_marked: bool,
     lines: Vec<Vec<Cell>>,
 }
 
@@ -95,6 +106,7 @@ pub(crate) struct Session<S: ByteSource> {
     nibble: Option<u8>,
     ascii_input: bool,
     status: String,
+    extensions: Catalog,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -107,6 +119,7 @@ impl<S: ByteSource> Session<S> {
             nibble: None,
             ascii_input: false,
             status: String::new(),
+            extensions: Catalog::default(),
         }
     }
 
@@ -160,6 +173,38 @@ impl<S: ByteSource> Session<S> {
                 _ => return Err(hiewbie_core::Error::Analysis("invalid view mode".into())),
             }),
             Request::Cycle => Command::CycleMode,
+            Request::MarkBlock => {
+                if self.editor.is_searching() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "Finish or cancel the active search first".into(),
+                    ));
+                }
+                self.editor.dispatch(Command::ToggleBlock)?;
+                self.status = match self.editor.block_selection() {
+                    Some(block) if block.is_marking => "Move to the last byte and press *",
+                    Some(_) => "Block marked",
+                    None => "Block cleared",
+                }
+                .into();
+                return Ok(());
+            }
+            Request::RegisterExtension { input } => {
+                self.editor.dispatch(Command::OpenExtensions)?;
+                self.extensions.register(&input)?;
+                self.status = "Extension registered".into();
+                return Ok(());
+            }
+            Request::RunExtension { index } => {
+                let (_, operation) = self.extensions.entry(index).ok_or_else(|| {
+                    hiewbie_core::Error::Analysis("Extension is no longer available".into())
+                })?;
+                self.editor.dispatch(Command::RunExtension(operation))?;
+                if self.editor.is_editing() {
+                    self.ascii_input = false;
+                    self.status = "Block staged · F9 prepares a download · Esc discards".into();
+                }
+                return Ok(());
+            }
             Request::Goto { input } => {
                 self.editor.goto_expression(&input)?;
                 self.nibble = None;
@@ -334,6 +379,14 @@ impl<S: ByteSource> Session<S> {
             ascii_input: self.ascii_input,
             searching: self.editor.is_searching(),
             status: self.status.clone(),
+            extensions: (0..self.extensions.len())
+                .filter_map(|index| self.extensions.entry(index))
+                .map(|(name, _)| name.into())
+                .collect(),
+            block_marked: self
+                .editor
+                .block_selection()
+                .is_some_and(|block| !block.is_marking),
             lines,
         };
         frame.lines.resize_with(self.rows, Vec::new);
@@ -442,6 +495,15 @@ impl<S: ByteSource> Session<S> {
             if ascii == self.ascii_input {
                 return Style::Caret;
             }
+        }
+        if !self.editor.is_editing()
+            && self.editor.block_selection().is_some_and(|block| {
+                offset
+                    .checked_sub(block.range.offset.get())
+                    .is_some_and(|delta| delta < block.range.len)
+            })
+        {
+            return Style::Marked;
         }
         if self
             .editor

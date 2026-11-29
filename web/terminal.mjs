@@ -5,6 +5,7 @@ const position = document.querySelector("#position");
 const status = document.querySelector("#status");
 const keys = document.querySelector("#keys");
 const fileInput = document.querySelector("#file");
+const extensionMenu = document.querySelector("#extension-menu");
 const download = document.querySelector("#download");
 const popup = document.querySelector("#popup");
 const dialogTitle = document.querySelector("#dialog-title");
@@ -17,6 +18,7 @@ let exporting = false;
 let exportCanceled = false;
 let modes = [];
 let downloadUrl;
+let documentVersion = 0;
 
 function size() {
     const font = getComputedStyle(viewport);
@@ -36,13 +38,14 @@ function invalidateDownload() {
 
 function send(action, args = {}) {
     if (!frame || exporting) return;
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin"].includes(action)) {
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin", "run_extension"].includes(action)) {
         invalidateDownload();
     }
     worker.postMessage({ kind: "command", command: { action, ...args } });
 }
 
 function openFile(file, discard = false) {
+    documentVersion++;
     worker.postMessage({ kind: "open", file, discard, viewport: size() });
 }
 
@@ -88,6 +91,7 @@ worker.addEventListener("message", ({ data }) => {
         terminal.focus();
         break;
     case "opened":
+        documentVersion++;
         invalidateDownload();
         break;
     case "frame":
@@ -156,9 +160,10 @@ function openPanel(title, controls, mode = false) {
     dialogForm.replaceChildren(...controls);
     popup.classList.toggle("mode", mode);
     popup.hidden = false;
+    extensionMenu.inert = true;
     keys.inert = true;
     download.inert = true;
-    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]), button');
+    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), button:not(:disabled)');
     (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
 }
 
@@ -166,6 +171,7 @@ function closePanel() {
     popup.hidden = true;
     dialogForm.onsubmit = null;
     modes = [];
+    extensionMenu.inert = false;
     keys.inert = false;
     download.inert = false;
     terminal.focus();
@@ -241,12 +247,52 @@ function assemble() {
     }
 }
 
+function showExtensions() {
+    if (!frame || frame.editing || frame.searching || exporting) return;
+    const load = document.createElement("input");
+    load.type = "file";
+    load.accept = ".hxe,text/plain";
+    load.hidden = true;
+    load.addEventListener("change", async () => {
+        const file = load.files[0];
+        if (!file) return;
+        closePanel();
+        if (file.size > 1024) {
+            status.textContent = "Extension manifests are limited to 1024 bytes.";
+            return;
+        }
+        // A slow read must not register a manifest in a different document.
+        const opened = documentVersion;
+        try {
+            const input = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+            if (opened === documentVersion) send("register_extension", { input });
+        } catch {
+            if (opened === documentVersion) status.textContent = "Cannot read the UTF-8 extension manifest.";
+        }
+    });
+    const note = document.createElement("div");
+    note.textContent = frame.block_marked
+        ? "Original Windows HEM loader unavailable"
+        : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
+    const entries = frame.extensions.map((name, index) => {
+        const entry = button(name, () => {
+            closePanel();
+            send("run_extension", { index });
+        });
+        entry.disabled = !frame.block_marked || frame.mode === "Text";
+        return entry;
+    });
+    openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
+        button("Esc", closePanel)]);
+}
+
 function showHelp() {
     const descriptions = [
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
         "F7 Search · Text or hexadecimal bytes",
+        "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
@@ -303,6 +349,7 @@ function keySlots() {
 }
 
 function updateKeys() {
+    extensionMenu.disabled = !frame || frame.editing || frame.searching || exporting;
     keySlots().forEach(([label, action], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
@@ -323,6 +370,8 @@ for (let index = 0; index < 10; index++) {
     keys.append(node);
 }
 
+extensionMenu.addEventListener("click", showExtensions);
+
 terminal.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey || event.altKey) return;
     const { key } = event;
@@ -340,6 +389,8 @@ terminal.addEventListener("keydown", (event) => {
         action = chooseFile;
     } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {
         action = startExport;
+    } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
+        action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)) {
         action = keySlots()[Number(key.slice(1)) - 1][1];
     } else if (exporting || frame?.searching) {
@@ -359,6 +410,8 @@ terminal.addEventListener("keydown", (event) => {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
+        } else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) {
+            action = () => send("mark_block");
         } else if (!event.ctrlKey && frame.mode === "Decode" && /^[0-9a-z]$/i.test(key)) {
             action = () => key === "0" ? send("return_branch") : send("follow", { label: key.toUpperCase() });
         }

@@ -758,3 +758,35 @@ After save succeeds the frontend calls `complete_save` with the verified source.
 After a precommit error it retains the transaction. After a post-replacement
 refresh error it keeps the error visible and requires reopening; it cannot send
 further writes through stale source state.
+
+## Portable extensions
+
+In view mode, **F11 Hem** or **Ctrl+U** opens the native catalog. Use Up/Down
+and Enter, or select and double-click an entry. **F2** loads a local manifest
+selected by path. Escape closes the load form or catalog. The browser opens
+the same catalog with the Hem button or F11 when the browser forwards it.
+The browser load control reads the selected manifest locally.
+
+Mark a fixed block with **`*`** at both endpoints in Hex or Decode. The
+bundled **First block byte** action jumps to the block start and records a
+return position in the shared navigation history. **Invert block bits** stages
+one reversible overwrite of up to 64 KiB. Its bytes stay pending until the
+normal native save or browser patched-copy action. Inversion is denied in a
+read-only document. Neither operation is available during an edit or scan.
+
+To create a local entry, write a UTF-8 `.hxe` file with four lines.
+
+```text
+hiewbie-extension 1
+id=local-complement
+name=Complement the selection
+operation=invert-block
+```
+
+Supported operation identifiers are `first-block-byte` and `invert-block`.
+Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
+hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
+are supported. A manifest is limited to 1,024 bytes and each opened document
+can register up to 16 local entries. Registration is in memory for that
+document's session. Original Windows HEM DLL loading remains unavailable.
+[Extension boundary and ABI decision](adr/0007-extension-boundary.md)

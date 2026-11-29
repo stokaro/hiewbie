@@ -238,6 +238,51 @@ try {
     await poll("discarded edit", async () => !(await text("#position")).includes("EDITMODE"));
     assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
 
+    await goto("0000000000000006");
+    await key("*");
+    await waitStatus("last byte");
+    await key("ArrowRight");
+    await waitPosition("0000000000000007");
+    await key("*");
+    await waitStatus("Block marked");
+    await click("#extension-menu");
+    assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
+    const manifest = join(directory, "extension.hxe");
+    await writeFile(manifest, "hiewbie-extension 1\nid=smoke\nname=Local complement\noperation=invert-block\n");
+    const fileInput = await cdp("DOM.querySelector", {
+        nodeId: root.nodeId, selector: '#dialog-form input[type="file"]',
+    });
+    await cdp("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [manifest] });
+    await waitStatus("Extension registered");
+    await key("F11");
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Local complement").click()`);
+    await waitStatus("Block staged");
+    await key("z", true);
+    await poll("extension undo", async () => !(await text("#position")).includes("*"));
+    await key("y", true);
+    await poll("extension redo", async () => (await text("#position")).includes("*"));
+    await evaluate(`
+        (() => {
+            const create = URL.createObjectURL;
+            URL.createObjectURL = (blob) => {
+                globalThis.extensionDownload = blob;
+                return create.call(URL, blob);
+            };
+        })()
+    `);
+    await key("F9");
+    await waitStatus("Patched copy ready");
+    const extensionBytes = await evaluate(`extensionDownload.arrayBuffer()
+        .then((buffer) => [...new Uint8Array(buffer)])`);
+    const transformed = Buffer.from(original);
+    transformed[6] ^= 0xff;
+    transformed[7] ^= 0xff;
+    assert.deepEqual(Buffer.from(extensionBytes), transformed);
+    assert.deepEqual(await readFile(fixture), original);
+    await key("Escape");
+    await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
     // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
     // of real test allocation before the browser assembles its logical file.
     await evaluate(`
@@ -287,7 +332,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, and read and staged an edit above 4 GiB.");
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, ran a local extension with exact output, and staged an edit above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;
