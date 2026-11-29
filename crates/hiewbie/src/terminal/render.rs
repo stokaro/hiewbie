@@ -270,6 +270,18 @@ impl<S: ByteSource> Ui<S> {
             render_write_notice(frame, area, " Save ", lines);
             return;
         }
+        if let Some((checked, total)) = self.editor.block_transfer_position() {
+            render_write_notice(
+                frame,
+                area,
+                " Block transfer ",
+                vec![
+                    Line::raw(format!("Checked {checked}/{total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
+            );
+            return;
+        }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             let content = draw_dialog(
                 frame,
@@ -695,7 +707,10 @@ impl<S: ByteSource> Ui<S> {
             render_function_slots(frame, area, &labels, &[9]);
             return;
         }
-        let labels = if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
+        let labels = if self.editor.is_searching()
+            || self.editor.block_fill_position().is_some()
+            || self.editor.block_transfer_position().is_some()
+        {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {

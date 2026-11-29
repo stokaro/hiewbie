@@ -291,9 +291,11 @@ leave the original state intact.
 
 Moved bytes keep the provenance of their previous position, including any
 pending overwrites. Copied bytes are new logical bytes. They share backing
-pieces for reads and have no F3 source origin until save. Validation reads the
-whole selected range synchronously with bounded memory. Cooperative progress
-and cancellation during that read are tracked under #46.
+pieces for reads and have no F3 source origin until save. The terminal validates
+at most 64 KiB of source bytes per step, plus the corresponding destination
+bytes for an overwrite copy. It displays checked bytes and polls for Esc
+between steps. A canceled or stale transfer leaves the layout and history
+intact. A completed transfer publishes one undoable edit.
 
 ## Block export
 

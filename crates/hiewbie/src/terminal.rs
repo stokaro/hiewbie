@@ -278,6 +278,7 @@ pub(crate) fn run(
                 || ui.logical_section_decoding()
                 || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
+                || ui.editor.block_transfer_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
                 || save.is_some()
@@ -619,6 +620,15 @@ fn advance_session(
     if ui.editor.block_fill_position().is_some() {
         ui.advance_fill();
         if ui.editor.block_fill_position().is_none()
+            || last_background_frame.elapsed() >= Duration::from_millis(50)
+        {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
+    if ui.editor.block_transfer_position().is_some() {
+        ui.advance_transfer();
+        if ui.editor.block_transfer_position().is_none()
             || last_background_frame.elapsed() >= Duration::from_millis(50)
         {
             *last_background_frame = Instant::now();
@@ -1084,24 +1094,49 @@ impl<S: ByteSource> Ui<S> {
         self.editor
             .dispatch(command)
             .map_err(|error| error.to_string())?;
-        let next = self.editor.document().len();
         if self.editor.document().generation() != generation {
-            self.clear_hex_entry();
-            if starting {
-                self.entry_column = EntryColumn::Hex;
-                self.edit_format = format;
-                self.file_access = FileAccess::Write;
-            }
-            self.reset_structural_view();
-            if next == length {
-                self.notice("Block staged | F9 saves | Esc discards");
-            } else {
-                self.notice(format!(
-                    "Length {length:X} → {next:X}h | F9 saves | Esc discards"
-                ));
-            }
+            self.accept_structural_edit(length, starting, format);
         }
         Ok(())
+    }
+
+    fn accept_structural_edit(
+        &mut self,
+        length: u64,
+        starting: bool,
+        format: Option<BinaryFormat>,
+    ) {
+        self.clear_hex_entry();
+        if starting {
+            self.entry_column = EntryColumn::Hex;
+            self.edit_format = format;
+            self.file_access = FileAccess::Write;
+        }
+        self.reset_structural_view();
+        let next = self.editor.document().len();
+        if next == length {
+            self.notice("Block staged | F9 saves | Esc discards");
+        } else {
+            self.notice(format!(
+                "Length {length:X} → {next:X}h | F9 saves | Esc discards"
+            ));
+        }
+    }
+
+    fn advance_transfer(&mut self) {
+        let length = self.editor.document().len();
+        let starting = !self.editor.is_editing();
+        let format = if starting {
+            self.editor.refresh_analysis();
+            self.editor.executable().map(|image| image.format)
+        } else {
+            self.edit_format
+        };
+        match self.editor.advance_block_transfer() {
+            Ok(Some(true)) => self.accept_structural_edit(length, starting, format),
+            Ok(Some(false)) | Ok(None) => {}
+            Err(error) => self.notice(error.to_string()),
+        }
     }
 
     fn confirm_truncate(&mut self) -> UiAction {
@@ -1161,7 +1196,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
-        if self.save_display.is_some() {
+        if self.save_display.is_some() || self.editor.block_transfer_position().is_some() {
             return;
         }
         if let Some(prompt) = &mut self.screen_export {
@@ -1248,6 +1283,13 @@ impl<S: ByteSource> Ui<S> {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 self.editor.cancel_block_fill();
                 self.notice("Block fill canceled");
+            }
+            return UiAction::Continue;
+        }
+        if self.editor.block_transfer_position().is_some() {
+            if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                self.editor.cancel_block_transfer();
+                self.notice("Block transfer canceled");
             }
             return UiAction::Continue;
         }
@@ -1564,6 +1606,7 @@ impl<S: ByteSource> Ui<S> {
             || self.patch_export_in_progress
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
+            || self.editor.block_transfer_position().is_some()
         {
             return false;
         }
@@ -2053,12 +2096,15 @@ impl<S: ByteSource> Ui<S> {
                     | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
                     (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
                     | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
-                        let result = self.apply_structural_edit(Command::TransferBlock {
-                            transfer: confirmation.transfer,
-                            placement: confirmation.placement,
-                        });
-                        if let Err(error) = result {
-                            self.notice(error);
+                        match self
+                            .editor
+                            .start_block_transfer(confirmation.transfer, confirmation.placement)
+                        {
+                            Ok(()) if self.editor.block_transfer_position().is_some() => {
+                                self.advance_transfer()
+                            }
+                            Ok(()) => {}
+                            Err(error) => self.notice(error.to_string()),
                         }
                     }
                     (KeyCode::Insert, KeyModifiers::NONE)

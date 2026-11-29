@@ -3930,6 +3930,58 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
 }
 
 #[test]
+fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
+    let chunk = hiewbie_core::MAX_READ_BYTES;
+    let total = chunk + 4;
+    let destination = chunk * 2;
+    let mut input = vec![0x11; destination + total];
+    input[..total].fill(0xA5);
+    let mut ui = ui(&input);
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new((total - 1) as u64)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(destination as u64)));
+    let selection = ui.editor.block_selection();
+    let copy = |ui: &mut Ui<MemorySource>| {
+        ui.key(KeyEvent::new(KeyCode::F(5), KeyModifiers::SHIFT));
+        key(ui, KeyCode::Char('y'));
+    };
+
+    copy(&mut ui);
+    assert_eq!(
+        ui.editor.block_transfer_position(),
+        Some((chunk as u64, total as u64))
+    );
+    assert!(screen(&mut ui, 80, 25).contains(&format!("Checked {chunk}/{total} bytes")));
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(ui.editor.cursor().get(), destination as u64);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.block_transfer_position().is_none());
+    assert_eq!(ui.editor.block_selection(), selection);
+    assert!(!ui.editor.document().is_dirty());
+
+    copy(&mut ui);
+    ui.advance_transfer();
+    assert!(ui.editor.block_transfer_position().is_none());
+    assert!(ui.editor.is_editing());
+    let tail = FileOffset::new((destination + chunk - 1) as u64);
+    let mut observed = [0; 5];
+    ui.editor
+        .document_mut()
+        .read_at(tail, &mut observed)
+        .unwrap();
+    assert_eq!(observed, [0xA5; 5]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+    ui.editor
+        .document_mut()
+        .read_at(tail, &mut observed)
+        .unwrap();
+    assert_eq!(observed, [0x11; 5]);
+}
+
+#[test]
 fn block_fill_draws_the_reference_frame_focus_and_shadow() {
     use ratatui::style::Color;
 
