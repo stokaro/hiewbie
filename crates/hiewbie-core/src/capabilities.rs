@@ -772,9 +772,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["pe32", "pe32+"],
         byte_orders: &["little"],
         limitations: &[
-            "Headers and load mappings; remaining directory structures, resources and relocations are not implemented.",
+            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers and debug records.",
+            "Exception, TLS, load configuration and other unparsed payloads are exposed as raw ranges. Resource rebuilding, relocation application and signature validation are unavailable.",
         ],
-        evidence: &["crates/hiewbie-core/src/formats/tests.rs"],
+        evidence: &[
+            "docs/format-records.md",
+            "crates/hiewbie-core/src/formats/pe_directory_tests.rs",
+        ],
     },
     Capability {
         id: "format.raw",

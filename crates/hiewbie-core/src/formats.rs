@@ -10,10 +10,13 @@ use crate::{ByteSource, Document, Error, FileOffset};
 
 pub use dos::{DosAddress, DosHeader};
 
+mod base_relocation;
 mod dos;
 mod elf;
 mod macho;
 mod pe;
+#[cfg(test)]
+mod pe_directory_tests;
 mod te;
 
 #[cfg(test)]
@@ -203,6 +206,10 @@ pub enum StructureKind {
     LoadCommand,
     Section,
     Relocation,
+    DataDirectory,
+    Resource,
+    ResourceData,
+    Certificate,
     DebugDirectory,
     DebugData,
 }
@@ -213,6 +220,10 @@ impl fmt::Display for StructureKind {
             Self::LoadCommand => "load command",
             Self::Section => "section",
             Self::Relocation => "relocation",
+            Self::DataDirectory => "data directory",
+            Self::Resource => "resource",
+            Self::ResourceData => "resource data",
+            Self::Certificate => "certificate",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
         })

@@ -159,7 +159,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | FMT-001 | Partial | [A], [T], [ACLI]: raw viewing/editing and explicit mode/base interpretation are available; COM-specific reference parity remains unverified. |
 | FMT-002 | Partial | [DOS], [DOS replay], [Structures CLI]: bounded MZ/ZM header and relocation records, checked segment addressing and initial-CS x86-16 entry/near navigation, overlay jumps, preserved PE dispatch, and raw fallback. Original DOS dialog geometry and overlay header walking remain open. |
-| FMT-003 | Partial | [F], [S], [SN], [SCLI], [P]: PE32/PE32+ headers, mappings, ordinary named/ordinal imports and exports, aliases and explicit forwarders; delay imports, bound-directory resolution, COFF/PDB, relocations and resources pending. |
+| FMT-003 | Partial | [F], [S], [SN], [SCLI], [P]: PE32/PE32+ headers, mappings, ordinary named/ordinal imports and exports, aliases and explicit forwarders; [PE directories], [PE replay]: bounded resource trees, base-relocation blocks, certificate and debug descriptors with checked raw ranges. Delay/bound imports, COFF/PDB, deeper TLS/exception/configuration layouts, and original directory UI parity remain open. |
 | FMT-004 | Partial | [F], [S], [Symbols]: ELF32/64 headers, PT_LOAD and section-backed SYMTAB/DYNSYM in both byte orders; ET_REL file targets; sectionless dynamic tables, symbol versions/providers and relocations pending; extended numbering unsupported. |
 | FMT-005 | Partial | [Mach-O], [Records], [S], [Symbols], [Structures CLI]: every bounded load command has raw bytes/status; sections/flags, LC_MAIN/LC_UNIXTHREAD for baseline ISAs, SG_HIGHVM, object/scattered/pair relocations and references in both byte orders. Export tries, dyld bindings/chained fixups, indirect-symbol bindings and loader-specific dynamic relocation targets remain open; no relocation application. |
 | FMT-006 | Implemented | [F], [A], [T], [ACLI]: fat32/fat64 descriptors, explicit selection and global mapping; deterministic first-slice default independent of host, selected thin members only. |
@@ -285,6 +285,8 @@ cover visiting, switching, and reopening files.
 [Mach-O]: ../crates/hiewbie-core/src/formats/macho_tests.rs
 [TE]: ../crates/hiewbie-core/src/formats/te_tests.rs
 [Records]: format-records.md
+[PE directories]: format-records.md#pe32-and-pe32
+[PE replay]: evidence/pe-directories.cast
 [Structure commands]: ../crates/hiewbie-core/src/structure_navigation_tests.rs
 [Structures UI]: ../crates/hiewbie/src/terminal/structure_tests.rs
 [Structures CLI]: ../crates/hiewbie/tests/structures_cli.rs

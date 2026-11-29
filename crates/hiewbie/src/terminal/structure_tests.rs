@@ -157,3 +157,64 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
 }
+
+#[path = "../../../../tests/fixtures/pe_directories.rs"]
+mod pe_directories;
+
+#[test]
+fn pe_directory_keys_keep_payload_and_descriptor_navigation_separate() {
+    let original = pe_directories::sample(0x8664);
+    let mut ui = ui(&original);
+    for (name, command, expected) in [
+        ("PE.Directory[4]", KeyCode::Char('r'), 0x128),
+        ("PE.Directory[4]", KeyCode::Enter, 0x780),
+        ("PE.ResourceData", KeyCode::Enter, 0x500),
+        ("PE.ResourceData", KeyCode::Char('r'), 0x360),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let selected = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|record| record.name.starts_with(name))
+            .unwrap();
+        for _ in 0..selected {
+            key(&mut ui, KeyCode::Down);
+        }
+        let dialog = screen(&mut ui, 120, 32);
+        assert!(dialog.contains("Format structure records"));
+        assert!(dialog.contains(name));
+        key(&mut ui, command);
+        assert_eq!(ui.editor.cursor().get(), expected);
+        assert!(ui.dialog.is_none());
+    }
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
+    let original = pe_directories::sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 100, 30).contains("F10 Dir / F12 Resour"));
+    key(&mut ui, KeyCode::F(10));
+    assert!(screen(&mut ui, 100, 30).contains("PE directories"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x178);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    let dialog = screen(&mut ui, 110, 30);
+    assert!(dialog.contains("PE resources"));
+    assert!(dialog.contains("4 records"));
+    assert!(dialog.contains("type #10 / name \"Café\" / language #1033"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x504);
+    assert_eq!(bytes(&mut ui), original);
+}

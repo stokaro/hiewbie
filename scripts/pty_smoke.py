@@ -303,13 +303,15 @@ class PtySession:
         require_output: bool,
         expect_exit: bool = False,
         commit: tuple[Path, os.stat_result | None] | None = None,
+        output_marker: tuple[int, bytes] | None = None,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
 
         Ordinary actions settle after a quiet output window. An exit action
         must receive the editor's status from the supervisor, even after output
         stops. An action that writes a new destination or atomically replaces
-        one also waits for that filesystem change.
+        one also waits for that filesystem change. A specific output marker
+        waits for the indicated cells from this action even after a quiet window.
         """
         started = time.monotonic()
         deadline = min(self.deadline, started + ACTION_SECONDS)
@@ -331,6 +333,7 @@ class PtySession:
                 and now - started >= 0.15
                 and now - last_output >= 0.08
                 and (received or not require_output)
+                and (output_marker is None or self.output.find(output_marker[1], output_marker[0]) != -1)
             ):
                 if commit is None:
                     return
@@ -342,6 +345,8 @@ class PtySession:
                     return
         if expect_exit:
             self.fail("action deadline expired while waiting for the editor's exit status")
+        if output_marker is not None and self.output.find(output_marker[1], output_marker[0]) == -1:
+            self.fail(f"action deadline expired waiting for terminal output {output_marker[1]!r}")
         if commit is not None:
             self.fail(
                 f"action deadline expired while waiting for the committed file {commit[0].name}"
@@ -356,12 +361,14 @@ class PtySession:
         require_output: bool = True,
         expect_exit: bool = False,
         commit_path: Path | None = None,
+        expect_output: bytes | None = None,
     ) -> None:
         self.steps.append(label)
         self.event("m", label)
         if self.poll_editor() is not None:
             self.fail("cannot send input to an exited application")
         commit = None if commit_path is None else (commit_path, file_stat(commit_path))
+        output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)
         while pending:
@@ -374,7 +381,12 @@ class PtySession:
                 select.select([], [self.master], [], 0.025)
             except InterruptedError:
                 continue
-        self.settle(require_output=require_output, expect_exit=expect_exit, commit=commit)
+        self.settle(
+            require_output=require_output,
+            expect_exit=expect_exit,
+            commit=commit,
+            output_marker=output_marker,
+        )
 
     def set_size(self, width: int, height: int) -> None:
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -952,6 +964,45 @@ def pe_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "directories.exe"
+    original = bytearray(pe_fixture_bytes())
+    original.extend(bytes(0x200))
+    struct.pack_into("<I", original, 0x98 + 0xF0 + 8, 0x200)
+    struct.pack_into("<I", original, 0x98 + 108, 16)
+    struct.pack_into("<II", original, 0x98 + 112 + 2 * 8, 0x1040, 0x80)
+    struct.pack_into("<II", original, 0x98 + 112 + 4 * 8, 0x580, 16)
+    for node, identifier, child in [
+        (0x240, 10, 0x80000020),
+        (0x260, 7, 0x80000040),
+        (0x280, 1033, 0x60),
+    ]:
+        struct.pack_into("<H", original, node + 14, 1)
+        struct.pack_into("<II", original, node + 16, identifier, child)
+    struct.pack_into("<IIII", original, 0x2A0, 0x1100, 4, 1200, 0)
+    original[0x300:0x304] = b"DATA"
+    original[0x570:0x577] = b"overlay"
+    struct.pack_into("<IHH4s", original, 0x580, 12, 0x200, 2, b"CERT")
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "PE resource, certificate, and byte save", record=record) as session:
+        session.send(F4 + F2, "Select Hex view")
+        session.send(F8 + F10 + DOWN * 4, "Select PE Security via F10 Dir")
+        session.send(b"r", "Follow the directory descriptor's own bytes")
+        session.send(F8 + F10 + DOWN * 4 + b"\r", "Follow the unmapped file-only certificate table")
+        session.send(F8 + b"\x1b[24~", "Open F12 Resour at the resource leaf")
+        session.send(b"\r", "Follow the resource payload")
+        session.send(F3 + b"5A", "Stage a byte change to the payload")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(F9, "Save the payload byte while preserving the certificate and overlay", commit_path=path)
+        original[0x300] = 0x5A
+        session.expect_file(bytes(original))
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "assembly.exe"
@@ -1028,9 +1079,11 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Enter Decode")
         session.send(F3, "Begin ARM64 edit")
         session.send(b"\r", "Open the assembly prompt with Enter")
-        session.send(b"\x15b 14000100C\x10", "Review the branch to the checked virtual address")
-        if b"After   03 00 00 14" not in session.output:
-            session.fail("AArch64 preview did not show the expected PC-relative word")
+        session.send(
+            b"\x15b 14000100C\x10",
+            "Review the branch to the checked virtual address",
+            expect_output=b"After   03 00 00 14",
+        )
         session.expect_file(bytes(original))
         session.send(b"\r", "Apply the one-word patch")
         session.send(ESC, "Close assembly")
@@ -1329,6 +1382,7 @@ def main() -> int:
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
+    parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
@@ -1397,6 +1451,8 @@ def main() -> int:
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
+            pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)
+            print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
@@ -1420,6 +1476,14 @@ def main() -> int:
                 filename="symbols.exe",
             )
             print(f"Symbol recording: {options.record_symbols}")
+        if options.record_pe_directories is not None:
+            write_recording(
+                options.record_pe_directories,
+                pe_events,
+                title="hiewbie PE directories: file-only certificate and resource payload",
+                filename="directories.exe",
+            )
+            print(f"PE directories recording: {options.record_pe_directories}")
         if options.record_dos is not None:
             write_recording(
                 options.record_dos,

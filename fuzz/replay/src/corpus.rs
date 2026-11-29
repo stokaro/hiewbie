@@ -6,6 +6,8 @@ mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
+#[path = "../../../tests/fixtures/pe_directories.rs"]
+mod pe_fixture;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
 mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
@@ -171,6 +173,8 @@ pub fn seeds() -> Vec<Seed> {
     }
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
+        ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
+        ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
         ("dos-mz-relocations", dos_fixture::mz()),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
@@ -216,6 +220,10 @@ pub fn seeds() -> Vec<Seed> {
     put64(&mut high_vm, 136, 0x1_0000_0600);
     put64(&mut high_vm, 0x308, 0x1_0000_0600);
     add(Target::FormatsSymbols, "macho-high-vm", high_vm);
+    let mut cyclic_resource = pe_fixture::sample(0x14c);
+    put32(&mut cyclic_resource, 0x314, 0x8000_0000);
+    add(Target::FormatsSymbols, "pe-resource-cycle", cyclic_resource);
+
     let mut invalid_te = compact_te(te_fixture::te32());
     put16(&mut invalid_te, 6, 39);
     add(Target::FormatsSymbols, "te-stripped-underflow", invalid_te);

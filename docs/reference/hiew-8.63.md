@@ -454,6 +454,13 @@ I = `hiew8.ini`.
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
 
+H21 candidate verification also covers PE directory descriptors, resource paths,
+relocations, file-only certificates, and checked metadata/data navigation in
+the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
+F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
+implements F10 and F12 with the shared record model. TLS navigation, the
+resource string list, and paired original screen geometry remain open.
+
 The bundled H21 DOS header Help identifies F2 GoOvr, F4 Image, F5 Entry,
 F6 NewExe, and F10 GoHdr in the MZ header context. Hiewbie implements these
 jumps over checked file ranges. The command list does not establish the

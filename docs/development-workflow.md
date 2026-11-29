@@ -120,6 +120,9 @@ recording options. The fixtures are generated. The terminal recordings cover
 [screen bookmarks](evidence/bookmarks.cast), and [x86 Decode](evidence/decode.cast).
 Byte assertions, state assertions, and cleanup checks are the regression gate.
 
+`--record-pe-directories PATH` records resource and certificate navigation and
+the exact payload save. Native Unix CI runs the scenario without recording.
+
 The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.
 The PTY harness keeps draining output during the same action deadline.
