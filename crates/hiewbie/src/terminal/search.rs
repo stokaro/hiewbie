@@ -132,7 +132,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::F(5), KeyModifiers::NONE) => {
                     if let Some(offset) = self.editor.last_search_hit() {
-                        self.dispatch(Command::Goto(offset));
+                        self.dispatch(Command::GotoLastSearchHit);
                         self.notice(format!("Last match at {:016X}", offset.get()));
                         return;
                     }
