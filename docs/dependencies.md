@@ -53,6 +53,12 @@ and [serialization contract](https://github.com/apple-oss-distributions/Libc/blo
 as API references. The crate ships no Apple source, adds no registry dependency,
 and keeps the workspace's unsafe-code prohibition in the editor and core.
 
+The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
+[FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)
+and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/extattr.h).
+It uses the existing locked `libc` bindings for extended attributes and ships
+no FreeBSD source.
+
 The registry archive for [time](https://github.com/time-rs/time/tree/857d9c404c5b6f6cb64d1bfa604c695be3369e12)
 records that revision. Its date conversion dependencies in the lockfile are
 [time-core 0.1.9](https://github.com/time-rs/time/tree/5d8737c39b9170c36c99cfc1f9f49cf0c059c63a),

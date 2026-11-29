@@ -1,11 +1,15 @@
 //! Metadata captured from the original handle and verified on its replacement.
 
 use super::{FileSource, SaveError, save_io};
+#[cfg(target_os = "freebsd")]
+use hiewbie_freebsd_metadata::AclSnapshot as ExtendedAcl;
 #[cfg(target_os = "macos")]
-use hiewbie_macos_acl::Snapshot as MacAcl;
+use hiewbie_macos_acl::Snapshot as ExtendedAcl;
 use std::fs::{File, Metadata, Permissions};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "freebsd", target_os = "macos"))]
 use std::os::fd::AsFd;
+#[cfg(target_os = "freebsd")]
+use std::os::unix::fs::PermissionsExt;
 #[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 
@@ -16,9 +20,26 @@ pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
     #[cfg(target_os = "macos")]
     save_io(
         "clearing inherited ACL from the temporary file",
-        MacAcl::default().apply(file.as_fd()),
+        ExtendedAcl::default().apply(file.as_fd()),
     )?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "freebsd")]
+    {
+        let mode = save_io("reading the temporary file mode", file.metadata())?
+            .permissions()
+            .mode()
+            & 0o700;
+        if save_io(
+            "clearing inherited ACL from the temporary file",
+            ExtendedAcl::clear_inherited(file.as_fd(), mode),
+        )? {
+            // Restore the private mode before writing data or a record.
+            save_io(
+                "restoring the private temporary file mode",
+                file.set_permissions(Permissions::from_mode(mode)),
+            )?;
+        }
+    }
+    #[cfg(not(any(target_os = "freebsd", target_os = "macos")))]
     let _ = file;
     Ok(())
 }
@@ -27,10 +48,10 @@ pub(super) struct ReplacementMetadata {
     permissions: Permissions,
     #[cfg(windows)]
     attributes: u32,
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
-    #[cfg(target_os = "macos")]
-    acl: MacAcl,
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+    acl: ExtendedAcl,
 }
 
 impl ReplacementMetadata {
@@ -47,12 +68,12 @@ impl ReplacementMetadata {
                 ));
             }
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         let xattrs = xattrs::Snapshot::read(source.handle.as_file())?;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         let acl = save_io(
             "reading the source ACL",
-            MacAcl::read(source.handle.as_file().as_fd()),
+            ExtendedAcl::read(source.handle.as_file().as_fd()),
         )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
@@ -61,31 +82,31 @@ impl ReplacementMetadata {
             permissions: metadata.permissions(),
             #[cfg(windows)]
             attributes: metadata.file_attributes(),
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
             xattrs,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "freebsd", target_os = "macos"))]
             acl,
         })
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         if !self.xattrs.matches(source.handle.as_file())? {
             return Err(SaveError::Unsupported(
                 "the source extended attributes changed during staging",
             ));
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         if save_io(
             "rechecking the source ACL",
-            MacAcl::read(source.handle.as_file().as_fd()),
+            ExtendedAcl::read(source.handle.as_file().as_fd()),
         )? != self.acl
         {
             return Err(SaveError::Unsupported(
                 "the source ACL changed during staging",
             ));
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(target_os = "freebsd", target_os = "linux", target_os = "macos")))]
         let _ = source;
         Ok(())
     }
@@ -95,12 +116,17 @@ impl ReplacementMetadata {
             "preserving file permissions",
             destination.set_permissions(self.permissions.clone()),
         )?;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         self.xattrs.apply(destination)?;
         #[cfg(target_os = "macos")]
         save_io(
             "preserving and verifying the source ACL",
             self.acl.apply(destination.as_fd()),
+        )?;
+        #[cfg(target_os = "freebsd")]
+        save_io(
+            "preserving and verifying the source ACL",
+            self.acl.apply(destination.as_fd(), self.permissions.mode()),
         )?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
         #[cfg(not(windows))]
@@ -118,20 +144,57 @@ impl ReplacementMetadata {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
 mod xattrs {
     use super::{File, SaveError, save_io};
-    use rustix::fs::{
-        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
-        fsetxattr,
-    };
-    use rustix::io::Errno;
+    #[cfg(target_os = "freebsd")]
+    use hiewbie_freebsd_metadata::xattr as platform;
     use std::{
         collections::{BTreeMap, BTreeSet},
         ffi::{OsStr, OsString},
         io,
-        os::unix::ffi::{OsStrExt, OsStringExt},
+        os::{
+            fd::AsFd,
+            unix::ffi::{OsStrExt, OsStringExt},
+        },
     };
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod platform {
+        use rustix::fs::{
+            XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
+            fsetxattr,
+        };
+        use std::{ffi::OsStr, io, os::fd::BorrowedFd};
+
+        pub(super) fn list_size(fd: BorrowedFd<'_>) -> io::Result<usize> {
+            flistxattr_query(fd).map_err(Into::into)
+        }
+
+        pub(super) fn list(fd: BorrowedFd<'_>, buffer: &mut [u8]) -> io::Result<usize> {
+            flistxattr(fd, buffer).map_err(Into::into)
+        }
+
+        pub(super) fn get_size(fd: BorrowedFd<'_>, name: &OsStr) -> io::Result<usize> {
+            fgetxattr_query(fd, name).map_err(Into::into)
+        }
+
+        pub(super) fn get(
+            fd: BorrowedFd<'_>,
+            name: &OsStr,
+            buffer: &mut [u8],
+        ) -> io::Result<usize> {
+            fgetxattr(fd, name, buffer).map_err(Into::into)
+        }
+
+        pub(super) fn set(fd: BorrowedFd<'_>, name: &OsStr, value: &[u8]) -> io::Result<()> {
+            fsetxattr(fd, name, value, XattrFlags::empty()).map_err(Into::into)
+        }
+
+        pub(super) fn remove(fd: BorrowedFd<'_>, name: &OsStr) -> io::Result<()> {
+            fremovexattr(fd, name).map_err(Into::into)
+        }
+    }
 
     const MAX_NAMES_BYTES: usize = 64 * 1024;
     const MAX_VALUE_BYTES: usize = 8 * 1024 * 1024;
@@ -160,7 +223,7 @@ mod xattrs {
                 attribute_io(
                     "removing an inherited extended attribute",
                     name,
-                    fremovexattr(file, name),
+                    platform::remove(file.as_fd(), name),
                 )?;
             }
             for (name, bytes) in &self.0 {
@@ -168,7 +231,7 @@ mod xattrs {
                     attribute_io(
                         "preserving an extended attribute",
                         name,
-                        fsetxattr(file, name, bytes, XattrFlags::empty()),
+                        platform::set(file.as_fd(), name, bytes),
                     )?;
                 }
             }
@@ -206,22 +269,21 @@ mod xattrs {
     }
 
     fn names(file: &File) -> Result<BTreeSet<OsString>, SaveError> {
-        let len = match flistxattr_query(file) {
-            Err(Errno::NOTSUP) => return Ok(BTreeSet::new()),
-            result => save_io(
-                "querying extended attribute names",
-                result.map_err(io::Error::from),
-            )?,
+        let len = match platform::list_size(file.as_fd()) {
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => return Ok(BTreeSet::new()),
+            result => save_io("querying extended attribute names", result)?,
         };
         if len > MAX_NAMES_BYTES {
             return Err(SaveError::Unsupported(
                 "extended attribute names exceed the 64 KiB save budget",
             ));
         }
-        let mut list = vec![0; len.max(1)];
+        // FreeBSD can truncate to the supplied capacity instead of returning
+        // ERANGE. One spare byte makes a grew-between-calls result observable.
+        let mut list = vec![0; len + 1];
         let actual = save_io(
             "reading extended attribute names",
-            flistxattr(file, list.as_mut_slice()).map_err(io::Error::from),
+            platform::list(file.as_fd(), list.as_mut_slice()),
         )?;
         if actual != len || (len != 0 && list[len - 1] != 0) {
             return Err(
@@ -245,7 +307,7 @@ mod xattrs {
         let len = attribute_io(
             "querying extended attribute size",
             name,
-            fgetxattr_query(file, name),
+            platform::get_size(file.as_fd(), name),
         )?;
         if len > budget {
             return Err(io::Error::other(format!(
@@ -253,11 +315,11 @@ mod xattrs {
             ))
             .into());
         }
-        let mut bytes = vec![0; len.max(1)];
+        let mut bytes = vec![0; len + 1];
         let actual = attribute_io(
             "reading an extended attribute",
             name,
-            fgetxattr(file, name, bytes.as_mut_slice()),
+            platform::get(file.as_fd(), name, bytes.as_mut_slice()),
         )?;
         if len != actual {
             return Err(io::Error::other(format!(
@@ -272,10 +334,9 @@ mod xattrs {
     fn attribute_io<T>(
         operation: &'static str,
         name: &OsStr,
-        result: rustix::io::Result<T>,
+        result: io::Result<T>,
     ) -> Result<T, SaveError> {
         result.map_err(|error| {
-            let error = io::Error::from(error);
             io::Error::new(error.kind(), format!("{operation} {name:?}: {error}")).into()
         })
     }

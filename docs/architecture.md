@@ -154,10 +154,12 @@ the path. The terminal continues processing resize events during finalization.
 It defers keyboard commands until successful adoption and consumes late
 cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original
-handle. The adapter verifies the staged metadata and revalidates the original
-before replacement. The Linux snapshot includes POSIX access ACLs. On macOS,
-native ACLs have a separate descriptor-based snapshot. The staged file,
-recovery record, and recovery copy clear inherited ACLs before writing data.
+handle. FreeBSD snapshots attributes in the user namespace. The adapter verifies
+the staged metadata and revalidates the original before replacement. The Linux
+snapshot includes POSIX access ACLs. macOS extended ACLs and FreeBSD POSIX.1e
+and NFSv4 access ACLs have separate descriptor-based snapshots. On macOS and
+FreeBSD, the staged file, recovery record, and recovery copy clear inherited ACLs
+before writing data.
 On restart, the adapter reconciles that record with the actual file identities
 and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)

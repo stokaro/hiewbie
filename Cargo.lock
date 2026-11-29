@@ -346,6 +346,7 @@ name = "hiewbie"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-freebsd-metadata",
  "hiewbie-macos-acl",
  "libc",
  "ratatui",
@@ -373,6 +374,13 @@ dependencies = [
  "sha2",
  "yaxpeax-arch",
  "yaxpeax-arm",
+]
+
+[[package]]
+name = "hiewbie-freebsd-metadata"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

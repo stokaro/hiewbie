@@ -133,12 +133,14 @@ place, and operation-specific I/O errors identify the failed save stage.
 - Ordinary modes and executable bits are preserved. Linux and macOS
   replacement saves capture visible extended attributes from the original
   handle and apply them to the staged inode. Linux POSIX access ACLs are part
-  of this snapshot. Inherited attributes absent from the original are removed.
-  The stage is verified and the original attributes are checked again before
-  rename. An attribute failure leaves replacement incomplete.
-- On macOS, a separately captured ACL preserves the original ACL flags,
-  entry order, identities, and permissions. Save staging, the recovery record,
-  and recovery-copy staging clear inherited ACLs before writing any payload.
+  of this snapshot. FreeBSD uses the user namespace. Inherited attributes
+  absent from the original are removed. The stage is verified and the original
+  attributes are checked again before rename. An attribute failure leaves
+  replacement incomplete.
+- macOS extended ACLs and FreeBSD POSIX.1e and NFSv4 access ACLs are captured
+  separately from extended attributes, preserving their entries, identities,
+  and permissions. On both hosts, save staging, the recovery record, and
+  recovery-copy staging clear inherited ACLs before writing any payload.
   Replacement installs the snapshot and reads it back on the staging handle.
   A changed source ACL refuses replacement and retains the staged recovery bytes.
   Save Copy As and recovery copy output use their private creation mode.
@@ -146,9 +148,10 @@ place, and operation-specific I/O errors identify the failed save stage.
   16 MiB of values in total. The editor refuses replacement for attributes
   that encode Linux IMA/EVM integrity, file capabilities, or macOS compressed
   storage state. Save Copy As is available for the logical bytes.
-- Windows alternate streams and ACLs, along with FreeBSD ACLs and extended
-  attributes, still need native preservation support.
-  The extended-attribute policy covers names visible through the opened handle.
+- Windows alternate streams and ACLs and raw FreeBSD system-namespace
+  attributes still need native preservation support. FreeBSD ACLs use the
+  filesystem's ACL interface. The extended-attribute policy covers names
+  visible through the opened handle in the supported namespaces.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee

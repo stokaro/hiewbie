@@ -967,3 +967,150 @@ fn structural_save_conflict_retains_the_transaction_and_unedited_source() {
     assert_eq!(document.len(), 8);
     assert!(!document.is_dirty());
 }
+
+#[cfg(target_os = "freebsd")]
+mod freebsd_metadata {
+    use super::{Document, FileOffset, FileSource, SaveCommit, fs, save_document, start_save};
+    use hiewbie_freebsd_metadata::{AclSnapshot, xattr};
+    use std::{
+        ffi::OsStr,
+        os::{fd::AsFd, unix::fs::PermissionsExt},
+        path::Path,
+        process::Command,
+    };
+
+    const POSIX_FIXTURE: &str = "HIEWBIE_FREEBSD_POSIX_FIXTURE";
+    const NFS4_FIXTURE: &str = "HIEWBIE_FREEBSD_NFS4_FIXTURE";
+
+    fn fixture(variable: &str) -> Option<tempfile::TempDir> {
+        let Some(root) = std::env::var_os(variable) else {
+            eprintln!("SKIP: {variable} requires a UFS filesystem with the requested ACL brand");
+            return None;
+        };
+        Some(tempfile::tempdir_in(root).unwrap())
+    }
+
+    fn acl_tool(command: &str, options: &[&str], path: &Path) -> Vec<u8> {
+        let output = Command::new(command)
+            .args(options)
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{command} {options:?}: {}",
+            String::from_utf8_lossy(&output.stderr),
+        );
+        output.stdout
+    }
+
+    #[test]
+    fn replacement_preserves_binary_and_empty_user_xattrs() {
+        let directory = match std::env::var_os(POSIX_FIXTURE) {
+            Some(root) => tempfile::tempdir_in(root).unwrap(),
+            None => tempfile::tempdir().unwrap(),
+        };
+        let path = directory.path().join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let attrs: [(&str, &[u8]); 2] = [("hiewbie.binary", b"\xff\0meta"), ("empty", b"")];
+        let original = fs::File::open(&path).unwrap();
+        for (name, value) in attrs {
+            let result = xattr::set(original.as_fd(), OsStr::new(name), value);
+            if matches!(&result, Err(error) if error.kind() == std::io::ErrorKind::Unsupported)
+                && std::env::var_os(POSIX_FIXTURE).is_none()
+            {
+                eprintln!("SKIP: the temporary filesystem does not support user xattrs");
+                return;
+            }
+            result.unwrap();
+        }
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        let saved = fs::File::open(path).unwrap();
+        assert_eq!(
+            saved.metadata().unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        for (name, expected) in attrs {
+            let mut buffer = [0; 32];
+            let length = xattr::get(saved.as_fd(), OsStr::new(name), &mut buffer).unwrap();
+            assert_eq!(&buffer[..length], expected);
+        }
+    }
+
+    fn exercise_acl(directory: &Path, entry: &[&str], inherit: &[&str]) {
+        let path = directory.join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        acl_tool("setfacl", entry, &path);
+        let expected_acl = acl_tool("getfacl", &["-qn"], &path);
+        let expected_mode = fs::metadata(&path).unwrap().permissions();
+        let original = fs::File::open(&path).unwrap();
+        assert!(AclSnapshot::read(original.as_fd()).unwrap() != AclSnapshot::default());
+
+        acl_tool("setfacl", inherit, directory);
+        let control = tempfile::NamedTempFile::new_in(directory).unwrap();
+        assert!(
+            AclSnapshot::read(control.as_file().as_fd()).unwrap() != AclSnapshot::default(),
+            "the UFS fixture must actually inherit an ACL",
+        );
+        drop(control);
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        let staged = fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap();
+        let temporary = fs::File::open(staged).unwrap();
+        let metadata = temporary.metadata().unwrap();
+        assert_eq!(metadata.len(), 0);
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        assert!(AclSnapshot::read(temporary.as_fd()).unwrap() == AclSnapshot::default());
+
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        assert!(matches!(
+            job.commit(&document).unwrap(),
+            SaveCommit::Replacement(_)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        assert_eq!(fs::metadata(&path).unwrap().permissions(), expected_mode);
+        assert_eq!(acl_tool("getfacl", &["-qn"], &path), expected_acl);
+    }
+
+    #[test]
+    fn replacement_preserves_freebsd_posix_acl_and_clears_staging_inheritance() {
+        if let Some(directory) = fixture(POSIX_FIXTURE) {
+            exercise_acl(
+                directory.path(),
+                &["-m", "u:1:r--"],
+                &["-d", "-m", "u::rwx,u:2:r--,g::rwx,m::rwx,o::---"],
+            );
+        }
+    }
+
+    #[test]
+    fn replacement_preserves_freebsd_nfsv4_acl_and_clears_staging_inheritance() {
+        if let Some(directory) = fixture(NFS4_FIXTURE) {
+            exercise_acl(
+                directory.path(),
+                &["-a", "0", "user:1:r::allow,user:2:w::deny"],
+                &["-m", "user:2:r:f:allow"],
+            );
+        }
+    }
+}
