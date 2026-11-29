@@ -1134,6 +1134,28 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
 
+    destination = directory / "translated.bin"
+    prefix = b"\x80 existing"
+    destination.write_bytes(prefix)
+    with PtySession(binary, path, "F2 translated XLT block export", read_only=True) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(RIGHT + b"*" + RIGHT * 2 + b"*", "Fix the three-byte mark")
+        session.send(
+            F2 + b"translated.bin\r*\r",
+            "Open the table chooser with append selected",
+            expect_output=b"Generated XLT",
+        )
+        session.send(DOWN, "Choose the XLT output map", expect_output=b"distinct source bytes")
+        session.send(b"\r", "Request confirmation for the existing destination", expect_output=b"Enter confirms")
+        if destination.read_bytes() != prefix:
+            session.fail("translated export wrote before confirmation")
+        session.send(b"\r", "Commit the translated append", commit_path=destination)
+        if destination.read_bytes() != prefix + b"q\nQ":
+            session.fail("translated append changed the prefix or wrote different bytes")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
 
 def text_code_page(binary: Path, directory: Path) -> None:
     directory.mkdir()
@@ -2224,7 +2246,7 @@ def main() -> int:
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             text_translation_table(binary, root / "text-translation-table")
-            print("PASS: Text XLT chart, input and case maps, exact Hex, raw offsets, and unchanged file")
+            print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")
             print("PASS: Text CodePg staging, invalid input, exact UTF-16 offset, and unchanged file")
             tall_text_viewport(binary, root / "tall-text-viewport")

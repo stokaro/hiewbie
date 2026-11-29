@@ -30,6 +30,20 @@ impl TranslationTable {
         pc_glyph(self.output[usize::from(source)])
     }
 
+    /// The raw output byte for each possible source byte.
+    #[must_use]
+    pub fn output_map(&self) -> &[u8; MAP] {
+        &self.output
+    }
+
+    #[must_use]
+    pub fn output_is_reversible(&self) -> bool {
+        let mut seen = [false; MAP];
+        self.output
+            .iter()
+            .all(|&byte| !std::mem::replace(&mut seen[usize::from(byte)], true))
+    }
+
     /// Encode a PC console character using the table's input map.
     #[must_use]
     pub fn encode(&self, character: char) -> Option<u8> {

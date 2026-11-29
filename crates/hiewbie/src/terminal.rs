@@ -326,12 +326,13 @@ pub(crate) fn run(
                 }
                 Err(error) => ui.save_failed(error),
             },
-            UiAction::ExportBlock(request) => match BlockExport::begin(
+            UiAction::ExportBlock(request) => match BlockExport::begin_with_format(
                 ui.editor.document(),
                 request.range,
                 &request.path,
                 request.offset,
                 request.replace_existing,
+                request.format,
             ) {
                 Ok(Some(operation)) => {
                     export = Some(operation);
@@ -744,7 +745,10 @@ impl<S: ByteSource> Ui<S> {
             Ok(Effect::FileNavigation(navigation)) => UiAction::NavigateFile(navigation),
             Ok(Effect::Save) => UiAction::Save,
             Ok(Effect::ExportBlock(range)) => {
-                self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(range)));
+                self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
+                    range,
+                    self.text.encoding.loaded_tables(),
+                )));
                 UiAction::Continue
             }
             Ok(Effect::ExportScreen) => UiAction::CaptureScreen,

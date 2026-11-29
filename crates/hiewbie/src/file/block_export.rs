@@ -8,6 +8,14 @@ pub enum ExportOffset {
     Append,
 }
 
+#[derive(Debug, Default, Eq, PartialEq)]
+pub enum ExportFormat {
+    #[default]
+    Raw,
+    /// A complete, length-preserving byte map supplied by the caller.
+    Xlt(Box<[u8; 256]>),
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExportProgress {
     Staging { done: u64, total: u64 },
@@ -23,6 +31,7 @@ pub struct BlockExport {
     temporary: Option<tempfile::NamedTempFile>,
     source_range: FileRange,
     source_generation: u64,
+    format: ExportFormat,
     destination_start: u64,
     destination_end: u64,
     output_len: u64,
@@ -40,6 +49,25 @@ impl BlockExport {
         path: &Path,
         offset: ExportOffset,
         replace_existing: bool,
+    ) -> Result<Option<Self>, SaveError> {
+        Self::begin_with_format(
+            document,
+            source_range,
+            path,
+            offset,
+            replace_existing,
+            ExportFormat::Raw,
+        )
+    }
+
+    /// Stage a block with an explicit output representation.
+    pub fn begin_with_format(
+        document: &Document<FileSource>,
+        source_range: FileRange,
+        path: &Path,
+        offset: ExportOffset,
+        replace_existing: bool,
+        format: ExportFormat,
     ) -> Result<Option<Self>, SaveError> {
         if source_range.len == 0
             || source_range
@@ -115,6 +143,7 @@ impl BlockExport {
             temporary: Some(temporary),
             source_range,
             source_generation: document.generation(),
+            format,
             destination_start,
             destination_end,
             output_len: destination_end.max(previous_len),
@@ -197,6 +226,11 @@ impl BlockExport {
                 self.source_range.offset.get() + (position - self.destination_start),
             );
             document.read_at(source_position, output)?;
+            if let ExportFormat::Xlt(map) = &self.format {
+                for byte in output.iter_mut() {
+                    *byte = map[usize::from(*byte)];
+                }
+            }
         } else if let Some(previous) = &mut self.previous {
             read_existing(previous, FileOffset::new(position), output)?;
         }
