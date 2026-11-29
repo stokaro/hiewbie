@@ -1,8 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use crate::analysis::{
-    Analysis, BRANCH_LABELS, CodeWindow, Location, LocationKind, analysis_error,
-};
+use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
 use crate::assembly::{self, AssemblyError};
 use crate::block::{BlockBoundary, BlockMark, BlockSelection};
 use crate::bookmark::{
@@ -19,8 +17,8 @@ use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
-    ByteSource, DisplayBase, DisplayBaseRequest, Document, Error, FileOffset, SearchProgress,
-    SearchRepeat, SearchRequest,
+    ByteSource, DisplayBase, DisplayBaseRequest, Document, Error, FileOffset, JumpTable,
+    SearchProgress, SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -527,6 +525,16 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub const fn document(&self) -> &Document<S> {
         &self.document
+    }
+
+    /// Configure Decode navigation without changing the current position or history.
+    pub fn set_jump_table(&mut self, table: JumpTable) {
+        self.analysis.jump_table = table;
+    }
+
+    #[must_use]
+    pub const fn jump_table(&self) -> JumpTable {
+        self.analysis.jump_table
     }
 
     pub fn document_mut(&mut self) -> &mut Document<S> {
@@ -1490,8 +1498,10 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
-        if !(1..=BRANCH_LABELS.len()).contains(&number) {
-            return Err(Error::Analysis("branch label must be 1–9 or A–Z".into()));
+        if self.analysis.jump_table.label(number).is_none() {
+            return Err(analysis_error(
+                "branch label is outside the configured JumpTable",
+            ));
         }
         let window = self
             .analysis

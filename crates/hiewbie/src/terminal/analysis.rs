@@ -483,7 +483,7 @@ impl<S: ByteSource> Ui<S> {
                         Command::SetDecodeMode(PROFILES[dialog.selected]),
                         "Decoder selection applied",
                     ) {
-                        close = self.analysis_dispatch(Command::SetMode(ViewMode::Code), "Code view; '/' resyncs, 1..9 follows a direct branch, Backspace returns");
+                        close = self.analysis_dispatch(Command::SetMode(ViewMode::Code), "Code view; '/' resyncs, displayed labels follow destinations, Backspace returns");
                     }
                 }
                 AnalysisPage::Regions if count > 0 => {

@@ -1,4 +1,4 @@
-use hiewbie_core::ViewMode;
+use hiewbie_core::{JumpTable, ViewMode};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Margin, Rect};
@@ -79,6 +79,7 @@ impl HelpTopic {
 #[derive(Debug)]
 pub(super) struct Help {
     topic: HelpTopic,
+    jump_table: JumpTable,
     selected: usize,
     first: usize,
     rows: usize,
@@ -88,10 +89,16 @@ impl Help {
     pub(super) fn new(topic: HelpTopic) -> Self {
         Self {
             topic,
+            jump_table: JumpTable::default(),
             selected: 0,
             first: 0,
             rows: 1,
         }
+    }
+
+    pub(super) fn with_jump_table(mut self, jump_table: JumpTable) -> Self {
+        self.jump_table = jump_table;
+        self
     }
 
     fn len(&self) -> usize {
@@ -186,7 +193,7 @@ impl Help {
                 continue;
             }
             let style = if selected { SELECTED } else { BODY };
-            let mut text = entry.text();
+            let mut text = entry.text(self.jump_table);
             let line = if text.chars().count() > usize::from(width) {
                 text = text.chars().take(usize::from(width) - 1).collect();
                 Line::from(vec![
@@ -204,6 +211,8 @@ impl Help {
 #[derive(Clone, Copy)]
 enum Entry {
     Key(&'static str, &'static str),
+    JumpTargets,
+    JumpReturn,
     Function(&'static str, &'static str, &'static str),
     Section(usize, &'static str),
     Text(&'static str),
@@ -222,9 +231,30 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 }
 
 impl Entry {
-    fn text(self) -> String {
+    fn text(self, jump_table: JumpTable) -> String {
         match self {
             Self::Key(binding, description) => format!("{binding:<17} - {description}"),
+            Self::JumpTargets => {
+                let keys = if jump_table == JumpTable::default() {
+                    "1..9, A..Z".to_owned()
+                } else {
+                    jump_table
+                        .target_keys()
+                        .iter()
+                        .copied()
+                        .map(char::from)
+                        .collect()
+                };
+                if keys.is_empty() {
+                    "JumpTable         - No destination labels configured".into()
+                } else {
+                    format!("{keys:<17} - Follow a displayed destination label")
+                }
+            }
+            Self::JumpReturn => format!(
+                "{:<17} - Return from a reference or branch",
+                jump_table.return_key()
+            ),
             Self::Function(binding, label, description) => {
                 format!("{binding:<8} - {label:<6} - {description}")
             }
@@ -344,9 +374,17 @@ const HEX_MORE: &[Entry] = &[
     function("Shift-F5", "CpyBlk", "Duplicate the marked bytes (planned)"),
     function("Shift-F6", "MovBlk", "Relocate the marked bytes (planned)"),
     NEXT_SEARCH,
-    function("Shift-F9", "OffTbl", "List saved offsets (planned)"),
-    function("Shift-F10", "GoCurs", "Jump to a saved offset (planned)"),
-    function("Shift-F11", "Jump", "Apply a relative offset (planned)"),
+    function("Shift-F9", "OffTbl", "Show offsets at the cursor (planned)"),
+    function(
+        "Shift-F10",
+        "GoCurs",
+        "Follow an offset at the cursor (planned)",
+    ),
+    function(
+        "Shift-F11",
+        "Jump",
+        "Follow a relative offset at the cursor (planned)",
+    ),
     function("Shift-F12", "AddNam", "Name the current offset (planned)"),
     key("Alt-M", "Color a marked range (planned)"),
     key("Alt-N", "Go to the next color mark (planned)"),
@@ -463,8 +501,9 @@ const CODE_MORE: &[Entry] = &[
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
-    key("1..9", "Follow the numbered branch target"),
-    key("0", "Return from a reference or branch"),
+    Entry::JumpTargets,
+    key("Backspace", "Return after navigation or search"),
+    Entry::JumpReturn,
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),

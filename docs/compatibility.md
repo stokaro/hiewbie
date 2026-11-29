@@ -95,7 +95,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Hex / Code view | F8 | Executable headers |
 | Text view | F8 | Select translation table |
 | PE header | F5 / F6 / F7 / F9 | Entry / sections / imports / exports |
-| Code | Default labels 1-9,A-Z / 0 | Follow target / return or cycle reference hits; JumpTable is configurable |
+| Code | Default labels 1–9, A–Z / 0 | Follow target / return or cycle reference hits in the configured JumpTable order |
 | View | Backspace | Return after goto/find/reference navigation |
 | View | + / - | Save the screen in the first free slot / restore the active slot |
 | View | Alt+1…8 / Alt+Minus / Alt+0 | Restore a numbered slot / remove the active slot / clear all views' bookmarks |

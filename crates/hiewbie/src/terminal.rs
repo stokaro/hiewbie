@@ -30,8 +30,8 @@ use std::time::{Duration, Instant};
 use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_document};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
-    BRANCH_LABELS, BlockBoundary, BookmarkCommand, BookmarkViewport, ByteSource, Command, Document,
-    Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
+    BlockBoundary, BookmarkCommand, BookmarkViewport, ByteSource, Command, Document, Editor,
+    Effect, FileNavigation, FileOffset, IntegerEditor, JumpTable, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -171,6 +171,7 @@ pub(crate) fn run(
     start: Option<(Editor<FileSource>, &Path)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
+    jump_table: JumpTable,
 ) -> io::Result<()> {
     let mut guard = TerminalGuard::enter()?;
     let backend = CrosstermBackend::new(io::stdout());
@@ -187,6 +188,7 @@ pub(crate) fn run(
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
         },
     };
+    ui.editor.set_jump_table(jump_table);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut redraw = true;
     let mut export: Option<BlockExport> = None;
@@ -786,7 +788,9 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     HelpTopic::View(self.editor.mode())
                 };
-                self.dialog = Some(Dialog::Help(Help::new(topic)));
+                self.dialog = Some(Dialog::Help(
+                    Help::new(topic).with_jump_table(self.editor.jump_table()),
+                ));
                 UiAction::Continue
             }
             KeyCode::Left => self.dispatch(Command::Move(-1)),
@@ -962,23 +966,17 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             KeyCode::Backspace => self.dispatch(Command::ReturnNavigation),
-            KeyCode::Char('0')
-                if self.code_navigation()
-                    || (self.editor.mode() == ViewMode::Hex
-                        && self.editor.has_data_operand_return()) =>
-            {
-                self.dispatch(Command::ReturnBranch)
-            }
             KeyCode::Char('/') if self.code_navigation() => self.dispatch(Command::ResyncCode),
-            KeyCode::Char(label) if self.code_navigation() && label.is_ascii_alphanumeric() => {
-                let upper = label.to_ascii_uppercase() as u8;
-                BRANCH_LABELS
-                    .iter()
-                    .position(|candidate| *candidate == upper)
-                    .map_or(UiAction::Continue, |index| {
-                        self.dispatch(Command::FollowBranch(index + 1))
-                    })
-            }
+            KeyCode::Char(label) => match self.editor.jump_table().command(label) {
+                Some(command) if self.code_navigation() => self.dispatch(command),
+                Some(Command::ReturnBranch)
+                    if self.editor.mode() == ViewMode::Hex
+                        && self.editor.has_data_operand_return() =>
+                {
+                    self.dispatch(Command::ReturnBranch)
+                }
+                _ => UiAction::Continue,
+            },
             KeyCode::F(9) => self.dispatch(Command::BrowseFiles),
             KeyCode::Tab => self.dispatch(Command::FileNavigation(FileNavigation::NextRecent)),
             KeyCode::F(_) | KeyCode::Insert | KeyCode::Delete => {

@@ -55,6 +55,10 @@ offset is relative to the code payload. Use `--` before a filename that
 starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
+The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.
+Pass `--ini PATH` or `/INI=PATH` to choose a file explicitly.
+See [Decode key configuration](docs/commands.md#configure-decode-keys).
+
 ## Current controls
 
 | Context | Keys | Behavior |
@@ -97,7 +101,7 @@ beyond 4 GiB, without loading the complete file into memory.
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
-| Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed direct destination, return, or cycle through reference hits |
+| Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed destination, return, or cycle through reference hits. `JumpTable` configures the labeled keys |
 | Code, viewing | / | Restart decoding at the current byte |
 | Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
 | Edit | F3 / Backspace | Restore the original current / previous byte |

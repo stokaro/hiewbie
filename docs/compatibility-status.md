@@ -63,7 +63,7 @@ cover visiting, switching, and reopening files.
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
 | KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [PE Goto tests], [PE Goto replay]: hexadecimal, decimal t, relative, absolute dotted VA, and checked PE current-section dotted use. Paired original boundary behavior and additional legacy formats remain open. |
-| KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. Exact original mixed-history ordering, file-offset table, and configurable Code labels remain open. |
+| KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay], [JumpTable replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. JumpTable configures the Code destination and return keys. Original mixed-history ordering, paired measurements of custom keys, and cursor offset commands remain open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
@@ -277,6 +277,7 @@ cover visiting, switching, and reopening files.
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
 | TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The remaining required artifacts still need release qualification. |
 
+[JumpTable replay]: evidence/native-jump-table.cast
 [Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
 [Navigation return replay]: evidence/native-navigation-return.cast
 

@@ -1,6 +1,7 @@
 //! Native command-line entry point. File bytes and commands live in the shared core.
 
 mod capability_output;
+mod hiew_ini;
 mod structure_output;
 mod symbol_output;
 mod terminal;
@@ -40,6 +41,7 @@ Options:
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
+      --ini PATH      Use JumpTable from a HIEW INI (/INI=PATH also accepted)
   -h, --help           Print this help
   -V, --version        Print the version
       --              Treat remaining arguments as filenames
@@ -75,7 +77,7 @@ Code: F8/Ctrl+O shows headers; Shift+F1/Ctrl+A opens the analysis profile.
       The profile selects architecture, instruction byte order, and raw base.
       Headers: S selects a slice; F7 imports; F9 exports; N symbols; T structures.
       Symbol/structure tables: Enter follows target bytes; R follows the record.
-      Branch numbers follow, never execute.
+      Displayed branch labels follow targets. JumpTable configures labels and return.
 Edit: F9/Ctrl+S saves; Esc discards; Tab switches hex/ASCII entry;
       F3 restores the original current byte; Backspace restores the previous;
       Ctrl+Z/Ctrl+Y undo/redo. A hex byte is applied after both digits.
@@ -118,14 +120,20 @@ struct Options {
     raw: bool,
     slice: Option<usize>,
     structure_page: usize,
+    ini: Option<PathBuf>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
 enum Invocation {
     Help,
     Version,
-    Capabilities { json: bool },
-    Browse { read_only: bool },
+    Capabilities {
+        json: bool,
+    },
+    Browse {
+        read_only: bool,
+        ini: Option<PathBuf>,
+    },
     Run(Options),
 }
 
@@ -142,6 +150,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut raw = false;
     let mut slice = None;
     let mut structure_page = None;
+    let mut ini = None;
     let mut positional_only = false;
     let mut capabilities = false;
     let mut json = false;
@@ -193,6 +202,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     }
                     continue;
                 }
+                Some("--ini") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--ini requires a path")?;
+                    set_once(&mut ini, PathBuf::from(path), "--ini")?;
+                    continue;
+                }
                 Some("--entry") => {
                     entry = true;
                     continue;
@@ -207,6 +224,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 let (flag, inline) = argument
                     .split_once('=')
                     .map_or((argument, None), |(flag, value)| (flag, Some(value)));
+                if flag == "--ini" || inline.is_some() && flag.eq_ignore_ascii_case("/ini") {
+                    let path = inline
+                        .filter(|value| !value.is_empty())
+                        .ok_or("--ini requires a path")?;
+                    set_once(&mut ini, PathBuf::from(path), "--ini")?;
+                    continue;
+                }
                 if matches!(
                     flag,
                     "--offset" | "--arch" | "--endian" | "--base" | "--slice" | "--structure-page"
@@ -302,6 +326,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || raw
             || slice.is_some()
             || structure_page.is_some()
+            || ini.is_some()
         {
             return Err("--capabilities does not accept files or inspection options".into());
         }
@@ -309,6 +334,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     if json {
         return Err("--json requires --capabilities".into());
+    }
+    if ini.is_some() && output.is_some() {
+        return Err("--ini applies to interactive viewing".into());
     }
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
@@ -332,7 +360,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         {
             return Err("a file is required for inspection and startup position options".into());
         }
-        return Ok(Invocation::Browse { read_only });
+        return Ok(Invocation::Browse { read_only, ini });
     };
     if output.is_some() && paths.len() != 0 {
         return Err("noninteractive inspection accepts one file".into());
@@ -350,6 +378,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         raw,
         slice,
         structure_page: structure_page.unwrap_or(0),
+        ini,
     }))
 }
 
@@ -433,6 +462,7 @@ fn run(options: Options) -> Result<(), String> {
         Some((editor, &options.path)),
         options.read_only,
         options.additional_paths,
+        options.ini.as_deref(),
     )
 }
 
@@ -440,11 +470,13 @@ fn run_terminal(
     start: Option<(Editor<FileSource>, &std::path::Path)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
+    ini: Option<&std::path::Path>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
-    terminal::run(start, read_only, additional_paths)
+    let jump_table = hiew_ini::load_jump_table(ini)?;
+    terminal::run(start, read_only, additional_paths, jump_table)
         .map_err(|error| format!("terminal error: {error}"))
 }
 
@@ -754,7 +786,9 @@ fn main() -> ExitCode {
                 Err(error) => Err(format!("cannot print capabilities: {error}")),
             }
         }
-        Ok(Invocation::Browse { read_only }) => run_terminal(None, read_only, Vec::new()),
+        Ok(Invocation::Browse { read_only, ini }) => {
+            run_terminal(None, read_only, Vec::new(), ini.as_deref())
+        }
         Ok(Invocation::Run(options)) => run(options),
         Err(error) => Err(error),
     };
@@ -780,10 +814,19 @@ mod tests {
     fn cli_help_version_and_invalid_invocations() {
         assert_eq!(args(&["--help"]).unwrap(), Invocation::Help);
         assert_eq!(args(&["--version"]).unwrap(), Invocation::Version);
-        assert_eq!(args(&[]).unwrap(), Invocation::Browse { read_only: false });
+        assert_eq!(
+            args(&[]).unwrap(),
+            Invocation::Browse {
+                read_only: false,
+                ini: None
+            }
+        );
         assert_eq!(
             args(&["-r"]).unwrap(),
-            Invocation::Browse { read_only: true }
+            Invocation::Browse {
+                read_only: true,
+                ini: None
+            }
         );
         for invalid in [
             &["--dump"][..],
@@ -815,8 +858,45 @@ mod tests {
                 raw: false,
                 slice: None,
                 structure_page: 0,
+                ini: None,
             })
         );
+    }
+
+    #[test]
+    fn cli_jump_table_accepts_original_and_native_ini_options() {
+        for arguments in [
+            &["--ini", "different name.ini", "input.bin"][..],
+            &["--ini=different name.ini", "input.bin"],
+            &["/InI=different name.ini", "input.bin"],
+        ] {
+            let Invocation::Run(options) = args(arguments).unwrap() else {
+                panic!("expected interactive invocation");
+            };
+            assert_eq!(options.ini, Some(PathBuf::from("different name.ini")));
+            assert_eq!(options.path, PathBuf::from("input.bin"));
+        }
+        assert_eq!(
+            args(&["/INI=other.ini"]).unwrap(),
+            Invocation::Browse {
+                read_only: false,
+                ini: Some(PathBuf::from("other.ini")),
+            }
+        );
+        let Invocation::Run(options) = args(&["--", "/INI=file.bin"]).unwrap() else {
+            panic!("expected a literal path");
+        };
+        assert_eq!(options.path, PathBuf::from("/INI=file.bin"));
+        assert!(options.ini.is_none());
+        for arguments in [
+            &["--ini"][..],
+            &["/INI="],
+            &["--ini=one", "/INI=two", "input.bin"],
+            &["--dump", "--ini=config", "input.bin"],
+            &["--capabilities", "/INI=config"],
+        ] {
+            assert!(args(arguments).is_err(), "{arguments:?}");
+        }
     }
 
     #[test]

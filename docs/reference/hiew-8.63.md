@@ -394,12 +394,29 @@ Hiewbie restores the cursor, viewport, mode, and interpretation after a
 successful Goto, literal search, or jump from executable metadata. It retains
 up to 256 origins per document and invalidates them after byte or image changes.
 When a direct branch or reference hit is the latest eligible transition,
-Backspace preserves the observed Code return behavior. `0` remains available
+Backspace preserves the observed Code return behavior. The configured return key remains available
 for Code branches and the reference hit cycle. Mixed Goto/search/reference
 sequences, exact viewport restoration in the original, and configurable
 JumpTable labels still need paired observations.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
+
+HIEW documents an INI JumpTable whose first key returns and whose remaining
+keys label Decode destinations in order. The supplied example uses 0, followed
+by 1–9 and A–Z. The Russian manual also describes matching Cyrillic keys to their
+QWERTY equivalents (`hiew_en.txt` lines 220–227, `hiew_ru.txt` lines 224–238,
+and `hiew8.ini` lines 35–37). The bundled INI documentation specifies
+`/INI=PATH` and describes probing the working directory first.
+
+Hiewbie implements this documented configuration and preserves Backspace.
+Its second label S is reachable with Ы and its customized first key Z
+returns in the generated fixture. The exact behavior of customized and
+invalid tables in the original Windows 8.63 runtime still needs observation.
+[Native JumpTable recording](../evidence/native-jump-table.cast)
+
+The separate OffTbl, GoCurs, and Jump commands use offsets under the cursor
+(`hiew8.hlp` lines 296–298 and 410–411). The field widths, address rules, and
+dialog geometry require original runtime observation.
 
 For H16, the original manual describes using an offset below PE object
 alignment relative to the current section and gives an absolute VA example

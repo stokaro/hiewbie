@@ -51,7 +51,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.find-references` | None | Start an x86 scan for the current address |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
-| `navigate.follow-branch` | Visible branch number, 1–9 | Decode again and follow a mapped direct target with its mode |
+| `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
 | `navigate.return` | None | Return from the latest eligible navigation in view mode |
 | `navigate.code` | Signed `i32` row delta | Walk decoded rows forward, or retrace recent boundaries backward |
@@ -504,8 +504,8 @@ EVEX, and system-opcode diagnostics and their different byte spans.
 Instruction movement and aligned F6 searches share these boundaries.
 Headless `--disassemble` uses the portable decoder's instruction interpretation.
 
-In Code view outside edit mode, 1–9 and A–Z follow destinations labeled in the
-displayed window. Direct branches keep Code open. In a mapped x86 image,
+In Code view outside edit mode, the displayed labels follow destinations in the
+current window. The default keys are 1–9 and A–Z. Direct branches keep Code open. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
@@ -513,11 +513,11 @@ operand still displays the slot address. A failed mapping leaves the selected
 byte and return history intact. AArch64 ADR, ADRP and literal memory operands
 also open Hex when the checked target has file backing.
 
-0 returns from a branch or the Hex view opened by a data operand. Returning
-from that Hex view restores the prior Decode window. 0 also cycles through
-reference search hits, starting with the latest hit. Backspace uses the same
-behavior when a Code transition is the latest eligible navigation. Windows
-contain at most 256 rows.
+The configured return key (0 by default) returns from a branch or the Hex
+view opened by a data operand and cycles through reference hits. Returning
+from that Hex view restores the previous Decode window. Backspace follows
+the latest eligible navigation and uses the same Code behavior when a Code
+transition is latest. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded
 to 256 entries. Backward movement retraces known boundaries; without history it
 falls back to the preceding byte or ISA minimum alignment, which need not be a
@@ -527,6 +527,30 @@ In Code edit mode, digits enter byte values, Backspace cancels a pending digit
 or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
 Code-view branch return command.
+
+### Configure Decode keys
+
+In the native editor, use `--ini PATH` or HIEW's `/INI=PATH` to select an INI
+file. Otherwise the editor tries `hiew8.ini` in the process working directory,
+then in the executable's directory. It reads the selected file once at
+interactive startup and uses the table for every file in the session.
+
+An INI file begins with `[HiewIni 5.03]`. A minimal example is:
+
+```ini
+[HiewIni 5.03]
+JumpTable = "ZQS"
+```
+
+Here Z returns, and Q and S label the first two destinations. The same label
+appears on the source row, the target marker, and in Decode Help. Input is
+case-insensitive, and Cyrillic keys such as Й and Ы use their QWERTY equivalents.
+Backspace retains its view-specific role. The value accepts 1 to 36 distinct
+ASCII letters or digits. An absent setting uses the default. Malformed settings
+report an error at startup. The loader accepts comments and legacy bytes in
+unrelated entries, reads only `JumpTable`, and limits the file to 64 KiB.
+
+[Native JumpTable recording](evidence/native-jump-table.cast)
 
 #### x86 reference search
 

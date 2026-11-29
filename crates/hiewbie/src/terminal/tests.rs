@@ -2547,6 +2547,84 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
 }
 
 #[test]
+fn jump_table_controls_decode_cells_input_and_contextual_help() {
+    let original = [
+        0xeb, 6, 0xeb, 6, 0xeb, 6, 0xcc, 0xcc, 0xc3, 0xcc, 0xc3, 0xcc, 0xc3,
+    ];
+    let mut ui = ui(&original);
+    ui.editor.set_jump_table("ZQS".parse().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains("--↓Q"), "{code}");
+    assert!(code.contains("--↓S"), "{code}");
+    assert!(!code.contains("--↓1") && !code.contains("--↓3"), "{code}");
+    let incoming = code
+        .lines()
+        .find(|line| line.contains("00000008:"))
+        .unwrap();
+    assert!(incoming.contains("Qret"), "{incoming}");
+
+    key(&mut ui, KeyCode::Char('Ы'));
+    assert_eq!(ui.editor.cursor().get(), 10);
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor().get(), 10);
+    key(&mut ui, KeyCode::Char('z'));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::Char('q'));
+    assert_eq!(ui.editor.cursor().get(), 8);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0);
+
+    key(&mut ui, KeyCode::F(1));
+    let mut found = false;
+    for _ in 0..8 {
+        let help = screen(&mut ui, 100, 25);
+        let labels = help.lines().any(|line| {
+            line.contains("QS ") && line.contains("Follow a displayed destination label")
+        });
+        let returns = help
+            .lines()
+            .any(|line| line.contains("Z ") && line.contains("Return from a reference or branch"));
+        if labels && returns {
+            found = true;
+            break;
+        }
+        key(&mut ui, KeyCode::PageDown);
+    }
+    assert!(
+        found,
+        "configured labels and return must appear together in Decode Help"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn jump_table_can_reassign_zero_and_return_from_a_mapped_data_operand() {
+    let mut original = pe_fixture();
+    original[0x200..0x207].copy_from_slice(&[0x4c, 0x8b, 0x0d, 10, 0, 0, 0]);
+    original[0x211] = 0x5a;
+    let mut ui = ui(&original);
+    ui.editor.set_jump_table("Z0".parse().unwrap());
+    ui.editor.dispatch(Command::GotoEntry).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    let before = screen(&mut ui, 120, 25);
+    assert!(before.contains("--↓0"));
+
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor().get(), 0x211);
+    key(&mut ui, KeyCode::Char('0'));
+    assert_eq!(ui.editor.cursor().get(), 0x211);
+    key(&mut ui, KeyCode::Char('Z'));
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), 0x200);
+    assert_eq!(screen(&mut ui, 120, 25), before);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
     let mut fixture = vec![0x90; 0x900];
     fixture[0x738..0x73a].copy_from_slice(&[0xe7, 0x4b]);

@@ -18,6 +18,7 @@ mod document;
 mod error;
 pub mod formats;
 pub mod instructions;
+mod jump_table;
 mod navigation;
 mod offset;
 mod references;
@@ -25,7 +26,7 @@ mod search;
 pub mod strings;
 pub mod symbols;
 
-pub use analysis::{BRANCH_LABELS, CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
+pub use analysis::{CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
 pub use block::{BlockBoundary, BlockSelection};
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
@@ -38,6 +39,7 @@ pub use document::{
     MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
 };
 pub use error::Error;
+pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use search::{
     MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
