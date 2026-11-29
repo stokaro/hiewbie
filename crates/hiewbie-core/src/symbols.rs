@@ -27,16 +27,26 @@ pub const MAX_SYMBOL_NOTES: usize = 32;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SymbolKind {
     Defined,
+    Dependency,
     Import,
     Export,
+    Fixup,
+}
+
+impl SymbolKind {
+    pub fn matches_view(self, filter: Option<Self>) -> bool {
+        filter.is_none_or(|kind| self == kind || (kind == Self::Import && self == Self::Dependency))
+    }
 }
 
 impl std::fmt::Display for SymbolKind {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::Defined => "symbol",
+            Self::Dependency => "dependency",
             Self::Import => "import",
             Self::Export => "export",
+            Self::Fixup => "fixup",
         })
     }
 }

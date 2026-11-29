@@ -13,11 +13,7 @@ const LC_LOAD_WEAK_DYLIB: u32 = 0x8000_0018;
 const LC_SEGMENT_64: u32 = 0x19;
 const LC_REEXPORT_DYLIB: u32 = 0x8000_001f;
 const LC_LAZY_LOAD_DYLIB: u32 = 0x20;
-const LC_DYLD_INFO: u32 = 0x22;
-const LC_DYLD_INFO_ONLY: u32 = 0x8000_0022;
 const LC_LOAD_UPWARD_DYLIB: u32 = 0x8000_0023;
-const LC_DYLD_EXPORTS_TRIE: u32 = 0x8000_0033;
-const LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;
 
 const N_STAB: u8 = 0xe0;
 const N_PEXT: u8 = 0x10;
@@ -29,7 +25,9 @@ const N_INDR: u8 = 0xa;
 const N_PBUD: u8 = 0xc;
 const N_SECT: u8 = 0xe;
 
-const EXPORT_TRIE_NOTE: &str = "Mach-O export tries are not interpreted; nlist external definitions are not a complete runtime export list.";
+mod dyld;
+
+use dyld::Segment;
 
 struct Symtab {
     offset: u64,
@@ -43,6 +41,8 @@ struct Section {
     size: u64,
     file: u64,
     kind: u8,
+    indirect_start: u32,
+    stub_size: u32,
 }
 
 impl Section {
@@ -60,8 +60,10 @@ struct Metadata {
     symtab: Option<Symtab>,
     sections: Vec<Section>,
     libraries: Vec<String>,
+    segments: Vec<Segment>,
+    indirect: Option<(u64, u64)>,
     two_level: bool,
-    relocatable: bool,
+    file_type: u32,
 }
 
 pub(super) fn parse<S: ByteSource>(
@@ -69,21 +71,44 @@ pub(super) fn parse<S: ByteSource>(
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
     let mut result = SymbolTable::new(image);
-    let metadata = load_commands(reader, image, &mut result)?;
-    let Some(symtab) = &metadata.symtab else {
+    let metadata = load_commands(reader, image)?;
+    dyld::parse(reader, image, &metadata, &mut result)?;
+    if let Some(symtab) = &metadata.symtab {
+        let text = reader.text_bytes;
+        let entries = result.entries.len();
+        let notes = result.notes.len();
+        if let Err(error) = nlist(reader, image, &metadata, symtab, &mut result) {
+            if entries == 0 {
+                return Err(error);
+            }
+            result.entries.truncate(entries);
+            result.notes.truncate(notes);
+            reader.text_bytes = text;
+            reader.note(&mut result, &format!("Mach-O LC_SYMTAB: {error}"))?;
+        }
+    } else {
         reader.note(
             &mut result,
-            "No Mach-O LC_SYMTAB is present; an empty nlist view does not establish that the image has no imports or exports.",
+            "No Mach-O LC_SYMTAB is present; nlist records are unavailable.",
         )?;
-        return Ok(result);
-    };
+    }
+    Ok(result)
+}
+
+fn nlist<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    metadata: &Metadata,
+    symtab: &Symtab,
+    result: &mut SymbolTable,
+) -> Result<(), FormatError> {
     let width = if image.bitness == 64 { 16 } else { 12 };
     reader.table(symtab.offset, symtab.count, width)?;
     reader.range(symtab.strings, symtab.strings_size)?;
     let strings_end = symtab.strings + symtab.strings_size;
     reader.note(
-        &mut result,
-        "Mach-O exports here are public external nlist definitions; imports are unresolved nlist names, not resolved addresses or pointer slots.",
+        result,
+        "Mach-O LC_SYMTAB external definitions and unresolved names describe nlist, independently of dyld loader records.",
     )?;
 
     for index in 0..symtab.count {
@@ -98,14 +123,14 @@ pub(super) fn parse<S: ByteSource>(
         let flags = bytes[4];
         if flags & N_STAB != 0 {
             reader.note(
-                &mut result,
+                result,
                 "Mach-O STABS debugging records are omitted from the symbol view.",
             )?;
             continue;
         }
         if name_index == 0 {
             reader.note(
-                &mut result,
+                result,
                 "Unnamed Mach-O nlist entries are omitted from the symbol view.",
             )?;
             continue;
@@ -113,7 +138,7 @@ pub(super) fn parse<S: ByteSource>(
         let name = string(reader, symtab, name_index, strings_end, at)?;
         if name.is_empty() {
             reader.note(
-                &mut result,
+                result,
                 "Unnamed Mach-O nlist entries are omitted from the symbol view.",
             )?;
             continue;
@@ -168,7 +193,7 @@ pub(super) fn parse<S: ByteSource>(
                 };
                 if external {
                     symbol.kind = SymbolKind::Import;
-                    import_library(reader, &metadata, description, at, &mut symbol)?;
+                    import_library(reader, metadata, description, at, &mut symbol)?;
                 }
             }
             N_SECT => {
@@ -182,7 +207,7 @@ pub(super) fn parse<S: ByteSource>(
                 section_target(
                     reader,
                     image,
-                    &metadata,
+                    metadata,
                     section_info,
                     section,
                     value,
@@ -204,7 +229,7 @@ pub(super) fn parse<S: ByteSource>(
                 symbol.detail =
                     format!("unsupported nlist type 0x{symbol_type:X}; no interpreted target");
                 reader.note(
-                    &mut result,
+                    result,
                     "Some Mach-O nlist symbol types are not interpreted.",
                 )?;
             }
@@ -222,9 +247,9 @@ pub(super) fn parse<S: ByteSource>(
         } else if matches!(symbol_type, N_SECT | N_ABS | N_INDR) && description & 0x80 != 0 {
             symbol.detail.push_str("; weak definition");
         }
-        reader.push(&mut result, symbol)?;
+        reader.push(result, symbol)?;
     }
-    Ok(result)
+    Ok(())
 }
 
 fn string<S: ByteSource>(
@@ -246,7 +271,6 @@ fn string<S: ByteSource>(
 fn load_commands<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
-    result: &mut SymbolTable,
 ) -> Result<Metadata, FormatError> {
     let header = reader.read::<28>(0)?;
     let endian = image.endian;
@@ -272,7 +296,7 @@ fn load_commands<S: ByteSource>(
     let mut at = header_size;
     let mut metadata = Metadata {
         two_level: u32_at(&header, 24, endian) & 0x80 != 0,
-        relocatable: u32_at(&header, 12, endian) == 1,
+        file_type: u32_at(&header, 12, endian),
         ..Metadata::default()
     };
     for _ in 0..count {
@@ -308,7 +332,8 @@ fn load_commands<S: ByteSource>(
                 if (kind == LC_SEGMENT_64) != (image.bitness == 64) {
                     return Err(reader.invalid("Mach-O segment and symbol widths disagree", at));
                 }
-                sections(reader, image, at, size, &mut metadata.sections)?;
+                let segment = sections(reader, image, at, size, &mut metadata.sections)?;
+                metadata.segments.push(segment);
             }
             LC_LOAD_DYLIB | LC_LOAD_WEAK_DYLIB | LC_REEXPORT_DYLIB | LC_LAZY_LOAD_DYLIB
             | LC_LOAD_UPWARD_DYLIB => {
@@ -334,40 +359,14 @@ fn load_commands<S: ByteSource>(
                 if size != 80 {
                     return Err(reader.invalid("Mach-O LC_DYSYMTAB has the wrong size", at));
                 }
-                reader.note(result, "Mach-O LC_DYSYMTAB indirect symbol/stub bindings are not interpreted; nlist imports have no binding-slot targets.")?;
-            }
-            LC_DYLD_INFO | LC_DYLD_INFO_ONLY => {
-                if size != 48 {
-                    return Err(reader.invalid("Mach-O dyld info command has the wrong size", at));
+                if metadata.indirect.is_some() {
+                    return Err(reader.invalid("duplicate Mach-O LC_DYSYMTAB", at));
                 }
-                let fields = reader.read::<48>(at)?;
-                for field in (8..48).step_by(8) {
-                    let offset = u64::from(u32_at(&fields, field, endian));
-                    let length = u64::from(u32_at(&fields, field + 4, endian));
-                    if length != 0 {
-                        reader.range(offset, length)?;
-                    }
-                }
-                reader.note(result, "Mach-O dyld bind/rebase streams are not interpreted; runtime imports and fixups may be absent from the nlist view.")?;
-                reader.note(result, EXPORT_TRIE_NOTE)?;
-            }
-            LC_DYLD_EXPORTS_TRIE | LC_DYLD_CHAINED_FIXUPS => {
-                if size != 16 {
-                    return Err(
-                        reader.invalid("Mach-O dyld link-edit command has the wrong size", at)
-                    );
-                }
-                let fields = reader.read::<16>(at)?;
-                let offset = u64::from(u32_at(&fields, 8, endian));
-                let length = u64::from(u32_at(&fields, 12, endian));
-                if length != 0 {
-                    reader.range(offset, length)?;
-                }
-                reader.note(result, if kind == LC_DYLD_EXPORTS_TRIE {
-                    EXPORT_TRIE_NOTE
-                } else {
-                    "Mach-O chained fixups are not interpreted; their import names and binding slots may be absent from the nlist view."
-                })?;
+                let fields = reader.read::<80>(at)?;
+                metadata.indirect = Some((
+                    u64::from(u32_at(&fields, 56, endian)),
+                    u64::from(u32_at(&fields, 60, endian)),
+                ));
             }
             _ => {}
         }
@@ -388,7 +387,7 @@ fn sections<S: ByteSource>(
     at: u64,
     size: u64,
     result: &mut Vec<Section>,
-) -> Result<(), FormatError> {
+) -> Result<Segment, FormatError> {
     let endian = image.endian;
     let wide = image.bitness == 64;
     let (segment_size, section_size) = if wide { (72, 80) } else { (56, 68) };
@@ -452,6 +451,8 @@ fn sections<S: ByteSource>(
                 size: u64_at(&fields, 40, endian),
                 file: u64::from(u32_at(&fields, 48, endian)),
                 kind: u32_at(&fields, 64, endian) as u8,
+                indirect_start: u32_at(&fields, 68, endian),
+                stub_size: u32_at(&fields, 72, endian),
             }
         } else {
             Section {
@@ -459,6 +460,8 @@ fn sections<S: ByteSource>(
                 size: u64::from(u32_at(&fields, 36, endian)),
                 file: u64::from(u32_at(&fields, 40, endian)),
                 kind: u32_at(&fields, 56, endian) as u8,
+                indirect_start: u32_at(&fields, 60, endian),
+                stub_size: u32_at(&fields, 64, endian),
             }
         };
         let section_end = section
@@ -485,7 +488,19 @@ fn sections<S: ByteSource>(
         }
         result.push(section);
     }
-    Ok(())
+    let flags = u32_at(&fields, if wide { 68 } else { 52 }, endian);
+    let backing = if flags & 1 != 0 {
+        memory_size.saturating_sub(file_size)
+    } else {
+        0
+    };
+    Ok(Segment {
+        address,
+        memory_size,
+        file,
+        file_size,
+        backing,
+    })
 }
 
 fn import_library<S: ByteSource>(
@@ -533,6 +548,25 @@ fn section_target<S: ByteSource>(
     at: u64,
     symbol: &mut Symbol,
 ) -> Result<(), FormatError> {
+    // Apple ld emits the synthetic executable-header symbol as an
+    // external definition in section 1, whose bytes start after the header.
+    if metadata.file_type == 2
+        && ordinal == 1
+        && description & 0x10 != 0
+        && symbol.name == "__mh_execute_header"
+        && reader
+            .va(
+                image,
+                VirtualAddress::new(value),
+                if image.bitness == 64 { 32 } else { 28 },
+            )
+            .ok()
+            == Some(0)
+    {
+        symbol.target = SymbolTarget::Virtual(VirtualAddress::new(value));
+        symbol.detail = "linker-defined Mach-O executable header".into();
+        return Ok(());
+    }
     let delta = value
         .checked_sub(section.address)
         .filter(|delta| *delta <= section.size)
@@ -557,7 +591,7 @@ fn section_target<S: ByteSource>(
         symbol
             .detail
             .push_str("; unsupported section type, no interpreted target");
-    } else if metadata.relocatable && description & 0x100 != 0 {
+    } else if metadata.file_type == 1 && description & 0x100 != 0 {
         symbol
             .detail
             .push_str("; symbol resolver, runtime result unavailable");
@@ -570,7 +604,7 @@ fn section_target<S: ByteSource>(
             symbol
                 .detail
                 .push_str("; unaligned Thumb definition, no interpreted target");
-        } else if metadata.relocatable && !thumb {
+        } else if metadata.file_type == 1 && !thumb {
             // MH_OBJECT addresses are link-time section coordinates, even when
             // the current section mappings happen to be unambiguous.
             symbol.target = SymbolTarget::File(reader.range(file, 1)?.offset);

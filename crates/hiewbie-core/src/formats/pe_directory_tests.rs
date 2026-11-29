@@ -185,3 +185,367 @@ fn overlapping_middle_and_stale_generation_cannot_invent_pe_targets() {
             .is_err()
     );
 }
+
+fn tls_fixture(machine: u16, terminated: bool) -> Vec<u8> {
+    let mut bytes = fixture::sample(machine);
+    let width = if machine == 0x8664 { 8 } else { 4 };
+    let pointer = |bytes: &mut [u8], at, value: u64| {
+        bytes[at..at + width].copy_from_slice(&value.to_le_bytes()[..width]);
+    };
+    let slot = if terminated { 0x560 } else { 0x700 - width };
+    for (index, address) in [0x401340, 0x401341, 0x401510, (0x400e00 + slot) as u64]
+        .into_iter()
+        .enumerate()
+    {
+        pointer(&mut bytes, 0x490 + index * width, address);
+    }
+    fixture::dword(&mut bytes, 0x490 + 4 * width, 8);
+    fixture::dword(&mut bytes, 0x494 + 4 * width, 0x0010_0000);
+    pointer(&mut bytes, slot, 0x401000);
+    if terminated {
+        pointer(&mut bytes, slot + width, 0x499000);
+    }
+    bytes
+}
+
+#[test]
+fn tls_preferred_vas_keep_template_index_and_callback_sources_distinct() {
+    for machine in [0x14c, 0x8664] {
+        let bytes = tls_fixture(machine, true);
+        let image = parse(bytes);
+        let width = u64::from(image.bitness / 8);
+        let template = record(&image, "PE.TLS.Template");
+        assert_eq!(template.record, range(0x490, 2 * width));
+        assert_eq!(template.target, Some(range(0x540, 1)));
+        let index = record(&image, "PE.TLS.Index");
+        assert_eq!(index.record, range(0x490 + 2 * width, width));
+        assert_eq!(index.target, None);
+        assert!(index.detail.contains("zero-fill"));
+        let callback = record(&image, "PE.TLS.Callback[0]");
+        assert_eq!(callback.record, range(0x560, width));
+        assert_eq!(callback.target, Some(range(0x200, 1)));
+        let external = record(&image, "PE.TLS.Callback[1]");
+        assert_eq!(external.record, range(0x560 + width, width));
+        assert_eq!(external.target, None);
+        let flags = record(&image, "PE.TLS.Storage");
+        assert_eq!(flags.record, range(0x490 + 4 * width, 8));
+        assert!(flags.detail.contains("8 zero-fill bytes"));
+    }
+}
+
+#[test]
+fn unterminated_tls_callback_array_stops_at_its_backed_region() {
+    let image = parse(tls_fixture(0x8664, false));
+    let directory = record(&image, "PE.Directory[9] TLS");
+    assert_eq!(directory.target, Some(range(0x490, 40)));
+    assert_eq!(directory.status, StructureStatus::Unsupported);
+    assert!(directory.detail.contains("zero-fill"));
+    assert_eq!(
+        record(&image, "PE.TLS.Callback[0]").target,
+        Some(range(0x200, 1))
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|entry| entry.name == "PE.TLS.Callback[1]")
+    );
+}
+
+fn exception_fixture(version_and_flags: u8) -> Vec<u8> {
+    let mut bytes = fixture::sample(0x8664);
+    for (at, value) in [(0x4b8, 0x1000), (0x4bc, 0x1001), (0x4c0, 0x1370)] {
+        fixture::dword(&mut bytes, at, value);
+    }
+    bytes[0x570..0x574].copy_from_slice(&[version_and_flags, 4, 3, 0xa5]);
+    bytes
+}
+
+#[test]
+fn amd64_unwind_record_checks_padding_handlers_and_exact_source_spans() {
+    let mut bytes = exception_fixture(0x09);
+    fixture::dword(&mut bytes, 0x570 + 12, 0x1000);
+    let image = parse(bytes);
+    let function = record(&image, "PE.Exception.Function[0]");
+    assert_eq!(function.record, range(0x4b8, 12));
+    assert_eq!(function.target, Some(range(0x200, 1)));
+    let unwind = record(&image, "PE.Exception.Unwind[0]");
+    assert_eq!(unwind.record, range(0x570, 16));
+    assert_eq!(unwind.target, Some(range(0x200, 1)));
+    assert!(unwind.detail.contains("3 unwind slots"));
+    assert!(unwind.detail.contains("scaled frame offset 160"));
+    assert!(unwind.detail.contains("handler RVA 0x1000"));
+}
+
+#[test]
+fn unsupported_or_self_chained_unwind_stays_browsable_without_a_target() {
+    let image = parse(exception_fixture(3));
+    let unknown = record(&image, "PE.Exception.Unwind[0]");
+    assert_eq!(unknown.record, range(0x570, 4));
+    assert_eq!(unknown.status, StructureStatus::Unsupported);
+    assert_eq!(unknown.target, None);
+    let mut bytes = exception_fixture(0x21);
+    for (at, value) in [(0x57c, 0x1000), (0x580, 0x1001), (0x584, 0x1370)] {
+        fixture::dword(&mut bytes, at, value);
+    }
+    let image = parse(bytes);
+    let chained = record(&image, "PE.Exception.Unwind[0]");
+    assert_eq!(chained.record, range(0x570, 24));
+    assert_eq!(chained.status, StructureStatus::Unsupported);
+    assert_eq!(chained.target, None);
+    assert!(
+        chained
+            .detail
+            .contains("invalid chained runtime-function fields")
+    );
+}
+
+#[test]
+fn invalid_unwind_span_preserves_the_independent_runtime_function() {
+    let mut bytes = exception_fixture(1);
+    fixture::dword(&mut bytes, 0x4c0, 0x14fc);
+    bytes[0x6fc..0x700].copy_from_slice(&[1, 0, 1, 0]);
+    let image = parse(bytes);
+    assert_eq!(
+        record(&image, "PE.Exception.Function[0]").target,
+        Some(range(0x200, 1))
+    );
+    let metadata = record(&image, "PE.Exception.UnwindReference[0]");
+    assert_eq!(metadata.record, range(0x4c0, 4));
+    assert!(metadata.detail.contains("zero-fill"));
+    assert_eq!(metadata.target, None);
+}
+
+fn load_config_fixture(machine: u16, size: u32, directory_size: u32) -> Vec<u8> {
+    let mut bytes = fixture::sample(machine);
+    let wide = machine == 0x8664;
+    let directory = 0x98 + if wide { 112 } else { 96 } + 10 * 8;
+    fixture::dword(&mut bytes, directory + 4, directory_size);
+    bytes[0x4d0..0x4d0 + directory_size as usize].fill(0);
+    fixture::dword(&mut bytes, 0x4d0, size);
+    bytes
+}
+
+#[test]
+fn load_configuration_keeps_preferred_va_cells_and_rva_records_distinct() {
+    for machine in [0x14c, 0x8664] {
+        let wide = machine == 0x8664;
+        let width = if wide { 8 } else { 4 };
+        let len = if wide { 192 } else { 120 };
+        let mut bytes = load_config_fixture(machine, len + 3, len + 5);
+        for (pe32, pe64, value) in [
+            (44, 64, 0x1234),
+            (60, 88, 0x401410),
+            (64, 96, if wide { 0 } else { 0x401440 }),
+            (68, 104, u64::from(!wide)),
+            (72, 112, 0x401500),
+            (80, 128, 0x401420),
+            (84, 136, 2),
+            (104, 160, 0x401430),
+            (108, 168, 1),
+        ] {
+            let at = 0x4d0 + if wide { pe64 } else { pe32 };
+            bytes[at..at + width].copy_from_slice(&value.to_le_bytes()[..width]);
+        }
+        fixture::dword(&mut bytes, 0x4d0 + if wide { 72 } else { 48 }, 0xa5);
+        fixture::dword(&mut bytes, 0x4d0 + if wide { 144 } else { 88 }, 0x1000_0500);
+        fixture::dword(&mut bytes, 0x620, 0x1000);
+        bytes[0x624] = 0x02;
+        fixture::dword(&mut bytes, 0x625, 0x1500);
+        fixture::dword(&mut bytes, 0x630, 0x1410);
+        fixture::dword(&mut bytes, 0x640, 0x1000);
+        let image = parse(bytes);
+        let metadata = |field| record(&image, &format!("PE.LoadConfig.{field}"));
+        let directory = record(&image, "PE.Directory[10]");
+        assert_eq!(directory.status, StructureStatus::Interpreted);
+        assert_eq!(directory.target, Some(range(0x4d0, u64::from(len + 5))));
+        assert_eq!(metadata("ProcessAffinityMask").detail, "0x1234");
+        assert_eq!(metadata("ProcessHeapFlags").detail, "0xA5");
+        assert_eq!(
+            metadata("SecurityCookie").target,
+            Some(range(0x610, width as u64))
+        );
+        let unmapped = metadata("GuardCFCheckFunctionPointer");
+        assert!(unmapped.detail.contains("zero-fill"));
+        assert_eq!(unmapped.target, None);
+        assert_eq!(
+            metadata("GuardCFFunctionTable").target,
+            Some(range(0x620, 10))
+        );
+        assert_eq!(metadata("GuardFunction[0]").record, range(0x620, 5));
+        assert_eq!(metadata("GuardFunction[0]").target, Some(range(0x200, 1)));
+        assert_eq!(metadata("GuardFunction[1]").record, range(0x625, 5));
+        assert_eq!(metadata("GuardFunction[1]").target, None);
+        assert_eq!(
+            metadata("AddressTakenIat[0]").target,
+            Some(range(0x610, width as u64))
+        );
+        if !wide {
+            assert_eq!(metadata("SafeSEH[0]").target, Some(range(0x200, 1)));
+        }
+        assert_eq!(
+            metadata("RawLayoutTail").record,
+            range(0x4d0 + u64::from(len), 3)
+        );
+        assert_eq!(
+            metadata("RawDirectoryTail").record,
+            range(0x4d3 + u64::from(len), 2)
+        );
+        assert_eq!(
+            record(&image, "PE.Certificate[0]").target,
+            Some(range(0x788, 4))
+        );
+    }
+}
+
+#[test]
+fn load_configuration_rejects_bad_sizes_and_preserves_partial_and_bounded_tables() {
+    let image = parse(load_config_fixture(0x14c, 32, 16));
+    let directory = record(&image, "PE.Directory[10]");
+    assert_eq!(directory.status, StructureStatus::Unsupported);
+    assert_eq!(directory.target, Some(range(0x4d0, 16)));
+    assert!(directory.detail.contains("0x4D0"), "{}", directory.detail);
+
+    let image = parse(load_config_fixture(0x8664, 29, 29));
+    assert_eq!(
+        record(&image, "PE.LoadConfig.RawLayoutTail").record,
+        range(0x4e8, 5)
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.contains("DeCommit"))
+    );
+
+    let mut bytes = load_config_fixture(0x8664, 192, 192);
+    bytes[0x558..0x560].copy_from_slice(&u64::MAX.to_le_bytes());
+    fixture::dword(&mut bytes, 0x550, 0x401420);
+    let image = parse(bytes);
+    let table = record(&image, "PE.LoadConfig.GuardCFFunctionTable");
+    assert_eq!(table.target, None);
+    assert!(table.detail.contains("byte count overflows"));
+
+    let mut bytes = load_config_fixture(0x8664, 192, 192);
+    bytes.resize(0x1600, 0);
+    let section = 0x98 + 112 + 17 * 8;
+    fixture::dword(&mut bytes, section + 8, 0x1400);
+    fixture::dword(&mut bytes, section + 16, 0x1400);
+    fixture::dword(&mut bytes, 0x550, 0x401420);
+    fixture::dword(&mut bytes, 0x558, 257);
+    let image = parse(bytes);
+    let table = record(&image, "PE.LoadConfig.GuardCFFunctionTable");
+    assert_eq!(table.status, StructureStatus::Unsupported);
+    assert_eq!(table.target, Some(range(0x620, 257 * 4)));
+    assert!(table.detail.contains("256-entry interpretation limit"));
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.contains("GuardFunction["))
+    );
+}
+
+#[test]
+fn aarch64_exception_records_distinguish_packed_xdata_and_parent_sources() {
+    let mut bytes = fixture::sample(0xaa64);
+    fixture::dword(&mut bytes, 0x98 + 112 + 3 * 8 + 4, 24);
+    for (at, value) in [
+        (0x4b8, 0x1000),
+        (0x4bc, (3 << 23) | (2 << 13) | (4 << 2) | 1),
+        (0x4c0, 0x1010),
+        (0x4c4, 0x1370),
+        (0x4c8, 0x1040),
+        (0x4cc, 0x12b8 | 3),
+        (0x570, 5 | (1 << 20) | (1 << 22) | (2 << 27)),
+        (0x580, 0x1100),
+    ] {
+        fixture::dword(&mut bytes, at, value);
+    }
+    let image = parse(bytes);
+    let directory = record(&image, "PE.Directory[3]");
+    assert_eq!(directory.status, StructureStatus::Interpreted);
+    let packed = record(&image, "PE.Exception.Function[0]");
+    assert_eq!(packed.record, range(0x4b8, 8));
+    assert_eq!(packed.target, Some(range(0x200, 16)));
+    assert!(packed.detail.contains("3 FP registers"));
+    assert!(packed.detail.contains("stack frame 48 bytes"));
+    let full = record(&image, "PE.Exception.Function[1]");
+    assert_eq!(full.target, Some(range(0x210, 20)));
+    let unwind = record(&image, "PE.Exception.Unwind[1]");
+    assert_eq!(unwind.record, range(0x570, 20));
+    assert_eq!(unwind.target, Some(range(0x300, 4)));
+    let link = record(&image, "PE.Exception.Link[2]");
+    assert_eq!(link.record, range(0x4c8, 8));
+    assert_eq!(link.target, Some(range(0x4b8, 8)));
+}
+
+#[test]
+fn aarch64_exception_data_rejects_cross_region_extents_and_self_links() {
+    let mut bytes = fixture::sample(0xaa64);
+    fixture::dword(&mut bytes, 0x98 + 112 + 3 * 8 + 4, 16);
+    for (at, value) in [
+        (0x4b8, 0x1000),
+        (0x4bc, 0x14fc),
+        (0x4c0, 0x1020),
+        (0x4c4, 0x12c0 | 3),
+        (0x6fc, 4),
+    ] {
+        fixture::dword(&mut bytes, at, value);
+    }
+    let image = parse(bytes);
+    let function = record(&image, "PE.Exception.Function[0]");
+    let unwind = record(&image, "PE.Exception.Unwind[0]");
+    assert_eq!(unwind.record, range(0x6fc, 4));
+    assert!(unwind.detail.contains("zero-fill"));
+    assert_eq!(unwind.target, None);
+    assert_eq!(function.target, Some(range(0x200, 16)));
+    let link = record(&image, "PE.Exception.Link[1]");
+    assert_eq!(link.target, None);
+    assert!(link.detail.contains("different record"));
+}
+
+#[test]
+fn pe_runtime_directory_reads_are_bounded_on_a_large_document() {
+    use std::{cell::Cell, io, rc::Rc};
+    struct Sparse {
+        header: Vec<u8>,
+        read_bytes: Rc<Cell<usize>>,
+    }
+
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            1 << 40
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            self.read_bytes.set(self.read_bytes.get() + out.len());
+            out.fill(0);
+            if offset.get() < self.header.len() as u64 {
+                let start = offset.get() as usize;
+                let length = out.len().min(self.header.len() - start);
+                out[..length].copy_from_slice(&self.header[start..start + length]);
+            }
+            Ok(out.len())
+        }
+    }
+
+    for machine in [0x14c, 0x8664] {
+        let read_bytes = Rc::new(Cell::new(0));
+        let source = Sparse {
+            header: fixture::runtime_sample(machine),
+            read_bytes: read_bytes.clone(),
+        };
+        let image = inspect(&mut Document::new(source), None).unwrap().unwrap();
+        assert_eq!(
+            record(&image, "PE.TLS.Callback[0]").target,
+            Some(range(0x230, 1))
+        );
+        assert!(
+            record(&image, "PE.LoadConfig.SecurityCookie")
+                .target
+                .is_some()
+        );
+        assert!(read_bytes.get() <= 4096, "{} bytes read", read_bytes.get());
+    }
+}

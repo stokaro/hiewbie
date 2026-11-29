@@ -1904,7 +1904,9 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .branch_offset(branch.address, self.document.len())?;
             (offset, Some(branch.mode))
-        } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand {
+        } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
+            && !self.analysis.has_macho_loader_pointers()
+        {
             let (_, offset) =
                 self.analysis
                     .indirect_destination(&mut self.document, slot, width)?;

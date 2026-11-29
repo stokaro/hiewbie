@@ -131,7 +131,7 @@ impl<S: ByteSource> Ui<S> {
                 table
                     .entries
                     .iter()
-                    .filter(|symbol| page.symbol_kind().is_none_or(|kind| symbol.kind == kind))
+                    .filter(|symbol| symbol.kind.matches_view(page.symbol_kind()))
                     .count()
             });
         }
@@ -244,6 +244,25 @@ impl<S: ByteSource> Ui<S> {
                             )
                         {
                             return;
+                        }
+                        true
+                    }
+                    KeyCode::F(11) if overview => {
+                        let callback = image
+                            .records
+                            .iter()
+                            .position(|record| record.kind == StructureKind::TlsCallback);
+                        if let Some(selection) =
+                            callback.and_then(|index| image.structure_ref(index))
+                        {
+                            if self.analysis_dispatch(
+                                Command::GotoStructure(selection),
+                                "Moved to the first stored TLS callback",
+                            ) {
+                                return;
+                            }
+                        } else {
+                            self.notice("No stored TLS callback is available");
                         }
                         true
                     }
@@ -795,7 +814,7 @@ impl<S: ByteSource> Ui<S> {
                         AnalysisPage::Overview => {
                             if matches!(executable.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
                             {
-                                lines.push(Line::raw("F10 Dir / F12 Resour"));
+                                lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
                             }
                             let summary = [
                                 format!(

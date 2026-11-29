@@ -70,7 +70,7 @@ pub(crate) fn write<S: ByteSource>(
     let count = table
         .entries
         .iter()
-        .filter(|symbol| kind.is_none_or(|kind| symbol.kind == kind))
+        .filter(|symbol| symbol.kind.matches_view(kind))
         .count();
     let category = match kind {
         Some(SymbolKind::Import) => "imports",
@@ -82,7 +82,7 @@ pub(crate) fn write<S: ByteSource>(
         .entries
         .iter()
         .enumerate()
-        .filter(|(_, symbol)| kind.is_none_or(|kind| symbol.kind == kind))
+        .filter(|(_, symbol)| symbol.kind.matches_view(kind))
         .take(MAX_OUTPUT_SYMBOLS)
     {
         writeln!(

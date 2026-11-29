@@ -104,3 +104,30 @@ pub fn sample(machine: u16) -> Vec<u8> {
     bytes[0x798] = 0x55;
     bytes
 }
+
+pub fn runtime_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = sample(machine);
+    let wide = machine == 0x8664;
+    let width = if wide { 8 } else { 4 };
+    let table = 0x98 + if wide { 112 } else { 96 };
+    let config_size = if wide { 192 } else { 120 };
+    dword(&mut bytes, table + 10 * 8, 0x1390);
+    dword(&mut bytes, table + 10 * 8 + 4, config_size);
+    for (at, value) in [
+        (0x490 + 2 * width, 0x401480),
+        (0x490 + 3 * width, 0x401360),
+        (0x560, 0x401030),
+        (0x560 + width, 0x401000),
+        (0x590 + if wide { 88 } else { 60 }, 0x401480),
+    ] {
+        dword(&mut bytes, at, value);
+    }
+    dword(&mut bytes, 0x590, config_size);
+    if wide {
+        for (at, value) in [(0x4b8, 0x1000), (0x4bc, 0x1001), (0x4c0, 0x1378)] {
+            dword(&mut bytes, at, value);
+        }
+        bytes[0x578] = 1;
+    }
+    bytes
+}

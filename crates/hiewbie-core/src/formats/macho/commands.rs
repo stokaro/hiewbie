@@ -297,7 +297,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
                 record.name = format!("Command[{index}] LC_DYSYMTAB");
                 record.status = StructureStatus::Unsupported;
-                record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases, module/TOC/indirect tables are not interpreted".into();
+                record.detail = "Descriptor fields and relocation records are decoded; loader-specific dynamic relocation bases and module/TOC tables remain raw; open Symbols for indirect bindings".into();
             }
             4 | 5 => {
                 if kind == 5 && has_unixthread {
@@ -344,6 +344,12 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 record.name = format!("Command[{index}] LC_MAIN");
                 record.detail = format!("entry file offset=0x{offset:X}; stack size=0x{stack:X}");
                 main = Some((offset, at + 8, result.records.len()));
+            }
+            super::dyld::LC_DYLD_INFO
+            | super::dyld::LC_DYLD_INFO_ONLY
+            | super::dyld::LC_DYLD_EXPORTS_TRIE
+            | super::dyld::LC_DYLD_CHAINED_FIXUPS => {
+                super::dyld::describe(reader, &mut result, &mut record, at, size, kind)?;
             }
             _ => {
                 record.status = StructureStatus::Unsupported;
@@ -636,6 +642,7 @@ fn section<S: ByteSource>(
     let relocation_count = u32_at(&bytes, tail + 12, e) as usize;
     let flags = u32_at(&bytes, tail + 16, e);
     let section_type = flags & 0xff;
+    image.mach_o_dyld.pointer_fixups |= matches!(section_type, 6 | 7 | 0x10 | 0x14);
     let end = address
         .checked_add(size)
         .ok_or_else(|| reader.invalid("Mach-O section virtual range overflow", at + 32))?;

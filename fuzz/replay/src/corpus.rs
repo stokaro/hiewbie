@@ -5,6 +5,8 @@
 mod compression_fixture;
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 #[allow(dead_code)]
 mod elf_fixture;
@@ -17,6 +19,8 @@ mod ne_fixture;
 mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
 mod pe_fixture;
+#[path = "../../../tests/fixtures/pe_loader.rs"]
+mod pe_loader;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
 mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
@@ -188,6 +192,14 @@ pub fn seeds() -> Vec<Seed> {
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
+        (
+            "pe32-runtime-directories",
+            pe_fixture::runtime_sample(0x14c),
+        ),
+        (
+            "pe64-runtime-directories",
+            pe_fixture::runtime_sample(0x8664),
+        ),
         ("dos-mz-relocations", dos_fixture::mz()),
         ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),
@@ -308,9 +320,38 @@ pub fn seeds() -> Vec<Seed> {
     put64(&mut high_vm, 136, 0x1_0000_0600);
     put64(&mut high_vm, 0x308, 0x1_0000_0600);
     add(Target::FormatsSymbols, "macho-high-vm", high_vm);
+    for format in [2, 3, 6, 9, 14] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-format-{format}"),
+            dyld_fixture::modern(format),
+        );
+    }
+    add(
+        Target::FormatsSymbols,
+        "macho-dyld-classic",
+        dyld_fixture::classic(),
+    );
+    let mut broken_exports = dyld_fixture::modern(6);
+    broken_exports[dyld_fixture::EXPORT + 7] = 0;
+    add(
+        Target::FormatsSymbols,
+        "macho-dyld-cyclic-trie",
+        broken_exports,
+    );
     let mut cyclic_resource = pe_fixture::sample(0x14c);
     put32(&mut cyclic_resource, 0x314, 0x8000_0000);
     add(Target::FormatsSymbols, "pe-resource-cycle", cyclic_resource);
+    for (bits, legacy, seed) in [
+        (32, false, "pe-delay32-rva"),
+        (32, true, "pe-delay32-va"),
+        (64, false, "pe-delay64-rva"),
+    ] {
+        add(Target::FormatsSymbols, seed, pe_loader::image(bits, legacy));
+    }
+    let mut bad_bound_name = pe_loader::image(64, false);
+    pe_loader::word(&mut bad_bound_name, pe_loader::BOUND + 4, 8);
+    add(Target::FormatsSymbols, "pe-bound-overlap", bad_bound_name);
 
     let mut invalid_te = compact_te(te_fixture::te32());
     put16(&mut invalid_te, 6, 39);

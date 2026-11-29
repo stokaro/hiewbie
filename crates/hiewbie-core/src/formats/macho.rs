@@ -37,6 +37,7 @@ fn machine(cpu: u32) -> Machine {
 }
 
 mod commands;
+pub(crate) mod dyld;
 mod relocations;
 mod threads;
 

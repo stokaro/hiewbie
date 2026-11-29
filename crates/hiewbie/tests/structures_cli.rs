@@ -280,21 +280,34 @@ fn pe_directory_cli_and_native_save_preserve_certificates_and_overlay() {
     for (machine, name) in [(0x14c, "pe32.exe"), (0x8664, "pe64.exe")] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
-        let mut expected = pe_directories::sample(machine);
+        let mut expected = pe_directories::runtime_sample(machine);
         fs::write(&path, &expected).unwrap();
         let output = text(invoke(&path, &["--structures"]));
         assert!(output.contains("PE.Directory[4] Security"));
         assert!(output.contains("PE.ResourceData type #10 / name \"Café\" / language #1033"));
         assert!(output.contains("PE.Relocation[0:1] HIGHADJ"));
         assert!(output.contains("PE.Certificate[1]"));
+        assert!(output.contains("PE.TLS.Callback[0]"));
+        assert!(output.contains("Next: --structures --structure-page 1"));
+        let remaining = text(invoke(&path, &["--structures", "--structure-page=1"]));
+        assert!(remaining.contains("PE.LoadConfig.GuardLongJumpTargetCount"));
+        let all = format!("{output}\n{remaining}");
+        assert!(all.contains("PE.LoadConfig.SecurityCookie"));
+        assert!(all.contains("Target: FO 0000000000000680+"));
         assert!(output.contains("signature not verified"));
         assert!(output.contains("debug RVA and file pointer disagree"));
         let mut document = Document::new(FileSource::open(&path).unwrap());
         document.overwrite(FileOffset::new(0x500), b"Z").unwrap();
+        document.overwrite(FileOffset::new(0x680), b"Y").unwrap();
         save_document(&mut document).unwrap();
         expected[0x500] = b'Z';
+        expected[0x680] = b'Y';
         assert_eq!(fs::read(&path).unwrap(), expected);
         assert_eq!(text(invoke(&path, &["--structures"])), output);
+        assert_eq!(
+            text(invoke(&path, &["--structures", "--structure-page=1"])),
+            remaining
+        );
     }
 }
 

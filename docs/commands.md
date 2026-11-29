@@ -725,6 +725,11 @@ Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
 payloads. H opens numeric fields and T opens structure records. Dotted Goto
 uses a code-relative offset, and an ordinary Goto uses a file offset.
 
+For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
+Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
+external PDB path is shown as metadata.
+
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.
 Enter follows the target; R follows the source record. Unsupported or zero-fill
@@ -742,6 +747,12 @@ navigation accounts for stripped-header bias and any Thumb state bit. These
 controls are additive hiewbie behavior, without an original HIEW table-layout
 or contextual-key parity claim. No navigation command applies a relocation,
 reconstructs a header or repairs a file.
+
+In a Mach-O with dyld fixups or indirect pointer sections, a numbered
+Decode indirect operand opens its checked pointer slot in Hex. The usual
+return command restores the Decode viewport. The import dialog can follow
+the same slot, and R follows its source metadata. F6 searches for x86 operands
+referencing the slot under the existing reference-scan profile.
 
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
