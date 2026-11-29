@@ -1147,6 +1147,43 @@ def native_mouse(binary: Path, directory: Path) -> None:
             session.fail("Mouse = Off changed the terminal's mouse protocols")
 
 
+def file_list_mouse(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+    alpha = directory / "alpha"
+    alpha.mkdir()
+    chosen = alpha / "chosen.bin"
+    chosen.write_bytes(b"picked one")
+    alternate = alpha / "zeta.bin"
+    alternate.write_bytes(b"alternate payload")
+
+    def click(column: int, row: int) -> bytes:
+        position = f"\x1b[<0;{column + 1};{row + 1}"
+        return (position + "M" + position + "m").encode()
+
+    with PtySession(binary, path, "mouse in startup Files and History", start_in_picker=True) as session:
+        listing = click(30, 5)
+        session.send(listing * 2, "Open a directory with two clicks", expect_output=b"chosen.bin")
+        session.send(listing * 2, "Open a file with two clicks", expect_output=b"picked one")
+        session.send(F9, "Return to Files", expect_output=b">UP---DIR<")
+        session.send(click(30, 6) * 2, "Open another file", expect_output=b"alternate payload")
+        session.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
+        session.send(listing * 2, "Reopen the earlier file from History", expect_output=b"picked one")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+    argument = directory / "argument.bin"
+    argument.write_bytes(b"chosen argument")
+    with PtySession(
+        binary, path, "mouse in command-line file selection", additional_files=(argument.name,)
+    ) as session:
+        session.send(b"\x1b[20;5~", "Open the arguments list", expect_output=b"argument.bin")
+        session.send(click(39, 5) * 2, "Open the second argument", expect_output=b"chosen argument")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
@@ -1977,6 +2014,8 @@ def main() -> int:
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
             print("PASS: read-only edit/save refusal preserves bytes and mtime")
+            file_list_mouse(binary, root / "file-list-mouse")
+            print("PASS: startup Files, History, and arguments accept real PTY click sequences")
             if options.record_files is None:
                 file_events = file_picker(binary, root / "files", record=False)
             else:

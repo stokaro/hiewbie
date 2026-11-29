@@ -182,3 +182,110 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 }
+
+// List editors receive press and release events from both native input APIs.
+// Two completed clicks must select the same rendered entry.
+const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ListTarget {
+    Row(usize),
+    Close,
+}
+
+pub(super) enum ListGesture {
+    Select(usize),
+    Activate(usize),
+    Scroll(bool),
+    Close,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ListPointer {
+    rows: Rect,
+    close: Rect,
+    first: usize,
+    pressed: Option<(ListTarget, Position)>,
+    clicked: Option<(usize, Position, std::time::Instant)>,
+}
+
+impl ListPointer {
+    pub(super) fn frame(&mut self, mut rows: Rect, first: usize, count: usize, close: Rect) {
+        rows.height = usize::from(rows.height).min(count.saturating_sub(first)) as u16;
+        if (rows, first, close) != (self.rows, self.first, self.close) {
+            self.reset();
+        }
+        (self.rows, self.first, self.close) = (rows, first, close);
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.pressed = None;
+        self.clicked = None;
+    }
+
+    pub(super) fn gesture(
+        &mut self,
+        event: MouseEvent,
+        now: std::time::Instant,
+    ) -> Option<ListGesture> {
+        if !event.modifiers.is_empty() {
+            self.reset();
+            return None;
+        }
+        let at = Position::new(event.column, event.row);
+        let target = if self.close.contains(at) {
+            Some(ListTarget::Close)
+        } else if self.rows.contains(at) {
+            Some(ListTarget::Row(
+                self.first + usize::from(at.y - self.rows.y),
+            ))
+        } else {
+            None
+        };
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.pressed = target.map(|target| (target, at));
+                match target {
+                    Some(ListTarget::Row(row)) => Some(ListGesture::Select(row)),
+                    _ => {
+                        self.clicked = None;
+                        None
+                    }
+                }
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                let pressed = self.pressed.take();
+                let previous = self.clicked.take();
+                match target {
+                    Some(target) if pressed == Some((target, at)) => match target {
+                        ListTarget::Close => Some(ListGesture::Close),
+                        ListTarget::Row(row) => {
+                            if previous.is_some_and(|(last, pos, when)| {
+                                last == row
+                                    && pos == at
+                                    && now.saturating_duration_since(when) <= DOUBLE_CLICK
+                            }) {
+                                Some(ListGesture::Activate(row))
+                            } else {
+                                self.clicked = Some((row, at, now));
+                                None
+                            }
+                        }
+                    },
+                    _ => None,
+                }
+            }
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                self.reset();
+                self.rows.contains(at).then_some(ListGesture::Scroll(
+                    event.kind == MouseEventKind::ScrollDown,
+                ))
+            }
+            MouseEventKind::Moved => None,
+            _ => {
+                self.reset();
+                None
+            }
+        }
+    }
+}

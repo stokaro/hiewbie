@@ -1,13 +1,14 @@
 use hiewbie_core::{JumpTable, ViewMode};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::is_control_char;
-use super::render::{dialog_surface, dialog_surface_with_tinted_shadow};
+use super::mouse::{ListGesture, ListPointer};
+use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
 
 const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Green);
 const BODY: Style = PANEL.fg(Color::LightYellow);
@@ -80,6 +81,7 @@ impl HelpTopic {
 pub(super) struct Help {
     topic: HelpTopic,
     jump_table: JumpTable,
+    pointer: ListPointer,
     selected: usize,
     first: usize,
     rows: usize,
@@ -90,6 +92,7 @@ impl Help {
         Self {
             topic,
             jump_table: JumpTable::default(),
+            pointer: ListPointer::default(),
             selected: 0,
             first: 0,
             rows: 1,
@@ -112,6 +115,7 @@ impl Help {
     // A Help row is an index entry. Closing or moving the highlight has no
     // effect on the command or pending input behind the dialog.
     pub(super) fn closes(&mut self, key: KeyEvent) -> bool {
+        self.pointer.reset();
         if is_control_char(key, 'c') {
             return true;
         }
@@ -131,6 +135,26 @@ impl Help {
         }
         self.keep_selection_visible(last + 1);
         false
+    }
+
+    pub(super) fn mouse(
+        &mut self,
+        event: ratatui::crossterm::event::MouseEvent,
+        now: std::time::Instant,
+    ) -> Option<bool> {
+        match self.pointer.gesture(event, now)? {
+            ListGesture::Close => {
+                Some(self.closes(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)))
+            }
+            ListGesture::Scroll(forward) => {
+                let code = if forward { KeyCode::Down } else { KeyCode::Up };
+                Some(self.closes(KeyEvent::new(code, KeyModifiers::NONE)))
+            }
+            ListGesture::Select(index) | ListGesture::Activate(index) => {
+                self.selected = index;
+                Some(false)
+            }
+        }
     }
 
     fn keep_selection_visible(&mut self, len: usize) {
@@ -158,15 +182,18 @@ impl Help {
         let width = area.width.saturating_sub(8);
         let height = height.max(5).min(center.height);
         let title = Line::from(self.topic.title()).centered();
-        let content = if matches!(self.topic, HelpTopic::HistoryFiles) {
+        let surface = if matches!(self.topic, HelpTopic::HistoryFiles) {
             dialog_surface_with_tinted_shadow(frame, center, width, height, title, PANEL)
         } else {
-            dialog_surface(frame, center, width, height, title, PANEL)
+            dialog_surface_layout(frame, center, width, height, title, PANEL)
         };
+        let content = surface.content;
         self.rows = usize::from(content.height).max(1);
         self.keep_selection_visible(len);
 
         let highlight = content.inner(Margin::new(1, 0));
+        self.pointer
+            .frame(highlight, self.first, len, surface.close);
         let calculator = matches!(self.topic, HelpTopic::Calculator);
         for (index, entry) in self
             .topic

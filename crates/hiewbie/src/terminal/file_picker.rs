@@ -6,11 +6,13 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use hiewbie::file::FileSource;
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent,
+};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
@@ -18,7 +20,8 @@ use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
 use super::help::{Help, HelpTopic};
-use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface, render_full_function_bar};
+use super::mouse::{ListGesture, ListPointer};
+use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
 use super::{TerminalGuard, Ui, escaped_text, is_control_char};
 use filter::FilterInput;
 
@@ -50,6 +53,7 @@ pub(super) fn browse(
     }
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
+    picker.pointer.reset();
     picker.reload();
     loop {
         guard.set_input_caret(picker.filter_input.is_some() && picker.help.is_none())?;
@@ -61,26 +65,37 @@ pub(super) fn browse(
             }
             picker.render(frame);
         })?;
-        match event::read()? {
-            Event::Key(key) => match picker.key(key) {
-                Action::Continue => {}
-                Action::Close => return Ok(BrowseOutcome::Close),
-                Action::History => return Ok(BrowseOutcome::History),
-                Action::Open(path) => {
-                    if editor
-                        .as_ref()
-                        .is_some_and(|ui| ui.editor.document().source().path() == path)
-                    {
-                        return Ok(BrowseOutcome::Close);
-                    }
-                    match FileSource::open(&path) {
-                        Ok(source) => return Ok(BrowseOutcome::Open(source)),
-                        Err(error) => picker.report_error(&path, &error),
+        let action = loop {
+            match event::read()? {
+                Event::Key(key) => break picker.key(key),
+                Event::Mouse(event) if guard.mouse_enabled => {
+                    if let Some(action) = picker.mouse(event, Instant::now()) {
+                        break action;
                     }
                 }
-            },
-            Event::Resize(_, _) => {}
-            _ => continue,
+                Event::Resize(_, _) => {
+                    picker.pointer.reset();
+                    break Action::Continue;
+                }
+                _ => {}
+            }
+        };
+        match action {
+            Action::Continue => {}
+            Action::Close => return Ok(BrowseOutcome::Close),
+            Action::History => return Ok(BrowseOutcome::History),
+            Action::Open(path) => {
+                if editor
+                    .as_ref()
+                    .is_some_and(|ui| ui.editor.document().source().path() == path)
+                {
+                    return Ok(BrowseOutcome::Close);
+                }
+                match FileSource::open(&path) {
+                    Ok(source) => return Ok(BrowseOutcome::Open(source)),
+                    Err(error) => picker.report_error(&path, &error),
+                }
+            }
         }
     }
 }
@@ -178,6 +193,7 @@ pub(super) struct FilePicker {
     filter_input: Option<FilterInput>,
     error: Option<String>,
     help: Option<Help>,
+    pointer: ListPointer,
 }
 
 impl FilePicker {
@@ -205,6 +221,7 @@ impl FilePicker {
             filter_input: None,
             error: None,
             help: None,
+            pointer: ListPointer::default(),
         }
     }
 
@@ -304,6 +321,7 @@ impl FilePicker {
         if key.kind == KeyEventKind::Release {
             return Action::Continue;
         }
+        self.pointer.reset();
         if let Some(help) = &mut self.help {
             if help.closes(key) {
                 self.help = None;
@@ -357,6 +375,31 @@ impl FilePicker {
         Action::Continue
     }
 
+    fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Action> {
+        if let Some(help) = &mut self.help {
+            if help.mouse(event, now)? {
+                self.help = None;
+            }
+            return Some(Action::Continue);
+        }
+
+        let key = match self.pointer.gesture(event, now)? {
+            ListGesture::Select(row) => {
+                self.selected = row;
+                self.scroll();
+                return Some(Action::Continue);
+            }
+            ListGesture::Activate(row) => {
+                self.selected = row;
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(KeyEvent::new(key, KeyModifiers::NONE)))
+    }
+
     fn change_order(&mut self, key: KeyCode) {
         let selection = self.selected_name().map(OsStr::to_owned);
         match key {
@@ -400,6 +443,7 @@ impl FilePicker {
     fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
         if area.is_empty() {
+            self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             return;
         }
         let size_width = self.size_width;
@@ -415,7 +459,7 @@ impl FilePicker {
             area.width,
             area.height.saturating_sub(1),
         );
-        let columns = dialog_surface(
+        let surface = dialog_surface_layout(
             frame,
             centered,
             name_width.saturating_add(other_width),
@@ -423,9 +467,13 @@ impl FilePicker {
             Line::raw(escaped_text(&self.directory.to_string_lossy())).centered(),
             HEADER,
         );
-        let body = columns.inner(Margin::new(1, 0));
+        let body = surface.content.inner(Margin::new(1, 0));
         self.rows = usize::from(body.height).max(1);
         self.scroll();
+        if self.filter_input.is_none() && self.help.is_none() && self.error.is_none() {
+            self.pointer
+                .frame(body, self.first, self.order.len(), surface.close);
+        }
 
         if !body.is_empty() {
             let marker = if self.limited {
@@ -458,7 +506,10 @@ impl FilePicker {
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
         if let Some(input) = &self.filter_input {
-            input.render(frame, area, self.help.is_none());
+            let close = input.render(frame, area, self.help.is_none());
+            if self.help.is_none() {
+                self.pointer.frame(Rect::default(), 0, 0, close);
+            }
         }
         if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
@@ -479,12 +530,13 @@ impl FilePicker {
             );
         }
         if let Some(error) = &self.error {
-            let rect = dialog_surface(frame, area, 66, 7, Line::default(), ERROR);
+            let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
+            self.pointer.frame(Rect::default(), 0, 0, error_box.close);
             frame.render_widget(
                 Paragraph::new(error.as_str())
                     .wrap(ratatui::widgets::Wrap { trim: true })
                     .style(ERROR),
-                rect,
+                error_box.content,
             );
         }
     }

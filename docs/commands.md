@@ -282,6 +282,12 @@ The browser bounds each directory scan at 16,384 entries and marks a
 truncated listing with `+`. It passes the native path to the same file
 adapter used at startup.
 
+The mouse works in Files, History, and the argument list. A left click selects
+a visible entry, and two complete clicks on the same cell open it as Enter
+would. The wheel moves the highlight through the list. The title's `[x]`
+closes the active list, its filter or error, or nested Help through its usual
+Escape path.
+
 ### File history and arguments
 
 Ctrl+Backspace opens history from a view. Ctrl+H is the fallback for terminals

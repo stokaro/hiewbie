@@ -98,6 +98,7 @@ struct TerminalGuard {
     alternate: bool,
     paste: bool,
     mouse: bool,
+    mouse_enabled: bool,
     cursor_hidden: bool,
     caret: Option<ActiveCaret>,
 }
@@ -109,6 +110,7 @@ impl TerminalGuard {
             alternate: false,
             paste: false,
             mouse: false,
+            mouse_enabled: false,
             cursor_hidden: false,
             caret: None,
         };
@@ -186,10 +188,10 @@ pub(crate) fn run(
     settings: crate::hiew_ini::Settings,
 ) -> io::Result<()> {
     let mut guard = TerminalGuard::enter()?;
-    let mouse_enabled = settings.mouse && {
+    if settings.mouse {
         guard.mouse = true;
-        mouse::capture(true).is_ok()
-    };
+        guard.mouse_enabled = mouse::capture(true).is_ok();
+    }
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
     // Both buffers are empty. Clear the alternate screen without querying
@@ -226,7 +228,7 @@ pub(crate) fn run(
                 let action = match event::read()? {
                     Event::Key(key) => ui.key(key),
                     Event::Mouse(event) => {
-                        let action = mouse_enabled.then(|| ui.mouse(event)).flatten();
+                        let action = guard.mouse_enabled.then(|| ui.mouse(event)).flatten();
                         if let Some(action) = action {
                             action
                         } else {

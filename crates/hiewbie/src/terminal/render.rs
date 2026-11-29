@@ -197,7 +197,8 @@ impl<S: ByteSource> Ui<S> {
                 Line::default(),
                 PANEL,
                 DialogFrame::WithoutClose,
-            );
+            )
+            .content;
             if content.height != 0 {
                 frame.render_widget(
                     Paragraph::new("Processing...").centered().style(PANEL),
@@ -850,6 +851,22 @@ pub(super) fn dialog_surface<'a>(
     title: impl Into<Line<'a>>,
     style: Style,
 ) -> Rect {
+    dialog_surface_layout(frame, area, width, height, title, style).content
+}
+
+pub(super) struct DialogSurface {
+    pub(super) content: Rect,
+    pub(super) close: Rect,
+}
+
+pub(super) fn dialog_surface_layout<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -868,7 +885,7 @@ pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     height: u16,
     title: impl Into<Line<'a>>,
     style: Style,
-) -> Rect {
+) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -897,6 +914,7 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
         style,
         DialogFrame::BottomTitle,
     )
+    .content
 }
 
 enum DialogFrame {
@@ -914,7 +932,7 @@ fn draw_dialog(
     title: Line<'_>,
     style: Style,
     frame_style: DialogFrame,
-) -> Rect {
+) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let surface = popup(area, width, height.min(available.height));
     let shadow = Rect::new(
@@ -933,15 +951,19 @@ fn draw_dialog(
     );
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
-    if !matches!(frame_style, DialogFrame::WithoutClose)
+    let close = if !matches!(frame_style, DialogFrame::WithoutClose)
         && surface.width >= 3
         && surface.height >= 5
     {
+        let close = Rect::new(surface.right() - 3, surface.y, 3, 1);
         frame.render_widget(
             Paragraph::new("[x]").style(style.fg(Color::DarkGray)),
-            Rect::new(surface.right() - 3, surface.y, 3, 1),
+            close,
         );
-    }
+        close
+    } else {
+        Rect::default()
+    };
 
     let inset = surface.inner(Margin::new(
         if surface.width >= 27
@@ -964,7 +986,7 @@ fn draw_dialog(
     };
     let content = border.inner(inset);
     frame.render_widget(border, inset);
-    content
+    DialogSurface { content, close }
 }
 
 fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, selected: ModeChoice) {

@@ -5,7 +5,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use crate::terminal::render::{PANEL, dialog_surface};
+use crate::terminal::render::{PANEL, dialog_surface_layout};
 
 const MAX_PATTERN: usize = 40;
 const FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
@@ -71,24 +71,24 @@ impl FilterInput {
         }
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, show_caret: bool) {
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, show_caret: bool) -> Rect {
         let center = Rect::new(
             area.x,
             area.y.saturating_add(1),
             area.width,
             area.height.saturating_sub(1),
         );
-        let body = dialog_surface(
+        let surface = dialog_surface_layout(
             frame,
             center,
             48,
             5,
             Line::raw("Enter filter").centered(),
             PANEL,
-        )
-        .inner(Margin::new(1, 0));
+        );
+        let body = surface.content.inner(Margin::new(1, 0));
         if body.is_empty() {
-            return;
+            return surface.close;
         }
         let width = usize::from(body.width);
         let first = self.cursor.saturating_sub(width - 1);
@@ -102,6 +102,7 @@ impl FilterInput {
         if show_caret {
             frame.set_cursor_position((body.x + (self.cursor - first) as u16, body.y));
         }
+        surface.close
     }
 }
 

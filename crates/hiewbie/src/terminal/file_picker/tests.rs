@@ -230,3 +230,60 @@ fn windows_file_picker_uses_the_read_only_and_archive_flags() {
     fs::set_permissions(&file, ordinary).unwrap();
     assert_eq!(flags, ['r', 'a', '.', '.']);
 }
+
+#[test]
+fn mouse_selects_scrolls_opens_and_isolates_the_filter() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("directory");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("inside.bin"), b"abc").unwrap();
+    fs::write(root.path().join("ordinary.bin"), b"other").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+
+    let event = |kind, x, y| MouseEvent {
+        kind,
+        column: x,
+        row: y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let now = Instant::now();
+    assert!(picker.mouse(event(Down(Left), 25, 15), now).is_none());
+    assert!(matches!(
+        picker.mouse(event(ScrollDown, 25, 5), now),
+        Some(Action::Continue)
+    ));
+    assert_eq!(picker.selected_name(), Some(OsStr::new("directory")));
+    press(&mut picker, KeyCode::F(10));
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    assert!(picker.mouse(event(Down(Left), 25, 6), now).is_none());
+    assert!(picker.mouse(event(Down(Left), 61, 10), now).is_none());
+    assert!(matches!(
+        picker.mouse(event(Up(Left), 61, 10), now),
+        Some(Action::Continue)
+    ));
+    assert!(picker.filter_input.is_none());
+    assert_eq!(picker.directory, root.path());
+
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(
+            picker.mouse(event(Down(Left), 25, 5), now),
+            Some(Action::Continue)
+        ));
+        picker.mouse(event(Up(Left), 25, 5), now);
+    }
+    assert_eq!(picker.directory, directory);
+    assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    assert!(matches!(
+        picker.mouse(event(Down(Left), 25, 5), now),
+        Some(Action::Continue)
+    ));
+    assert!(picker.mouse(event(Up(Left), 25, 5), now).is_none());
+    assert_eq!(picker.selected_name(), Some(OsStr::new("inside.bin")));
+}
