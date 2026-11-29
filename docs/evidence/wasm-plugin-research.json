@@ -1,0 +1,219 @@
+{
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64"
+  },
+  "guestArtifacts": {
+    "c": {
+      "bytes": 328,
+      "sha256": "3e6f15308fd849298e587ed46a1abad3a774498844cb6d54e705f90cd95f79b4"
+    },
+    "rust": {
+      "bytes": 223,
+      "sha256": "cde8e9a24aff49ef4798870f0977f63f80552e78ea90832213589dc960701960"
+    }
+  },
+  "native": {
+    "executableBytes": 4201312,
+    "processElapsedMs": 38.684625,
+    "processPeakRssBytes": 3784704,
+    "cases": [
+      {
+        "engine": "wasmi-2.0.4",
+        "language": "c",
+        "module_bytes": 328,
+        "load_us": 1389,
+        "run_us": 144,
+        "file_bytes": 4294971424,
+        "offset": 4294967312,
+        "source_read_bytes": 20,
+        "source_max_read": 5
+      },
+      {
+        "engine": "wasmi-2.0.4",
+        "language": "rust",
+        "module_bytes": 223,
+        "load_us": 29,
+        "run_us": 10,
+        "file_bytes": 4294971424,
+        "offset": 4294967312,
+        "source_read_bytes": 20,
+        "source_max_read": 5
+      },
+      {
+        "case": "wrong-version",
+        "result": "guest requests an incompatible ABI version"
+      },
+      {
+        "case": "capability",
+        "result": "guest imports require an unavailable capability"
+      },
+      {
+        "case": "start",
+        "result": "expected validated Core Wasm without a start function"
+      },
+      {
+        "case": "memory",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "grow",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "bad-pointer",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "bad-length",
+        "result": "guest returned a different length than the selection"
+      },
+      {
+        "case": "trap",
+        "result": "guest trapped before it returned a proposal"
+      },
+      {
+        "case": "spin",
+        "result": "guest exhausted its instruction budget"
+      },
+      {
+        "case": "missing-entry",
+        "result": "guest does not expose the required ABI functions and memory"
+      },
+      {
+        "case": "document-gates",
+        "result": "pass"
+      }
+    ]
+  },
+  "browser": {
+    "ok": true,
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "fileSize": 4294967317,
+    "offset": 4294967312,
+    "readSize": 5,
+    "guests": [
+      {
+        "language": "c",
+        "size": 328,
+        "elapsedMs": 94,
+        "workMs": 12.399999976158142,
+        "sha256": "3e6f15308fd849298e587ed46a1abad3a774498844cb6d54e705f90cd95f79b4"
+      },
+      {
+        "language": "rust",
+        "size": 223,
+        "elapsedMs": 75.19999998807907,
+        "workMs": 17.19999998807907,
+        "sha256": "cde8e9a24aff49ef4798870f0977f63f80552e78ea90832213589dc960701960"
+      }
+    ],
+    "rejected": [
+      "wrong-version",
+      "capability",
+      "start",
+      "memory",
+      "grow",
+      "bad-pointer",
+      "bad-length",
+      "trap",
+      "spin",
+      "missing-entry"
+    ],
+    "cancellation": "explicit and deadline",
+    "componentBytes": 685,
+    "componentDirect": false,
+    "adapterMs": 7.699999988079071,
+    "componentSha256": "0eefd8e4308ef3dfd32f998bee6512fe841c9c93386fb8d53d56aae8b669e97d",
+    "interpreterWasmBytes": 2003250
+  },
+  "component": {
+    "bytes": 685,
+    "sha256": "0eefd8e4308ef3dfd32f998bee6512fe841c9c93386fb8d53d56aae8b669e97d",
+    "runtime": "wasmtime 36.0.12 (6c0a7fc9c 2026-06-24)",
+    "processElapsedMs": 72.493958,
+    "browserAdapter": {
+      "component.core.wasm": 428,
+      "component.js": 45582
+    }
+  },
+  "toolchain": {
+    "rustc": "1.90.0",
+    "clang": "Homebrew 23.1.6",
+    "wasmLd": "Homebrew LLD 22.1.8",
+    "jco": "1.16.1"
+  },
+  "windows": {
+    "host": "Windows Server Core x64 NT 10.0.20348.0",
+    "target": "x86_64-pc-windows-gnu",
+    "guestArtifactIdentities": "Same generated C and Rust artifacts as the macOS and Chromium runs",
+    "cases": [
+      {
+        "engine": "wasmi-2.0.4",
+        "language": "c",
+        "module_bytes": 328,
+        "load_us": 957,
+        "run_us": 285,
+        "file_bytes": 4294971424,
+        "offset": 4294967312,
+        "source_read_bytes": 20,
+        "source_max_read": 5
+      },
+      {
+        "engine": "wasmi-2.0.4",
+        "language": "rust",
+        "module_bytes": 223,
+        "load_us": 103,
+        "run_us": 49,
+        "file_bytes": 4294971424,
+        "offset": 4294967312,
+        "source_read_bytes": 20,
+        "source_max_read": 5
+      },
+      {
+        "case": "wrong-version",
+        "result": "guest requests an incompatible ABI version"
+      },
+      {
+        "case": "capability",
+        "result": "guest imports require an unavailable capability"
+      },
+      {
+        "case": "start",
+        "result": "expected validated Core Wasm without a start function"
+      },
+      {
+        "case": "memory",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "grow",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "bad-pointer",
+        "result": "guest memory exceeds its budget or supplied an invalid span"
+      },
+      {
+        "case": "bad-length",
+        "result": "guest returned a different length than the selection"
+      },
+      {
+        "case": "trap",
+        "result": "guest trapped before it returned a proposal"
+      },
+      {
+        "case": "spin",
+        "result": "guest exhausted its instruction budget"
+      },
+      {
+        "case": "missing-entry",
+        "result": "guest does not expose the required ABI functions and memory"
+      },
+      {
+        "case": "document-gates",
+        "result": "pass"
+      }
+    ]
+  }
+}

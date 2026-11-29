@@ -250,6 +250,12 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 
 ## EXT
 
+The [executable Wasm probe](adr/0008-wasm-plugin-runtime.md) exercises two guest languages
+through a native interpreter and Chromium worker. It verifies revision-bound
+proposals, discovery errors, cancellation, and bounded access above 4 GiB.
+The experiment qualifies the approach for #154. EXT coverage still depends on
+the shipped editor, command discovery, and full extension points.
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. Annotation, view, and format hooks remain open. |
