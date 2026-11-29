@@ -26,7 +26,8 @@ case "$target" in
         base_file=base-aarch64.txz
         image=FreeBSD-14.5-RELEASE-arm64-aarch64-BASIC-CI-ufs.raw.xz
         emulator=qemu-system-aarch64
-        origins=(https://ftp.freebsd.org/pub/FreeBSD https://download.freebsd.org)
+        # The canonical download and legacy ftp hosts share FreeBSD's CDN.
+        origins=(https://mirrors.rit.edu/FreeBSD https://ftp.de.freebsd.org/FreeBSD https://download.freebsd.org)
         ;;
     *) echo "Unsupported FreeBSD release target: $target" >&2; exit 2 ;;
 esac
