@@ -17,7 +17,8 @@ use windows_sys::Win32::{
         GetSecurityDescriptorControl, GetSecurityDescriptorLength, GetSecurityDescriptorSacl,
         GetTokenInformation, InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION,
         OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT,
-        SE_DACL_PROTECTED, SECURITY_DESCRIPTOR_RELATIVE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        SE_DACL_PROTECTED, SECURITY_DESCRIPTOR_RELATIVE, SetKernelObjectSecurity, TOKEN_QUERY,
+        TOKEN_USER, TokenUser,
     },
     Storage::FileSystem::{
         BACKUP_SECURITY_DATA, FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC,
@@ -172,11 +173,17 @@ impl SecuritySnapshot {
         }
         // Keep the authorized handle open until success or rollback. The
         // source DACL need not grant WRITE_DAC on newly opened descriptors.
-        let writer = reopen_synchronous(
-            handle,
-            READ_CONTROL | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE,
-        )?;
-        let published = write_backup_descriptor(writer.as_handle(), &source.descriptor)
+        let mut access = READ_CONTROL | WRITE_DAC;
+        if source.access.dacl.protected {
+            access |= WRITE_OWNER | GENERIC_WRITE;
+        }
+        let writer = reopen_synchronous(handle, access)?;
+        let install = if source.access.dacl.protected {
+            write_backup_descriptor(writer.as_handle(), &source.descriptor)
+        } else {
+            write_unprotected_dacl(writer.as_handle(), &source.descriptor)
+        };
+        let published = install
             .and_then(|()| check_access(handle, expected))
             .and_then(|()| {
                 if backup_descriptor(handle)? != source.descriptor {
@@ -422,6 +429,31 @@ fn write_backup_descriptor(handle: BorrowedHandle<'_>, descriptor: &[u8]) -> io:
     record.extend_from_slice(&0_u32.to_le_bytes()); // Unnamed security stream
     record.extend_from_slice(descriptor);
     backup_write(handle, &record, true)
+}
+
+fn write_unprotected_dacl(handle: BorrowedHandle<'_>, descriptor: &[u8]) -> io::Result<()> {
+    let (chunks, remainder) = descriptor.as_chunks::<4>();
+    if !remainder.is_empty() {
+        return Err(unsupported(
+            "the Windows security descriptor is not word-aligned",
+        ));
+    }
+    let words = Words(
+        chunks
+            .iter()
+            .map(|bytes| u32::from_le_bytes(*bytes))
+            .collect(),
+    );
+    // SAFETY: The descriptor was obtained from GetSecurityInfo and remains
+    // valid in word-aligned storage. This modifies only the DACL via the
+    // verified stage handle. The caller re-reads it before publishing.
+    bool_result(unsafe {
+        SetKernelObjectSecurity(
+            handle.as_raw_handle(),
+            DACL_SECURITY_INFORMATION,
+            words.pointer(),
+        )
+    })
 }
 
 fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()> {
