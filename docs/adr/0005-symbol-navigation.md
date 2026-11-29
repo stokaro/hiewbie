@@ -189,12 +189,30 @@ are displayed without recursively resolving chains. All TLS section types remain
 unavailable as process addresses, including file-backed templates and descriptors.
 STABS and unnamed records are omitted with explicit notes.
 
-Export tries, `LC_DYLD_INFO` binding/rebase streams, chained fixups, and
-`LC_DYSYMTAB` indirect/stub bindings are not decoded. Their presence produces
-specific coverage notes; applicable dyld/link-edit range bounds are still
-checked. Missing or empty nlist data does not establish that an image has no
-imports or exports. Modern stripped Mach-O files particularly require this
-distinction.
+The on-demand dyld inventory reads export tries from both dyld command
+families, classic rebase and ordinary/weak/lazy bind streams, indirect-symbol
+indices used by pointer and stub sections, and chained fixups. Loader rows
+precede ordinary nlist rows so that each source remains available in one
+inventory. A reexport retains the destination name and library ordinal. A
+resolver export retains its stub and resolver offsets and can follow the
+file-backed stub. Only backed pointer slots receive import-slot targets.
+An import table entry, a bind opcode, and its file slot have distinct
+provenance. Classic repeated operations can share one emitting opcode span.
+
+Chained formats 1, 2, 3, 6, 9, and 12 decode supported plain and authenticated
+layouts in little-endian images of the correct width. Signed addends, top-byte
+tags, and authentication fields remain file facts. Authenticated or tagged
+rebases retain their preferred target in the detail without a navigable
+runtime value. Unsupported layouts retain their segment descriptor and no
+inferred slot. Compressed chained name pools, old threaded bind opcodes,
+firmware and shared-cache pointer layouts remain raw.
+
+Header inspection reads descriptors and maps raw payload ranges without
+decoding streams. A malformed stream or chain segment reports its offset and
+leaves independent data visible. Symbol records and navigation use the current
+logical generation and selected fat member. Decode treats indirect operands in
+a Mach-O with loader pointer metadata as file slots. It does not identify
+possible pre-bind stub helpers or encoded pointer bytes as destinations.
 
 ## Resource and failure boundaries
 
@@ -214,7 +232,8 @@ strings additionally stop at their declared table/directory or mapping boundary.
 | ELF section headers | 131,072, subject to the cumulative read budget |
 | Mach-O load commands/sections | 4,096 per applicable bounded traversal |
 | ELF raw symbol records | 16,384 cumulatively across symbol sections |
-| Mach-O nlist records | 16,384 |
+| Mach-O nlist records and export trie visits | 16,384 each |
+| One Mach-O dyld payload and its retained chained import name text | 512 KiB each |
 | PE export address/name arrays | 16,384 entries per array; aliases share the output-row budget |
 | PE import descriptors / thunks | 16,384 non-null entries per bounded traversal, plus a terminating read |
 | Headless displayed rows | 64 after filtering, with the omitted count and coverage notes |

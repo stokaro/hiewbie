@@ -110,7 +110,8 @@ The symbol-reader work uses published layout facts from these primary sources:
 | System V gABI 4.2 [sections](https://gabi.xinuos.com/v42/elf/03-sheader.html), [string tables](https://gabi.xinuos.com/v42/elf/04-strtab.html), and [symbol tables](https://gabi.xinuos.com/v42/elf/05-symtab.html) | ELF32/64 section-backed symbol records, links, bindings, visibility, values, and string boundaries |
 | System V gABI [dynamic linking](https://gabi.xinuos.com/elf/08-dynamic.html), the GNU [dynamic linking supplement](https://sourceware.org/gnu-gabi/program-loading-and-dynamic-linking.txt), and the LSB [symbol versioning ABI](https://refspecs.linuxfoundation.org/LSB_3.1.1/LSB-Core-generic/LSB-Core-generic/symversion.html) | Dynamic tags, System V and GNU hash geometry, and version indices/records. The loader fixtures use generated integer fields and original names. |
 | Arm [ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#553symbol-values), consulted 2026-11-28 | ARM/Thumb instruction-state encoding in function symbol values |
-| Apple XNU [loader.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h) and [nlist.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/nlist.h) at `43a90889846e00bfb5cf1d255cdc0a701a1e05a4` | Mach-O section/nlist layouts, symbol flags, dylib dependency ordinals, and explicit dyld-metadata gaps |
+| Apple XNU [loader.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h) and [nlist.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/nlist.h) at `43a90889846e00bfb5cf1d255cdc0a701a1e05a4` | Mach-O sections, nlist, library ordinals, indirect tables, bind/rebase opcodes and export-trie flags |
+| Apple dyld [fixup-chains.h](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h) and [MachOFile.cpp](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOFile.cpp) | Chained table geometry, word layouts, addends and page start indexing |
 
 The [readers](../crates/hiewbie-core/src/symbols.rs), their per-format tests, and
 the shared [fixture generators](../tests/fixtures/symbol_images.rs) are original
@@ -122,7 +123,7 @@ continues to apply.
 
 Fixture coverage establishes the implemented table subset and failure handling.
 It does not establish a complete PE loader inventory, sectionless ELF dynamic
-symbol resolution, dyld export/binding reconstruction, native-platform execution,
+symbol runtime resolution, all dyld encoding variants, native-platform execution,
 or original-HIEW runtime parity. Those limitations and the distinction between
 metadata records and navigable targets are explicit in ADR 0005.
 

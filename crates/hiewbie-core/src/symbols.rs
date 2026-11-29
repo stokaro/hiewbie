@@ -29,6 +29,7 @@ pub enum SymbolKind {
     Defined,
     Import,
     Export,
+    Fixup,
 }
 
 impl std::fmt::Display for SymbolKind {
@@ -37,6 +38,7 @@ impl std::fmt::Display for SymbolKind {
             Self::Defined => "symbol",
             Self::Import => "import",
             Self::Export => "export",
+            Self::Fixup => "fixup",
         })
     }
 }

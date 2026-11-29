@@ -318,12 +318,23 @@ impl Analysis {
         Ok(offset)
     }
 
+    pub fn has_macho_loader_pointers(&self) -> bool {
+        self.executable
+            .as_ref()
+            .is_some_and(|image| image.mach_o_dyld.pointer_fixups)
+    }
+
     pub fn indirect_destination<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         slot: VirtualAddress,
         width: usize,
     ) -> Result<(VirtualAddress, FileOffset), Error> {
+        if self.has_macho_loader_pointers() {
+            return Err(analysis_error(
+                "Mach-O loader pointer has no static code destination",
+            ));
+        }
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }

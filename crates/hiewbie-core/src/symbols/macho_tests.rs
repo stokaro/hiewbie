@@ -1,5 +1,9 @@
 //! Generated integer-field fixtures only; no executable samples are imported.
 
+use crate::formats::macho::dyld::{
+    LC_DYLD_CHAINED_FIXUPS, LC_DYLD_EXPORTS_TRIE, LC_DYLD_INFO_ONLY,
+};
+
 use super::*;
 use crate::formats::Endian;
 use crate::instructions::DecodeMode;
@@ -428,7 +432,7 @@ fn thumb_mode_is_marked_only_for_aligned_arm_definitions() {
 }
 
 #[test]
-fn missing_nlist_preserves_explicit_modern_loader_coverage_gaps() {
+fn zero_length_loader_payloads_do_not_create_symbol_rows() {
     let endian = Endian::Little;
     let commands = [
         command(LC_DYLD_INFO_ONLY, 48, endian),
@@ -441,15 +445,12 @@ fn missing_nlist_preserves_explicit_modern_loader_coverage_gaps() {
     put32(&mut fixture.bytes, fixture.symtab, 0x1b, endian);
     let (_, table) = inspect(fixture.bytes).unwrap();
     assert!(table.entries.is_empty());
-    for gap in [
-        "No Mach-O LC_SYMTAB",
-        "export trie",
-        "bind/rebase",
-        "chained fixups",
-        "LC_DYSYMTAB",
-    ] {
-        assert!(table.notes.iter().any(|note| note.contains(gap)), "{gap}");
-    }
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("No Mach-O LC_SYMTAB"))
+    );
 }
 
 #[test]
@@ -758,35 +759,35 @@ fn invalid_utf8_names_are_lossy_text_without_changing_underlying_bytes() {
     assert_eq!(document.source().as_slice(), original);
 }
 
+struct Sparse {
+    prefix: Vec<u8>,
+    member: Vec<u8>,
+    member_offset: u64,
+    bytes_read: usize,
+}
+impl ByteSource for Sparse {
+    fn len(&self) -> u64 {
+        self.member_offset + self.member.len() as u64
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+        let start = offset.get();
+        let length = self.len().saturating_sub(start).min(out.len() as u64) as usize;
+        out[..length].fill(0);
+        for (base, bytes) in [(0, &self.prefix), (self.member_offset, &self.member)] {
+            let low = start.max(base);
+            let high = (start + length as u64).min(base + bytes.len() as u64);
+            if low < high {
+                out[(low - start) as usize..(high - start) as usize]
+                    .copy_from_slice(&bytes[(low - base) as usize..(high - base) as usize]);
+            }
+        }
+        self.bytes_read += length;
+        Ok(length)
+    }
+}
 #[test]
 fn fat64_global_symbol_offsets_can_exceed_four_gibibytes() {
-    struct Sparse {
-        prefix: Vec<u8>,
-        member: Vec<u8>,
-        member_offset: u64,
-        bytes_read: usize,
-    }
-    impl ByteSource for Sparse {
-        fn len(&self) -> u64 {
-            self.member_offset + self.member.len() as u64
-        }
-
-        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
-            let start = offset.get();
-            let length = self.len().saturating_sub(start).min(out.len() as u64) as usize;
-            out[..length].fill(0);
-            for (base, bytes) in [(0, &self.prefix), (self.member_offset, &self.member)] {
-                let low = start.max(base);
-                let high = (start + length as u64).min(base + bytes.len() as u64);
-                if low < high {
-                    out[(low - start) as usize..(high - start) as usize]
-                        .copy_from_slice(&bytes[(low - base) as usize..(high - base) as usize]);
-                }
-            }
-            self.bytes_read += length;
-            Ok(length)
-        }
-    }
     let fixture = fixture(64, Endian::Big);
     let offset = (1_u64 << 32) + 0x1000;
     let record = fixture.symbols as u64;
@@ -813,4 +814,348 @@ fn fat64_global_symbol_offsets_can_exceed_four_gibibytes() {
         Ok(FileOffset::new(offset + target))
     );
     assert!(document.source().bytes_read < 16 * 1024);
+}
+
+#[path = "../../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
+
+#[test]
+fn loader_rows_have_exact_records_with_or_without_nlist() {
+    use dyld_fixture as f;
+    let (image, modern) = inspect(f::modern(6)).unwrap();
+    let definition = named(&modern, "_def");
+    assert_eq!(definition.record.offset.get(), (f::EXPORT + 23) as u64);
+    assert_eq!(definition.record.len, 3);
+    assert_eq!(
+        definition.target.file_offset(&image).unwrap().get(),
+        f::CODE as u64
+    );
+    let forward = named(&modern, "_fwd");
+    assert_eq!(forward.target, SymbolTarget::Unavailable);
+    assert_eq!(forward.ordinal, Some(1));
+    assert!(forward.detail.contains("reexport of _x"));
+    assert!(
+        named(&modern, "_res")
+            .detail
+            .contains("resolver offset 0x410")
+    );
+    let binding = named(&modern, "_target");
+    assert_eq!(binding.record.offset.get(), f::SLOT as u64);
+    assert_eq!(binding.record.len, 8);
+    assert_eq!(
+        binding.target,
+        SymbolTarget::ImportSlot(VirtualAddress::new(f::BASE + f::SLOT as u64))
+    );
+    assert!(binding.detail.contains("weak import"));
+    assert!(modern.entries.iter().any(|entry| {
+        entry.record.offset.get() == (f::CHAIN + 64) as u64
+            && entry.target == SymbolTarget::Unavailable
+            && entry.name == "_target"
+    }));
+    let rebase = named(&modern, "Rebase");
+    assert_eq!(rebase.record.offset.get(), (f::SLOT + 8) as u64);
+    assert_eq!(
+        rebase.target.file_offset(&image).unwrap().get(),
+        f::CODE as u64
+    );
+
+    let (image, classic) = inspect(f::classic()).unwrap();
+    let header = named(&classic, "__mh_execute_header");
+    assert_eq!(header.target.file_offset(&image).unwrap().get(), 0);
+    assert!(header.detail.contains("linker-defined"));
+    for (name, source, target) in [
+        ("_normal", f::BIND + 16, f::SLOT),
+        ("_lazy", f::LAZY + 11, f::SLOT + 8),
+        ("_weak", f::WEAK + 11, f::SLOT + 16),
+        ("_indr", f::INDIRECT, f::SLOT),
+    ] {
+        let entry = named(&classic, name);
+        assert_eq!(entry.record.offset.get(), source as u64, "{name}");
+        assert_eq!(
+            entry.target.file_offset(&image).unwrap().get(),
+            target as u64,
+            "{name}"
+        );
+    }
+    assert!(named(&classic, "_normal").detail.contains("addend -2"));
+    assert_eq!(
+        named(&classic, "_weak").library.as_deref(),
+        Some("<weak lookup>")
+    );
+    assert_eq!(
+        named(&classic, "LOCAL|ABS").record.offset.get(),
+        (f::INDIRECT + 4) as u64
+    );
+    assert_eq!(
+        named(&classic, "Rebase").record.offset.get(),
+        (f::REBASE + 4) as u64
+    );
+}
+
+#[test]
+fn arm64e_and_unknown_formats_keep_record_identity_and_no_guessed_addresses() {
+    use dyld_fixture as f;
+    for format in [1, 9, 12] {
+        let (_, table) = inspect(f::modern(format)).unwrap();
+        assert!(
+            named(&table, "_target")
+                .detail
+                .contains("authenticated key 2, diversity 0x1234, address diversity true")
+        );
+        let rebase = named(&table, "Rebase");
+        assert!(
+            rebase
+                .detail
+                .contains("preferred rebase target 0x100000400")
+        );
+        assert_eq!(rebase.target, SymbolTarget::Unavailable);
+    }
+    let (_, table) = inspect(f::modern(14)).unwrap();
+    let raw = named(&table, "Pointer format 14");
+    assert_eq!(raw.record.offset.get(), (f::CHAIN + 40) as u64);
+    assert_eq!(raw.target, SymbolTarget::Unavailable);
+    assert_eq!(named(&table, "_target").target, SymbolTarget::Unavailable);
+    assert_eq!(
+        named(&table, "_def").target,
+        SymbolTarget::Virtual(VirtualAddress::new(f::BASE + f::CODE as u64))
+    );
+}
+
+#[test]
+fn malformed_loader_families_leave_independent_rows_and_raw_spans() {
+    use dyld_fixture as f;
+    for (at, value, expected) in [
+        (f::EXPORT + 7, 0, "export trie cycle"),
+        (f::EXPORT + 22, 0xff, "truncated Mach-O dyld record"),
+        (f::EXPORT + 29, 9, "invalid Mach-O reexport ordinal"),
+        (f::BIND, 0x19, "Mach-O dyld library ordinal is invalid"),
+        (f::BIND + 17, 0x51, "unterminated Mach-O bind stream"),
+        (f::INDIRECT, 0x99, "Mach-O indirect nlist index is invalid"),
+    ] {
+        let mut bytes = f::classic();
+        bytes[at] = value;
+        let (image, table) = inspect(bytes).unwrap();
+        assert!(
+            table.notes.iter().any(|note| note.contains(expected)),
+            "{expected}: {:?}",
+            table.notes
+        );
+        assert_eq!(
+            named(&table, "_lazy")
+                .target
+                .file_offset(&image)
+                .unwrap()
+                .get(),
+            (f::SLOT + 8) as u64
+        );
+        assert!(image.records.iter().any(|row| {
+            row.target
+                .is_some_and(|target| target.offset.get() == f::EXPORT as u64 && target.len == 41)
+        }));
+    }
+    let mut bytes = f::classic();
+    bytes[f::BIND] = 0x20;
+    bytes[f::BIND + 1..f::BIND + 11].fill(0xff);
+    let (_, table) = inspect(bytes).unwrap();
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("oversized Mach-O dyld LEB128"))
+    );
+    assert!(table.entries.iter().any(|entry| entry.name == "_def"));
+    let mut bytes = f::modern(6);
+    f::put64(&mut bytes, f::SLOT, (1 << 63) | (1 << 51));
+    let (_, table) = inspect(bytes).unwrap();
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("overlapping or repeated Mach-O chained pointer"))
+    );
+    assert_eq!(named(&table, "_target").target, SymbolTarget::Unavailable);
+    assert!(table.entries.iter().any(|entry| entry.name == "_def"));
+}
+
+#[test]
+fn code_does_not_dereference_a_lazy_slot_into_a_stub_helper() {
+    use dyld_fixture as f;
+    let mut editor = Editor::new(Document::new(MemorySource::new(f::classic())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(f::CODE as u64)))
+        .unwrap();
+    let row = editor.code_rows(1).unwrap().remove(0);
+    assert!(row.operand.is_some());
+    assert_eq!(row.indirect_target, None);
+    assert!(editor.symbols().is_none());
+    editor
+        .dispatch(Command::FollowBranch(row.branch_number.unwrap()))
+        .unwrap();
+    assert_eq!(editor.mode(), crate::ViewMode::Hex);
+    assert_eq!(editor.cursor().get(), f::SLOT as u64);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.mode(), crate::ViewMode::Code);
+    assert_eq!(editor.cursor().get(), f::CODE as u64);
+    editor.refresh_symbols();
+    let bindings = &editor.symbols().unwrap().entries;
+    let import = bindings
+        .iter()
+        .position(|entry| entry.name == "_normal")
+        .unwrap();
+    editor.dispatch(Command::GotoSymbolRecord(import)).unwrap();
+    assert_eq!(editor.cursor().get(), (f::BIND + 16) as u64);
+    editor.dispatch(Command::GotoSymbol(import)).unwrap();
+    assert_eq!(editor.cursor().get(), f::SLOT as u64);
+}
+
+#[test]
+fn dyld_payload_reads_stay_lazy_across_fat32_and_sparse_fat64_members() {
+    use dyld_fixture as f;
+    for wide in [false, true] {
+        let offset = if wide { (1_u64 << 32) + 0x1000 } else { 0x1000 };
+        let member = f::modern(9);
+        let mut prefix = vec![0; if wide { 40 } else { 28 }];
+        let big = Endian::Big;
+        put32(
+            &mut prefix,
+            0,
+            if wide { 0xcafe_babf } else { 0xcafe_babe },
+            big,
+        );
+        put32(&mut prefix, 4, 1, big);
+        put32(&mut prefix, 8, 0x0100_000c, big);
+        if wide {
+            put64(&mut prefix, 16, offset, big);
+            put64(&mut prefix, 24, member.len() as u64, big);
+            put32(&mut prefix, 32, 12, big);
+        } else {
+            put32(&mut prefix, 16, offset as u32, big);
+            put32(&mut prefix, 20, member.len() as u32, big);
+            put32(&mut prefix, 24, 12, big);
+        }
+        let mut document = Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: offset,
+            bytes_read: 0,
+        });
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        let consumed = document.source().bytes_read;
+        assert!(consumed < 512, "{consumed} bytes read by headers");
+        let symbols = crate::symbols::inspect(&mut document, &image).unwrap();
+        assert!(document.source().bytes_read - consumed < 512);
+        let binding = named(&symbols, "_target");
+        assert_eq!(binding.record.offset.get(), offset + f::SLOT as u64);
+        assert_eq!(
+            binding.target.file_offset(&image).unwrap().get(),
+            offset + f::SLOT as u64
+        );
+        assert_eq!(
+            named(&symbols, "_def").record.offset.get(),
+            offset + (f::EXPORT + 23) as u64
+        );
+    }
+}
+
+#[test]
+fn find_references_repeats_and_returns_from_a_macho_import_slot() {
+    use dyld_fixture as f;
+    let mut bytes = f::modern(6);
+    let next_call = f::CODE + 0x20;
+    bytes[next_call..next_call + 2].copy_from_slice(&[0xff, 0x15]);
+    f::put32(&mut bytes, next_call + 2, (f::SLOT - next_call - 6) as u32);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+    editor.refresh_symbols();
+    let index = editor
+        .symbols()
+        .unwrap()
+        .entries
+        .iter()
+        .position(|row| row.name == "_target" && matches!(row.target, SymbolTarget::ImportSlot(_)))
+        .unwrap();
+    editor.dispatch(Command::GotoSymbol(index)).unwrap();
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for expected in [f::CODE, next_call] {
+        let target = FileOffset::new(expected as u64);
+        let mut actual = None;
+        for _ in 0..1024 {
+            if let Some(progress) = editor.step_search(16).unwrap()
+                && !matches!(progress, crate::SearchProgress::Pending { .. })
+            {
+                actual = Some(progress);
+                break;
+            }
+        }
+        assert_eq!(actual, Some(crate::SearchProgress::Found(target)));
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::NextReference).unwrap();
+    }
+    editor.cancel_search();
+    for expected in [next_call, f::CODE, next_call] {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor().get(), expected as u64);
+    }
+}
+
+#[test]
+fn chained_macho32_binds_and_rebases_with_its_declared_width() {
+    use dyld_fixture as f;
+    let (image, table) = inspect(f::modern(3)).unwrap();
+    let binding = named(&table, "_target");
+    assert_eq!(binding.record.len, 4);
+    assert!(binding.detail.contains("pointer addend 63"));
+    assert_eq!(
+        binding.target.file_offset(&image).unwrap().get(),
+        f::SLOT as u64
+    );
+    let rebase = named(&table, "Rebase");
+    assert_eq!(rebase.record.offset.get(), (f::SLOT + 4) as u64);
+    assert_eq!(
+        rebase.target.file_offset(&image).unwrap().get(),
+        f::CODE as u64
+    );
+}
+
+#[test]
+fn editing_a_chained_word_invalidates_a_previously_checked_slot() {
+    use dyld_fixture as f;
+    let mut editor = Editor::new(Document::new(MemorySource::new(f::modern(6))), false);
+    editor.refresh_symbols();
+    let id = editor
+        .symbols()
+        .unwrap()
+        .entries
+        .iter()
+        .position(|record| matches!(record.target, SymbolTarget::ImportSlot(_)))
+        .unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(f::SLOT as u64), &[7])
+        .unwrap();
+    assert!(editor.symbols().is_none());
+    editor.refresh_symbols();
+    let table = editor.symbols().unwrap();
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("chained bind import ordinal"))
+    );
+    assert!(
+        !table
+            .entries
+            .iter()
+            .any(|entry| matches!(entry.target, SymbolTarget::ImportSlot(_)))
+    );
+    assert!(editor.dispatch(Command::GotoSymbol(id)).is_err());
 }

@@ -338,7 +338,8 @@ the host CPU does not choose a different member or thread-state layout.
 | `LC_UNIXTHREAD` | Supported PC state selects the entry when `LC_MAIN` is absent | Unknown flavors remain raw; no state is decoded using a host structure layout |
 | `LC_THREAD` | Supported PC/state fields and checked PC target | The context does not select the process entry |
 | `LC_SYMTAB` | Descriptor and checked table ranges, referenced nlist metadata | Optional malformed/unavailable symbol backing can leave image mappings available with an unsupported record |
-| `LC_DYSYMTAB` | Descriptor fields and external/local relocation words | Loader-dependent dynamic patch bases and module/TOC/indirect tables are not interpreted |
+| `LC_DYSYMTAB` | Descriptor fields and external/local relocation words. Symbols exposes indirect indices and checked slot/stub targets | Loader-dependent dynamic patch bases and module/TOC tables remain raw |
+| `LC_DYLD_INFO(_ONLY)`, `LC_DYLD_EXPORTS_TRIE`, `LC_DYLD_CHAINED_FIXUPS` | Exact offset/length fields and target payload ranges. Symbols lazily reads supported dyld records | A malformed payload descriptor keeps its raw command and field bytes. Unsupported pointer encodings and runtime values remain unavailable |
 
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
