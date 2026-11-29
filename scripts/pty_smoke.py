@@ -1171,7 +1171,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "review x86 instruction patches", record=record) as session:
         def step(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            session.send(data, label, expect_output=checks[-1] if checks else None)
             for check in checks:
                 if session.output.find(check, before) < 0:
                     session.fail(f"missing assembler output {check!r} after {label}")
@@ -1202,10 +1202,7 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     with PtySession(binary, path, "reopen x86 instruction patch") as session:
         open_code(session)
         session.send(F3, "Begin a clean transaction on the reopened file")
-        before = len(session.output)
-        session.send(F2, "Seed assembly from the saved NOP")
-        if b"nop" not in session.output[before:]:
-            session.fail("reopened Decode view did not seed the saved NOP")
+        session.send(F2, "Seed assembly from the saved NOP", expect_output=b"nop")
         session.expect_file(bytes(expected))
         session.send(ESC, "Close assembly without changes")
         session.send(ESC, "Discard the clean edit transaction")
