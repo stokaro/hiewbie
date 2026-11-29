@@ -73,14 +73,14 @@ The frontend scans one bounded step per event-loop iteration.
    The terminal continues polling and redraws the finishing dialog on resize
    without reading the file being replaced. It holds up to 32 ordinary key
    events for the editor after success. Late Escape and Ctrl+C are consumed
-   during finalization. Preserve ordinary permissions and require unchanged
-   Unix owner/group.
+   during finalization. Preserve ordinary permissions and verify that the
+   staged file retains the original Unix owner and group.
 6. Sync the temporary file and publish a checked recovery record. Leave both
    entries available if the process stops or replacement fails after this point.
 7. Recheck the source and staged identities, then replace the source path using
    `fs::rename`. This is the replacement commit point. Windows clears the
    temporary file attribute before this step.
-8. Sync the replacement and its directory. Reopen the replacement read-only,
+8. Sync the directory, then the replacement inode. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
    capturing the new revision. Remove the recovery record after verification,
    then join the worker and adopt the result in the terminal. On success,
@@ -124,6 +124,10 @@ place, and operation-specific I/O errors identify the failed save stage.
   regular directory entry. On open and on entry to edit mode, the terminal
   identifies a symbolic link, hard-linked file, or read-only file and offers
   Alt+S to save the pending edits at a new path.
+- On Unix, a different owner prevents replacement. If a new sibling would
+  inherit a different group, the editor sets the original group on the empty,
+  private stage before writing any data. If that permission is unavailable,
+  the editor reports it and keeps Save Copy As available.
 - The original file length, modification time, identity, and available metadata
   must stay unchanged. Unix also compares device/inode, link count, mode,
   owner/group, and change time. Access time is excluded because reads may change
