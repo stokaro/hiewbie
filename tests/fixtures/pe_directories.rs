@@ -1,0 +1,106 @@
+//! Original synthetic PE/COFF fixtures written from Microsoft field layouts.
+
+pub fn word(bytes: &mut [u8], at: usize, value: u16) {
+    bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+pub fn dword(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+pub fn sample(machine: u16) -> Vec<u8> {
+    let mut bytes = vec![0; 0x800];
+    bytes[..2].copy_from_slice(b"MZ");
+    dword(&mut bytes, 0x3c, 0x80);
+    bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+    word(&mut bytes, 0x84, machine);
+    word(&mut bytes, 0x86, 1);
+    let wide = matches!(machine, 0x8664 | 0xaa64);
+    let optional = 0x98;
+    let minimum = if wide { 112 } else { 96 };
+    let table = optional + minimum;
+    word(&mut bytes, 0x94, (minimum + 17 * 8) as u16);
+    word(&mut bytes, optional, if wide { 0x20b } else { 0x10b });
+    dword(&mut bytes, optional + if wide { 24 } else { 28 }, 0x400000);
+    dword(&mut bytes, optional + 16, 0x1000);
+    dword(&mut bytes, optional + 32, 0x1000);
+    dword(&mut bytes, optional + 36, 0x200);
+    dword(&mut bytes, optional + 56, 0x3000);
+    dword(&mut bytes, optional + 60, 0x200);
+    dword(&mut bytes, table - 4, 17);
+    for (index, address, size) in [
+        (2, 0x1100, 0xa0),
+        (3, 0x12b8, 12),
+        (4, 0x780, 32),
+        (5, 0x1200, 24),
+        (6, 0x1250, 56),
+        (8, 0x1000, 0),
+        (9, 0x1290, if wide { 40 } else { 24 }),
+        (10, 0x12d0, 16),
+        (16, 0x12e0, 4),
+    ] {
+        dword(&mut bytes, table + index * 8, address);
+        dword(&mut bytes, table + index * 8 + 4, size);
+    }
+    let section = table + 17 * 8;
+    bytes[section..section + 5].copy_from_slice(b".text");
+    for (offset, value) in [
+        (8, 0x600),
+        (12, 0x1000),
+        (16, 0x500),
+        (20, 0x200),
+        (36, 0x6000_0020),
+    ] {
+        dword(&mut bytes, section + offset, value);
+    }
+    bytes[0x200] = 0xc3;
+    word(&mut bytes, 0x30e, 1);
+    dword(&mut bytes, 0x310, 10);
+    dword(&mut bytes, 0x314, 0x8000_0020);
+    word(&mut bytes, 0x32c, 1);
+    word(&mut bytes, 0x32e, 1);
+    dword(&mut bytes, 0x330, 0x8000_0090);
+    dword(&mut bytes, 0x334, 0x8000_0040);
+    dword(&mut bytes, 0x338, 7);
+    dword(&mut bytes, 0x33c, 0x8000_0040);
+    word(&mut bytes, 0x34e, 2);
+    for (offset, data) in [(0x350, 0x60), (0x358, 0x70)] {
+        dword(&mut bytes, offset, 1033);
+        dword(&mut bytes, offset + 4, data);
+    }
+    dword(&mut bytes, 0x360, 0x1300);
+    dword(&mut bytes, 0x364, 4);
+    dword(&mut bytes, 0x368, 1200);
+    dword(&mut bytes, 0x370, 0x1304);
+    dword(&mut bytes, 0x374, 2);
+    word(&mut bytes, 0x390, 4);
+    for (i, unit) in "Café".encode_utf16().enumerate() {
+        word(&mut bytes, 0x392 + i * 2, unit);
+    }
+
+    dword(&mut bytes, 0x400, 0x1000);
+    dword(&mut bytes, 0x404, 24);
+    for (i, value) in [0x3310, 0x4314, 0xfedc, 0x5318, 0x7320, 0xa328, 0x3530, 0]
+        .into_iter()
+        .enumerate()
+    {
+        word(&mut bytes, 0x408 + i * 2, value);
+    }
+    for (at, rva, raw) in [(0x450, 0, 0x760), (0x46c, 0x1300, 0x503)] {
+        dword(&mut bytes, at + 12, 2);
+        dword(&mut bytes, at + 16, 4);
+        dword(&mut bytes, at + 20, rva);
+        dword(&mut bytes, at + 24, raw);
+    }
+    bytes[0x500..0x506].copy_from_slice(b"DATAAB");
+    bytes[0x760..0x764].copy_from_slice(b"RSDS");
+    bytes[0x770..0x777].copy_from_slice(b"overlay");
+    for (at, size) in [(0x780, 12), (0x790, 9)] {
+        dword(&mut bytes, at, size);
+        word(&mut bytes, at + 4, 0x200);
+        word(&mut bytes, at + 6, 2);
+    }
+    bytes[0x788..0x78c].copy_from_slice(b"CERT");
+    bytes[0x798] = 0x55;
+    bytes
+}

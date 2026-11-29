@@ -1,4 +1,4 @@
-use hiewbie_core::formats::{BinaryFormat, Executable, FileRange};
+use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{BookmarkMark, ByteSource, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
@@ -49,12 +49,6 @@ impl HexLayout {
 }
 
 impl<S: ByteSource> Ui<S> {
-    fn hex_pe(&self) -> Option<&Executable> {
-        self.editor
-            .executable()
-            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
-    }
-
     fn hex_format(&self) -> Option<BinaryFormat> {
         if self.editor.is_editing() {
             self.edit_format
@@ -64,11 +58,15 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn hex_layout(&self, width: u16) -> HexLayout {
-        HexLayout::new(
-            width,
-            self.editor.document().len(),
-            self.hex_format() == Some(BinaryFormat::Pe64),
-        )
+        let length = self.editor.document().len();
+        let base = self.editor.display_base();
+        let cursor = self.editor.view_address(self.editor.cursor()).0;
+        let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+            || (base.delta() != 0
+                && [0, cursor, length.saturating_sub(1)]
+                    .into_iter()
+                    .any(|address| wide_display_address(base.apply(address))));
+        HexLayout::new(width, length, wide)
     }
 
     // The title always presents the full address. PE Hex editing uses file
@@ -76,16 +74,21 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_hex_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
-        let image = self
-            .hex_pe()
-            .filter(|_| !self.editor.is_editing() && scan.is_none());
-        let (address_marker, address) = byte_address(image, cursor);
+        let (address, mapped) = if scan.is_some() {
+            (cursor.get(), false)
+        } else {
+            self.editor.view_address(cursor)
+        };
+        let address = self.editor.display_base().apply(address);
         let wide = format == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || address > u64::from(u32::MAX);
-        let address = format!("{address_marker}{}", address_digits(address, wide));
+            || wide_display_address(address);
+        let address = display_address(address, if mapped { '.' } else { ' ' }, wide);
         let mode = match format {
             Some(BinaryFormat::Mz) => "MZ",
+            Some(BinaryFormat::Nlm) => "NLM",
+            Some(BinaryFormat::Lan) => "LAN",
+            Some(BinaryFormat::Dsk) => "DSK",
             Some(BinaryFormat::Pe32) => "PE",
             Some(BinaryFormat::Pe64) => "PE+",
             Some(BinaryFormat::Elf32 | BinaryFormat::Elf64) => "ELF",
@@ -101,8 +104,11 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render_text_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let offset = scan.unwrap_or(self.editor.cursor().get());
-        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX);
-        let address = address_digits(offset, wide);
+        let based = self.editor.display_base().apply(offset);
+        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+            || wide_display_address(based);
+        let label = display_address(based, ' ', wide);
+        let address = label.trim_start();
         let column = self
             .text
             .horizontal()
@@ -110,27 +116,18 @@ impl<S: ByteSource> Ui<S> {
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
         let detail = format!("{column:>column_width$}{address:>address_width$}");
-        self.render_byte_title(frame, area, &address, &detail, &column);
+        self.render_byte_title(frame, area, address, &detail, &column);
     }
 
     pub(super) fn render_code_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let cursor = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let profile = self.editor.decode_context();
-        let editing = self.editor.is_editing();
-        let image = self.editor.executable().filter(|_| !editing);
-        let (marker, address) = if !editing && profile.raw && profile.base.get() != 0 {
-            profile
-                .base
-                .get()
-                .checked_add(cursor.get())
-                .map_or((' ', cursor.get()), |address| ('.', address))
-        } else {
-            byte_address(image, cursor)
-        };
+        let (address, mapped) = self.editor.view_address(cursor);
+        let address = self.editor.display_base().apply(address);
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || address > u64::from(u32::MAX);
-        let address = format!("{marker}{}", address_digits(address, wide));
+            || wide_display_address(address);
+        let address = display_address(address, if mapped { '.' } else { ' ' }, wide);
         let automatic = self.editor.decode_mode_override().is_none();
         let context = match (profile.mode, automatic) {
             (Some(DecodeMode::X86_16), true) => "a16",
@@ -147,6 +144,10 @@ impl<S: ByteSource> Ui<S> {
         let address_width = address.len().max(13);
         let context_width = 26 - address_width;
         let detail = match self.hex_format() {
+            Some(format @ (BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk)) => {
+                let format = format.to_string();
+                format!("{context:>4}{format:>4}{address:>18}")
+            }
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Pe32) => format!("{context:>4}{:>4}{address:>18}", "PE"),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
@@ -187,14 +188,21 @@ impl<S: ByteSource> Ui<S> {
                 .collect();
             &bookmarks
         };
+        let based = self.editor.display_base().delta() != 0;
         if area.width < 63 {
-            let title = format!(" {address} {access} {state} {context}");
+            let marker = if based { " B" } else { "" };
+            let title = format!(" {address} {access} {state} {context}{marker}");
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;
             let start = area.right() - STATUS_WIDTH;
             let caption = format!("hiewbie {}", env!("CARGO_PKG_VERSION"));
-            let status = format!("↓{access} {state}{detail}│{caption:<18}");
+            let status = if based {
+                let rest = detail.strip_prefix(' ').unwrap_or(detail);
+                format!("↓{access} {state}B{rest}│{caption:<18}")
+            } else {
+                format!("↓{access} {state}{detail}│{caption:<18}")
+            };
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
                 Paragraph::new(status).style(render::PANEL),
@@ -280,10 +288,13 @@ impl<S: ByteSource> Ui<S> {
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
         let editing = self.editor.is_editing();
-        let image = self.hex_pe().filter(|_| !editing);
-        let (marker, address) = byte_address(image, FileOffset::new(offset));
-        let address = address_digits(address, layout.address_width == 17);
-        let mut spans = vec![Span::raw(format!(" {marker}{address}:  "))];
+        let (address, mapped) = self.editor.view_address(FileOffset::new(offset));
+        let address = display_address(
+            self.editor.display_base().apply(address),
+            if mapped { '.' } else { ' ' },
+            layout.address_width == 17,
+        );
+        let mut spans = vec![Span::raw(format!(" {address}:  "))];
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
         for index in 0..layout.bytes_per_row {
@@ -338,10 +349,22 @@ fn byte_style(
     }
 }
 
-fn byte_address(image: Option<&Executable>, offset: FileOffset) -> (char, u64) {
-    image
-        .and_then(|image| image.file_to_va(offset).ok())
-        .map_or((' ', offset.get()), |address| ('.', address.get()))
+pub(super) const fn wide_display_address(value: i128) -> bool {
+    value.unsigned_abs() > u32::MAX as u128
+}
+
+/// Preserve the row width and caret even for negative or unrepresentable labels.
+pub(super) fn display_address(value: i128, marker: char, wide: bool) -> String {
+    let Ok(magnitude) = u64::try_from(value.unsigned_abs()) else {
+        return if wide {
+            "!????????`????????"
+        } else {
+            "!????????"
+        }
+        .into();
+    };
+    let marker = if value < 0 { '-' } else { marker };
+    format!("{marker}{}", address_digits(magnitude, wide))
 }
 
 pub(super) fn address_digits(value: u64, wide: bool) -> String {
@@ -386,16 +409,4 @@ pub(super) fn draw_scrollbar(frame: &mut Frame<'_>, body: Rect, filled: std::ops
     );
 }
 
-// Unicode PC display glyphs, including IBM graphics for the C0 bytes.
-const CONTROL_GLYPHS: [char; 32] = [
-    ' ', '☺', '☻', '♥', '♦', '♣', '♠', '•', '◘', '○', '◙', '♂', '♀', '♪', '♫', '☼', '►', '◄', '↕',
-    '‼', '¶', '§', '▬', '↨', '↑', '↓', '→', '←', '∟', '↔', '▲', '▼',
-];
-pub(super) fn pc_glyph(byte: u8) -> char {
-    match byte {
-        0x00..=0x1F => CONTROL_GLYPHS[usize::from(byte)],
-        0x20..=0x7E => char::from(byte),
-        0x7F => '⌂',
-        _ => hiewbie_core::codepage::cp437(byte),
-    }
-}
+pub(super) use hiewbie_core::codepage::pc_glyph;
