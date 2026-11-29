@@ -1,4 +1,4 @@
-use hiewbie_core::{JumpTable, ViewMode};
+use hiewbie_core::{ByteSource, JumpTable, ViewMode};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
@@ -6,13 +6,28 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::is_control_char;
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
+use super::{Dialog, Ui, is_control_char};
 
 const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Green);
 const BODY: Style = PANEL.fg(Color::LightYellow);
 const SELECTED: Style = Style::new().fg(Color::White).bg(Color::Black);
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn active_help(&mut self) -> Option<&mut Help> {
+        match self.dialog.as_mut()? {
+            Dialog::Help(help) => Some(help),
+            Dialog::Analysis(dialog) => dialog.help.as_mut(),
+            Dialog::Search(search) => search.help.as_mut(),
+            Dialog::Strings(browser) => browser.help.as_mut(),
+            Dialog::Calculator => self.calculator.help.as_mut(),
+            Dialog::Assembly(input) => input.help.as_mut(),
+            Dialog::Integer(input) => input.help.as_mut(),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HelpTopic {
@@ -155,6 +170,10 @@ impl Help {
                 Some(false)
             }
         }
+    }
+
+    pub(super) fn clear_pointer(&mut self) {
+        self.pointer = ListPointer::default();
     }
 
     fn keep_selection_visible(&mut self, len: usize) {

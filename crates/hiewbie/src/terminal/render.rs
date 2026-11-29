@@ -14,7 +14,8 @@ use super::hex_view::BYTE_BODY;
 use super::pe_header;
 use super::search::{SearchDialog, SearchField};
 use super::{
-    Dialog, EntryColumn, InputDialog, ModeChoice, PromptKind, Ui, escaped_text, printable,
+    Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, Ui, escaped_text,
+    printable,
 };
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
@@ -40,6 +41,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn render_document(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
+        if area.width < 23 || area.height < 5 {
+            self.clear_dialog_pointer();
+        }
         if area.width == 0 || area.height == 0 {
             return;
         }
@@ -172,17 +176,7 @@ impl<S: ByteSource> Ui<S> {
         {
             self.render_analysis_dialog(frame, area, dialog);
         }
-        let help = match self.dialog.as_mut() {
-            Some(Dialog::Help(help)) => Some(help),
-            Some(Dialog::Analysis(dialog)) => dialog.help.as_mut(),
-            Some(Dialog::Search(search)) => search.help.as_mut(),
-            Some(Dialog::Strings(browser)) => browser.help.as_mut(),
-            Some(Dialog::Calculator) => self.calculator.help.as_mut(),
-            Some(Dialog::Assembly(input)) => input.help.as_mut(),
-            Some(Dialog::Integer(input)) => input.help.as_mut(),
-            _ => None,
-        };
-        if let Some(help) = help {
+        if let Some(help) = self.active_help() {
             render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
             help.render(frame, area);
             return;
@@ -208,6 +202,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(frame, area, self.editor.strings());
+            return;
+        }
+        if let Some(Dialog::Mode(picker)) = &mut self.dialog {
+            render_mode_picker(frame, area, picker);
             return;
         }
         match self.dialog.as_ref() {
@@ -262,12 +260,12 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::IntegerChoice(index)) => {
                 super::integer_edit::render_choices(frame, area, *index)
             }
-            Some(Dialog::Mode(selected)) => render_mode_picker(frame, area, *selected),
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
-            Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_)) | None => {}
+            Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_) | Dialog::Mode(_))
+            | None => {}
         }
     }
 
@@ -989,8 +987,8 @@ fn draw_dialog(
     DialogSurface { content, close }
 }
 
-fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, selected: ModeChoice) {
-    let content = dialog_surface(
+fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker) {
+    let surface = dialog_surface_layout(
         frame,
         area,
         29,
@@ -998,14 +996,17 @@ fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, selected: ModeChoice) {
         Line::from(" Select mode ").centered(),
         HEADER,
     );
-    let content = content.inner(Margin::new(1, 0));
-    let selected: usize = match selected {
+    let content = surface.content.inner(Margin::new(1, 0));
+    let selected: usize = match picker.selected {
         ModeChoice::Text => 0,
         ModeChoice::Hex => 1,
         ModeChoice::Code => 2,
     };
     let height = usize::from(content.height);
     let first = selected.saturating_sub(height.saturating_sub(1));
+    picker
+        .pointer
+        .frame(content, first, ModeChoice::ALL.len(), surface.close);
     for (line, label) in ["Text", "Hex", "Decode"]
         .iter()
         .enumerate()

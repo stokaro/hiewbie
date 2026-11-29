@@ -253,6 +253,12 @@ column. Selecting the low Hex digit of an existing byte allows changing just
 that digit in overwrite mode. Clicks in unused cells and clicks behind an open
 dialog leave the document and editor focus unchanged.
 
+In the F4 mode chooser, click a row or use the wheel to move the highlight.
+Two complete clicks on the same cell select the mode, just like Enter. In
+contextual Help, clicking a row or using the wheel moves the highlight. Click
+the title's `[x]` to cancel the chooser or dismiss Help. Dismissing Help over
+an input restores the active field and caret.
+
 Mouse capture is enabled by default. Set `Mouse = Off` in `hiew8.ini` or the
 file selected with `--ini` to keep the terminal's own mouse selection as its
 default. Some terminal emulators offer a selection override while applications

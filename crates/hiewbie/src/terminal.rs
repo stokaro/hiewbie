@@ -242,6 +242,10 @@ pub(crate) fn run(
                         ui.reject_paste();
                         UiAction::Continue
                     }
+                    Event::Resize(_, _) => {
+                        ui.clear_dialog_pointer();
+                        UiAction::Continue
+                    }
                     _ => UiAction::Continue,
                 };
                 if action == UiAction::CaptureScreen {
@@ -457,6 +461,15 @@ enum ModeChoice {
     Code,
 }
 
+impl ModeChoice {
+    const ALL: [Self; 3] = [Self::Text, Self::Hex, Self::Code];
+}
+
+struct ModePicker {
+    selected: ModeChoice,
+    pointer: mouse::ListPointer,
+}
+
 struct ResizeConfirmation {
     command: Command,
     title: &'static str,
@@ -494,7 +507,7 @@ enum Dialog {
     Integer(Box<integer_edit::IntegerPanel>),
     IntegerChoice(usize),
     Help(Help),
-    Mode(ModeChoice),
+    Mode(ModePicker),
     LineFeed(text_view::LineFeed),
     Analysis(AnalysisDialog),
 }
@@ -837,6 +850,7 @@ impl<S: ByteSource> Ui<S> {
         ) || (is_control_char(key, 'p')
             && !matches!(self.dialog, Some(Dialog::Assembly(_))));
         if export_screen && !self.export_in_progress {
+            self.clear_dialog_pointer();
             return self.dispatch(Command::ExportScreen);
         }
         self.show_hex_message = false;
@@ -1220,10 +1234,14 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::CycleMode)
             }
             KeyCode::F(4) => {
-                self.dialog = Some(Dialog::Mode(match self.editor.mode() {
+                let selected = match self.editor.mode() {
                     ViewMode::Text => ModeChoice::Text,
                     ViewMode::Hex => ModeChoice::Hex,
                     ViewMode::Code => ModeChoice::Code,
+                };
+                self.dialog = Some(Dialog::Mode(ModePicker {
+                    selected,
+                    pointer: mouse::ListPointer::default(),
                 }));
                 UiAction::Continue
             }
@@ -1587,14 +1605,15 @@ impl<S: ByteSource> Ui<S> {
                 self.text_line_feed_key(selected, key);
                 return UiAction::Continue;
             }
-            Dialog::Mode(mut selected) => {
+            Dialog::Mode(mut picker) => {
+                picker.pointer.reset();
                 if key.modifiers.is_empty() {
-                    selected = match (key.code, selected) {
+                    picker.selected = match (key.code, picker.selected) {
                         (KeyCode::Up, ModeChoice::Code) => ModeChoice::Hex,
                         (KeyCode::Up, ModeChoice::Hex) => ModeChoice::Text,
                         (KeyCode::Down, ModeChoice::Text) => ModeChoice::Hex,
                         (KeyCode::Down, ModeChoice::Hex) => ModeChoice::Code,
-                        _ => selected,
+                        _ => picker.selected,
                     };
                     if key.code == KeyCode::F(4) {
                         self.dispatch(Command::CycleMode);
@@ -1605,7 +1624,7 @@ impl<S: ByteSource> Ui<S> {
                         KeyCode::F(1) => Some(ViewMode::Text),
                         KeyCode::F(2) => Some(ViewMode::Hex),
                         KeyCode::F(3) => Some(ViewMode::Code),
-                        KeyCode::Enter => Some(match selected {
+                        KeyCode::Enter => Some(match picker.selected {
                             ModeChoice::Text => ViewMode::Text,
                             ModeChoice::Hex => ViewMode::Hex,
                             ModeChoice::Code => ViewMode::Code,
@@ -1618,7 +1637,7 @@ impl<S: ByteSource> Ui<S> {
                         return UiAction::Continue;
                     }
                 }
-                self.dialog = Some(Dialog::Mode(selected));
+                self.dialog = Some(Dialog::Mode(picker));
                 return UiAction::Continue;
             }
         };

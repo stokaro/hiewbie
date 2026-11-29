@@ -1147,6 +1147,33 @@ def native_mouse(binary: Path, directory: Path) -> None:
             session.fail("Mouse = Off changed the terminal's mouse protocols")
 
 
+def mouse_click(column: int, row: int) -> bytes:
+    position = f"\x1b[<0;{column + 1};{row + 1}"
+    return (position + "M" + position + "m").encode()
+
+
+def modal_mouse(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+    with PtySession(binary, path, "mouse in the mode chooser and contextual Help") as session:
+        session.send(F4, "Open the mode chooser", expect_output=b"Select mode")
+        session.send(mouse_click(37, 11) * 2, "Open Text with two clicks", expect_output=b"LnFeed")
+        session.send(F4, "Reopen the mode chooser", expect_output=b"Select mode")
+        session.send(mouse_click(52, 9), "Close the chooser without selecting", expect_output=b"LnFeed")
+
+        session.send(F4 + F2, "Switch back to Hex with the keyboard")
+        session.send(F7 + b"\t", "Focus the text field in Search")
+        session.send(b"\x1bOP", "Open Search Help", expect_output=b"[FindEdit]")
+        before = len(session.output)
+        session.send(mouse_click(74, 3), "Close only Help with the pointer", expect_output=b"\x1b[?25h")
+        restored = session.output[before:]
+        if b"\x1b[12;14H" not in restored:
+            session.fail("closing Help did not restore the Search text-field caret")
+        session.send(ESC, "Cancel Search")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def file_list_mouse(binary: Path, directory: Path) -> None:
     path, mtime = fixture(directory)
     alpha = directory / "alpha"
@@ -1156,16 +1183,12 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
     alternate = alpha / "zeta.bin"
     alternate.write_bytes(b"alternate payload")
 
-    def click(column: int, row: int) -> bytes:
-        position = f"\x1b[<0;{column + 1};{row + 1}"
-        return (position + "M" + position + "m").encode()
-
     with PtySession(binary, path, "mouse in startup Files and History", start_in_picker=True) as session:
-        listing = click(30, 5)
+        listing = mouse_click(30, 5)
         session.send(listing * 2, "Open a directory with two clicks", expect_output=b"chosen.bin")
         session.send(listing * 2, "Open a file with two clicks", expect_output=b"picked one")
         session.send(F9, "Return to Files", expect_output=b">UP---DIR<")
-        session.send(click(30, 6) * 2, "Open another file", expect_output=b"alternate payload")
+        session.send(mouse_click(30, 6) * 2, "Open another file", expect_output=b"alternate payload")
         session.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
         session.send(listing * 2, "Reopen the earlier file from History", expect_output=b"picked one")
         session.send(ESC, "Exit", expect_exit=True)
@@ -1178,7 +1201,7 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
         binary, path, "mouse in command-line file selection", additional_files=(argument.name,)
     ) as session:
         session.send(b"\x1b[20;5~", "Open the arguments list", expect_output=b"argument.bin")
-        session.send(click(39, 5) * 2, "Open the second argument", expect_output=b"chosen argument")
+        session.send(mouse_click(39, 5) * 2, "Open the second argument", expect_output=b"chosen argument")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
@@ -2016,6 +2039,8 @@ def main() -> int:
             print("PASS: read-only edit/save refusal preserves bytes and mtime")
             file_list_mouse(binary, root / "file-list-mouse")
             print("PASS: startup Files, History, and arguments accept real PTY click sequences")
+            modal_mouse(binary, root / "modal-mouse")
+            print("PASS: pointer mode selection, title cancellation, and Search caret restoration")
             if options.record_files is None:
                 file_events = file_picker(binary, root / "files", record=False)
             else:
