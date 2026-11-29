@@ -1,10 +1,13 @@
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent,
+};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
@@ -12,8 +15,9 @@ use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
 use super::help::{Help, HelpTopic};
+use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    FOCUSED_ROW, HEADER, dialog_surface, dialog_surface_with_tinted_shadow,
+    FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
     render_full_function_bar,
 };
 use super::{TerminalGuard, Ui, escaped_text, is_control_char, ui_for_picked_file};
@@ -246,33 +250,46 @@ impl FileSession {
                 ui.render(frame);
                 dialog.render(frame, self);
             })?;
-            if let Event::Key(key) = event::read()? {
-                match dialog.key(self, &current, key) {
-                    ListAction::Continue => {}
-                    ListAction::Close => return Ok(Selection::Close),
-                    ListAction::Files => return Ok(Selection::Files),
-                    ListAction::Open(index) => {
-                        let path = self.row_path(kind, index);
-                        if path == current {
+            let action = loop {
+                match event::read()? {
+                    Event::Key(key) => break dialog.key(self, &current, key),
+                    Event::Mouse(event) if guard.mouse_enabled => {
+                        if let Some(action) = dialog.mouse(self, &current, event, Instant::now()) {
+                            break action;
+                        }
+                    }
+                    Event::Resize(_, _) => {
+                        dialog.pointer.reset();
+                        break ListAction::Continue;
+                    }
+                    _ => {}
+                }
+            };
+            match action {
+                ListAction::Continue => {}
+                ListAction::Close => return Ok(Selection::Close),
+                ListAction::Files => return Ok(Selection::Files),
+                ListAction::Open(index) => {
+                    let path = self.row_path(kind, index);
+                    if path == current {
+                        if kind == ListKind::Arguments {
+                            self.argument_index = Some(index);
+                        }
+                        return Ok(Selection::Close);
+                    }
+                    match FileSource::open(path) {
+                        Ok(source) => {
+                            self.open_source(ui, source);
                             if kind == ListKind::Arguments {
                                 self.argument_index = Some(index);
                             }
                             return Ok(Selection::Close);
                         }
-                        match FileSource::open(path) {
-                            Ok(source) => {
-                                self.open_source(ui, source);
-                                if kind == ListKind::Arguments {
-                                    self.argument_index = Some(index);
-                                }
-                                return Ok(Selection::Close);
-                            }
-                            Err(error) => {
-                                dialog.error = Some(escaped_text(&format!(
-                                    "Cannot open {}: {error}",
-                                    path.display()
-                                )));
-                            }
+                        Err(error) => {
+                            dialog.error = Some(escaped_text(&format!(
+                                "Cannot open {}: {error}",
+                                path.display()
+                            )));
                         }
                     }
                 }
@@ -310,6 +327,7 @@ struct List {
     page: usize,
     help: Option<Help>,
     error: Option<String>,
+    pointer: ListPointer,
 }
 
 impl List {
@@ -321,6 +339,7 @@ impl List {
             page: 1,
             help: None,
             error: None,
+            pointer: ListPointer::default(),
         }
     }
 
@@ -328,6 +347,7 @@ impl List {
         if key.kind == KeyEventKind::Release {
             return ListAction::Continue;
         }
+        self.pointer.reset();
         if let Some(help) = &mut self.help {
             if help.closes(key) {
                 self.help = None;
@@ -387,9 +407,40 @@ impl List {
         ListAction::Continue
     }
 
+    fn mouse(
+        &mut self,
+        files: &mut FileSession,
+        current: &Path,
+        event: MouseEvent,
+        now: Instant,
+    ) -> Option<ListAction> {
+        if let Some(help) = &mut self.help {
+            if help.mouse(event, now)? {
+                self.help = None;
+            }
+            return Some(ListAction::Continue);
+        }
+
+        let key = match self.pointer.gesture(event, now)? {
+            ListGesture::Select(row) => {
+                self.selected = row;
+                return Some(ListAction::Continue);
+            }
+            ListGesture::Activate(row) => {
+                self.selected = row;
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(files, current, KeyEvent::new(key, KeyModifiers::NONE)))
+    }
+
     fn render(&mut self, frame: &mut Frame<'_>, files: &FileSession) {
         let area = frame.area();
         if area.is_empty() {
+            self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             return;
         }
         let centered = Rect::new(
@@ -399,7 +450,7 @@ impl List {
             area.height.saturating_sub(1),
         );
         let height = area.height.saturating_sub(4).max(5);
-        let content = if self.kind == ListKind::Recent {
+        let surface = if self.kind == ListKind::Recent {
             dialog_surface_with_tinted_shadow(
                 frame,
                 centered,
@@ -418,6 +469,7 @@ impl List {
                 HEADER,
             )
         };
+        let content = surface.content;
         self.page = usize::from(content.height).max(1);
         let count = files.row_count(self.kind);
         self.first = self
@@ -425,6 +477,9 @@ impl List {
             .clamp(self.selected.saturating_sub(self.page - 1), self.selected)
             .min(count.saturating_sub(self.page));
         let rows = content.inner(Margin::new(1, 0));
+        if self.help.is_none() && self.error.is_none() {
+            self.pointer.frame(rows, self.first, count, surface.close);
+        }
         if !rows.is_empty() {
             for (relative, index) in (self.first..count).take(self.page).enumerate() {
                 let line = Rect::new(rows.x, rows.y + relative as u16, rows.width, 1);
@@ -469,12 +524,13 @@ impl List {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }
         if let Some(error) = &self.error {
-            let content = dialog_surface(frame, area, 66, 7, Line::default(), ERROR);
+            let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
+            self.pointer.frame(Rect::default(), 0, 0, error_box.close);
             frame.render_widget(
                 Paragraph::new(error.as_str())
                     .wrap(Wrap { trim: true })
                     .style(ERROR),
-                content,
+                error_box.content,
             );
         }
     }

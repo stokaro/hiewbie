@@ -263,3 +263,82 @@ fn file_navigation_keys_are_contextual() {
     );
     assert!(ui.editor.is_editing());
 }
+
+#[test]
+fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_list() {
+    use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "a.bin", b"first");
+    let b = fixture(root.path(), "b.bin", b"second");
+    let mut ui = open(&a, false);
+    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], false);
+    files.full_paths = false;
+    let mut args = List::new(ListKind::Arguments, 0);
+    let width = 160;
+    let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
+    terminal.draw(|frame| args.render(frame, &files)).unwrap();
+
+    let find = |terminal: &Terminal<TestBackend>, text: &str| {
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(usize::from(width))
+            .enumerate()
+            .find_map(|(y, cells)| {
+                let row: String = cells.iter().map(|cell| cell.symbol()).collect();
+                row.find(text)
+                    .map(|n| (row[..n].chars().count() as u16, y as u16))
+            })
+            .unwrap_or_else(|| panic!("missing {text:?} in the list"))
+    };
+    let event = |kind, (column, row)| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let now = Instant::now();
+    let second = find(&terminal, "b.bin");
+    let close = find(&terminal, "[x]");
+    assert!(matches!(
+        args.mouse(&mut files, &a, event(Down(Left), second), now),
+        Some(ListAction::Continue)
+    ));
+    assert!(
+        args.mouse(&mut files, &a, event(Up(Left), second), now)
+            .is_none()
+    );
+    assert!(
+        args.mouse(&mut files, &a, event(Down(Left), close), now)
+            .is_none()
+    );
+    assert!(matches!(
+        args.mouse(&mut files, &a, event(Up(Left), close), now),
+        Some(ListAction::Close)
+    ));
+    assert_eq!(files.argument_index, Some(1));
+    assert_eq!(active_path(&ui), a);
+
+    files.open_source(&mut ui, FileSource::open(&b).unwrap());
+    let mut history = List::new(ListKind::Recent, 0);
+    terminal
+        .draw(|frame| history.render(frame, &files))
+        .unwrap();
+    let previous = find(&terminal, "a.bin");
+    for completed in [false, true] {
+        assert!(matches!(
+            history.mouse(&mut files, &b, event(Down(Left), previous), now),
+            Some(ListAction::Continue)
+        ));
+        let selection = history.mouse(&mut files, &b, event(Up(Left), previous), now);
+        if completed {
+            assert!(matches!(selection, Some(ListAction::Open(1))));
+        } else {
+            assert!(selection.is_none());
+        }
+    }
+    assert_eq!(files.row_path(ListKind::Recent, 1), a);
+}
