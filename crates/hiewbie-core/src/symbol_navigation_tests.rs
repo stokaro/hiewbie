@@ -383,3 +383,38 @@ fn aarch64_assembly_uses_updated_executable_symbol_addresses() {
     assert_eq!(editor.cursor(), FileOffset::new(0x200));
     assert!(editor.document().is_dirty());
 }
+
+#[test]
+fn sectionless_elf_import_slot_supplies_a_target_for_f6_reference_search() {
+    let mut bytes = fixtures::sectionless_elf64();
+    // Both indirect calls read the JUMP_SLOT at 0x300.
+    bytes[0x310..0x316].copy_from_slice(&[0xff, 0x15, 0xea, 0xff, 0xff, 0xff]);
+    bytes[0x318..0x31e].copy_from_slice(&[0xff, 0x15, 0xe2, 0xff, 0xff, 0xff]);
+    let mut editor = editor(bytes);
+    let import = named(&mut editor, "external");
+    editor.dispatch(Command::GotoSymbol(import)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x300);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    for (command, expected) in [
+        (Command::FindReferences, 0x310),
+        (Command::NextReference, 0x318),
+    ] {
+        editor.dispatch(command).unwrap();
+        let hit = (0..64)
+            .find_map(|_| match editor.step_search(23).unwrap().unwrap() {
+                SearchProgress::Pending { .. } => None,
+                result => Some(result),
+            })
+            .expect("the bounded scan reaches the next exact instruction reference");
+        assert_eq!(hit, SearchProgress::Found(FileOffset::new(expected)));
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.cursor().get(), expected);
+    }
+    for expected in [0x318, 0x310] {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor().get(), expected);
+    }
+    assert!(!editor.document().is_dirty());
+}

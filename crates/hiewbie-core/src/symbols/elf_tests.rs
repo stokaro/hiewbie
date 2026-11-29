@@ -1231,3 +1231,6 @@ fn navigation_return_restores_symbol_state_when_the_file_offset_is_unchanged() {
     assert!(!editor.decode_context().overridden);
     assert!(!editor.document().is_dirty());
 }
+
+#[path = "elf_dynamic_tests.rs"]
+mod dynamic;

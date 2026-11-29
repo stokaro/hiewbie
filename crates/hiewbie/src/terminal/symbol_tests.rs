@@ -82,3 +82,36 @@ fn symbol_errors_do_not_disable_header_or_code_navigation() {
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
+    let original = fixtures::sectionless_elf64();
+    let mut ui = ui(&original);
+
+    key(&mut ui, KeyCode::F(8));
+    assert!(ui.editor.symbols().is_none());
+    key(&mut ui, KeyCode::F(7));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("slot VA 400300 external"));
+    assert!(output.contains("Record FO 238+18"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x300);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x238);
+    assert_eq!(bytes(&mut ui), original);
+
+    let mut broken = original;
+    fixtures::put32(&mut broken, 0x2b4, u32::MAX);
+    ui.editor.complete_save(MemorySource::new(broken.clone()));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("<no entries in the parsed tables>"));
+    assert!(output.contains("ELF DT_HASH unavailable"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x238);
+    assert_eq!(bytes(&mut ui), broken);
+}

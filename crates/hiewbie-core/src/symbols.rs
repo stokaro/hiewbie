@@ -82,11 +82,19 @@ pub struct Symbol {
     pub detail: String,
 }
 
+/// A recorded dependency, in loader order, with its exact declaring bytes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SymbolDependency {
+    pub name: String,
+    pub record: FileRange,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
     pub slice: FileRange,
     pub entries: Vec<Symbol>,
+    pub dependencies: Vec<SymbolDependency>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
 }
@@ -97,6 +105,7 @@ impl SymbolTable {
             generation: image.generation,
             slice: image.slice,
             entries: Vec::new(),
+            dependencies: Vec::new(),
             notes: Vec::new(),
         }
     }
@@ -289,6 +298,10 @@ impl<S: ByteSource> Reader<'_, S> {
 
     /// Read a NUL-terminated name within an explicit slice-relative boundary.
     fn c_string(&mut self, offset: u64, end: u64) -> Result<String, FormatError> {
+        Ok(String::from_utf8_lossy(&self.c_string_bytes(offset, end)?).into_owned())
+    }
+
+    fn c_string_bytes(&mut self, offset: u64, end: u64) -> Result<Vec<u8>, FormatError> {
         if end < offset {
             return Err(self.invalid("reversed symbol string range", offset));
         }
@@ -303,7 +316,7 @@ impl<S: ByteSource> Reader<'_, S> {
             let chunk = self.bytes(at, count)?;
             if let Some(nul) = chunk.iter().position(|byte| *byte == 0) {
                 bytes.extend_from_slice(&chunk[..nul]);
-                return Ok(String::from_utf8_lossy(&bytes).into_owned());
+                return Ok(bytes);
             }
             bytes.extend_from_slice(&chunk);
             at += count as u64;

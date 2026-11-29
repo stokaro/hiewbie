@@ -1,0 +1,633 @@
+//! Generated ELF profiles with known dynamic tags, versions, and slot records.
+
+use super::*;
+use crate::formats::StructureRef;
+use crate::formats::elf::dynamic::*;
+use std::cell::Cell;
+
+const DYNAMIC: usize = 0x600;
+const HASH: usize = 0x800;
+const GNU_HASH: usize = 0x840;
+const VERSYM: usize = 0x900;
+const VERDEF: usize = 0x920;
+const VERNEED: usize = 0x960;
+const REL: usize = 0xa00;
+const JMPREL: usize = 0xa80;
+const SLOT: usize = 0xb00;
+
+fn address(at: usize) -> u64 {
+    BASE + at as u64
+}
+
+fn specs() -> [Spec<'static>; 4] {
+    [
+        Spec {
+            name: b"puts",
+            value: 0,
+            size: 0,
+            info: 0x12,
+            other: 0,
+            section: 0,
+        },
+        Spec {
+            name: b"weak_import",
+            value: 0,
+            size: 0,
+            info: 0x22,
+            other: 0,
+            section: 0,
+        },
+        Spec {
+            name: b"exported",
+            value: address(TEXT),
+            size: 4,
+            info: 0x12,
+            other: 0,
+            section: 1,
+        },
+        Spec {
+            name: b"resolver",
+            value: address(TEXT + 8),
+            size: 4,
+            info: 0x1a,
+            other: 0,
+            section: 1,
+        },
+    ]
+}
+
+impl Fixture {
+    fn word_size(&self) -> usize {
+        usize::from(self.bits / 8)
+    }
+
+    fn word(&mut self, at: usize, value: u64) {
+        if self.bits == 64 {
+            put64(&mut self.bytes, at, value, self.endian);
+        } else {
+            put32(
+                &mut self.bytes,
+                at,
+                u32::try_from(value).unwrap(),
+                self.endian,
+            );
+        }
+    }
+
+    fn half(&mut self, at: usize, value: u16) {
+        put16(&mut self.bytes, at, value, self.endian);
+    }
+
+    fn scalar(&mut self, at: usize, value: u32) {
+        put32(&mut self.bytes, at, value, self.endian);
+    }
+
+    fn strip_sections(&mut self) {
+        self.word(if self.bits == 64 { 40 } else { 32 }, 0);
+        self.half(if self.bits == 64 { 60 } else { 48 }, 0);
+    }
+
+    fn dynamic_tag(&mut self, index: usize, tag: u64, value: u64) {
+        let at = DYNAMIC + index * 2 * self.word_size();
+        self.word(at, tag);
+        self.word(at + self.word_size(), value);
+    }
+
+    fn program(&mut self, index: usize, kind: u32, offset: usize, size: usize) {
+        let (header, stride) = if self.bits == 64 { (64, 56) } else { (52, 32) };
+        let at = header + index * stride;
+        let start = at + if self.bits == 64 { 8 } else { 4 };
+        let word = self.word_size();
+        self.scalar(at, kind);
+        self.scalar(at + if self.bits == 64 { 4 } else { 24 }, 6);
+        for (index, value) in [offset as u64, address(offset), 0, size as u64, size as u64]
+            .into_iter()
+            .enumerate()
+        {
+            self.word(start + index * word, value);
+        }
+    }
+
+    fn relocate(&mut self, at: usize, symbol: u64, kind: u64, slot: u64) {
+        self.word(at, slot);
+        let shift = if self.bits == 64 { 32 } else { 8 };
+        self.word(at + self.word_size(), symbol << shift | kind);
+    }
+}
+
+fn fixture(bits: u8, endian: Endian, sysv: bool, gnu: bool) -> Fixture {
+    let symbols = specs();
+    let mut fixture = build_fixture(bits, endian, true, &symbols);
+    let mut at = 1 + symbols
+        .iter()
+        .map(|spec| spec.name.len() + 1)
+        .sum::<usize>();
+    let mut add_string = |name: &[u8]| {
+        let start = at;
+        fixture.bytes[STRINGS + at..STRINGS + at + name.len()].copy_from_slice(name);
+        at += name.len() + 1;
+        start as u64
+    };
+    let first = add_string(b"libfixture.so");
+    let second = add_string(b"libextra.so");
+    let exported = add_string(b"HIEWBIE_2");
+    let required = add_string(b"LIBFIXTURE_7");
+    fixture.section_word(3, 20, 32, at as u64);
+    fixture.half(if bits == 64 { 56 } else { 44 }, 3);
+    fixture.program(1, 1, STRINGS, 0x900);
+    let word = fixture.word_size();
+    let rel_kind = if bits == 64 { DT_RELA } else { DT_REL };
+    let width = (if bits == 64 { 3 } else { 2 }) * word as u64;
+    let tags = [
+        (DT_NEEDED, first),
+        (DT_NEEDED, second),
+        (DT_STRTAB, address(STRINGS)),
+        (DT_STRSZ, at as u64),
+        (DT_SYMTAB, address(SYMBOLS)),
+        (DT_SYMENT, fixture.entry_size() as u64),
+        (if sysv { DT_HASH } else { 0x1234 }, address(HASH)),
+        (if gnu { DT_GNU_HASH } else { 0x1235 }, address(GNU_HASH)),
+        (DT_VERSYM, address(VERSYM)),
+        (DT_VERDEF, address(VERDEF)),
+        (DT_VERDEFNUM, 1),
+        (DT_VERNEED, address(VERNEED)),
+        (DT_VERNEEDNUM, 1),
+        (DT_JMPREL, address(JMPREL)),
+        (DT_PLTREL, rel_kind),
+        (DT_PLTRELSZ, width),
+        (rel_kind, address(REL)),
+        (if bits == 64 { DT_RELASZ } else { DT_RELSZ }, width),
+        (if bits == 64 { DT_RELAENT } else { DT_RELENT }, width),
+        (0, 0),
+    ];
+    fixture.program(2, 2, DYNAMIC, tags.len() * 2 * word);
+    for (index, (kind, value)) in tags.into_iter().enumerate() {
+        fixture.dynamic_tag(index, kind, value);
+    }
+    for (index, value) in [1, 5, 1, 0, 2, 3, 4, 0].into_iter().enumerate() {
+        fixture.scalar(HASH + index * 4, value);
+    }
+    for (index, value) in [1, 3, 1, 5].into_iter().enumerate() {
+        fixture.scalar(GNU_HASH + index * 4, value);
+    }
+    fixture.word(
+        GNU_HASH + 16,
+        if bits == 64 {
+            u64::MAX
+        } else {
+            u64::from(u32::MAX)
+        },
+    );
+    let bucket = GNU_HASH + 16 + word;
+    fixture.scalar(bucket, 3);
+    fixture.scalar(bucket + 4, gnu_value(b"exported") & !1);
+    fixture.scalar(bucket + 8, gnu_value(b"resolver") | 1);
+    for (index, value) in [0, 3, 1, 2, 0x8002].into_iter().enumerate() {
+        fixture.half(VERSYM + index * 2, value);
+    }
+    fixture.half(VERDEF, 1);
+    fixture.half(VERDEF + 4, 2);
+    fixture.half(VERDEF + 6, 1);
+    fixture.scalar(VERDEF + 12, 20);
+    fixture.scalar(VERDEF + 20, exported as u32);
+    fixture.half(VERNEED, 1);
+    fixture.half(VERNEED + 2, 1);
+    fixture.scalar(VERNEED + 4, first as u32);
+    fixture.scalar(VERNEED + 8, 16);
+    fixture.half(VERNEED + 16 + 6, 3);
+    fixture.scalar(VERNEED + 16 + 8, required as u32);
+    fixture.relocate(REL, 2, 6, address(SLOT + word));
+    fixture.relocate(JMPREL, 1, 7, address(SLOT));
+    fixture
+}
+
+fn gnu_value(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(5381_u32, |hash, byte| {
+        hash.wrapping_mul(33).wrapping_add(u32::from(*byte))
+    })
+}
+
+#[test]
+fn sectionless_and_sectionful_loader_records_agree_in_both_classes_and_orders() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            for (sysv, gnu) in [(true, false), (false, true), (true, true)] {
+                let (_, full) = fixture(bits, endian, sysv, gnu).inspect().unwrap();
+                let mut stripped = fixture(bits, endian, sysv, gnu);
+                let word = stripped.word_size();
+                let stride = stripped.entry_size() as u64;
+                stripped.strip_sections();
+                let (image, table) = stripped.inspect().unwrap();
+                assert_eq!(full, table);
+                assert_eq!(table.entries.len(), 4, "{:?}", table.notes);
+                let puts = named(&table, "puts");
+                assert_eq!(puts.kind, SymbolKind::Import);
+                assert_eq!(puts.library, None);
+                assert_eq!(puts.record.offset.get(), SYMBOLS as u64 + stride);
+                assert_eq!(puts.record.len, stride);
+                assert_eq!(puts.target.file_offset(&image).unwrap().get(), SLOT as u64);
+                assert!(
+                    puts.detail
+                        .contains("requires LIBFIXTURE_7 from declared libfixture.so")
+                );
+                assert!(puts.detail.contains("runtime provider unresolved"));
+                assert!(puts.detail.contains("JUMP_SLOT pointer slot"));
+                assert!(puts.detail.contains("0000000000000A80"));
+                let weak = named(&table, "weak_import");
+                assert_eq!(
+                    weak.target.file_offset(&image).unwrap().get(),
+                    (SLOT + word) as u64
+                );
+                assert!(weak.detail.contains("GLOB_DAT"));
+                let exported = named(&table, "exported");
+                assert_eq!(exported.kind, SymbolKind::Export);
+                assert_eq!(
+                    exported.target.file_offset(&image).unwrap().get(),
+                    TEXT as u64
+                );
+                assert!(exported.detail.contains("defines HIEWBIE_2"));
+                let resolver = named(&table, "resolver");
+                assert_eq!(resolver.target, SymbolTarget::Unavailable);
+                assert!(
+                    resolver
+                        .detail
+                        .contains("IFUNC resolver value; runtime result unavailable")
+                );
+                assert!(resolver.detail.contains("hidden"));
+                assert_eq!(table.dependencies.len(), 2);
+                for (ordinal, (dependency, name)) in table
+                    .dependencies
+                    .iter()
+                    .zip(["libfixture.so", "libextra.so"])
+                    .enumerate()
+                {
+                    let at = (DYNAMIC + ordinal * 2 * word) as u64;
+                    assert_eq!(dependency.name, name);
+                    assert_eq!(dependency.record.offset.get(), at);
+                    assert_eq!(dependency.record.len, (2 * word) as u64);
+                    assert!(image.records.iter().any(|record| record.name
+                        == format!("Dynamic[{ordinal}].DT_NEEDED")
+                        && record.record == dependency.record));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn corrupt_hash_sizes_chains_and_terminators_preserve_independent_dependencies() {
+    let cases: [(usize, u32, &str); 4] = [
+        (HASH + 4, u32::MAX, "hash dimensions"),
+        (HASH + 4 * 4, 1, "cyclic ELF System V hash chain"),
+        (HASH + 8, 100, "hash index is out of range"),
+        (HASH + 4, 0, "empty ELF System V hash dimensions"),
+    ];
+    for (at, value, note) in cases {
+        let mut broken = fixture(64, Endian::Little, true, false);
+        broken.strip_sections();
+        broken.scalar(at, value);
+        let (image, table) = broken.inspect().unwrap();
+        assert!(table.entries.is_empty());
+        assert_eq!(table.dependencies.len(), 2);
+        assert!(
+            table.notes.iter().any(|reason| reason.contains(note)),
+            "{:?}",
+            table.notes
+        );
+        assert_eq!(
+            image
+                .va_to_file(VirtualAddress::new(address(TEXT)))
+                .unwrap()
+                .get(),
+            TEXT as u64
+        );
+    }
+    let mut broken = fixture(64, Endian::Little, false, true);
+    broken.strip_sections();
+    broken.scalar(GNU_HASH + 16 + 8 + 8, gnu_value(b"resolver") & !1);
+    let (_, table) = broken.inspect().unwrap();
+    assert!(table.entries.is_empty());
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|reason| reason.contains("DT_GNU_HASH unavailable"))
+    );
+    let mut broken = fixture(64, Endian::Little, true, false);
+    broken.strip_sections();
+    broken.dynamic_tag(19, 0x1234, 0);
+    let (image, table) = broken.inspect().unwrap();
+    assert!(table.entries.is_empty());
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|reason| reason.contains("lacks a DT_NULL terminator"))
+    );
+    assert!(
+        image
+            .records
+            .iter()
+            .any(|row| row.name == "Dynamic[0].DT_NEEDED")
+    );
+}
+
+#[test]
+fn version_and_relocation_errors_leave_symbol_records_and_other_evidence_available() {
+    for (at, value) in [
+        (VERNEED + 12, 16),
+        (VERNEED + 8, u32::MAX),
+        (VERNEED + 28, 16),
+    ] {
+        let mut broken = fixture(64, Endian::Little, true, false);
+        broken.strip_sections();
+        broken.scalar(at, value);
+        let (_, table) = broken.inspect().unwrap();
+        assert_eq!(table.entries.len(), 4);
+        assert_eq!(table.dependencies.len(), 2);
+        let puts = named(&table, "puts");
+        assert!(matches!(puts.target, SymbolTarget::ImportSlot(_)));
+        assert!(!puts.detail.contains("requires LIBFIXTURE"));
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("symbol versions unavailable"))
+        );
+    }
+    let mut broken = fixture(32, Endian::Big, true, false);
+    broken.strip_sections();
+    broken.relocate(JMPREL, 99, 7, address(SLOT));
+    let (_, table) = broken.inspect().unwrap();
+    assert_eq!(table.entries.len(), 4);
+    let puts = named(&table, "puts");
+    assert!(puts.detail.contains("requires LIBFIXTURE_7"));
+    assert_eq!(puts.target, SymbolTarget::Unavailable);
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("relocation symbol index is out of range"))
+    );
+}
+
+#[test]
+fn failed_follow_and_edited_metadata_cannot_reuse_an_old_loader_selection() {
+    let mut fixture = fixture(64, Endian::Little, true, false);
+    fixture.strip_sections();
+    let mut editor = navigation_editor(fixture);
+    let import = symbol_index(&mut editor, "puts");
+    let resolver = symbol_index(&mut editor, "resolver");
+    editor.dispatch(Command::GotoSymbol(import)).unwrap();
+    assert_eq!(editor.cursor().get(), SLOT as u64);
+    editor.dispatch(Command::GotoSymbolRecord(import)).unwrap();
+    assert_eq!(editor.cursor().get(), (SYMBOLS + 24) as u64);
+    let cursor = editor.cursor();
+    let generation = editor.document().generation();
+    assert!(editor.dispatch(Command::GotoSymbol(resolver)).is_err());
+    assert_eq!(editor.cursor(), cursor);
+    assert_eq!(editor.document().generation(), generation);
+    assert!(!editor.document().is_dirty());
+    assert!(editor.dispatch(Command::Undo).is_err());
+    let image = editor.executable().unwrap().clone();
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == "Dynamic[0].DT_NEEDED")
+        .unwrap();
+    let selection = StructureRef {
+        generation,
+        slice: image.slice,
+        selected_slice: None,
+        index,
+    };
+    editor
+        .dispatch(Command::GotoStructureRecord(selection))
+        .unwrap();
+    assert_eq!(editor.cursor().get(), DYNAMIC as u64);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new((HASH + 4) as u64), &0_u32.to_le_bytes())
+        .unwrap();
+    assert!(editor.symbols().is_none());
+    assert!(symbols::inspect(editor.document_mut(), &image).is_err());
+    let updated = editor.document().generation();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .is_err()
+    );
+    assert!(editor.dispatch(Command::GotoSymbol(import)).is_err());
+    assert_eq!(editor.document().generation(), updated);
+    assert_eq!(editor.cursor().get(), DYNAMIC as u64);
+    assert!(editor.document().is_dirty());
+}
+
+#[test]
+fn compressed_section_metadata_does_not_hide_independent_loader_bytes_or_supply_targets() {
+    let mut fixture = fixture(64, Endian::Little, true, false);
+    // Invalid compressed section names live outside PT_LOAD.
+    fixture.half(60, 6);
+    fixture.half(62, 5);
+    fixture.section_u32(5, 4, 4, SHT_STRTAB);
+    fixture.section_word(5, 8, 8, SHF_COMPRESSED);
+    fixture.section_word(5, 16, 24, 0x1200);
+    fixture.section_word(5, 20, 32, 16);
+    fixture.section_u32(1, 0, 0, 1);
+    let (image, table) = fixture.inspect().unwrap();
+    assert!(table.notes.iter().all(|note| !note.contains("unavailable")));
+    assert_eq!(
+        named(&table, "exported")
+            .target
+            .file_offset(&image)
+            .unwrap()
+            .get(),
+        TEXT as u64
+    );
+    assert_eq!(table.entries.len(), 4);
+    let mut fixture = self::fixture(64, Endian::Little, true, false);
+    fixture.section_word(4, 8, 8, SHF_COMPRESSED);
+    let (image, table) = fixture.inspect().unwrap();
+    assert_eq!(table.dependencies.len(), 2);
+    assert!(table.entries.is_empty());
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("overlap a compressed section"))
+    );
+    assert_eq!(
+        image
+            .va_to_file(VirtualAddress::new(address(TEXT)))
+            .unwrap()
+            .get(),
+        TEXT as u64
+    );
+}
+
+#[test]
+fn sparse_loader_records_and_slots_above_four_gib_use_only_bounded_reads() {
+    const HIGH: u64 = 1_u64 << 32;
+    struct Sparse<'a> {
+        fixture: Vec<u8>,
+        calls: &'a Cell<usize>,
+        bytes: &'a Cell<usize>,
+    }
+    impl ByteSource for Sparse<'_> {
+        fn len(&self) -> u64 {
+            HIGH + self.fixture.len() as u64
+        }
+
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            self.calls.set(self.calls.get() + 1);
+            self.bytes.set(self.bytes.get() + out.len());
+            for (index, byte) in out.iter_mut().enumerate() {
+                let at = at.get() + index as u64;
+                let fixture_at = if at >= HIGH { at - HIGH } else { at };
+                *byte = if at >= HIGH || at < STRINGS as u64 {
+                    self.fixture.get(fixture_at as usize).copied().unwrap_or(0)
+                } else {
+                    0
+                };
+            }
+            Ok(out.len())
+        }
+    }
+    let mut fixture = fixture(64, Endian::Little, true, true);
+    fixture.strip_sections();
+    fixture.word(64 + 56 + 8, HIGH + STRINGS as u64);
+    fixture.word(64 + 2 * 56 + 8, HIGH + DYNAMIC as u64);
+    let calls = Cell::new(0);
+    let bytes = Cell::new(0);
+    let mut document = Document::new(Sparse {
+        fixture: fixture.bytes,
+        calls: &calls,
+        bytes: &bytes,
+    });
+    let image = formats::inspect(&mut document, None).unwrap().unwrap();
+    let table = symbols::inspect(&mut document, &image).unwrap();
+    let puts = named(&table, "puts");
+    assert_eq!(puts.record.offset.get(), HIGH + (SYMBOLS + 24) as u64);
+    assert_eq!(
+        puts.target.file_offset(&image).unwrap().get(),
+        HIGH + SLOT as u64
+    );
+    assert_eq!(
+        table.dependencies[0].record.offset.get(),
+        HIGH + DYNAMIC as u64
+    );
+    assert!(calls.get() < 100, "{}", calls.get());
+    assert!(bytes.get() < 4096, "{}", bytes.get());
+    assert!(!document.is_dirty());
+}
+
+#[test]
+fn empty_gnu_hash_retains_relocation_proven_prefix_and_reports_incomplete_coverage() {
+    let make = || {
+        let mut fixture = fixture(64, Endian::Little, false, true);
+        fixture.scalar(GNU_HASH + 4, 1);
+        fixture.scalar(GNU_HASH + 16 + 8, 0);
+        fixture
+    };
+    let mut stripped = make();
+    stripped.strip_sections();
+    let (_, table) = stripped.inspect().unwrap();
+    assert_eq!(table.entries.len(), 2);
+    assert!(matches!(
+        named(&table, "puts").target,
+        SymbolTarget::ImportSlot(_)
+    ));
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("only a lower bound"))
+    );
+
+    let (_, table) = make().inspect().unwrap();
+    assert_eq!(table.entries.len(), 4);
+    assert_eq!(named(&table, "exported").kind, SymbolKind::Export);
+    assert!(
+        named(&table, "puts")
+            .detail
+            .contains("requires LIBFIXTURE_7")
+    );
+
+    let mut empty = make();
+    empty.strip_sections();
+    empty.dynamic_tag(0, 0, 0);
+    let (_, table) = empty.inspect().unwrap();
+    assert!(table.entries.is_empty());
+    assert!(table.dependencies.is_empty());
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("contains only DT_NULL"))
+    );
+}
+
+#[test]
+fn valid_symbol_rows_outlive_ambiguous_zero_fill_and_overlapping_slots() {
+    let mut ambiguous = fixture(64, Endian::Little, true, false);
+    ambiguous.strip_sections();
+    ambiguous.relocate(REL, 1, 6, address(SLOT + 8));
+    let (_, table) = ambiguous.inspect().unwrap();
+    let puts = named(&table, "puts");
+    assert!(puts.detail.contains("multiple relocation slots"));
+    assert_eq!(puts.target, SymbolTarget::Unavailable);
+
+    let mut zero_fill = fixture(64, Endian::Little, true, false);
+    zero_fill.strip_sections();
+    zero_fill.relocate(JMPREL, 1, 7, address(0x280));
+    let (_, table) = zero_fill.inspect().unwrap();
+    assert_eq!(named(&table, "puts").target, SymbolTarget::Unavailable);
+    assert!(matches!(
+        named(&table, "weak_import").target,
+        SymbolTarget::ImportSlot(_)
+    ));
+
+    let mut overlap = fixture(64, Endian::Little, true, false);
+    overlap.strip_sections();
+    overlap.half(56, 4);
+    overlap.program(3, 1, SLOT, 8);
+    let (_, table) = overlap.inspect().unwrap();
+    assert_eq!(named(&table, "puts").target, SymbolTarget::Unavailable);
+    assert!(matches!(
+        named(&table, "weak_import").target,
+        SymbolTarget::ImportSlot(_)
+    ));
+}
+
+#[test]
+fn loader_relocation_types_respect_machine_and_pointer_width() {
+    for (bits, machine, got, plt) in [
+        (32, 40, Some(21), 22),
+        (64, 183, Some(1025), 1026),
+        (32, 243, None, 5),
+        (64, 243, None, 5),
+    ] {
+        let mut fixture = fixture(bits, Endian::Big, true, false);
+        fixture.strip_sections();
+        fixture.half(18, machine);
+        fixture.relocate(JMPREL, 1, plt, address(SLOT));
+        let word = fixture.word_size();
+        fixture.relocate(REL, 2, got.unwrap_or(2), address(SLOT + word));
+        let (image, table) = fixture.inspect().unwrap();
+        assert_eq!(
+            named(&table, "puts")
+                .target
+                .file_offset(&image)
+                .unwrap()
+                .get(),
+            SLOT as u64
+        );
+        assert_eq!(
+            matches!(
+                named(&table, "weak_import").target,
+                SymbolTarget::ImportSlot(_)
+            ),
+            got.is_some()
+        );
+    }
+}

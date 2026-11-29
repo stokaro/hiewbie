@@ -29,30 +29,20 @@ pub(crate) fn check(data: &[u8]) {
             },
         })
         .collect();
-    let image = Executable {
-        generation: 0,
-        format: BinaryFormat::Elf64,
-        machine: Machine::X86_64,
-        endian: Endian::Little,
-        bitness: 64,
-        image_base: (data.get(48).copied().unwrap_or(0) & 1 == 0)
-            .then_some(VirtualAddress::new(word(data, 0))),
-        entry: None,
-        entry_mode: None,
-        dos: None,
-        ne: None,
-        netware: None,
-        slice: FileRange {
+    let mut image = Executable::new(
+        0,
+        BinaryFormat::Elf64,
+        Machine::X86_64,
+        Endian::Little,
+        64,
+        FileRange {
             offset: FileOffset::new(word(data, 8)),
             len: word(data, 16),
         },
-        selected_slice: None,
-        slices: Vec::new(),
-        regions,
-        fields: Vec::new(),
-        records: Vec::new(),
-        notes: Vec::new(),
-    };
+    );
+    image.image_base =
+        (data.get(48).copied().unwrap_or(0) & 1 == 0).then_some(VirtualAddress::new(word(data, 0)));
+    image.regions = regions;
     let offset = word(data, 24);
     let address = word(data, 32);
     // The oracle uses wide integer interval arithmetic, independently of the
