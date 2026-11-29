@@ -1024,11 +1024,18 @@ fn structural_save_conflict_retains_the_transaction_and_unedited_source() {
 
 #[cfg(target_os = "freebsd")]
 mod freebsd_metadata {
-    use super::{Document, FileOffset, FileSource, SaveCommit, fs, save_document, start_save};
+    use super::{
+        Document, FileOffset, FileSource, SaveCommit, SaveJob, fs, save_document, stage_copy,
+        start_save,
+    };
+    use hiewbie::file::SaveError;
     use hiewbie_freebsd_metadata::{AclSnapshot, xattr};
     use std::{
         ffi::OsStr,
-        os::{fd::AsFd, unix::fs::PermissionsExt},
+        os::{
+            fd::AsFd,
+            unix::fs::{MetadataExt, PermissionsExt},
+        },
         path::Path,
         process::Command,
     };
@@ -1056,6 +1063,52 @@ mod freebsd_metadata {
             String::from_utf8_lossy(&output.stderr),
         );
         output.stdout
+    }
+
+    #[test]
+    fn denied_freebsd_ownership_leaves_the_source_and_the_edit_intact() {
+        let Some(root) = std::env::var_os(POSIX_FIXTURE) else {
+            eprintln!("SKIP: the fixture requires root to set up foreign ownership");
+            return;
+        };
+        let directory = Path::new(&root).join("ownership");
+        for (name, expected_reason) in [
+            ("foreign-owner.bin", "would change the original owner"),
+            ("foreign-group.bin", "cannot preserve the original group"),
+        ] {
+            let path = directory.join(name);
+            let metadata = fs::metadata(&path).unwrap();
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            assert!(matches!(
+                SaveJob::begin(&document, false),
+                Err(SaveError::Unsupported(reason)) if reason.contains(expected_reason)
+            ));
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+            assert!(!fs::read_dir(&directory).unwrap().any(|entry| {
+                entry
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            }));
+            assert!(document.is_dirty());
+
+            let output = directory.join(format!("{name}.copy"));
+            let save = stage_copy(&mut document, &output);
+            assert!(matches!(
+                save.commit(&document).unwrap(),
+                SaveCommit::Copy(_)
+            ));
+            assert_eq!(fs::read(output).unwrap(), b"Original");
+            let unchanged = fs::metadata(&path).unwrap();
+            assert_eq!(
+                (unchanged.uid(), unchanged.gid()),
+                (metadata.uid(), metadata.gid())
+            );
+            assert_eq!(fs::read(path).unwrap(), b"original");
+            assert!(document.is_dirty());
+        }
     }
 
     #[test]

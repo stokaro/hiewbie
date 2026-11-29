@@ -12,6 +12,13 @@ if [ "${1-}" = prepare ]; then
     mdmfs -S -s 32m -o acls md "$HIEWBIE_FREEBSD_POSIX_FIXTURE"
     mdmfs -S -s 32m -o nfsv4acls md "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
     chown nobody "$work" "$HIEWBIE_FREEBSD_POSIX_FIXTURE" "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+    ownership="$HIEWBIE_FREEBSD_POSIX_FIXTURE/ownership"
+    mkdir "$ownership"
+    printf original >"$ownership/foreign-owner.bin"
+    printf original >"$ownership/foreign-group.bin"
+    chown nobody "$ownership"
+    chown nobody:wheel "$ownership/foreign-group.bin"
+    chmod 666 "$ownership/foreign-owner.bin" "$ownership/foreign-group.bin"
     export HIEWBIE_FREEBSD_POSIX_FIXTURE HIEWBIE_FREEBSD_NFS4_FIXTURE
     # Retain the caller's shell and drop privileges for all file operations.
     SHELL=/bin/sh exec su -m nobody -c "exec /bin/sh /mnt/guest.sh $work"
