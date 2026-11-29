@@ -19,7 +19,9 @@ use windows_sys::Win32::{
         PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT, SE_DACL_PROTECTED, TOKEN_QUERY,
         TOKEN_USER, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
     },
-    Storage::FileSystem::{FILE_ALL_ACCESS, READ_CONTROL, WRITE_DAC, WRITE_OWNER},
+    Storage::FileSystem::{
+        FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+    },
     System::{
         SystemServices::FILE_PERSISTENT_ACLS,
         Threading::{GetCurrentProcess, OpenProcessToken},
@@ -158,10 +160,12 @@ impl SecuritySnapshot {
         let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_DAC)?;
         let published = set_dacl(writer.as_handle(), &expected.dacl)
             .and_then(|()| check_access(handle, expected))
+            .and_then(|()| sync(handle))
             .and_then(|()| rename());
         if let Err(error) = published {
             if let Err(restore) = set_dacl(writer.as_handle(), &before.dacl)
                 .and_then(|()| check_access(handle, &before))
+                .and_then(|()| sync(handle))
             {
                 return Err(io::Error::other(format!(
                     "{error}. Restoring private access to the Windows save stage also failed: {restore}"
@@ -358,12 +362,44 @@ fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
 }
 
 fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()> {
-    if read_access(handle)? != *expected {
-        return Err(unsupported(
-            "the staged Windows security descriptor did not match",
-        ));
-    }
-    Ok(())
+    let observed = read_access(handle)?;
+    let mismatch = if observed.owner != expected.owner {
+        "owner"
+    } else if observed.group != expected.group {
+        "primary group"
+    } else if observed.label != expected.label {
+        "mandatory integrity label"
+    } else if observed.dacl.protected != expected.dacl.protected {
+        "DACL protection"
+    } else if observed.dacl.acl != expected.dacl.acl {
+        match (&expected.dacl.acl, &observed.dacl.acl) {
+            (Some(expected), Some(observed)) => {
+                let expected_count = expected.0[1] as u16;
+                let observed_count = observed.0[1] as u16;
+                let expected_revision = expected.0[0] as u8;
+                let observed_revision = observed.0[0] as u8;
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!(
+                        "the staged Windows DACL did not match (expected {expected_count} entries at revision {expected_revision}, observed {observed_count} at revision {observed_revision})"
+                    ),
+                ));
+            }
+            _ => "DACL presence",
+        }
+    } else {
+        return Ok(());
+    };
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!("the staged Windows security descriptor did not match ({mismatch})"),
+    ))
+}
+
+fn sync(handle: BorrowedHandle<'_>) -> io::Result<()> {
+    // SAFETY: The handle is live. Windows returns an error if it cannot flush
+    // this file or the handle lacks GENERIC_WRITE.
+    bool_result(unsafe { FlushFileBuffers(handle.as_raw_handle()) })
 }
 
 fn status(error: u32) -> io::Result<()> {
