@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 
-use super::{Command, EntryColumn, Ui, UiAction};
+use super::{Command, Dialog, EntryColumn, ModeChoice, Ui, UiAction};
 
 pub(super) fn capture(enable: bool) -> io::Result<()> {
     #[cfg(windows)]
@@ -117,15 +117,18 @@ impl MouseMap {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn mouse(&mut self, event: MouseEvent) -> Option<UiAction> {
         let position = Position::new(event.column, event.row);
-        if !event.modifiers.is_empty()
-            || !self.mouse_map.accepts(position)
-            || self.dialog.is_some()
-            || self.screen_export.is_some()
+        if self.screen_export.is_some()
             || self.reopen_required
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
             || self.export_in_progress
         {
+            return None;
+        }
+        if self.dialog.is_some() {
+            return self.dialog_mouse(event, std::time::Instant::now());
+        }
+        if !event.modifiers.is_empty() || !self.mouse_map.accepts(position) {
             return None;
         }
 
@@ -141,6 +144,41 @@ impl<S: ByteSource> Ui<S> {
             MouseEventKind::ScrollDown => Some(self.pointer_scroll(position.x, true)),
             _ => None,
         }
+    }
+
+    pub(super) fn clear_dialog_pointer(&mut self) {
+        if let Some(Dialog::Mode(picker)) = &mut self.dialog {
+            picker.pointer = ListPointer::default();
+        } else if let Some(help) = self.active_help() {
+            help.clear_pointer();
+        }
+    }
+
+    fn dialog_mouse(&mut self, event: MouseEvent, now: std::time::Instant) -> Option<UiAction> {
+        if let Some(help) = self.active_help() {
+            return Some(if help.mouse(event, now)? {
+                self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+            } else {
+                UiAction::Continue
+            });
+        }
+        let Some(Dialog::Mode(picker)) = &mut self.dialog else {
+            return None;
+        };
+        let code = match picker.pointer.gesture(event, now)? {
+            ListGesture::Select(row) => {
+                picker.selected = ModeChoice::ALL[row];
+                return Some(UiAction::Continue);
+            }
+            ListGesture::Activate(row) => {
+                picker.selected = ModeChoice::ALL[row];
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
 
     fn pointer_scroll(&mut self, column: u16, forward: bool) -> UiAction {

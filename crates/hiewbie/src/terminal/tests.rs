@@ -350,7 +350,13 @@ fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
             .contains("a32")
     );
     key(&mut ui, KeyCode::F(4));
-    assert!(matches!(ui.dialog, Some(Dialog::Mode(ModeChoice::Code))));
+    assert!(matches!(
+        ui.dialog,
+        Some(Dialog::Mode(ModePicker {
+            selected: ModeChoice::Code,
+            ..
+        }))
+    ));
     key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::Enter);
@@ -3109,6 +3115,96 @@ fn pointer<S: ByteSource>(
         row: y,
         modifiers: KeyModifiers::NONE,
     })
+}
+
+fn close_control(frame: &str) -> (u16, u16) {
+    frame
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            let index = line.find("[x]")?;
+            Some((line[..index].chars().count() as u16 + 1, y as u16))
+        })
+        .expect("visible dialog close control")
+}
+
+#[test]
+fn mode_picker_mouse_highlights_only_visible_rows_and_cancels_at_the_title() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(b"0123456789");
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::F(4));
+    let close = close_control(&screen(&mut ui, 80, 25));
+    // The frame inset belongs to the dialog, but it has no selectable row.
+    assert_eq!(pointer(&mut ui, Down(Left), 27, 11), None);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 37, 11),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(pointer(&mut ui, Up(Left), 37, 11), None);
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Mode(picker)) if picker.selected == ModeChoice::Text)
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+
+    assert_eq!(
+        pointer(&mut ui, ScrollDown, 37, 11),
+        Some(UiAction::Continue)
+    );
+    assert!(matches!(&ui.dialog, Some(Dialog::Mode(picker)) if picker.selected == ModeChoice::Hex));
+    assert_eq!(pointer(&mut ui, Down(Left), close.0, close.1), None);
+    screen(&mut ui, 22, 4);
+    assert_eq!(pointer(&mut ui, Up(Left), close.0, close.1), None);
+    screen(&mut ui, 80, 25);
+    assert_eq!(pointer(&mut ui, Up(Left), close.0, close.1), None);
+    assert_eq!(pointer(&mut ui, Down(Left), close.0, close.1), None);
+    assert_eq!(
+        pointer(&mut ui, Up(Left), close.0, close.1),
+        Some(UiAction::Continue)
+    );
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert_eq!(bytes(&mut ui), b"0123456789");
+}
+
+#[test]
+fn help_mouse_restores_pending_edit_and_search_carets() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::F(1));
+    let close = close_control(&screen(&mut ui, 80, 25));
+    assert!(!ui.has_input_caret());
+    assert_eq!(pointer(&mut ui, ScrollDown, 8, 5), Some(UiAction::Continue));
+    assert_eq!(pointer(&mut ui, Down(Left), close.0, close.1), None);
+    assert_eq!(
+        pointer(&mut ui, Up(Left), close.0, close.1),
+        Some(UiAction::Continue)
+    );
+    assert!(ui.has_input_caret());
+    assert_eq!(ui.pending_nibble, Some(0xA));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41 42");
+    let before = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    let close = close_control(&screen(&mut ui, 80, 25));
+    assert_eq!(pointer(&mut ui, Down(Left), close.0, close.1), None);
+    assert_eq!(
+        pointer(&mut ui, Up(Left), close.0, close.1),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert!(ui.has_input_caret());
+    assert!(!ui.editor.is_searching());
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
