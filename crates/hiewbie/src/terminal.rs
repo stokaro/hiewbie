@@ -3,6 +3,7 @@
 mod analysis;
 mod assembly;
 mod block;
+mod block_read;
 mod calculator;
 mod code_view;
 mod extensions;
@@ -34,7 +35,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use hiewbie::file::{
-    BlockExport, ExportProgress, FileSource, PatchExport, SaveError, save_document,
+    BlockExport, BlockImport, ExportProgress, FileSource, ImportBudget, PatchExport, SaveError,
+    save_document,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::patch::PatchProgress;
@@ -57,6 +59,7 @@ use ratatui::crossterm::{
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use block::{BlockExportRequest, BlockWrite};
+use block_read::{BlockRead, ImportRequest};
 use calculator::Calculator;
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
@@ -218,6 +221,8 @@ pub(crate) fn run(
     ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
+    let mut import: Option<BlockImport> = None;
+    let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
     let mut last_background_frame = Instant::now();
 
@@ -229,6 +234,7 @@ pub(crate) fn run(
                 Duration::from_millis(100)
             } else if ui.strings_scanning()
                 || ui.editor.block_fill_position().is_some()
+                || ui.import_in_progress
                 || patch_export.is_some()
             {
                 Duration::ZERO
@@ -252,6 +258,7 @@ pub(crate) fn run(
                             if advance_session(
                                 &mut ui,
                                 &mut export,
+                                &mut import,
                                 &mut patch_export,
                                 &mut last_background_frame,
                             ) {
@@ -281,6 +288,7 @@ pub(crate) fn run(
             if advance_session(
                 &mut ui,
                 &mut export,
+                &mut import,
                 &mut patch_export,
                 &mut last_background_frame,
             ) {
@@ -347,6 +355,47 @@ pub(crate) fn run(
                 export = None;
                 ui.report_export_failure("Block export canceled");
             }
+            UiAction::ReviewBlockImport(request) => match BlockImport::prepare(
+                &ui.editor,
+                &request.path,
+                request.start,
+                request.len,
+                request.placement,
+            ) {
+                Ok(operation) => {
+                    ui.review_block_import(
+                        operation.source_range(),
+                        operation.source_len(),
+                        operation.destination(),
+                    );
+                    import = Some(operation);
+                }
+                Err(error) => {
+                    import = None;
+                    ui.block_import_failed(error.to_string());
+                }
+            },
+            UiAction::StartBlockImport => {
+                if let Some(operation) = &mut import {
+                    match operation.start(&import_budget) {
+                        Ok(()) => {
+                            ui.edit_format = ui.editor.executable().map(|image| image.format);
+                            ui.import_in_progress = true;
+                            ui.notice("Staging block import | Esc cancels");
+                        }
+                        Err(error) => {
+                            import = None;
+                            ui.block_import_failed(error.to_string());
+                        }
+                    }
+                }
+            }
+            UiAction::CancelBlockImport => {
+                import = None;
+                ui.import_in_progress = false;
+                ui.dialog = None;
+                ui.notice("Block import canceled");
+            }
             UiAction::ExportPatch(request) => {
                 if let Some(plan) = ui.patch_plan() {
                     match PatchExport::begin(
@@ -383,6 +432,7 @@ pub(crate) fn run(
         advance_session(
             &mut ui,
             &mut export,
+            &mut import,
             &mut patch_export,
             &mut last_background_frame,
         );
@@ -393,6 +443,7 @@ pub(crate) fn run(
 fn advance_session(
     ui: &mut Ui<FileSource>,
     export: &mut Option<BlockExport>,
+    import: &mut Option<BlockImport>,
     patch_export: &mut Option<PatchExport>,
     last_background_frame: &mut Instant,
 ) -> bool {
@@ -445,6 +496,45 @@ fn advance_session(
             Err(error) => {
                 *export = None;
                 ui.report_export_failure(error.to_string());
+            }
+        }
+    }
+    if ui.import_in_progress
+        && let Some(operation) = import
+    {
+        let old_len = ui.editor.document().len();
+        match operation.step(&mut ui.editor) {
+            Ok(false) => {
+                if last_background_frame.elapsed() >= Duration::from_millis(50) {
+                    ui.notice(format!(
+                        "Staging block import {}/{} bytes | Esc cancels",
+                        operation.copied(),
+                        operation.source_range().len,
+                    ));
+                    *last_background_frame = Instant::now();
+                    redraw = true;
+                }
+            }
+            Ok(true) => {
+                let len = operation.source_range().len;
+                *import = None;
+                ui.import_in_progress = false;
+                ui.dialog = None;
+                if old_len != ui.editor.document().len() {
+                    ui.reset_structural_view();
+                }
+                ui.clear_hex_entry();
+                ui.entry_column = EntryColumn::Hex;
+                ui.file_access = FileAccess::Write;
+                ui.notice(format!(
+                    "Staged {len} imported bytes | F9 saves | Esc discards"
+                ));
+                redraw = true;
+            }
+            Err(error) => {
+                *import = None;
+                ui.block_import_failed(error.to_string());
+                redraw = true;
             }
         }
     }
@@ -513,6 +603,9 @@ enum UiAction {
     Save,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
+    ReviewBlockImport(ImportRequest),
+    StartBlockImport,
+    CancelBlockImport,
     ExportPatch(PatchExportRequest),
     CancelPatchExport,
     CaptureScreen,
@@ -588,6 +681,7 @@ enum Dialog {
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
+    BlockRead(BlockRead),
     BlockTransfer(BlockTransferConfirmation),
     Calculator,
     Assembly(Box<assembly::AssemblyInput>),
@@ -624,6 +718,7 @@ struct Ui<S: ByteSource> {
     dialog: Option<Dialog>,
     reopen_required: bool,
     export_in_progress: bool,
+    import_in_progress: bool,
     patch_export_in_progress: bool,
     screen_export: Option<ScreenPrompt>,
     scan_position: Option<FileOffset>,
@@ -669,6 +764,7 @@ impl<S: ByteSource> Ui<S> {
             dialog: None,
             reopen_required: false,
             export_in_progress: false,
+            import_in_progress: false,
             patch_export_in_progress: false,
             screen_export: None,
             scan_position: None,
@@ -753,6 +849,13 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
                     range,
                     self.text.encoding.loaded_tables(),
+                )));
+                UiAction::Continue
+            }
+            Ok(Effect::OpenBlockImport) => {
+                self.dialog = Some(Dialog::BlockRead(BlockRead::new(
+                    self.editor.cursor(),
+                    self.editor.is_inserting(),
                 )));
                 UiAction::Continue
             }
@@ -980,7 +1083,11 @@ impl<S: ByteSource> Ui<S> {
             (KeyCode::Char('p' | 'P'), KeyModifiers::ALT)
         ) || (is_control_char(key, 'p')
             && !matches!(self.dialog, Some(Dialog::Assembly(_))));
-        if export_screen && !self.export_in_progress && !self.patch_export_in_progress {
+        if export_screen
+            && !self.export_in_progress
+            && !self.import_in_progress
+            && !self.patch_export_in_progress
+        {
             self.clear_dialog_pointer();
             return self.dispatch(Command::ExportScreen);
         }
@@ -1001,6 +1108,13 @@ impl<S: ByteSource> Ui<S> {
         if self.export_in_progress {
             return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 UiAction::CancelBlockExport
+            } else {
+                UiAction::Continue
+            };
+        }
+        if self.import_in_progress {
+            return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                UiAction::CancelBlockImport
             } else {
                 UiAction::Continue
             };
@@ -1254,6 +1368,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.reopen_required
             || self.export_in_progress
+            || self.import_in_progress
             || self.patch_export_in_progress
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -1270,6 +1385,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::Integer(input)) => input.help.is_none(),
             Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
+            Some(Dialog::BlockRead(form)) => !form.reviewing(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
@@ -1560,6 +1676,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn control_key(&mut self, key: KeyEvent) -> UiAction {
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::F(2) {
+            return self.dispatch(Command::OpenBlockImport);
+        }
         if key.modifiers == KeyModifiers::CONTROL && !self.editor.is_editing() {
             let navigation = match key.code {
                 KeyCode::Backspace | KeyCode::Char('h') => Some(FileNavigation::History),
@@ -1683,6 +1802,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::BlockWrite(dialog) => return self.block_write_key(dialog, key),
             Dialog::Extensions(picker) => return self.extension_key(picker, key),
+            Dialog::BlockRead(dialog) => return self.block_read_key(dialog, key),
             Dialog::Fill(input) => return self.fill_key(input, key),
             Dialog::Integer(panel) => return self.integer_key(panel, key),
             Dialog::IntegerChoice(index) => return self.integer_choice_key(index, key),

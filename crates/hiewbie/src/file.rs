@@ -4,10 +4,12 @@
 //! portable document until the caller adopts a successfully returned source.
 
 mod block_export;
+mod block_import;
 mod patch_export;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
+pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
@@ -43,7 +45,7 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 /// Metadata that must stay unchanged while a document is open.
 /// Access time is deliberately excluded because reading can update it.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Fingerprint {
     len: u64,
     modified: SystemTime,

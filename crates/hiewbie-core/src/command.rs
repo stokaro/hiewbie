@@ -48,11 +48,13 @@ impl fmt::Display for ViewMode {
 
 mod assembly_patch;
 mod block_fill;
+mod block_import;
 mod integer_edit;
 
 use block_fill::BlockFill;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use block_import::BlockImportPlan;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 
 /// Stable semantic commands shared by interactive and headless adapters.
@@ -84,6 +86,7 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     FillBlock(BlockPattern),
     ExportBlock,
+    OpenBlockImport,
     ExportScreen,
     ReviewPatches,
     ExportPatch,
@@ -178,6 +181,7 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::FillBlock(_) => "block.fill",
             Self::ExportBlock => "block.export",
+            Self::OpenBlockImport => "block.import",
             Self::ExportScreen => "view.export-screen",
             Self::ReviewPatches => "patch.review",
             Self::ExportPatch => "patch.export",
@@ -360,6 +364,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "block.export",
         description: "Request platform export of the fixed file range",
+    },
+    CommandInfo {
+        id: "block.import",
+        description: "Request a file range to import at the current position",
     },
     CommandInfo {
         id: "tools.strings",
@@ -562,6 +570,7 @@ pub enum Effect {
     FileNavigation(FileNavigation),
     Save,
     ExportBlock(FileRange),
+    OpenBlockImport,
     ExportScreen,
     ReviewPatches,
     ExportPatch,
@@ -1447,6 +1456,10 @@ impl<S: ByteSource> Editor<S> {
                         "Finish marking a block with * before exporting",
                     ))?;
                 return Ok(Effect::ExportBlock(block.range));
+            }
+            Command::OpenBlockImport => {
+                self.require_block_import()?;
+                return Ok(Effect::OpenBlockImport);
             }
             Command::Move(delta) => {
                 self.analysis.walk.clear();

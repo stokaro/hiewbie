@@ -2,7 +2,7 @@
 
 use std::{ops::Range, sync::Arc};
 
-use crate::Error;
+use crate::{EditSnapshot, Error};
 
 pub(super) const MAX_PIECES: usize = 4096;
 
@@ -18,6 +18,11 @@ pub(super) enum Origin {
     Pattern {
         bytes: Arc<[u8]>,
         phase: usize,
+        source: Option<u64>,
+    },
+    Snapshot {
+        snapshot: Arc<dyn EditSnapshot>,
+        start: u64,
         source: Option<u64>,
     },
 }
@@ -41,12 +46,24 @@ impl Origin {
                 phase: pattern_phase(*phase, by, bytes.len()),
                 source: source.map(|at| at + by),
             },
+            Self::Snapshot {
+                snapshot,
+                start,
+                source,
+            } => Self::Snapshot {
+                snapshot: Arc::clone(snapshot),
+                start: start + by,
+                source: source.map(|at| at + by),
+            },
         }
     }
 
     fn source_at(&self, relative: u64) -> Option<u64> {
         match self {
             Self::Source(at)
+            | Self::Snapshot {
+                source: Some(at), ..
+            }
             | Self::Pattern {
                 source: Some(at), ..
             } => Some(at + relative),
@@ -86,6 +103,18 @@ impl Origin {
                     && pattern_phase(*left, len, a.len()) == *right
                     && first.map(|at| at + len) == *second
             }
+            (
+                Self::Snapshot {
+                    snapshot: a,
+                    start: left,
+                    source: first,
+                },
+                Self::Snapshot {
+                    snapshot: b,
+                    start: right,
+                    source: second,
+                },
+            ) => Arc::ptr_eq(a, b) && left + len == *right && first.map(|at| at + len) == *second,
             _ => false,
         }
     }
@@ -151,13 +180,20 @@ impl Layout {
             .is_some_and(|piece| !matches!(piece.origin, Origin::Source(_)))
     }
 
-    pub fn is_pattern(&self, offset: u64) -> bool {
-        self.pieces
-            .get(self.first_piece(offset))
-            .is_some_and(|piece| matches!(piece.origin, Origin::Pattern { .. }))
+    pub fn with_pattern(&self, at: u64, end: u64, bytes: Arc<[u8]>) -> Result<Self, Error> {
+        self.with_replacement(at, end, |start, source| Origin::Pattern {
+            phase: pattern_phase(0, start, bytes.len()),
+            bytes: Arc::clone(&bytes),
+            source,
+        })
     }
 
-    pub fn with_pattern(&self, at: u64, end: u64, bytes: Arc<[u8]>) -> Result<Self, Error> {
+    pub fn with_replacement(
+        &self,
+        at: u64,
+        end: u64,
+        origin: impl Fn(u64, Option<u64>) -> Origin,
+    ) -> Result<Self, Error> {
         self.splice_with(at, end - at, |next| {
             for piece in &self.pieces[self.first_piece(at)..] {
                 let start = at.max(piece.start);
@@ -167,11 +203,7 @@ impl Layout {
                 }
                 next.push(
                     stop - start,
-                    Origin::Pattern {
-                        phase: pattern_phase(0, start - at, bytes.len()),
-                        bytes: Arc::clone(&bytes),
-                        source: piece.origin.source_at(start - piece.start),
-                    },
+                    origin(start - at, piece.origin.source_at(start - piece.start)),
                 );
             }
         })
@@ -236,7 +268,9 @@ impl Layout {
             if copying {
                 match &mut origin {
                     Origin::Source(offset) => origin = Origin::CopiedSource(*offset),
-                    Origin::Pattern { source, .. } => *source = None,
+                    Origin::Pattern { source, .. } | Origin::Snapshot { source, .. } => {
+                        *source = None
+                    }
                     _ => {}
                 }
             }

@@ -1,8 +1,10 @@
 use std::{fs, path::Path};
 
-use hiewbie::file::{FileSource, PatchExport, SaveError};
+use hiewbie::file::{BlockImport, FileSource, ImportBudget, PatchExport, SaveError};
 use hiewbie_core::patch::{PatchEncoder, PatchPlan, PatchProgress, PatchStage};
-use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES, MemorySource};
+use hiewbie_core::{
+    BlockPlacement, Command, Document, Editor, FileOffset, MAX_READ_BYTES, MemorySource,
+};
 
 fn finish(export: &mut PatchExport, document: &mut Document<FileSource>) -> Result<(), SaveError> {
     for _ in 0..100 {
@@ -134,6 +136,143 @@ fn patch_overwrite_requires_confirmation_and_preserves_output_permissions() {
             fs::metadata(&output).unwrap().permissions().mode() & 0o777,
             0o640
         );
+    }
+}
+
+#[test]
+fn native_import_snapshots_export_reproducible_patches_through_undo_and_redo() {
+    for placement in [BlockPlacement::Overwrite, BlockPlacement::Insert] {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.bin");
+        let imported = directory.path().join("import.bin");
+        let patch_path = directory.path().join("import.hbp");
+        let redo_path = directory.path().join("redo.hbp");
+        let original: Vec<_> = (0..2 * MAX_READ_BYTES + 17)
+            .map(|index| (index % 251) as u8)
+            .collect();
+        let import_bytes: Vec<_> = (0..MAX_READ_BYTES + 15)
+            .map(|index| (index % 127 + 128) as u8)
+            .collect();
+        fs::write(&source, &original).unwrap();
+        fs::write(&imported, &import_bytes).unwrap();
+        let source_mtime = fs::metadata(&source).unwrap().modified().unwrap();
+        let import_mtime = fs::metadata(&imported).unwrap().modified().unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), false);
+        let destination = 7;
+        let import_start = 4;
+        let import_len = MAX_READ_BYTES + 3;
+        let removed = if placement == BlockPlacement::Overwrite {
+            import_len
+        } else {
+            0
+        };
+        let mut expected = original.clone();
+        expected.splice(
+            destination..destination + removed,
+            import_bytes[import_start..import_start + import_len]
+                .iter()
+                .copied(),
+        );
+        editor
+            .dispatch(Command::Goto(FileOffset::new(destination as u64)))
+            .unwrap();
+        let before_import = PatchPlan::new(editor.document()).unwrap();
+        let generation = editor.document().generation();
+        let budget = ImportBudget::default();
+        let mut import = BlockImport::prepare(
+            &editor,
+            &imported,
+            FileOffset::new(import_start as u64),
+            Some(import_len as u64),
+            placement,
+        )
+        .unwrap();
+        import.start(&budget).unwrap();
+        while import.copied() < import_len as u64 {
+            let copied = import.copied();
+            assert!(!import.step(&mut editor).unwrap());
+            assert!((1..=MAX_READ_BYTES as u64).contains(&(import.copied() - copied)));
+            assert_eq!(editor.document().generation(), generation);
+            assert!(!editor.document().is_dirty());
+            before_import.validate(editor.document()).unwrap();
+        }
+        assert!(import.step(&mut editor).unwrap());
+        drop(import);
+        assert!(editor.is_editing());
+        assert!(before_import.validate(editor.document()).is_err());
+        let stale_path = directory.path().join("stale.hbp");
+        assert!(PatchExport::begin(editor.document(), before_import, &stale_path, false).is_err());
+        assert!(!stale_path.exists());
+
+        let mut export = begin(editor.document(), &patch_path, false);
+        let imported_generation = editor.document().generation();
+        finish(&mut export, editor.document_mut()).unwrap();
+        assert_eq!(editor.document().generation(), imported_generation);
+        let encoded = fs::read(&patch_path).unwrap();
+        let records: Vec<serde_json::Value> = std::str::from_utf8(&encoded)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(records[0]["source_length"], original.len());
+        assert_eq!(records[0]["target_length"], expected.len());
+        let range = &records[1];
+        assert_eq!(range["type"], "range");
+        assert_eq!(range["source_offset"], destination);
+        assert_eq!(range["source_length"], removed);
+        assert_eq!(range["target_offset"], destination);
+        assert_eq!(range["target_length"], import_len);
+
+        // Reproduce the exported splice independently of Document and its
+        // snapshot layout. Both data chunks must use contiguous target offsets.
+        let old_start = range["source_offset"].as_u64().unwrap() as usize;
+        let old_end = old_start + range["source_length"].as_u64().unwrap() as usize;
+        let mut reproduced = original[..old_start].to_vec();
+        let data = &records[2..records.len() - 1];
+        assert_eq!(data.len(), 2);
+        for chunk in data {
+            assert_eq!(chunk["type"], "data");
+            assert_eq!(chunk["target_offset"], reproduced.len());
+            let hex = chunk["hex"].as_str().unwrap();
+            assert!(hex.len() <= MAX_READ_BYTES * 2);
+            assert_eq!(hex.len() % 2, 0);
+            for pair in hex.as_bytes().chunks_exact(2) {
+                reproduced
+                    .push(u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap());
+            }
+        }
+        assert_eq!(reproduced.len(), destination + import_len);
+        reproduced.extend_from_slice(&original[old_end..]);
+        assert_eq!(reproduced, expected, "{placement:?}");
+        assert_eq!(records.last().unwrap()["type"], "end");
+        assert_eq!(records.last().unwrap()["ranges"], 1);
+
+        editor.dispatch(Command::Undo).unwrap();
+        assert!(!editor.document().is_dirty());
+        assert_eq!(editor.document().len(), original.len() as u64);
+        assert!(
+            PatchPlan::new(editor.document())
+                .unwrap()
+                .ranges()
+                .is_empty()
+        );
+        editor.dispatch(Command::Redo).unwrap();
+        assert!(editor.document().is_dirty());
+        assert_eq!(editor.document().len(), expected.len() as u64);
+        let mut redo_export = begin(editor.document(), &redo_path, false);
+        finish(&mut redo_export, editor.document_mut()).unwrap();
+        assert_eq!(fs::read(&redo_path).unwrap(), encoded);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_eq!(fs::read(&imported).unwrap(), import_bytes);
+        assert_eq!(
+            fs::metadata(&source).unwrap().modified().unwrap(),
+            source_mtime
+        );
+        assert_eq!(
+            fs::metadata(&imported).unwrap().modified().unwrap(),
+            import_mtime
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 4);
     }
 }
 

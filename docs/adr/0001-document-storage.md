@@ -54,8 +54,9 @@ updates.
 Map/history overhead is additional and bounded by entry and record counts.
 Limits produce explicit errors before changing a transaction. A repeated-byte
 insertion uses a run independent of its length, and deletion retains source
-ranges instead of copying their bytes. Large arbitrary inserts and imports
-still need a spool and a disk-budget/recovery policy. Search uses incremental KMP, preserves matches across
+ranges instead of copying their bytes. Native file imports use the snapshot
+and disk budget described below. Other large literal entry and persistent
+crash recovery remain open. Search uses incremental KMP, preserves matches across
 chunks, and rejects stale document generations. Cancellation drops the search.
 The frontend scans one bounded step per event-loop iteration.
 
@@ -168,6 +169,33 @@ metadata limits, and final-check race policy as save. During staging, Esc drops
 the temporary file and leaves the previous destination in place. The final
 sync and rename are synchronous. Source bytes, edit overlay, and undo state
 are unaffected.
+
+## Block import
+
+Native GetBlk copies one range of an independently opened regular source file.
+It rejects aliases of the open document and checks both paths and file
+identities before making staged bytes visible. Review captures the
+destination revision, position, and placement. The source identity and
+metadata are rechecked throughout reads and before publication. The original
+files remain unchanged through review, copy, and cancellation.
+
+The copy takes at most 64 KiB per event-loop step. The editor polls for keys
+between steps. A read, write, or metadata call can delay response until that
+one I/O call returns. After the final copied chunk an additional step rechecks
+the files and publishes a single undoable splice. Esc before that step drops
+the staged bytes. F9 has its separate persistence commit point.
+
+Each snapshot owns an unnamed or automatically deleted temporary file.
+The native session budgets 256 MiB for active imports and snapshots retained
+by the current layout or undo/redo. Copying a snapshot-backed piece shares
+its backing file. Dropping its last reference releases the budget. The
+temporary file follows normal handle cleanup on process exit. Crash
+recovery of unsaved edits remains open.
+
+Overwrite preserves the original destination byte identities for F3 restore.
+Insertion gives the new bytes no source origin. Move preserves the origin
+of the moved bytes. Copy creates fresh logical bytes. Save establishes a
+new baseline and releases the old edit snapshots.
 
 ## Evidence
 

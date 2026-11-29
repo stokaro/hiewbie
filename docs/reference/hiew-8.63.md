@@ -222,8 +222,14 @@ marked range captured on search confirmation and asks for an additional
 confirmation before updating an existing export file. Its export currently
 offers raw bytes and user XLT output maps. Hiewbie warns before confirming an
 XLT map that can merge byte values. Exact XLT map execution in original HIEW,
-both built-in Unicode export formats, the output file chooser, cross-file
-block history, and import remain open.
+both built-in Unicode export formats, the output file chooser, and cross-file
+block history remain open.
+
+The author documentation assigns Ctrl+F2 to importing a block at the current
+position in Hex and Decode. Hiewbie's Read block form reviews a specific
+source range and destination placement before staging one edit. The original
+form's exact fields, default range, and visual geometry still need a native
+comparison.
 
 ### Copy and move a marked block
 

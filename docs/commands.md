@@ -36,6 +36,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
 | `block.export` | None | Request export of the completed block using a platform effect |
+| `block.import` | None | Open the file-range import form at the current Hex or Decode position |
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
@@ -596,6 +597,21 @@ outside the destination span are preserved. An output offset past EOF
 creates a zero-filled gap. Esc from the table chooser returns to the offset
 field. Esc during staging cancels the export before commit. Export is
 available for a read-only source and requires a distinct regular output file.
+
+Ctrl+F2 GetBlk in Hex or Decode view imports a range from a distinct
+regular file. Enter accepts the source path, absolute hexadecimal offset,
+and hexadecimal length in sequence before showing a review. A blank offset
+starts at zero. A blank length reads to the end of the source. Insert
+switches between overwriting the destination span and inserting at the
+initial cursor position. An empty source range or an out-of-range overwrite
+is rejected. Loading data into an empty destination requires insertion.
+
+The review shows source bounds, source file size, and the destination
+position and placement. Enter copies the source in bounded slices into a
+private temporary file. Esc cancels the copy before the edit is staged.
+Once staged, Ctrl+Z/Y undo or redo the entire import. F9 saves the document
+and Esc discards the edit transaction. The retained bytes come from the
+reviewed snapshot even if the import source changes later.
 
 ## Analysis contexts
 
