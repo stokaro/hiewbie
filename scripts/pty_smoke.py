@@ -1109,6 +1109,33 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def text_code_page(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "odd.txt"
+    original = b"!" + "First\r\nЖé€░\r\nLast".encode("utf-16le")
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Text CodePg") as session:
+        session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
+        session.send(F8 + DOWN * 4, "Highlight legacy Unicode", expect_output=b"CodePg")
+        session.send(F6, "Stage odd alignment", expect_output=b"Odd")
+        session.send(F4, "Open the numeric code page", expect_output=b"Unicode codepage:")
+        session.send(b"99999\r", "Reject the unrecognized page", expect_output=b"Invalid codepage")
+        session.send(b"\r", "Return to the input", expect_output=b"Unicode codepage:")
+        session.send(ESC, "Cancel the invalid entry", expect_output=b"CodePg")
+        session.send(F4 + b"1251\r", "Stage page 1251", expect_output=b"1251/Odd")
+        session.send(b"\r", "Apply page and alignment", expect_output="╞eê-".encode())
+        session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())
+        snapshot = directory / "frame.txt"
+        session.send(b"\x1bp", "Capture the Text frame")
+        session.send(b"frame.txt\r", "Write the captured frame", commit_path=snapshot)
+        if b"0000000F" not in snapshot.read_bytes().split(b"\n", 1)[0]:
+            session.fail("the converted row did not start at original UTF-16 byte 15")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def utf16_text_lines(binary: Path, directory: Path) -> None:
     directory.mkdir()
     for endian in ("le", "be"):
@@ -2110,6 +2137,8 @@ def main() -> int:
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             text_translation_table(binary, root / "text-translation-table")
+            text_code_page(binary, root / "text-code-page")
+            print("PASS: Text CodePg staging, invalid input, exact UTF-16 offset, and unchanged file")
             tall_text_viewport(binary, root / "tall-text-viewport")
             print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")
             native_mouse(binary, root / "mouse")

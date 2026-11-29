@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use hiewbie_core::ByteSource;
-use hiewbie_core::codepage::{cp866, pc_glyph};
+use hiewbie_core::codepage::{LegacyCodePage, cp866, pc_glyph};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::translation::TranslationTable;
+use hiewbie_core::{ByteSource, Command, FileOffset};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Margin, Rect};
@@ -12,17 +12,58 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::help::{Help, HelpTopic};
-use super::render::{FOCUSED_ROW, HEADER, PANEL, byte_chart_surface, dialog_surface, row};
+use super::render::{
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface, dialog_surface,
+    dialog_surface_with_tinted_shadow, render_search_notice, row,
+};
 use super::{Dialog, Ui, is_control_char};
 use crate::hiew_xlt::TextTables;
 
 const DEFAULT_CHART_COLOR: u8 = 0x70;
-const BUILT_IN: [&str; 6] = ["Auto", "As Is", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"];
+const LEGACY_UNICODE: usize = 4;
+const OEM_PAGE: u16 = 1;
+const CODE_PAGE_DIGITS: usize = 5;
+const BUILT_IN: [&str; 7] = [
+    "Auto", "As Is", "CP866", "UTF-8", "Unicode", "UTF-16LE", "UTF-16BE",
+];
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct EncodingSelection {
     index: usize,
     odd: bool,
+    page: u16,
+}
+
+impl Default for EncodingSelection {
+    fn default() -> Self {
+        Self {
+            index: 0,
+            odd: false,
+            page: OEM_PAGE,
+        }
+    }
+}
+
+impl EncodingSelection {
+    fn page_label(self) -> String {
+        if self.page == OEM_PAGE {
+            "OEM".into()
+        } else {
+            self.page.to_string()
+        }
+    }
+
+    fn alignment_label(self) -> &'static str {
+        if self.odd { "Odd" } else { "Even" }
+    }
+}
+
+fn code_page(number: u16) -> Option<LegacyCodePage> {
+    LegacyCodePage::from_number(match number {
+        0 => 1252,
+        OEM_PAGE => 437,
+        _ => number,
+    })
 }
 
 #[derive(Clone, Copy, Default)]
@@ -95,23 +136,25 @@ impl TextEncoding {
         selection: EncodingSelection,
         detected: DetectedEncoding,
     ) -> TextDecoder<'_> {
-        let utf16 = |endian| {
+        let utf16 = |endian, page| {
             TextDecoder::Utf16(Utf16Decoder {
                 endian,
                 odd: selection.odd,
+                page,
             })
         };
         match selection.index {
             0 => match detected {
                 DetectedEncoding::Cp437 => TextDecoder::Cp437,
                 DetectedEncoding::Utf8 => TextDecoder::Utf8,
-                DetectedEncoding::Utf16(endian) => utf16(endian),
+                DetectedEncoding::Utf16(endian) => utf16(endian, None),
             },
             1 => TextDecoder::Cp437,
             2 => TextDecoder::Cp866,
             3 => TextDecoder::Utf8,
-            4 => utf16(Endian::Little),
-            5 => utf16(Endian::Big),
+            LEGACY_UNICODE => utf16(Endian::Little, code_page(selection.page)),
+            5 => utf16(Endian::Little, None),
+            6 => utf16(Endian::Big, None),
             index => TextDecoder::Table(&self.tables()[index - BUILT_IN.len()]),
         }
     }
@@ -144,6 +187,7 @@ impl TextDecoder<'_> {
 pub(super) struct Utf16Decoder {
     endian: Endian,
     odd: bool,
+    pub(super) page: Option<LegacyCodePage>,
 }
 
 impl Utf16Decoder {
@@ -165,6 +209,75 @@ impl Utf16Decoder {
 pub(super) struct EncodingPicker {
     selected: EncodingSelection,
     chart: Option<ByteChart>,
+    code_page: Option<CodePageInput>,
+}
+
+struct CodePageInput {
+    digits: String,
+    replace: bool,
+    invalid: bool,
+}
+
+impl CodePageInput {
+    fn new(number: u16) -> Self {
+        Self {
+            digits: number.to_string(),
+            replace: true,
+            invalid: false,
+        }
+    }
+
+    fn update(&mut self, key: KeyEvent) -> bool {
+        if self.invalid {
+            if matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
+                self.invalid = false;
+            }
+            return true;
+        }
+        match key.code {
+            KeyCode::Esc => return false,
+            KeyCode::Char(digit) if key.modifiers.is_empty() && digit.is_ascii_digit() => {
+                if self.replace {
+                    self.digits.clear();
+                }
+                self.replace = false;
+                if self.digits.len() < CODE_PAGE_DIGITS {
+                    self.digits.push(digit);
+                }
+            }
+            KeyCode::Backspace => {
+                self.replace = false;
+                self.digits.pop();
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        let display = dialog_surface_with_tinted_shadow(frame, area, 31, 5, "", PANEL).content;
+        let label = "  Unicode codepage:";
+        if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
+            let content = format!("{:░<5}", self.digits);
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::raw(label),
+                    Span::styled(content, ACTIVE_SEARCH_FIELD),
+                ]))
+                .style(PANEL),
+                row(display, 0),
+            );
+            if !self.invalid {
+                frame.set_cursor_position((
+                    display.x + (label.len() + self.digits.len()) as u16,
+                    display.y,
+                ));
+            }
+        }
+        if self.invalid {
+            render_search_notice(frame, area, "Invalid codepage");
+        }
+    }
 }
 
 struct ByteChart {
@@ -174,6 +287,10 @@ struct ByteChart {
 }
 
 impl EncodingPicker {
+    pub(super) fn has_caret(&self) -> bool {
+        self.code_page.as_ref().is_some_and(|input| !input.invalid)
+    }
+
     pub(super) fn chart_help(&mut self) -> Option<&mut Help> {
         self.chart.as_mut()?.help.as_mut()
     }
@@ -199,11 +316,32 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::TextEncoding(EncodingPicker {
             selected: self.text.encoding.selection(),
             chart: None,
+            code_page: None,
         }));
     }
 
     pub(super) fn text_encoding_key(&mut self, mut picker: EncodingPicker, key: KeyEvent) {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if let Some(input) = &mut picker.code_page {
+            if key.modifiers.is_empty() && key.code == KeyCode::Enter && !input.invalid {
+                match input
+                    .digits
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|&number| code_page(number).is_some())
+                {
+                    Some(number) => {
+                        picker.selected.page = number;
+                        picker.code_page = None;
+                    }
+                    None => input.invalid = true,
+                }
+            } else if is_control_char(key, 'c') || !input.update(key) {
+                picker.code_page = None;
+            }
+            self.dialog = Some(Dialog::TextEncoding(picker));
+            return;
+        }
         if let Some(chart) = &mut picker.chart {
             if let Some(help) = &mut chart.help {
                 if help.closes(key) {
@@ -252,6 +390,9 @@ impl<S: ByteSource> Ui<S> {
             match key.code {
                 KeyCode::Up => picker.selected.index = picker.selected.index.saturating_sub(1),
                 KeyCode::Down => picker.selected.index = (picker.selected.index + 1).min(count - 1),
+                KeyCode::F(4) if picker.selected.index == LEGACY_UNICODE => {
+                    picker.code_page = Some(CodePageInput::new(picker.selected.page));
+                }
                 KeyCode::F(6) if matches!(self.picker_decoder(&picker), TextDecoder::Utf16(_)) => {
                     picker.selected.odd = !picker.selected.odd;
                 }
@@ -267,6 +408,13 @@ impl<S: ByteSource> Ui<S> {
                 KeyCode::End => picker.selected.index = count - 1,
                 KeyCode::Enter => {
                     self.text.encoding.select(picker.selected);
+                    if picker.selected.index == LEGACY_UNICODE {
+                        let offset = self.editor.cursor().get();
+                        let aligned = (offset & !1) | u64::from(picker.selected.odd);
+                        if aligned != offset && aligned < self.editor.document().len() {
+                            self.dispatch(Command::Goto(FileOffset::new(aligned)));
+                        }
+                    }
                     return;
                 }
                 _ => {}
@@ -283,13 +431,21 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn text_encoding_labels(&self, picker: &EncodingPicker) -> [&'static str; 10] {
         let mut labels = [""; 10];
+        if picker.code_page.is_some() {
+            return labels;
+        }
         if picker.chart.is_some() {
             labels[0] = "Help";
         } else {
             labels[7] = "Next";
             let decoder = self.picker_decoder(picker);
             if matches!(decoder, TextDecoder::Utf16(_)) {
-                labels[5] = if picker.selected.odd { "Odd" } else { "Even" };
+                if picker.selected.index == LEGACY_UNICODE {
+                    labels[3] = "CodePg";
+                    labels[5] = if picker.selected.odd { "Even" } else { "Odd" };
+                } else {
+                    labels[5] = picker.selected.alignment_label();
+                }
             }
             if !decoder.is_unicode() {
                 labels[8] = "Table";
@@ -334,10 +490,22 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 HEADER.fg(Color::Blue)
             };
+            let label = if index == LEGACY_UNICODE {
+                format!(
+                    "Unicode {}/{}",
+                    picker.selected.page_label(),
+                    picker.selected.alignment_label()
+                )
+            } else {
+                encoding.name(index).to_owned()
+            };
             frame.render_widget(
-                Paragraph::new(encoding.name(index)).style(style),
+                Paragraph::new(label).style(style),
                 Rect::new(content.x, content.y + row as u16, content.width, 1),
             );
+        }
+        if let Some(input) = &picker.code_page {
+            input.render(frame, area);
         }
     }
 }
