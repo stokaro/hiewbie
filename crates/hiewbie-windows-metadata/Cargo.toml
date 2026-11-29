@@ -1,0 +1,15 @@
+[package]
+name = "hiewbie-windows-metadata"
+description = "Descriptor-bound Windows file metadata for hiewbie"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem", "Win32_System_SystemServices"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

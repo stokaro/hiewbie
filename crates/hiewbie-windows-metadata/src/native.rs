@@ -1,0 +1,190 @@
+use crate::stream_info::{StreamInfo, parse};
+use std::{
+    io,
+    os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    ptr,
+};
+use windows_sys::Win32::{
+    Foundation::{
+        ERROR_HANDLE_EOF, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_FUNCTION,
+        ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, ERROR_NOT_SUPPORTED, GENERIC_READ, GENERIC_WRITE,
+        INVALID_HANDLE_VALUE,
+    },
+    Storage::FileSystem::{
+        BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, FileBasicInfo, FileStreamInfo, GetFileInformationByHandleEx,
+        GetVolumeInformationByHandleW, ReOpenFile,
+    },
+    System::SystemServices::FILE_NAMED_STREAMS,
+};
+
+const MAX_INFO_BYTES: usize = 64 * 1024;
+
+#[repr(align(8))]
+struct StreamBuffer([u8; MAX_INFO_BYTES]);
+
+pub fn streams(handle: BorrowedHandle<'_>) -> io::Result<Vec<StreamInfo>> {
+    let mut buffer = Box::new(StreamBuffer([0; MAX_INFO_BYTES]));
+    // SAFETY: The handle stays open, and the buffer is writable and aligned to
+    // eight bytes for the entire call as required for FILE_STREAM_INFO.
+    let success = unsafe {
+        GetFileInformationByHandleEx(
+            handle.as_raw_handle(),
+            FileStreamInfo,
+            buffer.0.as_mut_ptr().cast(),
+            MAX_INFO_BYTES as u32,
+        )
+    };
+    if success != 0 {
+        return parse(&buffer.0);
+    }
+    let error = io::Error::last_os_error();
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_HANDLE_EOF) => Ok(Vec::new()),
+        Some(ERROR_MORE_DATA | ERROR_INSUFFICIENT_BUFFER) => Err(io::Error::other(
+            "Windows stream names exceed the 64 KiB save budget",
+        )),
+        Some(ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER)
+            if !has_named_streams(handle)? =>
+        {
+            Ok(Vec::new())
+        }
+        _ => Err(error),
+    }
+}
+
+pub fn change_time(handle: BorrowedHandle<'_>) -> io::Result<i64> {
+    let mut info = FILE_BASIC_INFO::default();
+    // SAFETY: The pointer is writable for the size of the Windows structure
+    // associated with FileBasicInfo, and the handle stays open for the call.
+    let success = unsafe {
+        GetFileInformationByHandleEx(
+            handle.as_raw_handle(),
+            FileBasicInfo,
+            (&mut info as *mut FILE_BASIC_INFO).cast(),
+            std::mem::size_of::<FILE_BASIC_INFO>() as u32,
+        )
+    };
+    if success == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(info.ChangeTime)
+}
+
+fn has_named_streams(handle: BorrowedHandle<'_>) -> io::Result<bool> {
+    let mut flags = 0;
+    // SAFETY: The flags pointer is writable. Each unused output is optional.
+    let success = unsafe {
+        GetVolumeInformationByHandleW(
+            handle.as_raw_handle(),
+            ptr::null_mut(),
+            0,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut flags,
+            ptr::null_mut(),
+            0,
+        )
+    };
+    if success == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(flags & FILE_NAMED_STREAMS != 0)
+}
+
+pub fn write_streams<'a>(
+    handle: BorrowedHandle<'_>,
+    streams: impl IntoIterator<Item = (&'a StreamInfo, &'a [u8])>,
+) -> io::Result<()> {
+    let mut streams = streams.into_iter().peekable();
+    if streams.peek().is_none() {
+        return Ok(());
+    }
+    // SAFETY: ReOpenFile creates a new synchronous handle to the same file.
+    // BackupWrite requires a synchronous handle even if the caller's handle
+    // was opened with overlapped I/O.
+    let reopened = unsafe {
+        ReOpenFile(
+            handle.as_raw_handle(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            0,
+        )
+    };
+    if reopened == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: The successful ReOpenFile call returned one owned handle.
+    let reopened = unsafe { OwnedHandle::from_raw_handle(reopened) };
+    for (stream, bytes) in streams {
+        write_stream(reopened.as_handle(), stream, bytes)?;
+    }
+    Ok(())
+}
+
+fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -> io::Result<()> {
+    const HEADER_BYTES: usize = 20;
+    let payload_len = usize::try_from(stream.len).ok();
+    if payload_len != Some(bytes.len()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "stream length does not match its data",
+        ));
+    }
+    let name_len = u32::try_from(stream.suffix.len() * 2)
+        .map_err(|_| io::Error::other("stream name is too long"))?;
+    let length = HEADER_BYTES + name_len as usize + bytes.len();
+    let count = u32::try_from(length).map_err(|_| io::Error::other("stream is too large"))?;
+    let mut buffer = Vec::with_capacity(length);
+    buffer.extend_from_slice(&BACKUP_ALTERNATE_DATA.to_le_bytes());
+    buffer.extend_from_slice(&0_u32.to_le_bytes()); // STREAM_NORMAL_ATTRIBUTE
+    buffer.extend_from_slice(&stream.len.to_le_bytes());
+    buffer.extend_from_slice(&name_len.to_le_bytes());
+    for &unit in &stream.suffix {
+        buffer.extend_from_slice(&unit.to_le_bytes());
+    }
+    buffer.extend_from_slice(bytes);
+
+    let mut context = ptr::null_mut();
+    let mut written = 0;
+    // SAFETY: The handle is synchronous. The buffer and output slots are live
+    // for both calls. The record contains only validated alternate data.
+    let success = unsafe {
+        BackupWrite(
+            handle.as_raw_handle(),
+            buffer.as_ptr(),
+            count,
+            &mut written,
+            0,
+            0,
+            &mut context,
+        )
+    };
+    let result = if success == 0 {
+        Err(io::Error::last_os_error())
+    } else if written != count {
+        Err(io::Error::new(
+            io::ErrorKind::WriteZero,
+            "incomplete Windows stream write",
+        ))
+    } else {
+        Ok(())
+    };
+    // SAFETY: bAbort releases the exact context returned by the preceding
+    // call. No input buffer is used in this mode.
+    let released = unsafe {
+        BackupWrite(
+            handle.as_raw_handle(),
+            ptr::null(),
+            0,
+            &mut written,
+            1,
+            0,
+            &mut context,
+        )
+    };
+    if released == 0 && result.is_ok() {
+        return Err(io::Error::last_os_error());
+    }
+    result
+}

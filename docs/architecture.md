@@ -154,7 +154,8 @@ the path. The terminal continues processing resize events during finalization.
 It defers keyboard commands until successful adoption and consumes late
 cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original
-handle. FreeBSD snapshots attributes in the user namespace. The adapter verifies
+handle. FreeBSD snapshots attributes in the user namespace. Windows snapshots
+named data streams and writes them via the staging handle. The adapter verifies
 the staged metadata and revalidates the original before replacement. The Linux
 snapshot includes POSIX access ACLs. macOS extended ACLs and FreeBSD POSIX.1e
 and NFSv4 access ACLs have separate descriptor-based snapshots. On macOS and

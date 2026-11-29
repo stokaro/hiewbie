@@ -275,7 +275,7 @@ impl SaveJob {
         save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
         if let SaveTarget::Replacement { metadata, .. } = &target {
-            metadata.apply(temporary.as_file())?;
+            metadata.apply(&temporary)?;
         }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;

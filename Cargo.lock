@@ -348,6 +348,7 @@ dependencies = [
  "hiewbie-core",
  "hiewbie-freebsd-metadata",
  "hiewbie-macos-acl",
+ "hiewbie-windows-metadata",
  "libc",
  "ratatui",
  "rustix",
@@ -401,6 +402,13 @@ dependencies = [
  "hiewbie-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "hiewbie-windows-metadata"
+version = "0.1.0"
+dependencies = [
+ "windows-sys",
 ]
 
 [[package]]

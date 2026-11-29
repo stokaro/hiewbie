@@ -152,8 +152,15 @@ place, and operation-specific I/O errors identify the failed save stage.
   16 MiB of values in total. The editor refuses replacement for attributes
   that encode Linux IMA/EVM integrity, file capabilities, or macOS compressed
   storage state. Save Copy As is available for the logical bytes.
-- Windows alternate streams and ACLs and raw FreeBSD system-namespace
-  attributes still need native preservation support. FreeBSD ACLs use the
+- Windows replacement reads the named data streams listed by the opened file
+  handle. It checks each stream's file identity before reading its bytes,
+  writes the streams through the staged file handle, and verifies and flushes
+  the staged streams before publication. The save limits are 64 KiB of stream
+  information, 256 named streams, 8 MiB per stream, and 16 MiB total. A changed
+  stream list or Windows change time refuses replacement. Save Copy As carries
+  the logical default stream.
+- Windows ACLs and raw FreeBSD system-namespace attributes still need native
+  preservation support. FreeBSD ACLs use the
   filesystem's ACL interface. The extended-attribute policy covers names
   visible through the opened handle in the supported namespaces.
 - The final validation and rename are not a cross-process compare-and-swap.

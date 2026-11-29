@@ -59,6 +59,16 @@ and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e
 It uses the existing locked `libc` bindings for extended attributes and ships
 no FreeBSD source.
 
+The first-party `hiewbie-windows-metadata` crate uses the existing locked
+`windows-sys` 0.61.2 bindings. It reads
+[FILE_STREAM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_stream_info)
+and [FILE_BASIC_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info)
+and passes only named data records to
+[BackupWrite](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-backupwrite).
+The [record layout](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-bkup/71b49aa4-1f4f-4e1b-84a4-56f560002cf6)
+defines lengths, names, and the alternate data record type. The editor and
+portable core retain their workspace-level unsafe-code prohibition.
+
 The registry archive for [time](https://github.com/time-rs/time/tree/857d9c404c5b6f6cb64d1bfa604c695be3369e12)
 records that revision. Its date conversion dependencies in the lockfile are
 [time-core 0.1.9](https://github.com/time-rs/time/tree/5d8737c39b9170c36c99cfc1f9f49cf0c059c63a),

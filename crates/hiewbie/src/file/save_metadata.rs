@@ -16,6 +16,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::windows::fs::MetadataExt;
 
 #[cfg(windows)]
+mod windows_streams;
+
+#[cfg(windows)]
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
 pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
@@ -52,6 +55,8 @@ pub(super) struct ReplacementMetadata {
     ownership: (u32, u32),
     #[cfg(windows)]
     attributes: u32,
+    #[cfg(windows)]
+    streams: windows_streams::Snapshot,
     #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
     #[cfg(any(target_os = "freebsd", target_os = "macos"))]
@@ -79,6 +84,11 @@ impl ReplacementMetadata {
             "reading the source ACL",
             ExtendedAcl::read(source.handle.as_file().as_fd()),
         )?;
+        #[cfg(windows)]
+        let streams = save_io(
+            "capturing the source named streams",
+            windows_streams::Snapshot::read(source),
+        )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
         save_io("checking the metadata source", source.check_unchanged())?;
@@ -88,6 +98,8 @@ impl ReplacementMetadata {
             ownership: (metadata.uid(), metadata.gid()),
             #[cfg(windows)]
             attributes: metadata.file_attributes(),
+            #[cfg(windows)]
+            streams,
             #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
             xattrs,
             #[cfg(any(target_os = "freebsd", target_os = "macos"))]
@@ -126,6 +138,11 @@ impl ReplacementMetadata {
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
+        #[cfg(windows)]
+        save_io(
+            "rechecking the source named streams",
+            self.streams.verify_source(source),
+        )?;
         #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         if !self.xattrs.matches(source.handle.as_file())? {
             return Err(SaveError::Unsupported(
@@ -142,12 +159,23 @@ impl ReplacementMetadata {
                 "the source ACL changed during staging",
             ));
         }
-        #[cfg(not(any(target_os = "freebsd", target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(
+            windows,
+            target_os = "freebsd",
+            target_os = "linux",
+            target_os = "macos"
+        )))]
         let _ = source;
         Ok(())
     }
 
-    pub(super) fn apply(&self, destination: &File) -> Result<(), SaveError> {
+    pub(super) fn apply(&self, stage: &tempfile::NamedTempFile) -> Result<(), SaveError> {
+        let destination = stage.as_file();
+        #[cfg(windows)]
+        save_io(
+            "preserving and verifying Windows named streams",
+            self.streams.apply(stage),
+        )?;
         save_io(
             "preserving file permissions",
             destination.set_permissions(self.permissions.clone()),

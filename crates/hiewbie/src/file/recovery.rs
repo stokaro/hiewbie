@@ -26,13 +26,13 @@ const MAX_RANGES: usize = 256;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-struct FileId {
+pub(super) struct FileId {
     volume: u64,
     index: u64,
 }
 
 impl FileId {
-    fn read(file: &File) -> io::Result<Self> {
+    pub(super) fn read(file: &File) -> io::Result<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;

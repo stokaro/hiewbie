@@ -332,6 +332,85 @@ mod windows {
     use super::*;
     use hiewbie::file::SaveError;
 
+    fn named(path: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let mut stream = path.as_os_str().to_os_string();
+        stream.push(format!(":{name}:$DATA"));
+        stream.into()
+    }
+
+    #[test]
+    fn replacement_preserves_binary_unicode_and_empty_windows_named_streams() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let binary = named(&path, "notes-β");
+        let empty = named(&path, "empty");
+        fs::write(&binary, [0xff, 0, 0x7e]).unwrap();
+        fs::write(&empty, []).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+        assert_eq!(fs::read(binary).unwrap(), [0xff, 0, 0x7e]);
+        assert!(fs::read(empty).unwrap().is_empty());
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn same_length_windows_named_stream_change_refuses_replacement_and_retains_recovery() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let stream = named(&path, "notes");
+        fs::write(&stream, b"old").unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        let mut writer = fs::File::create(&stream).unwrap();
+        std::io::Write::write_all(&mut writer, b"new").unwrap();
+        writer.sync_all().unwrap();
+        drop(writer);
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("save accepted a concurrent named stream change"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(error.to_string().contains("named stream"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read(stream).unwrap(), b"new");
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[test]
+    fn an_oversized_windows_named_stream_refuses_save_before_creating_a_stage() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let stream = named(&path, "large");
+        let limit = 8 * 1024 * 1024;
+        fs::File::create(&stream)
+            .unwrap()
+            .set_len(limit + 1)
+            .unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("an oversized stream must be refused before staging"),
+        };
+        assert!(error.to_string().contains("8 MiB save budget"), "{error}");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(path).unwrap(), b"original");
+        assert_eq!(fs::metadata(stream).unwrap().len(), limit + 1);
+        assert!(document.is_dirty());
+    }
+
     #[test]
     fn sparse_windows_save_requires_an_explicit_dense_choice_before_staging() {
         use std::{os::windows::fs::MetadataExt, process::Command};
