@@ -65,18 +65,21 @@ The frontend scans one bounded step per event-loop iteration.
 1. Verify source identity/metadata and the supported save policy.
 2. For a clean transaction, reopen the verified source without rewriting it.
 3. Create a private sibling temporary file in the destination directory.
-4. Stream the reviewed document revision in 64 KiB blocks, including pending
-   patches. The terminal polls for Esc between blocks and shows bytes staged.
-   Canceling removes the temporary file and keeps the source and edit history.
+4. Stream the changed byte ranges to a private checkpoint, then sync and
+   publish it under the recovery record name. Stream the complete logical
+   document to the staging file in 64 KiB blocks. The terminal shows each
+   phase and polls for Esc during both streams. Canceling keeps the edit
+   history and removes the checkpoint and temporary stage.
 5. Show the finishing phase before handing the staged file to a scoped worker.
    From that handoff, Escape does not cancel the operation or exit the editor.
    The terminal continues polling and redraws the finishing dialog on resize
    without reading the file being replaced. It holds up to 32 ordinary key
    events for the editor after success. Late Escape and Ctrl+C are consumed
    during finalization.
-6. Set the final length, sync the logical bytes, and publish a checked recovery
-   record. On Windows, clear the temporary file attribute before publication.
-   The record and staged bytes survive a failure or process stop from this point.
+6. Set the final length and sync the logical bytes. Atomically replace the
+   checkpoint with the complete recovery record while holding both file locks.
+   On Windows, clear the temporary file attribute before publication. From
+   this point, recovery can copy the logical bytes independently of the source.
 7. Apply and sync supported metadata to the recorded staging file. Recheck the
    source and staged identities, then replace the source path using `fs::rename`.
    This rename is the replacement commit point.
@@ -95,16 +98,20 @@ replacement. Without a working UFS watch, the editor checks change time strictly
 
 ```mermaid
 flowchart TD
-    Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]
-    Validate --> Finish["Worker takes the staged save; terminal handles resize"]
-    Finish --> Record["Sync staged bytes and publish intent"]
+    Pending["Source plus pending bytes"] --> Validate["Validate source and create private files"]
+    Validate --> Checkpoint["Sync edit ranges and publish checkpoint"]
+    Checkpoint --> Stage["Stream complete logical bytes"]
+    Stage --> Finish["Worker takes the staged save and terminal handles resize"]
+    Finish --> Record["Sync staged bytes and upgrade recovery record"]
     Record --> Metadata["Apply and sync metadata"]
     Metadata --> Replace["Recheck and replace"]
+    Checkpoint -->|"process stops during staging"| Replay["Verify edits and reconstruct from the recorded source revision"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
     Metadata -->|"failure or process stops"| Recover
     Replace --> Verify["Verify new source"]
     Verify --> Adopt["Clear transaction and continue"]
     Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
+    Stage -->|"error or Esc"| Retain
     Replace -->|"before commit error"| Retain
     Verify -->|"error after commit"| Reopen["Report replacement; require reopen"]
 ```
@@ -243,6 +250,25 @@ conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
 ## Interrupted replacement
 
+F9 seals an early checkpoint before reading the first complete staging
+chunk. A binary marker and bounded JSON header identify the source revision
+and partial stage. Ordered source and target ranges describe insertions,
+deletions, and overwrites. The payload contains the target bytes for those
+ranges. A SHA-256 trailer covers the header and payload. The parser checks
+the 8 MiB header bound, at most 65,536 ranges, range arithmetic, matching
+unchanged gaps, and the exact record length before reading payloads.
+If the patch plan exceeds its supported bounds, the checkpoint streams the
+entire logical output as one range. That fallback can use up to another
+target file's worth of staging space. All payload I/O uses bounded buffers.
+
+Inspect and copy validate the checkpoint digest. When untouched bytes are
+needed, recovery also verifies the original revision and rechecks that it
+is unchanged immediately before publishing a copy. A moved, changed, or
+unavailable source may therefore prevent complete recovery until the full
+stage was published. The checkpoint remains inspectable and can be cleared
+explicitly. A checkpoint covering the entire output can be copied without a
+source. Clearing checks the partial stage identity before removing it.
+
 After complete byte staging and the data flush, F9 publishes an exclusive,
 locked sibling record before applying the destination's metadata. The record
 carries the original object and metadata revision, and the staged identity,
@@ -272,13 +298,15 @@ discards a verified record and any still-staged file. No recovery command
 writes to the source. A corrupt record or payload is refused. The lock prevents
 a second hiewbie process from copying or clearing while a save is committing.
 
-Cancellation before publication drops the temporary file and retains the
-in-memory transaction. A process stop before the complete record is published
-can leave a scratch file without a corresponding record. Incomplete staging and edits
-made without starting F9 cannot be recovered by this record. Process-crash
-regressions run the actual save job and terminate it before metadata application,
-before its flush, before replacement, and before reopening the committed file. The recovered
-copy contains the verified logical bytes and can be written to a new path.
+Cancellation during staging drops the temporary files and retains the
+in-memory transaction. A stop before the early checkpoint is sealed can
+leave scratch files without a corresponding recovery record. Edits still
+only in memory at that boundary cannot be recovered. Process-crash
+regressions terminate the actual save job after checkpoint publication,
+after a partial stage write, before metadata application, before its flush,
+before replacement, and before reopening the committed file. The copied bytes
+are verified against independent expected bytes. These tests stop processes
+and do not simulate power loss.
 
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native

@@ -37,6 +37,10 @@ pub(super) enum SaveDisplay {
         revision: DocumentRevision,
         destination: SaveDestination,
     },
+    Checkpoint {
+        copied: u64,
+        total: u64,
+    },
     Staging {
         copied: u64,
         total: u64,
@@ -71,7 +75,10 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match self.save_display.as_ref() {
-            Some(SaveDisplay::Staging { .. }) if cancel => UiAction::CancelSave,
+            Some(SaveDisplay::Checkpoint { .. } | SaveDisplay::Staging { .. }) if cancel => {
+                UiAction::CancelSave
+            }
+
             Some(SaveDisplay::DenseChoice { .. })
                 if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) =>
             {
@@ -171,8 +178,12 @@ impl Ui<FileSource> {
     }
 
     fn show_save_progress(&mut self, job: &SaveJob) {
-        let (copied, total) = job.progress();
-        self.save_display = Some(SaveDisplay::Staging { copied, total });
+        self.save_display = Some(if let Some((copied, total)) = job.checkpoint_progress() {
+            SaveDisplay::Checkpoint { copied, total }
+        } else {
+            let (copied, total) = job.progress();
+            SaveDisplay::Staging { copied, total }
+        });
     }
 
     pub(super) fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {

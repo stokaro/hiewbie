@@ -150,7 +150,10 @@ original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for 
 source checks and commit behavior.
 
 After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
-record and reports what reached the source path. Use
+record and reports what reached the source path. During staging, an early edit
+checkpoint can reconstruct the intended output when its unchanged source
+ranges are still available from the verified original revision. Once complete
+staging is recorded, the copy is independent of the original source. Use
 `hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
 Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
 and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).

@@ -149,11 +149,12 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
-Native save stages one bounded chunk of the selected document revision at a
-time. The terminal reports progress and accepts cancellation until it displays
-the final replacement phase. A scoped worker then syncs the staged bytes and
-publishes a bounded recovery record before applying and flushing metadata,
-rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
+Native save first records and syncs the pending edit ranges in a private
+checkpoint. It then stages the selected document revision in bounded chunks.
+The terminal reports both phases and accepts cancellation until it displays
+the final replacement phase. A scoped worker syncs the staged bytes and
+upgrades the checkpoint to a complete recovery record before applying and
+flushing metadata, rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
 It defers keyboard commands until successful adoption and consumes late
 cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original

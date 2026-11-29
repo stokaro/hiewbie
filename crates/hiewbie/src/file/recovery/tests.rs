@@ -27,7 +27,7 @@ fn pending_replacement_releases_the_record_lock_with_a_duplicate_descriptor_aliv
         .unwrap();
     temporary.write_all(STAGED).unwrap();
     let pending =
-        PendingReplacement::arm(temporary, &document, Sha256::digest(STAGED).into()).unwrap();
+        PendingReplacement::arm(temporary, &document, Sha256::digest(STAGED).into(), None).unwrap();
 
     // A subprocess can temporarily inherit the same open description during fork.
     let duplicate = pending.record_file.0.try_clone().unwrap();
@@ -53,17 +53,30 @@ fn interruptible_save_child() {
     let directory = PathBuf::from(directory);
     let source = directory.join("source.bin");
     let mut document = Document::new(FileSource::open(source).unwrap());
-    document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
-    let fault = match std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE")
-        .unwrap()
-        .as_str()
-    {
+    let boundary = std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE").unwrap();
+    let fault = match boundary.as_str() {
+        "checkpoint-mixed" => {
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            document.delete(FileOffset::new(1), 2).unwrap();
+            document.insert_fill(FileOffset::new(4), 2, b'!').unwrap();
+            document.overwrite(FileOffset::new(7), b"X").unwrap();
+            Fault::CheckpointSealed
+        }
+        "checkpoint-whole" => {
+            document.overwrite(FileOffset::new(0), b"REPLACED").unwrap();
+            Fault::CheckpointSealed
+        }
+        "after-checkpoint" => Fault::CheckpointSealed,
+        "during-staging" => Fault::StageChunkWritten,
         "before-metadata" => Fault::MetadataApply,
         "before-metadata-sync" => Fault::MetadataSync,
         "before-replace" => Fault::Replace,
         "before-reopen" => Fault::Reopen,
         other => panic!("unknown interruption boundary {other}"),
     };
+    if !boundary.starts_with("checkpoint-") {
+        document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
+    }
     pause_at(fault, directory.join("ready"));
     save_document(&mut document).unwrap();
     panic!("save fixture did not pause");
@@ -80,7 +93,12 @@ impl Drop for RunningChild {
 
 fn interrupt(directory: &Path, boundary: &str) {
     let source = directory.join("source.bin");
-    fs::write(&source, SOURCE).unwrap();
+    let bytes = if boundary == "during-staging" {
+        SOURCE.repeat(MAX_READ_BYTES / SOURCE.len() + 1)
+    } else {
+        SOURCE.to_vec()
+    };
+    fs::write(&source, bytes).unwrap();
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "file::recovery::tests::interruptible_save_child"])
@@ -106,6 +124,115 @@ fn interrupt(directory: &Path, boundary: &str) {
 }
 
 #[test]
+fn early_checkpoint_replays_splices_and_clears_only_its_partial_stage() {
+    for boundary in ["checkpoint-mixed", "during-staging"] {
+        let directory = tempfile::tempdir().unwrap();
+        interrupt(directory.path(), boundary);
+        let source = directory.path().join("source.bin");
+        let original = if boundary == "during-staging" {
+            SOURCE.repeat(MAX_READ_BYTES / SOURCE.len() + 1)
+        } else {
+            SOURCE.to_vec()
+        };
+        let expected = if boundary == "during-staging" {
+            let mut expected = original.clone();
+            expected.splice(2..2, *b"!!");
+            let stage = fs::read_dir(directory.path())
+                .unwrap()
+                .map(|entry| entry.unwrap())
+                .find(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with(STAGE_PREFIX)
+                })
+                .unwrap();
+            assert_eq!(stage.metadata().unwrap().len(), MAX_READ_BYTES as u64);
+            assert!(expected.len() > MAX_READ_BYTES);
+            expected
+        } else {
+            b"Ogin!!aX".to_vec()
+        };
+        assert_eq!(fs::read(&source).unwrap(), original);
+        let recovery = Recovery::open(&source).unwrap();
+        assert_eq!(recovery.state().unwrap(), RecoveryState::CheckpointReady);
+        assert_eq!(
+            recovery.lengths(),
+            (original.len() as u64, expected.len() as u64)
+        );
+        assert!(recovery.copy(&source).is_err());
+        let output = directory.path().join("verified.bin");
+        assert_eq!(
+            recovery.copy(&output).unwrap(),
+            RecoveryState::CheckpointReady
+        );
+        assert_eq!(fs::read(output).unwrap(), expected);
+        assert_eq!(recovery.clear().unwrap(), RecoveryState::CheckpointReady);
+        assert!(!recovery_pending(&source).unwrap());
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+    }
+}
+
+#[test]
+fn checkpoint_depends_on_original_only_when_it_needs_unchanged_bytes() {
+    for (boundary, recoverable) in [("after-checkpoint", false), ("checkpoint-whole", true)] {
+        let directory = tempfile::tempdir().unwrap();
+        interrupt(directory.path(), boundary);
+        let source = directory.path().join("source.bin");
+        fs::rename(&source, directory.path().join("displaced.bin")).unwrap();
+        fs::write(&source, b"external").unwrap();
+        let recovery = Recovery::open(&source).unwrap();
+        let state = if recoverable {
+            RecoveryState::CheckpointReady
+        } else {
+            RecoveryState::CheckpointSourceChanged
+        };
+        assert_eq!(recovery.state().unwrap(), state);
+        let output = directory.path().join("verified.bin");
+        if recoverable {
+            assert_eq!(recovery.copy(&output).unwrap(), state);
+            assert_eq!(fs::read(&output).unwrap(), b"REPLACED");
+        } else {
+            assert!(recovery.copy(&output).is_err());
+            assert!(!output.exists());
+            assert!(recovery_pending(&source).unwrap());
+        }
+        assert_eq!(recovery.clear().unwrap(), state);
+        assert_eq!(fs::read(&source).unwrap(), b"external");
+        assert_eq!(
+            fs::read(directory.path().join("displaced.bin")).unwrap(),
+            SOURCE
+        );
+    }
+}
+
+#[test]
+fn corrupt_or_truncated_checkpoint_cannot_publish_or_clear_a_stage() {
+    let directory = tempfile::tempdir().unwrap();
+    interrupt(directory.path(), "after-checkpoint");
+    let source = directory.path().join("source.bin");
+    let journal = journal_path(&source).unwrap();
+    let mut data = fs::read(&journal).unwrap();
+    let payload_start = 12 + u32::from_le_bytes(data[8..12].try_into().unwrap()) as usize;
+    data[payload_start] ^= 1;
+    fs::write(&journal, &data).unwrap();
+    let recovery = Recovery::open(&source).unwrap();
+    assert!(recovery.state().is_err());
+    let output = directory.path().join("invalid.bin");
+    assert!(recovery.copy(&output).is_err());
+    assert!(recovery.clear().is_err());
+    assert!(!output.exists());
+    assert_eq!(fs::read(&source).unwrap(), SOURCE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 4);
+
+    data.pop();
+    fs::write(&journal, &data).unwrap();
+    assert!(Recovery::open(&source).is_err());
+    assert!(recovery_pending(&source).unwrap());
+}
+
+#[test]
 fn interrupted_replacement_reconciles_both_sides_of_the_commit_point() {
     for (boundary, committed) in [
         ("before-metadata", false),
@@ -126,7 +253,7 @@ fn interrupted_replacement_reconciles_both_sides_of_the_commit_point() {
         let recovery = Recovery::open(&source).unwrap();
         assert_eq!(recovery.state().unwrap(), state);
         assert_eq!(
-            recovery.record.ranges.as_deref(),
+            recovery.completed().record.ranges.as_deref(),
             Some(&[[[2, 0], [2, 2]]][..])
         );
         assert_eq!(recovery.lengths(), (8, 10));
@@ -210,8 +337,8 @@ fn corrupt_record_or_payload_cannot_publish_or_remove_any_bytes() {
     let source = directory.path().join("source.bin");
     let output = directory.path().join("output");
     let recovery = Recovery::open(&source).unwrap();
-    let journal = recovery.journal.clone();
-    let stage = journal.with_file_name(&recovery.record.staged_name);
+    let journal = recovery.completed().journal.clone();
+    let stage = journal.with_file_name(&recovery.completed().record.staged_name);
     drop(recovery);
 
     fs::write(&stage, [0_u8; STAGED.len()]).unwrap();

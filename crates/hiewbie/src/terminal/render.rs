@@ -252,6 +252,11 @@ impl<S: ByteSource> Ui<S> {
                     }
                     return;
                 }
+                SaveDisplay::Checkpoint { copied, total } => vec![
+                    Line::raw("Recording recovery checkpoint"),
+                    Line::raw(format!("{copied} / {total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
                 SaveDisplay::Staging { copied, total } => vec![
                     Line::raw(format!("Staged: {copied} bytes")),
                     Line::raw(format!("Total: {total} bytes")),

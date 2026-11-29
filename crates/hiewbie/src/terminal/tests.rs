@@ -254,6 +254,12 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     type_text(&mut ui, "4E");
     let mut save = ui.begin_save(SaveDestination::Original, false);
     assert!(matches!(
+        ui.save_display,
+        Some(SaveDisplay::Checkpoint { copied: 0, .. })
+    ));
+    assert!(screen(&mut ui, 80, 25).contains("Recording recovery checkpoint"));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
+    assert!(matches!(
         ui.progress_save(&mut save),
         SaveAdvance::ChangedPhase
     ));

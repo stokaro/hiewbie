@@ -508,12 +508,30 @@ fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), 
                 output,
                 "Source path changed or became unavailable. Its replacement state is uncertain."
             )?,
+            RecoveryState::CheckpointReady => writeln!(
+                output,
+                "The saved edit checkpoint can reconstruct the intended file. Replacement had not started."
+            )?,
+            RecoveryState::CheckpointSourceChanged => writeln!(
+                output,
+                "The source revision changed. The checkpoint holds verified edit bytes, but a complete recovery copy requires the original revision."
+            )?,
         }
-        writeln!(
-            output,
-            "Original length {original}. Verified recovery bytes [0, {staged})."
-        )?;
+        if state == RecoveryState::CheckpointSourceChanged {
+            writeln!(
+                output,
+                "Original length {original}. Planned target length {staged}."
+            )?;
+        } else {
+            writeln!(
+                output,
+                "Original length {original}. Verified recovery bytes [0, {staged})."
+            )?;
+        }
         match action {
+            RecoveryAction::Inspect if state == RecoveryState::CheckpointSourceChanged => {
+                writeln!(output, "Use --clear-recovery to discard the record.")?;
+            }
             RecoveryAction::Inspect => {
                 writeln!(
                     output,

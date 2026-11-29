@@ -17,6 +17,9 @@ use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Fault {
     StageCreate,
+    CheckpointSync,
+    CheckpointSealed,
+    StageChunkWritten,
     SparseUnsupported,
     PartialWrite,
     StageResize,
@@ -40,6 +43,9 @@ impl Fault {
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::StageSync
+            | Self::CheckpointSync
+            | Self::CheckpointSealed
+            | Self::StageChunkWritten
             | Self::RecordSync
             | Self::DirectorySync
             | Self::MetadataApply
@@ -175,9 +181,11 @@ fn sparse_fallback_requires_a_fresh_dense_confirmation() {
 }
 
 #[test]
-fn errors_before_publishing_the_record_preserve_source_and_undo() {
+fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
     for point in [
         Fault::StageCreate,
+        Fault::CheckpointSync,
+        Fault::CheckpointSealed,
         Fault::PartialWrite,
         Fault::StageResize,
         Fault::StageSync,

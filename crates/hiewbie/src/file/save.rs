@@ -5,7 +5,9 @@ use super::save_faults::{Fault, fail_at};
 
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
-use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
+use super::recovery::{
+    PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, checkpoint, require_new_record,
+};
 #[cfg(windows)]
 use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
@@ -94,12 +96,18 @@ impl ByteSource for RecoveryBaseline {
     }
 }
 
+enum SaveCheckpoint {
+    Writing(Box<checkpoint::Writer>),
+    Sealed(checkpoint::ActiveCheckpoint),
+}
+
 /// A sibling temporary file owned until the edit is canceled or committed.
 pub struct SaveJob {
     revision: DocumentRevision,
     path: PathBuf,
     temporary: tempfile::NamedTempFile,
     target: SaveTarget,
+    checkpoint: Option<SaveCheckpoint>,
     sparse: bool,
     buffer: Vec<u8>,
     copied: u64,
@@ -216,11 +224,19 @@ impl SaveJob {
                 dense_bytes: document.len(),
             });
         }
+        let checkpoint = if matches!(target, SaveTarget::Replacement { .. }) {
+            Some(SaveCheckpoint::Writing(Box::new(
+                checkpoint::Writer::begin(document, &temporary, sparse)?,
+            )))
+        } else {
+            None
+        };
         Ok(Self {
             revision,
             path,
             temporary,
             target,
+            checkpoint,
             sparse,
             buffer: vec![0; MAX_READ_BYTES],
             copied: 0,
@@ -236,8 +252,15 @@ impl SaveJob {
         (self.copied, self.total)
     }
 
+    pub fn checkpoint_progress(&self) -> Option<(u64, u64)> {
+        let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.as_ref() else {
+            return None;
+        };
+        Some(writer.progress())
+    }
+
     pub const fn is_staged(&self) -> bool {
-        self.copied == self.total
+        self.copied == self.total && !matches!(self.checkpoint, Some(SaveCheckpoint::Writing(_)))
     }
 
     fn validate(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
@@ -252,6 +275,25 @@ impl SaveJob {
     /// Copy one bounded chunk. This method never replaces the original.
     pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
+        if let Some(SaveCheckpoint::Writing(mut writer)) = self
+            .checkpoint
+            .take_if(|state| matches!(state, SaveCheckpoint::Writing(_)))
+        {
+            match writer.step(document, &mut self.buffer) {
+                Ok(true) => {
+                    self.checkpoint = Some(SaveCheckpoint::Sealed(writer.seal(document.source())?));
+                    #[cfg(test)]
+                    save_io(
+                        "starting complete save staging",
+                        fail_at(Fault::CheckpointSealed),
+                    )?;
+                }
+                result => {
+                    self.checkpoint = Some(SaveCheckpoint::Writing(writer));
+                    return result.map(|_| ());
+                }
+            }
+        }
         if self.is_staged() {
             return Ok(());
         }
@@ -270,6 +312,16 @@ impl SaveJob {
             .into());
         }
         let bytes = &self.buffer[..count];
+        #[cfg(test)]
+        if let Err(error) = fail_at(Fault::PartialWrite) {
+            write_chunk(
+                self.temporary.as_file_mut(),
+                false,
+                offset.get(),
+                &bytes[..bytes.len().min(3)],
+            )?;
+            return save_io("writing the temporary save file", Err(error));
+        }
         write_chunk(
             self.temporary.as_file_mut(),
             self.sparse,
@@ -280,6 +332,8 @@ impl SaveJob {
             digest.update(bytes);
         }
         self.copied += count as u64;
+        #[cfg(test)]
+        fail_at(Fault::StageChunkWritten)?;
         Ok(())
     }
 
@@ -295,6 +349,7 @@ impl SaveJob {
             path,
             temporary,
             target,
+            checkpoint,
             sparse,
             total,
             ..
@@ -316,8 +371,17 @@ impl SaveJob {
                 metadata,
                 opening_modified,
             } => {
-                let pending =
-                    PendingReplacement::arm(temporary, document, digest.finalize().into())?;
+                let Some(SaveCheckpoint::Sealed(checkpoint)) = checkpoint.as_ref() else {
+                    return Err(SaveError::Unsupported(
+                        "the recovery checkpoint was not sealed",
+                    ));
+                };
+                let pending = PendingReplacement::arm(
+                    temporary,
+                    document,
+                    digest.finalize().into(),
+                    Some(checkpoint),
+                )?;
                 pending
                     .apply_metadata(&metadata, sparse)
                     .and_then(|()| metadata.verify_source(document.source()))
@@ -441,10 +505,5 @@ pub(super) fn write_chunk(
         "seeking to the staged data",
         output.seek(SeekFrom::Start(offset)),
     )?;
-    #[cfg(test)]
-    if let Err(error) = fail_at(Fault::PartialWrite) {
-        output.write_all(&bytes[..bytes.len().min(3)])?;
-        return save_io("writing the temporary save file", Err(error));
-    }
     save_io("writing the temporary save file", output.write_all(bytes))
 }

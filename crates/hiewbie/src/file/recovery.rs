@@ -15,9 +15,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
+
+pub(super) mod checkpoint;
 
 pub(super) const STAGE_PREFIX: &str = ".hiewbie-save-";
 pub(super) const STAGE_RANDOM_BYTES: usize = 12;
@@ -253,6 +255,7 @@ impl PendingReplacement {
         temporary: tempfile::NamedTempFile,
         document: &Document<FileSource>,
         digest: [u8; 32],
+        checkpoint: Option<&checkpoint::ActiveCheckpoint>,
     ) -> Result<Self, SaveError> {
         let source = document.source();
         let journal = journal_path(source.path())?;
@@ -331,9 +334,20 @@ impl PendingReplacement {
         )?;
         save_io(
             "publishing the recovery record",
-            record_file
-                .persist_noclobber(&journal)
-                .map_err(|error| error.error),
+            if let Some(checkpoint) = checkpoint {
+                (|| {
+                    checkpoint.check_path(&journal)?;
+                    fs::rename(record_file.path(), &journal)?;
+                    let (_, mut old_name) = record_file.into_parts();
+                    old_name.disable_cleanup(true);
+                    Ok(())
+                })()
+            } else {
+                record_file
+                    .persist_noclobber(&journal)
+                    .map(|_| ())
+                    .map_err(|error| error.error)
+            },
         )?;
         // Recovery now owns the staged entry, even if rename returns an error.
         let (staged_file, mut cleanup) = temporary.into_parts();
@@ -437,11 +451,20 @@ pub enum RecoveryState {
     Prepared,
     Committed,
     SourceChanged,
+    CheckpointReady,
+    CheckpointSourceChanged,
+}
+
+enum RecoveryRecord {
+    Complete(CompleteRecovery),
+    Checkpoint(checkpoint::Checkpoint),
 }
 
 /// A checked interrupted-save record. The lock prevents recovery from racing
 /// another hiewbie process that is still committing or clearing the record.
-pub struct Recovery {
+pub struct Recovery(RecoveryRecord);
+
+struct CompleteRecovery {
     original: PathBuf,
     journal: PathBuf,
     record_file: RecordLock,
@@ -460,6 +483,68 @@ impl Recovery {
             RecordLock::acquire(open_regular(&journal)?),
         )?;
         check_entry(&journal, &record_file.0)?;
+        let mut magic = [0; checkpoint::MAGIC.len()];
+        let prefix = record_file.0.read_exact(&mut magic);
+        if let Err(error) = prefix
+            && error.kind() != io::ErrorKind::UnexpectedEof
+        {
+            return Err(error.into());
+        }
+        record_file.0.seek(SeekFrom::Start(0))?;
+        if magic == checkpoint::MAGIC {
+            let record = checkpoint::Checkpoint::open(original, journal, record_file)?;
+            return Ok(Self(RecoveryRecord::Checkpoint(record)));
+        }
+        let record = CompleteRecovery::open(original, journal, record_file)?;
+        Ok(Self(RecoveryRecord::Complete(record)))
+    }
+
+    pub const fn lengths(&self) -> (u64, u64) {
+        match &self.0 {
+            RecoveryRecord::Complete(record) => record.lengths(),
+            RecoveryRecord::Checkpoint(record) => record.lengths(),
+        }
+    }
+
+    pub fn state(&self) -> Result<RecoveryState, SaveError> {
+        match &self.0 {
+            RecoveryRecord::Complete(record) => record.state(),
+            RecoveryRecord::Checkpoint(record) => record.state(),
+        }
+    }
+
+    /// Publish verified bytes only to a new output entry.
+    pub fn copy(&self, output: &Path) -> Result<RecoveryState, SaveError> {
+        let output = resolved_entry(&std::path::absolute(output)?)?;
+        match &self.0 {
+            RecoveryRecord::Complete(record) => record.copy(&output),
+            RecoveryRecord::Checkpoint(record) => record.copy(&output),
+        }
+    }
+
+    /// Clear a checked record at the user's explicit request.
+    pub fn clear(self) -> Result<RecoveryState, SaveError> {
+        match self.0 {
+            RecoveryRecord::Complete(record) => record.clear(),
+            RecoveryRecord::Checkpoint(record) => record.clear(),
+        }
+    }
+
+    #[cfg(test)]
+    fn completed(&self) -> &CompleteRecovery {
+        let RecoveryRecord::Complete(record) = &self.0 else {
+            panic!("expected a complete recovery record");
+        };
+        record
+    }
+}
+
+impl CompleteRecovery {
+    fn open(
+        original: PathBuf,
+        journal: PathBuf,
+        mut record_file: RecordLock,
+    ) -> Result<Self, SaveError> {
         let mut data = Vec::new();
         Read::by_ref(&mut record_file.0)
             .take(MAX_RECORD_BYTES + 1)
@@ -550,49 +635,20 @@ impl Recovery {
         Ok(())
     }
 
-    /// Publish verified staged bytes only to a new output entry.
-    pub fn copy(&self, output: &Path) -> Result<RecoveryState, SaveError> {
-        let output = resolved_entry(&std::path::absolute(output)?)?;
-        if output == self.original || output == self.journal {
-            return Err(SaveError::Unsupported(
-                "choose a separate recovery output path",
-            ));
-        }
+    fn copy(&self, output: &Path) -> Result<RecoveryState, SaveError> {
         let (staged, mut payload) = self.payload()?;
-        match fs::symlink_metadata(&output) {
-            Ok(_) => return Err(SaveError::Unsupported("the recovery output already exists")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        let parent = output.parent().ok_or(SaveError::Unsupported(
-            "a recovery output needs a directory",
-        ))?;
-        let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-        super::save_metadata::clear_inherited_acl(temporary.as_file())?;
-        let preserve_holes = super::save::source_is_sparse(&payload.handle.as_file().metadata()?);
-        if preserve_holes && !super::save::supports_sparse(temporary.as_file())? {
-            return Err(SaveError::SparseUnavailable {
-                dense_bytes: payload.len(),
-            });
-        }
-        self.verify_payload(&mut payload, |offset, bytes| {
-            super::save::write_chunk(temporary.as_file_mut(), preserve_holes, offset, bytes)
-        })?;
-        super::save::finish_staged_length(temporary.as_file(), preserve_holes, payload.len())?;
-        #[cfg(windows)]
-        let temporary = super::normalize_temporary_attributes(temporary)?;
-        temporary.as_file().sync_all()?;
-        check_temporary_identity(&temporary)?;
-        let state = self.reconciled_state(staged, &payload)?;
-        let persisted = save_io(
-            "publishing the recovery copy without replacement",
-            temporary
-                .persist_noclobber(&output)
-                .map_err(|error| error.error),
+        let (mut temporary, sparse) = open_recovery_output(
+            output,
+            &[&self.original, &self.journal],
+            super::save::source_is_sparse(&payload.handle.as_file().metadata()?),
+            payload.len(),
         )?;
-        FileSource::from_file(output, persisted)
-            .map_err(SaveError::CopyPublishedButRefreshFailed)?;
-        Ok(state)
+        self.verify_payload(&mut payload, |offset, bytes| {
+            super::save::write_chunk(temporary.as_file_mut(), sparse, offset, bytes)
+        })?;
+        publish_recovery_output(temporary, output, sparse, payload.len(), || {
+            self.reconciled_state(staged, &payload)
+        })
     }
 
     /// Clear a checked record at the user's explicit request.
@@ -611,6 +667,57 @@ impl Recovery {
         }
         Ok(state)
     }
+}
+
+fn open_recovery_output(
+    output: &Path,
+    reserved: &[&Path],
+    sparse: bool,
+    len: u64,
+) -> Result<(tempfile::NamedTempFile, bool), SaveError> {
+    if reserved.contains(&output) {
+        return Err(SaveError::Unsupported(
+            "choose a separate recovery output path",
+        ));
+    }
+    match fs::symlink_metadata(output) {
+        Ok(_) => return Err(SaveError::Unsupported("the recovery output already exists")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let parent = output.parent().ok_or(SaveError::Unsupported(
+        "a recovery output needs a directory",
+    ))?;
+    let temporary = tempfile::NamedTempFile::new_in(parent)?;
+    super::save_metadata::clear_inherited_acl(temporary.as_file())?;
+    if sparse && !super::save::supports_sparse(temporary.as_file())? {
+        return Err(SaveError::SparseUnavailable { dense_bytes: len });
+    }
+    Ok((temporary, sparse))
+}
+
+fn publish_recovery_output<T>(
+    temporary: tempfile::NamedTempFile,
+    output: &Path,
+    sparse: bool,
+    len: u64,
+    before_publish: impl FnOnce() -> Result<T, SaveError>,
+) -> Result<T, SaveError> {
+    super::save::finish_staged_length(temporary.as_file(), sparse, len)?;
+    #[cfg(windows)]
+    let temporary = super::normalize_temporary_attributes(temporary)?;
+    temporary.as_file().sync_all()?;
+    check_temporary_identity(&temporary)?;
+    let state = before_publish()?;
+    let persisted = save_io(
+        "publishing the recovery copy without replacement",
+        temporary
+            .persist_noclobber(output)
+            .map_err(|error| error.error),
+    )?;
+    FileSource::from_file(output.to_owned(), persisted)
+        .map(|_| state)
+        .map_err(SaveError::CopyPublishedButRefreshFailed)
 }
 
 #[cfg(test)]
