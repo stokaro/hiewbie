@@ -269,6 +269,10 @@ paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. Never require global
 keyboard monitoring to make an SSH session usable.
 
+The PE overview formats bounded COFF and optional-header metadata from the
+portable reader. The section table keeps presentation and file navigation tied
+to the same checked section records and excludes the synthetic header mapping.
+
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.

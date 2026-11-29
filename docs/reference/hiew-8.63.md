@@ -506,6 +506,14 @@ Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
 Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
 The original NetWare header geometry remains unobserved.
 
+The Windows H21 observation and supplied PE32+ header screenshot show an inset
+double frame, gray fill, black shadow, and two columns separated by a single
+line. The PE summary uses the checked COFF and optional-header fields. The
+section table follows the observed columns and inverse selection. F4 GoHdr
+follows the PE signature. Escape from a child view returns to the summary.
+The section header spacing, local time on the original, unavailable actions,
+and a new side-by-side Windows console run remain open.
+
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
 the string in Text and Hex from searching for its references in Code. It
 describes the marked-block default, a length floor of four, and wildcard

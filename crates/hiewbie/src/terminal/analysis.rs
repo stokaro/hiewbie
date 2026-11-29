@@ -11,10 +11,13 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{PANEL, dialog_surface};
 use super::{
-    ByteSource, Command, Dialog, KeyCode, KeyEvent, KeyModifiers, PromptKind, Ui, UiAction,
-    ViewMode, escaped_text,
+    ByteSource, Command, Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, PromptKind, Ui,
+    UiAction, ViewMode, escaped_text, is_control_char,
+};
+use super::{
+    pe_header,
+    render::{PANEL, dialog_surface},
 };
 
 const PROFILES: [Option<DecodeMode>; 7] = [
@@ -83,6 +86,8 @@ pub(super) struct AnalysisDialog {
     pub page: AnalysisPage,
     pub selected: usize,
     pub detail_scroll: usize,
+    pub help: Option<Help>,
+    timestamp_utc: bool,
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -96,6 +101,8 @@ impl<S: ByteSource> Ui<S> {
             page,
             selected: 0,
             detail_scroll: 0,
+            help: None,
+            timestamp_utc: false,
         }));
     }
 
@@ -133,7 +140,10 @@ impl<S: ByteSource> Ui<S> {
         }
         self.editor.executable().map_or(0, |executable| match page {
             AnalysisPage::Overview | AnalysisPage::Profiles => 0,
-            AnalysisPage::Regions => executable.regions.len(),
+            AnalysisPage::Regions => executable
+                .regions
+                .len()
+                .saturating_sub(usize::from(pe_header::is_pe(executable))),
             AnalysisPage::Fields => executable.fields.len(),
             AnalysisPage::Structures | AnalysisPage::PeDirectories | AnalysisPage::PeResources => {
                 page.structure_rows(executable).count()
@@ -164,6 +174,79 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
         self.editor.refresh_analysis();
+        if let Some(help) = &mut dialog.help {
+            if help.closes(key) {
+                dialog.help = None;
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        let pe = self
+            .editor
+            .executable()
+            .filter(|image| pe_header::is_pe(image));
+        let is_pe = pe.is_some();
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            if pe.is_some()
+                && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles)
+            {
+                dialog.page = AnalysisPage::Overview;
+                dialog.selected = 0;
+                dialog.detail_scroll = 0;
+                self.dialog = Some(Dialog::Analysis(dialog));
+            } else {
+                self.hint("Dialog canceled");
+            }
+            return;
+        }
+        if let Some(image) = pe {
+            let overview = dialog.page == AnalysisPage::Overview;
+            if overview && (key.code, key.modifiers) == (KeyCode::F(9), KeyModifiers::ALT) {
+                dialog.timestamp_utc = !dialog.timestamp_utc;
+                self.dialog = Some(Dialog::Analysis(dialog));
+                return;
+            }
+            if key.modifiers.is_empty()
+                && matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Regions)
+            {
+                let key_handled = match key.code {
+                    KeyCode::F(1) => {
+                        dialog.help = Some(Help::new(if overview {
+                            HelpTopic::PeHeader
+                        } else {
+                            HelpTopic::PeSections
+                        }));
+                        true
+                    }
+                    KeyCode::F(4) if overview => {
+                        if let Some(offset) = pe_header::header_address(image)
+                            && self.analysis_dispatch(
+                                Command::Goto(super::FileOffset::new(offset)),
+                                "Moved to the PE signature",
+                            )
+                        {
+                            return;
+                        }
+                        true
+                    }
+                    KeyCode::F(number)
+                        if (overview
+                            && pe_header::SUMMARY_UNAVAILABLE.contains(&usize::from(number)))
+                            || (!overview
+                                && pe_header::SECTION_UNAVAILABLE
+                                    .contains(&usize::from(number))) =>
+                    {
+                        self.notice("This PE dialog command is unavailable");
+                        true
+                    }
+                    _ => false,
+                };
+                if key_handled {
+                    self.dialog = Some(Dialog::Analysis(dialog));
+                    return;
+                }
+            }
+        }
         if dialog.page.is_symbols() {
             self.editor.refresh_symbols();
         }
@@ -314,6 +397,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char('h' | 'H')
                 if (dos.is_some()
+                    || is_pe
                     || self
                         .editor
                         .executable()
@@ -404,7 +488,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 AnalysisPage::Regions if count > 0 => {
                     close = self.analysis_dispatch(
-                        Command::GotoRegion(dialog.selected),
+                        Command::GotoRegion(dialog.selected + usize::from(is_pe)),
                         "Moved to the selected region's file bytes",
                     );
                 }
@@ -459,6 +543,22 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) {
+        if dialog.page != AnalysisPage::Profiles
+            && let Some(image) = self
+                .editor
+                .executable()
+                .filter(|image| pe_header::is_pe(image))
+        {
+            pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
+            match dialog.page {
+                AnalysisPage::Overview => return,
+                AnalysisPage::Regions => {
+                    pe_header::render_sections(frame, area, image, dialog.selected);
+                    return;
+                }
+                _ => {}
+            }
+        }
         if dialog.page.is_symbols() {
             self.render_symbol_dialog(frame, area, dialog);
             return;

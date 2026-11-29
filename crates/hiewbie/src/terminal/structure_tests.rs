@@ -271,7 +271,9 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     let original = pe_directories::sample(0x14c);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 100, 30).contains("F10 Dir / F12 Resour"));
+    let header = screen(&mut ui, 110, 30);
+    let bar = header.lines().last().unwrap();
+    assert!(bar.contains("Dir") && bar.contains("Resour"), "{bar}");
     key(&mut ui, KeyCode::F(10));
     assert!(screen(&mut ui, 100, 30).contains("PE directories"));
     key(&mut ui, KeyCode::End);
