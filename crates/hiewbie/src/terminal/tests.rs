@@ -196,6 +196,7 @@ fn hex_digits_are_atomic_and_motion_cancels_a_partial_byte() {
 fn contextual_save_ascii_undo_and_redo_use_shared_commands() {
     let mut ui = ui(b"ABC");
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseFiles);
+    assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::ExitKeepTimestamp);
     assert!(!ui.editor.is_editing());
     control(&mut ui, KeyCode::Char('e'));
     key(&mut ui, KeyCode::Tab);
@@ -240,6 +241,120 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
     assert!(output.contains("File replaced; reopen required"));
     assert!(output.contains("File replaced | Esc exits"));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Exit);
+}
+
+#[test]
+fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("slow-save.bin");
+    std::fs::write(&path, b"old bytes").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "slow-save.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "4E");
+    let mut save = ui.begin_save(SaveDestination::Original, false);
+    assert!(matches!(
+        ui.progress_save(&mut save),
+        SaveAdvance::ChangedPhase
+    ));
+    assert!(matches!(ui.save_display, Some(SaveDisplay::Staging { .. })));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
+    assert!(matches!(
+        ui.progress_save(&mut save),
+        SaveAdvance::ChangedPhase
+    ));
+    assert!(matches!(
+        ui.save_display,
+        Some(SaveDisplay::Finishing(FileWrite::Replace))
+    ));
+    assert!(screen(&mut ui, 80, 25).contains("Esc cannot cancel this phase"));
+
+    let job = save.take().unwrap();
+    let document = ui.editor.document();
+    let (release, stalled) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut events = [
+        Event::Resize(62, 14),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Key(goto),
+    ]
+    .into_iter();
+    let mut resized = false;
+    let mut deferred = VecDeque::new();
+    let result = save::commit_with_events(
+        move || {
+            stalled.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.commit(document)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                assert!(!timeout.is_zero());
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |width, height| {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains("Finishing file replacement"));
+            assert!(text.contains("Esc cannot cancel this phase"));
+            resized = true;
+            Ok(())
+        },
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(resized);
+    assert!(result.is_ok());
+    ui.finish_save(result);
+    assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+    assert!(ui.save_display.is_none());
+    assert!(!ui.editor.document().is_dirty());
+    assert!(!ui.editor.is_editing());
+    assert_eq!(deferred, [goto]);
+    ui.key(deferred.pop_front().unwrap());
+    assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+}
+
+#[test]
+fn terminal_io_failure_joins_the_finishing_save() {
+    let (release, stalled) = std::sync::mpsc::channel();
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    let finished_on_worker = &finished;
+    let mut deferred = VecDeque::from([KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)]);
+    let error = save::commit_with_events(
+        move || {
+            stalled.recv_timeout(Duration::from_secs(5)).unwrap();
+            finished_on_worker.store(true, std::sync::atomic::Ordering::Relaxed);
+            Err::<(), _>(SaveError::Unsupported("injected commit failure"))
+        },
+        |_| {
+            release.send(()).unwrap();
+            Err(io::Error::other("terminal disconnected"))
+        },
+        |_, _| unreachable!("no resize arrived"),
+        &mut deferred,
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.to_string(), "terminal disconnected");
+    assert!(finished.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(deferred.is_empty());
 }
 
 #[test]
@@ -3813,6 +3928,58 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
     assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
+    let chunk = hiewbie_core::MAX_READ_BYTES;
+    let total = chunk + 4;
+    let destination = chunk * 2;
+    let mut input = vec![0x11; destination + total];
+    input[..total].fill(0xA5);
+    let mut ui = ui(&input);
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new((total - 1) as u64)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(destination as u64)));
+    let selection = ui.editor.block_selection();
+    let copy = |ui: &mut Ui<MemorySource>| {
+        ui.key(KeyEvent::new(KeyCode::F(5), KeyModifiers::SHIFT));
+        key(ui, KeyCode::Char('y'));
+    };
+
+    copy(&mut ui);
+    assert_eq!(
+        ui.editor.block_transfer_position(),
+        Some((chunk as u64, total as u64))
+    );
+    assert!(screen(&mut ui, 80, 25).contains(&format!("Checked {chunk}/{total} bytes")));
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(ui.editor.cursor().get(), destination as u64);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.block_transfer_position().is_none());
+    assert_eq!(ui.editor.block_selection(), selection);
+    assert!(!ui.editor.document().is_dirty());
+
+    copy(&mut ui);
+    ui.advance_transfer();
+    assert!(ui.editor.block_transfer_position().is_none());
+    assert!(ui.editor.is_editing());
+    let tail = FileOffset::new((destination + chunk - 1) as u64);
+    let mut observed = [0; 5];
+    ui.editor
+        .document_mut()
+        .read_at(tail, &mut observed)
+        .unwrap();
+    assert_eq!(observed, [0xA5; 5]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+    ui.editor
+        .document_mut()
+        .read_at(tail, &mut observed)
+        .unwrap();
+    assert_eq!(observed, [0x11; 5]);
 }
 
 #[test]

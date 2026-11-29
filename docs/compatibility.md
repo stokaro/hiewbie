@@ -116,6 +116,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | View | Ctrl+. / Ctrl+- | Record/manage macros |
 | View | F11 | Extensions |
 | View | F9 / Tab | Open / next file |
+| View | Esc / F10 | Quit with the opening / current modification time |
 
 - **KEY-001**: Commands have stable identifiers, independent of physical key events.
 - **KEY-002**: Menus, shortcuts, macros, and automation invoke the same command handlers.
@@ -132,7 +133,9 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
   previous byte; neither means arbitrary last-command undo. Nibble and buffer
-  boundaries, exact cursor movement and post-save state require observation.
+  boundaries and exact cursor movement require observation. H05 observed edit
+  F9 returning to view and distinguishes the modification times left by view
+  Esc and F10.
 - **KEY-006**: Add recorded scenarios for every contextual collision, especially F2/F3/F9.
 - **KEY-007**: Treat Esc as cancellation of the active operation before application exit.
 - **KEY-008**: Macro recording stores meaningful commands and arguments, not terminal timing.

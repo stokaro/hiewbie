@@ -1,23 +1,116 @@
 //! Metadata captured from the original handle and verified on its replacement.
 
 use super::{FileSource, SaveError, save_io};
-use std::fs::{File, Metadata, Permissions};
+#[cfg(target_os = "freebsd")]
+use hiewbie_freebsd_metadata::AclSnapshot as ExtendedAcl;
+#[cfg(target_os = "macos")]
+use hiewbie_macos_acl::Snapshot as ExtendedAcl;
 #[cfg(windows)]
-use std::os::windows::fs::MetadataExt;
+use hiewbie_windows_metadata::SecuritySnapshot;
+#[cfg(any(target_os = "freebsd", target_os = "macos"))]
+use std::os::fd::AsFd;
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+#[cfg(target_os = "freebsd")]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(windows)]
+use std::os::windows::{fs::MetadataExt, io::AsHandle};
+use std::{
+    fs::{self, File, Metadata, Permissions},
+    io,
+    path::Path,
+};
+
+#[cfg(windows)]
+mod windows_streams;
 
 #[cfg(windows)]
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
+#[cfg(target_os = "freebsd")]
+fn check_freebsd_system_attributes(file: &File) -> Result<(), SaveError> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let fd = file.as_fd();
+    let Some(names) = save_io(
+        "reading FreeBSD system extended attribute names",
+        hiewbie_freebsd_metadata::xattr::system_names(fd, xattrs::MAX_NAMES_BYTES),
+    )?
+    else {
+        return Ok(());
+    };
+    if names.is_empty() {
+        return Ok(());
+    }
+    let acl_name = save_io(
+        "identifying the FreeBSD ACL backing attribute",
+        ExtendedAcl::backing_attribute(fd),
+    )?;
+    for name in names.split_inclusive(|byte| *byte == 0) {
+        let name = &name[..name.len() - 1];
+        if Some(name) != acl_name {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, format!(
+                "replacement cannot preserve FreeBSD system extended attribute {:?}. Save Copy As is available",
+                OsStr::from_bytes(name),
+            )).into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
+    #[cfg(windows)]
+    save_io(
+        "making the Windows temporary file private",
+        SecuritySnapshot::make_private(file.as_handle()),
+    )?;
+    #[cfg(target_os = "macos")]
+    save_io(
+        "clearing inherited ACL from the temporary file",
+        ExtendedAcl::default().apply(file.as_fd()),
+    )?;
+    #[cfg(target_os = "freebsd")]
+    {
+        let mode = save_io("reading the temporary file mode", file.metadata())?
+            .permissions()
+            .mode()
+            & 0o700;
+        if save_io(
+            "clearing inherited ACL from the temporary file",
+            ExtendedAcl::clear_inherited(file.as_fd(), mode),
+        )? {
+            // Restore the private mode before writing data or a record.
+            save_io(
+                "restoring the private temporary file mode",
+                file.set_permissions(Permissions::from_mode(mode)),
+            )?;
+        }
+    }
+    #[cfg(not(any(windows, target_os = "freebsd", target_os = "macos")))]
+    let _ = file;
+    Ok(())
+}
+
 pub(super) struct ReplacementMetadata {
     permissions: Permissions,
+    #[cfg(unix)]
+    ownership: (u32, u32),
     #[cfg(windows)]
     attributes: u32,
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(windows)]
+    streams: windows_streams::Snapshot,
+    #[cfg(windows)]
+    security: SecuritySnapshot,
+    #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+    acl: ExtendedAcl,
 }
 
 impl ReplacementMetadata {
     pub(super) fn capture(source: &FileSource, metadata: &Metadata) -> Result<Self, SaveError> {
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(source.handle.as_file())?;
         #[cfg(target_os = "macos")]
         {
             let status = save_io(
@@ -30,46 +123,185 @@ impl ReplacementMetadata {
                 ));
             }
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         let xattrs = xattrs::Snapshot::read(source.handle.as_file())?;
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+        let acl = save_io(
+            "reading the source ACL",
+            ExtendedAcl::read(source.handle.as_file().as_fd()),
+        )?;
+        #[cfg(windows)]
+        let streams = save_io(
+            "capturing the source named streams",
+            windows_streams::Snapshot::read(source),
+        )?;
+        #[cfg(windows)]
+        let security = save_io(
+            "reading the source Windows access control",
+            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+        )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
         save_io("checking the metadata source", source.check_unchanged())?;
         Ok(Self {
             permissions: metadata.permissions(),
+            #[cfg(unix)]
+            ownership: (metadata.uid(), metadata.gid()),
             #[cfg(windows)]
             attributes: metadata.file_attributes(),
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[cfg(windows)]
+            streams,
+            #[cfg(windows)]
+            security,
+            #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
             xattrs,
+            #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+            acl,
         })
     }
 
+    pub(super) fn prepare_stage(&self, file: &File) -> Result<(), SaveError> {
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(file)?;
+        #[cfg(windows)]
+        save_io(
+            "preparing Windows save-stage ownership and integrity",
+            self.security.prepare_stage(file.as_handle()),
+        )?;
+        #[cfg(unix)]
+        {
+            use std::{io::ErrorKind, os::unix::fs::fchown};
+
+            let staged = save_io("checking temporary file ownership", file.metadata())?;
+            let (owner, group) = self.ownership;
+            if staged.uid() != owner {
+                return Err(SaveError::Unsupported(
+                    "replacement would change the original owner. Save Copy As is available",
+                ));
+            }
+            if staged.gid() != group {
+                // The stage is empty and private. Keep its mode private until
+                // apply restores the original permissions after writing.
+                match fchown(file, None, Some(group)) {
+                    Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                        return Err(SaveError::Unsupported(
+                            "replacement cannot preserve the original group. Save Copy As is available",
+                        ));
+                    }
+                    result => save_io("preserving the original file group", result)?,
+                }
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        let _ = file;
+        Ok(())
+    }
+
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(source.handle.as_file())?;
+        #[cfg(windows)]
+        save_io(
+            "rechecking the source named streams",
+            self.streams.verify_source(source),
+        )?;
+        #[cfg(windows)]
+        if save_io(
+            "rechecking the source Windows access control",
+            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+        )? != self.security
+        {
+            return Err(SaveError::Unsupported(
+                "the source Windows access control changed during staging",
+            ));
+        }
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         if !self.xattrs.matches(source.handle.as_file())? {
             return Err(SaveError::Unsupported(
                 "the source extended attributes changed during staging",
             ));
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+        if save_io(
+            "rechecking the source ACL",
+            ExtendedAcl::read(source.handle.as_file().as_fd()),
+        )? != self.acl
+        {
+            return Err(SaveError::Unsupported(
+                "the source ACL changed during staging",
+            ));
+        }
+        #[cfg(not(any(
+            windows,
+            target_os = "freebsd",
+            target_os = "linux",
+            target_os = "macos"
+        )))]
         let _ = source;
         Ok(())
     }
 
-    pub(super) fn apply(&self, destination: &File) -> Result<(), SaveError> {
+    pub(super) fn rename(&self, file: &File, from: &Path, to: &Path) -> io::Result<()> {
+        #[cfg(windows)]
+        return self
+            .security
+            .publish(file.as_handle(), || fs::rename(from, to));
+        #[cfg(not(windows))]
+        {
+            let _ = file;
+            fs::rename(from, to)
+        }
+    }
+
+    pub(super) fn apply(
+        &self,
+        destination: &File,
+        path: &Path,
+        sparse: bool,
+    ) -> Result<(), SaveError> {
+        #[cfg(not(windows))]
+        let _ = (path, sparse);
+        #[cfg(windows)]
+        save_io(
+            "preserving and verifying Windows named streams",
+            self.streams.apply(destination, path),
+        )?;
         save_io(
             "preserving file permissions",
             destination.set_permissions(self.permissions.clone()),
         )?;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         self.xattrs.apply(destination)?;
+        #[cfg(target_os = "macos")]
+        save_io(
+            "preserving and verifying the source ACL",
+            self.acl.apply(destination.as_fd()),
+        )?;
+        #[cfg(target_os = "freebsd")]
+        save_io(
+            "preserving and verifying the source ACL",
+            self.acl.apply(destination.as_fd(), self.permissions.mode()),
+        )?;
+        #[cfg(target_os = "freebsd")]
+        check_freebsd_system_attributes(destination)?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
+        #[cfg(unix)]
+        if (actual.uid(), actual.gid()) != self.ownership {
+            return Err(SaveError::Unsupported(
+                "the staged file could not preserve the original owner and group",
+            ));
+        }
         #[cfg(not(windows))]
         let preserved = actual.permissions() == self.permissions;
-        // Windows staging is dense. A sparse source can reach this point only
-        // after an explicit choice to create a dense replacement.
         #[cfg(windows)]
-        let preserved = actual.file_attributes() == (self.attributes & !WINDOWS_SPARSE_FILE);
+        let preserved = {
+            let expected = if sparse {
+                self.attributes | WINDOWS_SPARSE_FILE
+            } else {
+                self.attributes & !WINDOWS_SPARSE_FILE
+            };
+            actual.file_attributes() == expected
+        };
         if !preserved {
             return Err(SaveError::Unsupported(
                 "the staged file could not preserve the original permissions",
@@ -79,22 +311,59 @@ impl ReplacementMetadata {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
 mod xattrs {
     use super::{File, SaveError, save_io};
-    use rustix::fs::{
-        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
-        fsetxattr,
-    };
-    use rustix::io::Errno;
+    #[cfg(target_os = "freebsd")]
+    use hiewbie_freebsd_metadata::xattr as platform;
     use std::{
         collections::{BTreeMap, BTreeSet},
         ffi::{OsStr, OsString},
         io,
-        os::unix::ffi::{OsStrExt, OsStringExt},
+        os::{
+            fd::AsFd,
+            unix::ffi::{OsStrExt, OsStringExt},
+        },
     };
 
-    const MAX_NAMES_BYTES: usize = 64 * 1024;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod platform {
+        use rustix::fs::{
+            XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
+            fsetxattr,
+        };
+        use std::{ffi::OsStr, io, os::fd::BorrowedFd};
+
+        pub(super) fn list_size(fd: BorrowedFd<'_>) -> io::Result<usize> {
+            flistxattr_query(fd).map_err(Into::into)
+        }
+
+        pub(super) fn list(fd: BorrowedFd<'_>, buffer: &mut [u8]) -> io::Result<usize> {
+            flistxattr(fd, buffer).map_err(Into::into)
+        }
+
+        pub(super) fn get_size(fd: BorrowedFd<'_>, name: &OsStr) -> io::Result<usize> {
+            fgetxattr_query(fd, name).map_err(Into::into)
+        }
+
+        pub(super) fn get(
+            fd: BorrowedFd<'_>,
+            name: &OsStr,
+            buffer: &mut [u8],
+        ) -> io::Result<usize> {
+            fgetxattr(fd, name, buffer).map_err(Into::into)
+        }
+
+        pub(super) fn set(fd: BorrowedFd<'_>, name: &OsStr, value: &[u8]) -> io::Result<()> {
+            fsetxattr(fd, name, value, XattrFlags::empty()).map_err(Into::into)
+        }
+
+        pub(super) fn remove(fd: BorrowedFd<'_>, name: &OsStr) -> io::Result<()> {
+            fremovexattr(fd, name).map_err(Into::into)
+        }
+    }
+
+    pub(super) const MAX_NAMES_BYTES: usize = 64 * 1024;
     const MAX_VALUE_BYTES: usize = 8 * 1024 * 1024;
     const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
 
@@ -121,7 +390,7 @@ mod xattrs {
                 attribute_io(
                     "removing an inherited extended attribute",
                     name,
-                    fremovexattr(file, name),
+                    platform::remove(file.as_fd(), name),
                 )?;
             }
             for (name, bytes) in &self.0 {
@@ -129,7 +398,7 @@ mod xattrs {
                     attribute_io(
                         "preserving an extended attribute",
                         name,
-                        fsetxattr(file, name, bytes, XattrFlags::empty()),
+                        platform::set(file.as_fd(), name, bytes),
                     )?;
                 }
             }
@@ -167,22 +436,21 @@ mod xattrs {
     }
 
     fn names(file: &File) -> Result<BTreeSet<OsString>, SaveError> {
-        let len = match flistxattr_query(file) {
-            Err(Errno::NOTSUP) => return Ok(BTreeSet::new()),
-            result => save_io(
-                "querying extended attribute names",
-                result.map_err(io::Error::from),
-            )?,
+        let len = match platform::list_size(file.as_fd()) {
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => return Ok(BTreeSet::new()),
+            result => save_io("querying extended attribute names", result)?,
         };
         if len > MAX_NAMES_BYTES {
             return Err(SaveError::Unsupported(
                 "extended attribute names exceed the 64 KiB save budget",
             ));
         }
-        let mut list = vec![0; len.max(1)];
+        // FreeBSD can truncate to the supplied capacity instead of returning
+        // ERANGE. One spare byte makes a grew-between-calls result observable.
+        let mut list = vec![0; len + 1];
         let actual = save_io(
             "reading extended attribute names",
-            flistxattr(file, list.as_mut_slice()).map_err(io::Error::from),
+            platform::list(file.as_fd(), list.as_mut_slice()),
         )?;
         if actual != len || (len != 0 && list[len - 1] != 0) {
             return Err(
@@ -206,7 +474,7 @@ mod xattrs {
         let len = attribute_io(
             "querying extended attribute size",
             name,
-            fgetxattr_query(file, name),
+            platform::get_size(file.as_fd(), name),
         )?;
         if len > budget {
             return Err(io::Error::other(format!(
@@ -214,11 +482,11 @@ mod xattrs {
             ))
             .into());
         }
-        let mut bytes = vec![0; len.max(1)];
+        let mut bytes = vec![0; len + 1];
         let actual = attribute_io(
             "reading an extended attribute",
             name,
-            fgetxattr(file, name, bytes.as_mut_slice()),
+            platform::get(file.as_fd(), name, bytes.as_mut_slice()),
         )?;
         if len != actual {
             return Err(io::Error::other(format!(
@@ -233,10 +501,9 @@ mod xattrs {
     fn attribute_io<T>(
         operation: &'static str,
         name: &OsStr,
-        result: rustix::io::Result<T>,
+        result: io::Result<T>,
     ) -> Result<T, SaveError> {
         result.map_err(|error| {
-            let error = io::Error::from(error);
             io::Error::new(error.kind(), format!("{operation} {name:?}: {error}")).into()
         })
     }

@@ -90,7 +90,9 @@ Edit: F9/Ctrl+S saves; Esc discards; Tab switches hex/ASCII entry;
       F3 restores the original current byte; Backspace restores the previous;
       Ctrl+Z/Ctrl+Y undo/redo. A hex byte is applied after both digits.
       Backspace cancels an incomplete hex digit first.
-F1 opens help. Esc exits from view mode. Bracketed paste is rejected.
+View Esc quits and restores the opening modification time after a save.
+View F10 quits with the current modification time.
+F1 opens help. Bracketed paste is rejected.
 
 PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.

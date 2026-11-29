@@ -9,7 +9,7 @@ fn invoke(arguments: &[&str]) -> Output {
 }
 
 #[test]
-fn capability_json_equals_the_shared_core_report_without_opening_a_file() {
+fn capability_json_preserves_core_entries_and_lists_native_save() {
     let output = invoke(&["--capabilities", "--json"]);
     assert!(
         output.status.success(),
@@ -18,7 +18,33 @@ fn capability_json_equals_the_shared_core_report_without_opening_a_file() {
     );
     assert!(output.stderr.is_empty());
     assert!(!output.stdout.contains(&0x1B));
-    let actual: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut actual: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let rows = actual["capabilities"].as_array_mut().unwrap();
+    let position = rows
+        .iter()
+        .position(|entry| entry["id"] == "raw.native-save")
+        .unwrap();
+    let save = rows.remove(position);
+    assert_eq!(save["status"], "limited");
+    assert_eq!(save["category"], "raw");
+    let details = save["limitations"].as_array().unwrap();
+    assert!(
+        details
+            .iter()
+            .any(|row| row.as_str().unwrap().contains("F10"))
+    );
+    #[cfg(windows)]
+    assert!(
+        details
+            .iter()
+            .any(|row| row.as_str().unwrap().contains("DACL"))
+    );
+    #[cfg(target_os = "freebsd")]
+    assert!(
+        details
+            .iter()
+            .any(|row| row.as_str().unwrap().contains("NFSv4"))
+    );
     assert_eq!(
         actual,
         serde_json::to_value(hiewbie_core::capabilities::current()).unwrap()
@@ -50,6 +76,7 @@ fn text_report_distinguishes_research_and_independent_operations() {
         "symbols.pe",
         "format.pe",
         "references.x86",
+        "raw.native-save",
         "extensions.portable",
         "devices.raw",
     ] {

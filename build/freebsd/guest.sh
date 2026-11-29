@@ -5,8 +5,26 @@ set -eu
 export LANG=C.UTF-8 TERM=xterm-256color
 if [ "${1-}" = prepare ]; then
     work=$(mktemp -d)
-    chown nobody "$work"
-    # Retain the caller's shell and drop privileges for all file operations.
+    HIEWBIE_FREEBSD_POSIX_FIXTURE=$work/posix-acl
+    HIEWBIE_FREEBSD_NFS4_FIXTURE=$work/nfsv4-acl
+    mkdir "$HIEWBIE_FREEBSD_POSIX_FIXTURE" "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+    # Exercise each ACL brand on its own UFS2 scratch filesystem.
+    mdmfs -S -s 32m -o acls md "$HIEWBIE_FREEBSD_POSIX_FIXTURE"
+    mdmfs -S -s 32m -o nfsv4acls md "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+    chown nobody "$work" "$HIEWBIE_FREEBSD_POSIX_FIXTURE" "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+    ownership="$HIEWBIE_FREEBSD_POSIX_FIXTURE/ownership"
+    mkdir "$ownership"
+    printf original >"$ownership/foreign-owner.bin"
+    printf original >"$ownership/foreign-group.bin"
+    chown "nobody:$(id -g nobody)" "$ownership"
+    chown nobody:wheel "$ownership/foreign-group.bin"
+    chmod 666 "$ownership/foreign-owner.bin" "$ownership/foreign-group.bin"
+    export HIEWBIE_FREEBSD_POSIX_FIXTURE HIEWBIE_FREEBSD_NFS4_FIXTURE
+    # Only system-attribute inspection needs privilege. Run the remaining
+    # persistence tests and editor workflows as the ordinary guest user.
+    /mnt/persistence-tests --ignored \
+        --exact freebsd_metadata::replacement_refuses_unhandled_system_attributes_before_staging
+    # Retain the caller's shell when dropping privileges.
     SHELL=/bin/sh exec su -m nobody -c "exec /bin/sh /mnt/guest.sh $work"
 fi
 
@@ -29,6 +47,14 @@ test "$("$binary" --version)" = "hiewbie $version"
 "$binary" --help | grep -q -- '--dump'
 "$binary" --capabilities --json | grep -q '"id": "decode.aarch64"'
 /mnt/core-tests --test-threads=2
+test -d "$HIEWBIE_FREEBSD_POSIX_FIXTURE"
+test -d "$HIEWBIE_FREEBSD_NFS4_FIXTURE"
+# Run the same replacement regression on non-soft-updates UFS as a control
+# before the full suite exercises the default guest filesystem.
+printf '%s\n' 'Persistence control on UFS without soft updates'
+TMPDIR="$HIEWBIE_FREEBSD_POSIX_FIXTURE" /mnt/persistence-tests \
+    --exact save_preserves_untouched_bytes_across_copy_boundaries
+printf '%s\n' 'Persistence suite on the default guest filesystem'
 /mnt/persistence-tests --test-threads=2
 
 # Execute AArch64 instructions in the editor's decoder on an x64 host.

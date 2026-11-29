@@ -129,7 +129,10 @@ Specify transaction behavior before implementing UI shortcuts. The compatibility
 contract distinguishes entering edit mode, committing an edit, saving, discarding
 an active edit, and undoing a previous command. Hex insert mode is explicit.
 Truncation and fixed-block deletion stage one reversible edit after confirmation.
-F9 persists the logical document, including pending changes in length.
+F9 persists the logical document, including pending changes in length. A
+verified native replacement carries the current visit's opening modification
+time. View Escape can restore it through the verified saved handle before
+closing. View F10 and file switches leave the saved time in place.
 Block copy and move snapshot the source by sharing its pieces and capturing
 its sparse overwrites. A move groups its placement and removal into one
 logical edit. See the [storage ADR](adr/0001-document-storage.md#block-transfers)
@@ -148,11 +151,20 @@ cannot provide.
 
 Native save stages one bounded chunk of the selected document revision at a
 time. The terminal reports progress and accepts cancellation until it displays
-the final replacement phase. That phase syncs the staged bytes and publishes
-a bounded recovery record before rechecking identities and replacing the path.
+the final replacement phase. A scoped worker then syncs the staged bytes and
+publishes a bounded recovery record before applying and flushing metadata,
+rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
+It defers keyboard commands until successful adoption and consumes late
+cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original
-handle. The adapter verifies the staged attributes and revalidates the original
-before replacement. The Linux snapshot includes POSIX access ACLs.
+handle. FreeBSD snapshots attributes in the user namespace. Windows snapshots
+named data streams and writes them via the staging handle. The adapter verifies
+the staged metadata and revalidates the original before replacement. The Linux
+snapshot includes POSIX access ACLs. macOS extended ACLs, FreeBSD POSIX.1e
+and NFSv4 access ACLs, and Windows DACLs have separate descriptor-based
+snapshots. On those hosts, the staged file, recovery record, and recovery copy
+restrict inherited access before writing data. Windows applies the source
+DACL during publication and restores private staging access if rename fails.
 On restart, the adapter reconciles that record with the actual file identities
 and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
@@ -170,6 +182,9 @@ The native prompt captures an optional XLT output map. The adapter applies it
 only to chunks read from the selected logical range, preserving their length.
 It stages those bytes and any preserved destination bytes in a sibling
 temporary file and commits after explicit acceptance and revalidation.
+The terminal uses the same scoped finalization and input handling for block
+and patch exports as for native save. It continues to accept cancellation
+through staging and publishes only the captured document revision.
 Check the [storage ADR](adr/0001-document-storage.md#block-export)
 for destination collision and cancellation behavior.
 

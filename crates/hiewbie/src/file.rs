@@ -1,7 +1,7 @@
 //! Bounded native reads and explicit, same-directory replacement saves.
 //!
-//! No operation writes through the source handle. Pending edits remain in the
-//! portable document until the caller adopts a successfully returned source.
+//! Byte writes use a replacement file. Pending edits remain in the portable
+//! document until the caller adopts a successfully returned source.
 
 #[cfg(test)]
 mod save_faults;
@@ -161,6 +161,9 @@ pub struct FileSource {
     path: PathBuf,
     handle: Handle,
     fingerprint: Fingerprint,
+    restore_modified: Option<SystemTime>,
+    #[cfg(windows)]
+    change_time: Option<i64>,
     #[cfg(target_os = "freebsd")]
     ufs_watch: Option<hiewbie_freebsd_watch::UfsWatch>,
 }
@@ -178,11 +181,22 @@ impl FileSource {
         let ufs_watch = hiewbie_freebsd_watch::UfsWatch::open(handle.as_file())
             .ok()
             .flatten();
-        let fingerprint = Fingerprint::read(&handle.as_file().metadata()?)?;
+        let metadata = handle.as_file().metadata()?;
+        let fingerprint = Fingerprint::read(&metadata)?;
+        #[cfg(windows)]
+        let change_time = {
+            use std::os::windows::io::AsHandle;
+            hiewbie_windows_metadata::change_time(handle.as_file().as_handle())
+                .ok()
+                .filter(|&time| time != 0)
+        };
         let source = Self {
             path,
             handle,
             fingerprint,
+            restore_modified: None,
+            #[cfg(windows)]
+            change_time,
             #[cfg(target_os = "freebsd")]
             ufs_watch,
         };
@@ -193,6 +207,54 @@ impl FileSource {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Restore the opening modification time after an adopted replacement.
+    /// A clean visit has no timestamp to restore. This operation closes the
+    /// visit because changing mtime invalidates this source's fingerprint.
+    pub fn restore_modified_on_close(&self) -> Result<(), SaveError> {
+        let Some(modified) = self.restore_modified else {
+            return Ok(());
+        };
+        #[cfg(windows)]
+        let writer = {
+            use std::os::windows::io::AsHandle;
+
+            if self.change_time.is_none() {
+                return Err(SaveError::Unsupported(
+                    "the Windows filesystem did not report a source change time",
+                ));
+            }
+            save_io(
+                "opening the saved file for a timestamp update",
+                hiewbie_windows_metadata::open_for_timestamp_update(
+                    self.handle.as_file().as_handle(),
+                ),
+            )?
+        };
+        #[cfg(not(windows))]
+        let writer = self.handle.as_file();
+
+        self.check_save_policy()?;
+        save_io(
+            "restoring the original modification time",
+            writer.set_modified(modified),
+        )?;
+        #[cfg(windows)]
+        drop(writer);
+        let recorded = save_io(
+            "reading the restored modification time",
+            self.handle
+                .as_file()
+                .metadata()
+                .and_then(|metadata| metadata.modified()),
+        )?;
+        if recorded != modified {
+            return Err(SaveError::Unsupported(
+                "the filesystem did not retain the requested modification time",
+            ));
+        }
+        Ok(())
     }
 
     /// Check both the open handle and the file currently named by the path.
@@ -282,8 +344,25 @@ impl FileSource {
         if let Some(restriction) = restriction {
             return Err(SaveError::Unsupported(restriction.refusal()));
         }
+        #[cfg(windows)]
+        save_io(
+            "checking the Windows source change time",
+            verify_windows_change_time(self.handle.as_file(), self.change_time),
+        )?;
         Ok(metadata)
     }
+}
+
+#[cfg(windows)]
+fn verify_windows_change_time(file: &File, expected: Option<i64>) -> io::Result<()> {
+    use std::os::windows::io::AsHandle;
+
+    if let Some(expected) = expected
+        && hiewbie_windows_metadata::change_time(file.as_handle())? != expected
+    {
+        return Err(io::Error::other("the Windows source change time differs"));
+    }
+    Ok(())
 }
 
 impl ByteSource for FileSource {

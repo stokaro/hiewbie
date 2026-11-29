@@ -49,10 +49,12 @@ impl fmt::Display for ViewMode {
 mod assembly_patch;
 mod block_fill;
 mod block_import;
+mod block_transfer;
 mod integer_edit;
 mod pe_checksum;
 
 use block_fill::BlockFill;
+use block_transfer::PendingTransfer;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use block_import::BlockImportPlan;
@@ -617,6 +619,7 @@ pub struct Editor<S: ByteSource> {
     references: ReferenceSearch,
     block: Option<BlockMark>,
     block_fill: Option<BlockFill>,
+    block_transfer: Option<PendingTransfer>,
     bookmarks: Bookmarks,
     navigation: NavigationHistory,
     display_base: DisplayBase,
@@ -638,6 +641,7 @@ impl<S: ByteSource> Editor<S> {
             references: ReferenceSearch::default(),
             block: None,
             block_fill: None,
+            block_transfer: None,
             bookmarks: Bookmarks::default(),
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
@@ -1346,27 +1350,12 @@ impl<S: ByteSource> Editor<S> {
                 transfer,
                 placement,
             } => {
-                self.require_resize()?;
-                self.require_block_view()?;
-                let block = self
-                    .block_selection()
-                    .filter(|block| !block.is_marking)
-                    .ok_or(Error::Block(
-                        "Finish marking a block before transferring it",
-                    ))?;
+                let source = self.transfer_source()?;
                 if let Some(destination) =
                     self.document
-                        .transfer_block(block.range, self.cursor, transfer, placement)?
+                        .transfer_block(source, self.cursor, transfer, placement)?
                 {
-                    self.edit_session = Some(Arc::new(()));
-                    self.insert_mode =
-                        self.mode == ViewMode::Hex && placement == BlockPlacement::Insert;
-                    // HIEW adjusts the cursor for an overwrite move that deletes
-                    // preceding bytes. Insert mode keeps the chosen destination.
-                    if placement == BlockPlacement::Overwrite {
-                        self.cursor = destination;
-                    }
-                    self.structure_changed();
+                    self.accept_block_transfer(placement, destination);
                 }
             }
             Command::RestoreByte => {
@@ -1862,7 +1851,7 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() {
             return Err(Error::EditingInProgress);
         }
-        if self.is_searching() || self.block_fill.is_some() {
+        if self.is_searching() || self.block_fill.is_some() || self.block_transfer.is_some() {
             return Err(Error::Analysis(
                 "Finish or cancel the active operation first".into(),
             ));

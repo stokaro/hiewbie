@@ -13,6 +13,7 @@ from pty_smoke import ESC, F3, F5, F9, TERMINAL_MODES
 
 MAX_CONSOLE_BYTES = 2 * 1024 * 1024
 TERM_RESTORED = rb"HIEWBIE_TERM_RESTORED"
+GUEST_FAILURE = rb"(?:^|\n)HIEWBIE_GUEST_FAILED=([0-9]+)\r?\n"
 SGR = rb"(?:\x1b\[[0-9;]*m)*"
 
 
@@ -29,6 +30,9 @@ class Console:
         deadline = time.monotonic() + timeout
         while True:
             match = re.search(pattern, self.buffer)
+            failure = re.search(GUEST_FAILURE, self.buffer)
+            if failure and (match is None or failure.start() < match.start()):
+                raise RuntimeError(f"guest qualification exited with status {failure[1].decode('ascii')}")
             if match:
                 received = bytes(self.buffer[:match.end()])
                 del self.buffer[:match.end()]
@@ -68,7 +72,10 @@ def qualify(machine):
     machine.expect(rb"login: ", timeout=120)
     machine.send(b"root\r")
     machine.expect(rb"root@[^\r\n]*# ", timeout=20)
-    machine.send(b"stty -echo; mount_cd9660 /dev/cd0 /mnt && /bin/sh /mnt/guest.sh prepare\r")
+    machine.send(
+        b"stty -echo; (mount_cd9660 /dev/cd0 /mnt && /bin/sh /mnt/guest.sh prepare) "
+        b"|| printf '\\nHIEWBIE_GUEST_FAILED=%s\\n' \"$?\"\r"
+    )
 
     machine.expect(rb"HIEWBIE_DECODE", timeout=120)
     machine.expect(rb"EB" + SGR + rb" 00 C3")

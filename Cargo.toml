@@ -1,11 +1,14 @@
 [workspace]
 members = [
-    "crates/hiewbie-core",
-    "crates/hiewbie-freebsd-watch",
     "crates/hiewbie",
+    "crates/hiewbie-core",
+    "crates/hiewbie-freebsd-metadata",
+    "crates/hiewbie-freebsd-watch",
+    "crates/hiewbie-macos-acl",
     "crates/hiewbie-web",
-    "xtask",
+    "crates/hiewbie-windows-metadata",
     "fuzz/replay",
+    "xtask",
 ]
 resolver = "3"
 

@@ -1,4 +1,4 @@
-use hiewbie_core::formats::FileRange;
+use hiewbie_core::{DocumentRevision, formats::FileRange};
 
 use super::*;
 
@@ -30,7 +30,7 @@ pub struct BlockExport {
     previous: Option<FileSource>,
     temporary: Option<tempfile::NamedTempFile>,
     source_range: FileRange,
-    source_generation: u64,
+    revision: DocumentRevision,
     format: ExportFormat,
     destination_start: u64,
     destination_end: u64,
@@ -78,9 +78,7 @@ impl BlockExport {
                 "block export requires a nonempty file range",
             ));
         }
-        if document.generation() == u64::MAX {
-            return Err(hiewbie_core::Error::GenerationExhausted.into());
-        }
+        let revision = document.revision()?;
         save_io(
             "checking the block source",
             document.source().check_unchanged(),
@@ -142,7 +140,7 @@ impl BlockExport {
             previous,
             temporary: Some(temporary),
             source_range,
-            source_generation: document.generation(),
+            revision,
             format,
             destination_start,
             destination_end,
@@ -175,22 +173,39 @@ impl BlockExport {
                 "this block export has already finished",
             ));
         }
-        if document.generation() != self.source_generation {
+        if self.is_staged() {
+            return Ok(ExportProgress::Complete {
+                block_bytes: self.commit(document)?,
+            });
+        }
+        self.validate_revision(document)?;
+        self.stage_chunk(document)?;
+        Ok(ExportProgress::Staging {
+            done: self.position,
+            total: self.output_len,
+        })
+    }
+
+    /// The temporary contains all output bytes and has not been published.
+    pub fn is_staged(&self) -> bool {
+        self.position == self.output_len && self.temporary.is_some()
+    }
+
+    /// Publish a completed stage against the same logical document revision.
+    pub fn publish(mut self, document: &Document<FileSource>) -> Result<u64, SaveError> {
+        if !self.is_staged() {
+            return Err(SaveError::Unsupported("block export is not fully staged"));
+        }
+        self.commit(document)
+    }
+
+    fn validate_revision(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        if !self.revision.matches(document) {
             return Err(SaveError::Unsupported(
                 "the document changed during block export",
             ));
         }
-        if self.position < self.output_len {
-            self.stage_chunk(document)?;
-            return Ok(ExportProgress::Staging {
-                done: self.position,
-                total: self.output_len,
-            });
-        }
-        self.commit(document)?;
-        Ok(ExportProgress::Complete {
-            block_bytes: self.source_range.len,
-        })
+        Ok(())
     }
 
     fn stage_chunk(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
@@ -242,7 +257,8 @@ impl BlockExport {
         Ok(())
     }
 
-    fn commit(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    fn commit(&mut self, document: &Document<FileSource>) -> Result<u64, SaveError> {
+        self.validate_revision(document)?;
         let temporary = self.temporary.take().ok_or(SaveError::Unsupported(
             "block export has no temporary output",
         ))?;
@@ -278,7 +294,7 @@ impl BlockExport {
                     .map_err(|error| error.error),
             )?;
         }
-        Ok(())
+        Ok(self.source_range.len)
     }
 }
 

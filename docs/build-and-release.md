@@ -181,7 +181,9 @@ executable digest, and version/help. It runs the portable core and native
 persistence suites, decodes AArch64 code, and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
-mode, and stable inode/mtime after cancel. The workflow retains the exact
+mode, and stable inode/mtime after cancel. The single system-attribute
+regression runs during privileged fixture setup. The remaining persistence
+and PTY tests run as the unprivileged guest user. The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.

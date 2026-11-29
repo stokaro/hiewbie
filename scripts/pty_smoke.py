@@ -46,6 +46,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
 FIXTURE_BYTES = bytes(range(256)) * 4
@@ -80,6 +81,7 @@ TERMINAL_MODES = (
     (b"\x1b[?2004h", b"\x1b[?2004l", "bracketed paste"),
     (b"\x1b[?25l", b"\x1b[?25h", "cursor visibility"),
 )
+CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
 
 
 class SmokeFailure(RuntimeError):
@@ -91,6 +93,20 @@ def file_stat(path: Path) -> os.stat_result | None:
         return path.stat()
     except FileNotFoundError:
         return None
+
+
+def publication_redrawn(output: bytearray, start: int) -> bool:
+    """Wait for the frame after the finishing dialog when it was displayed.
+
+    The Crossterm backend sets cursor visibility at the end of each frame.
+    During an action with no further input or resize, the next frame after
+    the finishing dialog is drawn only after the scoped writer has joined.
+    """
+    finishing = output.find(b"Finishing", start)
+    if finishing < 0:
+        return True
+    frame_end = CURSOR_VISIBILITY.search(output, finishing)
+    return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
 
 
 def child_session() -> None:
@@ -309,7 +325,7 @@ class PtySession:
         *,
         require_output: bool,
         expect_exit: bool = False,
-        commit: tuple[Path, os.stat_result | None] | None = None,
+        commit: tuple[Path, os.stat_result | None, int] | None = None,
         output_marker: tuple[int, bytes] | None = None,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
@@ -317,7 +333,8 @@ class PtySession:
         Ordinary actions settle after a quiet output window. An exit action
         must receive the editor's status from the supervisor, even after output
         stops. An action that writes a new destination or atomically replaces
-        one also waits for that filesystem change. A specific output marker
+        one also waits for that filesystem change and the end of the finishing
+        dialog, when present. A specific output marker
         waits for the indicated cells from this action even after a quiet window.
         """
         started = time.monotonic()
@@ -344,10 +361,12 @@ class PtySession:
             ):
                 if commit is None:
                     return
-                path, previous = commit
+                path, previous, output_start = commit
                 current = file_stat(path)
-                if current is not None and (
-                    previous is None or not os.path.samestat(previous, current)
+                if (
+                    current is not None
+                    and (previous is None or not os.path.samestat(previous, current))
+                    and publication_redrawn(self.output, output_start)
                 ):
                     return
         if expect_exit:
@@ -356,7 +375,8 @@ class PtySession:
             self.fail(f"action deadline expired waiting for terminal output {output_marker[1]!r}")
         if commit is not None:
             self.fail(
-                f"action deadline expired while waiting for the committed file {commit[0].name}"
+                f"action deadline expired while waiting for the committed file {commit[0].name} "
+                "and its publication frame"
             )
         self.fail("action deadline expired while waiting for terminal output to settle")
 
@@ -374,7 +394,9 @@ class PtySession:
         self.event("m", label)
         if self.poll_editor() is not None:
             self.fail("cannot send input to an exited application")
-        commit = None if commit_path is None else (commit_path, file_stat(commit_path))
+        commit = (
+            None if commit_path is None else (commit_path, file_stat(commit_path), len(self.output))
+        )
         output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)
@@ -829,10 +851,25 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path)
         expected[32] = ord("Z")
         session.expect_file(bytes(expected))
-        session.send(ESC, "Escape: exit from view", expect_exit=True)
+        session.send(ESC, "Escape: exit from view and restore opening mtime", expect_exit=True)
         session.finish()
-        session.expect_file(bytes(expected))
+        session.expect_file(bytes(expected), mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def quit_with_saved_timestamp(binary: Path, directory: Path) -> None:
+    path, original_mtime = fixture(directory)
+    expected = b"Z" + FIXTURE_BYTES[1:]
+    with PtySession(binary, path, "F10 keeps the modification time of a saved edit") as session:
+        session.send(F3 + b"5A", "Change the first byte in Hex edit")
+        session.send(F9, "Save from Hex edit", commit_path=path)
+        session.expect_file(expected)
+        saved_mtime = path.stat().st_mtime_ns
+        if saved_mtime == original_mtime:
+            session.fail("F9 did not advance the modification time")
+        session.send(F10, "F10: exit from view and keep the saved mtime", expect_exit=True)
+        session.finish()
+        session.expect_file(expected, mtime_ns=saved_mtime)
 
 
 def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -877,6 +914,49 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def structural_restore(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "source-origin.bin"
+    original = b"ABCDE"
+    saved = b"ABXCDE"
+    path.write_bytes(original)
+    original_mtime = path.stat().st_mtime_ns
+
+    with PtySession(binary, path, "restore around an unsaved insertion") as session:
+        def pending_insert() -> None:
+            session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+            session.send(F3 + b"\x0258", "Insert X at offset 2")
+
+        pending_insert()
+        start = len(session.output)
+        session.send(BACKSPACE, "Try restoring the previous inserted byte")
+        if b"inserted byte has no saved source value" not in session.output[start:]:
+            session.fail("Backspace did not report that the inserted byte has no source")
+        session.send(ESC, "Discard the insertion")
+        session.expect_file(original, mtime_ns=original_mtime)
+
+        pending_insert()
+        start = len(session.output)
+        session.send(LEFT + F3, "Try restoring the current inserted byte")
+        if b"inserted byte has no saved source value" not in session.output[start:]:
+            session.fail("F3 did not report that the inserted byte has no source")
+        session.expect_file(original, mtime_ns=original_mtime)
+        session.send(F9, "Save the insertion as a new source baseline", commit_path=path)
+        session.expect_file(saved)
+        session.send(F10, "Quit the saved view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "restore an inserted byte after reopening") as session:
+        saved_mtime = path.stat().st_mtime_ns
+        session.send(F4 + F2 + F5 + b"2\r", "Reopen Hex and go to the saved inserted byte")
+        session.send(F3 + b"5A" + BACKSPACE, "Overwrite X and restore it with Backspace")
+        session.send(b"59" + LEFT + F3, "Overwrite X again and restore it with F3")
+        session.send(F9, "Finish the clean edit")
+        session.expect_file(saved, mtime_ns=saved_mtime)
+        session.send(F10, "Quit the restored view", expect_exit=True)
+        session.finish()
+
+
 def cancel_staged_save(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "sparse.bin"
@@ -897,11 +977,20 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         if os.write(session.master, F9) != len(F9):
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-        while session.output.find(b"Esc cancels", before) < 0 and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            if session.output.find(b"Esc cancels", before) >= 0 and any(
+                (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
+                for stage in directory.glob(".hiewbie-save-*")
+            ):
+                break
             session.read_available(0.025)
-        if session.output.find(b"Esc cancels", before) < 0:
-            session.fail("save staging did not show cancellation")
+        else:
+            session.fail("save staging did not publish cancellable progress with data already staged")
+        cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
+        cancel_elapsed = time.monotonic() - cancel_started
+        if cancel_elapsed > NATIVE_CANCEL_SECONDS:
+            session.fail(f"save cancellation took {cancel_elapsed:.3f}s on the native sparse fixture")
         current = path.stat()
         with path.open("rb") as fixture:
             original_prefix = fixture.read(2)
@@ -919,7 +1008,10 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         session.expect_file(b"X")
         session.send(ESC, "Exit after saving", expect_exit=True)
         session.finish()
-    print("PASS: Escape cancels native save staging beyond 4 GiB and a retry retains the edit")
+    print(
+        f"PASS: Escape cancels native save staging beyond 4 GiB in {cancel_elapsed:.3f}s "
+        "including PTY settling; a retry retains the edit"
+    )
 
 
 def recovery_copy(binary: Path, directory: Path) -> None:
@@ -1204,6 +1296,59 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(ESC, "Exit the reopened read-only view", expect_exit=True)
         session.finish()
     return copy_events
+
+
+def cancel_large_block_transfer(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse-copy.bin"
+    length = 1 << 32
+    destination = length + 16
+    with path.open("wb") as fixture:
+        fixture.write(b"AB")
+        fixture.seek(destination)
+        fixture.write(b"XY")
+        fixture.truncate(destination + length)
+    original = path.stat()
+    if original.st_blocks * 512 >= original.st_size:
+        print("SKIP: block transfer cancellation requires a sparse filesystem")
+        return
+
+    with PtySession(binary, path, "cancel a block copy with a destination beyond 4 GiB") as session:
+        session.settle(require_output=False, output_marker=(0, b"sparse-copy.bin"))
+        session.send(b"*", "Mark the first source byte")
+        session.send(F5 + f"{length - 1:X}\r".encode(), "Goto the last source byte")
+        session.send(b"*", "Finish marking the sparse block")
+        session.send(F5 + f"{destination:X}\r".encode(), "Goto the destination beyond 4 GiB")
+        session.send(b"\x1b[15;2~", "Open block copy confirmation", expect_output=b"Copy and overwrite block")
+        before = len(session.output)
+        # Read the first progress frame without waiting for quiet output.
+        if os.write(session.master, b"y") != 1:
+            session.fail("incomplete confirmation write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while session.output.find(b"Checked ", before) < 0:
+            if time.monotonic() >= deadline:
+                session.fail("block copy did not show checked bytes before publication")
+            session.read_available(0.025)
+        started = time.monotonic()
+        session.send(ESC, "Cancel the active block copy", expect_output=b"Block transfer canceled")
+        elapsed = time.monotonic() - started
+        if elapsed > NATIVE_CANCEL_SECONDS:
+            session.fail(f"block copy cancellation took {elapsed:.3f}s on the native sparse fixture")
+        session.send(ESC, "Exit with no edit transaction", expect_exit=True)
+        session.finish()
+        current = path.stat()
+        with path.open("rb") as fixture:
+            source_bytes = fixture.read(2)
+            fixture.seek(destination)
+            destination_bytes = fixture.read(2)
+        if (
+            not os.path.samestat(original, current)
+            or original.st_size != current.st_size
+            or original.st_mtime_ns != current.st_mtime_ns
+            or (source_bytes, destination_bytes) != (b"AB", b"XY")
+        ):
+            session.fail("canceled block copy changed the source file")
+    print(f"PASS: Escape cancels an active sparse block copy beyond 4 GiB in {elapsed:.3f}s")
 
 
 def block_import(binary: Path, directory: Path) -> None:
@@ -2532,8 +2677,12 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            quit_with_saved_timestamp(binary, root / "quit-timestamp")
+            print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
+            structural_restore(binary, root / "structural-restore")
+            print("PASS: F3/Backspace distinguish a pending insertion from a saved source byte")
             cancel_staged_save(binary, root / "save-cancel")
             recovery_copy(binary, root / "save-copy")
             linked_save_copy(binary, root / "save-links")
@@ -2543,6 +2692,7 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
+            cancel_large_block_transfer(binary, root / "block-transfer-cancel")
             block_import(binary, root / "block-import")
             print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)

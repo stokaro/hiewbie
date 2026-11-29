@@ -33,6 +33,7 @@ mod windows_cursor;
 mod file_history;
 mod file_picker;
 
+use std::collections::VecDeque;
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -68,7 +69,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
-use save::{SaveAdvance, SaveDestination, SaveDisplay};
+use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -232,12 +233,44 @@ pub(crate) fn run(
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
-    let mut save = None;
+    let mut save: Option<SaveJob> = None;
+    let mut deferred_keys = VecDeque::new();
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
+            let document = ui.editor.document();
+            let result = save::commit_with_events(
+                || match write {
+                    FileWrite::Replace | FileWrite::Copy => save
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged save"))?
+                        .commit(document)
+                        .map(CompletedWrite::Save),
+                    FileWrite::Block => export
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged block export"))?
+                        .publish(document)
+                        .map(CompletedWrite::Block),
+                    FileWrite::Patch => patch_export
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged patch export"))?
+                        .publish(document)
+                        .map(|()| CompletedWrite::Patch),
+                },
+                |timeout| event::poll(timeout)?.then(event::read).transpose(),
+                |_, _| {
+                    terminal.draw(|frame| render::render_finishing_write(frame, write))?;
+                    Ok(())
+                },
+                &mut deferred_keys,
+            )?;
+            ui.clear_dialog_pointer();
+            ui.finish_write(write, result);
+            continue 'draw;
+        }
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
@@ -245,6 +278,7 @@ pub(crate) fn run(
                 || ui.logical_section_decoding()
                 || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
+                || ui.editor.block_transfer_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
                 || save.is_some()
@@ -255,8 +289,12 @@ pub(crate) fn run(
             } else {
                 Duration::from_millis(100)
             };
-            if event::poll(timeout)? {
-                let event = event::read()?;
+            let event = if let Some(key) = deferred_keys.pop_front() {
+                Some(Event::Key(key))
+            } else {
+                event::poll(timeout)?.then(event::read).transpose()?
+            };
+            if let Some(event) = event {
                 if matches!(event, Event::Resize(_, _)) {
                     ui.mouse_map.reset_block_clicks();
                 }
@@ -310,7 +348,18 @@ pub(crate) fn run(
             }
         };
         match action {
-            UiAction::Exit => break,
+            UiAction::Exit => {
+                if ui.reopen_required || ui.editor.is_read_only() {
+                    break;
+                }
+                match ui.editor.document().source().restore_modified_on_close() {
+                    Ok(()) => break,
+                    Err(error) => ui.notice(format!(
+                        "Could not restore modification time: {error}. F10 quits with the current timestamp."
+                    )),
+                }
+            }
+            UiAction::ExitKeepTimestamp => break,
             UiAction::BrowseFiles => {
                 choose_file(
                     &mut terminal,
@@ -481,6 +530,10 @@ fn advance_session(
     }
     let mut redraw = changed_save;
     if let Some(operation) = patch_export {
+        if operation.is_staged() {
+            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Patch));
+            return true;
+        }
         match operation.step(ui.editor.document_mut()) {
             Ok(PatchProgress::Progress {
                 stage,
@@ -491,7 +544,9 @@ fn advance_session(
                     "{} {completed}/{total} bytes | Esc cancels",
                     patches::stage_name(stage)
                 ));
-                if last_background_frame.elapsed() >= Duration::from_millis(50) {
+                if operation.is_staged()
+                    || last_background_frame.elapsed() >= Duration::from_millis(50)
+                {
                     *last_background_frame = Instant::now();
                     redraw = true;
                 }
@@ -509,6 +564,10 @@ fn advance_session(
         }
     }
     if let Some(operation) = export {
+        if operation.is_staged() {
+            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block));
+            return true;
+        }
         redraw = true;
         match operation.step(ui.editor.document_mut()) {
             Ok(ExportProgress::Staging { done, total }) => {
@@ -518,9 +577,7 @@ fn advance_session(
             }
             Ok(ExportProgress::Complete { block_bytes }) => {
                 *export = None;
-                ui.export_in_progress = false;
-                ui.dialog = None;
-                ui.notice(format!("Exported {block_bytes} block bytes"));
+                ui.report_export_success(block_bytes);
             }
             Err(error) => {
                 *export = None;
@@ -574,6 +631,15 @@ fn advance_session(
     if ui.editor.block_fill_position().is_some() {
         ui.advance_fill();
         if ui.editor.block_fill_position().is_none()
+            || last_background_frame.elapsed() >= Duration::from_millis(50)
+        {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
+    if ui.editor.block_transfer_position().is_some() {
+        ui.advance_transfer();
+        if ui.editor.block_transfer_position().is_none()
             || last_background_frame.elapsed() >= Duration::from_millis(50)
         {
             *last_background_frame = Instant::now();
@@ -692,6 +758,7 @@ enum UiAction {
     CaptureScreen,
     SaveScreen,
     Exit,
+    ExitKeepTimestamp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1039,24 +1106,49 @@ impl<S: ByteSource> Ui<S> {
         self.editor
             .dispatch(command)
             .map_err(|error| error.to_string())?;
-        let next = self.editor.document().len();
         if self.editor.document().generation() != generation {
-            self.clear_hex_entry();
-            if starting {
-                self.entry_column = EntryColumn::Hex;
-                self.edit_format = format;
-                self.file_access = FileAccess::Write;
-            }
-            self.reset_structural_view();
-            if next == length {
-                self.notice("Block staged | F9 saves | Esc discards");
-            } else {
-                self.notice(format!(
-                    "Length {length:X} → {next:X}h | F9 saves | Esc discards"
-                ));
-            }
+            self.accept_structural_edit(length, starting, format);
         }
         Ok(())
+    }
+
+    fn accept_structural_edit(
+        &mut self,
+        length: u64,
+        starting: bool,
+        format: Option<BinaryFormat>,
+    ) {
+        self.clear_hex_entry();
+        if starting {
+            self.entry_column = EntryColumn::Hex;
+            self.edit_format = format;
+            self.file_access = FileAccess::Write;
+        }
+        self.reset_structural_view();
+        let next = self.editor.document().len();
+        if next == length {
+            self.notice("Block staged | F9 saves | Esc discards");
+        } else {
+            self.notice(format!(
+                "Length {length:X} → {next:X}h | F9 saves | Esc discards"
+            ));
+        }
+    }
+
+    fn advance_transfer(&mut self) {
+        let length = self.editor.document().len();
+        let starting = !self.editor.is_editing();
+        let format = if starting {
+            self.editor.refresh_analysis();
+            self.editor.executable().map(|image| image.format)
+        } else {
+            self.edit_format
+        };
+        match self.editor.advance_block_transfer() {
+            Ok(Some(true)) => self.accept_structural_edit(length, starting, format),
+            Ok(Some(false)) | Ok(None) => {}
+            Err(error) => self.notice(error.to_string()),
+        }
     }
 
     fn confirm_truncate(&mut self) -> UiAction {
@@ -1116,7 +1208,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
-        if self.save_display.is_some() {
+        if self.save_display.is_some() || self.editor.block_transfer_position().is_some() {
             return;
         }
         if let Some(prompt) = &mut self.screen_export {
@@ -1203,6 +1295,13 @@ impl<S: ByteSource> Ui<S> {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 self.editor.cancel_block_fill();
                 self.notice("Block fill canceled");
+            }
+            return UiAction::Continue;
+        }
+        if self.editor.block_transfer_position().is_some() {
+            if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                self.editor.cancel_block_transfer();
+                self.notice("Block transfer canceled");
             }
             return UiAction::Continue;
         }
@@ -1519,6 +1618,7 @@ impl<S: ByteSource> Ui<S> {
             || self.patch_export_in_progress
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
+            || self.editor.block_transfer_position().is_some()
         {
             return false;
         }
@@ -1608,13 +1708,19 @@ impl<S: ByteSource> Ui<S> {
             let action = self.dispatch(Command::ClearBlock);
             self.notice("Block marking canceled");
             action
-        } else if self.editor.document().is_dirty() {
+        } else {
+            self.request_exit(UiAction::Exit)
+        }
+    }
+
+    fn request_exit(&mut self, action: UiAction) -> UiAction {
+        if self.editor.document().is_dirty() {
             // No frontend path should create this state. Retain a defensive
             // barrier if a future command leaves an overlay outside edit mode.
             self.notice("Pending edits exist; resolve the edit transaction before exiting");
             UiAction::Continue
         } else {
-            UiAction::Exit
+            action
         }
     }
 
@@ -1699,6 +1805,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::F(9) => self.dispatch(Command::BrowseFiles),
+            KeyCode::F(10) => self.request_exit(UiAction::ExitKeepTimestamp),
             KeyCode::Tab => self.dispatch(Command::FileNavigation(FileNavigation::NextRecent)),
             KeyCode::F(_) | KeyCode::Insert | KeyCode::Delete => {
                 self.notice(
@@ -2008,12 +2115,15 @@ impl<S: ByteSource> Ui<S> {
                     | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
                     (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
                     | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
-                        let result = self.apply_structural_edit(Command::TransferBlock {
-                            transfer: confirmation.transfer,
-                            placement: confirmation.placement,
-                        });
-                        if let Err(error) = result {
-                            self.notice(error);
+                        match self
+                            .editor
+                            .start_block_transfer(confirmation.transfer, confirmation.placement)
+                        {
+                            Ok(()) if self.editor.block_transfer_position().is_some() => {
+                                self.advance_transfer()
+                            }
+                            Ok(()) => {}
+                            Err(error) => self.notice(error.to_string()),
                         }
                     }
                     (KeyCode::Insert, KeyModifiers::NONE)

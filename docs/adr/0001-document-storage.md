@@ -68,18 +68,24 @@ The frontend scans one bounded step per event-loop iteration.
 4. Stream the reviewed document revision in 64 KiB blocks, including pending
    patches. The terminal polls for Esc between blocks and shows bytes staged.
    Canceling removes the temporary file and keeps the source and edit history.
-5. Show the final replacement phase before entering its synchronous boundary.
-   Escape is disabled during this phase. Preserve ordinary permissions and
-   require unchanged Unix owner/group.
-6. Sync the temporary file and publish a checked recovery record. Leave both
-   entries available if the process stops or replacement fails after this point.
-7. Recheck the source and staged identities, then replace the source path using
-   `fs::rename`. This is the replacement commit point. Windows clears the
-   temporary file attribute before this step.
+5. Show the finishing phase before handing the staged file to a scoped worker.
+   From that handoff, Escape does not cancel the operation or exit the editor.
+   The terminal continues polling and redraws the finishing dialog on resize
+   without reading the file being replaced. It holds up to 32 ordinary key
+   events for the editor after success. Late Escape and Ctrl+C are consumed
+   during finalization.
+6. Set the final length, sync the logical bytes, and publish a checked recovery
+   record. On Windows, clear the temporary file attribute before publication.
+   The record and staged bytes survive a failure or process stop from this point.
+7. Apply and sync supported metadata to the recorded staging file. Recheck the
+   source and staged identities, then replace the source path using `fs::rename`.
+   This rename is the replacement commit point.
 8. Sync the replacement and its directory. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
-   capturing the new revision. Remove the recovery record after verification, then clear
-   the overlay and history, leave edit mode, and display success.
+   capturing the new revision. Remove the recovery record after verification,
+   then join the worker and adopt the result in the terminal. On success,
+   clear the overlay and history, leave edit mode, and display success. Terminal
+   I/O failure also joins the worker before returning.
 
 FreeBSD UFS can update change time during deferred filesystem bookkeeping. On
 a live UFS source, the editor also monitors the opened vnode for data, metadata,
@@ -90,9 +96,12 @@ replacement. Without a working UFS watch, the editor checks change time strictly
 ```mermaid
 flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]
-    Validate --> Record["Sync staged bytes and publish intent"]
-    Record --> Replace["Recheck and replace"]
+    Validate --> Finish["Worker takes the staged save; terminal handles resize"]
+    Finish --> Record["Sync staged bytes and publish intent"]
+    Record --> Metadata["Apply and sync metadata"]
+    Metadata --> Replace["Recheck and replace"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
+    Metadata -->|"failure or process stops"| Recover
     Replace --> Verify["Verify new source"]
     Verify --> Adopt["Clear transaction and continue"]
     Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
@@ -123,6 +132,10 @@ place, and operation-specific I/O errors identify the failed save stage.
   regular directory entry. On open and on entry to edit mode, the terminal
   identifies a symbolic link, hard-linked file, or read-only file and offers
   Alt+S to save the pending edits at a new path.
+- On Unix, a different owner prevents replacement. If a new sibling would
+  inherit a different group, the editor sets the original group on the empty,
+  private stage before writing any data. If that permission is unavailable,
+  the editor reports it and keeps Save Copy As available.
 - The original file length, modification time, identity, and available metadata
   must stay unchanged. Unix also compares device/inode, link count, mode,
   owner/group, and change time. Access time is excluded because reads may change
@@ -132,16 +145,51 @@ place, and operation-specific I/O errors identify the failed save stage.
 - Ordinary modes and executable bits are preserved. Linux and macOS
   replacement saves capture visible extended attributes from the original
   handle and apply them to the staged inode. Linux POSIX access ACLs are part
-  of this snapshot. Inherited attributes absent from the original are removed.
-  The stage is verified and the original attributes are checked again before
-  rename. An attribute failure leaves replacement incomplete.
+  of this snapshot. FreeBSD uses the user namespace. Inherited attributes
+  absent from the original are removed. The stage is verified and the original
+  attributes are checked again before rename. An attribute failure leaves
+  replacement incomplete.
+- macOS extended ACLs and FreeBSD POSIX.1e and NFSv4 access ACLs are captured
+  separately from extended attributes, preserving their entries, identities,
+  and permissions. On both hosts, save staging, the recovery record, and
+  recovery-copy staging clear inherited ACLs before writing any payload.
+  Replacement installs the snapshot and reads it back on the staging handle.
+  A changed source ACL refuses replacement and retains the staged recovery bytes.
+  Save Copy As and recovery copy output use their private creation mode.
 - The metadata snapshot is bounded to 64 KiB of names, 8 MiB per value, and
   16 MiB of values in total. The editor refuses replacement for attributes
   that encode Linux IMA/EVM integrity, file capabilities, or macOS compressed
   storage state. Save Copy As is available for the logical bytes.
-- Windows alternate streams and ACLs, macOS extended ACLs, and FreeBSD
-  ACLs and extended attributes still need native preservation support.
-  The extended-attribute policy covers names visible through the opened handle.
+- Windows replacement reads the named data streams listed by the opened file
+  handle. It checks each stream's file identity before reading its bytes,
+  writes the streams through the staged file handle, and verifies and flushes
+  the staged streams before publication. The save limits are 64 KiB of stream
+  information, 256 named streams, 8 MiB per stream, and 16 MiB total. Before
+  rename it rechecks the source list and exact bytes. Where the filesystem
+  provides change time, the native save also checks it against the open
+  revision even when the file has no named streams. Save Copy As carries
+  the logical default stream.
+- On Windows volumes with persistent ACLs, staging, the recovery record, and
+  recovery copy use a protected DACL granting access to the process account.
+  The editor verifies the Windows owner and integrity label before staging,
+  and attempts to preserve a different primary group on the empty stage.
+  It refuses replacement if the owner, group, or integrity label cannot
+  match. It rechecks the source security information and restores the original
+  DACL and inheritance settings immediately before rename. It copies a bounded
+  native backup security descriptor for the owner, group, and DACL so Windows
+  retains the ordered entries and inheritance control flags. It queries the
+  DACL and integrity label separately. A combined query on hosted NTFS returned
+  a different inheritance flag even when the raw descriptors matched. It
+  verifies the descriptor before rename. A failed rename restores private
+  access to the retained stage.
+- FreeBSD replacement checks system-namespace names when the process has
+  permission to list them. An attribute other than the active file ACL's
+  backing attribute refuses replacement before staging. The adapter checks the
+  source again before rename and also checks the stage. Save Copy As remains
+  available for logical bytes. A process without system-namespace privileges
+  can still save using the user namespace and the native ACL interface. That
+  path cannot verify hidden system attributes. Windows audit SACLs still need
+  native preservation support.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee
@@ -151,15 +199,15 @@ place, and operation-specific I/O errors identify the failed save stage.
   directory is synced before and after replacement. Power-loss durability has
   not been qualified. Atomic path replacement depends on the filesystem's
   rename semantics.
-- Save reads the full logical file. For an already sparse source on Unix, it
-  probes the staging filesystem, leaves all-zero 64 KiB blocks unallocated,
-  and sets the final logical length even when the file ends in a hole. Syncing
-  dirty extents before extending the zero tail avoids dense preallocation on
-  APFS.
-  Original extent boundaries can change. If sparse staging is unavailable for
-  a detected sparse source, including on Windows, the terminal presents the
-  logical size and asks the user to approve a dense copy. A dense save can
-  require free space comparable to the edited file size.
+- Save reads the full logical file. For a sparse source, it checks the staging
+  filesystem, leaves all-zero 64 KiB blocks unallocated, and sets the logical
+  length even when the file ends in a hole. On Windows it uses
+  [FSCTL_SET_SPARSE](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse)
+  and measures the allocation of a small empty-file probe. Syncing dirty
+  extents before extending the zero tail avoids dense preallocation on APFS.
+  Original extent boundaries can change. If sparse staging is unavailable,
+  the terminal presents the logical size and asks the user to approve a dense
+  copy. A dense save can require free space comparable to the edited file size.
 - Raw devices, in-place patching, and preserving earlier transactions across
   a completed save remain open.
 
@@ -175,8 +223,10 @@ around each source read, and again before publication. Ordinary document reads
 and F9 still check the current source path. For example, moving a directory and
 placing a different file at the old path can leave the original file object
 verifiable even when F9 refuses. In-place content changes and metadata changes
-that alter the original fingerprint cause recovery to fail. Metadata checks have
-the same external-writer limits described for ordinary saves.
+that alter the original fingerprint cause recovery to fail. The Windows reader
+also checks the original handle's change time when available, including after a
+writer restores the opening modification time. Metadata checks have the same
+external-writer limits described for ordinary saves.
 
 The destination must be a new path. A private sibling file uses the same
 64 KiB staging, cancellation, and sparse policy as F9. The final operation
@@ -193,9 +243,12 @@ conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
 ## Interrupted replacement
 
-After complete staging, F9 publishes an exclusive, locked sibling record with
-a version, an explicit ready-to-replace phase, the original object and metadata
-revision, and the staged identity, length, and SHA-256. It includes up to 256
+After complete byte staging and the data flush, F9 publishes an exclusive,
+locked sibling record before applying the destination's metadata. The record
+carries the original object and metadata revision, and the staged identity,
+length, and SHA-256. The version 1 and 2 wire phase `ready_to_replace` records
+the verified logical bytes. Recovery checks the pathname and object identity
+to establish whether replacement happened. It includes up to 256
 ordered source and target ranges. Larger lists retain the full replacement
 extent. The reader limits the record to 64 KiB and validates version, phase,
 identity, generated filename, and range coordinates before examining the bytes.
@@ -205,7 +258,12 @@ starting another edit. `hiewbie --recovery FILE` checks the persisted state.
 A verified original revision and stage mean replacement did not reach the
 source path. A source entry with the staged identity and digest verifies that
 the replacement completed. A changed or missing source with intact staged
-bytes leaves the source status uncertain and the staged output available.
+bytes leaves the source status uncertain and the staged output available. The
+version 2 record includes Windows change time when the filesystem supplies
+it. A write that restores the previous mtime still invalidates the recorded
+revision if change time differs. On Windows, version 1 records and filesystems
+without change time can verify the staged bytes and retain uncertain source
+status.
 
 `hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
 private temporary file and publishes only to a new path. Open that copy
@@ -217,8 +275,10 @@ a second hiewbie process from copying or clearing while a save is committing.
 Cancellation before publication drops the temporary file and retains the
 in-memory transaction. A process stop before the complete record is published
 can leave a scratch file without a corresponding record. Incomplete staging and edits
-made without starting F9 cannot be recovered by this record. The process-crash
-regressions terminate a child immediately before and after rename.
+made without starting F9 cannot be recovered by this record. Process-crash
+regressions run the actual save job and terminate it before metadata application,
+before its flush, before replacement, and before reopening the committed file. The recovered
+copy contains the verified logical bytes and can be written to a new path.
 
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
@@ -227,7 +287,7 @@ save path with real staged files and injected I/O failures:
 | Failure boundary | Source and recovery outcome |
 | --- | --- |
 | Sibling creation, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
-| Directory sync after publication, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
+| Directory sync after publication, metadata apply or sync, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
 | Replacement sync, reopen, verified-record cleanup | Disk contains the replacement. Reconciliation verifies the committed bytes and a stale transaction cannot save again. |
 
 A retry of a partially written chunk seeks to its logical staging offset
@@ -253,9 +313,17 @@ leave the original state intact.
 
 Moved bytes keep the provenance of their previous position, including any
 pending overwrites. Copied bytes are new logical bytes. They share backing
-pieces for reads and have no F3 source origin until save. Validation reads the
-whole selected range synchronously with bounded memory. Cooperative progress
-and cancellation during that read are tracked under #46.
+pieces for reads and have no F3 source origin until save. The terminal validates
+at most 64 KiB of source bytes per step, plus the corresponding destination
+bytes for an overwrite copy. It displays checked bytes and polls for Esc
+between steps. A canceled or stale transfer leaves the layout and history
+intact. A completed transfer publishes one undoable edit.
+
+The native PTY test marks a 4 GiB sparse block, starts copying to a destination
+above 4 GiB, waits for checked-byte progress, and cancels with Esc. The
+local-filesystem budget is one second including terminal settling. The test
+verifies the original file identity, length, modification time, and the
+source and destination sentinels after cancellation.
 
 ## Block export
 
@@ -270,9 +338,11 @@ output bytes per iteration. Source and existing-destination identities are
 checked before commit. A newly created destination uses a no-clobber commit.
 Existing destinations follow the same replacement, temporary-path checks,
 metadata limits, and final-check race policy as save. During staging, Esc drops
-the temporary file and leaves the previous destination in place. The final
-sync and rename are synchronous. Source bytes, edit overlay, and undo state
-are unaffected.
+the temporary file and leaves the previous destination in place. A separate
+finalization step revalidates the exact document revision and publishes the
+complete output. The terminal draws the finishing dialog, then performs the
+sync and replacement on the scoped writer. Patch export uses the same handoff.
+Source bytes, edit overlay, and undo state are unaffected by either export.
 
 ## Block import
 
@@ -301,6 +371,22 @@ Insertion gives the new bytes no source origin. Move preserves the origin
 of the moved bytes. Copy creates fresh logical bytes. Save establishes a
 new baseline and releases the old edit snapshots.
 
+## Modification time on close
+
+The source returned by each native replacement keeps the opening modification
+time for its file visit. A clean F9 refresh carries it forward. View F10 keeps
+the current time. View Esc restores the opening mtime through the saved file
+handle after checking the named entry, revision, link policy, and permissions.
+Windows additionally checks the saved change time and requests an
+attribute-write handle to the same object. Clean visits perform no timestamp
+write. The editor leaves access time to the filesystem. File navigation ends
+the current visit with the saved time in place.
+
+The check and handle-bound timestamp update are separate operations. A writer
+that modifies the same object during that interval can race the update. If
+the named entry changes after the check, the write remains bound to the open
+object. Restoration failure keeps the terminal open and reports the error.
+
 ## Evidence
 
 [Core tests](../../crates/hiewbie-core/src/tests.rs) cover exact overlays,
@@ -313,18 +399,28 @@ pending edits beyond 4 GiB. The focused sparse-save regression stages a 16 MiB
 insertion beyond 4 GiB, verifies its bytes after replacement, and bounds the
 resulting allocation. Run it on a sparse filesystem with
 `cargo test --locked -p hiewbie --test persistence sparse_save_streams -- --ignored`.
-The Windows persistence regression creates a sparse source beyond 4 GiB using
-[`fsutil sparse setflag`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-sparse).
-It checks the displayed-space value before any dense staging and verifies the
-approved dense path on a small, truncated logical result.
-The [native PTY suite](../../scripts/pty_smoke.py) covers Esc during staging,
-an exact retry, and link notices with exact copy output.
+The Windows persistence tests create generated sparse sources with the native
+file control. They check the saved markers, logical length, trailing zero range,
+and allocated bytes returned by the opened file. The Windows x64 CI target
+also runs the same save beyond 4 GiB. The fallback test injects a backend
+without sparse support, verifies the displayed cost before staging, and checks
+a separately approved dense save after truncation.
+The [native PTY suite](../../scripts/pty_smoke.py) sends Esc during staging of
+an actual sparse file beyond 4 GiB after data reaches the temporary file.
+Its native CI budget is one second from sending Esc through receiving the
+canceled frame and settling the PTY. The test proves that the source stays
+unchanged, that staging is removed, and that the retained edit can be saved
+on retry. The budget applies to this local-filesystem fixture. Stalled
+filesystem calls can delay polling between chunks.
 [Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution.
 The native persistence fixtures cover binary and empty xattrs, an xattr-only
-concurrent change, a Linux named-user ACL, and a parent ACL inherited only by
-the staged inode. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
+concurrent change, and a Linux named-user ACL. Generated macOS fixtures check
+ordered allow/deny entries, ACL inheritance before staging writes, and recovery
+after an ACL-only conflict. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
-a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
+a 16 MiB edit above 4 GiB. The isolated Apple Silicon test recorded 4.31 MiB
+peak RSS with macOS `/usr/bin/time -l`. The test also asserts under 4 KiB of
+retained history after insertion and deletion and empty history after discard. [Structural replay](../evidence/structural-edits.cast)
 records insertion, truncation, block deletion/discard, and EOF append through
 the native save path.
 

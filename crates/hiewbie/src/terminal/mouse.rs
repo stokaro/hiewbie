@@ -252,6 +252,7 @@ impl<S: ByteSource> Ui<S> {
             || self.reopen_required
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
+            || self.editor.block_transfer_position().is_some()
             || self.export_in_progress
             || self.import_in_progress
             || self.patch_export_in_progress

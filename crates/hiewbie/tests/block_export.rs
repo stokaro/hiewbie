@@ -80,12 +80,8 @@ fn block_export_stages_bounded_logical_bytes_and_preserves_the_original() {
         }
     );
     assert!(!output.exists());
-    assert_eq!(
-        operation.step(&mut document).unwrap(),
-        ExportProgress::Complete {
-            block_bytes: block.len
-        }
-    );
+    assert!(operation.is_staged());
+    assert_eq!(operation.publish(&document).unwrap(), block.len);
     let mut expected = vec![0, 0];
     expected.extend_from_slice(&original[start as usize..(start + block.len) as usize]);
     expected[3] = 0xFA;
@@ -213,4 +209,36 @@ fn canceled_and_conflicting_block_exports_leave_outputs_and_no_temporary_files()
     drop(concurrent);
     assert_eq!(fs::read(&new_path).unwrap(), b"external creation");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+}
+
+#[test]
+fn staged_block_publication_rejects_another_document_with_the_same_generation() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("output.bin");
+    fs::write(&source, b"ABCDE").unwrap();
+    fs::write(&output, b"previous output").unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let mut other = Document::new(FileSource::open(&source).unwrap());
+    document.overwrite(FileOffset::new(0), b"X").unwrap();
+    other.overwrite(FileOffset::new(0), b"Y").unwrap();
+    assert_eq!(document.generation(), other.generation());
+
+    let mut staged = BlockExport::begin(&document, range(0, 3), &output, absolute(0), true)
+        .unwrap()
+        .unwrap();
+    for _ in 0..10 {
+        if staged.is_staged() {
+            break;
+        }
+        assert!(matches!(
+            staged.step(&mut document).unwrap(),
+            ExportProgress::Staging { .. }
+        ));
+    }
+    assert!(staged.is_staged());
+    assert!(staged.publish(&other).is_err());
+    assert_eq!(fs::read(&output).unwrap(), b"previous output");
+    assert_eq!(fs::read(&source).unwrap(), b"ABCDE");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }

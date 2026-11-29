@@ -1,11 +1,51 @@
-//! The native CLI renders the same portable report used by headless callers.
+//! Report portable operations and capabilities provided by the native frontend.
 
 use std::io::{self, Write};
 
-use hiewbie_core::capabilities;
+use hiewbie_core::capabilities::{self, Backend, Capability, Category, Registry, Status};
+
+const SAVE_METADATA: &str = if cfg!(windows) {
+    "Windows saves check the owner, primary group, DACL, integrity label, and bounded named streams. Sparse allocation is probed on the destination. Audit SACL support is pending."
+} else if cfg!(target_os = "freebsd") {
+    "FreeBSD saves check ownership, modes, user xattrs, and POSIX.1e or NFSv4 access ACLs. Privileges can hide system xattrs."
+} else if cfg!(target_os = "macos") {
+    "macOS saves check ownership, modes, extended ACLs, and supported visible xattrs."
+} else if cfg!(target_os = "linux") {
+    "Linux saves check ownership, modes, POSIX access ACLs, and supported visible xattrs."
+} else {
+    "Metadata checks depend on the host platform and filesystem."
+};
+
+const NATIVE_SAVE: Capability<'static> = Capability {
+    id: "raw.native-save",
+    category: Category::Raw,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "hiewbie",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Replacement requires a writable, single-link regular file. Save Copy As can export logical bytes to a new path.",
+        "View Esc restores the opening modification time after a verified save. F10 keeps the saved time.",
+        SAVE_METADATA,
+        "Filesystem capabilities, access rights, and concurrent changes can prevent replacement. Power-loss qualification is pending.",
+    ],
+    evidence: &[
+        "crates/hiewbie/tests/persistence.rs",
+        "scripts/pty_smoke.py",
+        "docs/adr/0001-document-storage.md",
+    ],
+};
 
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
-    let report = capabilities::current();
+    let mut registry = Registry::new();
+    for capability in capabilities::current().capabilities {
+        registry.register(*capability).map_err(io::Error::other)?;
+    }
+    registry.register(NATIVE_SAVE).map_err(io::Error::other)?;
+    let report = registry.report();
     if json {
         serde_json::to_writer_pretty(&mut *output, &report).map_err(|error| {
             io::Error::new(error.io_error_kind().unwrap_or(io::ErrorKind::Other), error)

@@ -46,6 +46,35 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [winconsole](https://omarkmu.github.io/docs/winconsole/console/index.html) | `0.11.1` | `cfg(windows)` only: safe wrappers for [reading](https://learn.microsoft.com/en-us/windows/console/getconsolecursorinfo) and [setting](https://learn.microsoft.com/en-us/windows/console/setconsolecursorinfo) console cursor height | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Omar M. |
 
+The first-party `hiewbie-macos-acl` crate calls the macOS system ACL API through
+a narrow descriptor-based boundary. It uses the SDK declarations and the
+[Libc descriptor operations](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_file.c)
+and [serialization contract](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_copy_ext.3)
+as API references. The crate ships no Apple source, adds no registry dependency,
+and keeps the workspace's unsafe-code prohibition in the editor and core.
+
+The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
+[FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)
+and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/extattr.h).
+It uses the existing locked `libc` bindings for extended attributes and ships
+no FreeBSD source.
+
+The first-party `hiewbie-windows-metadata` crate uses the existing locked
+`windows-sys` 0.61.2 bindings. It reads
+[FILE_STREAM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_stream_info)
+and [FILE_BASIC_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info)
+and passes only named data records to
+[BackupWrite](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-backupwrite).
+The [record layout](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-bkup/71b49aa4-1f4f-4e1b-84a4-56f560002cf6)
+defines lengths, names, and the alternate data record type. The editor and
+portable core retain their workspace-level unsafe-code prohibition.
+The same Windows boundary reads and sets file security through
+[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo)
+and [SetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo).
+The [security information flags](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-information)
+document the separate rights for reading an integrity label, setting a DACL,
+and assigning a group SID.
+
 The registry archive for [time](https://github.com/time-rs/time/tree/857d9c404c5b6f6cb64d1bfa604c695be3369e12)
 records that revision. Its date conversion dependencies in the lockfile are
 [time-core 0.1.9](https://github.com/time-rs/time/tree/5d8737c39b9170c36c99cfc1f9f49cf0c059c63a),

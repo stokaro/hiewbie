@@ -108,6 +108,22 @@ source, rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
 origin after save.
 
+The [Windows reference observation](reference/hiew-8.63.md#insert-and-restore-a-byte-in-hex)
+records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
+source value on pending inserted bytes and retains the insertion for undo
+or discard. F3 and Backspace can restore the newly saved value after F9.
+
+### Modification time on exit
+
+A successful replacement save from Hex or Code returns to view and leaves
+the file's new modification time visible to other tools. View Esc restores
+the opening modification time of the current file visit. View F10 keeps
+the current modification time. A clean or discarded edit visit does not
+write timestamps. Switching files ends the current visit and keeps its
+saved modification time. Access time follows the filesystem. If revision
+checks or write permissions prevent restoration, the editor reports the
+failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
+
 ### Size-changing edits
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then

@@ -1,0 +1,12 @@
+[package]
+name = "hiewbie-macos-acl"
+description = "Descriptor-bound macOS ACL storage for hiewbie"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

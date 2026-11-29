@@ -6,12 +6,12 @@ use super::save_faults::{Fault, fail_at};
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
-use super::save_metadata::ReplacementMetadata;
 #[cfg(windows)]
 use super::save_metadata::WINDOWS_SPARSE_FILE;
+use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
-    FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
-    checked_file_read_len, read_file_at, resolved_entry, save_io,
+    FileSource, Fingerprint, SaveError, check_temporary_identity, checked_file_read_len,
+    read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
 use sha2::{Digest, Sha256};
@@ -19,6 +19,7 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 pub enum SaveStart {
@@ -35,6 +36,7 @@ enum SaveTarget {
     Replacement {
         metadata: Box<ReplacementMetadata>,
         digest: Box<Sha256>,
+        opening_modified: SystemTime,
     },
     Copy(RecoveryBaseline),
 }
@@ -42,6 +44,8 @@ enum SaveTarget {
 struct RecoveryBaseline {
     file: File,
     fingerprint: Fingerprint,
+    #[cfg(windows)]
+    change_time: Option<i64>,
 }
 
 impl RecoveryBaseline {
@@ -53,6 +57,8 @@ impl RecoveryBaseline {
         let baseline = Self {
             file,
             fingerprint: source.fingerprint.clone(),
+            #[cfg(windows)]
+            change_time: source.change_time,
         };
         let metadata = save_io(
             "verifying the original bytes for recovery",
@@ -68,6 +74,8 @@ impl RecoveryBaseline {
                 "the original bytes can no longer be verified for a recovery copy",
             ));
         }
+        #[cfg(windows)]
+        super::verify_windows_change_time(&self.file, self.change_time)?;
         Ok(metadata)
     }
 }
@@ -105,16 +113,36 @@ impl SaveJob {
         document: &Document<FileSource>,
         allow_dense: bool,
     ) -> Result<SaveStart, SaveError> {
-        let metadata = document.source().check_save_policy()?;
-        let path = document.source().path().to_path_buf();
+        let source = document.source();
+        let metadata = source.check_save_policy()?;
+        let path = source.path().to_path_buf();
         if !document.is_dirty() {
-            return save_io("refreshing the clean edit session", FileSource::open(path))
-                .map(SaveStart::Unchanged);
+            let mut refreshed = save_io(
+                "refreshing the clean edit session",
+                source
+                    .handle
+                    .as_file()
+                    .try_clone()
+                    .and_then(|file| FileSource::from_file(path, file)),
+            )?;
+            save_io("verifying the refreshed source", source.check_unchanged())?;
+            refreshed.restore_modified = source.restore_modified;
+            #[cfg(windows)]
+            {
+                // A clean edit cannot advance the revision authorized for
+                // restoring a timestamp, even if mtime did not change.
+                refreshed.change_time = source.change_time;
+            }
+            return Ok(SaveStart::Unchanged(refreshed));
         }
         require_new_record(&path)?;
         let target = SaveTarget::Replacement {
             metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
             digest: Box::new(Sha256::new()),
+            opening_modified: match source.restore_modified {
+                Some(original) => original,
+                None => save_io("reading the opening modification time", metadata.modified())?,
+            },
         };
         Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
     }
@@ -178,8 +206,9 @@ impl SaveJob {
                 .rand_bytes(STAGE_RANDOM_BYTES)
                 .tempfile_in(parent),
         )?;
-        if matches!(target, SaveTarget::Replacement { .. }) {
-            check_replacement_owner(&temporary, metadata)?;
+        clear_inherited_acl(temporary.as_file())?;
+        if let SaveTarget::Replacement { ref metadata, .. } = target {
+            metadata.prepare_stage(temporary.as_file())?;
         }
         let sparse = !allow_dense && source_is_sparse(metadata);
         if sparse && !supports_sparse(temporary.as_file())? {
@@ -273,9 +302,6 @@ impl SaveJob {
         #[cfg(test)]
         save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
-        if let SaveTarget::Replacement { metadata, .. } = &target {
-            metadata.apply(temporary.as_file())?;
-        }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
         #[cfg(test)]
@@ -285,14 +311,25 @@ impl SaveJob {
             temporary.as_file().sync_all(),
         )?;
         match target {
-            SaveTarget::Replacement { digest, metadata } => {
+            SaveTarget::Replacement {
+                digest,
+                metadata,
+                opening_modified,
+            } => {
                 let pending =
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
-                metadata
-                    .verify_source(document.source())
-                    .and_then(|()| pending.replace(document.source()))
+                pending
+                    .apply_metadata(&metadata, sparse)
+                    .and_then(|()| metadata.verify_source(document.source()))
+                    .and_then(|()| {
+                        pending.replace(document.source(), |file, from, to| {
+                            metadata.rename(file, from, to)
+                        })
+                    })
                     .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
-                pending.finish(path).map(SaveCommit::Replacement)
+                let mut saved = pending.finish(path)?;
+                saved.restore_modified = Some(opening_modified);
+                Ok(SaveCommit::Replacement(saved))
             }
             SaveTarget::Copy(baseline) => {
                 save_io(
@@ -336,19 +373,42 @@ pub(super) fn source_is_sparse(metadata: &Metadata) -> bool {
 }
 
 pub(super) fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
+    #[cfg(any(unix, windows))]
+    const PROBE_BYTES: u64 = 1024 * 1024;
+    #[cfg(test)]
+    if fail_at(Fault::SparseUnsupported).is_err() {
+        return Ok(false);
+    }
     #[cfg(unix)]
     {
         // Check the actual staging filesystem before committing to a sparse
         // strategy. Clean up the small probe before writing document bytes.
-        save_io("probing sparse allocation", temporary.set_len(1024 * 1024))?;
+        save_io("probing sparse allocation", temporary.set_len(PROBE_BYTES))?;
         let sparse = source_is_sparse(&save_io("reading sparse allocation", temporary.metadata())?);
         save_io("clearing the sparse allocation probe", temporary.set_len(0))?;
         Ok(sparse)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        // Windows needs FSCTL_SET_SPARSE on the new file. Until the native
-        // adapter can request it, require an explicit dense fallback.
+        use std::os::windows::io::AsHandle;
+
+        if !save_io(
+            "enabling sparse allocation",
+            hiewbie_windows_metadata::enable_sparse(temporary.as_handle()),
+        )? {
+            return Ok(false);
+        }
+        save_io("probing sparse allocation", temporary.set_len(PROBE_BYTES))?;
+        let allocation = hiewbie_windows_metadata::allocated_bytes(temporary.as_handle());
+        save_io("clearing the sparse allocation probe", temporary.set_len(0))?;
+        match allocation {
+            Ok(bytes) => Ok(bytes < PROBE_BYTES),
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(false),
+            Err(error) => save_io("verifying sparse allocation", Err(error)),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
         let _ = temporary;
         Ok(false)
     }

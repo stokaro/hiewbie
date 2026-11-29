@@ -1,6 +1,12 @@
 //! Test-only fault boundaries for the actual staged-save implementation.
 
-use std::{cell::Cell, fs, io, path::PathBuf};
+use std::{
+    cell::{Cell, RefCell},
+    fs, io,
+    path::PathBuf,
+    thread,
+    time::Duration,
+};
 
 use super::{
     FileSource, Recovery, RecoveryState, SaveError, SaveJob, SaveStart, recovery_pending,
@@ -11,11 +17,14 @@ use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Fault {
     StageCreate,
+    SparseUnsupported,
     PartialWrite,
     StageResize,
     StageSync,
     RecordSync,
     DirectorySync,
+    MetadataApply,
+    MetadataSync,
     Replace,
     ReplacedSync,
     Reopen,
@@ -26,12 +35,15 @@ impl Fault {
     fn error_kind(self) -> io::ErrorKind {
         match self {
             Self::StageCreate | Self::Cleanup => io::ErrorKind::PermissionDenied,
+            Self::SparseUnsupported => io::ErrorKind::Unsupported,
             Self::PartialWrite => io::ErrorKind::StorageFull,
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::StageSync
             | Self::RecordSync
             | Self::DirectorySync
+            | Self::MetadataApply
+            | Self::MetadataSync
             | Self::ReplacedSync
             | Self::Reopen => io::ErrorKind::Other,
         }
@@ -40,9 +52,24 @@ impl Fault {
 
 thread_local! {
     static NEXT_FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
+    static PAUSE_AT: RefCell<Option<(Fault, PathBuf)>> = const { RefCell::new(None) };
+}
+
+pub(super) fn pause_at(point: Fault, marker: PathBuf) {
+    PAUSE_AT.with(|pause| assert!(pause.replace(Some((point, marker))).is_none()));
 }
 
 pub(super) fn fail_at(point: Fault) -> io::Result<()> {
+    PAUSE_AT.with(|pause| {
+        if let Some((target, marker)) = pause.borrow().as_ref()
+            && *target == point
+        {
+            fs::write(marker, []).unwrap();
+            // The supervising process terminates this child without unwinding.
+            thread::sleep(Duration::from_secs(30));
+            panic!("supervisor did not terminate the save fixture");
+        }
+    });
     NEXT_FAULT.with(|next| {
         if next.get() == Some(point) {
             next.set(None);
@@ -110,6 +137,43 @@ fn assert_retry_is_exact(path: &std::path::Path, document: &mut Document<FileSou
     assert_eq!(fs::read(path).unwrap(), TARGET);
 }
 
+#[cfg(windows)]
+#[test]
+fn sparse_fallback_requires_a_fresh_dense_confirmation() {
+    use std::{fs::File, os::windows::io::AsHandle};
+
+    const LARGE: u64 = (1 << 32) + 33;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    let file = File::create(&path).unwrap();
+    assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
+    file.set_len(LARGE).unwrap();
+    drop(file);
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"NEW").unwrap();
+    let decline = |doc: &Document<FileSource>, size| {
+        with_fault(Fault::SparseUnsupported, || {
+            assert!(matches!(
+                SaveJob::begin(doc, false),
+                Err(SaveError::SparseUnavailable { dense_bytes }) if dense_bytes == size
+            ));
+        });
+    };
+    decline(&document, LARGE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
+
+    document.truncate(FileOffset::new(4)).unwrap();
+    decline(&document, 4);
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, true).unwrap() else {
+        panic!("expected a separately confirmed dense save");
+    };
+    job.step(&mut document).unwrap();
+    job.commit(&document).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"NEW\0");
+    assert!(!super::save::source_is_sparse(&fs::metadata(path).unwrap()));
+}
+
 #[test]
 fn errors_before_publishing_the_record_preserve_source_and_undo() {
     for point in [
@@ -166,6 +230,8 @@ fn a_partial_write_retries_the_same_chunk_despite_the_advanced_file_cursor() {
 fn failures_with_a_published_record_preserve_recoverable_contents() {
     for point in [
         Fault::DirectorySync,
+        Fault::MetadataApply,
+        Fault::MetadataSync,
         Fault::Replace,
         Fault::ReplacedSync,
         Fault::Reopen,

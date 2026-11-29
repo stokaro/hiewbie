@@ -1,7 +1,12 @@
+use std::collections::VecDeque;
+use std::io;
 use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
 
 use hiewbie::file::{FileSource, SaveCommit, SaveError, SaveJob, SaveStart};
 use hiewbie_core::{ByteSource, DocumentRevision};
+use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::{FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char};
 
@@ -9,6 +14,20 @@ use super::{FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_contro
 pub(super) enum SaveDestination {
     Original,
     Copy(PathBuf),
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum FileWrite {
+    Replace,
+    Copy,
+    Block,
+    Patch,
+}
+
+pub(super) enum CompletedWrite {
+    Save(SaveCommit),
+    Block(u64),
+    Patch,
 }
 
 pub(super) enum SaveDisplay {
@@ -22,9 +41,7 @@ pub(super) enum SaveDisplay {
         copied: u64,
         total: u64,
     },
-    Finishing {
-        copy: bool,
-    },
+    Finishing(FileWrite),
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -133,18 +150,11 @@ impl Ui<FileSource> {
             return SaveAdvance::Idle;
         };
         if job.is_staged() {
-            if matches!(self.save_display, Some(SaveDisplay::Finishing { .. })) {
-                if let Some(staged) = save.take() {
-                    let result = staged.commit(self.editor.document());
-                    self.finish_save(result);
-                }
+            self.save_display = Some(SaveDisplay::Finishing(if job.is_copy() {
+                FileWrite::Copy
             } else {
-                // Draw the commit phase before entering the synchronous
-                // filesystem boundary. The raw document is still untouched.
-                self.save_display = Some(SaveDisplay::Finishing {
-                    copy: job.is_copy(),
-                });
-            }
+                FileWrite::Replace
+            }));
             return SaveAdvance::ChangedPhase;
         }
         if let Err(error) = job.step(self.editor.document_mut()) {
@@ -165,7 +175,7 @@ impl Ui<FileSource> {
         self.save_display = Some(SaveDisplay::Staging { copied, total });
     }
 
-    fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {
+    pub(super) fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {
         self.save_display = None;
         match result {
             Ok(SaveCommit::Replacement(source)) => {
@@ -183,6 +193,82 @@ impl Ui<FileSource> {
             Err(error) => self.save_failed(error),
         }
     }
+
+    pub(super) fn finish_write(
+        &mut self,
+        write: FileWrite,
+        result: Result<CompletedWrite, SaveError>,
+    ) {
+        self.save_display = None;
+        match result {
+            Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(saved)),
+            Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
+            Ok(CompletedWrite::Patch) => {
+                self.report_patch_export("Patch exported; source unchanged")
+            }
+            Err(error) => match write {
+                FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
+                FileWrite::Block => self.report_export_failure(error.to_string()),
+                FileWrite::Patch => self.report_patch_export(error.to_string()),
+            },
+        }
+    }
+}
+
+/// Finish one staged write while continuing to consume terminal events. Keep
+/// the document borrowed until reconciliation finishes, including on UI I/O
+/// failure, so no worker can outlive its session or adopt a different file.
+pub(super) fn commit_with_events<T: Send>(
+    commit: impl FnOnce() -> Result<T, SaveError> + Send,
+    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(u16, u16) -> io::Result<()>,
+    deferred_keys: &mut VecDeque<KeyEvent>,
+) -> io::Result<Result<T, SaveError>> {
+    const CHECK_INTERVAL: Duration = Duration::from_millis(16);
+    const INPUT_LIMIT: usize = 32;
+
+    let result = thread::scope(|scope| {
+        let worker = match thread::Builder::new()
+            .name("hiewbie-file-write".into())
+            .spawn_scoped(scope, commit)
+        {
+            Ok(worker) => worker,
+            Err(error) => return Ok(Err(error.into())),
+        };
+        let mut handle_event = |event| match event {
+            Event::Resize(width, height) => redraw(width, height),
+            Event::Key(key)
+                if key.kind != KeyEventKind::Release
+                    && key.code != KeyCode::Esc
+                    && !is_control_char(key, 'c')
+                    && deferred_keys.len() < INPUT_LIMIT =>
+            {
+                deferred_keys.push_back(key);
+                Ok(())
+            }
+            _ => Ok(()),
+        };
+        while !worker.is_finished() {
+            if let Some(event) = next_event(CHECK_INTERVAL)? {
+                handle_event(event)?;
+            }
+        }
+        // Collect pending events before handing control back. A continuous
+        // input stream cannot postpone that handoff indefinitely.
+        for _ in 0..INPUT_LIMIT {
+            let Some(event) = next_event(Duration::ZERO)? else {
+                break;
+            };
+            handle_event(event)?;
+        }
+        Ok(worker
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    });
+    if !matches!(result, Ok(Ok(_))) {
+        deferred_keys.clear();
+    }
+    result
 }
 
 pub(super) enum SaveAdvance {

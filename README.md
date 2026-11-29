@@ -89,6 +89,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Assembler | F4 / Ctrl+P | Toggle CommandSelect / preview the bytes and patch span |
 | Decode edit, no block | Alt+F2 | Replace the current instruction with architecture-appropriate NOPs |
 | View | F9 | Browse and open a file |
+| View | Esc / F10 | Quit and restore the opening modification time / quit with the current time |
 | View | Ctrl+Backspace / Tab | Open session history / cycle its files |
 | View | Ctrl+F9 / Ctrl+F11 / Ctrl+F12 | Select / previous / next command-line file |
 | Editor viewport | Left click / wheel | Select a displayed byte or instruction / scroll rows or pages |

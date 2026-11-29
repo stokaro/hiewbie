@@ -346,7 +346,10 @@ name = "hiewbie"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
+ "hiewbie-macos-acl",
+ "hiewbie-windows-metadata",
  "libc",
  "ratatui",
  "rustix",
@@ -376,6 +379,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-freebsd-metadata"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "hiewbie-freebsd-watch"
 version = "0.1.0"
 dependencies = [
@@ -390,12 +400,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-macos-acl"
+version = "0.1.0"
+
+[[package]]
 name = "hiewbie-web"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "hiewbie-windows-metadata"
+version = "0.1.0"
+dependencies = [
+ "windows-sys",
 ]
 
 [[package]]

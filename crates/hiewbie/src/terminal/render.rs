@@ -12,6 +12,7 @@ use super::block::BlockField;
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::pe_header;
+use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
     Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, Ui, escaped_text,
@@ -29,6 +30,49 @@ pub(super) const ERROR_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Col
 pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
+
+/// Redraw after a resize without reading from the active document.
+pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite) {
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_finishing_dialog(frame, area, write);
+}
+
+fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite) {
+    let (title, message) = match write {
+        FileWrite::Replace => (" Save ", "Finishing file replacement"),
+        FileWrite::Copy => (" Save ", "Finishing recovery copy"),
+        FileWrite::Block => (" Export ", "Finishing block export"),
+        FileWrite::Patch => (" Export ", "Finishing patch export"),
+    };
+    render_write_notice(
+        frame,
+        area,
+        title,
+        vec![
+            Line::raw(message),
+            Line::raw("Esc cannot cancel this phase"),
+        ],
+    );
+}
+
+fn render_write_notice(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &'static str,
+    lines: Vec<Line<'_>>,
+) {
+    let surface = draw_dialog(
+        frame,
+        area,
+        54,
+        7,
+        Line::raw(title),
+        PANEL,
+        DialogFrame::WithoutClose,
+    );
+    frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+}
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
@@ -213,11 +257,9 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
-                SaveDisplay::Finishing { copy: true } => {
-                    vec![Line::raw("Finishing recovery copy")]
-                }
-                SaveDisplay::Finishing { copy: false } => {
-                    vec![Line::raw("Finishing file replacement")]
+                SaveDisplay::Finishing(write) => {
+                    render_finishing_dialog(frame, area, *write);
+                    return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
                     Line::raw("Sparse staging is unavailable on this volume."),
@@ -225,16 +267,19 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw("Y saves a dense copy | Esc cancels"),
                 ],
             };
-            let surface = draw_dialog(
+            render_write_notice(frame, area, " Save ", lines);
+            return;
+        }
+        if let Some((checked, total)) = self.editor.block_transfer_position() {
+            render_write_notice(
                 frame,
                 area,
-                54,
-                7,
-                Line::raw(" Save "),
-                PANEL,
-                DialogFrame::WithoutClose,
+                " Block transfer ",
+                vec![
+                    Line::raw(format!("Checked {checked}/{total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
             );
-            frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
             return;
         }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
@@ -662,7 +707,10 @@ impl<S: ByteSource> Ui<S> {
             render_function_slots(frame, area, &labels, &[9]);
             return;
         }
-        let labels = if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
+        let labels = if self.editor.is_searching()
+            || self.editor.block_fill_position().is_some()
+            || self.editor.block_transfer_position().is_some()
+        {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
@@ -816,9 +864,9 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(|mode| mode.is_x86())
                         && !self.editor.document().is_empty()
                     {
-                        &[10, 11, 12]
+                        &[11, 12]
                     } else {
-                        &[6, 10, 11, 12]
+                        &[6, 11, 12]
                     },
                 )
             };
@@ -847,7 +895,7 @@ impl<S: ByteSource> Ui<S> {
                 "Files",
                 "Quit",
             ];
-            render_function_slots(frame, area, &labels, &[10]);
+            render_function_slots(frame, area, &labels, &[]);
             return;
         }
         let labels = if self.editor.is_editing() {

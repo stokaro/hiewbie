@@ -244,6 +244,22 @@ The original wrote on Yes. Hiewbie stages the transfer in one undoable edit
 and uses F9 for persistence. Code uses the same transfer rules. Its original
 Code transfer screens remain unmeasured in this observation.
 
+### Insert and restore a byte in Hex
+
+The Windows console observation opened an eight-byte fixture in Hex and
+moved to offset 2. Shift+F3 displayed a count field initialized to 1. Typing
+2 and confirming with Enter grew the file to ten bytes immediately.
+The two new bytes were zero, and the previous byte at offset 2 moved to
+offset 4. In a subsequent Hex edit, Backspace restored the first inserted
+byte to zero after an overwrite. A separate Backspace restored the shifted
+byte at offset 4 to its saved value. Insert and Shift+F3 inside the tested
+overwrite edit did not grow the fixture.
+
+Hiewbie keeps inserted bytes in the undoable transaction until F9. F3 and
+Backspace report an absent source value on a pending insertion. Once F9
+saves it, the inserted byte becomes part of the source baseline. The
+native PTY scenario checks both restore keys before and after reopening.
+
 ### Calculator
 
 Alt+= opens the same dialog in view and Hex editing. Enter updates signed
@@ -516,11 +532,20 @@ UTF-16LE and UTF-16BE profiles preserve their existing Unicode display and
 raw malformed-byte fallback. Host-dependent aliases and the complete modern
 Windows conversion matrix remain open. Hiewbie scrolls the full chooser when
 the window is short. The original rejects the tested 60×14 video mode.
-F9 in
-view opens the file list; in edit it saves changes. F10 in
-edit truncates at the cursor; it must never be treated as a universal Quit key.
-The view Escape/F10 timestamp wording and the state immediately after edit F9
-need measurement before changing persistence policy.
+F9 in view opens the file list. The H05 runtime probe used HIEW 8.63 on
+Windows Server Core, an eight-byte generated NTFS fixture, and seeded
+creation, modification, and access times. F9 in Hex edit wrote the one-byte
+change, advanced mtime, and returned directly to view. View Esc restored the
+opening mtime and retained the saved byte. View F10 retained the new mtime.
+A clean view exit and an edit discarded before exit both retained the
+opening mtime with either key. The observed access time varied by the
+open/edit/exit path. Creation time stayed fixed.
+
+Hex edit F10 opened a confirmation at offset 3. Confirming with Y wrote the
+first three bytes and returned to view. N kept all eight bytes and returned
+to edit. Hiewbie stages the confirmed truncation as an undoable transaction
+and writes it on F9. The probe measured a single file visit and did not
+exercise timestamp effects of switching files.
 
 The bundled `hiew8.hlp` `[HexEdit]` section documents byte/word/dword bit
 editing on F4–F6 and dword/qword value editing on Alt+F3/Alt+F4. Its

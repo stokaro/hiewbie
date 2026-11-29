@@ -366,6 +366,12 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn report_export_success(&mut self, bytes: u64) {
+        self.export_in_progress = false;
+        self.dialog = None;
+        self.notice(format!("Exported {bytes} block bytes"));
+    }
+
     pub(super) fn report_export_failure(&mut self, error: impl AsRef<str>) {
         self.export_in_progress = false;
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {

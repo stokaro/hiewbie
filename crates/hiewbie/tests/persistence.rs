@@ -165,6 +165,85 @@ fn source_change_after_staging_prevents_replacement() {
     assert!(document.undo().unwrap());
 }
 
+fn same_length_write_with_original_mtime(path: &std::path::Path) -> SystemTime {
+    const BYTES: &[u8] = b"external";
+    let before = fs::metadata(path).unwrap();
+    assert_eq!(before.len(), BYTES.len() as u64);
+    let modified = before.modified().unwrap();
+    let file = fs::File::open(path).unwrap();
+    #[cfg(windows)]
+    let change_time = {
+        use std::os::windows::io::AsHandle;
+        hiewbie_windows_metadata::change_time(file.as_handle()).unwrap()
+    };
+    // A filesystem can report the same change time for multiple writes in a
+    // clock tick. Assert that the fixture advances it before testing detection.
+    for _ in 0..8 {
+        std::thread::sleep(Duration::from_millis(25));
+        fs::write(path, BYTES).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let after = file.metadata().unwrap();
+        assert_eq!(after.len(), before.len());
+        assert_eq!(after.modified().unwrap(), modified);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (after.ctime(), after.ctime_nsec()) != (before.ctime(), before.ctime_nsec()) {
+                return modified;
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsHandle;
+            if hiewbie_windows_metadata::change_time(file.as_handle()).unwrap() != change_time {
+                return modified;
+            }
+        }
+    }
+    panic!("the fixture filesystem did not advance its change time");
+}
+
+#[test]
+fn recovery_copy_refuses_a_same_length_external_write_with_original_mtime() {
+    for change_after_staging in [false, true] {
+        let (directory, path, mut document) = fixture(b"original");
+        let output = directory.path().join("recovered.bin");
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let staged = change_after_staging.then(|| stage_copy(&mut document, &output));
+        let original_modified = same_length_write_with_original_mtime(&path);
+
+        let error = if let Some(job) = staged {
+            job.commit(&document).err()
+        } else {
+            SaveJob::begin_copy(&document, &output, false).err()
+        }
+        .expect("recovery accepted an externally modified baseline");
+        #[cfg(windows)]
+        assert!(
+            error.to_string().contains("Windows source change time"),
+            "{error}"
+        );
+        #[cfg(not(windows))]
+        assert!(
+            error.to_string().contains("can no longer be verified"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"external");
+        assert_eq!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            original_modified
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert!(document.is_dirty());
+        assert!(document.undo().unwrap());
+    }
+}
+
 #[test]
 fn save_accepts_a_pre_epoch_file_timestamp() {
     let (_directory, path, document) = fixture(b"original");
@@ -180,6 +259,79 @@ fn save_accepts_a_pre_epoch_file_timestamp() {
     document.overwrite(FileOffset::new(0), b"O").unwrap();
     save_document(&mut document).unwrap();
     assert_eq!(fs::read(path).unwrap(), b"Original");
+}
+
+#[test]
+fn save_refuses_a_same_length_external_write_with_saved_mtime() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+    let original_modified = same_length_write_with_original_mtime(&path);
+
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"external");
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        original_modified
+    );
+    assert!(document.is_dirty());
+    let recovery = Recovery::open(&path).unwrap();
+    let recovered = directory.path().join("recovered.bin");
+    assert_eq!(
+        recovery.copy(&recovered).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(recovered).unwrap(), b"Original");
+    assert_eq!(fs::read(&path).unwrap(), b"external");
+}
+
+#[test]
+fn restore_modified_on_close_uses_the_first_save_baseline_after_clean_update() {
+    let (_directory, path, document) = fixture(b"original");
+    drop(document);
+    let original_time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_200_000_000);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(original_time)
+        .unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    for (offset, byte) in [(0, b'O'), (7, b'L')] {
+        document
+            .overwrite(FileOffset::new(offset), &[byte])
+            .unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_ne!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            original_time
+        );
+    }
+
+    let unchanged = save_document(&mut document).unwrap();
+    document.rebase(unchanged);
+    document.source().restore_modified_on_close().unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        original_time
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"OriginaL");
+}
+
+#[test]
+fn restore_modified_on_close_refuses_an_external_write_with_saved_mtime() {
+    let (_directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let saved = save_document(&mut document).unwrap();
+    let saved_time = same_length_write_with_original_mtime(&path);
+
+    assert!(saved.restore_modified_on_close().is_err());
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), saved_time);
+    assert_eq!(fs::read(&path).unwrap(), b"external");
 }
 
 #[test]
@@ -370,67 +522,305 @@ mod windows {
     use super::*;
     use hiewbie::file::SaveError;
 
-    #[test]
-    fn sparse_windows_save_requires_an_explicit_dense_choice_before_staging() {
-        use std::{os::windows::fs::MetadataExt, process::Command};
+    fn named(path: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let mut stream = path.as_os_str().to_os_string();
+        stream.push(format!(":{name}:$DATA"));
+        stream.into()
+    }
 
-        const ATTRIBUTE_SPARSE_FILE: u32 = 0x200;
-        const LARGE: u64 = (1_u64 << 32) + 19;
-        let (directory, path, document) = fixture(b"header");
-        drop(document);
-        let result = Command::new("fsutil")
-            .args(["sparse", "setflag"])
-            .arg(&path)
+    fn acl_command(path: &std::path::Path, options: &[&str]) {
+        let output = std::process::Command::new("icacls.exe")
+            .arg(path)
+            .args(options)
             .output()
             .unwrap();
         assert!(
-            result.status.success(),
-            "NTFS sparse fixture unavailable: {result:?}"
+            output.status.success(),
+            "could not set the fixture DACL: {output:?}"
         );
-        assert_ne!(
-            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
-            0
-        );
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_len(LARGE)
+    }
+
+    fn acl_details(path: &std::path::Path) -> String {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; $a.Sddl",
+            ])
+            .env("HIEWBIE_ACL_FIXTURE", path)
+            .output()
             .unwrap();
-        let mut document = Document::new(FileSource::open(&path).unwrap());
-        document.overwrite(FileOffset::new(0), b"H").unwrap();
+        assert!(
+            output.status.success(),
+            "could not read the fixture DACL: {output:?}"
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .replace("\r\n", "\n")
+    }
 
-        assert!(matches!(
-            SaveJob::begin(&document, false),
-            Err(SaveError::SparseUnavailable { dense_bytes: LARGE })
-        ));
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
-        assert!(document.is_dirty());
+    fn save_stage(directory: &std::path::Path) -> std::path::PathBuf {
+        fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap()
+            .path()
+    }
 
-        // Confirm the exact dense result for a small logical suffix removal.
-        // The original stays above 4 GiB throughout preflight and staging.
-        document.truncate(FileOffset::new(8)).unwrap();
-        assert!(matches!(
-            SaveJob::begin(&document, false),
-            Err(SaveError::SparseUnavailable { dense_bytes: 8 })
-        ));
-        let SaveStart::Staging(mut job) = SaveJob::begin(&document, true).unwrap() else {
-            panic!("the confirmed dense save should stage");
-        };
+    #[test]
+    fn windows_replacement_preserves_ownership_and_protected_or_inherited_dacl() {
+        for (protected, explicit_entry) in [(false, false), (false, true), (true, true)] {
+            let (directory, path, document) = fixture(b"original");
+            drop(document);
+            if protected {
+                acl_command(&path, &["/inheritance:d"]);
+            }
+            if explicit_entry {
+                acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+            }
+            let expected = acl_details(&path);
+            assert_eq!(expected.lines().next() == Some("True"), protected);
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            let stage = save_stage(directory.path());
+            assert_eq!(fs::metadata(&stage).unwrap().len(), 0);
+            assert!(acl_details(&stage).starts_with("True\n1\n"));
+            while !job.is_staged() {
+                job.step(&mut document).unwrap();
+            }
+            assert!(matches!(
+                job.commit(&document).unwrap(),
+                SaveCommit::Replacement(_)
+            ));
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert_eq!(acl_details(&path), expected);
+        }
+    }
+
+    #[test]
+    fn a_windows_dacl_change_after_staging_refuses_replacement_and_retains_recovery() {
+        let (directory, path, mut document) = fixture(b"original");
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
         job.step(&mut document).unwrap();
         assert!(job.is_staged());
-        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
-        assert!(matches!(
-            job.commit(&document).unwrap(),
-            SaveCommit::Replacement(_)
-        ));
-        assert_eq!(fs::read(&path).unwrap(), b"Header\0\0");
-        assert_eq!(
-            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
-            0
+
+        acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+        let changed = acl_details(&path);
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted a concurrent Windows DACL change"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(
+            error.to_string().contains("Windows access control changed"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(acl_details(&path), changed);
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[test]
+    fn a_windows_sharing_violation_restores_the_private_stage_acl() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const SHARE_READ_AND_WRITE: u32 = 3;
+        let (directory, path, mut document) = fixture(b"original");
+        let original_acl = acl_details(&path);
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+        let stage = save_stage(directory.path());
+        let private = acl_details(&stage);
+        assert_ne!(original_acl, private);
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(&stage)
+            .unwrap();
+
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement bypassed the stage's deny-delete sharing mode"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(
+            error.to_string().contains("replacing the original file"),
+            "{error}"
+        );
+        assert_eq!(acl_details(&stage), private);
+        assert_eq!(acl_details(&path), original_acl);
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        drop(reader);
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+    }
+
+    #[test]
+    fn windows_refuses_an_integrity_label_the_stage_cannot_preserve() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        acl_command(&path, &["/setintegritylevel", "L"]);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted an incompatible integrity label"),
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("cannot preserve the Windows integrity label"),
+            "{error}"
         );
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(path).unwrap(), b"original");
+        assert!(document.is_dirty());
+    }
+
+    #[test]
+    fn replacement_preserves_binary_unicode_and_empty_windows_named_streams() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let binary = named(&path, "notes-β");
+        let empty = named(&path, "empty");
+        fs::write(&binary, [0xff, 0, 0x7e]).unwrap();
+        fs::write(&empty, []).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+        assert_eq!(fs::read(binary).unwrap(), [0xff, 0, 0x7e]);
+        assert!(fs::read(empty).unwrap().is_empty());
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn same_length_windows_named_stream_change_refuses_replacement_and_retains_recovery() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let stream = named(&path, "notes");
+        fs::write(&stream, b"old").unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        let mut writer = fs::File::create(&stream).unwrap();
+        std::io::Write::write_all(&mut writer, b"new").unwrap();
+        writer.sync_all().unwrap();
+        drop(writer);
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("save accepted a concurrent named stream change"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(error.to_string().contains("named stream"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read(stream).unwrap(), b"new");
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[test]
+    fn an_oversized_windows_named_stream_refuses_save_before_creating_a_stage() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let stream = named(&path, "large");
+        let limit = 8 * 1024 * 1024;
+        fs::File::create(&stream)
+            .unwrap()
+            .set_len(limit + 1)
+            .unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("an oversized stream must be refused before staging"),
+        };
+        assert!(error.to_string().contains("8 MiB save budget"), "{error}");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(path).unwrap(), b"original");
+        assert_eq!(fs::metadata(stream).unwrap().len(), limit + 1);
+        assert!(document.is_dirty());
+    }
+
+    fn exercise_windows_sparse_save(logical_len: u64) {
+        use std::{
+            io::{Read, Seek, SeekFrom, Write},
+            os::windows::{fs::MetadataExt, io::AsHandle},
+        };
+
+        const SPARSE: u32 = 0x200;
+        const MIB: u64 = 1024 * 1024;
+        let (_directory, path, document) = fixture(b"header");
+        drop(document);
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
+        let marker = logical_len - MIB;
+        file.seek(SeekFrom::Start(marker)).unwrap();
+        file.write_all(b"tail").unwrap();
+        file.set_len(logical_len).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"H").unwrap();
+        document.overwrite(FileOffset::new(marker), b"T").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_eq!(document.len(), logical_len);
+
+        let mut file = fs::File::open(&path).unwrap();
+        let metadata = file.metadata().unwrap();
+        assert_ne!(metadata.file_attributes() & SPARSE, 0);
+        assert_eq!(metadata.len(), logical_len);
+        let allocated = hiewbie_windows_metadata::allocated_bytes(file.as_handle()).unwrap();
+        assert!(
+            allocated <= MIB,
+            "allocated {allocated} bytes for {logical_len} logical bytes"
+        );
+        let mut bytes = [0; 6];
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"Header");
+        file.seek(SeekFrom::Start(marker - 1)).unwrap();
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"\0Tail\0");
+        file.seek(SeekFrom::End(-6)).unwrap();
+        file.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes, [0; 6]);
+    }
+
+    #[test]
+    fn windows_sparse_save_keeps_the_middle_hole_and_zero_tail() {
+        exercise_windows_sparse_save(8 * 1024 * 1024 + 19);
+    }
+
+    #[test]
+    #[ignore = "streams more than 4 GiB of logical bytes"]
+    fn windows_sparse_save_keeps_holes_beyond_four_gib() {
+        exercise_windows_sparse_save((1 << 32) + 2 * 1024 * 1024 + 19);
     }
 
     #[test]
@@ -600,13 +990,157 @@ mod save_metadata {
         );
         assert_eq!(fs::read(path).unwrap(), b"Original");
     }
+
+    #[cfg(target_os = "macos")]
+    mod macos {
+        use super::*;
+        use std::{path::Path, process::Command};
+
+        fn add_acl(path: &Path, entry: &str) {
+            let result = Command::new("/bin/chmod")
+                .args(["+a", entry])
+                .arg(path)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "could not set test ACL: {result:?}"
+            );
+        }
+
+        fn acl_lines(path: &Path) -> Vec<String> {
+            let result = Command::new("/bin/ls")
+                .arg("-lde")
+                .arg(path)
+                .env("LC_ALL", "C")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "could not inspect test ACL: {result:?}"
+            );
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .lines()
+                .skip(1)
+                .map(str::trim)
+                .map(str::to_owned)
+                .collect()
+        }
+
+        fn find_sibling(directory: &Path, prefix: &str) -> std::path::PathBuf {
+            let paths: Vec<_> = fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with(prefix)
+                })
+                .collect();
+            assert_eq!(paths.len(), 1);
+            paths.into_iter().next().unwrap()
+        }
+
+        #[test]
+        fn replacement_preserves_the_ordered_macos_extended_acl() {
+            let (_directory, path, document) = fixture(b"original");
+            drop(document);
+            add_acl(&path, "everyone deny execute");
+            add_acl(&path, "everyone allow read");
+            let expected = acl_lines(&path);
+            assert_eq!(expected.len(), 2);
+            assert!(expected.iter().any(|line| line.contains("deny execute")));
+            assert!(expected.iter().any(|line| line.contains("allow read")));
+
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let replacement = save_document(&mut document).unwrap();
+            document.rebase(replacement);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert_eq!(acl_lines(&path), expected);
+            let mut saved = [0; 8];
+            assert_eq!(document.read_at(FileOffset::new(0), &mut saved).unwrap(), 8);
+            assert_eq!(&saved, b"Original");
+        }
+
+        #[test]
+        fn save_staging_clears_an_inherited_macos_acl_before_writing() {
+            let (directory, path, mut document) = fixture(b"original");
+            add_acl(directory.path(), "everyone allow read,file_inherit");
+            let control = tempfile::NamedTempFile::new_in(directory.path()).unwrap();
+            assert!(!acl_lines(control.path()).is_empty());
+            drop(control);
+            assert!(acl_lines(&path).is_empty());
+
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            let staged = find_sibling(directory.path(), ".hiewbie-save-");
+            assert_eq!(fs::metadata(&staged).unwrap().len(), 0);
+            assert!(acl_lines(&staged).is_empty());
+            job.step(&mut document).unwrap();
+            assert_eq!(fs::read(&staged).unwrap(), b"Original");
+            assert!(acl_lines(&staged).is_empty());
+            let SaveCommit::Replacement(saved) = job.commit(&document).unwrap() else {
+                panic!("ordinary save must replace the source");
+            };
+            document.rebase(saved);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert!(acl_lines(&path).is_empty());
+
+            document.overwrite(FileOffset::new(0), b"A").unwrap();
+            let output = directory.path().join("copy.bin");
+            let mut copy = SaveJob::begin_copy(&document, &output, false).unwrap();
+            let staged = find_sibling(directory.path(), ".hiewbie-save-");
+            assert_eq!(fs::metadata(&staged).unwrap().len(), 0);
+            assert!(acl_lines(&staged).is_empty());
+            copy.step(&mut document).unwrap();
+            assert!(matches!(
+                copy.commit(&document).unwrap(),
+                SaveCommit::Copy(_)
+            ));
+            assert_eq!(fs::read(&output).unwrap(), b"Ariginal");
+            assert!(acl_lines(&output).is_empty());
+        }
+
+        #[test]
+        fn a_late_macos_acl_change_preserves_original_and_private_recovery_record() {
+            let (directory, path, document) = fixture(b"original");
+            drop(document);
+            add_acl(directory.path(), "everyone allow read,file_inherit");
+            add_acl(&path, "everyone deny execute");
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            job.step(&mut document).unwrap();
+
+            add_acl(&path, "everyone allow read");
+            let changed = acl_lines(&path);
+            assert_eq!(changed.len(), 2);
+            let error = job.commit(&document).err().unwrap();
+            assert!(error.to_string().contains("source ACL changed"));
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+            assert_eq!(acl_lines(&path), changed);
+            assert!(document.is_dirty());
+
+            let journal = find_sibling(directory.path(), ".hiewbie-recovery-");
+            assert!(acl_lines(&journal).is_empty());
+            let copy = directory.path().join("recovered.bin");
+            let recovery = Recovery::open(&path).unwrap();
+            assert_eq!(recovery.copy(&copy).unwrap(), RecoveryState::SourceChanged);
+            assert_eq!(fs::read(&copy).unwrap(), b"Original");
+            assert!(acl_lines(&copy).is_empty());
+            recovery.clear().unwrap();
+        }
+    }
 }
 
 #[cfg(unix)]
 mod unix {
     use super::*;
     use std::io::{Read, Seek, SeekFrom, Write};
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown, symlink};
 
     #[test]
     fn recovery_copy_uses_the_verified_original_when_parent_path_is_replaced() {
@@ -660,6 +1194,60 @@ mod unix {
             fs::metadata(path).unwrap().permissions().mode() & 0o7777,
             0o751
         );
+    }
+
+    #[test]
+    fn replacement_keeps_a_group_that_differs_from_the_default_for_new_files() {
+        let (directory, path, original) = fixture(b"original");
+        drop(original);
+        let source = fs::File::open(&path).unwrap();
+        let initial = source.metadata().unwrap();
+        let groups = std::process::Command::new("id").arg("-G").output().unwrap();
+        assert!(groups.status.success());
+        let groups = String::from_utf8(groups.stdout).unwrap();
+        let group = groups
+            .split_whitespace()
+            .map(|group| group.parse::<u32>().unwrap())
+            .find(|&group| group != initial.gid());
+        let Some(group) = group else {
+            eprintln!("SKIP: reproducing a permitted alternate group requires two groups");
+            return;
+        };
+        fchown(&source, None, Some(group)).unwrap();
+        source
+            .set_permissions(fs::Permissions::from_mode(0o750))
+            .unwrap();
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut save = start_save(&document);
+        let staging = fs::read_dir(directory.path())
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap()
+            .metadata()
+            .unwrap();
+        assert_eq!(staging.len(), 0);
+        assert_eq!(staging.mode() & 0o077, 0);
+        assert_eq!(staging.gid(), group);
+        while !save.is_staged() {
+            save.step(&mut document).unwrap();
+        }
+        assert!(matches!(
+            save.commit(&document).unwrap(),
+            SaveCommit::Replacement(_)
+        ));
+
+        let saved = fs::metadata(&path).unwrap();
+        assert_eq!((saved.uid(), saved.gid()), (initial.uid(), group));
+        assert_eq!(saved.permissions().mode() & 0o7777, 0o750);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
     }
 
     #[test]
@@ -860,4 +1448,266 @@ fn structural_save_conflict_retains_the_transaction_and_unedited_source() {
     assert!(document.undo().unwrap());
     assert_eq!(document.len(), 8);
     assert!(!document.is_dirty());
+}
+
+#[cfg(target_os = "freebsd")]
+mod freebsd_metadata {
+    use super::{
+        Document, FileOffset, FileSource, SaveCommit, SaveJob, fs, save_document, stage_copy,
+        start_save,
+    };
+    use hiewbie::file::SaveError;
+    use hiewbie_freebsd_metadata::{AclSnapshot, xattr};
+    use std::{
+        ffi::OsStr,
+        os::{
+            fd::AsFd,
+            unix::fs::{MetadataExt, PermissionsExt},
+        },
+        path::Path,
+        process::Command,
+    };
+
+    const POSIX_FIXTURE: &str = "HIEWBIE_FREEBSD_POSIX_FIXTURE";
+    const NFS4_FIXTURE: &str = "HIEWBIE_FREEBSD_NFS4_FIXTURE";
+
+    fn fixture(variable: &str) -> Option<tempfile::TempDir> {
+        let Some(root) = std::env::var_os(variable) else {
+            eprintln!("SKIP: {variable} requires a UFS filesystem with the requested ACL brand");
+            return None;
+        };
+        Some(tempfile::tempdir_in(root).unwrap())
+    }
+
+    fn acl_tool(command: &str, options: &[&str], path: &Path) -> Vec<u8> {
+        let output = Command::new(command)
+            .args(options)
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{command} {options:?}: {}",
+            String::from_utf8_lossy(&output.stderr),
+        );
+        output.stdout
+    }
+
+    #[test]
+    fn denied_freebsd_ownership_leaves_the_source_and_the_edit_intact() {
+        let Some(root) = std::env::var_os(POSIX_FIXTURE) else {
+            eprintln!("SKIP: the fixture requires root to set up foreign ownership");
+            return;
+        };
+        let directory = Path::new(&root).join("ownership");
+        let probe = tempfile::NamedTempFile::new_in(&directory).unwrap();
+        let stage_owner = probe.as_file().metadata().unwrap();
+        drop(probe);
+        assert_ne!(
+            fs::metadata(directory.join("foreign-owner.bin"))
+                .unwrap()
+                .uid(),
+            stage_owner.uid(),
+        );
+        assert_ne!(
+            fs::metadata(directory.join("foreign-group.bin"))
+                .unwrap()
+                .gid(),
+            stage_owner.gid(),
+        );
+        for (name, expected_reason) in [
+            ("foreign-owner.bin", "would change the original owner"),
+            ("foreign-group.bin", "cannot preserve the original group"),
+        ] {
+            let path = directory.join(name);
+            let metadata = fs::metadata(&path).unwrap();
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let error = match SaveJob::begin(&document, false) {
+                Err(error) => error,
+                Ok(_) => panic!("replacement unexpectedly accepted {name}"),
+            };
+            assert!(
+                matches!(&error, SaveError::Unsupported(reason) if reason.contains(expected_reason)),
+                "unexpected error for {name}: {error}",
+            );
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+            assert!(!fs::read_dir(&directory).unwrap().any(|entry| {
+                entry
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            }));
+            assert!(document.is_dirty());
+
+            let output = directory.join(format!("{name}.copy"));
+            let save = stage_copy(&mut document, &output);
+            assert!(matches!(
+                save.commit(&document).unwrap(),
+                SaveCommit::Copy(_)
+            ));
+            assert_eq!(fs::read(output).unwrap(), b"Original");
+            let unchanged = fs::metadata(&path).unwrap();
+            assert_eq!(
+                (unchanged.uid(), unchanged.gid()),
+                (metadata.uid(), metadata.gid())
+            );
+            assert_eq!(fs::read(path).unwrap(), b"original");
+            assert!(document.is_dirty());
+        }
+    }
+
+    #[test]
+    fn replacement_preserves_binary_and_empty_user_xattrs() {
+        let directory = match std::env::var_os(POSIX_FIXTURE) {
+            Some(root) => tempfile::tempdir_in(root).unwrap(),
+            None => tempfile::tempdir().unwrap(),
+        };
+        let path = directory.path().join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        let attrs: [(&str, &[u8]); 2] = [("hiewbie.binary", b"\xff\0meta"), ("empty", b"")];
+        let original = fs::File::open(&path).unwrap();
+        for (name, value) in attrs {
+            let result = xattr::set(original.as_fd(), OsStr::new(name), value);
+            if matches!(&result, Err(error) if error.kind() == std::io::ErrorKind::Unsupported)
+                && std::env::var_os(POSIX_FIXTURE).is_none()
+            {
+                eprintln!("SKIP: the temporary filesystem does not support user xattrs");
+                return;
+            }
+            result.unwrap();
+        }
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        let saved = fs::File::open(path).unwrap();
+        assert_eq!(
+            saved.metadata().unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        for (name, expected) in attrs {
+            let mut buffer = [0; 32];
+            let length = xattr::get(saved.as_fd(), OsStr::new(name), &mut buffer).unwrap();
+            assert_eq!(&buffer[..length], expected);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the privileged UFS fixture used by FreeBSD guest qualification"]
+    fn replacement_refuses_unhandled_system_attributes_before_staging() {
+        let directory = fixture(POSIX_FIXTURE).expect("missing privileged FreeBSD fixture");
+        let path = directory.path().join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        let attribute = "hiewbie.system-policy";
+        acl_tool("setextattr", &["system", attribute, "opaque"], &path);
+        let original_attribute = acl_tool("getextattr", &["system", attribute], &path);
+        let original = fs::metadata(&path).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted an unhandled system attribute"),
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("cannot preserve FreeBSD system extended attribute"),
+            "{message}"
+        );
+        assert!(message.contains(attribute), "{message}");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+
+        let output = directory.path().join("recovery.bin");
+        let copy = stage_copy(&mut document, &output);
+        assert!(matches!(
+            copy.commit(&document).unwrap(),
+            SaveCommit::Copy(_)
+        ));
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::metadata(&path).unwrap().ino(), original.ino());
+        assert_eq!(
+            acl_tool("getextattr", &["system", attribute], &path),
+            original_attribute
+        );
+        assert!(document.is_dirty());
+        assert!(document.undo().unwrap());
+        assert!(!document.is_dirty());
+    }
+
+    fn exercise_acl(directory: &Path, entry: &[&str], inherit: &[&str]) {
+        let path = directory.join("source.bin");
+        fs::write(&path, b"original").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        acl_tool("setfacl", entry, &path);
+        let expected_acl = acl_tool("getfacl", &["-qn"], &path);
+        let expected_mode = fs::metadata(&path).unwrap().permissions();
+        let original = fs::File::open(&path).unwrap();
+        assert!(AclSnapshot::read(original.as_fd()).unwrap() != AclSnapshot::default());
+
+        acl_tool("setfacl", inherit, directory);
+        let control = tempfile::NamedTempFile::new_in(directory).unwrap();
+        assert!(
+            AclSnapshot::read(control.as_file().as_fd()).unwrap() != AclSnapshot::default(),
+            "the UFS fixture must actually inherit an ACL",
+        );
+        drop(control);
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        let staged = fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap();
+        let temporary = fs::File::open(staged).unwrap();
+        let metadata = temporary.metadata().unwrap();
+        assert_eq!(metadata.len(), 0);
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        assert!(AclSnapshot::read(temporary.as_fd()).unwrap() == AclSnapshot::default());
+
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        assert!(matches!(
+            job.commit(&document).unwrap(),
+            SaveCommit::Replacement(_)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        assert_eq!(fs::metadata(&path).unwrap().permissions(), expected_mode);
+        assert_eq!(acl_tool("getfacl", &["-qn"], &path), expected_acl);
+    }
+
+    #[test]
+    fn replacement_preserves_freebsd_posix_acl_and_clears_staging_inheritance() {
+        if let Some(directory) = fixture(POSIX_FIXTURE) {
+            exercise_acl(
+                directory.path(),
+                &["-m", "u:1:r--"],
+                &["-d", "-m", "u::rwx,u:2:r--,g::rwx,m::rwx,o::---"],
+            );
+        }
+    }
+
+    #[test]
+    fn replacement_preserves_freebsd_nfsv4_acl_and_clears_staging_inheritance() {
+        if let Some(directory) = fixture(NFS4_FIXTURE) {
+            exercise_acl(
+                directory.path(),
+                &["-a", "0", "user:1:r::allow,user:2:w::deny"],
+                &["-m", "user:2:r:f:allow"],
+            );
+        }
+    }
 }

@@ -49,7 +49,15 @@ fn native_patch_contains_exact_portable_bytes_and_keeps_pending_edits() {
     let generation = document.generation();
     let mut export = begin(&document, &output, false);
 
-    finish(&mut export, &mut document).unwrap();
+    for _ in 0..100 {
+        assert_ne!(export.step(&mut document).unwrap(), PatchProgress::Complete);
+        if export.is_staged() {
+            break;
+        }
+    }
+    assert!(export.is_staged());
+    assert!(!output.exists());
+    export.publish(&document).unwrap();
     let mut reference = Document::new(MemorySource::new(b"ABCDEF".to_vec()));
     reference.overwrite(FileOffset::new(2), b"Z").unwrap();
     assert_eq!(fs::read(&output).unwrap(), portable_patch(&mut reference));
@@ -92,7 +100,6 @@ fn native_patch_contains_exact_portable_bytes_and_keeps_pending_edits() {
     assert!(!document.is_dirty());
     assert!(document.redo().unwrap());
     assert_eq!(document.patches()[0].bytes, b"Z");
-    assert!(export.step(&mut document).is_err());
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
 

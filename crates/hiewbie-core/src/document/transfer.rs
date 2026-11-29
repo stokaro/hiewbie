@@ -3,10 +3,66 @@
 use std::{mem::size_of, ops::Range, sync::Arc};
 
 use super::{
-    ByteSource, Document, Edit, MAX_HISTORY_BYTES, MAX_PENDING_BYTES, MAX_READ_BYTES, Origin,
-    Splice,
+    ByteSource, Document, DocumentRevision, Edit, MAX_HISTORY_BYTES, MAX_PENDING_BYTES,
+    MAX_READ_BYTES, Origin, Splice,
 };
 use crate::{BlockPlacement, BlockTransfer, Error, FileOffset, formats::FileRange};
+
+#[derive(Debug)]
+pub(crate) struct BlockTransferJob {
+    revision: DocumentRevision,
+    pub(crate) source: FileRange,
+    pub(crate) destination: FileOffset,
+    transfer: BlockTransfer,
+    pub(crate) placement: BlockPlacement,
+    checked: u64,
+    changed: bool,
+    input: Vec<u8>,
+    compare: Option<Vec<u8>>,
+}
+
+pub(crate) enum TransferAdvance {
+    Checking,
+    Complete(Option<FileOffset>),
+}
+
+impl BlockTransferJob {
+    pub(crate) const fn progress(&self) -> (u64, u64) {
+        (self.checked, self.source.len)
+    }
+
+    pub(crate) fn step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<TransferAdvance, Error> {
+        if !self.revision.matches(document) {
+            return Err(Error::Block("The document changed during block transfer"));
+        }
+        let count = (self.source.len - self.checked).min(self.input.len() as u64) as usize;
+        let source = FileOffset::new(self.source.offset.get() + self.checked);
+        document.read_at(source, &mut self.input[..count])?;
+        if let Some(compare) = &mut self.compare {
+            let destination = FileOffset::new(self.destination.get() + self.checked);
+            document.read_at(destination, &mut compare[..count])?;
+            self.changed |= self.input[..count] != compare[..count];
+        }
+        self.checked += count as u64;
+        if self.checked < self.source.len {
+            return Ok(TransferAdvance::Checking);
+        }
+        let result = if self.changed {
+            Some(document.publish_transfer(
+                self.source,
+                self.destination,
+                self.transfer,
+                self.placement,
+            )?)
+        } else {
+            None
+        };
+        Ok(TransferAdvance::Complete(result))
+    }
+}
 
 impl<S: ByteSource> Document<S> {
     /// Stage one copy or move. Offsets identify the starting document.
@@ -22,6 +78,23 @@ impl<S: ByteSource> Document<S> {
         transfer: BlockTransfer,
         placement: BlockPlacement,
     ) -> Result<Option<FileOffset>, Error> {
+        let Some(mut job) = self.prepare_transfer(source, destination, transfer, placement)? else {
+            return Ok(None);
+        };
+        loop {
+            if let TransferAdvance::Complete(result) = job.step(self)? {
+                return Ok(result);
+            }
+        }
+    }
+
+    pub(crate) fn prepare_transfer(
+        &self,
+        source: FileRange,
+        destination: FileOffset,
+        transfer: BlockTransfer,
+        placement: BlockPlacement,
+    ) -> Result<Option<BlockTransferJob>, Error> {
         self.check_range(source.offset, source.len)?;
         let overwriting = placement == BlockPlacement::Overwrite;
         self.check_range(destination, if overwriting { source.len } else { 0 })?;
@@ -45,14 +118,35 @@ impl<S: ByteSource> Document<S> {
             })?;
         }
         let compare = copying && overwriting;
-        if !self.validate_transfer(start..end, compare.then_some(at))? {
-            return Ok(None);
-        }
+        let capacity = source.len.min(MAX_READ_BYTES as u64) as usize;
+        Ok(Some(BlockTransferJob {
+            revision: self.revision()?,
+            source,
+            destination,
+            transfer,
+            placement,
+            checked: 0,
+            changed: !compare,
+            input: vec![0; capacity],
+            compare: compare.then(|| vec![0; capacity]),
+        }))
+    }
 
+    fn publish_transfer(
+        &mut self,
+        source: FileRange,
+        destination: FileOffset,
+        transfer: BlockTransfer,
+        placement: BlockPlacement,
+    ) -> Result<FileOffset, Error> {
+        let start = source.offset.get();
+        let end = start + source.len;
+        let at = destination.get();
+        let copying = transfer == BlockTransfer::Copy;
         let snapshot = &self.layout;
         let source_patches = self.patches_in(start..end)?;
         let mut final_at = at;
-        let (edit, patch_count) = if overwriting {
+        let (edit, patch_count) = if placement == BlockPlacement::Overwrite {
             let destination_end = at + source.len;
             let replaced = self.patches_in(at..destination_end)?;
             let placed = Arc::new(snapshot.splice_snapshot(
@@ -134,7 +228,7 @@ impl<S: ByteSource> Document<S> {
             });
         }
         self.commit_edit(edit)?;
-        Ok(Some(FileOffset::new(final_at)))
+        Ok(FileOffset::new(final_at))
     }
 
     pub(super) fn patches_in(&self, range: Range<u64>) -> Result<Vec<(u64, u8)>, Error> {
@@ -166,30 +260,6 @@ impl<S: ByteSource> Document<S> {
             inserted_patches: Vec::new(),
             literal_bytes: 0,
         })
-    }
-
-    // Validate readable input before mutating the layout. Comparing overwrites
-    // also preserves redo for identical bytes, even at different coordinates.
-    fn validate_transfer(
-        &mut self,
-        mut source: Range<u64>,
-        mut compare_to: Option<u64>,
-    ) -> Result<bool, Error> {
-        let capacity = (source.end - source.start).min(MAX_READ_BYTES as u64) as usize;
-        let mut input = vec![0; capacity];
-        let mut output = compare_to.map(|_| vec![0; capacity]);
-        let mut changed = compare_to.is_none();
-        while source.start < source.end {
-            let len = (source.end - source.start).min(capacity as u64) as usize;
-            self.read_at(FileOffset::new(source.start), &mut input[..len])?;
-            if let (Some(at), Some(output)) = (compare_to.as_mut(), output.as_mut()) {
-                self.read_at(FileOffset::new(*at), &mut output[..len])?;
-                changed |= input[..len] != output[..len];
-                *at += len as u64;
-            }
-            source.start += len as u64;
-        }
-        Ok(changed)
     }
 }
 

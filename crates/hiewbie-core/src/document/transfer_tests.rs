@@ -19,6 +19,35 @@ fn bytes<S: ByteSource>(document: &mut Document<S>) -> Vec<u8> {
 }
 
 #[test]
+fn transfer_cannot_publish_after_a_new_document_revision() {
+    let selected = MAX_READ_BYTES as u64 + 1;
+    let mut document = Document::new(MemorySource::new(vec![0; selected as usize + 1]));
+    let mut transfer = document
+        .prepare_transfer(range(0, selected), at(selected + 1), Move, Insert)
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        transfer.step(&mut document),
+        Ok(TransferAdvance::Checking)
+    ));
+    assert_eq!(transfer.progress(), (MAX_READ_BYTES as u64, selected));
+    assert!(!document.is_dirty());
+    document.overwrite(at(selected), &[9]).unwrap();
+
+    assert!(matches!(
+        transfer.step(&mut document),
+        Err(Error::Block("The document changed during block transfer")),
+    ));
+    assert_eq!(document.len(), selected + 1);
+    let mut observed = [0];
+    document.read_at(at(selected), &mut observed).unwrap();
+    assert_eq!(observed, [9]);
+    assert!(document.undo().unwrap());
+    assert!(!document.is_dirty());
+    assert!(!document.undo().unwrap());
+}
+
+#[test]
 fn goldens_match_reference_placement_and_vacated_source() {
     for (transfer, placement, destination, final_offset, result) in [
         (Copy, Overwrite, 8, 8, &b"ABCDEFGHCDEL"[..]),
