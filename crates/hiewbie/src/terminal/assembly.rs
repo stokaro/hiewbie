@@ -300,7 +300,7 @@ impl<S: ByteSource> Ui<S> {
                 Ok(patch.range().offset.get() + patch.replacement().len() as u64)
             }) {
                 Ok(next_offset) => {
-                    self.pending_nibble = None;
+                    self.clear_hex_entry();
                     if next_offset < self.editor.document().len()
                         && let Ok(next) = AssemblyInput::at(&mut self.editor)
                     {

@@ -82,7 +82,11 @@ A guard tracks each acquired mode before issuing the command, including partial
 initialization. It independently restores the visible cursor, bracketed-paste
 mode, alternate screen, and raw mode on normal return, propagated errors, and
 ordinary Rust unwinding. It does not claim recovery from abort, SIGKILL, a dead
-terminal connection, or every process-level signal. Mouse capture is not enabled.
+terminal connection, or every process-level signal. Mouse input is an optional
+terminal acquisition. Unix requests normal button and wheel tracking with SGR
+coordinates and releases both modes on teardown. Windows enables mouse events
+through the console mode API and restores the input mode before leaving raw
+mode. `Mouse = Off` bypasses acquisition.
 
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs

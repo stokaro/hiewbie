@@ -320,6 +320,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_text(&mut self, frame: &mut Frame<'_>, body: Rect) {
+        self.mouse_map.begin(body);
         let cursor = self.editor.cursor().get();
         let length = self.editor.document().len();
         if self.reopen_required {
@@ -356,7 +357,13 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     BYTE_BODY
                 };
-                for column in columns.start.max(scroll)..columns.end.min(right) {
+                let visible = columns.start.max(scroll)..columns.end.min(right);
+                if !visible.is_empty() {
+                    let start = 1 + visible.start - scroll;
+                    let end = 1 + visible.end - scroll;
+                    self.mouse_map.add(row, start..end, position, None);
+                }
+                for column in visible {
                     let x = body.x + 1 + (column - scroll) as u16;
                     frame.buffer_mut()[(x, y)].set_char(glyph).set_style(style);
                 }

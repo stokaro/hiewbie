@@ -27,6 +27,7 @@ pub(super) struct CodeViewport {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
+        self.mouse_map.begin(body);
         let length = self.editor.document().len();
         if self.reopen_required || length == 0 {
             let text = if self.reopen_required {
@@ -82,6 +83,7 @@ impl<S: ByteSource> Ui<S> {
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
         for (row_index, row) in rows.iter().enumerate() {
+            self.mouse_map.add_instruction(row.offset);
             let offset = row.offset.get();
             let mapped = row.mapped && !editing && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
@@ -104,9 +106,17 @@ impl<S: ByteSource> Ui<S> {
                     BYTE_BODY
                 };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
+                let column = op_column + 2 * byte_index;
+                self.mouse_map.add(
+                    row_index,
+                    column..column + 2,
+                    position,
+                    Some(EntryColumn::Hex),
+                );
                 if current && self.editing_caret_visible() {
-                    let nibble =
-                        usize::from(self.entry_column == EntryColumn::Hex && pending.is_some());
+                    let nibble = usize::from(
+                        self.entry_column == EntryColumn::Hex && self.hex_caret_on_low_digit(),
+                    );
                     caret = Some((op_column + 2 * byte_index + nibble, row_index));
                 }
             }
@@ -132,6 +142,10 @@ impl<S: ByteSource> Ui<S> {
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
+            let mnemonic_column = op_column + 31;
+            let end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
+            self.mouse_map
+                .add(row_index, mnemonic_column..end, row.offset, None);
             spans.extend(instruction);
             lines.push(Line::from(spans));
         }

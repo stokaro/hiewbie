@@ -41,7 +41,7 @@ Options:
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
-      --ini PATH      Use JumpTable from a HIEW INI (/INI=PATH also accepted)
+      --ini PATH      Read JumpTable and Mouse from a HIEW INI (/INI=PATH also accepted)
   -h, --help           Print this help
   -V, --version        Print the version
       --              Treat remaining arguments as filenames
@@ -475,8 +475,8 @@ fn run_terminal(
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
-    let jump_table = hiew_ini::load_jump_table(ini)?;
-    terminal::run(start, read_only, additional_paths, jump_table)
+    let settings = hiew_ini::load_settings(ini)?;
+    terminal::run(start, read_only, additional_paths, settings)
         .map_err(|error| format!("terminal error: {error}"))
 }
 

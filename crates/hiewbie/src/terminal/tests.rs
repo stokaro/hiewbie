@@ -3096,3 +3096,120 @@ fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
     ui.advance_fill();
     assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
 }
+
+fn pointer<S: ByteSource>(
+    ui: &mut Ui<S>,
+    kind: ratatui::crossterm::event::MouseEventKind,
+    x: u16,
+    y: u16,
+) -> Option<UiAction> {
+    ui.mouse(ratatui::crossterm::event::MouseEvent {
+        kind,
+        column: x,
+        row: y,
+        modifiers: KeyModifiers::NONE,
+    })
+}
+
+#[test]
+fn mouse_selects_rendered_hex_cells_and_represents_a_low_digit_without_an_edit() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let initial: Vec<_> = (0x10..=0x74).collect();
+    let mut ui = ui(&initial);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 13, 2),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(ui.editor.cursor().get(), 16);
+    assert_eq!(pointer(&mut ui, Down(Left), 15, 2), None);
+    assert_eq!(pointer(&mut ui, Down(Left), 20, 14), None);
+
+    key(&mut ui, KeyCode::F(3));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 17, 2),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(ui.editor.cursor().get(), 17);
+    assert!(ui.pending_nibble.is_none());
+    assert!(!ui.editor.document().is_dirty());
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), (17, 2).into());
+    key(&mut ui, KeyCode::Char('F'));
+    let mut expected = initial.clone();
+    expected[17] = 0x2F;
+    assert_eq!(bytes(&mut ui), expected);
+
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 65, 2),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(ui.editor.cursor().get(), 19);
+    assert_eq!(ui.entry_column, EntryColumn::Ascii);
+    key(&mut ui, KeyCode::Char('K'));
+    expected[19] = b'K';
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+#[test]
+fn mouse_uses_text_tabs_and_actual_decode_rows_and_respects_modal_focus() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut text = ui(b"a\tB\r\ncdef\r\ngh");
+    text.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut text, 80, 25);
+    pointer(&mut text, Down(Left), 6, 1).unwrap();
+    assert_eq!(text.editor.cursor().get(), 1);
+    screen(&mut text, 80, 25);
+    pointer(&mut text, ScrollDown, 4, 1).unwrap();
+    assert_eq!(text.editor.cursor().get(), 5);
+    screen(&mut text, 20, 4);
+    assert_eq!(pointer(&mut text, Down(Left), 2, 1), None);
+    assert_eq!(text.editor.cursor().get(), 5);
+
+    let mut code = ui(&[0xb8, 0x34, 0x12, 0x90, 0x90]);
+    code.dispatch(Command::SetMode(ViewMode::Code));
+    code.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+    let frame = screen(&mut code, 80, 25);
+    assert!(frame.lines().nth(1).unwrap().contains("mov"));
+    assert_eq!(pointer(&mut code, Down(Left), 27, 2), None);
+    pointer(&mut code, Down(Left), 43, 2).unwrap();
+    assert_eq!(code.editor.cursor().get(), 3);
+    screen(&mut code, 80, 25);
+    pointer(&mut code, ScrollUp, 43, 2).unwrap();
+    assert_eq!(code.editor.cursor().get(), 0);
+
+    key(&mut code, KeyCode::F(4));
+    screen(&mut code, 80, 25);
+    assert_eq!(pointer(&mut code, Down(Left), 43, 2), None);
+    assert_eq!(pointer(&mut code, ScrollDown, 43, 2), None);
+    assert_eq!(code.editor.cursor().get(), 0);
+    assert!(matches!(code.dialog, Some(Dialog::Mode(_))));
+    assert!(!code.editor.document().is_dirty());
+}
+
+#[test]
+fn mouse_ignores_covered_bytes_and_preserves_a_pending_digit_at_its_cell() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(&[0x11; 64]);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('B'));
+    screen(&mut ui, 80, 5);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 13, 1),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(ui.pending_nibble, Some(0xB));
+    ui.notice("Visible overlay");
+    screen(&mut ui, 80, 5);
+    assert_eq!(pointer(&mut ui, Down(Left), 13, 3), None);
+    assert_eq!(pointer(&mut ui, Moved, 16, 1), None);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.pending_nibble, Some(0xB));
+    assert_eq!(bytes(&mut ui), [0x11; 64]);
+}

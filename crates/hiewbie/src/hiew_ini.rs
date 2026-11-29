@@ -1,4 +1,4 @@
-//! Read the original JumpTable format from a bounded, read-only INI file.
+//! Read supported HIEW settings from a bounded, read-only INI file.
 
 use std::io;
 use std::path::Path;
@@ -8,23 +8,38 @@ use hiewbie_core::{ByteSource, Document, FileOffset, JumpTable, MAX_READ_BYTES};
 
 const INI_NAME: &str = "hiew8.ini";
 
-pub(crate) fn load_jump_table(explicit: Option<&Path>) -> Result<JumpTable, String> {
-    if let Some(path) = explicit {
-        return read_table(path)?
-            .ok_or_else(|| format!("INI file {} was not found", path.display()));
-    }
-    if let Some(table) = read_table(Path::new(INI_NAME))? {
-        return Ok(table);
-    }
-    if let Ok(executable) = std::env::current_exe()
-        && let Some(table) = read_table(&executable.with_file_name(INI_NAME))?
-    {
-        return Ok(table);
-    }
-    Ok(JumpTable::default())
+#[derive(Debug)]
+pub(crate) struct Settings {
+    pub(crate) jump_table: JumpTable,
+    pub(crate) mouse: bool,
 }
 
-fn read_table(path: &Path) -> Result<Option<JumpTable>, String> {
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            jump_table: JumpTable::default(),
+            mouse: true,
+        }
+    }
+}
+
+pub(crate) fn load_settings(explicit: Option<&Path>) -> Result<Settings, String> {
+    if let Some(path) = explicit {
+        return read_settings(path)?
+            .ok_or_else(|| format!("INI file {} was not found", path.display()));
+    }
+    if let Some(settings) = read_settings(Path::new(INI_NAME))? {
+        return Ok(settings);
+    }
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(settings) = read_settings(&executable.with_file_name(INI_NAME))?
+    {
+        return Ok(settings);
+    }
+    Ok(Settings::default())
+}
+
+fn read_settings(path: &Path) -> Result<Option<Settings>, String> {
     let source = match FileSource::open(path) {
         Ok(source) => source,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -40,13 +55,13 @@ fn read_table(path: &Path) -> Result<Option<JumpTable>, String> {
     Document::new(source)
         .read_at(FileOffset::new(0), &mut bytes)
         .map_err(|error| format!("cannot read INI file {}: {error}", path.display()))?;
-    parse_table(&bytes)
+    parse_settings(&bytes)
         .map(Some)
         .map_err(|error| format!("invalid INI file {}: {error}", path.display()))
 }
 
-fn parse_table(bytes: &[u8]) -> Result<JumpTable, &'static str> {
-    // The setting uses ASCII. Legacy non-UTF-8 bytes in unrelated settings
+fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
+    // These settings use ASCII. Legacy non-UTF-8 bytes in unrelated settings
     // and comments do not prevent reading it.
     let text = String::from_utf8_lossy(bytes);
     let mut lines = text.trim_start_matches('\u{feff}').lines();
@@ -61,24 +76,38 @@ fn parse_table(bytes: &[u8]) -> Result<JumpTable, &'static str> {
     }
 
     let mut table = None;
+    let mut mouse = None;
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
         let (name, value) = entry
             .split_once('=')
             .map_or((entry, ""), |(name, value)| (name.trim(), value.trim()));
-        if !name.eq_ignore_ascii_case("JumpTable") {
-            continue;
+        if name.eq_ignore_ascii_case("JumpTable") {
+            if table.is_some() {
+                return Err("JumpTable may be specified only once");
+            }
+            let keys = value
+                .strip_prefix('"')
+                .and_then(|value| value.strip_suffix('"'))
+                .ok_or("JumpTable requires a quoted value")?;
+            table = Some(keys.parse::<JumpTable>()?);
+        } else if name.eq_ignore_ascii_case("Mouse") {
+            if mouse.is_some() {
+                return Err("Mouse may be specified only once");
+            }
+            mouse = Some(if value.eq_ignore_ascii_case("On") {
+                true
+            } else if value.eq_ignore_ascii_case("Off") {
+                false
+            } else {
+                return Err("Mouse requires On or Off");
+            });
         }
-        if table.is_some() {
-            return Err("JumpTable may be specified only once");
-        }
-        let keys = value
-            .strip_prefix('"')
-            .and_then(|value| value.strip_suffix('"'))
-            .ok_or("JumpTable requires a quoted value")?;
-        table = Some(keys.parse::<JumpTable>()?);
     }
-    Ok(table.unwrap_or_default())
+    Ok(Settings {
+        jump_table: table.unwrap_or_default(),
+        mouse: mouse.unwrap_or_else(|| Settings::default().mouse),
+    })
 }
 
 #[cfg(test)]
@@ -88,11 +117,13 @@ mod tests {
     #[test]
     fn parses_the_original_header_and_ascii_value_amid_legacy_bytes() {
         let ini = b" [HiewIni  5.03]\r\n; \x8e\x8f\r\nStartMode = Text\r\n  JuMpTaBlE = \"Zq2\" ; \xff\r\n";
-        let table = parse_table(ini).unwrap();
+        let table = parse_settings(ini).unwrap().jump_table;
         assert_eq!(table.return_key(), 'Z');
         assert_eq!(table.target_keys(), b"Q2");
         assert_eq!(
-            parse_table(b"[HiewIni 5.03]\nStartMode = Hex\n").unwrap(),
+            parse_settings(b"[HiewIni 5.03]\nStartMode = Hex\n")
+                .unwrap()
+                .jump_table,
             JumpTable::default()
         );
     }
@@ -106,7 +137,27 @@ mod tests {
             "[HiewIni 5.03]\nJumpTable = \"Zz\"",
             "[HiewIni 5.03]\nJumpTable = \"ZQ\"\nJumpTable = \"12\"",
         ] {
-            assert!(parse_table(ini.as_bytes()).is_err(), "{ini}");
+            assert!(parse_settings(ini.as_bytes()).is_err(), "{ini}");
+        }
+    }
+
+    #[test]
+    fn enables_mouse_by_default_and_reads_the_original_toggle() {
+        for (ini, enabled) in [
+            ("[HiewIni 5.03]\n", true),
+            ("[HiewIni 5.03]\nMouse = On\n", true),
+            (
+                "[HiewIni 5.03]\r\n mOuSe = off ; disable tracking\r\n",
+                false,
+            ),
+        ] {
+            assert_eq!(parse_settings(ini.as_bytes()).unwrap().mouse, enabled);
+        }
+        for ini in [
+            "[HiewIni 5.03]\nMouse = no",
+            "[HiewIni 5.03]\nMouse = On\nMouse = Off",
+        ] {
+            assert!(parse_settings(ini.as_bytes()).is_err(), "{ini}");
         }
     }
 
@@ -115,7 +166,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("different.ini");
         assert!(
-            load_jump_table(Some(&path))
+            load_settings(Some(&path))
                 .unwrap_err()
                 .contains("not found")
         );
@@ -123,10 +174,6 @@ mod tests {
             .unwrap()
             .set_len(MAX_READ_BYTES as u64 + 1)
             .unwrap();
-        assert!(
-            load_jump_table(Some(&path))
-                .unwrap_err()
-                .contains("exceeds")
-        );
+        assert!(load_settings(Some(&path)).unwrap_err().contains("exceeds"));
     }
 }

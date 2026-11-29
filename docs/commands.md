@@ -242,6 +242,21 @@ by HIEW. The encoding and scope options extend it. Original list geometry,
 Store, and the broader reference index remain open. See the
 [terminal recording](evidence/native-strings.cast).
 
+### Mouse navigation
+
+In the native editor, a left click selects a displayed byte in Text or Hex.
+In Decode, clicking an opcode byte selects that byte. Clicking the instruction
+text selects its start. The wheel moves through rows using the current view's
+navigation. While editing, clicks in the Hex or ASCII column choose the entry
+column. Selecting the low Hex digit of an existing byte allows changing just
+that digit in overwrite mode. Clicks in unused cells and clicks behind an open
+dialog leave the document and editor focus unchanged.
+
+Mouse capture is enabled by default. Set `Mouse = Off` in `hiew8.ini` or the
+file selected with `--ini` to keep the terminal's own mouse selection as its
+default. Some terminal emulators offer a selection override while applications
+capture mouse input. Consult the emulator's selection binding.
+
 ### File browser
 
 Start without a filename or press F9 in a file view. The browser starts in
