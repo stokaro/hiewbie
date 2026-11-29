@@ -105,14 +105,3 @@ impl ScreenDestination {
         Ok(())
     }
 }
-
-fn resolved_entry(path: &Path) -> Result<PathBuf, SaveError> {
-    let name = path
-        .file_name()
-        .ok_or(SaveError::Unsupported("enter an output file name"))?;
-    let parent = path
-        .parent()
-        .ok_or(SaveError::Unsupported("output path has no parent"))?;
-    let directory = save_io("resolving the output directory", fs::canonicalize(parent))?;
-    Ok(directory.join(name))
-}

@@ -263,7 +263,7 @@ impl<S: ByteSource> Ui<S> {
         {
             Ok(count) => count,
             Err(error) => {
-                self.notice(format!("Read failed: {error}"));
+                self.notice_view_error(format!("Read failed: {error}"));
                 frame.render_widget(Paragraph::new("<bytes unavailable>").style(BYTE_BODY), body);
                 return;
             }

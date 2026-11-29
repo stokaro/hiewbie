@@ -80,6 +80,38 @@ fn screen<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> String {
 }
 
 #[test]
+fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
+    let mut ui = ui(b"AB");
+    let shortcut = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('5'));
+    assert_eq!(ui.key(shortcut), UiAction::Continue);
+    assert!(ui.save_display.is_none());
+    assert_eq!(ui.pending_nibble, Some(5));
+    key(&mut ui, KeyCode::Char('8'));
+
+    assert_eq!(ui.key(shortcut), UiAction::Continue);
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "draft.bin");
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("╔ Save Copy As ═"));
+    assert!(frame.contains("File: draft.bin"), "{frame}");
+    assert!(frame.contains("Enter creates a new file | Esc cancels"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.save_display.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(bytes(&mut ui), b"XB");
+
+    ui.key(shortcut);
+    type_text(&mut ui, "copy.bin");
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::SaveCopy("copy.bin".into())
+    );
+    assert!(ui.editor.document().is_dirty());
+}
+
+#[test]
 fn hex_view_has_stable_dense_cells_at_eighty_columns() {
     let mut ui = ui(b"Hello\0world!\n\xffXYZ");
     let output = screen(&mut ui, 80, 8);

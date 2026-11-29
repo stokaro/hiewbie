@@ -922,6 +922,48 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
     print("PASS: Escape cancels native save staging beyond 4 GiB and a retry retains the edit")
 
 
+def recovery_copy(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source_directory = directory / "source"
+    source_directory.mkdir()
+    original = source_directory / "data.bin"
+    original.write_bytes(b"AB")
+    held = directory / "held"
+    output = directory / "recovered.bin"
+
+    with PtySession(binary, original, "save a recovery copy after source path conflict") as session:
+        session.send(F4 + F2 + F3 + b"58", "Stage a Hex overwrite at the first byte")
+        source_directory.rename(held)
+        source_directory.mkdir()
+        original.write_bytes(b"external")
+        session.send(F9, "Refuse the conflicting source replacement", expect_output=b"Save failed")
+        session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
+        session.send(ESC, "Cancel the copy prompt")
+        if output.exists():
+            session.fail("canceling the copy prompt created an output")
+        session.send(b"\x1bs", "Reopen Save Copy As", expect_output=b"Save Copy As")
+        session.send(
+            os.fsencode(output) + b"\r",
+            "Publish the copy",
+            commit_path=output,
+            expect_output=b"copy saved",
+        )
+        if output.read_bytes() != b"XB":
+            session.fail("the recovery copy lost pending byte changes")
+        session.expect_file(b"external")
+        if (held / original.name).read_bytes() != b"AB":
+            session.fail("the original source object changed during recovery")
+        session.send(ESC, "Discard the still-open edit")
+        session.send(ESC, "Exit the original view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, output, "reopen a published recovery copy") as session:
+        session.expect_file(b"XB")
+        session.send(ESC, "Exit the recovered view", expect_exit=True)
+        session.finish()
+    print("PASS: source conflict, Save Copy As, and exact recovery reopen")
+
+
 def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "integers.bin"
@@ -2462,6 +2504,7 @@ def main() -> int:
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             cancel_staged_save(binary, root / "save-cancel")
+            recovery_copy(binary, root / "save-copy")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)

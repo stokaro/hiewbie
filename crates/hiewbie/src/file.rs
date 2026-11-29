@@ -12,7 +12,7 @@ mod screen_export;
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
-pub use save::{SaveJob, SaveStart};
+pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
 use std::{
@@ -181,26 +181,33 @@ impl ByteSource for FileSource {
     }
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
-        if offset.get() > self.len() || out.len() > MAX_READ_BYTES {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "file read exceeds its offset or buffer limit",
-            ));
-        }
+        let count = checked_file_read_len(self.len(), offset, out)?;
         self.check_unchanged()?;
-        let count = out
-            .len()
-            .min((self.len() - offset.get()).min(MAX_READ_BYTES as u64) as usize);
-        let file = self.handle.as_file_mut();
-        file.seek(SeekFrom::Start(offset.get()))?;
-        let read = loop {
-            match file.read(&mut out[..count]) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                result => break result?,
-            }
-        };
+        let read = read_file_at(self.handle.as_file_mut(), offset, &mut out[..count])?;
         self.check_unchanged()?;
         Ok(read)
+    }
+}
+
+fn checked_file_read_len(len: u64, offset: FileOffset, out: &[u8]) -> io::Result<usize> {
+    if offset.get() > len || out.len() > MAX_READ_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "file read exceeds its offset or buffer limit",
+        ));
+    }
+    Ok(out
+        .len()
+        .min((len - offset.get()).min(MAX_READ_BYTES as u64) as usize))
+}
+
+fn read_file_at(file: &mut File, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+    file.seek(SeekFrom::Start(offset.get()))?;
+    loop {
+        match file.read(out) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
+        }
     }
 }
 
@@ -213,6 +220,7 @@ pub enum SaveError {
     Unsupported(&'static str),
     SparseUnavailable { dense_bytes: u64 },
     ReplacedButRefreshFailed(io::Error),
+    CopyPublishedButRefreshFailed(io::Error),
 }
 
 impl fmt::Display for SaveError {
@@ -225,6 +233,10 @@ impl fmt::Display for SaveError {
                 formatter,
                 "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
             ),
+            Self::CopyPublishedButRefreshFailed(error) => write!(
+                formatter,
+                "the recovery copy was published. Its new path could not be verified: {error}"
+            ),
             Self::ReplacedButRefreshFailed(error) => write!(
                 formatter,
                 "file was replaced, but its new state could not be verified; reopen it: {error}"
@@ -236,7 +248,9 @@ impl fmt::Display for SaveError {
 impl std::error::Error for SaveError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(error) | Self::ReplacedButRefreshFailed(error) => Some(error),
+            Self::Io(error)
+            | Self::ReplacedButRefreshFailed(error)
+            | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
             Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
@@ -273,6 +287,17 @@ impl std::error::Error for SaveIoContext {
     }
 }
 
+fn resolved_entry(path: &Path) -> Result<PathBuf, SaveError> {
+    let name = path
+        .file_name()
+        .ok_or(SaveError::Unsupported("enter an output file name"))?;
+    let parent = path
+        .parent()
+        .ok_or(SaveError::Unsupported("output path has no parent"))?;
+    let directory = save_io("resolving the output directory", fs::canonicalize(parent))?;
+    Ok(directory.join(name))
+}
+
 fn save_io<T>(operation: &'static str, result: io::Result<T>) -> Result<T, SaveError> {
     result.map_err(|error| {
         SaveError::Io(io::Error::new(
@@ -292,7 +317,10 @@ pub fn save_document(document: &mut Document<FileSource>) -> Result<FileSource, 
     while !job.is_staged() {
         job.step(document)?;
     }
-    job.commit(document)
+    match job.commit(document)? {
+        SaveCommit::Replacement(source) => Ok(source),
+        SaveCommit::Copy(_) => Err(SaveError::Unsupported("expected replacement output")),
+    }
 }
 
 fn check_replacement_owner(
@@ -520,9 +548,7 @@ mod tests {
         document
             .overwrite(FileOffset::new(MAX_READ_BYTES as u64), &[2])
             .unwrap();
-        let error = save::copy_chunk(&mut document, 0, &mut [0; 4], |bytes| {
-            save_io("writing the temporary save file", Full.write_all(bytes))
-        });
+        let error = save::write_bytes(&mut Full, &[0; 4]);
         assert!(error.is_err());
         assert!(document.is_dirty());
         assert!(document.undo().unwrap());

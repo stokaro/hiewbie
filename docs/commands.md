@@ -75,6 +75,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
 | `analysis.string-references` | Index on the current checked page | Start the x86 reference scan for the selected file-backed string address |
 | `file.save` | None | Return a native-save effect; require edit mode and write capability |
+| `file.save-copy` | None | Request a new file with the current logical bytes from view or edit mode |
 
 The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
@@ -117,6 +118,18 @@ confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
+
+### Recovery copy
+
+Alt+S opens Save Copy As from view or edit mode. Type a new path and press
+Enter. The copy includes pending byte and length changes and leaves the source
+transaction open. Escape cancels the prompt or staging. Open the resulting file
+to work from its saved bytes. This is an additive hiewbie command.
+
+A path conflict can be recovered when the open source object still matches its
+original fingerprint. The command refuses an existing output and an unverifiable
+original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
+source checks and commit behavior.
 
 ### Pending patch review and export
 

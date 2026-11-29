@@ -193,12 +193,32 @@ impl<S: ByteSource> Ui<S> {
         if let Some(save) = &self.save_display {
             use super::SaveDisplay;
             let lines = match save {
+                SaveDisplay::CopyPath(path) => {
+                    let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
+                    if body.height > 0 && body.width > 6 {
+                        frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
+                        let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
+                        render_input_field(frame, field, path, true);
+                    }
+                    if body.height > 1 {
+                        frame.render_widget(
+                            Paragraph::new("Enter creates a new file | Esc cancels").style(PANEL),
+                            row(body, 1),
+                        );
+                    }
+                    return;
+                }
                 SaveDisplay::Staging { copied, total } => vec![
                     Line::raw(format!("Staged: {copied} bytes")),
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
-                SaveDisplay::Finishing => vec![Line::raw("Finishing file replacement")],
+                SaveDisplay::Finishing { copy: true } => {
+                    vec![Line::raw("Finishing recovery copy")]
+                }
+                SaveDisplay::Finishing { copy: false } => {
+                    vec![Line::raw("Finishing file replacement")]
+                }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
                     Line::raw("Sparse staging is unavailable on this volume."),
                     Line::raw(format!("A dense copy may need {bytes} bytes.")),
@@ -457,7 +477,7 @@ impl<S: ByteSource> Ui<S> {
         {
             Ok(count) => count,
             Err(error) => {
-                self.notice(format!("Read failed: {error}"));
+                self.notice_view_error(format!("Read failed: {error}"));
                 frame.render_widget(Paragraph::new("<bytes unavailable>").style(BASE), body);
                 return;
             }

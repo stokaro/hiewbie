@@ -289,6 +289,39 @@ impl<S: ByteSource> Document<S> {
     /// On failure the caller's output buffer may have been partly filled, while
     /// the document and its history remain unchanged.
     pub fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<usize, Error> {
+        let count = self.logical_read_len(offset, out)?;
+        let out = &mut out[..count];
+        Self::read_pieces(&self.layout, &mut self.source, offset, out)?;
+        self.apply_read_overlay(offset, out);
+        Ok(count)
+    }
+
+    /// Read the logical document against an independently verified baseline.
+    ///
+    /// The adapter must establish that the alternate reader exposes the
+    /// original source bytes. The document's own source and history stay
+    /// intact. Use this when a native recovery copy cannot read by source path.
+    pub fn read_at_from(
+        &self,
+        baseline: &mut impl ByteSource,
+        offset: FileOffset,
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        if baseline.len() != self.source_len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "recovery baseline length changed",
+            )
+            .into());
+        }
+        let count = self.logical_read_len(offset, out)?;
+        let out = &mut out[..count];
+        Self::read_pieces(&self.layout, baseline, offset, out)?;
+        self.apply_read_overlay(offset, out);
+        Ok(count)
+    }
+
+    fn logical_read_len(&self, offset: FileOffset, out: &[u8]) -> Result<usize, Error> {
         if out.len() > MAX_READ_BYTES {
             return Err(Error::LimitExceeded {
                 resource: "read buffer",
@@ -296,15 +329,16 @@ impl<S: ByteSource> Document<S> {
             });
         }
         self.check_range(offset, 0)?;
-        let count = out
+        Ok(out
             .len()
-            .min((self.len - offset.get()).min(MAX_READ_BYTES as u64) as usize);
-        self.read_baseline(offset, &mut out[..count])?;
-        let end = offset.get() + count as u64;
+            .min((self.len - offset.get()).min(MAX_READ_BYTES as u64) as usize))
+    }
+
+    fn apply_read_overlay(&self, offset: FileOffset, out: &mut [u8]) {
+        let end = offset.get() + out.len() as u64;
         for (&position, &byte) in self.overlay.range(offset.get()..end) {
             out[(position - offset.get()) as usize] = byte;
         }
-        Ok(count)
     }
 
     /// Atomically replace an existing bounded byte range without resizing.
@@ -634,9 +668,18 @@ impl<S: ByteSource> Document<S> {
     }
 
     fn read_baseline(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<(), Error> {
+        Self::read_pieces(&self.layout, &mut self.source, offset, out)
+    }
+
+    fn read_pieces(
+        layout: &Layout,
+        source: &mut impl ByteSource,
+        offset: FileOffset,
+        out: &mut [u8],
+    ) -> Result<(), Error> {
         let mut start = offset.get();
         let mut capacity = out;
-        for piece in &self.layout.pieces[self.layout.first_piece(start)..] {
+        for piece in &layout.pieces[layout.first_piece(start)..] {
             if capacity.is_empty() {
                 break;
             }
@@ -645,7 +688,7 @@ impl<S: ByteSource> Document<S> {
             let (target, remaining) = capacity.split_at_mut(count);
             match &piece.origin {
                 Origin::Source(origin) | Origin::CopiedSource(origin) => {
-                    Self::read_source_exact(&mut self.source, origin + relative, target)?
+                    Self::read_source_exact(source, origin + relative, target)?
                 }
                 Origin::Fill(byte) => target.fill(*byte),
                 Origin::Pattern { bytes, phase, .. } => {
@@ -674,7 +717,11 @@ impl<S: ByteSource> Document<S> {
         Ok(())
     }
 
-    fn read_source_exact(source: &mut S, offset: u64, out: &mut [u8]) -> Result<(), Error> {
+    fn read_source_exact(
+        source: &mut impl ByteSource,
+        offset: u64,
+        out: &mut [u8],
+    ) -> Result<(), Error> {
         let mut completed = 0;
         while completed < out.len() {
             let next = FileOffset::new(offset + completed as u64);

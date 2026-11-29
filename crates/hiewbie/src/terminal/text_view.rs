@@ -719,7 +719,7 @@ impl<S: ByteSource> Ui<S> {
                 Ok([]) => break,
                 Ok(data) => data,
                 Err(error) => {
-                    self.notice(format!("Read failed: {error}"));
+                    self.notice_view_error(format!("Read failed: {error}"));
                     break;
                 }
             };

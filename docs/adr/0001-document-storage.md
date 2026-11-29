@@ -135,8 +135,37 @@ place, and operation-specific I/O errors identify the failed save stage.
   a detected sparse source, including on Windows, the terminal presents the
   logical size and asks the user to approve a dense copy. A dense save can
   require free space comparable to the edited file size.
-- Raw devices, in-place patching, Save As, recovery exports, and
-  preserving earlier transactions across a completed save are not implemented.
+- Raw devices, in-place patching, crash recovery, and preserving earlier
+  transactions across a completed save remain open.
+
+## Recovery copy
+
+Alt+S creates a new file containing the current logical document, including
+pending size-changing edits. It leaves the original session and its undo/redo
+history open. Reopen the new file explicitly to adopt it as a baseline.
+
+The native adapter duplicates the read-only handle for the original file object
+and verifies it against the open document's full fingerprint before staging,
+around each source read, and again before publication. Ordinary document reads
+and F9 still check the current source path. For example, moving a directory and
+placing a different file at the old path can leave the original file object
+verifiable even when F9 refuses. In-place content changes and metadata changes
+that alter the original fingerprint cause recovery to fail. Metadata checks have
+the same external-writer limits described for ordinary saves.
+
+The destination must be a new path. A private sibling file uses the same
+64 KiB staging, cancellation, and sparse policy as F9. The final operation
+syncs the staged bytes and publishes without replacing an existing entry,
+including one created after the prompt. The adapter verifies the published
+entry before showing success. A failure after publication reports uncertainty
+about the new path. Neither form of failure changes the current transaction.
+Recovery after a crash or an uncertain F9 replacement still requires further
+work.
+
+[Persistence tests](../../crates/hiewbie/tests/persistence.rs) cover read-only
+input, a Unix directory-path conflict, output collisions, cancellation, and
+a changed original. The [PTY scenario](../../scripts/pty_smoke.py) checks
+conflict, canceled prompt, exact copy, and reopen from the native terminal.
 
 ## Block transfers
 

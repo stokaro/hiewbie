@@ -140,6 +140,7 @@ pub enum Command {
     BrowseFiles,
     FileNavigation(FileNavigation),
     Save,
+    SaveCopy,
 }
 
 /// View-mode actions for documents retained by a frontend session.
@@ -241,6 +242,7 @@ impl Command {
             Self::FileNavigation(FileNavigation::PreviousArgument) => "file.previous-argument",
             Self::FileNavigation(FileNavigation::NextArgument) => "file.next-argument",
             Self::Save => "file.save",
+            Self::SaveCopy => "file.save-copy",
         }
     }
 }
@@ -565,6 +567,10 @@ pub const COMMANDS: &[CommandInfo] = &[
         id: "file.save",
         description: "Request persistence of the active edit transaction",
     },
+    CommandInfo {
+        id: "file.save-copy",
+        description: "Request a new file containing the current logical bytes",
+    },
 ];
 
 /// Platform work requested by a command. The core never writes files itself.
@@ -577,6 +583,7 @@ pub enum Effect {
     BrowseFiles,
     FileNavigation(FileNavigation),
     Save,
+    SaveCopy,
     ExportBlock(FileRange),
     OpenBlockImport,
     ExportScreen,
@@ -1734,6 +1741,7 @@ impl<S: ByteSource> Editor<S> {
                 }
                 return Ok(Effect::FileNavigation(navigation));
             }
+            Command::SaveCopy => return Ok(Effect::SaveCopy),
             Command::Save => {
                 self.require_editing()?;
                 return Ok(Effect::Save);

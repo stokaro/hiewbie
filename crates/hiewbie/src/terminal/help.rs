@@ -628,6 +628,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl-R", "Repeat the last search"),
     key("Ctrl-O", "Inspect the executable"),
     key("Ctrl-U / Alt-J", "Review or export pending patches"),
+    SAVE_COPY,
     key("Ctrl-C", "Exit this view"),
 ];
 
@@ -635,6 +636,7 @@ const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
 const CRYPT: Entry = function("F7", "Crypt", "Transform the edit range (planned)");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
+const SAVE_COPY: Entry = key("Alt-S", "Save a recovery copy to a new path");
 const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
 const CRYPT_SETTINGS: Entry = function(
     "Ctrl-F7",
@@ -653,6 +655,7 @@ const TEXT_EDIT: &[Entry] = &[
     FUNCTIONS,
     RESTORE,
     UPDATE,
+    SAVE_COPY,
     PATCHES,
     RESTORE_PREVIOUS,
 ];
@@ -667,6 +670,7 @@ const HEX_EDIT: &[Entry] = &[
     function("F6", "Dword", "Edit the bits in the current doubleword"),
     CRYPT,
     UPDATE,
+    SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
     function("Alt-F3", "Dword", "Enter a doubleword value"),
@@ -712,6 +716,7 @@ const CODE_EDIT: &[Entry] = &[
     RESTORE,
     CRYPT,
     UPDATE,
+    SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
     function(

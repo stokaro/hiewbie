@@ -153,6 +153,13 @@ rechecks both identities, replaces the path, and verifies the resulting source.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
 for sparse-file allocation and explicit dense fallback.
 
+A recovery copy uses the same logical piece and overlay reader with a separately
+verified reader for the original source object. The native adapter may proceed
+after a path conflict when that object's fingerprint still matches. It publishes
+only to a new path and leaves the document revision and transaction intact.
+See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
+verification and reconciliation limits.
+
 A block export carries its file range to a platform adapter as a read effect.
 The native prompt captures an optional XLT output map. The adapter applies it
 only to chunks read from the selected logical range, preserving their length.

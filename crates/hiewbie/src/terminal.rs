@@ -68,7 +68,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
-use save::{SaveAdvance, SaveDisplay};
+use save::{SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -336,8 +336,14 @@ pub(crate) fn run(
                     files.advance(&mut ui, navigation);
                 }
             }
-            choice @ (UiAction::Save | UiAction::SaveDense) => {
-                save = ui.begin_save(choice == UiAction::SaveDense);
+            UiAction::Save => {
+                save = ui.begin_save(SaveDestination::Original, false);
+            }
+            UiAction::SaveCopy(path) => {
+                save = ui.begin_save(SaveDestination::Copy(path), false);
+            }
+            UiAction::SaveDense(destination) => {
+                save = ui.begin_save(destination, true);
             }
             UiAction::CancelSave => {
                 save = None;
@@ -636,7 +642,8 @@ enum UiAction {
     BrowseFiles,
     NavigateFile(FileNavigation),
     Save,
-    SaveDense,
+    SaveCopy(std::path::PathBuf),
+    SaveDense(SaveDestination),
     CancelSave,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
@@ -819,6 +826,13 @@ impl<S: ByteSource> Ui<S> {
         self.show_hex_message = true;
     }
 
+    fn notice_view_error(&mut self, text: impl AsRef<str>) {
+        // Keep an operation's result visible when the next viewport read also fails.
+        if !self.show_hex_message {
+            self.notice(text);
+        }
+    }
+
     fn hint(&mut self, text: impl AsRef<str>) {
         self.message = escaped_text(text.as_ref());
         self.show_hex_message = false;
@@ -887,6 +901,11 @@ impl<S: ByteSource> Ui<S> {
             Ok(Effect::BrowseFiles) => UiAction::BrowseFiles,
             Ok(Effect::FileNavigation(navigation)) => UiAction::NavigateFile(navigation),
             Ok(Effect::Save) => UiAction::Save,
+            Ok(Effect::SaveCopy) => {
+                self.clear_dialog_pointer();
+                self.save_display = Some(SaveDisplay::CopyPath(String::new()));
+                UiAction::Continue
+            }
             Ok(Effect::ExportBlock(range)) => {
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
                     range,
@@ -1191,6 +1210,16 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             (key.code, key.modifiers),
+            (KeyCode::Char('s' | 'S'), KeyModifiers::ALT)
+        ) {
+            if self.pending_nibble.is_some() {
+                self.notice("Complete the hex byte or press Backspace to cancel it.");
+                return UiAction::Continue;
+            }
+            return self.dispatch(Command::SaveCopy);
+        }
+        if matches!(
+            (key.code, key.modifiers),
             (KeyCode::Char('k' | 'K'), KeyModifiers::ALT)
         ) {
             return self.dispatch(Command::PreviewPeChecksum);
@@ -1424,7 +1453,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
-        if self.screen_export.is_some() {
+        if self.screen_export.is_some()
+            || matches!(self.save_display, Some(SaveDisplay::CopyPath(_)))
+        {
             return true;
         }
         if self.reopen_required
