@@ -6,6 +6,8 @@ mod dos;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
+#[path = "../../../../tests/fixtures/ne_images.rs"]
+mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 mod netware;
 #[path = "../../../../tests/fixtures/te_images.rs"]
@@ -289,5 +291,48 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
+    let original = ne::ne();
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    let output = screen(&mut ui, 100, 28);
+    for expected in [
+        "NE header",
+        "0001:0004",
+        "0003:0028",
+        "4GoHdr",
+        "5Entry",
+        "6SegTbl",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(ui.editor.cursor().get(), ne::HEADER as u64);
+    key(&mut ui, KeyCode::F(8));
+    control(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.cursor().get(), ne::SEGMENTS as u64);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    assert!(screen(&mut ui, 100, 28).contains("Segment 1"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("no file-backed target"));
+    assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), ne::SEGMENTS as u64 + 16);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), ne::ENTRY as u64);
+    assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }

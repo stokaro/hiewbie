@@ -74,7 +74,8 @@ additional IDs and fields while rejecting unknown required schema versions.
 | ELF structures | hiewbie-core | Bounded headers and load mappings | Remaining per-format directories and relocations |
 | Mach-O structures | hiewbie-core | Load-command records/status, sections, old thread entries, high-VM mappings, section relocations and selected fat slices | Dyld binding/chained fixups, loader-specific relocation targets, unknown optional types |
 | NetWare structures | hiewbie-core | Version 4 x86 NLM/LAN/DSK types, headers, checked code and data records and procedure navigation | Packed binaries, auxiliary and loader tables, runtime fixups, and original dialog appearance remain open |
-| DOS MZ structures | hiewbie-core | Declared load and overlay ranges, initial registers, bounded relocation records, and load-relative addressing | No relocation application, runtime segments, COM, or NE/LE/LX interpretation |
+| DOS MZ structures | hiewbie-core | Declared load and overlay ranges, initial registers, bounded relocation records, and load-relative addressing | No relocation application, runtime segments, or COM interpretation |
+| NE structures | hiewbie-core | Header fields, segment records, entry, ordinal-relative addressing and x86-16 near branches | Entry bundles, other tables, iterated segment data, and exact HIEW dialog appearance remain open |
 | TE/TE64 structures | hiewbie-core | Common header, machine width, stripped-header mapping, section/entry and relocation/debug records | Unknown types remain raw; no PE reconstruction, PDB loading or relocation application |
 | PE/ELF/Mach-O symbols | hiewbie-core | Ordinary PE imports/exports; section-backed ELF symbols; Mach-O nlist | Delay/bound imports, sectionless dynamic ELF, dyld metadata |
 | Portable extensions | None | A descriptive registration contract exists | Loader, executable ABI, permissions, isolation and lifecycle in #82 |

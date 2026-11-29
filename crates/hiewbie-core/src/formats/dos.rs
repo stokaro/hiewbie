@@ -47,6 +47,7 @@ enum NewHeader {
     None,
     Invalid(u64),
     Pe(u64),
+    Ne(u64),
     Unsupported(u64, &'static str),
 }
 
@@ -61,8 +62,13 @@ pub(super) fn parse<S: ByteSource>(
     let table = u64::from(word(24));
     let header_bytes = paragraphs * 16;
     let new_header = find_new_header(reader, header_bytes, table, relocations)?;
-    if let NewHeader::Pe(offset) = new_header {
-        return match super::pe::parse(reader, generation, offset) {
+    let interpreted = match new_header {
+        NewHeader::Pe(offset) => Some((offset, 4, super::pe::parse(reader, generation, offset))),
+        NewHeader::Ne(offset) => Some((offset, 2, super::ne::parse(reader, generation, offset))),
+        _ => None,
+    };
+    if let Some((offset, width, parsed)) = interpreted {
+        return match parsed {
             Ok(result) => Ok(result),
             Err(error @ FormatError::Document(_)) => Err(error),
             Err(error) => {
@@ -74,9 +80,15 @@ pub(super) fn parse<S: ByteSource>(
                     };
                 reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
                 if let Some(dos) = &mut result.dos {
-                    dos.newer_header = Some(reader.range(offset, 4)?.offset);
+                    dos.newer_header = Some(reader.range(offset, width)?.offset);
                 }
-                reader.note(&mut result, format!("PE header rejected: {error}"))?;
+                let note = match new_header {
+                    NewHeader::Ne(_) => {
+                        format!("NE signature at FO 0x{offset:X}; header rejected: {error}")
+                    }
+                    _ => format!("PE header rejected: {error}"),
+                };
+                reader.note(&mut result, note)?;
                 Ok(result)
             }
         };
@@ -96,7 +108,7 @@ pub(super) fn parse<S: ByteSource>(
             }
             reader.note(&mut result, format!("{family} signature at FO 0x{offset:X}; newer-header interpretation is unavailable."))?;
         }
-        NewHeader::Pe(_) => unreachable!(),
+        NewHeader::Pe(_) | NewHeader::Ne(_) => unreachable!(),
     }
     Ok(result)
 }
@@ -130,7 +142,7 @@ fn find_new_header<S: ByteSource>(
         b"PE" if reader.slice.len - offset >= 4 && reader.read::<4>(offset)? == *b"PE\0\0" => {
             NewHeader::Pe(offset)
         }
-        b"NE" => NewHeader::Unsupported(offset, "NE"),
+        b"NE" => NewHeader::Ne(offset),
         b"LE" => NewHeader::Unsupported(offset, "LE"),
         b"LX" => NewHeader::Unsupported(offset, "LX"),
         _ => NewHeader::Invalid(offset),

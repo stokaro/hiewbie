@@ -503,6 +503,15 @@ impl<S: ByteSource> Ui<S> {
                         && self
                             .editor
                             .executable()
+                            .is_some_and(|image| image.ne.is_some()) =>
+                {
+                    Some(["", "", "", "GoHdr", "Entry", "SegTbl", "", "", "", ""])
+                }
+                Some(Dialog::Analysis(dialog))
+                    if dialog.page == super::AnalysisPage::Overview
+                        && self
+                            .editor
+                            .executable()
                             .is_some_and(|image| image.netware.is_some()) =>
                 {
                     Some(["", "", "", "", "Entry", "Exit", "", "", "", ""])

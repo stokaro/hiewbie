@@ -537,6 +537,15 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         if let Some(offset) = dos.newer_header {
             writeln!(output, "Newer header signature: FO {:X}", offset.get())?;
         }
+    } else if let Some(ne) = image.ne {
+        writeln!(output, "NE header: FO {:X}", ne.header.offset.get())?;
+        for (label, address) in [("Entry", ne.entry), ("Stack", ne.stack)] {
+            if let Some(address) = address {
+                writeln!(output, "{label}: NE {address}")?;
+            } else {
+                writeln!(output, "{label}: unavailable")?;
+            }
+        }
     } else if let Some(netware) = &image.netware {
         writeln!(
             output,
@@ -573,7 +582,13 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         )?;
     }
     writeln!(output, "Regions ({}):", image.regions.len())?;
-    let address_domain = if image.netware.is_some() { "CO" } else { "VA" };
+    let address_domain = if image.ne.is_some() {
+        "NE"
+    } else if image.netware.is_some() {
+        "CO"
+    } else {
+        "VA"
+    };
     for (index, region) in image.regions.iter().take(MAX_HEADER_ITEMS).enumerate() {
         writeln!(
             output,
@@ -701,6 +716,7 @@ fn write_disassembly<S: ByteSource>(
     }
     let mapped_domain = match editor.executable() {
         Some(image) if image.dos.is_some() => "DOS",
+        Some(image) if image.ne.is_some() => "NE",
         Some(image) if image.netware.is_some() => "CO",
         _ => "VA",
     };

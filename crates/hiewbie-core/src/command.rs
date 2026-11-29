@@ -8,7 +8,8 @@ use crate::bookmark::{
 };
 use crate::calculator::{self, CalculationError};
 use crate::formats::{
-    BinaryFormat, DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress,
+    BinaryFormat, DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef,
+    VirtualAddress,
 };
 use crate::instructions::{AddressOperand, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationPosition};
@@ -658,10 +659,14 @@ impl<S: ByteSource> Editor<S> {
 
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
         self.refresh_analysis();
-        if self.executable().is_some_and(|image| image.dos.is_some()) {
-            return Err(analysis_error(
-                "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
-            ));
+        if let Some(image) = self
+            .executable()
+            .filter(|image| image.dos.is_some() || image.ne.is_some())
+        {
+            let family = if image.ne.is_some() { "NE" } else { "DOS" };
+            return Err(analysis_error(format!(
+                "{family} segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+            )));
         }
         Ok(())
     }
@@ -797,14 +802,36 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, dotted, and DOS segment:offset navigation.
+    /// All adapters share raw, dotted, and segmented navigation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if expression.trim().starts_with('.') {
-            self.dispatch(Command::GotoDotted(
-                parse_virtual_address(expression)?.get(),
-            ))?;
+            let mut address = parse_virtual_address(expression)?;
+            self.refresh_analysis();
+            if let Some(image) = self.executable().filter(|image| image.ne.is_some())
+                && let Ok(offset) = u16::try_from(address.get())
+            {
+                let current = image
+                    .file_to_va(self.cursor)
+                    .ok()
+                    .and_then(NeAddress::from_packed)
+                    .ok_or_else(|| analysis_error("Current offset has no NE segment"))?;
+                address = NeAddress { offset, ..current }.packed();
+            }
+            self.dispatch(Command::GotoDotted(address.get()))?;
         } else if expression.contains(':') {
-            self.dispatch(Command::GotoDos(parse_dos_address(expression)?))?;
+            let address = parse_dos_address(expression)?;
+            self.refresh_analysis();
+            if self.executable().is_some_and(|image| image.ne.is_some()) {
+                self.dispatch(Command::GotoVirtual(
+                    NeAddress {
+                        segment: address.segment,
+                        offset: address.offset,
+                    }
+                    .packed(),
+                ))?;
+            } else {
+                self.dispatch(Command::GotoDos(address))?;
+            }
         } else {
             let offset = parse_goto(expression, self.cursor, self.document.len())?;
             self.dispatch(Command::GotoFileTarget(offset))?;

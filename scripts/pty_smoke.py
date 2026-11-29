@@ -1506,6 +1506,40 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "segmented.exe"
+    expected = bytearray(0x240)
+    expected[:2] = b"MZ"
+    expected[0x80:0x82] = b"NE"
+    for offset, word in [(2, 0x80), (4, 1), (8, 4), (0x3C, 0x80),
+                         (0x94, 4), (0x96, 1), (0x9C, 2), (0xA2, 0x40),
+                         (0xB2, 4), (0xC0, 0x20), (0xC2, 0x20), (0xC6, 0x20),
+                         (0xCC, 1), (0xCE, 0x40)]:
+        expected[offset:offset + 2] = word.to_bytes(2, "little")
+    expected[0x204:0x206] = bytes([0xEB, 4])
+    expected[0x20A] = 0xC3
+    path.write_bytes(expected)
+    with PtySession(binary, path, "NE header, segments, and entry", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + F4, "Follow the NE header bytes")
+        session.send(F8 + F6, "Open the segment table")
+        session.send(DOWN + b"r", "Follow the exact record for the allocation-only segment")
+        session.send(F8 + F5, "Follow the initial CS:IP")
+        session.send(F4 + F3, "Decode the NE entry in x86-16")
+        session.send(b"1", "Follow the near branch inside segment 1")
+        session.send(BACKSPACE, "Return to the entry")
+        session.send(F4 + F2, "Select Hex to edit the target byte")
+        session.send(F5 + b".A\r", "Resolve the short dotted address within segment 1")
+        session.send(F3 + b"90" + F9, "Save one byte at logical address 0001:000A", commit_path=path)
+        expected[0x20A] = 0x90
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit NE view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "fixture.lan"
@@ -1617,6 +1651,7 @@ def main() -> int:
     parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
+    parser.add_argument("--record-ne", type=Path, help="record NE header, segments, entry, and an exact byte save")
     parser.add_argument("--record-netware", type=Path, help="record NetWare entry, exit, near branch, and a data-byte save")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
@@ -1708,6 +1743,8 @@ def main() -> int:
             print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
+            print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)
             print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
@@ -1755,6 +1792,14 @@ def main() -> int:
                 filename="dos.exe",
             )
             print(f"DOS recording: {options.record_dos}")
+        if options.record_ne is not None:
+            write_recording(
+                options.record_ne,
+                ne_events,
+                title="hiewbie NE header, segments, entry, and exact byte save",
+                filename="segmented.exe",
+            )
+            print(f"NE recording: {options.record_ne}")
         if options.record_netware is not None:
             write_recording(
                 options.record_netware,

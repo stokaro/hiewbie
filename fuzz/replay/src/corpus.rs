@@ -6,6 +6,8 @@ mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
+#[path = "../../../tests/fixtures/ne_images.rs"]
+mod ne_fixture;
 #[path = "../../../tests/fixtures/netware_images.rs"]
 mod netware_fixture;
 #[path = "../../../tests/fixtures/pe_directories.rs"]
@@ -178,6 +180,7 @@ pub fn seeds() -> Vec<Seed> {
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
         ("dos-mz-relocations", dos_fixture::mz()),
+        ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),
         ("netware-lan", netware_fixture::netware(1)),
         ("netware-dsk", netware_fixture::netware(2)),

@@ -123,6 +123,7 @@ pub fn inspect<S: ByteSource>(
         BinaryFormat::Mz => Err(FormatError::Unsupported(
             "DOS MZ symbol/import/export tables",
         )),
+        BinaryFormat::Ne => Err(FormatError::Unsupported("NE symbol/import/export tables")),
         BinaryFormat::Nlm | BinaryFormat::Dsk | BinaryFormat::Lan => Err(FormatError::Unsupported(
             "NetWare public, import and debug symbols",
         )),

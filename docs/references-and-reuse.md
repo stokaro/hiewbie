@@ -114,7 +114,7 @@ metadata records and navigable targets are explicit in ADR 0005.
 
 ## Structure-record format references and provenance
 
-The [bounded structure-record contract](format-records.md) adds DOS MZ, NetWare/x86, TE firmware,
+The [bounded structure-record contract](format-records.md) adds DOS MZ, NE, NetWare/x86, TE firmware,
 Mach-O commands/sections/thread states, and selected relocation/debug metadata.
 These primary specifications and published source layouts were consulted on
 2026-11-28. They establish field meanings and implementation decisions; they do
@@ -123,6 +123,7 @@ not establish original-HIEW runtime equivalence or complete loader conformance.
 | Primary source and inspected revision | Facts used |
 | --- | --- |
 | Microsoft Press [MS-DOS Encyclopedia, Section II](https://www.pcjs.org/documents/books/mspl13/msdos/encyclopedia/section2/) | DOS page/paragraph units, register origins, and complete relocation target words. The DOS reader and generated fixture are original Rust. |
+| Microsoft Press [MS-DOS Encyclopedia, Appendix K](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/) | NE fixed header, segment ordinals, alignment and encoded lengths. The reader and fixtures are independently written. |
 | Novell [NLM Types](https://www.novell.com/documentation/developer/libc/libc_vol1/data/amipyr6.html) and [Loading and Unloading NLMs](https://www.novell.com/documentation/developer/clib/ndev_enu/data/huiw0a08.html) | Generic, LAN and disk module type values, separately allocated code and data, and loader-resolved externals |
 | GNU binutils BFD [i386 fixed header](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/include/nlm/i386-ext.h), [internal header](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/include/nlm/internal.h), [header constants](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/include/nlm/common.h), and [i386 target](https://gnu.googlesource.com/binutils-gdb/+/37f7f684de0e53c8add5ff43d73082bf98985321/bfd/nlm32-i386.c) at `37f7f684de0e53c8add5ff43d73082bf98985321` | NetWare/x86 signature, header field order and size, and relative entry conventions. Files are GPLv2 or later. Only format facts were used. The Rust reader and fixtures are independently written. |
 | UEFI PI 1.8A [TE header](https://uefi.org/specs/PI/1.8A/V1_TE_Image.html), [creation](https://uefi.org/specs/PI/1.8A/V1_TE_Image_Creation.html), and [loading](https://uefi.org/specs/PI/1.8A/V1_TE_Image_Loading.html), chapter 17 | One 40-byte header, original PE values, stripped-header bias, the two directories, and the nonzero-RVA/zero-size position-independent convention |

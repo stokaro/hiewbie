@@ -518,6 +518,11 @@ jumps over checked file ranges. The command list does not establish the
 original DOS dialog geometry, nested overlay-header navigation, or COM
 default selection.
 
+H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2
+for the raw segment-table position. H16's Goto documentation describes
+NE packed and current-segment dotted offsets. Generated tests exercise
+these controls in hiewbie. Original NE dialog geometry remains unobserved.
+
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
 Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.

@@ -743,14 +743,18 @@ const BUILT_INS: &[Capability<'static>] = &[
     Capability {
         id: "format.ne",
         category: Category::Format,
-        status: Status::Unavailable,
-        backend: None,
-        modes: &[],
-        byte_orders: &[],
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["ne", "x86-16"],
+        byte_orders: &["little"],
         limitations: &[
-            "Mandatory legacy format interpretation remains unimplemented; raw byte access is available.",
+            "NE header fields, segment records, entry point, logical segment:offset navigation and x86-16 near branches. Iterated file data is not mapped.",
+            "Entry bundles, symbols, imports, resources, fixups, OS loader behavior and reference HIEW dialog appearance remain open.",
         ],
-        evidence: &["docs/compatibility-status.md"],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/ne_tests.rs",
+            "docs/compatibility-status.md",
+        ],
     },
     Capability {
         id: "format.netware",
