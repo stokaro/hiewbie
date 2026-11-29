@@ -188,6 +188,14 @@ pub fn seeds() -> Vec<Seed> {
         ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
+        (
+            "pe32-runtime-directories",
+            pe_fixture::runtime_sample(0x14c),
+        ),
+        (
+            "pe64-runtime-directories",
+            pe_fixture::runtime_sample(0x8664),
+        ),
         ("dos-mz-relocations", dos_fixture::mz()),
         ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),

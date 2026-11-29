@@ -1,12 +1,16 @@
 //! PE image directory inventory and bounded, read-only structure traversal.
 
+mod arm64_exception;
+mod exception;
+mod load_config;
 mod resources;
+mod tls;
 
 use crate::ByteSource;
 use crate::formats::base_relocation::relocation_type;
 use crate::formats::{
     Endian, Executable, FileRange, FormatError, Reader, Rva, StructureKind, StructureRecord,
-    StructureStatus, u16_at, u32_at,
+    StructureStatus, VirtualAddress, u16_at, u32_at,
 };
 
 const NAMES: [&str; 16] = [
@@ -37,12 +41,18 @@ pub(super) fn inspect<S: ByteSource>(
 ) -> Result<(), FormatError> {
     let first = image.records.len();
     let mut relocation_rva = 0;
+    let mut exception_rva = 0;
+    let amd64 = machine == 0x8664 && image.bitness == 64;
+    let arm64 = machine == 0xaa64 && image.bitness == 64;
     // The caller has checked this count against the actual optional-header extent.
     for index in 0..count as usize {
         let offset = at + index as u64 * 8;
         let fields = reader.read::<8>(offset)?;
         let address = le32(&fields, 0);
         let size = le32(&fields, 4);
+        if index == 3 {
+            exception_rva = address;
+        }
         if index == 5 {
             relocation_rva = address;
         }
@@ -73,9 +83,11 @@ pub(super) fn inspect<S: ByteSource>(
                     0 => "symbol records in the Exports view",
                     1 => "symbol records in the Imports view",
                     2 | 4 | 5 | 6 => "raw directory range",
-                    3 => "raw range; runtime-function layouts not decoded",
-                    9 => "raw range; TLS callbacks and VA fields not decoded",
-                    10 => "raw range; versioned load configuration not decoded",
+                    3 if amd64 => "AMD64 runtime functions and checked unwind metadata",
+                    3 if arm64 => "AArch64 packed unwind, .xdata and .pdata links",
+                    3 => "raw range; runtime-function layout for this machine remains unsupported",
+                    9 => "preferred VAs, template bytes, loader index, and stored callbacks",
+                    10 => "versioned fields through GuardLongJumpTargetCount; later bytes are raw",
                     _ => "raw range; payload layout not decoded",
                 };
                 detail.push_str("; ");
@@ -101,8 +113,8 @@ pub(super) fn inspect<S: ByteSource>(
         )?;
     }
 
-    for index in [2, 4, 5, 6] {
-        if index >= count as usize {
+    for index in [2, 3, 4, 5, 6, 9, 10] {
+        if index >= count as usize || (index == 3 && !(amd64 || arm64)) {
             continue;
         }
         let row = first + index;
@@ -111,9 +123,13 @@ pub(super) fn inspect<S: ByteSource>(
         };
         let result = match index {
             2 => resources::inspect(reader, image, span),
+            3 if amd64 => exception::inspect(reader, image, span),
+            3 => arm64_exception::inspect(reader, image, span, exception_rva),
             4 => certificates(reader, image, span),
             5 => relocations(reader, image, span, relocation_rva, machine),
             6 => debug_entries(reader, image, span),
+            9 => tls::inspect(reader, image, span),
+            10 => load_config::inspect(reader, image, span),
             _ => unreachable!(),
         };
         match result {
@@ -173,6 +189,18 @@ fn rva_span<S: ByteSource>(
         );
     }
     target.ok_or("RVA extent has no file-backed mapping")
+}
+
+fn va_span(
+    reader: &Reader<'_, impl ByteSource>,
+    image: &Executable,
+    address: u64,
+    size: u64,
+) -> Result<FileRange, &'static str> {
+    let rva = image
+        .va_to_rva(VirtualAddress::new(address))
+        .map_err(|_| "VA lies below the preferred image base")?;
+    rva_span(reader, image, rva.get(), size)
 }
 
 fn describe_target(

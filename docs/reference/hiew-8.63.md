@@ -595,8 +595,10 @@ H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
 F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
-implements F10 and F12 with the shared record model. TLS navigation, the
-resource string list, and paired original screen geometry remain open.
+implements F10, F11, and F12 with the shared record model. F11 follows the
+first stored file-backed callback. The paired original screen geometry
+remains open, and the PE resource string list is tracked in
+[#164](https://github.com/stokaro/hiewbie/issues/164).
 
 The bundled H21 DOS header Help identifies F2 GoOvr, F4 Image, F5 Entry,
 F6 NewExe, and F10 GoHdr in the MZ header context. Hiewbie implements these
