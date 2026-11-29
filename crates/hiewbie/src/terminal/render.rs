@@ -241,7 +241,7 @@ fn render_finishing_dialog(
     );
 }
 
-fn render_write_notice(
+pub(super) fn render_write_notice(
     frame: &mut Frame<'_>,
     area: Rect,
     title: &'static str,
@@ -259,6 +259,25 @@ fn render_write_notice(
     frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
 }
 
+fn render_processing(frame: &mut Frame<'_>, area: Rect) {
+    let content = draw_dialog(
+        frame,
+        Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
+        29,
+        5,
+        Line::default(),
+        PANEL,
+        DialogFrame::WithoutClose,
+    )
+    .content;
+    if content.height != 0 {
+        frame.render_widget(
+            Paragraph::new("Processing...").centered().style(PANEL),
+            content,
+        );
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
@@ -268,32 +287,36 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn render_document(&mut self, frame: &mut Frame<'_>) {
+    pub(super) fn render_scan_frame(
+        &mut self,
+        frame: &mut Frame<'_>,
+        background: &ratatui::buffer::Buffer,
+    ) {
         let area = frame.area();
-        if area.width < 23 || area.height < 5 {
-            self.clear_dialog_pointer();
+        if area == background.area {
+            frame.buffer_mut().clone_from(background);
+        } else {
+            frame.render_widget(Block::default().style(BYTE_BODY), area);
         }
-        if area.width == 0 || area.height == 0 {
+        if area.is_empty() {
             return;
         }
-        let hex = self.editor.mode() == ViewMode::Hex;
-        let code = self.editor.mode() == ViewMode::Code;
-        let text = self.text_navigation();
-        if self.editor.mode() == ViewMode::Code
-            || (hex && !self.editor.is_editing())
-            || matches!(self.dialog, Some(Dialog::Analysis(_)))
-        {
-            self.editor.refresh_analysis();
+        self.render_document_title(frame, area);
+        if area.width < 23 || area.height < 5 {
+            return;
         }
-        if text {
-            self.prepare_text(area);
+        self.render_function_bar(frame, row(area, area.height - 1));
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.render(frame, area, self.editor.strings());
         } else {
-            self.update_viewport(area);
+            render_processing(frame, area);
         }
-        frame.render_widget(
-            Block::default().style(if hex || text || code { BYTE_BODY } else { BASE }),
-            area,
-        );
+    }
+
+    fn render_document_title(&self, frame: &mut Frame<'_>, area: Rect) {
+        let hex = self.editor.mode() == ViewMode::Hex;
+        let text = self.text_navigation();
+        let code = self.editor.mode() == ViewMode::Code;
         let header = format!(" hiewbie {} | {}", env!("CARGO_PKG_VERSION"), self.label);
         let title = row(area, 0);
         let reference_miss = matches!(self.dialog, Some(Dialog::ReferenceMiss));
@@ -346,6 +369,35 @@ impl<S: ByteSource> Ui<S> {
         } else if !hex && !text {
             frame.render_widget(Paragraph::new(header).style(HEADER), title);
         }
+    }
+
+    fn render_document(&mut self, frame: &mut Frame<'_>) {
+        let area = frame.area();
+        if area.width < 23 || area.height < 5 {
+            self.clear_dialog_pointer();
+        }
+        if area.width == 0 || area.height == 0 {
+            return;
+        }
+        let hex = self.editor.mode() == ViewMode::Hex;
+        let code = self.editor.mode() == ViewMode::Code;
+        let text = self.text_navigation();
+        if self.editor.mode() == ViewMode::Code
+            || (hex && !self.editor.is_editing())
+            || matches!(self.dialog, Some(Dialog::Analysis(_)))
+        {
+            self.editor.refresh_analysis();
+        }
+        if text {
+            self.prepare_text(area);
+        } else {
+            self.update_viewport(area);
+        }
+        frame.render_widget(
+            Block::default().style(if hex || text || code { BYTE_BODY } else { BASE }),
+            area,
+        );
+        self.render_document_title(frame, area);
 
         if area.width < 23 || area.height < 5 {
             if area.height > 1 {
@@ -477,22 +529,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
-            let content = draw_dialog(
-                frame,
-                Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
-                29,
-                5,
-                Line::default(),
-                PANEL,
-                DialogFrame::WithoutClose,
-            )
-            .content;
-            if content.height != 0 {
-                frame.render_widget(
-                    Paragraph::new("Processing...").centered().style(PANEL),
-                    content,
-                );
-            }
+            render_processing(frame, area);
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(frame, area, self.editor.strings());

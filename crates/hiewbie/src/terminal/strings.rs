@@ -16,7 +16,7 @@ use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
 };
 
-const STEP_BYTES: usize = 32 * 1024;
+pub(super) const STEP_BYTES: usize = 32 * 1024;
 const OPTIONS: [StringScope; 3] = [
     StringScope::File,
     StringScope::Selection,
@@ -90,12 +90,23 @@ impl<S: ByteSource> Ui<S> {
                 .is_some_and(|scan| scan.progress() == StringProgress::Scanning)
     }
 
+    #[cfg(test)]
     pub(super) fn advance_strings(&mut self) {
         if let Err(error) = self.editor.step_strings(STEP_BYTES) {
-            self.editor.cancel_strings();
-            if let Some(Dialog::Strings(browser)) = &mut self.dialog {
-                browser.error = Some(escaped_text(&error.to_string()));
-            }
+            self.report_strings_error(error);
+        }
+    }
+
+    pub(super) fn scan_string_list(&self) -> bool {
+        self.strings_scanning()
+            && matches!(&self.dialog, Some(Dialog::Strings(browser))
+                if matches!(browser.pane, Pane::List) && browser.help.is_none())
+    }
+
+    pub(super) fn report_strings_error(&mut self, error: impl std::fmt::Display) {
+        self.editor.cancel_strings();
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.error = Some(escaped_text(&error.to_string()));
         }
     }
 

@@ -1462,6 +1462,23 @@ fn literal_search_repeats_and_long_scan_can_be_canceled() {
 }
 
 #[test]
+fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
+    let mut ui = ui(b"first\0second");
+    ui.editor
+        .start_search(SearchRequest::bytes(b"second".to_vec()).unwrap());
+    ui.report_search_progress(
+        false,
+        ViewMode::Hex,
+        Err(io::Error::other("could not start worker").into()),
+    );
+    assert!(!ui.editor.is_searching());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("Search stopped: could not start worker"));
+    assert_eq!(key(&mut ui, KeyCode::F(7)), UiAction::Continue);
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+}
+
+#[test]
 fn shift_f7_repeats_search_only_from_view_without_modifier_collisions() {
     let mut ui = ui(b"a--a--a");
     let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);

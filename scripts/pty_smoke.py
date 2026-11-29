@@ -1311,6 +1311,62 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def cancel_sparse_scans(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "scans.bin"
+    size = (1 << 32) + 17
+    with path.open("wb") as file:
+        file.truncate(size)
+    original = path.stat()
+    if original.st_blocks * 512 >= size:
+        print("SKIP: scan cancellation requires a sparse filesystem")
+        return
+
+    for label, command in [("byte search", b"FF\r"), ("reference search", F6), ("strings", b"\x1b[17;3~")]:
+        with PtySession(binary, path, f"cancel {label} beyond 4 GiB", read_only=True) as session:
+            session.send(F4 + F2, "Select Hex")
+            if label == "byte search":
+                session.send(F7, "Open Search")
+            def wait_for_progress(keys: bytes) -> None:
+                before = len(session.output)
+                marker = b"Scanning" if label == "strings" else b"Processing..."
+                if os.write(session.master, keys) != len(keys):
+                    session.fail("incomplete scan command write to the PTY")
+                deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+                while session.output.find(marker, before) < 0:
+                    if time.monotonic() >= deadline:
+                        session.fail("did not see scan progress")
+                    session.read_available(0.025)
+
+            wait_for_progress(command)
+            if label == "strings":
+                session.send(F9, "Open Filter during the scan", expect_output=b"Filter")
+                wait_for_progress(ESC)
+
+            started = time.monotonic()
+            if label == "strings":
+                session.send(ESC, "Cancel collection")
+            else:
+                session.send(ESC, "Cancel search", expect_output=b"Aborted by hacker")
+            elapsed = time.monotonic() - started
+            if elapsed > NATIVE_CANCEL_SECONDS:
+                session.fail(f"{label} cancellation took {elapsed:.3f}s on the sparse fixture")
+            if label != "strings":
+                session.send(ESC, "Dismiss the cancellation notice")
+            session.send(F10, "Exit Hex without changing the source", expect_exit=True)
+            session.finish()
+        print(f"PASS: Escape cancels native {label} beyond 4 GiB in {elapsed:.3f}s")
+
+    current = path.stat()
+    if (
+        not os.path.samestat(original, current)
+        or current.st_size != size
+        or current.st_mtime_ns != original.st_mtime_ns
+        or current.st_blocks != original.st_blocks
+    ):
+        raise SmokeFailure("a canceled scan changed the sparse fixture")
+
+
 def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "reverse block, scoped search, and export", record=record) as session:
@@ -2942,6 +2998,7 @@ def main() -> int:
             print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            cancel_sparse_scans(binary, root / "scan-cancel")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")

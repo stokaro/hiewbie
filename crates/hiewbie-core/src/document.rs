@@ -185,6 +185,10 @@ pub struct DocumentRevision {
 }
 
 impl DocumentRevision {
+    pub(crate) const fn generation(&self) -> u64 {
+        self.generation
+    }
+
     #[must_use]
     pub fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
         self.generation == document.generation && Arc::ptr_eq(&self.layout, &document.layout)

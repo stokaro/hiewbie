@@ -1,4 +1,5 @@
 use crate::analysis::{Analysis, Interpretation};
+use crate::document::DocumentRevision;
 use crate::formats::{Endian, Executable, VirtualAddress};
 use crate::instructions::{InstructionProfile, MAX_INSTRUCTION_BYTES, scan_references};
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
@@ -9,8 +10,16 @@ const MAX_STEP_BYTES: usize = MAX_READ_BYTES - LOOKAHEAD_BYTES;
 #[derive(Debug, Default)]
 pub(crate) struct ReferenceSearch {
     pub pending: Option<ReferenceScan>,
+    pub ready: Option<(ReferenceScan, SearchProgress, DocumentRevision)>,
     pub resume: Option<ReferenceScan>,
     pub bytewise: bool,
+}
+
+impl ReferenceSearch {
+    pub(crate) fn cancel(&mut self) {
+        self.pending = None;
+        self.ready = None;
+    }
 }
 
 /// A linear scan over one document and interpretation. The resume position

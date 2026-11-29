@@ -18,6 +18,7 @@ mod pe_checksum;
 mod pe_header;
 mod render;
 mod save;
+mod scan_io;
 mod screen_export;
 mod search;
 mod staging;
@@ -237,6 +238,8 @@ pub(crate) fn run(
     let mut screen_destination: Option<(ScreenDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
     let mut deferred_keys = VecDeque::new();
+    let mut scan_events = VecDeque::new();
+    let mut scan_background = None;
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
@@ -381,24 +384,34 @@ pub(crate) fn run(
             }
             continue 'draw;
         }
+        if let Some(scan) = ready_to_scan(&ui, &deferred_keys, &scan_events) {
+            scan.advance(
+                &mut ui,
+                &mut terminal,
+                &mut guard,
+                &mut scan_events,
+                &mut scan_background,
+            )?;
+            continue 'draw;
+        }
+        scan_background = None;
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
-            } else if ui.strings_scanning()
-                || ui.logical_section_decoding()
+            } else if ui.logical_section_decoding()
                 || ui.editor.block_fill_position().is_some()
                 || ui.editor.block_transfer_position().is_some()
             {
                 Duration::ZERO
-            } else if ui.editor.is_searching() {
-                Duration::from_millis(16)
             } else {
                 Duration::from_millis(100)
             };
             let event = if let Some(key) = deferred_keys.pop_front() {
                 Some(Event::Key(key))
+            } else if let Some(event) = scan_events.pop_front() {
+                Some(event)
             } else {
                 event::poll(timeout)?.then(event::read).transpose()?
             };
@@ -413,7 +426,9 @@ pub(crate) fn run(
                         if let Some(action) = action {
                             action
                         } else {
-                            if advance_session(&mut ui, &mut last_background_frame) {
+                            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some()
+                                || advance_session(&mut ui, &mut last_background_frame)
+                            {
                                 continue 'draw;
                             }
                             continue;
@@ -437,7 +452,9 @@ pub(crate) fn run(
                 }
                 break action;
             }
-            if advance_session(&mut ui, &mut last_background_frame) {
+            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some()
+                || advance_session(&mut ui, &mut last_background_frame)
+            {
                 continue 'draw;
             }
         };
@@ -701,15 +718,22 @@ fn prepare_save(
     Ok(ui.complete_save_preparation(destination, result))
 }
 
+fn ready_to_scan(
+    ui: &Ui<FileSource>,
+    deferred_keys: &VecDeque<KeyEvent>,
+    scan_events: &VecDeque<Event>,
+) -> Option<scan_io::Scan> {
+    if ui.screen_export.is_some() || !deferred_keys.is_empty() || !scan_events.is_empty() {
+        return None;
+    }
+    scan_io::Scan::active(ui)
+}
+
 fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant) -> bool {
     if ui.screen_export.is_some() {
         return false;
     }
     let mut redraw = false;
-    if ui.editor.is_searching() {
-        ui.advance_search();
-        redraw = true;
-    }
     if ui.editor.block_fill_position().is_some() {
         ui.advance_fill();
         if ui.editor.block_fill_position().is_none()
@@ -724,13 +748,6 @@ fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant)
         if ui.editor.block_transfer_position().is_none()
             || last_background_frame.elapsed() >= Duration::from_millis(50)
         {
-            *last_background_frame = Instant::now();
-            redraw = true;
-        }
-    }
-    if ui.strings_scanning() {
-        ui.advance_strings();
-        if !ui.strings_scanning() || last_background_frame.elapsed() >= Duration::from_millis(50) {
             *last_background_frame = Instant::now();
             redraw = true;
         }
@@ -1397,13 +1414,7 @@ impl<S: ByteSource> Ui<S> {
         self.capture_navigation_viewport();
         if self.editor.is_searching() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-                let reference = self.editor.is_searching_references();
-                self.editor.cancel_search();
-                self.scan_position = None;
-                if !reference || !self.return_from_string_reference() {
-                    self.hint("Search canceled; cursor unchanged");
-                    self.dialog = Some(Dialog::SearchNotice("Aborted by hacker"));
-                }
+                self.cancel_active_search(self.editor.is_searching_references());
             }
             return UiAction::Continue;
         }

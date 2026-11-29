@@ -368,6 +368,14 @@ The PE overview formats bounded COFF and optional-header metadata from the
 portable reader. The section table keeps presentation and file navigation tied
 to the same checked section records and excludes the synthetic header mapping.
 
+Native byte search, reference search, and string collection read on scoped
+workers. The UI processes resize and acknowledges cancellation during pending
+file I/O. Short slices expose accumulated string results and let buffered
+commands run in order. A completed search stays provisional until those events
+are handled. Cancellation keeps the previous cursor and repeat point. Reference
+results also require the original interpretation. The cached viewport redraws
+scan progress without issuing more source reads.
+
 PE CheckSum opens its progress view before starting a scoped worker. The
 worker validates and scans the logical image in bounded chunks. Resize and
 cancellation remain available during a pending read. Cancellation discards

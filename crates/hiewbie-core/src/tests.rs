@@ -1292,6 +1292,65 @@ fn search_resume_survives_canceled_replacement_and_resets_after_edit() {
 }
 
 #[test]
+fn discarding_a_ready_byte_search_preserves_the_prior_repeat_and_cursor() {
+    let mut editor = Editor::new(memory(b"x--y--x"), false);
+    editor.start_search(SearchRequest::bytes(b"x".to_vec()).unwrap());
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    assert_eq!(editor.last_search_hit(), Some(offset(0)));
+    assert_eq!(editor.cursor(), offset(0));
+    editor.cancel_search();
+    assert_eq!(editor.accept_search_result().unwrap(), None);
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(6)))
+    );
+}
+
+#[test]
+fn accepting_a_ready_byte_search_rejects_a_changed_generation() {
+    let mut editor = Editor::new(memory(b"x--y"), false);
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    editor.document_mut().overwrite(offset(3), b"z").unwrap();
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::StaleSearch { .. })
+    ));
+    assert_eq!(editor.cursor(), offset(0));
+    assert_eq!(editor.last_search_hit(), None);
+    assert_eq!(editor.repeat_search(), SearchRepeat::NoQuery);
+}
+
+#[test]
+fn accepting_a_ready_search_rejects_a_different_document_with_the_same_generation() {
+    let mut editor = Editor::new(memory(b"x--y"), false);
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    *editor.document_mut() = memory(b"x--z");
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::Analysis(_))
+    ));
+    assert_eq!(editor.cursor(), offset(0));
+    assert_eq!(editor.last_search_hit(), None);
+}
+
+#[test]
 fn block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries() {
     let mut editor = Editor::new(memory(b"0123456789"), true);
     editor.dispatch(Command::Goto(offset(5))).unwrap();
