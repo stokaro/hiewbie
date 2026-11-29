@@ -209,6 +209,21 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
+            Some(Dialog::BlockTransfer(confirmation)) => {
+                let body = dialog_surface_with_bottom_title(
+                    frame,
+                    area,
+                    48,
+                    5,
+                    Line::from(" (Y)es or (N)o ? ").centered(),
+                    ERROR_PANEL,
+                );
+                let message = confirmation.message();
+                let inset = body.width.saturating_sub(message.len() as u16) / 2;
+                let message_area =
+                    Rect::new(body.x + inset, body.y, body.width - inset, body.height);
+                frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
+            }
             Some(Dialog::Resize(confirmation)) => {
                 let body = dialog_surface(frame, area, 52, 6, confirmation.title, PANEL);
                 if body.height > 0 {
@@ -567,9 +582,12 @@ impl<S: ByteSource> Ui<S> {
                             ]
                         })
                 }
-                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::Resize(_)) => {
-                    Some([""; 10])
-                }
+                Some(
+                    Dialog::SearchNotice(_)
+                    | Dialog::ReferenceMiss
+                    | Dialog::Resize(_)
+                    | Dialog::BlockTransfer(_),
+                ) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
                 _ => None,
             }

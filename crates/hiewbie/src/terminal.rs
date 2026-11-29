@@ -32,8 +32,9 @@ use std::time::{Duration, Instant};
 use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_document};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
-    BlockBoundary, BookmarkCommand, BookmarkViewport, ByteSource, Command, Document, Editor,
-    Effect, FileNavigation, FileOffset, IntegerEditor, JumpTable, ViewMode,
+    BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
+    Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, JumpTable,
+    ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -437,6 +438,22 @@ struct ResizeConfirmation {
     detail: String,
 }
 
+struct BlockTransferConfirmation {
+    transfer: BlockTransfer,
+    placement: BlockPlacement,
+}
+
+impl BlockTransferConfirmation {
+    const fn message(&self) -> &'static str {
+        match (self.transfer, self.placement) {
+            (BlockTransfer::Copy, BlockPlacement::Overwrite) => "Copy and overwrite block",
+            (BlockTransfer::Copy, BlockPlacement::Insert) => "Copy and insert block",
+            (BlockTransfer::Move, BlockPlacement::Overwrite) => "Move and overwrite block",
+            (BlockTransfer::Move, BlockPlacement::Insert) => "Move and insert block",
+        }
+    }
+}
+
 enum Dialog {
     Input(InputDialog),
     Resize(ResizeConfirmation),
@@ -446,6 +463,7 @@ enum Dialog {
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
+    BlockTransfer(BlockTransferConfirmation),
     Calculator,
     Assembly(Box<assembly::AssemblyInput>),
     Integer(Box<integer_edit::IntegerPanel>),
@@ -637,8 +655,9 @@ impl<S: ByteSource> Ui<S> {
         self.scan_position = None;
     }
 
-    fn apply_size_edit(&mut self, command: Command) -> Result<(), String> {
+    fn apply_structural_edit(&mut self, command: Command) -> Result<(), String> {
         let length = self.editor.document().len();
+        let generation = self.editor.document().generation();
         let starting = !self.editor.is_editing();
         let format = if starting {
             self.editor.refresh_analysis();
@@ -650,7 +669,7 @@ impl<S: ByteSource> Ui<S> {
             .dispatch(command)
             .map_err(|error| error.to_string())?;
         let next = self.editor.document().len();
-        if next != length {
+        if self.editor.document().generation() != generation {
             self.pending_nibble = None;
             if starting {
                 self.entry_column = EntryColumn::Hex;
@@ -658,9 +677,13 @@ impl<S: ByteSource> Ui<S> {
                 self.file_access = FileAccess::Write;
             }
             self.reset_structural_view();
-            self.notice(format!(
-                "Length {length:X} → {next:X}h | F9 saves | Esc discards"
-            ));
+            if next == length {
+                self.notice("Block staged | F9 saves | Esc discards");
+            } else {
+                self.notice(format!(
+                    "Length {length:X} → {next:X}h | F9 saves | Esc discards"
+                ));
+            }
         }
         Ok(())
     }
@@ -693,6 +716,29 @@ impl<S: ByteSource> Ui<S> {
             }));
         } else {
             self.notice("Finish marking a block before deleting it");
+        }
+        UiAction::Continue
+    }
+
+    fn confirm_block_transfer(&mut self, transfer: BlockTransfer) -> UiAction {
+        if self.editor.is_read_only() {
+            self.notice("The document is open read-only");
+        } else if self
+            .editor
+            .block_selection()
+            .is_some_and(|block| !block.is_marking)
+        {
+            let placement = if self.editor.is_inserting() {
+                BlockPlacement::Insert
+            } else {
+                BlockPlacement::Overwrite
+            };
+            self.dialog = Some(Dialog::BlockTransfer(BlockTransferConfirmation {
+                transfer,
+                placement,
+            }));
+        } else {
+            self.notice("Finish marking a block before transferring it");
         }
         UiAction::Continue
     }
@@ -905,6 +951,12 @@ impl<S: ByteSource> Ui<S> {
         if self.editor.mode() != ViewMode::Text && key.modifiers == KeyModifiers::SHIFT {
             match key.code {
                 KeyCode::F(2) if !self.editor.is_editing() => return self.confirm_delete_block(),
+                KeyCode::F(5) if !self.editor.is_editing() => {
+                    return self.confirm_block_transfer(BlockTransfer::Copy);
+                }
+                KeyCode::F(6) if !self.editor.is_editing() => {
+                    return self.confirm_block_transfer(BlockTransfer::Move);
+                }
                 KeyCode::F(3) => {
                     if self.editor.is_read_only() {
                         self.notice("The document is open read-only");
@@ -1163,6 +1215,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 _ => UiAction::Continue,
             },
+            KeyCode::Insert if self.editor.mode() != ViewMode::Text => {
+                self.dispatch(Command::ToggleInsert)
+            }
             KeyCode::F(9) => self.dispatch(Command::BrowseFiles),
             KeyCode::Tab => self.dispatch(Command::FileNavigation(FileNavigation::NextRecent)),
             KeyCode::F(_) | KeyCode::Insert | KeyCode::Delete => {
@@ -1429,9 +1484,35 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::ReferenceMiss => return UiAction::Continue,
+            Dialog::BlockTransfer(mut confirmation) => {
+                match (key.code, key.modifiers) {
+                    (KeyCode::Esc | KeyCode::Char('n' | 'N'), KeyModifiers::NONE)
+                    | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
+                    (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
+                    | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
+                        let result = self.apply_structural_edit(Command::TransferBlock {
+                            transfer: confirmation.transfer,
+                            placement: confirmation.placement,
+                        });
+                        if let Err(error) = result {
+                            self.notice(error);
+                        }
+                    }
+                    (KeyCode::Insert, KeyModifiers::NONE)
+                    | (KeyCode::Char('b' | 'B'), KeyModifiers::CONTROL) => {
+                        confirmation.placement = match confirmation.placement {
+                            BlockPlacement::Insert => BlockPlacement::Overwrite,
+                            BlockPlacement::Overwrite => BlockPlacement::Insert,
+                        };
+                        self.dialog = Some(Dialog::BlockTransfer(confirmation));
+                    }
+                    _ => self.dialog = Some(Dialog::BlockTransfer(confirmation)),
+                }
+                return UiAction::Continue;
+            }
             Dialog::Resize(confirmation) => {
                 if key.code == KeyCode::Enter && key.modifiers.is_empty() {
-                    if let Err(error) = self.apply_size_edit(confirmation.command) {
+                    if let Err(error) = self.apply_structural_edit(confirmation.command) {
                         self.notice(error);
                     }
                 } else {
@@ -1547,7 +1628,7 @@ impl<S: ByteSource> Ui<S> {
                 if length == 0 || fields.next().is_some() {
                     return Err("Enter a nonzero length and an optional fill byte".into());
                 }
-                self.apply_size_edit(Command::InsertFill { length, byte })
+                self.apply_structural_edit(Command::InsertFill { length, byte })
             }
             PromptKind::Goto => {
                 self.editor

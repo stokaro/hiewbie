@@ -1004,6 +1004,53 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "copy.bin"
+    original = b"ABCDEFGHIJKL"
+    path.write_bytes(original)
+    copy_key = b"\x1b[15;2~"
+    move_key = b"\x1b[17;2~"
+    with PtySession(binary, path, "overlap-safe copy and move", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(RIGHT * 2 + b"*" + RIGHT * 2 + b"*" + LEFT, "Mark bytes 2 through 4, then position at 3")
+        session.send(copy_key, "Confirm overlapping copy", expect_output=b"Copy and overwrite block")
+        session.send(b"n", "Cancel the first confirmation")
+        session.expect_file(original)
+        session.send(copy_key, "Open copy again with the same mark", expect_output=b"Copy and overwrite block")
+        session.send(b"y", "Stage the copy")
+        session.expect_file(original)
+        session.send(b"\x1a", "Undo the whole copy")
+        session.send(b"\x19", "Redo the whole copy")
+        session.send(F9, "Save the copied bytes", commit_path=path)
+        session.expect_file(b"ABCCDEGHIJKL")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        copy_events = sanitized_events(session.events, str(directory.resolve()))
+
+    reopened = directory / "move.bin"
+    reopened.write_bytes(original)
+    with PtySession(binary, reopened, "insert a block after removing it", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(RIGHT * 4 + b"*" + LEFT * 2 + b"*" + RIGHT * 6, "Mark in reverse and position at 8")
+        session.send(b"\x1b[2~", "Choose insertion before opening the transfer")
+        session.send(move_key, "Confirm the insertion move", expect_output=b"Move and insert block")
+        session.send(b"y", "Stage one insertion move")
+        session.expect_file(original)
+        session.send(F9, "Save the moved bytes", commit_path=reopened)
+        session.expect_file(b"ABFGHCDEIJKL")
+        session.send(ESC, "Exit the moved file", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, reopened, "read the moved bytes after reopen", read_only=True) as session:
+        session.send(F4 + F2, "Inspect the persisted bytes in Hex")
+        if b"46 47-48 43 44 45" not in session.output:
+            session.fail("reopened Hex view did not display the saved move")
+        session.send(ESC, "Exit the reopened read-only view", expect_exit=True)
+        session.finish()
+    return copy_events
+
+
 def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
@@ -1773,6 +1820,7 @@ def main() -> int:
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
+    parser.add_argument("--record-block-transfer", type=Path, help="record overlapping copy, cancellation, undo, redo, and save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
     parser.add_argument("--record-jump-table", type=Path, help="record custom Decode branch labels and return")
@@ -1805,6 +1853,8 @@ def main() -> int:
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
+            block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
+            print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
@@ -1960,6 +2010,13 @@ def main() -> int:
                 filename="integers.bin",
             )
             print(f"Integer editing recording: {options.record_integers}")
+        if options.record_block_transfer is not None:
+            write_recording(
+                options.record_block_transfer,
+                block_transfer_events,
+                title="hiewbie block copy: overlap, cancel, undo, redo, save",
+                filename="copy.bin",
+            )
         if options.record_block is not None:
             write_recording(
                 options.record_block,

@@ -742,6 +742,14 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
         Command::DeleteBytes(1),
         Command::Truncate,
         Command::DeleteBlock,
+        Command::TransferBlock {
+            transfer: BlockTransfer::Copy,
+            placement: BlockPlacement::Overwrite,
+        },
+        Command::TransferBlock {
+            transfer: BlockTransfer::Move,
+            placement: BlockPlacement::Insert,
+        },
         Command::RestoreByte,
         Command::RestorePreviousByte,
         Command::Undo,
@@ -774,6 +782,14 @@ fn command_registry_contains_every_stable_command_once() {
         Command::DeleteBytes(1),
         Command::Truncate,
         Command::DeleteBlock,
+        Command::TransferBlock {
+            transfer: BlockTransfer::Copy,
+            placement: BlockPlacement::Overwrite,
+        },
+        Command::TransferBlock {
+            transfer: BlockTransfer::Move,
+            placement: BlockPlacement::Insert,
+        },
         Command::RestoreByte,
         Command::RestorePreviousByte,
         Command::Undo,

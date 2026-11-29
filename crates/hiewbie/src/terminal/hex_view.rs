@@ -166,15 +166,19 @@ impl<S: ByteSource> Ui<S> {
         detail: &str,
         context: &str,
     ) {
-        let access = match self.file_access {
-            FileAccess::Read => "FRO",
-            FileAccess::Write => "FWO",
-            FileAccess::Updated => "FUO",
+        let inserting_in_view = self.editor.is_inserting() && !self.editor.is_editing();
+        let access = match (self.file_access, inserting_in_view) {
+            (FileAccess::Read, true) => "FRI",
+            (FileAccess::Write, true) => "FWI",
+            (FileAccess::Updated, true) => "FUI",
+            (FileAccess::Read, false) => "FRO",
+            (FileAccess::Write, false) => "FWO",
+            (FileAccess::Updated, false) => "FUO",
         };
         let bookmarks: String;
         let state = if self.reopen_required {
             "REOPEN  "
-        } else if self.editor.is_inserting() {
+        } else if self.editor.is_editing() && self.editor.is_inserting() {
             "INSERT  "
         } else if self.editor.is_editing() {
             "EDITMODE"

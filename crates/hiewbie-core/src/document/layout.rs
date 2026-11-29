@@ -1,6 +1,6 @@
 //! Checked pieces over the immutable source and staged insertions.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use crate::Error;
 
@@ -9,6 +9,7 @@ pub(super) const MAX_PIECES: usize = 4096;
 #[derive(Clone, Debug)]
 pub(super) enum Origin {
     Source(u64),
+    CopiedSource(u64),
     Fill(u8),
     Literal {
         bytes: Arc<[u8]>,
@@ -25,6 +26,7 @@ impl Origin {
     fn advance(&self, by: u64) -> Self {
         match self {
             Self::Source(offset) => Self::Source(offset + by),
+            Self::CopiedSource(offset) => Self::CopiedSource(offset + by),
             Self::Fill(byte) => Self::Fill(*byte),
             Self::Literal { bytes, start } => Self::Literal {
                 bytes: Arc::clone(bytes),
@@ -54,7 +56,9 @@ impl Origin {
 
     fn joins(&self, len: u64, next: &Self) -> bool {
         match (self, next) {
-            (Self::Source(a), Self::Source(b)) => a + len == *b,
+            (Self::Source(a), Self::Source(b)) | (Self::CopiedSource(a), Self::CopiedSource(b)) => {
+                a + len == *b
+            }
             (Self::Fill(a), Self::Fill(b)) => a == b,
             (
                 Self::Literal {
@@ -154,33 +158,23 @@ impl Layout {
     }
 
     pub fn with_pattern(&self, at: u64, end: u64, bytes: Arc<[u8]>) -> Result<Self, Error> {
-        let mut next = Self {
-            pieces: Vec::with_capacity(self.pieces.len() + 2),
-        };
-        next.copy_slice(self, 0, at);
-        for piece in &self.pieces[self.first_piece(at)..] {
-            let start = at.max(piece.start);
-            let stop = end.min(piece.end);
-            if start >= stop {
-                break;
+        self.splice_with(at, end - at, |next| {
+            for piece in &self.pieces[self.first_piece(at)..] {
+                let start = at.max(piece.start);
+                let stop = end.min(piece.end);
+                if start >= stop {
+                    break;
+                }
+                next.push(
+                    stop - start,
+                    Origin::Pattern {
+                        phase: pattern_phase(0, start - at, bytes.len()),
+                        bytes: Arc::clone(&bytes),
+                        source: piece.origin.source_at(start - piece.start),
+                    },
+                );
             }
-            next.push(
-                stop - start,
-                Origin::Pattern {
-                    phase: pattern_phase(0, start - at, bytes.len()),
-                    bytes: Arc::clone(&bytes),
-                    source: piece.origin.source_at(start - piece.start),
-                },
-            );
-        }
-        next.copy_slice(self, end, self.len());
-        if next.pieces.len() > MAX_PIECES {
-            return Err(Error::LimitExceeded {
-                resource: "document pieces",
-                limit: MAX_PIECES,
-            });
-        }
-        Ok(next)
+        })
     }
 
     pub fn retained_bytes(&self) -> usize {
@@ -194,12 +188,34 @@ impl Layout {
         inserted: u64,
         origin: Origin,
     ) -> Result<Self, Error> {
+        self.splice_with(at, removed, |next| next.push(inserted, origin))
+    }
+
+    pub fn splice_snapshot(
+        &self,
+        at: u64,
+        removed: u64,
+        snapshot: &Self,
+        range: Range<u64>,
+        copying: bool,
+    ) -> Result<Self, Error> {
+        self.splice_with(at, removed, |next| {
+            next.copy_slice(snapshot, range, copying);
+        })
+    }
+
+    fn splice_with(
+        &self,
+        at: u64,
+        removed: u64,
+        insert: impl FnOnce(&mut Self),
+    ) -> Result<Self, Error> {
         let mut next = Self {
             pieces: Vec::with_capacity(self.pieces.len() + 2),
         };
-        next.copy_slice(self, 0, at);
-        next.push(inserted, origin);
-        next.copy_slice(self, at + removed, self.len());
+        next.copy_slice(self, 0..at, false);
+        insert(&mut next);
+        next.copy_slice(self, at + removed..self.len(), false);
         if next.pieces.len() > MAX_PIECES {
             return Err(Error::LimitExceeded {
                 resource: "document pieces",
@@ -209,14 +225,22 @@ impl Layout {
         Ok(next)
     }
 
-    fn copy_slice(&mut self, source: &Self, from: u64, to: u64) {
-        for piece in &source.pieces[source.first_piece(from)..] {
-            let end = piece.end.min(to);
-            let start = piece.start.max(from);
+    fn copy_slice(&mut self, source: &Self, range: Range<u64>, copying: bool) {
+        for piece in &source.pieces[source.first_piece(range.start)..] {
+            let end = piece.end.min(range.end);
+            let start = piece.start.max(range.start);
             if start >= end {
                 break;
             }
-            self.push(end - start, piece.origin.advance(start - piece.start));
+            let mut origin = piece.origin.advance(start - piece.start);
+            if copying {
+                match &mut origin {
+                    Origin::Source(offset) => origin = Origin::CopiedSource(*offset),
+                    Origin::Pattern { source, .. } => *source = None,
+                    _ => {}
+                }
+            }
+            self.push(end - start, origin);
         }
     }
 

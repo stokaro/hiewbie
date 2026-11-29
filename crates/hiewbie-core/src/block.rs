@@ -49,6 +49,20 @@ pub enum BlockBoundary {
     Last,
 }
 
+/// Whether a transfer leaves the marked bytes in their original position.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BlockTransfer {
+    Copy,
+    Move,
+}
+
+/// How a transfer places its starting-generation bytes at the destination.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BlockPlacement {
+    Overwrite,
+    Insert,
+}
+
 /// A block with both marked bytes included in the file range.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BlockSelection {

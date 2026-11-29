@@ -2,7 +2,9 @@ use std::{fmt, sync::Arc};
 
 use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
 use crate::assembly::{self, AssemblyError};
-use crate::block::{BlockBoundary, BlockMark, BlockPattern, BlockSelection};
+use crate::block::{
+    BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
+};
 use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
@@ -59,10 +61,17 @@ pub enum Command {
     DiscardEdit,
     WriteByte(u8),
     ToggleInsert,
-    InsertFill { length: u64, byte: u8 },
+    InsertFill {
+        length: u64,
+        byte: u8,
+    },
     DeleteBytes(u64),
     Truncate,
     DeleteBlock,
+    TransferBlock {
+        transfer: BlockTransfer,
+        placement: BlockPlacement,
+    },
     RestoreByte,
     RestorePreviousByte,
     Undo,
@@ -77,7 +86,10 @@ pub enum Command {
     ExportScreen,
     OpenCalculator,
     OpenIntegerEdit(IntegerEditor),
-    WriteInteger { target: IntegerTarget, value: u64 },
+    WriteInteger {
+        target: IntegerTarget,
+        value: u64,
+    },
     OpenAssembly,
     NopInstruction,
     OpenStrings,
@@ -142,6 +154,14 @@ impl Command {
             Self::DeleteBytes(_) => "edit.delete-bytes",
             Self::Truncate => "edit.truncate",
             Self::DeleteBlock => "block.delete",
+            Self::TransferBlock {
+                transfer: BlockTransfer::Copy,
+                ..
+            } => "block.copy",
+            Self::TransferBlock {
+                transfer: BlockTransfer::Move,
+                ..
+            } => "block.move",
             Self::RestoreByte => "edit.restore-byte",
             Self::RestorePreviousByte => "edit.restore-previous-byte",
             Self::Undo => "edit.undo",
@@ -238,7 +258,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     },
     CommandInfo {
         id: "edit.toggle-insert",
-        description: "Switch between overwrite and insertion in Hex edit",
+        description: "Switch between overwrite and insertion in Hex edit or block placement",
     },
     CommandInfo {
         id: "edit.insert-fill",
@@ -255,6 +275,14 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "block.delete",
         description: "Stage deletion of the fixed block and enter edit mode",
+    },
+    CommandInfo {
+        id: "block.copy",
+        description: "Copy the fixed block to the cursor using explicit placement",
+    },
+    CommandInfo {
+        id: "block.move",
+        description: "Move the fixed block to the cursor using explicit placement",
     },
     CommandInfo {
         id: "edit.open-assembly",
@@ -1126,6 +1154,9 @@ impl<S: ByteSource> Editor<S> {
                     self.references.pending = None;
                     self.document.discard();
                     self.finish_block();
+                    if self.mode == ViewMode::Code {
+                        self.insert_mode = false;
+                    }
                     self.edit_session = Some(Arc::new(()));
                 }
             }
@@ -1183,10 +1214,10 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = self.clamp(self.cursor.get().saturating_add(1));
             }
             Command::ToggleInsert => {
-                self.require_editing()?;
-                if self.mode != ViewMode::Hex {
+                self.require_resize()?;
+                if self.mode == ViewMode::Code && self.is_editing() {
                     return Err(Error::Analysis(
-                        "Insert mode is available in Hex edit".into(),
+                        "Choose block placement from Decode view".into(),
                     ));
                 }
                 self.insert_mode = !self.insert_mode;
@@ -1229,6 +1260,33 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = block.range.offset;
                 self.structure_changed();
             }
+            Command::TransferBlock {
+                transfer,
+                placement,
+            } => {
+                self.require_resize()?;
+                self.require_block_view()?;
+                let block = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .ok_or(Error::Block(
+                        "Finish marking a block before transferring it",
+                    ))?;
+                if let Some(destination) =
+                    self.document
+                        .transfer_block(block.range, self.cursor, transfer, placement)?
+                {
+                    self.edit_session = Some(Arc::new(()));
+                    self.insert_mode =
+                        self.mode == ViewMode::Hex && placement == BlockPlacement::Insert;
+                    // HIEW adjusts the cursor for an overwrite move that deletes
+                    // preceding bytes. Insert mode keeps the chosen destination.
+                    if placement == BlockPlacement::Overwrite {
+                        self.cursor = destination;
+                    }
+                    self.structure_changed();
+                }
+            }
             Command::RestoreByte => {
                 self.require_editing()?;
                 self.document.restore_byte(self.cursor)?;
@@ -1243,13 +1301,15 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::Undo | Command::Redo => {
                 self.require_editing()?;
-                let len = self.document.len();
+                let layout_changed = self
+                    .document
+                    .next_history_changes_layout(command == Command::Redo);
                 if command == Command::Undo {
                     self.document.undo()?;
                 } else {
                     self.document.redo()?;
                 }
-                if self.document.len() != len {
+                if layout_changed {
                     self.structure_changed();
                 }
             }

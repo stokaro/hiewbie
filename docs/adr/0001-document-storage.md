@@ -129,6 +129,29 @@ place, and operation-specific I/O errors identify the failed save stage.
 - Raw devices, in-place patching, Save As, recovery exports, and
   preserving earlier transactions across a completed save are not implemented.
 
+## Block transfers
+
+Both endpoints of a fixed block are included. The document validates the
+original coordinates and source readability before publishing a new layout.
+Transfer staging reads at most 64 KiB per buffer and shares source and literal
+pieces. It stores only structural metadata and affected sparse overwrites in
+history. Existing piece, overlay, and undo limits apply. Move commits its two
+splices as one generation, and undo reverses them in the opposite order.
+
+An overwrite must fit in the starting destination range. Move with overwrite
+places the snapshot there and removes source bytes outside that range. Move
+with insert removes the source and inserts its snapshot at the corresponding
+offset in the shortened document. A destination within or directly after the
+source is a no-op for insertion moves. An equal overwrite copy leaves history
+and generation alone. Invalid ranges, read failures, and exhausted budgets
+leave the original state intact.
+
+Moved bytes keep the provenance of their previous position, including any
+pending overwrites. Copied bytes are new logical bytes. They share backing
+pieces for reads and have no F3 source origin until save. Validation reads the
+whole selected range synchronously with bounded memory. Cooperative progress
+and cancellation during that read are tracked under #46.
+
 ## Block export
 
 The terminal can export a fixed block while the source remains open, including
