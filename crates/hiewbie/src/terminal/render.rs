@@ -226,6 +226,10 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.render(frame, area, &self.extensions);
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
             Some(Dialog::BlockTransfer(confirmation)) => {
@@ -291,7 +295,8 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Patches(_)
                 | Dialog::Mode(_)
                 | Dialog::BlockWrite(_)
-                | Dialog::TextEncoding(_),
+                | Dialog::TextEncoding(_)
+                | Dialog::Extensions(_),
             )
             | None => {}
         }
@@ -606,6 +611,7 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
+                Some(Dialog::Extensions(_)) => Some([""; 10]),
                 Some(Dialog::Mode(_)) => {
                     Some(["Text", "Hex", "Decode", "Next", "", "", "", "", "", ""])
                 }

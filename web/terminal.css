@@ -33,6 +33,7 @@ body { margin: 0; background: var(--blue); color: var(--cyan); }
 .row { height: var(--cell); white-space: pre; }
 .edge { display: inline-block; width: 1ch; background: black; color: #00aa00; }
 .selected { background: var(--silver); color: var(--blue); }
+.marked { background: #aa00aa; color: var(--yellow); }
 .changed, #status { color: var(--yellow); }
 .caret { box-shadow: inset 0 -2px var(--yellow); }
 #status { white-space: nowrap; overflow: hidden; padding-inline: 1ch; }
@@ -99,3 +100,6 @@ body { margin: 0; background: var(--blue); color: var(--cyan); }
     padding: 0 1ch;
 }
 @media (max-width: 560px) { :root { font-size: 13px; } }
+
+#extension-menu { font: inherit; margin-left: auto; border: 0; background: var(--dark-cyan); }
+#extension-menu:disabled { background: transparent; color: #444; }

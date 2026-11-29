@@ -112,7 +112,7 @@ fn optional_backends_and_research_assembly_remain_explicitly_unavailable() {
         "decode.powerpc64",
         "decode.riscv32",
         "decode.riscv64",
-        "extensions.portable",
+        "extensions.hem",
         "devices.raw",
     ] {
         let entry = report.get(id).unwrap();
@@ -127,6 +127,10 @@ fn optional_backends_and_research_assembly_remain_explicitly_unavailable() {
     );
     assert!(report.get("decode.not-registered").is_none());
     assert_eq!(report.require("format.ne").unwrap().status, Status::Limited);
+    assert_eq!(
+        report.require("extensions.portable").unwrap().status,
+        Status::Limited
+    );
     assert!(report.require("raw.read").is_ok());
     assert!(report.require("raw.overwrite").is_ok());
 }

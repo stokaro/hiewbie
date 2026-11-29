@@ -376,7 +376,7 @@ const QUIT: Entry = function(
     "Quit",
     "Exit while preserving the timestamp (planned)",
 );
-const MODULES: Entry = function("F11", "Hem", "Manage extensions (planned)");
+const MODULES: Entry = function("F11", "Hem", "Open portable extensions (also Ctrl-N)");
 const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
 const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");
 const FILL: Entry = function(

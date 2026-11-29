@@ -6,6 +6,7 @@ mod block;
 mod block_read;
 mod calculator;
 mod code_view;
+mod extensions;
 mod fill;
 mod help;
 mod hex_view;
@@ -686,6 +687,7 @@ enum Dialog {
     Assembly(Box<assembly::AssemblyInput>),
     Integer(Box<integer_edit::IntegerPanel>),
     IntegerChoice(usize),
+    Extensions(extensions::ExtensionPicker),
     Help(Help),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
@@ -711,6 +713,7 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     dialog: Option<Dialog>,
     reopen_required: bool,
@@ -756,6 +759,7 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             dialog: None,
             reopen_required: false,
@@ -787,6 +791,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenIntegerEdit(_)
                 | Command::NopInstruction
                 | Command::ExportScreen
+                | Command::OpenExtensions
                 | Command::ReviewPatches
                 | Command::ExportPatch
         ) {
@@ -870,6 +875,10 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(Effect::OpenDisplayBase) => {
                 self.open_prompt(PromptKind::DisplayBase);
+                UiAction::Continue
+            }
+            Ok(Effect::OpenExtensions) => {
+                self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
             }
             Ok(Effect::OpenStrings) => {
@@ -1119,6 +1128,11 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.dialog.is_some() {
             return self.dialog_key(key);
+        }
+        if (key.code, key.modifiers) == (KeyCode::F(11), KeyModifiers::NONE)
+            || (key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n'))
+        {
+            return self.dispatch(Command::OpenExtensions);
         }
         if is_control_char(key, 'u')
             || matches!(
@@ -1787,6 +1801,7 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::BlockWrite(dialog) => return self.block_write_key(dialog, key),
+            Dialog::Extensions(picker) => return self.extension_key(picker, key),
             Dialog::BlockRead(dialog) => return self.block_read_key(dialog, key),
             Dialog::Fill(input) => return self.fill_key(input, key),
             Dialog::Integer(panel) => return self.integer_key(panel, key),

@@ -252,14 +252,14 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| EXT-001 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-002 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-003 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-005 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-006 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-007 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| EXT-008 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. Annotation, view, and format hooks remain open. |
+| EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. Future extension points need further coverage. |
+| EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. The portable interface for remaining extension points is open. |
+| EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. Original HEM dialog geometry and native ABI integration remain unobserved. |
+| EXT-005 | Partial | The [author specification](https://www.hiew.ru/hem.html) describes native DLL initialization and the gateway. The [HEM probe] uses independent Windows DLLs, without verifying the original gateway ABI. |
+| EXT-006 | Implemented | [Extensions], [HEM probe]: the portable capability and Windows HEM DLL capability have independent status and a host/ABI matrix. |
+| EXT-007 | Verified | [Extensions], [HEM probe]: documented defer decision with x64 native and x86 WOW64 loader evidence. The ARM64 matrix row is an architecture constraint, with runtime still unverified. |
+| EXT-008 | Implemented | [Extensions], [P], [Web test]: terminal and browser load portable manifests and stage shared changes while explicitly reporting that HEM DLL loading is unavailable. |
 
 ## TEST
 
@@ -406,3 +406,6 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Block import tests]: ../crates/hiewbie/tests/block_import.rs
 [Block transfer observation]: evidence/hiew-8.63-windows-block-transfer.json
 [Block transfer replay]: evidence/native-block-transfer.cast
+
+[Extensions]: adr/0007-extension-boundary.md
+[HEM probe]: ../experiments/hem-loader/README.md

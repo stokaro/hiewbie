@@ -306,6 +306,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             dialog.pointer = ListPointer::default();
         }
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.clear_pointer();
+        }
         if let Some(help) = self.active_help() {
             help.clear_pointer();
         }
@@ -318,6 +321,9 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             });
+        }
+        if matches!(self.dialog, Some(Dialog::Extensions(_))) {
+            return self.extension_mouse(event, now);
         }
         if matches!(self.dialog, Some(Dialog::TextEncoding(_))) {
             return self.text_encoding_mouse(event, now);

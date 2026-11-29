@@ -60,7 +60,10 @@ stable tests, coverage-guided fuzz targets and the isolated WASM export adapter
 share its invariant handlers and generated seeds. The application does not
 depend on these harnesses or libFuzzer.
 Selected engines are pure Rust and enter only the portable core.
-The graph also guides planned consumers such as macros.
+The graph also guides planned consumers such as macros. Portable extension
+manifests resolve a bounded, host-defined operation to a shared command.
+The [extension boundary](adr/0007-extension-boundary.md) records the separate
+decision for original Windows HEM DLLs.
 
 ## 3. Document and storage contracts
 
