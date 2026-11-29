@@ -75,6 +75,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
 | `analysis.string-references` | Index on the current checked page | Start the x86 reference scan for the selected file-backed string address |
 | `file.save` | None | Return a native-save effect; require edit mode and write capability |
+| `file.save-copy` | None | Request a new file with the current logical bytes from view or edit mode |
 
 The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
@@ -118,6 +119,26 @@ cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
 
+### Recovery copy
+
+When a file has multiple links, a symbolic-link entry, or read-only
+permissions, the terminal shows the save restriction on open and when editing
+starts. Alt+S opens Save Copy As from view or edit mode. Type a new path and press
+Enter. The copy includes pending byte and length changes and leaves the source
+transaction open. Escape cancels the prompt or staging. Open the resulting file
+to work from its saved bytes. This is an additive hiewbie command.
+
+A path conflict can be recovered when the open source object still matches its
+original fingerprint. The command refuses an existing output and an unverifiable
+original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
+source checks and commit behavior.
+
+After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
+record and reports what reached the source path. Use
+`hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
+Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
+and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
+
 ### Pending patch review and export
 
 Ctrl+U or Alt+J opens the pending-patch list from view or edit mode. It displays
@@ -132,6 +153,50 @@ the source; F9 from the editor is still required for that. See the
 [patch format](patch-format.md) for offsets after structural changes, bounded
 work, stale-state rejection, source/output policy, and the independent Python
 reproduction command. This is an additive hiewbie workflow.
+
+### PE checksum repair
+
+Alt+K opens CheckSum from the editor. In the PE header overview, C opens the
+same command. Help lists both access paths. The bundled HIEW PE Header Help
+identifies general header editing and contains no dedicated checksum repair
+binding. This is an additive hiewbie command.
+
+Progress reports logical bytes scanned. Esc cancels the scan or closes the
+preview. The preview shows the complete coverage, the exact four-byte file
+range, the old and proposed values, and both byte sequences. Enter stages
+one reversible overwrite in a writable session. F9 saves the transaction
+and undo restores the previous field. A read-only session can preview.
+An unchanged checksum preserves undo history.
+
+`hiewbie --pe-checksum image.exe` prints the same preview without applying it.
+The scan uses little-endian 16-bit words over the entire current logical
+file, including overlays and certificate bytes. It treats the stored checksum
+field as zero, pads an odd final byte with zero, folds carries into 16 bits,
+and adds the file length to produce a 32-bit result. For files of 4 GiB or
+larger, hiewbie scans all bytes and adds the low 32 bits of the length.
+The Windows ImageHlp API takes a 32-bit input length. The extended hiewbie
+rule for larger inputs establishes reproducibility within hiewbie.
+[ImageHlp contract](https://learn.microsoft.com/en-us/windows/win32/api/imagehlp/nf-imagehlp-checksummappedfile),
+[linker reference](https://github.com/llvm/llvm-project/blob/main/lld/COFF/Writer.cpp).
+
+The calculator reads at most 64 KiB per step. A changed or replaced
+logical document invalidates both pending work and completed reviews.
+The checked field is reread before staging. Native file reads also
+validate the opened source identity.
+
+| Operation | Availability |
+| --- | --- |
+| PE32 and PE32+ checksum | Explicit preview and one four-byte staged overwrite |
+| PE Authenticode and Mach-O code signing | Metadata and pending-edit impact advisory |
+| Resource rebuild, relocation application, signature creation and validation | Unavailable |
+
+Authenticode excludes the PE CheckSum field from its image hash. Ctrl+U
+evaluates the pending ranges against the persisted signature declaration.
+For Mach-O, checked contiguous CodeDirectory coverage and embedded signature
+bytes inform that review. A modified or unavailable directory remains
+unverified. The assessment uses the current selected Mach-O member, and
+changes that reach other members can require their own review. Ordinary
+byte edits and F9 save use the existing storage path.
 
 ### Navigation return
 

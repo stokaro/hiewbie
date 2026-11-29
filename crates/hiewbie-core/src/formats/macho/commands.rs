@@ -326,6 +326,10 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                         .push_str("; thread context does not select the process entry point");
                 }
             }
+            0x1d => {
+                record.name = format!("Command[{index}] LC_CODE_SIGNATURE");
+                super::signature::inspect(reader, &mut result, at, commands_end, &mut record)?;
+            }
             0x8000_0028 => {
                 if size != 24 || main.is_some() {
                     return Err(

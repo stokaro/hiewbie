@@ -146,6 +146,25 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
+Native save stages one bounded chunk of the selected document revision at a
+time. The terminal reports progress and accepts cancellation until it displays
+the final replacement phase. That phase syncs the staged bytes and publishes
+a bounded recovery record before rechecking identities and replacing the path.
+Linux and macOS snapshot bounded, visible extended attributes from the original
+handle. The adapter verifies the staged attributes and revalidates the original
+before replacement. The Linux snapshot includes POSIX access ACLs.
+On restart, the adapter reconciles that record with the actual file identities
+and verifies staged or committed bytes before offering a recovery copy.
+See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
+for sparse-file allocation and explicit dense fallback.
+
+A recovery copy uses the same logical piece and overlay reader with a separately
+verified reader for the original source object. The native adapter may proceed
+after a path conflict when that object's fingerprint still matches. It publishes
+only to a new path and leaves the document revision and transaction intact.
+See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
+verification and reconciliation limits.
+
 A block export carries its file range to a platform adapter as a read effect.
 The native prompt captures an optional XLT output map. The adapter applies it
 only to chunks read from the selected logical range, preserving their length.
@@ -196,8 +215,12 @@ source reads, a single undo entry, and generation changes. There is no
 interpretation-dependent expansion of the byte range.
 
 An arbitrary byte patch must not silently rebuild sections, move instructions,
-repair checksums, alter signatures, or rewrite relocations. Such operations may
-exist as named, separately tested commands.
+repair checksums, alter signatures, or rewrite relocations. The [explicit PE
+checksum preview](commands.md#pe-checksum-repair) reads the current logical
+document in 64 KiB steps and builds a revision-bound four-byte proposal. Apply
+validates that revision and the stored field before staging one overwrite.
+Signature impact uses the persisted source and patch ranges so overwriting the
+signature metadata cannot suppress its own warning.
 
 ## 5. Format and instruction backends
 

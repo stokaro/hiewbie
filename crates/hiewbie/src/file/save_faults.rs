@@ -1,0 +1,220 @@
+//! Test-only fault boundaries for the actual staged-save implementation.
+
+use std::{cell::Cell, fs, io, path::PathBuf};
+
+use super::{
+    FileSource, Recovery, RecoveryState, SaveError, SaveJob, SaveStart, recovery_pending,
+    save_document,
+};
+use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Fault {
+    StageCreate,
+    PartialWrite,
+    StageResize,
+    StageSync,
+    RecordSync,
+    DirectorySync,
+    Replace,
+    ReplacedSync,
+    Reopen,
+    Cleanup,
+}
+
+impl Fault {
+    fn error_kind(self) -> io::ErrorKind {
+        match self {
+            Self::StageCreate | Self::Cleanup => io::ErrorKind::PermissionDenied,
+            Self::PartialWrite => io::ErrorKind::StorageFull,
+            Self::StageResize => io::ErrorKind::FileTooLarge,
+            Self::Replace => io::ErrorKind::ResourceBusy,
+            Self::StageSync
+            | Self::RecordSync
+            | Self::DirectorySync
+            | Self::ReplacedSync
+            | Self::Reopen => io::ErrorKind::Other,
+        }
+    }
+}
+
+thread_local! {
+    static NEXT_FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
+}
+
+pub(super) fn fail_at(point: Fault) -> io::Result<()> {
+    NEXT_FAULT.with(|next| {
+        if next.get() == Some(point) {
+            next.set(None);
+            return Err(io::Error::new(
+                point.error_kind(),
+                format!("injected {point:?}"),
+            ));
+        }
+        Ok(())
+    })
+}
+
+fn with_fault<T>(point: Fault, f: impl FnOnce() -> T) -> T {
+    NEXT_FAULT.with(|next| {
+        assert_eq!(next.replace(Some(point)), None);
+        let value = f();
+        assert_eq!(next.replace(None), None, "fault {point:?} never reached");
+        value
+    })
+}
+
+const SOURCE: &[u8] = b"headtail";
+const TARGET: &[u8] = b"head\xa5\xa5\xa5Tail";
+
+fn fixture() -> (tempfile::TempDir, PathBuf, Document<FileSource>) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    fs::write(&path, SOURCE).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.insert_fill(FileOffset::new(4), 3, 0xa5).unwrap();
+    document.overwrite(FileOffset::new(7), b"T").unwrap();
+    (directory, path, document)
+}
+
+fn assert_logical<S: ByteSource>(document: &mut Document<S>, expected: &[u8]) {
+    let mut result = [0; 16];
+    let count = document.read_at(FileOffset::new(0), &mut result).unwrap();
+    assert_eq!(&result[..count], expected);
+}
+
+fn assert_fault(error: &SaveError, expected: Fault) {
+    let mut next: &dyn std::error::Error = error;
+    loop {
+        if let Some(io_error) = next.downcast_ref::<io::Error>()
+            && io_error.kind() == expected.error_kind()
+        {
+            break;
+        }
+        next = next
+            .source()
+            .unwrap_or_else(|| panic!("missing {expected:?} kind in {error:?}"));
+    }
+    assert!(
+        error
+            .to_string()
+            .contains(&format!("injected {expected:?}"))
+    );
+}
+
+fn assert_retry_is_exact(path: &std::path::Path, document: &mut Document<FileSource>) {
+    let saved = save_document(document).unwrap();
+    document.rebase(saved);
+    assert!(!document.is_dirty());
+    assert!(!document.undo().unwrap());
+    assert_eq!(fs::read(path).unwrap(), TARGET);
+}
+
+#[test]
+fn errors_before_publishing_the_record_preserve_source_and_undo() {
+    for point in [
+        Fault::StageCreate,
+        Fault::PartialWrite,
+        Fault::StageResize,
+        Fault::StageSync,
+        Fault::RecordSync,
+    ] {
+        let (directory, path, mut document) = fixture();
+        let old = fs::metadata(&path).unwrap().modified().unwrap();
+        let error = with_fault(point, || save_document(&mut document).unwrap_err());
+        assert_fault(&error, point);
+        assert_eq!(fs::read(&path).unwrap(), SOURCE);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert!(!recovery_pending(&path).unwrap());
+        assert!(document.is_dirty());
+        assert_logical(&mut document, TARGET);
+        assert!(document.undo().unwrap());
+        assert_logical(&mut document, b"head\xa5\xa5\xa5tail");
+        assert!(document.redo().unwrap());
+        assert_retry_is_exact(&path, &mut document);
+    }
+}
+
+#[test]
+fn a_partial_write_retries_the_same_chunk_despite_the_advanced_file_cursor() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    let mut expected = vec![0x31; MAX_READ_BYTES + 7];
+    fs::write(&path, &expected).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(MAX_READ_BYTES as u64), &[0x5a])
+        .unwrap();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    job.step(&mut document).unwrap();
+    let before = job.progress();
+    let error = with_fault(Fault::PartialWrite, || job.step(&mut document).unwrap_err());
+    assert_fault(&error, Fault::PartialWrite);
+    assert_eq!(job.progress(), before);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+    job.commit(&document).unwrap();
+    expected[MAX_READ_BYTES] = 0x5a;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    assert!(!recovery_pending(&path).unwrap());
+}
+
+#[test]
+fn failures_with_a_published_record_preserve_recoverable_contents() {
+    for point in [
+        Fault::DirectorySync,
+        Fault::Replace,
+        Fault::ReplacedSync,
+        Fault::Reopen,
+        Fault::Cleanup,
+    ] {
+        let (directory, path, mut document) = fixture();
+        let error = with_fault(point, || save_document(&mut document).unwrap_err());
+        assert_fault(&error, point);
+        match point {
+            Fault::ReplacedSync | Fault::Reopen => {
+                assert!(matches!(error, SaveError::ReplacedButRefreshFailed(_)))
+            }
+            Fault::Cleanup => assert!(matches!(
+                error,
+                SaveError::ReplacedButRecoveryCleanupFailed(_)
+            )),
+            _ => assert!(matches!(error, SaveError::RecoveryRetained(_))),
+        }
+        assert!(document.is_dirty());
+        assert!(
+            save_document(&mut document).is_err(),
+            "pending or stale saves must refuse a second write"
+        );
+
+        let committed = matches!(point, Fault::ReplacedSync | Fault::Reopen | Fault::Cleanup);
+        let expected_state = if committed {
+            RecoveryState::Committed
+        } else {
+            RecoveryState::Prepared
+        };
+        let original = if committed { TARGET } else { SOURCE };
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let recovery = Recovery::open(&path).unwrap();
+        assert_eq!(recovery.state().unwrap(), expected_state);
+        let output = directory.path().join("recovered.bin");
+        assert_eq!(recovery.copy(&output).unwrap(), expected_state);
+        assert_eq!(fs::read(output).unwrap(), TARGET);
+        assert_eq!(recovery.clear().unwrap(), expected_state);
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        if committed {
+            let opened = FileSource::open(&path).unwrap();
+            document.rebase(opened);
+            assert_logical(&mut document, TARGET);
+            assert!(!document.undo().unwrap());
+            assert!(!document.is_dirty());
+        } else {
+            assert_logical(&mut document, TARGET);
+            assert_retry_is_exact(&path, &mut document);
+        }
+    }
+}

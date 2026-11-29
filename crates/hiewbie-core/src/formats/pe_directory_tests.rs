@@ -1,8 +1,7 @@
 use super::*;
 use crate::{Command, Editor, MemorySource};
 
-#[path = "../../../../tests/fixtures/pe_directories.rs"]
-mod fixture;
+use crate::pe_directory_fixture as fixture;
 
 fn parse(bytes: Vec<u8>) -> Executable {
     inspect(&mut Document::new(MemorySource::new(bytes)), None)

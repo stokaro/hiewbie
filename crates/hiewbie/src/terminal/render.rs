@@ -190,6 +190,53 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
+        if let Some(save) = &self.save_display {
+            use super::SaveDisplay;
+            let lines = match save {
+                SaveDisplay::CopyPath(path) => {
+                    let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
+                    if body.height > 0 && body.width > 6 {
+                        frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
+                        let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
+                        render_input_field(frame, field, path, true);
+                    }
+                    if body.height > 1 {
+                        frame.render_widget(
+                            Paragraph::new("Enter creates a new file | Esc cancels").style(PANEL),
+                            row(body, 1),
+                        );
+                    }
+                    return;
+                }
+                SaveDisplay::Staging { copied, total } => vec![
+                    Line::raw(format!("Staged: {copied} bytes")),
+                    Line::raw(format!("Total: {total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
+                SaveDisplay::Finishing { copy: true } => {
+                    vec![Line::raw("Finishing recovery copy")]
+                }
+                SaveDisplay::Finishing { copy: false } => {
+                    vec![Line::raw("Finishing file replacement")]
+                }
+                SaveDisplay::DenseChoice { bytes, .. } => vec![
+                    Line::raw("Sparse staging is unavailable on this volume."),
+                    Line::raw(format!("A dense copy may need {bytes} bytes.")),
+                    Line::raw("Y saves a dense copy | Esc cancels"),
+                ],
+            };
+            let surface = draw_dialog(
+                frame,
+                area,
+                54,
+                7,
+                Line::raw(" Save "),
+                PANEL,
+                DialogFrame::WithoutClose,
+            );
+            frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+            return;
+        }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             let content = draw_dialog(
                 frame,
@@ -210,6 +257,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(frame, area, self.editor.strings());
+            return;
+        }
+        if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
+            dialog.render(frame, area, self.editor.is_read_only());
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
@@ -296,6 +347,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Help(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
                 | Dialog::BlockWrite(_)
                 | Dialog::TextEncoding(_)
@@ -425,7 +477,7 @@ impl<S: ByteSource> Ui<S> {
         {
             Ok(count) => count,
             Err(error) => {
-                self.notice(format!("Read failed: {error}"));
+                self.notice_view_error(format!("Read failed: {error}"));
                 frame.render_widget(Paragraph::new("<bytes unavailable>").style(BASE), body);
                 return;
             }

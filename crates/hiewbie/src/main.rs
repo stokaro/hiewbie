@@ -14,7 +14,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use hiewbie::file::FileSource;
+use hiewbie::file::{FileSource, Recovery, RecoveryState};
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
@@ -29,6 +29,10 @@ Options:
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
+      --pe-checksum   Print a PE checksum preview without writing
+      --recovery      Verify an interrupted F9 save and report its state
+      --recover-copy OUTPUT  Publish the verified bytes to a new path
+      --clear-recovery       Discard a verified interrupted-save record
       --structure-page N  Select a zero-based page of 64 records (decimal)
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
@@ -104,6 +108,7 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
+    PeChecksum,
     ElfSection(usize),
     Disassemble,
     Symbols,
@@ -130,6 +135,13 @@ struct Options {
 }
 
 #[derive(Debug, Eq, PartialEq)]
+enum RecoveryAction {
+    Inspect,
+    Copy(PathBuf),
+    Clear,
+}
+
+#[derive(Debug, Eq, PartialEq)]
 enum Invocation {
     Help,
     Version,
@@ -141,6 +153,10 @@ enum Invocation {
         ini: Option<PathBuf>,
     },
     Run(Options),
+    Recovery {
+        action: RecoveryAction,
+        source: PathBuf,
+    },
 }
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
@@ -148,6 +164,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut paths = Vec::new();
     let mut read_only = false;
     let mut output = None;
+    let mut recovery = None;
     let mut offset = None;
     let mut entry = false;
     let mut architecture = None;
@@ -191,12 +208,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some(
                     "--dump" | "--headers" | "--structures" | "--disassemble" | "--symbols"
-                    | "--imports" | "--exports",
+                    | "--imports" | "--exports" | "--pe-checksum",
                 ) => {
                     let mode = match arg.to_str() {
                         Some("--dump") => OutputMode::Dump,
                         Some("--headers") => OutputMode::Headers,
                         Some("--structures") => OutputMode::Structures,
+                        Some("--pe-checksum") => OutputMode::PeChecksum,
                         Some("--symbols") => OutputMode::Symbols,
                         Some("--imports") => OutputMode::Imports,
                         Some("--exports") => OutputMode::Exports,
@@ -204,9 +222,29 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     };
                     if output.replace(mode).is_some() {
                         return Err(
-                            "--dump, --headers, --structures, --disassemble, --symbols, --imports, and --exports are mutually exclusive".into(),
+                            "--dump, --headers, --structures, --disassemble, --symbols, --imports, --exports, and --pe-checksum are mutually exclusive".into(),
                         );
                     }
+                    continue;
+                }
+                Some("--recovery") => {
+                    set_once(&mut recovery, RecoveryAction::Inspect, "recovery action")?;
+                    continue;
+                }
+                Some("--recover-copy") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--recover-copy requires an output path")?;
+                    set_once(
+                        &mut recovery,
+                        RecoveryAction::Copy(path.into()),
+                        "recovery action",
+                    )?;
+                    continue;
+                }
+                Some("--clear-recovery") => {
+                    set_once(&mut recovery, RecoveryAction::Clear, "recovery action")?;
                     continue;
                 }
                 Some("--ini") => {
@@ -336,6 +374,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    if let Some(action) = recovery {
+        if read_only
+            || output.is_some()
+            || entry
+            || offset.is_some()
+            || architecture.is_some()
+            || endian.is_some()
+            || base.is_some()
+            || raw
+            || slice.is_some()
+            || structure_page.is_some()
+            || section_page.is_some()
+            || ini.is_some()
+            || capabilities
+            || json
+        {
+            return Err("a recovery action cannot be combined with other options".into());
+        }
+        let [source]: [PathBuf; 1] = paths
+            .try_into()
+            .map_err(|_| "a recovery action requires exactly one source file")?;
+        return Ok(Invocation::Recovery { action, source });
+    }
+
     if capabilities {
         if !paths.is_empty()
             || read_only
@@ -421,6 +483,54 @@ fn set_once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String>
     Ok(())
 }
 
+fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), String> {
+    let run = || -> Result<(), hiewbie::file::SaveError> {
+        let recovery = Recovery::open(source)?;
+        let (original, staged) = recovery.lengths();
+        let state = match action {
+            RecoveryAction::Inspect => recovery.state()?,
+            RecoveryAction::Copy(ref destination) => recovery.copy(destination)?,
+            RecoveryAction::Clear => recovery.clear()?,
+        };
+        let mut output = io::stdout().lock();
+        match state {
+            RecoveryState::Prepared => writeln!(
+                output,
+                "Original revision verified. Replacement had not reached the source path."
+            )?,
+            RecoveryState::Committed => writeln!(
+                output,
+                "Replacement verified at the source path. Written range [0, {staged})."
+            )?,
+            RecoveryState::SourceChanged => writeln!(
+                output,
+                "Source path changed or became unavailable. Its replacement state is uncertain."
+            )?,
+        }
+        writeln!(
+            output,
+            "Original length {original}. Verified recovery bytes [0, {staged})."
+        )?;
+        match action {
+            RecoveryAction::Inspect => {
+                writeln!(
+                    output,
+                    "Use --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record."
+                )?;
+            }
+            RecoveryAction::Copy(_) => writeln!(output, "Recovery copy published.")?,
+            RecoveryAction::Clear => writeln!(output, "Recovery record cleared.")?,
+        }
+        Ok(())
+    };
+    run().map_err(|error| {
+        format!(
+            "recovery unavailable: {}",
+            terminal::escaped_text(&error.to_string())
+        )
+    })
+}
+
 fn run(options: Options) -> Result<(), String> {
     let source = FileSource::open(&options.path).map_err(|error| {
         format!(
@@ -428,7 +538,11 @@ fn run(options: Options) -> Result<(), String> {
             terminal::escaped_text(&options.path.to_string_lossy())
         )
     })?;
-    let mut editor = Editor::new(Document::new(source), options.read_only);
+    let (mut editor, recovery_pending) = if options.output == OutputMode::Interactive {
+        terminal::open_document(source, options.read_only)
+    } else {
+        (Editor::new(Document::new(source), options.read_only), false)
+    };
     if options.raw {
         editor
             .dispatch(Command::SetRaw(true))
@@ -477,6 +591,7 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::ElfSection(index) => {
                 logical_output::write(&mut editor, index, options.section_page, &mut output)
             }
+            OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
             OutputMode::Symbols => symbol_output::write(&mut editor, None, &mut output),
             OutputMode::Imports => {
@@ -494,7 +609,7 @@ fn run(options: Options) -> Result<(), String> {
         };
     }
     run_terminal(
-        Some((editor, &options.path)),
+        Some((editor, &options.path, recovery_pending)),
         options.read_only,
         options.additional_paths,
         options.ini.as_deref(),
@@ -502,13 +617,13 @@ fn run(options: Options) -> Result<(), String> {
 }
 
 fn run_terminal(
-    start: Option<(Editor<FileSource>, &std::path::Path)>,
+    start: Option<(Editor<FileSource>, &std::path::Path, bool)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     ini: Option<&std::path::Path>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
+        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
     let settings = hiew_ini::load_settings(ini)?;
     terminal::run(
@@ -679,6 +794,63 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         "Structure records: {}; use --structures and --structure-page N for all bounded records.",
         image.records.len()
     )?;
+    if let Some(signature) = image.signature {
+        use hiewbie_core::formats::ImageSignature;
+        match signature {
+            ImageSignature::Pe {
+                directory,
+                certificates,
+                ..
+            } => {
+                writeln!(
+                    output,
+                    "PE certificate directory: FO {:016X}+{}",
+                    directory.offset.get(),
+                    directory.len
+                )?;
+                if let Some(certificates) = certificates {
+                    writeln!(
+                        output,
+                        "  Declared certificate data: FO {:016X}+{:X}",
+                        certificates.offset.get(),
+                        certificates.len
+                    )?;
+                }
+                writeln!(output, "  Authenticode validity unverified")?;
+            }
+            ImageSignature::MachO {
+                command,
+                blob,
+                coverage,
+            } => {
+                writeln!(
+                    output,
+                    "Mach-O code signature command: FO {:016X}+{}",
+                    command.offset.get(),
+                    command.len
+                )?;
+                if let Some(blob) = blob {
+                    writeln!(
+                        output,
+                        "  Signature blob: FO {:016X}+{:X}",
+                        blob.offset.get(),
+                        blob.len
+                    )?;
+                }
+                if let Some(coverage) = coverage {
+                    writeln!(
+                        output,
+                        "  Declared code coverage: FO {:016X}+{:X}",
+                        coverage.offset.get(),
+                        coverage.len
+                    )?;
+                } else {
+                    writeln!(output, "  Contiguous code coverage unavailable")?;
+                }
+                writeln!(output, "  Code signature validity unverified")?;
+            }
+        }
+    }
     for note in &image.notes {
         writeln!(output, "Coverage: {}", terminal::escaped_text(note))?;
     }
@@ -686,6 +858,50 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         output,
         "Scope: image headers and load mappings; --structures exposes supported format records without applying relocations. Use --symbols, --imports, or --exports for on-demand symbol tables and their coverage notes."
     )
+}
+
+fn write_pe_checksum<S: ByteSource>(
+    editor: &mut Editor<S>,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    use hiewbie_core::PeChecksumProgress;
+    let mut run = editor.begin_pe_checksum().map_err(io::Error::other)?;
+    let proposal = loop {
+        match editor.step_pe_checksum(run).map_err(io::Error::other)? {
+            PeChecksumProgress::Pending(next) => run = next,
+            PeChecksumProgress::Ready(proposal) => break proposal,
+        }
+    };
+    writeln!(output, "{} CheckSum", proposal.format())?;
+    writeln!(
+        output,
+        "Algorithm: folded little-endian words plus file length"
+    )?;
+    writeln!(
+        output,
+        "Coverage: {} bytes, treating CheckSum as zero",
+        proposal.length()
+    )?;
+    writeln!(
+        output,
+        "Field: FO {:016X}+4 | {:08X} -> {:08X}",
+        proposal.range().offset.get(),
+        proposal.stored(),
+        proposal.proposed()
+    )?;
+    writeln!(
+        output,
+        "Bytes: {:02X?} -> {:02X?}",
+        proposal.stored().to_le_bytes(),
+        proposal.proposed().to_le_bytes()
+    )?;
+    if proposal.has_certificate() {
+        writeln!(
+            output,
+            "PE certificate table declared. Authenticode excludes CheckSum."
+        )?;
+    }
+    Ok(())
 }
 
 fn omitted(output: &mut impl Write, category: &str, count: usize) -> io::Result<()> {
@@ -847,6 +1063,7 @@ fn main() -> ExitCode {
             run_terminal(None, read_only, Vec::new(), ini.as_deref())
         }
         Ok(Invocation::Run(options)) => run(options),
+        Ok(Invocation::Recovery { action, source }) => run_recovery(action, &source),
         Err(error) => Err(error),
     };
     match result {

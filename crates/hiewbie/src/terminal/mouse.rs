@@ -248,6 +248,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let position = Position::new(event.column, event.row);
         if self.screen_export.is_some()
+            || self.save_display.is_some()
             || self.reopen_required
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -297,6 +298,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn clear_dialog_pointer(&mut self) {
+        if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
+            dialog.pointer.reset();
+        }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             picker.pointer = ListPointer::default();
         }
@@ -321,6 +325,10 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             });
+        }
+        if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
+            return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))
+                .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
         if matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return self.extension_mouse(event, now);

@@ -806,6 +806,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
         Command::ReviewPatches,
+        Command::PreviewPeChecksum,
         Command::ExportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,
@@ -867,6 +868,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FileNavigation(FileNavigation::PreviousArgument),
         Command::FileNavigation(FileNavigation::NextArgument),
         Command::Save,
+        Command::SaveCopy,
     ];
     assert_eq!(commands.len(), COMMANDS.len());
     for command in commands {

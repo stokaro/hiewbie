@@ -7,12 +7,12 @@
 //! the footer verifies the reconstructed target bytes. Only replacement
 //! bytes are serialized. This is a byte operation and performs no format repair.
 
-use std::{io::Write, sync::Arc};
+use std::io::Write;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::{ByteSource, Document, Error, FileOffset, Layout, MAX_READ_BYTES, Origin};
+use super::{ByteSource, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, Origin};
 use crate::formats::FileRange;
 
 /// Maximum number of retained splice ranges, independent of file length.
@@ -33,8 +33,7 @@ pub struct PatchRange {
 /// equal bytes inside an explicitly replaced structural range are retained.
 #[derive(Clone, Debug)]
 pub struct PatchPlan {
-    layout: Arc<Layout>,
-    generation: u64,
+    revision: DocumentRevision,
     source_len: u64,
     target_len: u64,
     ranges: Vec<PatchRange>,
@@ -43,9 +42,7 @@ pub struct PatchPlan {
 impl PatchPlan {
     /// Inspect bounded layout and overwrite metadata without reading the file.
     pub fn new<S: ByteSource>(document: &Document<S>) -> Result<Self, Error> {
-        if document.generation == u64::MAX {
-            return Err(Error::GenerationExhausted);
-        }
+        let revision = document.revision()?;
         let retained = source_anchors(document)?;
         let mut builder = PlanBuilder::default();
         for (index, piece) in document.layout.pieces.iter().enumerate() {
@@ -77,8 +74,7 @@ impl PatchPlan {
         }
         builder.gap(document.source_len, document.len)?;
         Ok(Self {
-            layout: Arc::clone(&document.layout),
-            generation: document.generation,
+            revision,
             source_len: document.source_len,
             target_len: document.len,
             ranges: builder.ranges,
@@ -87,7 +83,7 @@ impl PatchPlan {
 
     #[must_use]
     pub const fn generation(&self) -> u64 {
-        self.generation
+        self.revision.generation
     }
 
     #[must_use]
@@ -107,11 +103,9 @@ impl PatchPlan {
 
     /// Reject a changed, rebased, replaced, or entirely different document.
     pub fn validate<S: ByteSource>(&self, document: &Document<S>) -> Result<(), Error> {
-        if self.generation == u64::MAX
-            || self.generation != document.generation
+        if !self.revision.matches(document)
             || self.source_len != document.source_len
             || self.target_len != document.len
-            || !Arc::ptr_eq(&self.layout, &document.layout)
         {
             return Err(Error::Analysis(
                 "Patch review is stale. Review the current document again.".into(),
@@ -521,3 +515,135 @@ struct Footer {
 #[cfg(test)]
 #[path = "patch/tests.rs"]
 mod tests;
+
+/// Conservative signature consequences for a patch to the persisted image.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SignatureImpact {
+    PeChecksumOnly,
+    PeMayInvalidate,
+    MachOMayInvalidate,
+    MachOCoverageUnchanged,
+    MachOOtherSlices,
+}
+
+impl std::fmt::Display for SignatureImpact {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::PeChecksumOnly => "PE CheckSum is excluded from the Authenticode image hash.",
+            Self::PeMayInvalidate => "PE certificate declared. Edits may invalidate the signature.",
+            Self::MachOMayInvalidate => "Mach-O edits may invalidate the declared code signature.",
+            Self::MachOCoverageUnchanged => {
+                "Edits are outside the checked Mach-O signature ranges."
+            }
+            Self::MachOOtherSlices => "Mach-O signature impact in other members is unassessed.",
+        })
+    }
+}
+
+impl PatchPlan {
+    /// Inspect the persisted source so a changed signature command or directory
+    /// cannot hide the impact of the patch that changes it.
+    pub fn signature_impact<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        selected_slice: Option<usize>,
+    ) -> Result<Option<SignatureImpact>, Error> {
+        use crate::formats::{ImageSignature, inspect};
+        self.validate(document)?;
+        if self.ranges.is_empty() {
+            return Ok(None);
+        }
+        let mut source = Document::new(Original {
+            document,
+            length: self.source_len,
+        });
+        let result = match inspect(&mut source, selected_slice) {
+            Err(crate::formats::FormatError::InvalidSlice { .. }) => inspect(&mut source, None),
+            result => result,
+        };
+        let image = match result {
+            Ok(image) => image,
+            Err(crate::formats::FormatError::Document(error)) => return Err(error),
+            Err(_) => None,
+        };
+        let Some(image) = image else {
+            return Ok(None);
+        };
+        let other_slices = image.slices.len() > 1
+            && self
+                .ranges
+                .iter()
+                .any(|range| !contains_span(image.slice, range.original));
+        let impact = match image.signature {
+            Some(ImageSignature::Pe { checksum, .. }) => {
+                if self.ranges.iter().all(|change| {
+                    change.original == change.current && contains_span(checksum, change.original)
+                }) {
+                    Some(SignatureImpact::PeChecksumOnly)
+                } else {
+                    Some(SignatureImpact::PeMayInvalidate)
+                }
+            }
+            Some(ImageSignature::MachO {
+                command,
+                blob,
+                coverage,
+            }) => {
+                let damaged = coverage.is_none()
+                    || self.ranges.iter().any(|change| {
+                        touches(change, coverage.unwrap_or(image.slice))
+                            || touches(change, command)
+                            || blob.is_some_and(|range| touches(change, range))
+                    });
+                if damaged {
+                    Some(SignatureImpact::MachOMayInvalidate)
+                } else if other_slices {
+                    Some(SignatureImpact::MachOOtherSlices)
+                } else {
+                    Some(SignatureImpact::MachOCoverageUnchanged)
+                }
+            }
+            None if other_slices => Some(SignatureImpact::MachOOtherSlices),
+            None => None,
+        };
+        Ok(impact)
+    }
+}
+
+struct Original<'a, S: ByteSource> {
+    document: &'a mut Document<S>,
+    length: u64,
+}
+
+impl<S: ByteSource> ByteSource for Original<'_, S> {
+    fn len(&self) -> u64 {
+        self.length
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+        self.document
+            .read_source_at(offset, out)
+            .map_err(std::io::Error::other)
+    }
+}
+
+fn contains_span(container: FileRange, range: FileRange) -> bool {
+    range
+        .offset
+        .get()
+        .checked_sub(container.offset.get())
+        .is_some_and(|start| start <= container.len && range.len <= container.len - start)
+}
+
+fn touches(change: &PatchRange, protected: FileRange) -> bool {
+    let start = change.original.offset.get();
+    let protected_start = protected.offset.get();
+    let protected_end = protected_start + protected.len;
+    if change.original.len != change.current.len {
+        // A structural splice can shift protected bytes even if its own range
+        // is empty or before the protected span.
+        start < protected_end
+    } else {
+        start < protected_end && protected_start < start + change.original.len
+    }
+}

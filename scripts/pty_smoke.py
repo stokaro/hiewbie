@@ -590,7 +590,7 @@ def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\r", "Switch the opened file from Text to Hex")
         session.send(F3, "Start editing the selected file")
         session.send(b"A5", "Change the selected file's first byte")
-        session.send(F9, "In edit mode F9 saves the selected file")
+        session.send(F9, "In edit mode F9 saves the selected file", commit_path=target)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
@@ -815,7 +815,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(PASTE, "reject bracketed paste containing save and Escape keys")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        session.send(F9, "F9: save the one-byte transaction")
+        session.send(F9, "F9: save the one-byte transaction", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
         expected[0x10] = 0x7F
         session.expect_file(bytes(expected))
@@ -826,7 +826,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\t", "Tab: ASCII entry")
         session.send(b"Z", "overwrite one ASCII byte with Z")
         session.expect_file(bytes(expected))
-        session.send(CTRL_S, "Ctrl+S: save fallback")
+        session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path)
         expected[32] = ord("Z")
         session.expect_file(bytes(expected))
         session.send(ESC, "Escape: exit from view", expect_exit=True)
@@ -875,6 +875,124 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(ESC, "Exit Hex view", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def cancel_staged_save(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse.bin"
+    size = (1 << 32) + 33
+    with path.open("wb") as fixture:
+        fixture.write(b"AB")
+        fixture.truncate(size)
+    original = path.stat()
+    if original.st_blocks * 512 >= size:
+        print("SKIP: save cancellation fixture requires a sparse filesystem")
+        return
+
+    with PtySession(binary, path, "cancel save staging and retain the edit") as session:
+        session.send(F4 + F2 + F3 + b"58", "Enter Hex overwrite and replace the first byte")
+        before = len(session.output)
+        # The progress dialog draws before staging begins. Poll for that frame
+        # without the ordinary post-action quiet period.
+        if os.write(session.master, F9) != len(F9):
+            session.fail("incomplete F9 write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while session.output.find(b"Esc cancels", before) < 0 and time.monotonic() < deadline:
+            session.read_available(0.025)
+        if session.output.find(b"Esc cancels", before) < 0:
+            session.fail("save staging did not show cancellation")
+        session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
+        current = path.stat()
+        with path.open("rb") as fixture:
+            original_prefix = fixture.read(2)
+        if (
+            not os.path.samestat(original, current)
+            or current.st_mtime_ns != original.st_mtime_ns
+            or current.st_size != size
+            or original_prefix != b"AB"
+            or list(directory.iterdir()) != [path]
+        ):
+            session.fail("canceled save modified the source or left a temporary file")
+
+        session.send(F10 + b"\r", "Shorten the still-open edit to one byte")
+        session.send(F9, "Save the retained edit", commit_path=path)
+        session.expect_file(b"X")
+        session.send(ESC, "Exit after saving", expect_exit=True)
+        session.finish()
+    print("PASS: Escape cancels native save staging beyond 4 GiB and a retry retains the edit")
+
+
+def recovery_copy(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source_directory = directory / "source"
+    source_directory.mkdir()
+    original = source_directory / "data.bin"
+    original.write_bytes(b"AB")
+    held = directory / "held"
+    output = directory / "recovered.bin"
+
+    with PtySession(binary, original, "save a recovery copy after source path conflict") as session:
+        session.send(F4 + F2 + F3 + b"58", "Stage a Hex overwrite at the first byte")
+        source_directory.rename(held)
+        source_directory.mkdir()
+        original.write_bytes(b"external")
+        session.send(F9, "Refuse the conflicting source replacement", expect_output=b"Save failed")
+        session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
+        session.send(ESC, "Cancel the copy prompt")
+        if output.exists():
+            session.fail("canceling the copy prompt created an output")
+        session.send(b"\x1bs", "Reopen Save Copy As", expect_output=b"Save Copy As")
+        session.send(
+            os.fsencode(output) + b"\r",
+            "Publish the copy",
+            commit_path=output,
+            expect_output=b"copy saved",
+        )
+        if output.read_bytes() != b"XB":
+            session.fail("the recovery copy lost pending byte changes")
+        session.expect_file(b"external")
+        if (held / original.name).read_bytes() != b"AB":
+            session.fail("the original source object changed during recovery")
+        session.send(ESC, "Discard the still-open edit")
+        session.send(ESC, "Exit the original view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, output, "reopen a published recovery copy") as session:
+        session.expect_file(b"XB")
+        session.send(ESC, "Exit the recovered view", expect_exit=True)
+        session.finish()
+    print("PASS: source conflict, Save Copy As, and exact recovery reopen")
+
+
+def linked_save_copy(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for symbolic in (True, False):
+        root = directory / ("symlink" if symbolic else "hardlink")
+        root.mkdir()
+        original = root / "original.bin"
+        original.write_bytes(b"AB")
+        alias = root / "alias.bin"
+        if symbolic:
+            alias.symlink_to(original.name)
+        else:
+            os.link(original, alias)
+        notice = b"Symbolic link." if symbolic else b"Hard-linked file."
+        output = root / "copy.bin"
+        with PtySession(binary, alias, "linked file save policy and recovery copy") as session:
+            if notice not in session.output:
+                session.fail("the replacement restriction was absent on open")
+            session.send(F3 + b"58", "Edit the first byte of the linked file")
+            session.send(F9, "Refuse replacement of the linked file", expect_output=b"Save failed")
+            session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
+            session.send(b"copy.bin\r", "Write the pending bytes to a new path", commit_path=output)
+            if output.read_bytes() != b"XB" or original.read_bytes() != b"AB":
+                session.fail("copy output is incorrect or the linked original changed")
+            if not os.path.samefile(original, alias) or alias.is_symlink() != symbolic:
+                session.fail("the source link was replaced")
+            session.send(ESC, "Discard the pending edit")
+            session.send(ESC, "Exit the linked file", expect_exit=True)
+            session.finish()
+    print("PASS: symbolic and hard link save restrictions with exact recovery copies")
 
 
 def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -932,7 +1050,7 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F3, "F3: edit the repeated search result")
         session.send(b"9D", "Replace only the match at offset 200")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        session.send(F9, "F9: save the repeated-search edit")
+        session.send(F9, "F9: save the repeated-search edit", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
         expected[512] = 0x9D
         session.expect_file(bytes(expected))
@@ -956,7 +1074,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(ESC, "Dismiss the search error")
         session.send(F3 + b"A6", "Change the scoped match at offset 3")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        session.send(F9, "Save exactly the scoped match")
+        session.send(F9, "Save exactly the scoped match", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
         expected[3] = 0xA6
         session.expect_file(bytes(expected))
@@ -1782,6 +1900,34 @@ def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[li
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def pe_checksum_repair(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "checksum.exe"
+    original = bytearray(pe_fixture_bytes())
+    original.append(0xA9)
+    field = 0x98 + 64
+    struct.pack_into("<I", original, field, 0x12345678)
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    zeroed = original[:field] + b"\x00" * 4 + original[field + 4:]
+    total = sum(int.from_bytes(zeroed[i:i + 2], "little") for i in range(0, len(zeroed), 2))
+    folded = (total - 1) % 65535 + 1 if total else 0
+    expected = original[:]
+    struct.pack_into("<I", expected, field, (folded + len(original)) & 0xFFFFFFFF)
+    with PtySession(binary, path, "PE checksum review, cancel, and exact save") as session:
+        session.send(F8, "Open PE header", expect_output=b"Count of sections")
+        session.send(b"c", "Preview PE checksum", expect_output=b"0xD8")
+        session.send(ESC, "Cancel the preview")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(b"c", "Reopen PE checksum from the header", expect_output=b"0xD8")
+        session.send(b"\r", "Stage the reviewed checksum", expect_output=b"PE checksum staged")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(F9, "Save the reviewed edit", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit after saving", expect_exit=True)
+        session.finish()
+
+
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "assembly.exe"
@@ -1941,7 +2087,7 @@ def analyze_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(F3, "F3: begin the final Code-mode byte transaction")
         session.send(b"CC", "Replace exactly the branch destination byte")
         session.expect_file(original, mtime_ns=mtime_ns)
-        session.send(F9, "F9: save byte edit from Code mode")
+        session.send(F9, "F9: save byte edit from Code mode", commit_path=path)
         expected = bytearray(original)
         expected[0x206] = 0xCC
         session.expect_file(bytes(expected))
@@ -1986,21 +2132,21 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         session.send(F3, "F3: edit the pointer slot bytes")
         session.send(b"A1", "Change only the first IAT slot byte")
         session.expect_file(original)
-        session.send(F9, "F9: save the pointer slot change")
+        session.send(F9, "F9: save the pointer slot change", commit_path=path)
         expected = bytearray(original)
         expected[0x360] = 0xA1
         session.expect_file(bytes(expected))
         session.send(F8 + F9, "Headers then F9: refresh exports after save")
         session.send(b"\r", "Enter: follow named export at file 200")
         session.send(F3 + b"CC", "Patch the export's code byte")
-        session.send(F9, "F9: save the exact export target byte")
+        session.send(F9, "F9: save the exact export target byte", commit_path=path)
         expected[0x200] = 0xCC
         session.expect_file(bytes(expected))
         session.send(F8 + F9 + DOWN, "Select forwarded export, which has no local target")
         session.send(b"\r", "Enter refuses the unresolved destination and keeps the dialog")
         session.send(b"r", "R: follow its export address-table record at file 444")
         session.send(F3 + b"91", "Change only the forwarded export record's first byte")
-        session.send(F9, "F9: save ordinary metadata bytes without rebuilding")
+        session.send(F9, "F9: save ordinary metadata bytes without rebuilding", commit_path=path)
         expected[0x444] = 0x91
         session.expect_file(bytes(expected))
         session.send(F8 + b"n", "N: inspect every parsed symbol after record edit")
@@ -2388,6 +2534,9 @@ def main() -> int:
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
+            cancel_staged_save(binary, root / "save-cancel")
+            recovery_copy(binary, root / "save-copy")
+            linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
@@ -2478,6 +2627,8 @@ def main() -> int:
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)
             print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
+            pe_checksum_repair(binary, root / "pe-checksum")
+            print("PASS: PE checksum preview, cancellation, exact staged save, and terminal restoration")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)

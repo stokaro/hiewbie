@@ -34,6 +34,7 @@ pub(super) struct PatchBrowser {
     before: String,
     after: String,
     message: Option<String>,
+    signature: Option<String>,
     export: Option<ExportPrompt>,
     progress: Option<String>,
     pub(super) help: Option<Help>,
@@ -67,6 +68,15 @@ impl<S: ByteSource> Ui<S> {
         }
         match PatchPlan::new(self.editor.document()) {
             Ok(plan) => {
+                let selected_slice = self
+                    .editor
+                    .executable()
+                    .and_then(|image| image.selected_slice);
+                let signature =
+                    match plan.signature_impact(self.editor.document_mut(), selected_slice) {
+                        Ok(impact) => impact.map(|value| value.to_string()),
+                        Err(_) => Some("Signature impact is unavailable for the source.".into()),
+                    };
                 let mut browser = PatchBrowser {
                     plan,
                     selected: 0,
@@ -75,6 +85,7 @@ impl<S: ByteSource> Ui<S> {
                     before: String::new(),
                     after: String::new(),
                     message: None,
+                    signature,
                     export: None,
                     progress: None,
                     help: None,
@@ -422,7 +433,8 @@ impl PatchBrowser {
                 row(body, 1),
             );
         }
-        self.rows = usize::from(body.height.saturating_sub(7)).max(1);
+        let advisory = u16::from(self.signature.is_some() && body.height >= 8);
+        self.rows = usize::from(body.height.saturating_sub(7 + advisory)).max(1);
         self.first = self.first.min(self.selected);
         self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
         let available = usize::from(body.height.saturating_sub(2)).min(self.rows);
@@ -454,6 +466,14 @@ impl PatchBrowser {
             frame.render_widget(
                 Paragraph::new("No pending changes").style(PANEL),
                 row(body, 2),
+            );
+        }
+        if advisory != 0
+            && let Some(signature) = &self.signature
+        {
+            frame.render_widget(
+                Paragraph::new(signature.as_str()).style(PANEL),
+                row(body, body.height - 5),
             );
         }
         if body.height >= 7 {

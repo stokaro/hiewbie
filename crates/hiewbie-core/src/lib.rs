@@ -36,13 +36,14 @@ pub use block::{
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan, COMMANDS, Command, CommandInfo,
-    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
+    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, PeChecksumProgress,
+    PeChecksumProposal, PeChecksumRun, ViewMode,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;
 pub use document::{
-    ByteSource, Document, EditSnapshot, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
-    MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
+    ByteSource, Document, DocumentRevision, EditSnapshot, MAX_EDIT_BYTES, MAX_HISTORY_BYTES,
+    MAX_HISTORY_ENTRIES, MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
 };
 pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};
@@ -65,6 +66,9 @@ mod elf_structure_fixtures;
 mod elf_structure_navigation_tests;
 #[cfg(test)]
 mod navigation_tests;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/pe_directories.rs"]
+mod pe_directory_fixture;
 #[cfg(test)]
 mod pe_navigation_tests;
 #[cfg(test)]

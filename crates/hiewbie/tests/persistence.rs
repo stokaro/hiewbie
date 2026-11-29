@@ -3,7 +3,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use hiewbie::file::{FileSource, save_document};
+use hiewbie::file::{
+    FileSource, Recovery, RecoveryState, SaveCommit, SaveJob, SaveStart, save_document,
+};
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<FileSource>) {
@@ -12,6 +14,172 @@ fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<Fil
     fs::write(&path, bytes).unwrap();
     let document = Document::new(FileSource::open(&path).unwrap());
     (directory, path, document)
+}
+
+fn start_save(document: &Document<FileSource>) -> SaveJob {
+    match SaveJob::begin(document, false).unwrap() {
+        SaveStart::Staging(job) => job,
+        SaveStart::Unchanged(_) => panic!("test document has pending edits"),
+    }
+}
+
+fn stage_copy(document: &mut Document<FileSource>, output: &std::path::Path) -> SaveJob {
+    let mut job = SaveJob::begin_copy(document, output, false).unwrap();
+    while !job.is_staged() {
+        job.step(document).unwrap();
+    }
+    job
+}
+
+#[test]
+fn recovery_copy_preserves_pending_structural_edits_from_a_read_only_file() {
+    let (directory, path, document) = fixture(b"header--tail");
+    drop(document);
+    let permissions = fs::metadata(&path).unwrap().permissions();
+    let mut read_only = permissions.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&path, read_only).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.delete(FileOffset::new(6), 2).unwrap();
+    document.insert_fill(FileOffset::new(6), 3, 0xa5).unwrap();
+    document.overwrite(FileOffset::new(9), b"T").unwrap();
+    assert!(save_document(&mut document).is_err());
+
+    let output = directory.path().join("recovered.bin");
+    let job = stage_copy(&mut document, &output);
+    assert!(!output.exists());
+    let result = job.commit(&document);
+    fs::set_permissions(&path, permissions).unwrap();
+    assert!(matches!(result.unwrap(), SaveCommit::Copy(_)));
+    assert_eq!(fs::read(&path).unwrap(), b"header--tail");
+    assert_eq!(fs::read(&output).unwrap(), b"header\xa5\xa5\xa5Tail");
+    assert!(document.is_dirty());
+    assert!(document.undo().unwrap());
+    assert!(document.redo().unwrap());
+}
+
+#[test]
+fn recovery_copy_refuses_original_alias_and_late_output_collision() {
+    let (directory, path, document) = fixture(b"original");
+    drop(document);
+    let alias = directory.path().join("alias.bin");
+    fs::hard_link(&path, &alias).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"P").unwrap();
+    let dotted = directory.path().join(".").join(path.file_name().unwrap());
+    assert!(SaveJob::begin_copy(&document, &dotted, false).is_err());
+    assert!(SaveJob::begin_copy(&document, &alias, false).is_err());
+
+    let output = directory.path().join("output.bin");
+    let job = stage_copy(&mut document, &output);
+    fs::write(&output, b"raced").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&output).unwrap(), b"raced");
+    assert_eq!(fs::read(&alias).unwrap(), b"original");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+    assert!(document.is_dirty());
+}
+
+#[test]
+fn recovery_copy_cancels_or_refuses_a_changed_baseline_before_publication() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"P").unwrap();
+
+    let output = directory.path().join("output.bin");
+    drop(stage_copy(&mut document, &output));
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+
+    let job = stage_copy(&mut document, &output);
+    fs::write(&path, b"changed source").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert!(SaveJob::begin_copy(&document, &output, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"changed source");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.undo().unwrap());
+}
+
+#[test]
+fn canceling_save_staging_leaves_the_file_and_undo_history_intact() {
+    let original = vec![0x12; MAX_READ_BYTES + 8];
+    let (directory, path, mut document) = fixture(&original);
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    document.overwrite(FileOffset::new(0), &[0x34]).unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert_eq!(
+        job.progress(),
+        (MAX_READ_BYTES as u64, original.len() as u64)
+    );
+    assert!(!job.is_staged());
+    assert_eq!(fs::read(&path).unwrap(), original);
+
+    drop(job);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    assert!(document.undo().unwrap());
+    assert!(document.redo().unwrap());
+    save_document(&mut document).unwrap();
+    let mut expected = original;
+    expected[0] = 0x34;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+}
+
+#[test]
+fn incomplete_or_stale_save_cannot_replace_the_source() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"first").unwrap();
+    assert!(start_save(&document).commit(&document).is_err());
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+
+    let mut other = Document::new(FileSource::open(&path).unwrap());
+    other.overwrite(FileOffset::new(0), b"first").unwrap();
+    assert!(job.step(&mut other).is_err());
+    document.overwrite(FileOffset::new(0), b"later").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.is_dirty());
+}
+
+#[test]
+fn source_change_after_staging_prevents_replacement() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"pending").unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+    fs::write(&path, b"changed externally").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"changed externally");
+    let recovery = Recovery::open(&path).unwrap();
+    let output = directory.path().join("verified-copy");
+    assert_eq!(
+        recovery.copy(&output).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(&output).unwrap(), b"pendingl");
+    assert_eq!(recovery.clear().unwrap(), RecoveryState::SourceChanged);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    assert!(document.undo().unwrap());
+}
+
+#[test]
+fn save_accepts_a_pre_epoch_file_timestamp() {
+    let (_directory, path, document) = fixture(b"original");
+    drop(document);
+    let old_timestamp = std::time::UNIX_EPOCH - Duration::from_secs(42);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old_timestamp)
+        .unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    save_document(&mut document).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"Original");
 }
 
 #[test]
@@ -165,6 +333,69 @@ mod windows {
     use hiewbie::file::SaveError;
 
     #[test]
+    fn sparse_windows_save_requires_an_explicit_dense_choice_before_staging() {
+        use std::{os::windows::fs::MetadataExt, process::Command};
+
+        const ATTRIBUTE_SPARSE_FILE: u32 = 0x200;
+        const LARGE: u64 = (1_u64 << 32) + 19;
+        let (directory, path, document) = fixture(b"header");
+        drop(document);
+        let result = Command::new("fsutil")
+            .args(["sparse", "setflag"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "NTFS sparse fixture unavailable: {result:?}"
+        );
+        assert_ne!(
+            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
+            0
+        );
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(LARGE)
+            .unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"H").unwrap();
+
+        assert!(matches!(
+            SaveJob::begin(&document, false),
+            Err(SaveError::SparseUnavailable { dense_bytes: LARGE })
+        ));
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
+        assert!(document.is_dirty());
+
+        // Confirm the exact dense result for a small logical suffix removal.
+        // The original stays above 4 GiB throughout preflight and staging.
+        document.truncate(FileOffset::new(8)).unwrap();
+        assert!(matches!(
+            SaveJob::begin(&document, false),
+            Err(SaveError::SparseUnavailable { dense_bytes: 8 })
+        ));
+        let SaveStart::Staging(mut job) = SaveJob::begin(&document, true).unwrap() else {
+            panic!("the confirmed dense save should stage");
+        };
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+        assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
+        assert!(matches!(
+            job.commit(&document).unwrap(),
+            SaveCommit::Replacement(_)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), b"Header\0\0");
+        assert_eq!(
+            fs::metadata(&path).unwrap().file_attributes() & ATTRIBUTE_SPARSE_FILE,
+            0
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
     fn existing_hardlinks_are_refused_without_detaching_an_alias() {
         let (directory, path, document) = fixture(b"original");
         drop(document);
@@ -197,11 +428,187 @@ mod windows {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod save_metadata {
+    use super::*;
+    use rustix::fs::{XattrFlags, fgetxattr, fgetxattr_query, fsetxattr};
+    use std::{fs::File, os::unix::fs::PermissionsExt};
+
+    fn get(file: &File, name: &str) -> Vec<u8> {
+        let len = fgetxattr_query(file, name).unwrap();
+        let mut bytes = vec![0; len.max(1)];
+        assert_eq!(fgetxattr(file, name, bytes.as_mut_slice()).unwrap(), len);
+        bytes.truncate(len);
+        bytes
+    }
+
+    #[test]
+    fn replacement_preserves_binary_and_empty_extended_attributes() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::options().read(true).write(true).open(&path).unwrap();
+        for (name, bytes) in [
+            ("user.hiewbie.binary", &[0, 0xff, 0x41, 0][..]),
+            ("user.hiewbie.empty", &[][..]),
+        ] {
+            fsetxattr(&source, name, bytes, XattrFlags::empty()).unwrap();
+        }
+        source
+            .set_permissions(fs::Permissions::from_mode(0o751))
+            .unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        let reopened = File::open(&path).unwrap();
+        assert_eq!(get(&reopened, "user.hiewbie.binary"), [0, 0xff, 0x41, 0]);
+        assert!(get(&reopened, "user.hiewbie.empty").is_empty());
+        assert_eq!(
+            reopened.metadata().unwrap().permissions().mode() & 0o7777,
+            0o751
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn a_metadata_only_change_after_staging_retains_original_and_recovery_bytes() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::open(&path).unwrap();
+        let name = "user.hiewbie.revision";
+        fsetxattr(&source, name, b"opening", XattrFlags::empty()).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        fsetxattr(&source, name, b"changed", XattrFlags::empty()).unwrap();
+        assert!(job.commit(&document).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(get(&source, name), b"changed");
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[cfg(target_os = "linux")]
+    fn posix_acl() -> Vec<u8> {
+        // Linux POSIX ACL xattr version two, with owner, named user,
+        // owning group, mask, and other entries.
+        let mut bytes = 2_u32.to_le_bytes().to_vec();
+        for (tag, permission, id) in [
+            (0x01_u16, 6_u16, u32::MAX),
+            (0x02, 4, 65_534),
+            (0x04, 0, u32::MAX),
+            (0x10, 4, u32::MAX),
+            (0x20, 0, u32::MAX),
+        ] {
+            bytes.extend(tag.to_le_bytes());
+            bytes.extend(permission.to_le_bytes());
+            bytes.extend(id.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacement_preserves_a_linux_named_user_access_acl() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::open(&path).unwrap();
+        let acl = posix_acl();
+        fsetxattr(
+            &source,
+            "system.posix_acl_access",
+            &acl,
+            XattrFlags::empty(),
+        )
+        .unwrap();
+        let mode = source.metadata().unwrap().permissions().mode();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+        let reopened = File::open(&path).unwrap();
+        assert_eq!(get(&reopened, "system.posix_acl_access"), acl);
+        assert_eq!(reopened.metadata().unwrap().permissions().mode(), mode);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacement_removes_an_acl_inherited_only_by_the_staged_inode() {
+        let (directory, path, mut document) = fixture(b"original");
+        let parent = File::open(directory.path()).unwrap();
+        fsetxattr(
+            &parent,
+            "system.posix_acl_default",
+            &posix_acl(),
+            XattrFlags::empty(),
+        )
+        .unwrap();
+        let inherited = tempfile::NamedTempFile::new_in(directory.path()).unwrap();
+        assert!(!get(inherited.as_file(), "system.posix_acl_access").is_empty());
+        drop(inherited);
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+        let replacement = File::open(&path).unwrap();
+        assert_eq!(
+            fgetxattr_query(&replacement, "system.posix_acl_access"),
+            Err(rustix::io::Errno::NODATA),
+        );
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn recovery_copy_uses_the_verified_original_when_parent_path_is_replaced() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("input");
+        fs::create_dir(&input).unwrap();
+        let original = input.join("source.bin");
+        fs::write(&original, b"original").unwrap();
+        let mut document = Document::new(FileSource::open(&original).unwrap());
+        document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
+        document.overwrite(FileOffset::new(7), b"N").unwrap();
+
+        let retained = directory.path().join("retained");
+        fs::rename(&input, &retained).unwrap();
+        fs::create_dir(&input).unwrap();
+        fs::write(&original, b"replaced").unwrap();
+        assert!(document.read_at(FileOffset::new(0), &mut [0; 8]).is_err());
+        assert!(save_document(&mut document).is_err());
+
+        let output = directory.path().join("recovered.bin");
+        let job = stage_copy(&mut document, &output);
+        assert!(matches!(
+            job.commit(&document).unwrap(),
+            SaveCommit::Copy(_)
+        ));
+        assert_eq!(fs::read(&output).unwrap(), b"or!!igiNal");
+        assert_eq!(fs::read(&original).unwrap(), b"replaced");
+        assert_eq!(fs::read(retained.join("source.bin")).unwrap(), b"original");
+        assert!(document.is_dirty());
+
+        let recovered = FileSource::open(&output).unwrap();
+        let mut recovered = Document::new(recovered);
+        let mut bytes = [0; 10];
+        assert_eq!(
+            recovered.read_at(FileOffset::new(0), &mut bytes).unwrap(),
+            10
+        );
+        assert_eq!(&bytes, b"or!!igiNal");
+        assert!(!recovered.is_dirty());
+    }
 
     #[test]
     fn executable_mode_is_preserved() {
@@ -240,6 +647,104 @@ mod unix {
         for name in [path, symbolic, hard] {
             assert_eq!(fs::read(name).unwrap(), b"original");
         }
+    }
+
+    #[test]
+    fn sparse_save_preserves_zero_ranges_including_the_tail() {
+        const MIB: u64 = 1024 * 1024;
+        const SIZE: u64 = 16 * MIB;
+        let (directory, path, document) = fixture(b"head");
+        drop(document);
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(SIZE).unwrap();
+        drop(file);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(MIB + 3), b"edit")
+            .unwrap();
+        let sparse = allocated_bytes(&path) < SIZE;
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().len(), SIZE);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        let mut expected = vec![0; (SIZE) as usize];
+        expected[..4].copy_from_slice(b"head");
+        expected[MIB as usize + 3..MIB as usize + 7].copy_from_slice(b"edit");
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        if sparse {
+            // Filesystems may allocate more than the two written chunks.
+            // A dense write still fails this bound by a wide margin.
+            let allocated = allocated_bytes(&path);
+            assert!(
+                allocated <= SIZE / 4,
+                "allocated {allocated} of {SIZE} bytes"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a sparse filesystem and streams more than 4 GiB"]
+    fn sparse_save_streams_a_sixteen_mib_insert_above_four_gib() {
+        const MIB: u64 = 1024 * 1024;
+        const INSERT: u64 = (1 << 32) + 17;
+        const RUN: u64 = 16 * MIB;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sparse.bin");
+        {
+            let mut file = fs::File::create(&path).unwrap();
+            file.write_all(b"head").unwrap();
+            file.seek(SeekFrom::Start(INSERT)).unwrap();
+            file.write_all(b"tail").unwrap();
+            // Settle data extents before creating the trailing sparse region.
+            file.sync_all().unwrap();
+            file.set_len(INSERT + MIB).unwrap();
+            file.sync_all().unwrap();
+        }
+        let original_allocation = allocated_bytes(&path);
+        assert!(
+            original_allocation <= MIB,
+            "fixture allocated {original_allocation} bytes"
+        );
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .insert_fill(FileOffset::new(INSERT), RUN, 0x5a)
+            .unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        assert!(document.is_dirty());
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_eq!(document.len(), INSERT + RUN + MIB);
+        let saved_allocation = allocated_bytes(&path);
+        assert!(
+            saved_allocation <= RUN + MIB,
+            "save allocated {saved_allocation} bytes"
+        );
+        eprintln!(
+            "sparse allocation: {original_allocation} source bytes, {saved_allocation} saved bytes"
+        );
+
+        let mut saved = fs::File::open(path).unwrap();
+        let mut edge = [0; 4];
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(&edge, b"head");
+        saved.seek(SeekFrom::Start(INSERT - 4)).unwrap();
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(edge, [0; 4]);
+        let mut buffer = vec![0; MAX_READ_BYTES];
+        for _ in 0..RUN / MAX_READ_BYTES as u64 {
+            saved.read_exact(&mut buffer).unwrap();
+            assert!(buffer.iter().all(|&byte| byte == 0x5a));
+        }
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(&edge, b"tail");
+        saved.seek(SeekFrom::Start(document.len() - 4)).unwrap();
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(edge, [0; 4]);
+        assert_eq!(saved.read(&mut edge).unwrap(), 0);
+    }
+
+    fn allocated_bytes(path: &std::path::Path) -> u64 {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(path).unwrap().blocks() * 512
     }
 
     #[test]

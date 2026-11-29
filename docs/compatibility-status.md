@@ -90,11 +90,11 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-011 | Implemented | [C], [F], [A], [SN], [T]: generation changes invalidate search, metadata, symbols, decoding and direct targets after overwrites, structural edits, source-byte restores, undo/redo, discard and save. Structural changes also clear shift-sensitive positions. |
 | EDIT-012 | Implemented | [N], [P]: saved logical bytes preserve untouched ranges, including copy boundaries. |
 | EDIT-013 | Implemented | [A], [SN], [N], [ST], [P]: header-field and symbol-record navigation lead to ordinary byte edits; no format repair or checksum rewrite is invoked. |
-| EDIT-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| EDIT-014 | Implemented | [PE checksum repair], [Structures CLI], [T]: deliberate PE32/PE32+ checksum preview, cancellable bounded steps, exact field bytes, read-only inspection, stale rejection and atomic apply with undo. |
 | EDIT-015 | Partial | [C], [T], [P]: read-only mode blocks source edits and saves. Raw export rejects the source as a destination. Extension paths remain open. |
 | EDIT-016 | Partial | [N], [Storage]: Identity and metadata conflict detection, including staging and saving imported pieces. The final-check/rename race is documented. |
-| EDIT-017 | Partial | [N], [T], [Storage]: precommit errors retain edits; postcommit uncertainty requires reopen; recovery export pending. |
-| EDIT-018 | Partial | [N], [Storage]: ordinary modes/links/partial-I/O policy; ACL/xattrs/ADS and durability gaps remain. |
+| EDIT-017 | Partial | [N], [T], [Storage]: Precommit errors and canceled save staging retain edits. Save Copy As publishes exact logical bytes to a new path when the original file object still matches its fingerprint. A synchronized replacement record verifies the staged or committed file after a process stop. Injected failures cover staging, short writes, both file syncs, replacement, reopen, and cleanup. Crash recovery before complete staging remains pending. |
+| EDIT-018 | Partial | [N], [Storage]: Ordinary modes, links, and partial-I/O policy. The terminal identifies links and read-only files before editing and offers Save Copy As. Sparse Unix sources use hole-preserving staging where supported. A detected sparse source on other filesystems requires approval for a dense copy. Linux and macOS preserve visible xattrs with verification. Linux covers POSIX access ACLs. Other host ACLs, FreeBSD xattrs, Windows alternate streams, and durability gaps remain. |
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
 | EDIT-020 | Implemented | [Patch format], [Patch core tests], [Patch native tests], [Patch UI tests], [Patch verifier], [Patch replay]: bounded original/current range review and deterministic JSONL export for overwrite, insert/delete/truncate, fill, copy and move; source/range/target SHA-256 preconditions, generation checks, cancellation, independent reconstruction and separate source save. Native UI implemented; browser presentation remains separate. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
@@ -122,7 +122,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | IO-003 | Implemented | [N], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB source and bounded code reads beyond 4 GiB. |
 | IO-004 | Implemented | [N], [Storage]: seek/read strategy and truncation checks; no unsafe file mapping. |
 | IO-005 | Implemented | [C]: bidirectional KMP with cross-chunk matches and bounded steps. |
-| IO-006 | Partial | [C], [T], [Analysis]: search, [string collection][Strings replay], and block output staging provide cancellation and progress. Final export commit, save, and bounded format/decoder reads remain synchronous. |
+| IO-006 | Partial | [C], [T], [Analysis]: Search, [string collection][Strings replay], block output staging, PE checksum preview, and native save staging provide progress and cancellation. Final export and save commits and bounded format and decoder reads remain synchronous. |
 | IO-007 | Partial | [Storage], [Analysis]: explicit read, table, row, text and history budgets; reproducible latency/RSS benchmarks pending. |
 
 ## ISA
@@ -179,7 +179,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records], [ELF parser], [ELF navigation]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, [DOS] overlay boundaries and ELF NOBITS/compressed/TLS distinctions have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
 | FMT-015 | Implemented | [F], [S], [ACLI], [SCLI], [Records], [Fuzz]: current readers bound reads, parsed tables, counts, names, fields, records, notes and retained text, including combined fat-member/container metadata. Generated symbol/TE/relocation/thread seeds, sparse sources, malformed counts and coverage-guided adapters exercise budget and raw-fallback invariants. |
 | FMT-016 | Implemented | [A], [T], [README]: navigating and editing backing bytes is explicitly separate from executable rebuilding; no structural rebuild action exists yet. |
-| FMT-017 | Partial | [N]: save invokes no signer or repair command; format-aware workflows pending. |
+| FMT-017 | Implemented | [N], [PE checksum repair], [Structures CLI]: raw saves preserve untouched certificate and code-signature bytes. The pending-patch review uses persisted PE and Mach-O metadata to describe potential signature impact. Validity and signing remain outside repair. |
 | FMT-018 | Implemented | [F], [D], [A], [ACLI], [P]: executable/instruction fixtures are generated or independently written; no proprietary binary samples are required. |
 
 ## SEARCH
@@ -279,13 +279,13 @@ the shipped editor, command discovery, and full extension points.
 | TEST-004 | Implemented | [Patch preview] and [Assembly UI] exercise invalid and oversized encodings with exact unchanged bytes, dirty state, or undo history checks. |
 | TEST-005 | Partial | [Assembly] and [AArch64 Assembly]: x86 near and short branches and A64 PC-relative operands encode at multiple actual addresses. [Patch preview] verifies exact relative replacements and one undo boundary in the core. [Assembly replay] covers save and reopen. Broader ISA checks remain open. |
 | TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs. The [RISC-V qualifier] exercises x86 Code on Ubuntu RISC-V. The [FreeBSD qualifier] runs the portable format/ISA and native persistence fixtures and exercises x86 and AArch64 Decode on both FreeBSD guests. The full host/runtime matrix remains incomplete. |
-| TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows. The [RISC-V qualifier] navigates a sparse file beyond 4 GiB in the terminal. The interactive resource benchmark remains pending. |
+| TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows. The [RISC-V qualifier] navigates a sparse file beyond 4 GiB in the terminal. The focused Unix save regression verifies a 16 MiB insertion beyond 4 GiB and physical allocation after replacement. The full interactive resource benchmark remains pending. |
 | TEST-008 | Partial | [C], [T]: chunk-boundary literal matches in both directions, cancellation, and [native PTY search replay][Search replay]; latency benchmark pending. |
 | TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact raw output and append. The translated export test covers bounded chunks, pending edits, and preservation of existing bytes outside the destination range. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. [Block transfer tests] cover overlapping transfers, no-op history, checked ranges, and source faults. [Block fill replay] and core tests cover canceled checks, faults, history, and exact save. [Block import tests] cover exact 16 MiB undo/redo/save, alias rejection, conflicts, and late cancellation. |
 | TEST-010 | Implemented | [F], [D], [A], [ACLI], [Fuzz]: generated malformed/truncated formats, arithmetic overflow, overlaps, zero-fill and unmapped VAs; native/WASM corpus replay and separately budgeted coverage-guided CI. No exhaustive or complete-conformance claim. |
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
-| TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
+| TEST-013 | Partial | [N], [T], [Storage]: Writer, conflict, and temporary-path failures. Child-process termination before and after replacement verifies recovery, corruption rejection, and the postcommit state. Injected I/O failures exercise the real save path and exact retries across commit boundaries. Host-specific metadata and sharing faults remain pending. |
 | TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The [RISC-V qualifier] and [FreeBSD qualifier] run the inspected executables from their tarballs, verify exact edits and cleanup, and verify the archives including locked notices. The remaining artifacts still need release qualification. |
 
 [RISC-V qualifier]: build-and-release.md#linux-risc-v-release-candidate
@@ -421,3 +421,5 @@ General block/device behavior and paired original-runtime evidence remain open.
 
 [Extensions]: adr/0007-extension-boundary.md
 [HEM probe]: ../experiments/hem-loader/README.md
+
+[PE checksum repair]: commands.md#pe-checksum-repair

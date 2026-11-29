@@ -1,0 +1,390 @@
+//! Cancellable native save staging. The source is replaced only by commit.
+
+#[cfg(test)]
+use super::save_faults::{Fault, fail_at};
+
+#[cfg(windows)]
+use super::normalize_temporary_attributes;
+use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
+use super::save_metadata::ReplacementMetadata;
+#[cfg(windows)]
+use super::save_metadata::WINDOWS_SPARSE_FILE;
+use super::{
+    FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
+    checked_file_read_len, read_file_at, resolved_entry, save_io,
+};
+use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File, Metadata},
+    io::{self, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+};
+
+pub enum SaveStart {
+    Unchanged(FileSource),
+    Staging(SaveJob),
+}
+
+pub enum SaveCommit {
+    Replacement(FileSource),
+    Copy(PathBuf),
+}
+
+enum SaveTarget {
+    Replacement {
+        metadata: Box<ReplacementMetadata>,
+        digest: Box<Sha256>,
+    },
+    Copy(RecoveryBaseline),
+}
+
+struct RecoveryBaseline {
+    file: File,
+    fingerprint: Fingerprint,
+}
+
+impl RecoveryBaseline {
+    fn open(source: &FileSource) -> Result<(Self, Metadata), SaveError> {
+        let file = save_io(
+            "opening a recovery reader for the original file",
+            source.handle.as_file().try_clone(),
+        )?;
+        let baseline = Self {
+            file,
+            fingerprint: source.fingerprint.clone(),
+        };
+        let metadata = save_io(
+            "verifying the original bytes for recovery",
+            baseline.verify(),
+        )?;
+        Ok((baseline, metadata))
+    }
+
+    fn verify(&self) -> io::Result<Metadata> {
+        let metadata = self.file.metadata()?;
+        if Fingerprint::read(&metadata)? != self.fingerprint {
+            return Err(io::Error::other(
+                "the original bytes can no longer be verified for a recovery copy",
+            ));
+        }
+        Ok(metadata)
+    }
+}
+
+impl ByteSource for RecoveryBaseline {
+    fn len(&self) -> u64 {
+        self.fingerprint.len
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+        let count = checked_file_read_len(self.len(), offset, out)?;
+        self.verify()?;
+        let read = read_file_at(&mut self.file, offset, &mut out[..count])?;
+        self.verify()?;
+        Ok(read)
+    }
+}
+
+/// A sibling temporary file owned until the edit is canceled or committed.
+pub struct SaveJob {
+    revision: DocumentRevision,
+    path: PathBuf,
+    temporary: tempfile::NamedTempFile,
+    target: SaveTarget,
+    sparse: bool,
+    buffer: Vec<u8>,
+    copied: u64,
+    total: u64,
+}
+
+impl SaveJob {
+    /// Preserve sparse allocation when a sparse source can be staged sparsely.
+    /// A dense fallback requires a separate confirmed invocation.
+    pub fn begin(
+        document: &Document<FileSource>,
+        allow_dense: bool,
+    ) -> Result<SaveStart, SaveError> {
+        let metadata = document.source().check_save_policy()?;
+        let path = document.source().path().to_path_buf();
+        if !document.is_dirty() {
+            return save_io("refreshing the clean edit session", FileSource::open(path))
+                .map(SaveStart::Unchanged);
+        }
+        require_new_record(&path)?;
+        let target = SaveTarget::Replacement {
+            metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
+            digest: Box::new(Sha256::new()),
+        };
+        Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
+    }
+
+    /// Stage a private recovery copy to a new file. An existing entry is
+    /// rejected even if it appears to be unrelated to the open document.
+    pub fn begin_copy(
+        document: &Document<FileSource>,
+        path: &Path,
+        allow_dense: bool,
+    ) -> Result<Self, SaveError> {
+        let path = save_io(
+            "resolving the recovery copy path",
+            std::path::absolute(path),
+        )?;
+        let path = resolved_entry(&path)?;
+        if resolved_entry(document.source().path()).is_ok_and(|original| original == path) {
+            return Err(SaveError::Unsupported(
+                "choose a new path outside the original file entry",
+            ));
+        }
+        match fs::symlink_metadata(&path) {
+            Ok(_) => {
+                return Err(SaveError::Unsupported(
+                    "the recovery copy path already exists",
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => save_io("checking the recovery copy path", Err(error))?,
+        }
+        let (baseline, metadata) = RecoveryBaseline::open(document.source())?;
+        Self::stage(
+            document,
+            path,
+            SaveTarget::Copy(baseline),
+            &metadata,
+            allow_dense,
+        )
+    }
+
+    fn stage(
+        document: &Document<FileSource>,
+        path: PathBuf,
+        target: SaveTarget,
+        metadata: &Metadata,
+        allow_dense: bool,
+    ) -> Result<Self, SaveError> {
+        let revision = document.revision()?;
+        let parent = path.parent().ok_or(SaveError::Unsupported(
+            "the destination path has no parent directory",
+        ))?;
+        #[cfg(test)]
+        save_io(
+            "creating the temporary save file",
+            fail_at(Fault::StageCreate),
+        )?;
+        let temporary = save_io(
+            "creating the temporary save file",
+            tempfile::Builder::new()
+                .prefix(STAGE_PREFIX)
+                .rand_bytes(STAGE_RANDOM_BYTES)
+                .tempfile_in(parent),
+        )?;
+        if matches!(target, SaveTarget::Replacement { .. }) {
+            check_replacement_owner(&temporary, metadata)?;
+        }
+        let sparse = !allow_dense && source_is_sparse(metadata);
+        if sparse && !supports_sparse(temporary.as_file())? {
+            return Err(SaveError::SparseUnavailable {
+                dense_bytes: document.len(),
+            });
+        }
+        Ok(Self {
+            revision,
+            path,
+            temporary,
+            target,
+            sparse,
+            buffer: vec![0; MAX_READ_BYTES],
+            copied: 0,
+            total: document.len(),
+        })
+    }
+
+    pub const fn is_copy(&self) -> bool {
+        matches!(self.target, SaveTarget::Copy(_))
+    }
+
+    pub const fn progress(&self) -> (u64, u64) {
+        (self.copied, self.total)
+    }
+
+    pub const fn is_staged(&self) -> bool {
+        self.copied == self.total
+    }
+
+    fn validate(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        if !self.revision.matches(document) {
+            return Err(SaveError::Unsupported(
+                "the document changed during save staging. Restart the save.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Copy one bounded chunk. This method never replaces the original.
+    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.validate(document)?;
+        if self.is_staged() {
+            return Ok(());
+        }
+        let offset = FileOffset::new(self.copied);
+        let count = match &mut self.target {
+            SaveTarget::Replacement { .. } => document.read_at(offset, &mut self.buffer)?,
+            SaveTarget::Copy(baseline) => {
+                document.read_at_from(baseline, offset, &mut self.buffer)?
+            }
+        };
+        if count == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "source truncated during save",
+            )
+            .into());
+        }
+        let bytes = &self.buffer[..count];
+        write_chunk(
+            self.temporary.as_file_mut(),
+            self.sparse,
+            offset.get(),
+            bytes,
+        )?;
+        if let SaveTarget::Replacement { digest, .. } = &mut self.target {
+            digest.update(bytes);
+        }
+        self.copied += count as u64;
+        Ok(())
+    }
+
+    /// Finalize staging and verify the newly published file entry.
+    pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
+        self.validate(document)?;
+        if !self.is_staged() {
+            return Err(SaveError::Unsupported(
+                "the temporary save file has not been fully staged",
+            ));
+        }
+        let Self {
+            path,
+            temporary,
+            target,
+            sparse,
+            total,
+            ..
+        } = self;
+        #[cfg(test)]
+        save_io("setting the final file length", fail_at(Fault::StageResize))?;
+        finish_staged_length(temporary.as_file(), sparse, total)?;
+        if let SaveTarget::Replacement { metadata, .. } = &target {
+            metadata.apply(temporary.as_file())?;
+        }
+        #[cfg(windows)]
+        let temporary = normalize_temporary_attributes(temporary)?;
+        #[cfg(test)]
+        save_io("syncing the temporary save file", fail_at(Fault::StageSync))?;
+        save_io(
+            "syncing the temporary save file",
+            temporary.as_file().sync_all(),
+        )?;
+        match target {
+            SaveTarget::Replacement { digest, metadata } => {
+                let pending =
+                    PendingReplacement::arm(temporary, document, digest.finalize().into())?;
+                metadata
+                    .verify_source(document.source())
+                    .and_then(|()| pending.replace(document.source()))
+                    .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
+                pending.finish(path).map(SaveCommit::Replacement)
+            }
+            SaveTarget::Copy(baseline) => {
+                save_io(
+                    "verifying the original bytes before publication",
+                    baseline.verify(),
+                )?;
+                save_io(
+                    "checking temporary file identity",
+                    check_temporary_identity(&temporary),
+                )?;
+                let persisted = save_io(
+                    "creating the recovery copy without replacing an existing file",
+                    temporary
+                        .persist_noclobber(&path)
+                        .map_err(|error| error.error),
+                )?;
+                let verified = FileSource::from_file(path, persisted)
+                    .map_err(SaveError::CopyPublishedButRefreshFailed)?;
+                Ok(SaveCommit::Copy(verified.path))
+            }
+        }
+    }
+}
+
+pub(super) fn source_is_sparse(metadata: &Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        metadata.blocks().saturating_mul(512) < metadata.len()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        metadata.file_attributes() & WINDOWS_SPARSE_FILE != 0
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = metadata;
+        false
+    }
+}
+
+pub(super) fn supports_sparse(temporary: &File) -> Result<bool, SaveError> {
+    #[cfg(unix)]
+    {
+        // Check the actual staging filesystem before committing to a sparse
+        // strategy. Clean up the small probe before writing document bytes.
+        save_io("probing sparse allocation", temporary.set_len(1024 * 1024))?;
+        let sparse = source_is_sparse(&save_io("reading sparse allocation", temporary.metadata())?);
+        save_io("clearing the sparse allocation probe", temporary.set_len(0))?;
+        Ok(sparse)
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows needs FSCTL_SET_SPARSE on the new file. Until the native
+        // adapter can request it, require an explicit dense fallback.
+        let _ = temporary;
+        Ok(false)
+    }
+}
+
+pub(super) fn finish_staged_length(file: &File, sparse: bool, total: u64) -> Result<(), SaveError> {
+    if sparse && save_io("reading the staged file length", file.metadata())?.len() < total {
+        // APFS can allocate the entire zero tail when extending a file with
+        // dirty writes. Sync the written extents before extending the hole.
+        save_io(
+            "syncing sparse extents before setting the final length",
+            file.sync_all(),
+        )?;
+    }
+    save_io("setting the final file length", file.set_len(total))
+}
+
+pub(super) fn write_chunk(
+    output: &mut File,
+    sparse: bool,
+    offset: u64,
+    bytes: &[u8],
+) -> Result<(), SaveError> {
+    if sparse && bytes.iter().all(|byte| *byte == 0) {
+        return Ok(());
+    }
+    // A short write can move the file cursor without completing this chunk.
+    // Each retry starts at the last fully published staging offset.
+    save_io(
+        "seeking to the staged data",
+        output.seek(SeekFrom::Start(offset)),
+    )?;
+    #[cfg(test)]
+    if let Err(error) = fail_at(Fault::PartialWrite) {
+        output.write_all(&bytes[..bytes.len().min(3)])?;
+        return save_io("writing the temporary save file", Err(error));
+    }
+    save_io("writing the temporary save file", output.write_all(bytes))
+}

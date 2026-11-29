@@ -47,7 +47,7 @@ impl<S: ByteSource> Ui<S> {
         let (rows, end) = match self.decode_code_viewport(cursor) {
             Ok(result) => result,
             Err(error) => {
-                self.notice(format!("Code unavailable; raw bytes: {error}"));
+                self.notice_view_error(format!("Code unavailable; raw bytes: {error}"));
                 self.render_bytes(frame, frame.area());
                 return;
             }

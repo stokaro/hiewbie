@@ -313,6 +313,21 @@ pub struct FatSlice {
     pub file: FileRange,
 }
 
+/// On-disk signature declarations. These ranges do not establish validity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImageSignature {
+    Pe {
+        checksum: FileRange,
+        directory: FileRange,
+        certificates: Option<FileRange>,
+    },
+    MachO {
+        command: FileRange,
+        blob: Option<FileRange>,
+        coverage: Option<FileRange>,
+    },
+}
+
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Executable {
@@ -334,6 +349,7 @@ pub struct Executable {
     pub fields: Vec<HeaderField>,
     pub records: Vec<StructureRecord>,
     pub notes: Vec<String>,
+    pub signature: Option<ImageSignature>,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     compressed_sections: Vec<compressed::CompressedSection>,
@@ -397,6 +413,7 @@ impl Executable {
             fields: Vec::new(),
             records: Vec::new(),
             notes: Vec::new(),
+            signature: None,
             elf_dynamic: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
             compressed_sections: Vec::new(),

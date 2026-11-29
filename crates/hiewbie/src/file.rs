@@ -3,14 +3,22 @@
 //! No operation writes through the source handle. Pending edits remain in the
 //! portable document until the caller adopts a successfully returned source.
 
+#[cfg(test)]
+mod save_faults;
+
 mod block_export;
 mod block_import;
 mod patch_export;
+mod recovery;
+mod save;
+mod save_metadata;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
+pub use recovery::{Recovery, RecoveryState, recovery_pending};
+pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
 use std::{
@@ -18,7 +26,7 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
@@ -45,11 +53,12 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 /// Metadata that must stay unchanged while a document is open.
 /// Access time is deliberately excluded because reading can update it.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 struct Fingerprint {
     len: u64,
-    modified: SystemTime,
-    created: Option<SystemTime>,
+    modified: i128,
+    created: Option<i128>,
     read_only: bool,
     #[cfg(unix)]
     unix: (u64, u64, u64, u32, u32, u32, i64, i64),
@@ -65,8 +74,8 @@ impl Fingerprint {
         }
         Ok(Self {
             len: metadata.len(),
-            modified: metadata.modified()?,
-            created: metadata.created().ok(),
+            modified: epoch_nanos(metadata.modified()?),
+            created: metadata.created().ok().map(epoch_nanos),
             read_only: metadata.permissions().readonly(),
             #[cfg(unix)]
             unix: (
@@ -80,6 +89,69 @@ impl Fingerprint {
                 metadata.ctime_nsec(),
             ),
         })
+    }
+
+    fn changed_field(&self, actual: &Self) -> Option<&'static str> {
+        if self == actual {
+            return None;
+        }
+        let basic = [
+            (self.len != actual.len, "length"),
+            (self.modified != actual.modified, "modification time"),
+            (self.created != actual.created, "creation time"),
+            (self.read_only != actual.read_only, "read-only attribute"),
+        ];
+        #[cfg(unix)]
+        let unix = [
+            (
+                self.unix.0 != actual.unix.0 || self.unix.1 != actual.unix.1,
+                "device or inode",
+            ),
+            (self.unix.2 != actual.unix.2, "link count"),
+            (self.unix.3 != actual.unix.3, "mode"),
+            (
+                self.unix.4 != actual.unix.4 || self.unix.5 != actual.unix.5,
+                "owner or group",
+            ),
+            (
+                self.unix.6 != actual.unix.6 || self.unix.7 != actual.unix.7,
+                "change time",
+            ),
+        ];
+        #[cfg(not(unix))]
+        let unix = [];
+        basic
+            .into_iter()
+            .chain(unix)
+            .find_map(|(changed, field)| changed.then_some(field))
+            .or(Some("metadata"))
+    }
+}
+
+fn epoch_nanos(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos() as i128,
+        Err(error) => -(error.duration().as_nanos() as i128),
+    }
+}
+
+/// A property of the open file that prevents replacement saves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplacementRestriction {
+    SymbolicLink,
+    HardLinked,
+    ReadOnly,
+}
+
+impl ReplacementRestriction {
+    fn refusal(self) -> &'static str {
+        match self {
+            Self::SymbolicLink => {
+                "saving through a symbolic link is not supported; open its target directly"
+            }
+            Self::HardLinked => "replacement saving of a hard-linked file is not supported",
+            Self::ReadOnly => "the source file is read-only",
+        }
     }
 }
 
@@ -118,42 +190,47 @@ impl FileSource {
     /// Check both the open handle and the file currently named by the path.
     fn check_unchanged(&self) -> io::Result<()> {
         let current = Handle::from_file(open_regular(&self.path)?)?;
-        let same_metadata = |file: &File| -> io::Result<bool> {
-            Ok(Fingerprint::read(&file.metadata()?)? == self.fingerprint)
+        let change = if current != self.handle {
+            Some("path identity")
+        } else {
+            let opened = Fingerprint::read(&self.handle.as_file().metadata()?)?;
+            let named = Fingerprint::read(&current.as_file().metadata()?)?;
+            self.fingerprint
+                .changed_field(&opened)
+                .or_else(|| self.fingerprint.changed_field(&named))
         };
-        if current != self.handle
-            || !same_metadata(self.handle.as_file())?
-            || !same_metadata(current.as_file())?
-        {
-            return Err(io::Error::other(
-                "the source file changed or was replaced; reopen it before editing or saving",
-            ));
+        if let Some(field) = change {
+            return Err(io::Error::other(format!(
+                "the source file changed or was replaced ({field}); reopen it before editing or saving"
+            )));
         }
         Ok(())
     }
 
-    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+    /// Report the reason a replacement save would be refused.
+    pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
+        self.inspect_save_target()
+            .map(|(_, restriction)| restriction)
+    }
+
+    fn inspect_save_target(&self) -> Result<(Metadata, Option<ReplacementRestriction>), SaveError> {
         save_io(
             "checking source identity and metadata",
             self.check_unchanged(),
         )?;
-        if save_io(
-            "checking the source directory entry",
-            fs::symlink_metadata(&self.path),
-        )?
-        .file_type()
-        .is_symlink()
-        {
-            return Err(SaveError::Unsupported(
-                "saving through a symbolic link is not supported; open its target directly",
-            ));
-        }
         let metadata = save_io(
             "reading source permissions",
             self.handle.as_file().metadata(),
         )?;
+        let entry = save_io(
+            "checking the source directory entry",
+            fs::symlink_metadata(&self.path),
+        )?;
+        if entry.file_type().is_symlink() {
+            return Ok((metadata, Some(ReplacementRestriction::SymbolicLink)));
+        }
         if metadata.permissions().readonly() {
-            return Err(SaveError::Unsupported("the source file is read-only"));
+            return Ok((metadata, Some(ReplacementRestriction::ReadOnly)));
         }
         #[cfg(unix)]
         let links = metadata.nlink();
@@ -165,9 +242,15 @@ impl FileSource {
         .number_of_links();
         #[cfg(any(unix, windows))]
         if links != 1 {
-            return Err(SaveError::Unsupported(
-                "replacement saving of a hard-linked file is not supported",
-            ));
+            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
+        }
+        Ok((metadata, None))
+    }
+
+    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+        let (metadata, restriction) = self.inspect_save_target()?;
+        if let Some(restriction) = restriction {
+            return Err(SaveError::Unsupported(restriction.refusal()));
         }
         Ok(metadata)
     }
@@ -179,26 +262,33 @@ impl ByteSource for FileSource {
     }
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
-        if offset.get() > self.len() || out.len() > MAX_READ_BYTES {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "file read exceeds its offset or buffer limit",
-            ));
-        }
+        let count = checked_file_read_len(self.len(), offset, out)?;
         self.check_unchanged()?;
-        let count = out
-            .len()
-            .min((self.len() - offset.get()).min(MAX_READ_BYTES as u64) as usize);
-        let file = self.handle.as_file_mut();
-        file.seek(SeekFrom::Start(offset.get()))?;
-        let read = loop {
-            match file.read(&mut out[..count]) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                result => break result?,
-            }
-        };
+        let read = read_file_at(self.handle.as_file_mut(), offset, &mut out[..count])?;
         self.check_unchanged()?;
         Ok(read)
+    }
+}
+
+fn checked_file_read_len(len: u64, offset: FileOffset, out: &[u8]) -> io::Result<usize> {
+    if offset.get() > len || out.len() > MAX_READ_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "file read exceeds its offset or buffer limit",
+        ));
+    }
+    Ok(out
+        .len()
+        .min((len - offset.get()).min(MAX_READ_BYTES as u64) as usize))
+}
+
+fn read_file_at(file: &mut File, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+    file.seek(SeekFrom::Start(offset.get()))?;
+    loop {
+        match file.read(out) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
+        }
     }
 }
 
@@ -209,15 +299,35 @@ pub enum SaveError {
     Io(io::Error),
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
+    SparseUnavailable { dense_bytes: u64 },
+    RecoveryRetained(Box<SaveError>),
     ReplacedButRefreshFailed(io::Error),
+    ReplacedButRecoveryCleanupFailed(io::Error),
+    CopyPublishedButRefreshFailed(io::Error),
 }
 
 impl fmt::Display for SaveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(formatter, "save failed before replacement: {error}"),
-            Self::Document(error) => write!(formatter, "save failed before replacement: {error}"),
+            Self::Io(error) => error.fmt(formatter),
+            Self::Document(error) => error.fmt(formatter),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
+            Self::SparseUnavailable { dense_bytes } => write!(
+                formatter,
+                "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
+            ),
+            Self::RecoveryRetained(error) => write!(
+                formatter,
+                "the recovery record remains. Review it with --recovery FILE: {error}"
+            ),
+            Self::CopyPublishedButRefreshFailed(error) => write!(
+                formatter,
+                "the recovery copy was published. Its new path could not be verified: {error}"
+            ),
+            Self::ReplacedButRecoveryCleanupFailed(error) => write!(
+                formatter,
+                "the file was replaced and verified. Recovery record cleanup failed: {error}"
+            ),
             Self::ReplacedButRefreshFailed(error) => write!(
                 formatter,
                 "file was replaced, but its new state could not be verified; reopen it: {error}"
@@ -229,9 +339,13 @@ impl fmt::Display for SaveError {
 impl std::error::Error for SaveError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(error) | Self::ReplacedButRefreshFailed(error) => Some(error),
+            Self::Io(error)
+            | Self::ReplacedButRefreshFailed(error)
+            | Self::ReplacedButRecoveryCleanupFailed(error)
+            | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
-            Self::Unsupported(_) => None,
+            Self::RecoveryRetained(error) => Some(error.as_ref()),
+            Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
     }
 }
@@ -266,6 +380,17 @@ impl std::error::Error for SaveIoContext {
     }
 }
 
+fn resolved_entry(path: &Path) -> Result<PathBuf, SaveError> {
+    let name = path
+        .file_name()
+        .ok_or(SaveError::Unsupported("enter an output file name"))?;
+    let parent = path
+        .parent()
+        .ok_or(SaveError::Unsupported("output path has no parent"))?;
+    let directory = save_io("resolving the output directory", fs::canonicalize(parent))?;
+    Ok(directory.join(name))
+}
+
 fn save_io<T>(operation: &'static str, result: io::Result<T>) -> Result<T, SaveError> {
     result.map_err(|error| {
         SaveError::Io(io::Error::new(
@@ -275,49 +400,20 @@ fn save_io<T>(operation: &'static str, result: io::Result<T>) -> Result<T, SaveE
     })
 }
 
-/// Stream logical bytes to a sibling temporary file, sync it, check the source
-/// again, and atomically replace the original path. The document is not rebased
-/// here: call `Editor::complete_save` only after this returns `Ok`.
-///
-/// This first strategy preserves ordinary permissions and Unix ownership, but
-/// does not promise ACL/xattr preservation, directory-fsync crash durability, or
-/// a cross-process compare-and-swap. A writer racing the final check/rename is
-/// outside the guarantee. Saving is synchronous and uses a 64KiB copy buffer.
+/// Stage and commit synchronously for headless callers. Native terminals drive
+/// the same save job incrementally. The caller adopts only a verified source.
 pub fn save_document(document: &mut Document<FileSource>) -> Result<FileSource, SaveError> {
-    let metadata = document.source().check_save_policy()?;
-    let path = document.source().path().to_path_buf();
-    if !document.is_dirty() {
-        // A clean edit session must not rewrite the file or change its mtime.
-        return save_io("refreshing the clean edit session", FileSource::open(path));
+    let mut job = match SaveJob::begin(document, false)? {
+        SaveStart::Unchanged(source) => return Ok(source),
+        SaveStart::Staging(job) => job,
+    };
+    while !job.is_staged() {
+        job.step(document)?;
     }
-    let parent = path.parent().ok_or(SaveError::Unsupported(
-        "the source path has no parent directory",
-    ))?;
-    let mut temporary = save_io(
-        "creating the temporary save file",
-        tempfile::Builder::new()
-            .prefix(".hiewbie-")
-            .tempfile_in(parent),
-    )?;
-    check_replacement_owner(&temporary, &metadata)?;
-    copy_document(document, temporary.as_file_mut())?;
-    save_io(
-        "preserving file permissions",
-        temporary.as_file().set_permissions(metadata.permissions()),
-    )?;
-    #[cfg(windows)]
-    let temporary = normalize_temporary_attributes(temporary)?;
-    save_io(
-        "syncing the temporary save file",
-        temporary.as_file().sync_all(),
-    )?;
-    document.source().check_save_policy()?;
-    save_io(
-        "checking temporary file identity",
-        check_temporary_identity(&temporary),
-    )?;
-    let persisted = commit_temporary(temporary, &path)?;
-    FileSource::from_file(path, persisted).map_err(SaveError::ReplacedButRefreshFailed)
+    match job.commit(document)? {
+        SaveCommit::Replacement(source) => Ok(source),
+        SaveCommit::Copy(_) => Err(SaveError::Unsupported("expected replacement output")),
+    }
 }
 
 fn check_replacement_owner(
@@ -387,32 +483,8 @@ fn check_temporary_identity(temporary: &tempfile::NamedTempFile) -> io::Result<(
     let named = Handle::from_file(open_regular(temporary.path())?)?;
     if written != named {
         return Err(io::Error::other(
-            "the temporary save file was replaced; the original was not changed",
+            "the temporary save file entry was replaced",
         ));
-    }
-    Ok(())
-}
-
-fn copy_document<S: ByteSource>(
-    document: &mut Document<S>,
-    output: &mut impl Write,
-) -> Result<(), SaveError> {
-    let mut buffer = vec![0; MAX_READ_BYTES];
-    let mut offset = 0;
-    while offset < document.len() {
-        let read = document.read_at(FileOffset::new(offset), &mut buffer)?;
-        if read == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "source truncated during save",
-            )
-            .into());
-        }
-        save_io(
-            "writing the temporary save file",
-            output.write_all(&buffer[..read]),
-        )?;
-        offset += read as u64;
     }
     Ok(())
 }
@@ -420,7 +492,6 @@ fn copy_document<S: ByteSource>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::MemorySource;
 
     #[test]
     fn save_io_errors_retain_the_operation_kind_and_original_error() {
@@ -552,26 +623,5 @@ mod tests {
         fs::remove_file(temporary.path()).unwrap();
         fifo(temporary.path());
         assert!(check_temporary_identity(&temporary).is_err());
-    }
-
-    #[test]
-    fn a_failing_writer_does_not_consume_the_transaction() {
-        struct Full;
-        impl Write for Full {
-            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-                Err(io::Error::other("simulated full disk"))
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-        let mut document = Document::new(MemorySource::new(vec![1; MAX_READ_BYTES + 5]));
-        document
-            .overwrite(FileOffset::new(MAX_READ_BYTES as u64), &[2])
-            .unwrap();
-        assert!(copy_document(&mut document, &mut Full).is_err());
-        assert!(document.is_dirty());
-        assert!(document.undo().unwrap());
-        assert!(!document.is_dirty());
     }
 }

@@ -100,6 +100,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Code | Default labels 1–9, A–Z / 0 | Follow target / return or cycle reference hits in the configured JumpTable order |
 | View | Backspace | Return after goto/find/reference navigation |
 | View | + / - | Save the screen in the first free slot / restore the active slot |
+| View / edit | Alt+S | Save a recovery copy to a new path (hiewbie extension) |
 | View | Alt+1…8 / Alt+Minus / Alt+0 | Restore a numbered slot / remove the active slot / clear all views' bookmarks |
 | Code | Ctrl+F1 / Shift+F1 | Bitness / architecture |
 | Code | / | Resynchronize decoding |

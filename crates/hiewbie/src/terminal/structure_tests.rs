@@ -231,8 +231,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
     assert!(no_data.dialog.is_some());
 }
 
-#[path = "../../../../tests/fixtures/pe_directories.rs"]
-mod pe_directories;
+use super::pe_checksum_fixture as pe_directories;
 
 #[test]
 fn pe_directory_keys_keep_payload_and_descriptor_navigation_separate() {

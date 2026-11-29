@@ -14,8 +14,10 @@ mod integer_edit;
 mod logical_section;
 mod mouse;
 mod patches;
+mod pe_checksum;
 mod pe_header;
 mod render;
+mod save;
 mod screen_export;
 mod search;
 mod strings;
@@ -37,7 +39,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, ExportProgress, FileSource, ImportBudget, PatchExport, SaveError,
-    save_document,
+    SaveJob,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::patch::PatchProgress;
@@ -66,6 +68,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
+use save::{SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -193,7 +196,7 @@ impl Drop for TerminalGuard {
 }
 
 pub(crate) fn run(
-    start: Option<(Editor<FileSource>, &Path)>,
+    start: Option<(Editor<FileSource>, &Path, bool)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
@@ -210,9 +213,13 @@ pub(crate) fn run(
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
     let mut picker = None;
-    let first_argument = start.as_ref().map(|(_, path)| *path);
+    let first_argument = start.as_ref().map(|(_, path, _)| *path);
     let mut ui = match start {
-        Some((editor, path)) => Ui::new(editor, path.to_string_lossy().into_owned()),
+        Some((editor, path, recovery_pending)) => {
+            let mut ui = Ui::new(editor, path.to_string_lossy().into_owned());
+            ui.report_open_file_constraints(recovery_pending);
+            ui
+        }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
             BrowseOutcome::Open(source) => ui_for_picked_file(source, read_only),
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
@@ -225,6 +232,7 @@ pub(crate) fn run(
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
+    let mut save = None;
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
@@ -235,9 +243,11 @@ pub(crate) fn run(
                 Duration::from_millis(100)
             } else if ui.strings_scanning()
                 || ui.logical_section_decoding()
+                || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
+                || save.is_some()
             {
                 Duration::ZERO
             } else if ui.editor.is_searching() || export.is_some() {
@@ -262,6 +272,7 @@ pub(crate) fn run(
                                 &mut export,
                                 &mut import,
                                 &mut patch_export,
+                                &mut save,
                                 &mut last_background_frame,
                             ) {
                                 continue 'draw;
@@ -292,6 +303,7 @@ pub(crate) fn run(
                 &mut export,
                 &mut import,
                 &mut patch_export,
+                &mut save,
                 &mut last_background_frame,
             ) {
                 continue 'draw;
@@ -328,15 +340,20 @@ pub(crate) fn run(
                     files.advance(&mut ui, navigation);
                 }
             }
-            UiAction::Save => match save_document(ui.editor.document_mut()) {
-                Ok(source) => {
-                    ui.editor.complete_save(source);
-                    ui.file_access = FileAccess::Updated;
-                    ui.clear_hex_entry();
-                    ui.hint("Saved; edit transaction completed");
-                }
-                Err(error) => ui.save_failed(error),
-            },
+            UiAction::Save => {
+                save = ui.begin_save(SaveDestination::Original, false);
+            }
+            UiAction::SaveCopy(path) => {
+                save = ui.begin_save(SaveDestination::Copy(path), false);
+            }
+            UiAction::SaveDense(destination) => {
+                save = ui.begin_save(destination, true);
+            }
+            UiAction::CancelSave => {
+                save = None;
+                ui.save_display = None;
+                ui.notice("Save canceled. Pending edits retained.");
+            }
             UiAction::ExportBlock(request) => match BlockExport::begin_with_format(
                 ui.editor.document(),
                 request.range,
@@ -436,6 +453,7 @@ pub(crate) fn run(
             &mut export,
             &mut import,
             &mut patch_export,
+            &mut save,
             &mut last_background_frame,
         );
     }
@@ -447,12 +465,21 @@ fn advance_session(
     export: &mut Option<BlockExport>,
     import: &mut Option<BlockImport>,
     patch_export: &mut Option<PatchExport>,
+    save: &mut Option<SaveJob>,
     last_background_frame: &mut Instant,
 ) -> bool {
     if ui.screen_export.is_some() {
         return false;
     }
-    let mut redraw = false;
+    let changed_save = match ui.progress_save(save) {
+        SaveAdvance::Idle => false,
+        SaveAdvance::Copied => last_background_frame.elapsed() >= Duration::from_millis(50),
+        SaveAdvance::ChangedPhase => true,
+    };
+    if changed_save {
+        *last_background_frame = Instant::now();
+    }
+    let mut redraw = changed_save;
     if let Some(operation) = patch_export {
         match operation.step(ui.editor.document_mut()) {
             Ok(PatchProgress::Progress {
@@ -569,6 +596,13 @@ fn advance_session(
             redraw = true;
         }
     }
+    if ui.checksum_scanning() {
+        ui.advance_checksum();
+        if !ui.checksum_scanning() || last_background_frame.elapsed() >= Duration::from_millis(50) {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
     redraw
 }
 
@@ -599,10 +633,43 @@ fn choose_file(
     }
 }
 
+pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<FileSource>, bool) {
+    let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
+    (
+        Editor::new(Document::new(source), read_only || pending),
+        pending,
+    )
+}
+
+impl Ui<FileSource> {
+    fn report_open_file_constraints(&mut self, pending: bool) {
+        self.recovery_on_open = pending;
+        self.replacement_notice = match self.editor.document().source().replacement_restriction() {
+            Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
+                Some("Symbolic link. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(Some(hiewbie::file::ReplacementRestriction::HardLinked)) => {
+                Some("Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(Some(hiewbie::file::ReplacementRestriction::ReadOnly)) => {
+                Some("Read-only file. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
+            Ok(None) | Err(_) => None,
+        };
+        if self.recovery_on_open {
+            self.notice("Save recovery record found. Run hiewbie --recovery FILE.");
+        } else if let Some(message) = self.replacement_notice {
+            self.notice(message);
+        }
+    }
+}
+
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let label = source.path().to_string_lossy().into_owned();
-    let mut ui = Ui::new(Editor::new(Document::new(source), read_only), label);
+    let (editor, recovery_pending) = open_document(source, read_only);
+    let mut ui = Ui::new(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
+    ui.report_open_file_constraints(recovery_pending);
     ui
 }
 
@@ -612,6 +679,9 @@ enum UiAction {
     BrowseFiles,
     NavigateFile(FileNavigation),
     Save,
+    SaveCopy(std::path::PathBuf),
+    SaveDense(SaveDestination),
+    CancelSave,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -689,6 +759,7 @@ enum Dialog {
     Fill(fill::FillInput),
     Strings(Box<strings::StringBrowser>),
     Patches(Box<patches::PatchBrowser>),
+    PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
@@ -729,6 +800,9 @@ struct Ui<S: ByteSource> {
     assembly_select: bool,
     dialog: Option<Dialog>,
     reopen_required: bool,
+    recovery_on_open: bool,
+    replacement_notice: Option<&'static str>,
+    save_display: Option<SaveDisplay>,
     export_in_progress: bool,
     import_in_progress: bool,
     patch_export_in_progress: bool,
@@ -775,6 +849,9 @@ impl<S: ByteSource> Ui<S> {
             assembly_select: false,
             dialog: None,
             reopen_required: false,
+            recovery_on_open: false,
+            replacement_notice: None,
+            save_display: None,
             export_in_progress: false,
             import_in_progress: false,
             patch_export_in_progress: false,
@@ -790,12 +867,23 @@ impl<S: ByteSource> Ui<S> {
         self.show_hex_message = true;
     }
 
+    fn notice_view_error(&mut self, text: impl AsRef<str>) {
+        // Keep an operation's result visible when the next viewport read also fails.
+        if !self.show_hex_message {
+            self.notice(text);
+        }
+    }
+
     fn hint(&mut self, text: impl AsRef<str>) {
         self.message = escaped_text(text.as_ref());
         self.show_hex_message = false;
     }
 
     fn dispatch(&mut self, command: Command) -> UiAction {
+        if self.recovery_on_open && command == Command::BeginEdit {
+            self.notice("Review the save with hiewbie --recovery FILE, then reopen.");
+            return UiAction::Continue;
+        }
         if !matches!(
             command,
             Command::OpenCalculator
@@ -805,6 +893,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::ExportScreen
                 | Command::OpenExtensions
                 | Command::ReviewPatches
+                | Command::PreviewPeChecksum
                 | Command::ExportPatch
         ) {
             self.pointed_low_nibble = false;
@@ -857,6 +946,11 @@ impl<S: ByteSource> Ui<S> {
             Ok(Effect::BrowseFiles) => UiAction::BrowseFiles,
             Ok(Effect::FileNavigation(navigation)) => UiAction::NavigateFile(navigation),
             Ok(Effect::Save) => UiAction::Save,
+            Ok(Effect::SaveCopy) => {
+                self.clear_dialog_pointer();
+                self.save_display = Some(SaveDisplay::CopyPath(String::new()));
+                UiAction::Continue
+            }
             Ok(Effect::ExportBlock(range)) => {
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
                     range,
@@ -872,6 +966,10 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Ok(Effect::ExportScreen) => UiAction::CaptureScreen,
+            Ok(Effect::PreviewPeChecksum) => {
+                self.open_checksum(None);
+                UiAction::Continue
+            }
             Ok(Effect::ReviewPatches) => {
                 self.open_patches();
                 UiAction::Continue
@@ -1018,8 +1116,14 @@ impl<S: ByteSource> Ui<S> {
 
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
+        if self.save_display.is_some() {
+            return;
+        }
         if let Some(prompt) = &mut self.screen_export {
             prompt.reject_paste();
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::PeChecksum(_))) {
             return;
         }
         if matches!(self.dialog, Some(Dialog::Patches(_))) {
@@ -1038,15 +1142,24 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn save_failed(&mut self, error: SaveError) {
-        if let SaveError::ReplacedButRefreshFailed(error) = error {
-            // Replacement already happened. Retain the overlay until explicit
-            // exit, but do not write through the stale source or claim rollback.
-            self.reopen_required = true;
-            self.notice(format!(
-                "File replaced; reopen required. Esc exits. Verification failed: {error}"
-            ));
-        } else {
-            self.notice(format!("Save failed; pending edits retained: {error}"));
+        match error {
+            SaveError::RecoveryRetained(error) => self.notice(format!(
+                "Save needs review. Run hiewbie --recovery FILE. {error}"
+            )),
+            SaveError::ReplacedButRefreshFailed(error) => {
+                // The replacement happened. Stop writes through the stale source.
+                self.reopen_required = true;
+                self.notice(format!(
+                    "File replaced; reopen required. Esc exits. Verification failed: {error}"
+                ));
+            }
+            SaveError::ReplacedButRecoveryCleanupFailed(error) => {
+                self.reopen_required = true;
+                self.notice(format!(
+                    "File saved and verified. Recovery record remains. Esc exits. {error}"
+                ));
+            }
+            error => self.notice(format!("Save failed; pending edits retained: {error}")),
         }
     }
 
@@ -1072,6 +1185,9 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             };
+        }
+        if self.save_display.is_some() {
+            return self.save_key(key);
         }
         if let Some(prompt) = &mut self.screen_export {
             return match prompt.key(key) {
@@ -1145,6 +1261,22 @@ impl<S: ByteSource> Ui<S> {
             || (key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n'))
         {
             return self.dispatch(Command::OpenExtensions);
+        }
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('s' | 'S'), KeyModifiers::ALT)
+        ) {
+            if self.pending_nibble.is_some() {
+                self.notice("Complete the hex byte or press Backspace to cancel it.");
+                return UiAction::Continue;
+            }
+            return self.dispatch(Command::SaveCopy);
+        }
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('k' | 'K'), KeyModifiers::ALT)
+        ) {
+            return self.dispatch(Command::PreviewPeChecksum);
         }
         if is_control_char(key, 'u')
             || matches!(
@@ -1375,10 +1507,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
-        if self.screen_export.is_some() {
+        if self.screen_export.is_some()
+            || matches!(self.save_display, Some(SaveDisplay::CopyPath(_)))
+        {
             return true;
         }
         if self.reopen_required
+            || self.save_display.is_some()
             || self.export_in_progress
             || self.import_in_progress
             || self.patch_export_in_progress
@@ -1416,7 +1551,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn editing_caret_visible(&self) -> bool {
-        self.editor.is_editing() && self.dialog.is_none() && self.screen_export.is_none()
+        self.editor.is_editing()
+            && self.dialog.is_none()
+            && self.screen_export.is_none()
+            && self.save_display.is_none()
     }
 
     fn page_step(&self) -> i64 {
@@ -1491,6 +1629,9 @@ impl<S: ByteSource> Ui<S> {
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
             self.file_access = FileAccess::Write;
+            if let Some(message) = self.replacement_notice {
+                self.notice(message);
+            }
         }
         action
     }
@@ -1835,6 +1976,10 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::Patches(patches) => return self.patches_key(patches, key),
+            Dialog::PeChecksum(dialog) => {
+                self.checksum_key(dialog, key);
+                return UiAction::Continue;
+            }
             Dialog::LogicalSection(section) => {
                 self.logical_section_key(section, key);
                 return UiAction::Continue;
