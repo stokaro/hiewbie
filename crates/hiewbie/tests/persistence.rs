@@ -227,6 +227,44 @@ fn save_replaces_the_path_while_existing_readers_retain_original_bytes() {
     assert_eq!(&saved, b"EDIT");
 }
 
+#[cfg(target_os = "freebsd")]
+#[test]
+fn two_ufs_replacement_saves_keep_the_live_document_usable() {
+    for _ in 0..16 {
+        let (_directory, path, mut document) = fixture(b"old bytes");
+        for replacement in [b'O', b'X'] {
+            document
+                .overwrite(FileOffset::new(0), &[replacement])
+                .unwrap();
+            let saved = save_document(&mut document).unwrap();
+            document.rebase(saved);
+            assert_eq!(fs::read(&path).unwrap()[0], replacement);
+            let mut observed = [0];
+            document.read_at(FileOffset::new(0), &mut observed).unwrap();
+            assert_eq!(observed, [replacement]);
+        }
+    }
+}
+
+#[cfg(target_os = "freebsd")]
+#[test]
+fn ufs_refuses_external_writes_with_original_length_and_mtime() {
+    use std::io::Write;
+
+    let (_directory, path, mut document) = fixture(b"old bytes");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut external = fs::OpenOptions::new().write(true).open(&path).unwrap();
+    external.write_all(b"BAD bytes").unwrap();
+    external.set_modified(modified).unwrap();
+    drop(external);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+
+    assert!(save_document(&mut document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"BAD bytes");
+    assert!(document.is_dirty());
+}
+
 #[test]
 fn discard_and_clean_save_do_not_rewrite_the_original() {
     let (_directory, path, mut document) = fixture(b"original");

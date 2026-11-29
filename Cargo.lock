@@ -346,6 +346,7 @@ name = "hiewbie"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-freebsd-watch",
  "libc",
  "ratatui",
  "rustix",
@@ -372,6 +373,13 @@ dependencies = [
  "sha2",
  "yaxpeax-arch",
  "yaxpeax-arm",
+]
+
+[[package]]
+name = "hiewbie-freebsd-watch"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

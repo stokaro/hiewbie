@@ -161,6 +161,8 @@ pub struct FileSource {
     path: PathBuf,
     handle: Handle,
     fingerprint: Fingerprint,
+    #[cfg(target_os = "freebsd")]
+    ufs_watch: Option<hiewbie_freebsd_watch::UfsWatch>,
 }
 
 impl FileSource {
@@ -172,11 +174,17 @@ impl FileSource {
 
     fn from_file(path: PathBuf, file: File) -> io::Result<Self> {
         let handle = Handle::from_file(file)?;
+        #[cfg(target_os = "freebsd")]
+        let ufs_watch = hiewbie_freebsd_watch::UfsWatch::open(handle.as_file())
+            .ok()
+            .flatten();
         let fingerprint = Fingerprint::read(&handle.as_file().metadata()?)?;
         let source = Self {
             path,
             handle,
             fingerprint,
+            #[cfg(target_os = "freebsd")]
+            ufs_watch,
         };
         source.check_unchanged()?;
         Ok(source)
@@ -195,9 +203,7 @@ impl FileSource {
         } else {
             let opened = Fingerprint::read(&self.handle.as_file().metadata()?)?;
             let named = Fingerprint::read(&current.as_file().metadata()?)?;
-            self.fingerprint
-                .changed_field(&opened)
-                .or_else(|| self.fingerprint.changed_field(&named))
+            self.observed_change(&opened, &named)?
         };
         if let Some(field) = change {
             return Err(io::Error::other(format!(
@@ -205,6 +211,30 @@ impl FileSource {
             )));
         }
         Ok(())
+    }
+
+    fn observed_change(
+        &self,
+        opened: &Fingerprint,
+        named: &Fingerprint,
+    ) -> io::Result<Option<&'static str>> {
+        let opened = self.fingerprint.changed_field(opened);
+        let named = self.fingerprint.changed_field(named);
+        #[cfg(target_os = "freebsd")]
+        if let Some(watch) = &self.ufs_watch {
+            // UFS can advance ctime as part of deferred link bookkeeping.
+            // Accept only ctime drift with no changes reported on this vnode.
+            match watch.has_change() {
+                Ok(false) => {
+                    return Ok(opened
+                        .filter(|field| *field != "change time")
+                        .or_else(|| named.filter(|field| *field != "change time")));
+                }
+                Ok(true) => return Ok(opened.or(named).or(Some("filesystem notification"))),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(opened.or(named))
     }
 
     /// Report the reason a replacement save would be refused.

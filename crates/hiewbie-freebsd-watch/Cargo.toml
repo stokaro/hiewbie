@@ -1,0 +1,14 @@
+[package]
+name = "hiewbie-freebsd-watch"
+description = "FreeBSD UFS vnode change notifications for hiewbie"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(target_os = "freebsd")'.dependencies]
+libc = "=0.2.191"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
