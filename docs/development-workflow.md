@@ -101,7 +101,11 @@ full-image staging, then requires Escape to report completed cancellation
 within one second, including PTY settling. It verifies the source entry,
 bytes, length, and mtime, and retries the retained edit. The stalled checkpoint
 worker test separately checks that the terminal acknowledges cancellation and
-redraws before the filesystem call returns.
+redraws before the filesystem call returns. The interrupted-save scenario
+kills only the editor that it launched and requires a SIGKILL exit status.
+The ordinary session checks still require exact terminal restoration.
+The recovery replay uses a generated sparse file and the shipped CLI, then
+reopens the verified copy in a fresh PTY.
 
 Patch export also has an independent, standard-library format verifier. Its
 malformed-input, source-precondition and publication regressions run in every

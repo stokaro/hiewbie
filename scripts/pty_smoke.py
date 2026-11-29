@@ -20,6 +20,7 @@ import codecs
 from collections.abc import Iterator
 import contextlib
 import errno
+import hashlib
 import json
 from itertools import count
 import os
@@ -125,7 +126,8 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
     Darwin revokes a controlling terminal when its session leader exits. The
     editor therefore inherits this supervisor's session and foreground group.
     Only the supervisor inherits these pipes; it sends the editor's exact signed
-    returncode, then waits for validation acknowledgement. EOF cancels the run.
+    returncode, then waits for validation acknowledgement. A crash test may
+    request SIGKILL for the editor through the control pipe. EOF cancels the run.
     """
     editor: subprocess.Popen[bytes] | None = None
     deadline = time.monotonic() + SESSION_SECONDS + 5.0
@@ -142,8 +144,11 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
                 reported = True
             ready, _, _ = select.select([release_fd], [], [], 0.025)
             if ready:
-                acknowledgement = os.read(release_fd, 1)
-                return 0 if reported and acknowledgement == b"V" else 1
+                request = os.read(release_fd, 1)
+                if request == b"K" and not reported:
+                    editor.kill()
+                    continue
+                return 0 if reported and request == b"V" else 1
         return 1
     finally:
         # Parent cancellation closes release_fd's writer. Reap the editor before
@@ -497,14 +502,17 @@ class PtySession:
             if returncode is not None:
                 return returncode
 
-    def finish(self) -> None:
+    def wait_for_editor_exit(self) -> int:
         deadline = min(self.deadline, time.monotonic() + 5.0)
-        while self.poll_editor() is None:
+        while (returncode := self.poll_editor()) is None:
             if time.monotonic() >= deadline:
                 self.fail("exit deadline expired")
             self.read_available(0.05)
         self.read_available()
-        if self.editor_returncode != 0:
+        return returncode
+
+    def finish(self) -> None:
+        if self.wait_for_editor_exit() != 0:
             self.fail(f"expected successful editor exit, received {self.editor_returncode}")
         # Keep the controlling session leader alive through this exact assertion.
         # Skipping ENOTTY would hide both harness errors and failed restoration.
@@ -512,6 +520,20 @@ class PtySession:
         for entered, restored, name in TERMINAL_MODES:
             if self.output.rfind(restored) <= self.output.rfind(entered):
                 self.fail(f"missing final {name} restoration sequence")
+        self.finish_supervisor()
+
+    def crash_editor(self) -> None:
+        """Crash the owned editor and require its exact signal exit status."""
+        if self.poll_editor() is not None:
+            self.fail("cannot crash an editor that has already exited")
+        self.steps.append("Kill the owned editor")
+        os.write(self.release_writer, b"K")
+        returncode = self.wait_for_editor_exit()
+        if returncode != -signal.SIGKILL:
+            self.fail(f"expected editor SIGKILL, received {returncode}")
+        self.finish_supervisor()
+
+    def finish_supervisor(self) -> None:
         os.write(self.release_writer, b"V")
         os.close(self.release_writer)
         self.release_writer = None
@@ -1037,6 +1059,115 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         f"PASS: Escape cancels native save staging beyond 4 GiB in {cancel_elapsed:.3f}s "
         "including PTY settling; a retry retains the edit"
     )
+
+
+def recover_interrupted_save(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = directory / "interrupted.bin"
+    output = directory / "recovered.bin"
+    prefix = b"ABCD"
+    tail = b"end"
+    gap = 256 * 1024 * 1024
+    zeros = bytes(1024 * 1024)
+
+    with source.open("wb") as file:
+        file.write(prefix)
+        file.seek(gap, os.SEEK_CUR)
+        file.write(tail)
+    opened = source.stat()
+    if opened.st_blocks * 512 >= opened.st_size:
+        print("SKIP: interrupted-save fixture requires a sparse filesystem")
+        return
+
+    def expected_digest(start: bytes) -> bytes:
+        digest = hashlib.sha256(start)
+        for _ in range(gap // len(zeros)):
+            digest.update(zeros)
+        digest.update(tail)
+        return digest.digest()
+
+    def file_digest(path: Path) -> bytes:
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            while chunk := file.read(len(zeros)):
+                digest.update(chunk)
+        return digest.digest()
+
+    def recovery_command(*args: str, message: bytes, succeeds: bool = True) -> None:
+        result = subprocess.run(
+            [str(binary), *args, "--", source.name],
+            cwd=directory,
+            capture_output=True,
+            timeout=SESSION_SECONDS,
+        )
+        response = result.stdout if succeeds else result.stderr
+        if (result.returncode == 0) != succeeds or message not in response:
+            raise SmokeFailure(
+                f"interrupted-save CLI returned {result.returncode} for {args[0]}: "
+                f"{bytes(response[-FAILURE_TAIL_BYTES:])!r}"
+            )
+
+    with PtySession(binary, source, "crash an actual F9 save during staging") as session:
+        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+        session.send(F3 + b"\x02" + b"58", "Insert X with the Ctrl+B mode toggle")
+        session.steps.append("Start F9 replacement")
+        if os.write(session.master, F9) != len(F9):
+            session.fail("incomplete F9 write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while time.monotonic() < deadline:
+            records = tuple(directory.glob(".hiewbie-recovery-*.json"))
+            stages = tuple(directory.glob(".hiewbie-save-*"))
+            metadata = file_stat(stages[0]) if len(stages) == 1 else None
+            if len(records) == 1 and metadata is not None and 0 < metadata.st_size < opened.st_size:
+                journal, stage = records[0], stages[0]
+                session.crash_editor()
+                break
+            session.read_available(0.025)
+        else:
+            session.fail("did not observe a checkpoint alongside a partially written stage")
+
+    current = source.stat()
+    if not os.path.samestat(opened, current) or current.st_mtime_ns != opened.st_mtime_ns:
+        raise SmokeFailure("the interrupted precommit save changed the named source or its mtime")
+    if file_digest(source) != expected_digest(prefix):
+        raise SmokeFailure("the interrupted save changed the opening source bytes")
+
+    recovery_command("--recovery", message=b"checkpoint can reconstruct")
+    record = journal.read_bytes()
+    corrupt = record[:-1] + bytes([record[-1] ^ 1])
+    journal.write_bytes(corrupt)
+    recovery_command("--recover-copy", output.name, message=b"digest", succeeds=False)
+    recovery_command("--clear-recovery", message=b"digest", succeeds=False)
+    if output.exists() or not stage.exists() or not journal.exists():
+        raise SmokeFailure("corrupt recovery unexpectedly published bytes or removed the stage")
+    journal.write_bytes(record)
+
+    with PtySession(binary, source, "startup recognizes the interrupted save") as session:
+        if b"Save recovery record found" not in session.output:
+            session.fail("restart did not report the recovery record")
+        session.send(F3, "Refuse editing the unresolved source", expect_output=b"reopen.")
+        session.send(ESC, "Leave the source unchanged", expect_exit=True)
+        session.finish()
+
+    recovery_command("--recover-copy", source.name, message=b"separate recovery output", succeeds=False)
+    recovery_command("--recover-copy", output.name, message=b"Recovery copy published")
+    recovery_command("--recover-copy", output.name, message=b"already exists", succeeds=False)
+    expected = expected_digest(b"ABXCD")
+    if output.stat().st_size != opened.st_size + 1 or file_digest(output) != expected:
+        raise SmokeFailure("recovered bytes differ from the single intended insertion")
+    recovery_command("--clear-recovery", message=b"Recovery record cleared")
+    if journal.exists() or stage.exists():
+        raise SmokeFailure("clearing recovery left the checkpoint or partial stage")
+
+    with PtySession(binary, output, "adopt the recovered file as a new source") as session:
+        session.send(F4 + F2 + F5 + b"2\r", "Go to the recovered inserted byte")
+        session.send(F3 + b"59" + BACKSPACE, "Overwrite X and restore it from the recovered baseline")
+        session.send(F9, "Finish the clean edit")
+        session.send(F10, "Close the recovered file", expect_exit=True)
+        session.finish()
+    if file_digest(output) != expected or file_digest(source) != expected_digest(prefix):
+        raise SmokeFailure("reopening recovery changed bytes or reapplied the insertion")
+    print("PASS: process crash during F9, CLI recovery, corruption refusal, and exact reopen")
 
 
 def recovery_copy(binary: Path, directory: Path) -> None:
@@ -2711,6 +2842,7 @@ def main() -> int:
             structural_restore(binary, root / "structural-restore")
             print("PASS: F3/Backspace distinguish a pending insertion from a saved source byte")
             cancel_staged_save(binary, root / "save-cancel")
+            recover_interrupted_save(binary, root / "interrupted-save")
             recovery_copy(binary, root / "save-copy")
             linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)

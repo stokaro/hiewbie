@@ -309,8 +309,11 @@ regressions terminate the actual save job after checkpoint publication,
 after a partial stage write, before metadata application, before its flush,
 before replacement, and before reopening the committed file. The copied bytes
 are verified against independent expected bytes. These tests stop processes
-and do not simulate power loss.
-
+and do not simulate power loss. The [Unix PTY scenario](../../scripts/pty_smoke.py)
+drives a real F9 insertion, stops the editor while the checkpoint and partial
+stage exist, and verifies startup diagnostics. It uses the shipped CLI to
+reject a corrupt checkpoint, publish an exact copy, and clear the record.
+Reopening the copy establishes the recovered bytes as its saved baseline.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
 save path with real staged files and injected I/O failures:

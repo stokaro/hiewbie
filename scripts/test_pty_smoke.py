@@ -151,6 +151,12 @@ class PtyLifecycleTests(unittest.TestCase):
             session.finish()
             self.assertEqual(session.process.returncode, 0)
 
+    def test_intentional_crash_reaps_the_editor_and_its_owner(self) -> None:
+        with self.session() as session:
+            session.crash_editor()
+            self.assertEqual(session.editor_returncode, -signal.SIGKILL)
+            self.assertEqual(session.process.returncode, 0)
+
     def test_delayed_nonzero_editor_exit_is_captured_after_terminal_output(self) -> None:
         with self.session(exit_code=7) as session:
             session.send(b"d", "delayed nonzero mock exit", expect_exit=True)
