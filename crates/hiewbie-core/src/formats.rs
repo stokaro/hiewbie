@@ -320,6 +320,8 @@ pub enum AddressError {
     Ambiguous,
     Overflow,
     NoImageBase,
+    NoCurrentSection,
+    OutsideSection,
 }
 
 impl fmt::Display for AddressError {
@@ -330,6 +332,8 @@ impl fmt::Display for AddressError {
             Self::Ambiguous => "address belongs to overlapping mappings",
             Self::Overflow => "address arithmetic overflow",
             Self::NoImageBase => "this format declares no RVA image base",
+            Self::NoCurrentSection => "cursor is outside a backed PE section",
+            Self::OutsideSection => "offset is outside the current PE section",
         })
     }
 }
@@ -346,6 +350,20 @@ impl Executable {
             selected_slice: self.selected_slice,
             index,
         })
+    }
+
+    /// Resolve a documented PE section-local dotted address. Other dotted
+    /// values use the caller's ordinary absolute virtual-address mapping.
+    pub(crate) fn pe_local_offset(
+        &self,
+        cursor: FileOffset,
+        value: u64,
+    ) -> Result<Option<FileOffset>, AddressError> {
+        if matches!(self.format, BinaryFormat::Pe32 | BinaryFormat::Pe64) {
+            pe::local_offset(self, cursor, value)
+        } else {
+            Ok(None)
+        }
     }
 
     pub fn file_to_va(&self, offset: FileOffset) -> Result<VirtualAddress, AddressError> {
