@@ -96,7 +96,9 @@ impl FillInput {
                     EntryColumn::Hex => EntryColumn::Ascii,
                     EntryColumn::Ascii => EntryColumn::Hex,
                 };
-                self.position = self.bytes.len() * 2;
+                // Both fields edit the same byte. In particular, a padded
+                // high digit is still the byte under the ASCII caret.
+                self.position -= self.position % 2;
             }
             (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
             (KeyCode::Home, KeyModifiers::NONE) => self.position = 0,

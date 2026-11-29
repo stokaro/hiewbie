@@ -3035,7 +3035,7 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
     assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10 ░"));
     key(&mut ui, KeyCode::Tab);
     terminal.draw(|frame| ui.render(frame)).unwrap();
-    assert_eq!(terminal.get_cursor_position().unwrap(), (15, 11).into());
+    assert_eq!(terminal.get_cursor_position().unwrap(), (14, 11).into());
     assert_eq!(terminal.backend().buffer()[(13, 11)].bg, Color::Cyan);
     assert_eq!(terminal.backend().buffer()[(13, 13)].bg, Color::Gray);
 
@@ -3046,6 +3046,22 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), b"012345");
+}
+
+#[test]
+fn block_fill_tab_leaves_an_unfinished_hex_byte_under_the_ascii_caret() {
+    let mut ui = ui(b"01234");
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::Tab);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), (13, 11).into());
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_fill();
+    assert_eq!(bytes(&mut ui), b"AAAAA");
 }
 
 #[test]

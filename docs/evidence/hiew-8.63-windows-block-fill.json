@@ -31,6 +31,7 @@
   "observations": [
     {"action": "Enter ABCD in the initial Hex field and confirm once.", "marked_result_hex": "AB CD AB"},
     {"action": "Enter A in Hex and confirm.", "marked_result_hex": "A0 A0 A0"},
+    {"action": "Enter one Hex digit A, switch to ASCII with Tab, type A and confirm.", "ascii_caret_after_tab_xy": [13, 11], "marked_result_hex": "41 41 41"},
     {"action": "Enter A B1 in Hex and confirm.", "marked_result_hex": "AB 10 AB"},
     {"action": "Switch to ASCII with Tab, enter 1234, and confirm.", "marked_result_hex": "31 32 33"},
     {"action": "Press Enter with an empty pattern, or cancel the form with Esc.", "marked_result_hex": "22 23 24"},
@@ -39,11 +40,11 @@
   "hiewbie_comparison": {
     "target": "x86_64-pc-windows-gnu",
     "execution": "Native Windows process in the same container class",
-    "matched_dialog_cells": "Outer panel, double frame, and fields on first open, after one and two Hex digits, on ASCII focus, and on nested assembler entry",
+    "matched_dialog_cells": "Outer panel, double frame, and fields on first open, after one and two Hex digits, on ASCII focus with an empty or partially entered pattern, and on nested assembler entry",
     "matched_main_dialog_attributes": "Rows 10 through 14 in each checked state",
-    "matched_caret_xy": [[13, 13], [14, 13], [16, 13], [13, 11], [8, 16]],
+    "matched_caret_xy": [[13, 13], [14, 13], [16, 13], [13, 11], [13, 11], [8, 16]],
     "hiewbie_native_caret_size_percent": 25,
-    "persisted_marked_bytes_after_explicit_save": ["AB CD AB", "31 32 33", "90 AB 90", "A0 A0 A0"],
+    "persisted_marked_bytes_after_explicit_save": ["AB CD AB", "31 32 33", "90 AB 90", "A0 A0 A0", "41 41 41"],
     "canceled_draft_marked_bytes": "22 23 24",
     "untouched_bytes_preserved_in_all_cases": true
   },
