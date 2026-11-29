@@ -15,9 +15,10 @@ use windows_sys::Win32::{
         Authorization::{GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo},
         DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, GetAclInformation, GetLengthSid,
         GetSecurityDescriptorControl, GetSecurityDescriptorSacl, GetTokenInformation,
-        InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
-        PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT, SE_DACL_PROTECTED, TOKEN_QUERY,
-        TOKEN_USER, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
+        INHERITED_ACE, InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION,
+        OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT,
+        SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        UNPROTECTED_DACL_SECURITY_INFORMATION,
     },
     Storage::FileSystem::{
         FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
@@ -337,15 +338,16 @@ fn private_acl() -> io::Result<Words> {
 }
 
 fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
-    let flag = if dacl.protected {
-        PROTECTED_DACL_SECURITY_INFORMATION
+    let explicit;
+    let (flag, acl) = if dacl.protected {
+        (PROTECTED_DACL_SECURITY_INFORMATION, dacl.acl.as_ref())
     } else {
-        UNPROTECTED_DACL_SECURITY_INFORMATION
+        // Windows can regenerate inherited entries from the parent. Give it
+        // only explicit entries, then compare the full, ordered result.
+        explicit = dacl.acl.as_ref().map(explicit_aces).transpose()?;
+        (UNPROTECTED_DACL_SECURITY_INFORMATION, explicit.as_ref())
     };
-    let acl = dacl
-        .acl
-        .as_ref()
-        .map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
+    let acl = acl.map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
     // SAFETY: The ACL pointer is null for an explicit null DACL or points to
     // a valid, aligned owned ACL. The descriptor stays open for the call.
     status(unsafe {
@@ -359,6 +361,40 @@ fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
             ptr::null(),
         )
     })
+}
+
+fn explicit_aces(acl: &Words) -> io::Result<Words> {
+    const WORD_BYTES: usize = size_of::<u32>();
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid Windows ACL entry size");
+    let (header, mut remaining) = acl
+        .0
+        .split_at_checked(size_of::<ACL>() / WORD_BYTES)
+        .ok_or_else(invalid)?;
+    let mut words = header.to_vec();
+    let mut count = 0;
+    for _ in 0..header[1] {
+        // Each Windows ACE header is one little-endian word.
+        let [_, flags, size_low, size_high] = remaining.first().ok_or_else(invalid)?.to_le_bytes();
+        let size = usize::from(u16::from_le_bytes([size_low, size_high]));
+        if size < WORD_BYTES || !size.is_multiple_of(WORD_BYTES) {
+            return Err(invalid());
+        }
+        let (entry, tail) = remaining
+            .split_at_checked(size / WORD_BYTES)
+            .ok_or_else(invalid)?;
+        if u32::from(flags) & INHERITED_ACE == 0 {
+            words.extend_from_slice(entry);
+            count += 1;
+        }
+        remaining = tail;
+    }
+    if !remaining.is_empty() {
+        return Err(invalid());
+    }
+    let len = (words.len() * WORD_BYTES) as u32;
+    words[0] = (header[0] & 0xff) | (len << 16);
+    words[1] = count;
+    Ok(Words(words))
 }
 
 fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()> {

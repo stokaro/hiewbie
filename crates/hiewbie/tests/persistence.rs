@@ -354,7 +354,9 @@ mod windows {
         let output = std::process::Command::new("powershell.exe")
             .args([
                 "-NoProfile", "-NonInteractive", "-Command",
-                "$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; $a.Sddl",
+                // Windows can set the DACL's auto-inheritance bookkeeping
+                // marker when it recomputes the same inherited ACEs.
+                r"$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; [regex]::Replace($a.Sddl, 'D:(P?)(AR)?AI(?=\(|$|S:)', 'D:$1$2')",
             ])
             .env("HIEWBIE_ACL_FIXTURE", path)
             .output()
@@ -384,13 +386,15 @@ mod windows {
 
     #[test]
     fn windows_replacement_preserves_ownership_and_protected_or_inherited_dacl() {
-        for protected in [false, true] {
+        for (protected, explicit_entry) in [(false, false), (false, true), (true, true)] {
             let (directory, path, document) = fixture(b"original");
             drop(document);
             if protected {
                 acl_command(&path, &["/inheritance:d"]);
             }
-            acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+            if explicit_entry {
+                acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+            }
             let expected = acl_details(&path);
             assert_eq!(expected.lines().next() == Some("True"), protected);
             let mut document = Document::new(FileSource::open(&path).unwrap());
