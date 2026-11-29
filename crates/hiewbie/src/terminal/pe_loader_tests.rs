@@ -25,13 +25,13 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
 
 #[test]
 fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
-    let original = fixture::image(32, true);
+    let mut original = fixture::image(32, true);
+    let delay_descriptor = 0x98 + 96 + 13 * 8;
+    original[delay_descriptor..delay_descriptor + 8].fill(0);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::Char('n'));
-    for _ in 0..4 {
-        key(&mut ui, KeyCode::Down);
-    }
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Down);
     let output = screen(&mut ui, 100, 25);
     assert!(output.contains("forward.dll"));
     assert!(output.contains("bound forwarder from probe.dll"));

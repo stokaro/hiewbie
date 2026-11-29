@@ -40,7 +40,10 @@ fn pe_loader_cli_reports_thunks_dependencies_and_external_debug_references() {
     assert!(structures.contains("unknown CodeView signature"));
     fixture::dword(&mut sample, fixture::DELAY, 2);
     fs::write(&path, &sample).unwrap();
-    assert!(run(&["--imports"]).contains("reserved attributes in PE delay import descriptor"));
+    let imports = run(&["--imports"]);
+    assert!(imports.contains("reserved attributes in PE delay import descriptor"));
+    assert!(imports.contains("dependency forward.dll"));
+    assert!(!imports.contains("import named_symbol"));
     assert!(run(&["--symbols"]).contains("symbol absolute_long_symbol"));
     assert!(run(&["--dump", "--offset", "0x300"]).contains("02 00 00 00"));
     assert_eq!(fs::read(&path).unwrap(), sample);

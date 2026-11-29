@@ -131,7 +131,7 @@ impl<S: ByteSource> Ui<S> {
                 table
                     .entries
                     .iter()
-                    .filter(|symbol| page.symbol_kind().is_none_or(|kind| symbol.kind == kind))
+                    .filter(|symbol| symbol.kind.matches_view(page.symbol_kind()))
                     .count()
             });
         }

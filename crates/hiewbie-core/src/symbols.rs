@@ -32,6 +32,12 @@ pub enum SymbolKind {
     Export,
 }
 
+impl SymbolKind {
+    pub fn matches_view(self, filter: Option<Self>) -> bool {
+        filter.is_none_or(|kind| self == kind || (kind == Self::Import && self == Self::Dependency))
+    }
+}
+
 impl std::fmt::Display for SymbolKind {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {

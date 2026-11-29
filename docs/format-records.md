@@ -117,7 +117,7 @@ RVA without a span.
 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
-| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal thunks and file slots. Symbols shows associated DLL and forwarder records |
+| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal thunks, file slots, DLL descriptors, and bound forwarder records |
 | COFF Symbol Table | Exact pointer/count descriptor and bounded table range. Symbols shows short/long names and checked section-relative definitions |
 | Exception, TLS, Load Configuration, remaining declared indices | Raw descriptor and checked bytes. Machine-specific unwind records, callbacks, versioned loader fields and remaining payloads stay uninterpreted |
 
