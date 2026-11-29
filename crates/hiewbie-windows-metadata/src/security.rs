@@ -214,12 +214,27 @@ fn verify_publication(handle: BorrowedHandle<'_>, source: &Snapshot) -> io::Resu
         io::Error::new(
             error.kind(),
             format!(
-                "{error}. {filesystem} descriptor control flags (source {:#06x}, stage {:#06x})",
+                "{error}. {filesystem} backup descriptors match: {}. Control flags {:#06x}/{:#06x}; first raw ACE flags {:02x?}/{:02x?}",
+                source.descriptor == staged,
                 control(&source.descriptor),
                 control(&staged),
+                first_backup_ace_flags(&source.descriptor),
+                first_backup_ace_flags(&staged),
             ),
         )
     })
+}
+
+fn first_backup_ace_flags(descriptor: &[u8]) -> Option<u8> {
+    // SECURITY_DESCRIPTOR_RELATIVE stores the DACL offset at byte 16.
+    // The ACL header contains the entry count and is eight bytes long.
+    let offset = u32::from_le_bytes(descriptor.get(16..20)?.try_into().ok()?) as usize;
+    if offset == 0 {
+        return None;
+    }
+    let acl = descriptor.get(offset..)?.first_chunk::<10>()?;
+    let entries = u16::from_le_bytes([acl[4], acl[5]]);
+    (entries != 0).then_some(acl[9])
 }
 
 struct Descriptor(NonNull<c_void>);
