@@ -1,12 +1,12 @@
 # ELF sections and relocation records
 
 The portable ELF reader exposes program headers, section headers, ordinary
-REL/RELA records and section-backed RELR in ELF32/ELF64 and both data byte
-orders. The native header **T** dialog and `--structures` consume the same
+REL/RELA records, section-backed RELR, and dynamic tags in ELF32/ELF64
+and both data byte orders. The native header **T** dialog and `--structures` consume the same
 bounded records from the current logical document. This implements the section
 and relocation scope of [#62](https://github.com/stokaro/hiewbie/issues/62).
-FMT-004 remains Partial: compressed content decoding and sectionless dynamic
-loader metadata have separate required work.
+FMT-004 remains Partial while compressed content decoding and additional
+relocation encodings are pending.
 
 ```sh
 hiewbie --headers program.elf
@@ -75,6 +75,37 @@ They do not acquire a load address through symbol navigation. A relocation
 this is separate from interpreting a TLS symbol value. Unnamed symbol entries
 and symbol zero use their original table indices. XINDEX lookup uses the
 correct linked SHT_SYMTAB_SHNDX table, including high indices.
+
+### Loader metadata
+
+The structure list records the exact tag and value bytes through the first
+`DT_NULL` in `PT_DYNAMIC`. Unknown tags and the raw records preceding an
+invalid terminator remain inspectable. Tag values can be counts, offsets, or
+addresses. Follow the tag's raw record with **R**. Use header **F7** or
+`--imports` for interpreted symbol destinations.
+
+The symbol reader validates dynamic metadata through unique file-backed
+`PT_LOAD` ranges and separates ordered `DT_NEEDED` declarations, GNU version
+records, declared symbol definitions, and relocation pointer slots. The symbol
+row reports the relocation source range for supported slots. This path
+qualifies `GLOB_DAT` and `JUMP_SLOT` for i386, x86-64, ARM ELF32 and AArch64
+ELF64, plus `JUMP_SLOT` for RISC-V. A slot's contents can change at runtime.
+IFUNC results, interposition, and loader bias remain unresolved.
+
+Inspection checks at most 512 dynamic tags, 16,384 symbol records, 65,536
+hash buckets or bloom words per table, 65,536 relocation records, and 4,096
+version records and auxiliaries combined. Symbol inspection has an 8 MiB
+read budget, a 4 MiB retained-text budget, and a separate bound of 2,097,152
+dynamic mapping comparisons. Overlapping or zero-fill mappings cannot supply
+file spans. Explicit compression and recognizable GNU legacy markers exclude
+their stored bytes from interpreted targets. Independent loader tables remain
+available when only optional section-name metadata is unavailable.
+
+The generated [width/order matrix](../crates/hiewbie-core/src/symbols/elf_dynamic_tests.rs)
+asserts paired inventories, exact source and target offsets, corrupt hashes,
+terminators and versions, stale model rejection, and bounded reads with
+metadata above 4 GiB. The [CLI fixture](../crates/hiewbie/tests/symbol_cli.rs)
+also checks the same slot and raw-region distinctions through normal commands.
 
 ### Address domains
 

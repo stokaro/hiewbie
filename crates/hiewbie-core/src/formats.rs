@@ -325,6 +325,7 @@ pub struct Executable {
     pub fields: Vec<HeaderField>,
     pub records: Vec<StructureRecord>,
     pub notes: Vec<String>,
+    pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -355,6 +356,38 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    /// Start an image without inferred mappings, fields, or loader metadata.
+    pub fn new(
+        generation: u64,
+        format: BinaryFormat,
+        machine: Machine,
+        endian: Endian,
+        bitness: u8,
+        slice: FileRange,
+    ) -> Self {
+        Self {
+            generation,
+            format,
+            machine,
+            endian,
+            bitness,
+            image_base: None,
+            entry: None,
+            entry_mode: None,
+            dos: None,
+            ne: None,
+            netware: None,
+            slice,
+            selected_slice: None,
+            slices: Vec::new(),
+            regions: Vec::new(),
+            fields: Vec::new(),
+            records: Vec::new(),
+            notes: Vec::new(),
+            elf_dynamic: None,
+        }
+    }
+
     #[must_use]
     pub fn structure_ref(&self, index: usize) -> Option<StructureRef> {
         self.records.get(index)?;
@@ -766,26 +799,7 @@ fn image<S: ByteSource>(
     endian: Endian,
     bitness: u8,
 ) -> Executable {
-    Executable {
-        generation,
-        format,
-        machine,
-        endian,
-        bitness,
-        image_base: None,
-        entry: None,
-        entry_mode: None,
-        dos: None,
-        ne: None,
-        netware: None,
-        slice: reader.slice,
-        selected_slice: None,
-        slices: Vec::new(),
-        regions: Vec::new(),
-        fields: Vec::new(),
-        records: Vec::new(),
-        notes: Vec::new(),
-    }
+    Executable::new(generation, format, machine, endian, bitness, reader.slice)
 }
 
 fn u16_at(bytes: &[u8], offset: usize, endian: Endian) -> u16 {

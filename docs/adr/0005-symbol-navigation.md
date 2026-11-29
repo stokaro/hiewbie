@@ -123,8 +123,8 @@ result has 65,302 sections and uses an extended symbol section index.
 Undefined global/weak entries are imports. Defined global/weak dynamic entries
 with default/protected visibility are labelled exports; other named entries
 remain ordinary symbols. These labels describe the parsed table and do not
-resolve dynamic interposition, symbol versions, or providers. Duplicate records
-remain distinct and names are not decorated with guessed versions or libraries.
+resolve dynamic interposition or runtime providers. Duplicate records remain
+distinct. Version metadata appears separately from the original symbol name.
 
 Linked definitions acquire a navigable target only when the section-backed byte
 agrees with the unique `PT_LOAD` mapping. `ET_REL` definitions use checked
@@ -139,14 +139,31 @@ destinations. GNU legacy `.zdebug` definitions are recognized independently of
 SHF_COMPRESSED: a cached bounded section-name prefix check suppresses physical
 targets into the compressed stream. Unavailable optional section-name metadata
 leaves the symbol record inspectable while its target remains unavailable.
-Compressed symbol, string, and extended index tables are
-unsupported. Sectionless `PT_DYNAMIC` reconstruction,
-hash-based dynamic table discovery, versions, `DT_NEEDED` provider resolution,
-complete GOT/PLT binding, load bias, and IFUNC execution/resolution remain gaps.
-Section-backed scalar relocation inspection and raw symbol dependencies are
-separately available through the [ELF structure records](../elf-structures.md).
-An empty section-backed result explicitly does not establish an empty runtime
-import/export inventory. Unnamed entries are omitted with a coverage note.
+Compressed symbol, string, and extended index tables remain raw-only.
+
+For linked images, a bounded `PT_DYNAMIC` array supplies loader metadata even
+after removing the section table. `DT_STRTAB/DT_STRSZ` delimit names.
+`DT_SYMTAB/DT_SYMENT` and validated System V or GNU hash records establish the
+extent. A GNU hash with no populated buckets supplies a lower bound, which
+checked relocation indices can extend. A separately qualified section-backed
+table can still contribute records. Missing or inconsistent evidence produces
+coverage notes. Static `SHT_SYMTAB` records remain separate from dynamic names.
+
+`DT_NEEDED` names retain declaration order and the raw tag's file range.
+`DT_VERSYM` ties a dynamic symbol to a definition or a requirement. The
+requirement filename names the object in the input metadata. Actual runtime
+provider selection requires process state. Bounded forward lists enforce
+declared counts and last-record terminators. Malformed version or relocation
+data preserves independently validated symbol rows.
+
+Undefined symbols can follow a unique, fully file-backed `JUMP_SLOT` or
+`GLOB_DAT` relocation slot. The symbol and its relocation have distinct
+source records. Multiple distinct file-backed slots leave the symbol target
+unavailable. The supported machine/class combinations and budgets are in the
+[ELF structure contract](../elf-structures.md#loader-metadata). No libraries
+or resolver code are loaded or executed. Runtime load bias, interposition,
+GNU IFUNC results, unsupported relocation families, and logical compressed
+payloads remain outside this inventory.
 
 ### Mach-O32, Mach-O64, and universal members
 

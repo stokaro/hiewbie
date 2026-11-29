@@ -63,3 +63,64 @@ pub fn pe64() -> Vec<u8> {
     bytes[0x490..0x49e].copy_from_slice(b"other.forward\0");
     bytes
 }
+
+pub fn sectionless_elf64() -> Vec<u8> {
+    const BASE: u64 = 0x40_0000;
+    const DYNAMIC: usize = 0xc0;
+    const SYMBOLS: usize = 0x220;
+    const STRINGS: usize = 0x270;
+    const HASH: usize = 0x2b0;
+    const JMPREL: usize = 0x2d0;
+    const SLOT: u64 = 0x300;
+    const CODE: u64 = 0x310;
+    let names = b"\0external\0entry_symbol\0libfixture.so\0";
+    let tags = [
+        (1, 23), // DT_NEEDED
+        (4, BASE + HASH as u64),
+        (5, BASE + STRINGS as u64),
+        (6, BASE + SYMBOLS as u64),
+        (10, names.len() as u64),
+        (11, 24),
+        (2, 24),
+        (20, 7),
+        (23, BASE + JMPREL as u64),
+        (0, 0),
+    ];
+    let mut bytes = vec![0; 0x320];
+    bytes[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    put16(&mut bytes, 16, 3);
+    put16(&mut bytes, 18, 62);
+    put32(&mut bytes, 20, 1);
+    put64(&mut bytes, 32, 64);
+    put16(&mut bytes, 52, 64);
+    put16(&mut bytes, 54, 56);
+    put16(&mut bytes, 56, 2);
+    let size = bytes.len() as u64;
+    for (at, kind, offset, size) in [(64, 1, 0, size), (120, 2, DYNAMIC, 16 * tags.len() as u64)] {
+        put32(&mut bytes, at, kind);
+        put32(&mut bytes, at + 4, 7);
+        put64(&mut bytes, at + 8, offset as u64);
+        put64(&mut bytes, at + 16, BASE + offset as u64);
+        put64(&mut bytes, at + 32, size);
+        put64(&mut bytes, at + 40, size);
+    }
+    for (index, (kind, value)) in tags.into_iter().enumerate() {
+        put64(&mut bytes, DYNAMIC + 16 * index, kind);
+        put64(&mut bytes, DYNAMIC + 16 * index + 8, value);
+    }
+    put32(&mut bytes, SYMBOLS + 24, 1);
+    bytes[SYMBOLS + 28] = 0x12;
+    put32(&mut bytes, SYMBOLS + 48, 10);
+    bytes[SYMBOLS + 52] = 0x12;
+    put16(&mut bytes, SYMBOLS + 54, 1);
+    put64(&mut bytes, SYMBOLS + 56, BASE + CODE);
+    put64(&mut bytes, SYMBOLS + 64, 1);
+    bytes[STRINGS..STRINGS + names.len()].copy_from_slice(names);
+    for (index, value) in [1, 3, 1, 0, 2, 0].into_iter().enumerate() {
+        put32(&mut bytes, HASH + 4 * index, value);
+    }
+    put64(&mut bytes, JMPREL, BASE + SLOT);
+    put64(&mut bytes, JMPREL + 8, (1 << 32) | 7);
+    bytes[CODE as usize] = 0xc3;
+    bytes
+}

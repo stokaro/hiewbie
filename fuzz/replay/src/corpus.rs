@@ -1,5 +1,5 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
-//! The PE fixture is shared with the existing frontend symbol tests.
+//! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
@@ -180,6 +180,10 @@ pub fn seeds() -> Vec<Seed> {
     }
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
+        (
+            "elf64-sectionless-dynamic",
+            symbol_fixture::sectionless_elf64(),
+        ),
         ("pe32-resources-relocations", pe_fixture::sample(0x14c)),
         ("pe64-directories-certificate", pe_fixture::sample(0x8664)),
         ("dos-mz-relocations", dos_fixture::mz()),
@@ -456,6 +460,24 @@ mod tests {
             let symbols = symbols::inspect(&mut document, &image).unwrap();
             assert!(!symbols.entries.is_empty());
         }
+    }
+
+    #[test]
+    fn sectionless_elf_seed_reaches_a_loader_slot() {
+        let mut document =
+            Document::new(MemorySource::new(super::symbol_fixture::sectionless_elf64()));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(table.entries.len(), 2);
+        assert_eq!(table.dependencies[0].name, "libfixture.so");
+        assert!(matches!(
+            table.entries[0].target,
+            symbols::SymbolTarget::ImportSlot(_)
+        ));
+        assert_eq!(
+            table.entries[0].target.file_offset(&image).unwrap().get(),
+            0x300
+        );
     }
 
     #[test]

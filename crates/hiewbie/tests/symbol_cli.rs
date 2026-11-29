@@ -101,3 +101,40 @@ fn malformed_symbol_tables_fail_explicitly_without_breaking_other_cli_views() {
     assert!(!raw.status.success());
     assert!(String::from_utf8_lossy(&raw.stderr).contains("no executable symbol tables"));
 }
+
+#[test]
+fn sectionless_elf_cli_exposes_dependency_slot_and_raw_provenance() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sectionless.elf");
+    let bytes = fixtures::sectionless_elf64();
+    fs::write(&path, &bytes).unwrap();
+
+    let imports = text(invoke(&path, "--imports"));
+    assert!(imports.contains("Parsed imports (1)"), "{imports}");
+    assert!(imports.contains("[0] libfixture.so; record FO 00000000000000C0+10"));
+    assert!(imports.contains("import external"));
+    assert!(imports.contains(
+        "pointer slot VA 0000000000400300 (not resolved external code); file FO 0000000000000300"
+    ));
+    assert!(imports.contains("FO 0000000000000238+18"));
+    assert!(imports.contains("relocation record FO 00000000000002D0+18"));
+    assert!(!imports.contains("Library: libfixture.so"));
+
+    let exports = text(invoke(&path, "--exports"));
+    assert!(exports.contains("Parsed exports (1)"));
+    assert!(exports.contains("export entry_symbol"));
+    assert!(exports.contains("VA 0000000000400310; file FO 0000000000000310"));
+    let structures = text(invoke(&path, "--structures"));
+    assert!(structures.contains("Dynamic[0].DT_NEEDED"));
+    assert!(structures.contains("Dynamic[9].DT_NULL"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+
+    let mut corrupt = bytes;
+    fixtures::put32(&mut corrupt, 0x2b4, u32::MAX);
+    fs::write(&path, &corrupt).unwrap();
+    let imports = text(invoke(&path, "--imports"));
+    assert!(imports.contains("Parsed imports (0)"));
+    assert!(imports.contains("No validated ELF hash establishes the dynamic symbol extent"));
+    assert!(imports.contains("libfixture.so"));
+    assert!(text(invoke(&path, "--headers")).contains("Format: ELF64"));
+}

@@ -43,6 +43,30 @@ pub(crate) fn write<S: ByteSource>(
             image.slices.len()
         )?;
     }
+    if !table.dependencies.is_empty() {
+        let dependencies = &table.dependencies;
+        writeln!(
+            output,
+            "Declared DT_NEEDED dependencies ({}):",
+            dependencies.len()
+        )?;
+        for (ordinal, dependency) in dependencies.iter().enumerate().take(MAX_OUTPUT_SYMBOLS) {
+            writeln!(
+                output,
+                "  [{ordinal}] {}; record FO {:016X}+{:X}",
+                escaped_text(&dependency.name),
+                dependency.record.offset.get(),
+                dependency.record.len,
+            )?;
+        }
+        if dependencies.len() > MAX_OUTPUT_SYMBOLS {
+            writeln!(
+                output,
+                "  ... {} additional dependencies omitted",
+                dependencies.len() - MAX_OUTPUT_SYMBOLS
+            )?;
+        }
+    }
     let count = table
         .entries
         .iter()

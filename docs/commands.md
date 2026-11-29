@@ -646,7 +646,12 @@ REL/RELA scalar relocations and section-backed RELR. Enter on a relocation
 follows its checked affected bytes; the companion `.Symbol` row instead follows
 the exact raw symbol entry. R follows the source metadata in either case.
 Compressed records distinguish the stored payload from unavailable decoded
-bytes. See [ELF coverage and address domains](elf-structures.md).
+bytes. Dynamic tag rows follow their exact tag/value bytes with R. F7, F9,
+N and their CLI equivalents recover supported symbols after section headers
+are stripped. An import's Enter target is its checked pointer slot when one
+is available. The symbol record and relocation record have separate source
+ranges. The CLI lists ordered dependency declarations separately from version
+requirements. See [ELF coverage and address domains](elf-structures.md).
 
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and

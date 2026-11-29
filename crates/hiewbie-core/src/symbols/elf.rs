@@ -1,15 +1,16 @@
-//! Section-backed ELF symbols, decoded from the System V gABI integer fields.
-//! Loader relocation, library binding and symbol-version resolution stay separate.
+//! Section-backed symbols and static ELF loader inventories.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader,
     Symbol, SymbolKind, SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
 };
 use crate::ByteSource;
-use crate::formats::elf::{Layout, SHN_LORESERVE, SHN_XINDEX};
+use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
 use crate::formats::{MAX_FORMAT_ENTRIES, Machine};
+
+mod dynamic;
 
 const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
@@ -121,60 +122,195 @@ pub(super) fn parse<S: ByteSource>(
     }
     let file_type = layout.file_type;
     let mut result = SymbolTable::new(image);
-    reader.note(
-        &mut result,
-        "ELF coverage: named SHT_SYMTAB/SHT_DYNSYM entries; loader relocations, library bindings and symbol versions are not resolved.",
-    )?;
-    if layout.sections.count() == 0 {
-        reader.note(
-            &mut result,
-            "ELF has no section table; dynamic symbols from PT_DYNAMIC are not decoded. This is not a complete import/export inventory.",
-        )?;
-        return Ok(result);
-    }
-    if !matches!(file_type, 1..=3) {
+    if !matches!(file_type, 1..=3) && layout.sections.count() != 0 {
         return Err(FormatError::Unsupported("symbols for this ELF file type"));
     }
-    let sections = read_sections(reader, &layout)?;
-    let extended = extended_index_tables(reader, &sections)?;
+    let has_loader = matches!(file_type, 2 | 3) && image.elf_dynamic.is_some();
+    let sections = match read_sections(reader, &layout) {
+        Ok(sections) => sections,
+        Err(error @ FormatError::Document(_)) => return Err(error),
+        Err(error) if has_loader => {
+            reader.note(
+                &mut result,
+                &format!("ELF symbol sections unavailable: {error}"),
+            )?;
+            Vec::new()
+        }
+        Err(error) => return Err(error),
+    };
     let mut targets = TargetSections {
         sections: &sections,
-        names: layout.section_name_index().map(|index| &sections[index]),
+        names: layout
+            .section_name_index()
+            .and_then(|index| sections.get(index)),
         encodings: BTreeMap::new(),
     };
-    if sections
-        .iter()
-        .any(|section| matches!(section.kind, 0x6fff_fffd..=0x6fff_ffff))
+    let (loader_complete, mut records) = match &image.elf_dynamic {
+        Some(DynamicMetadata::Table(table)) if has_loader => {
+            let compressed = compressed_spans(reader, image, &mut targets)?;
+            dynamic::parse(reader, image, &mut result, table, &compressed)?
+        }
+        Some(DynamicMetadata::Unavailable) if has_loader => {
+            let message = image
+                .notes
+                .iter()
+                .find(|note| note.starts_with("ELF PT_DYNAMIC unavailable"));
+            reader.note(
+                &mut result,
+                message.map_or(
+                    "ELF PT_DYNAMIC unavailable; use remaining section or raw bytes.",
+                    String::as_str,
+                ),
+            )?;
+            (false, 0)
+        }
+        _ => (false, 0),
+    };
+    if !has_loader && !sections.is_empty() {
+        reader.note(&mut result, "ELF section-backed symbol coverage; runtime library bindings and relocation slots are unresolved.")?;
+    }
+    if !loader_complete
+        && sections
+            .iter()
+            .any(|section| matches!(section.kind, 0x6fff_fffd..=0x6fff_ffff))
     {
         reader.note(
             &mut result,
-            "ELF version sections are present; displayed base names can have different unresolved symbol versions.",
+            "ELF version sections are present; section-backed base names can have different unresolved symbol versions.",
         )?;
     }
-    let mut records = 0_u64;
-    let mut found_table = false;
-    for (index, section) in sections.iter().enumerate() {
-        if !matches!(section.kind, SHT_SYMTAB | SHT_DYNSYM) {
-            continue;
+    let extended = match extended_index_tables(reader, &sections) {
+        Ok(tables) => Some(tables),
+        Err(error) if has_loader => {
+            reader.note(
+                &mut result,
+                &format!("ELF section-backed symbol indices unavailable: {error}"),
+            )?;
+            None
         }
-        found_table = true;
-        parse_table(
-            reader,
-            image,
-            &mut result,
-            &mut targets,
-            (section, extended.get(&index).map(|&at| &sections[at])),
-            file_type,
-            &mut records,
-        )?;
+        Err(error) => return Err(error),
+    };
+    let loader_rows = result.entries.len();
+    let dynamic_sources: BTreeSet<_> = result
+        .entries
+        .iter()
+        .map(|symbol| symbol.record.offset)
+        .collect();
+    let mut found_table = false;
+    if let Some(extended) = extended {
+        for (index, section) in sections.iter().enumerate() {
+            if !matches!(section.kind, SHT_SYMTAB | SHT_DYNSYM)
+                || (section.kind == SHT_DYNSYM && loader_complete)
+            {
+                continue;
+            }
+            found_table = true;
+            let (entries_start, text_start, notes_start, records_start) = (
+                result.entries.len(),
+                reader.text_bytes,
+                result.notes.len(),
+                records,
+            );
+            let parsed = parse_table(
+                reader,
+                image,
+                &mut result,
+                &mut targets,
+                (section, extended.get(&index).map(|&at| &sections[at])),
+                file_type,
+                &mut records,
+            );
+            match parsed {
+                Ok(()) => {}
+                Err(error @ FormatError::Document(_)) => return Err(error),
+                Err(error) if has_loader => {
+                    result.entries.truncate(entries_start);
+                    result.notes.truncate(notes_start);
+                    reader.text_bytes = text_start;
+                    records = records_start;
+                    reader.note(
+                        &mut result,
+                        &format!("ELF symbol section {index} unavailable: {error}"),
+                    )?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
-    if !found_table {
+    if !dynamic_sources.is_empty() && !loader_complete {
+        let mut index = 0;
+        result.entries.retain(|symbol| {
+            index += 1;
+            index <= loader_rows || !dynamic_sources.contains(&symbol.record.offset)
+        });
+    }
+    if !found_table && !has_loader {
         reader.note(
             &mut result,
-            "No ELF symbol-table sections were found; sectionless dynamic metadata is not decoded.",
+            "No ELF symbol-table sections or usable PT_DYNAMIC were found; no dynamic inventory is established.",
+        )?;
+    } else if found_table && result.entries.is_empty() {
+        reader.note(
+            &mut result,
+            "ELF symbol tables contain no available named records.",
         )?;
     }
     Ok(result)
+}
+
+// GNU .zdebug markers live in the section name table. Unavailable section
+// names cannot invalidate an independent PT_LOAD mapping. Explicit compression
+// and recognizable legacy compression still rule out raw interpreted spans.
+fn compressed_spans<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    targets: &mut TargetSections<'_>,
+) -> Result<Vec<(u64, u64)>, FormatError> {
+    let mapped = merged_spans(
+        image
+            .regions
+            .iter()
+            .filter_map(|region| {
+                let start = region
+                    .file
+                    .offset
+                    .get()
+                    .checked_sub(image.slice.offset.get())?;
+                Some((start, start.checked_add(region.file.len)?))
+            })
+            .collect(),
+    );
+    let mut compressed = Vec::new();
+    for (index, section) in targets.sections.iter().enumerate() {
+        if matches!(section.kind, 0 | SHT_NOBITS) || section.size == 0 {
+            continue;
+        }
+        let end = section.offset.saturating_add(section.size);
+        let at = mapped.partition_point(|&(_, end)| end <= section.offset);
+        if mapped.get(at).is_some_and(|&(start, _)| start < end)
+            && (section.flags & SHF_COMPRESSED != 0
+                || matches!(
+                    targets.encoding(reader, index)?,
+                    SectionEncoding::LegacyCompressed
+                ))
+        {
+            compressed.push((section.offset, end));
+        }
+    }
+    Ok(merged_spans(compressed))
+}
+
+fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    spans.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::new();
+    for (start, end) in spans {
+        if let Some(last) = merged.last_mut().filter(|last| start <= last.1) {
+            last.1 = last.1.max(end);
+        } else if start < end {
+            merged.push((start, end));
+        }
+    }
+    merged
 }
 
 fn read_sections<S: ByteSource>(
