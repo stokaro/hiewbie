@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use hiewbie_core::{ByteSource, Command, Error, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{ByteSource, Command, Document, Error, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
 use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -184,6 +184,50 @@ struct TextLayout {
     columns: usize,
 }
 
+struct TextReadWindow {
+    bytes: Vec<u8>,
+    start: u64,
+    limit: usize,
+    row_read: usize,
+}
+
+impl TextReadWindow {
+    fn new(rows: usize, row_bytes: usize) -> Self {
+        let row_read = row_bytes + ROW_LOOKAHEAD;
+        Self {
+            bytes: Vec::new(),
+            start: 0,
+            limit: (rows * row_read).min(MAX_READ_BYTES),
+            row_read,
+        }
+    }
+
+    fn row<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        offset: u64,
+    ) -> Result<&[u8], Error> {
+        let available = document.len().saturating_sub(offset);
+        if available == 0 {
+            return Ok(&[]);
+        }
+        let index = offset - self.start;
+        let needed = available.min(self.row_read as u64);
+        if index + needed <= self.bytes.len() as u64 {
+            return Ok(&self.bytes[index as usize..]);
+        }
+
+        // Start the next read at the next complete row. Keep enough lookahead
+        // to recognize a CRLF or UTF-8 sequence at the end of the window.
+        self.start = offset;
+        self.bytes
+            .resize(available.min(self.limit as u64) as usize, 0);
+        let count = document.read_at(FileOffset::new(offset), &mut self.bytes)?;
+        self.bytes.truncate(count);
+        Ok(&self.bytes)
+    }
+}
+
 impl TextLayout {
     fn consume<'a>(
         &self,
@@ -259,6 +303,46 @@ impl TextLayout {
         self.consume(bytes, |_, _, _| {})
     }
 
+    fn move_forward<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        mut offset: u64,
+        count: usize,
+    ) -> Result<u64, Error> {
+        let mut window = TextReadWindow::new(count, self.options.row_bytes());
+        let length = document.len();
+        for _ in 0..count {
+            let next = offset + self.next(window.row(document, offset)?) as u64;
+            if next == offset || next >= length {
+                break;
+            }
+            offset = next;
+        }
+        Ok(offset)
+    }
+
+    fn move_backward<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        mut offset: u64,
+        mut count: usize,
+    ) -> Result<u64, Error> {
+        let row_read = self.options.row_bytes() + ROW_LOOKAHEAD;
+        // Reserve one additional row for finding a preceding line boundary.
+        let rows_per_read = (MAX_READ_BYTES - ROW_LOOKAHEAD) / row_read - 1;
+        let mut data = Vec::new();
+        while count > 0 && offset > 0 {
+            let batch = count.min(rows_per_read);
+            let distance = offset.min(((batch + 1) * row_read) as u64) as usize;
+            let start = offset - distance as u64;
+            data.resize(distance + ROW_LOOKAHEAD, 0);
+            let size = document.read_at(FileOffset::new(start), &mut data)?;
+            offset = start + self.previous(&data[..size], distance, batch, start == 0) as u64;
+            count -= batch;
+        }
+        Ok(offset)
+    }
+
     fn previous(&self, bytes: &[u8], at: usize, count: usize, start_of_file: bool) -> usize {
         // If the read starts in an unfinished physical line, skip to the first
         // known boundary. With no boundary in range, align from the current row.
@@ -292,9 +376,8 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn prepare_text(&mut self, area: Rect) {
         self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
-        let row_bytes = self.text_options().row_bytes();
-        self.visible_rows =
-            usize::from(area.height.saturating_sub(2)).clamp(1, MAX_READ_BYTES / row_bytes);
+        self.visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
+        self.text_options();
     }
 
     fn text_options(&mut self) -> TextOptions {
@@ -382,62 +465,22 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::LineFeed(selected));
     }
 
-    fn read_text(&mut self, offset: u64, limit: usize) -> Result<Vec<u8>, Error> {
-        let available = self.editor.document().len().saturating_sub(offset);
-        let mut data = vec![0; available.min(limit as u64) as usize];
-        let count = self
-            .editor
-            .document_mut()
-            .read_at(FileOffset::new(offset), &mut data)?;
-        data.truncate(count);
-        Ok(data)
-    }
-
     fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
         let layout = self.text.layout(options);
         let cursor = self.editor.cursor().get();
-        let backward = matches!(code, KeyCode::Up | KeyCode::PageUp);
-        let row_bytes = options.row_bytes();
-        let start = if backward {
-            cursor.saturating_sub(
-                ((count + 1) * row_bytes).min(MAX_READ_BYTES - ROW_LOOKAHEAD) as u64,
-            )
+        let document = self.editor.document_mut();
+        let next = if matches!(code, KeyCode::Up | KeyCode::PageUp) {
+            layout.move_backward(document, cursor, count)
         } else {
-            cursor
+            layout.move_forward(document, cursor, count)
         };
-        let limit = if backward {
-            (cursor - start) as usize + ROW_LOOKAHEAD
-        } else {
-            (count * row_bytes + ROW_LOOKAHEAD).min(MAX_READ_BYTES)
-        };
-        let data = match self.read_text(start, limit) {
-            Ok(data) => data,
+        match next {
+            Ok(next) => self.dispatch(Command::Goto(FileOffset::new(next))),
             Err(error) => {
                 self.notice(format!("Read failed: {error}"));
-                return UiAction::Continue;
+                UiAction::Continue
             }
-        };
-        let next = if backward {
-            let at = (cursor - start) as usize;
-            if at > data.len() {
-                return UiAction::Continue;
-            }
-            layout.previous(&data, at, count, start == 0)
-        } else {
-            let mut offset = 0;
-            let length = self.editor.document().len();
-            for _ in 0..count {
-                let next = offset + layout.next(&data[offset..]);
-                if next == offset || start.saturating_add(next as u64) >= length {
-                    break;
-                }
-                offset = next;
-            }
-            offset
-        };
-        self.dispatch(Command::Goto(FileOffset::new(
-            start.saturating_add(next as u64),
-        )))
+        }
     }
 
     pub(super) fn render_text(&mut self, frame: &mut Frame<'_>, body: Rect) {
@@ -454,29 +497,24 @@ impl<S: ByteSource> Ui<S> {
         }
         let options = self.text_options();
         let layout = self.text.layout(options);
-        let data = match self.read_text(
-            cursor,
-            (self.visible_rows * options.row_bytes() + ROW_LOOKAHEAD).min(MAX_READ_BYTES),
-        ) {
-            Ok(data) => data,
-            Err(error) => {
-                self.notice(format!("Read failed: {error}"));
-                draw_scrollbar(frame, body, 0..0);
-                return;
-            }
-        };
         let scroll = self.text.horizontal().unwrap_or(0);
         let right = scroll + usize::from(body.width.saturating_sub(1));
         let marked = self.editor.block_selection().map(|block| block.range);
-        let mut offset = 0;
+        let mut window = TextReadWindow::new(self.visible_rows, options.row_bytes());
+        let mut offset = cursor;
         for row in 0..self.visible_rows {
-            if offset == data.len() {
-                break;
-            }
+            let data = match window.row(self.editor.document_mut(), offset) {
+                Ok([]) => break,
+                Ok(data) => data,
+                Err(error) => {
+                    self.notice(format!("Read failed: {error}"));
+                    break;
+                }
+            };
             let y = body.y + row as u16;
-            offset += layout.consume(&data[offset..], |source, columns, glyph| {
-                let start = cursor + (offset + source.start) as u64;
-                let end = cursor + (offset + source.end) as u64;
+            offset += layout.consume(data, |source, columns, glyph| {
+                let start = offset + source.start as u64;
+                let end = offset + source.end as u64;
                 let position = FileOffset::new(start);
                 let style = if marked.is_some_and(|range| {
                     start < range.offset.get() + range.len && range.offset.get() < end
@@ -514,10 +552,10 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 }
-            });
+            }) as u64;
         }
         let track = u128::from(body.height.saturating_sub(3));
-        let end = u128::from(cursor.saturating_add(offset as u64).min(length));
+        let end = u128::from(offset.min(length));
         let filled = (end * track / u128::from(length.max(1))) as u16;
         draw_scrollbar(frame, body, 0..filled);
     }

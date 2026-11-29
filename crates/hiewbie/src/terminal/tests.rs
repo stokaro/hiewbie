@@ -972,6 +972,39 @@ fn large_offsets_and_large_windows_only_read_a_bounded_viewport() {
 }
 
 #[test]
+fn text_fills_tall_windows_and_pages_by_displayed_rows() {
+    let lines: Vec<_> = (0..100)
+        .map(|i| format!("Line {i:03}: {}\r\n", "€".repeat(500)))
+        .collect();
+    let fixture = lines.concat();
+    let mut ui = ui(fixture.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+
+    let last_body_row = 49;
+    let offset = |row: usize| lines[..row].iter().map(String::len).sum::<usize>() as u64;
+    let bottom_row = |ui: &mut Ui<_>| {
+        screen(ui, 80, 51)
+            .lines()
+            .nth(last_body_row)
+            .unwrap()
+            .to_owned()
+    };
+    assert!(bottom_row(&mut ui).contains("Line 048:"));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(offset(1)));
+    assert!(bottom_row(&mut ui).contains("Line 049:"));
+
+    key(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(offset(50)));
+    assert!(bottom_row(&mut ui).contains("Line 098:"));
+    key(&mut ui, KeyCode::PageUp);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(offset(1)));
+    assert!(bottom_row(&mut ui).contains("Line 049:"));
+
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_view_wraps_binary_rows_and_scrolls_by_original_byte_offset() {
     let mut fixture = b"Alpha\tBeta\r\nBravo\nCharlie\rDelta\r\n".to_vec();
     fixture.extend([b'X'; 76]);
