@@ -347,6 +347,7 @@ version = "0.1.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-freebsd-metadata",
+ "hiewbie-freebsd-watch",
  "hiewbie-macos-acl",
  "hiewbie-windows-metadata",
  "libc",
@@ -379,6 +380,13 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-freebsd-metadata"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "hiewbie-freebsd-watch"
 version = "0.1.0"
 dependencies = [
  "libc",

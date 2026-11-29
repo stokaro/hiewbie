@@ -1,5 +1,15 @@
 [workspace]
-members = ["crates/hiewbie-core", "crates/hiewbie", "crates/hiewbie-freebsd-metadata", "crates/hiewbie-macos-acl", "crates/hiewbie-web", "crates/hiewbie-windows-metadata", "xtask", "fuzz/replay"]
+members = [
+    "crates/hiewbie",
+    "crates/hiewbie-core",
+    "crates/hiewbie-freebsd-metadata",
+    "crates/hiewbie-freebsd-watch",
+    "crates/hiewbie-macos-acl",
+    "crates/hiewbie-web",
+    "crates/hiewbie-windows-metadata",
+    "fuzz/replay",
+    "xtask",
+]
 resolver = "3"
 
 [workspace.package]

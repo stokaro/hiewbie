@@ -87,6 +87,12 @@ The frontend scans one bounded step per event-loop iteration.
    clear the overlay and history, leave edit mode, and display success. Terminal
    I/O failure also joins the worker before returning.
 
+FreeBSD UFS can update change time during deferred filesystem bookkeeping. On
+a live UFS source, the editor also monitors the opened vnode for data, metadata,
+link, or identity changes. A change-time-only difference can be accepted when
+the watch reports no mutation. Other differences and notifications still refuse
+replacement. Without a working UFS watch, the editor checks change time strictly.
+
 ```mermaid
 flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]

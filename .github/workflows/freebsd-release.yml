@@ -9,6 +9,7 @@ on:
       - 'crates/hiewbie/**'
       - 'crates/hiewbie-core/**'
       - 'crates/hiewbie-freebsd-metadata/**'
+      - 'crates/hiewbie-freebsd-watch/**'
       - 'scripts/patch_verify.py'
       - 'scripts/pty_smoke.py'
       - 'xtask/**'

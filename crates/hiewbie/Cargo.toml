@@ -29,6 +29,7 @@ hiewbie-macos-acl = { path = "../hiewbie-macos-acl" }
 
 [target.'cfg(target_os = "freebsd")'.dependencies]
 hiewbie-freebsd-metadata = { path = "../hiewbie-freebsd-metadata" }
+hiewbie-freebsd-watch = { path = "../hiewbie-freebsd-watch" }
 
 [target.'cfg(windows)'.dependencies]
 hiewbie-windows-metadata = { path = "../hiewbie-windows-metadata" }
