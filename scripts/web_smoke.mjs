@@ -1,0 +1,300 @@
+// Exercise the packaged browser editor in a disposable Chromium session.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const [archive, chrome = "google-chrome", screenshot] = process.argv.slice(2);
+if (!archive) {
+    throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT]]");
+}
+
+async function poll(label, predicate, timeout = 15_000) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+        const result = await predicate();
+        if (result) return result;
+        await delay(35);
+    }
+    throw new Error(`Timed out waiting for ${label}`);
+}
+
+const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
+const downloads = join(directory, "downloads");
+const site = join(directory, "site");
+const profile = join(directory, "profile");
+const requests = [];
+const assets = new Map([
+    ["/", ["index.html", "text/html"]],
+    ["/terminal.css", ["terminal.css", "text/css"]],
+    ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
+    ["/worker.mjs", ["worker.mjs", "text/javascript"]],
+    ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
+]);
+const server = createServer(async (request, response) => {
+    requests.push([request.method, request.url]);
+    const asset = assets.get(request.url);
+    if (!asset || request.method !== "GET") {
+        response.writeHead(404).end();
+        return;
+    }
+    try {
+        const [path, mime] = asset;
+        response.writeHead(200, { "Content-Type": mime }).end(await readFile(join(site, path)));
+    } catch {
+        response.end();
+    }
+});
+
+let browser;
+let socket;
+let stderr = "";
+try {
+    await mkdir(site);
+    await mkdir(downloads);
+    execFileSync("unzip", ["-q", resolve(archive), "-d", site], { timeout: 15_000 });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}`;
+    browser = spawn(chrome, [
+        "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=980,640", "about:blank",
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    browser.on("error", (error) => { stderr = error.message; });
+    browser.stderr.setEncoding("utf8").on("data", (message) => {
+        stderr = (stderr + message).slice(-4000);
+    });
+    const debugPort = await poll("Chromium's debugging endpoint", async () => {
+        if (browser.exitCode !== null) throw new Error(`Chromium exited with ${browser.exitCode}`);
+        try {
+            return Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]);
+        } catch {
+            return 0;
+        }
+    });
+    const tabs = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+    const tab = tabs.find((entry) => entry.type === "page");
+    assert(tab, "Chromium opened a page target");
+    const endpoint = new URL(tab.webSocketDebuggerUrl);
+    assert.equal(endpoint.origin, `ws://127.0.0.1:${debugPort}`);
+    socket = new WebSocket(endpoint);
+    await once(socket, "open", { signal: AbortSignal.timeout(15_000) });
+    let nextId = 1;
+    let pending;
+    const browserActions = [];
+    socket.addEventListener("message", ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.method === "Network.requestWillBeSent") {
+            browserActions.push(message.params.request);
+        }
+        const command = pending;
+        if (!command || message.id !== command.id) return;
+        pending = undefined;
+        clearTimeout(command.timer);
+        if (message.error) command.reject(new Error(`${command.method}: ${message.error.message}`));
+        else command.fulfill(message.result);
+    });
+
+    function cdp(method, params = {}) {
+        assert.equal(pending, undefined, "The smoke test sends one DevTools command at a time");
+        const id = nextId++;
+        return new Promise((fulfill, reject) => {
+            const timer = setTimeout(() => {
+                pending = undefined;
+                reject(new Error(`Chromium did not respond to ${method}`));
+            }, 20_000);
+            pending = { id, method, timer, fulfill, reject };
+            try {
+                socket.send(JSON.stringify({ id, method, params }));
+            } catch (error) {
+                clearTimeout(timer);
+                pending = undefined;
+                reject(error);
+            }
+        });
+    }
+    async function evaluate(expression) {
+        const result = await cdp("Runtime.evaluate", {
+            expression, awaitPromise: true, returnByValue: true, userGesture: true,
+        });
+        if (result.exceptionDetails) {
+            throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        }
+        return result.result.value;
+    }
+    const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+    const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
+    const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
+    const key = (key, ctrlKey = false) => evaluate(
+        `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
+            key, ctrlKey, bubbles: true, cancelable: true,
+        })}))`,
+    );
+    const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
+    const submit = (value) => evaluate(`
+        document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
+        document.querySelector("#dialog-form").requestSubmit();
+    `);
+    const mode = async (name) => {
+        await clickLabel("F4 Mode");
+        await poll("mode selector", () => evaluate('!document.querySelector("#popup").hidden'));
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
+        await poll(name, async () => (await text("#position")).includes(` ${name} `));
+    };
+    const goto = async (offset) => {
+        await clickLabel("F5 Goto");
+        await submit(offset);
+        await waitPosition(offset.toUpperCase().padStart(16, "0"));
+    };
+    await cdp("Page.enable");
+    await cdp("Network.enable");
+    await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+    await cdp("Page.navigate", { url: base });
+    await waitStatus("Choose a local binary");
+
+    const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
+    const fixture = join(directory, "tiny.bin");
+    await writeFile(fixture, original);
+    const { root } = await cdp("DOM.getDocument");
+    const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
+    await cdp("DOM.setFileInputFiles", { nodeId, files: [fixture] });
+    await poll("the selected local file", async () => (await text("#filename")) === "tiny.bin");
+    await mode("Decode");
+    await poll("the shared x86 decode", async () => /jmp/i.test(await text("#viewport")));
+    await key("1");
+    await waitPosition("0000000000000005");
+    await key("0");
+    await waitPosition("0000000000000000");
+    await key("F3");
+    await poll("Code edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await clickLabel("F2 Asm");
+    await submit("nop");
+    await poll("portable assembler changed the file", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("discarded assembly", async () => !(await text("#position")).includes("EDITMODE"));
+    await goto("0000000000000000");
+    await mode("Text");
+    assert((await text("#viewport")).includes("AB"));
+    await mode("Hex");
+
+    await clickLabel("F7 Search");
+    await submit("41 42");
+    await waitStatus("Match at 0000000000000006");
+    await goto("0000000000000007");
+    await key("F3");
+    await poll("edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("5");
+    await key("A");
+    await waitPosition("0000000000000008");
+    await key("z", true);
+    await poll("undo cleared dirtiness", async () => !(await text("#position")).includes("*"));
+    await key("y", true);
+    await poll("redo restored the pending byte", async () => (await text("#position")).includes("*"));
+    await evaluate(`
+        const next = document.querySelector("#file");
+        const otherFile = new DataTransfer();
+        otherFile.items.add(new File([Uint8Array.of(0x42)], "other.bin"));
+        next.files = otherFile.files;
+        next.dispatchEvent(new Event("change"));
+    `);
+    await poll("discard confirmation", async () => (await text("#dialog-title")).includes("Discard pending edits"));
+    await key("Escape");
+    assert.equal(await text("#filename"), "tiny.bin");
+    assert((await text("#position")).includes("EDITMODE *"));
+    if (screenshot) {
+        const image = await cdp("Page.captureScreenshot", { format: "png" });
+        await writeFile(screenshot, Buffer.from(image.data, "base64"));
+    }
+
+    const localRequestsBeforeExport = requests.length;
+    await evaluate(`
+        for (const key of ["F9", "Escape"]) {
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        }
+    `);
+    await waitStatus("Download preparation canceled");
+    assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+    assert((await text("#position")).includes("EDITMODE *"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const saved = join(downloads, "tiny.bin.patched");
+    const patched = await poll("downloaded patched bytes", () => readFile(saved).catch(() => null));
+    const expected = Buffer.from(original);
+    expected[7] = 0x5a;
+    assert.deepEqual(patched, expected);
+    assert.deepEqual(await readFile(fixture), original);
+    assert.equal(requests.length, localRequestsBeforeExport);
+    assert((await text("#position")).includes("EDITMODE"));
+    await key("Escape");
+    await poll("discarded edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+
+    // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
+    // of real test allocation before the browser assembles its logical file.
+    await evaluate(`
+        const block = new Blob([new Uint8Array(8 * 1024 * 1024)]);
+        const sparse = new File([...Array(512).fill(block), Uint8Array.of(0xa5, 0xc3)], "large.bin");
+        const input = document.querySelector("#file");
+        const transfer = new DataTransfer();
+        transfer.items.add(sparse);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    `);
+    await poll("the large local file", async () => (await text("#filename")) === "large.bin");
+    await goto("0000000100000000");
+    await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));
+    await evaluate(`
+        (() => {
+            const create = URL.createObjectURL;
+            URL.createObjectURL = (blob) => {
+                globalThis.verifiedDownload = blob;
+                return create.call(URL, blob);
+            };
+        })()
+    `);
+    await key("F3");
+    await poll("large file edit", async () => (await text("#position")).includes("EDITMODE"));
+    await key("D");
+    await key("E");
+    await waitPosition("0000000100000001");
+    await key("F9");
+    await waitStatus("Patched copy ready");
+    // Inspect a six-byte tail so we can verify high-offset export without
+    // writing a sparse-like 4 GiB file to the runner's disk.
+    const tail = await evaluate(`
+        verifiedDownload.slice(4294967292).arrayBuffer()
+            .then((buffer) => [verifiedDownload.size, ...new Uint8Array(buffer)])
+    `);
+    assert.deepEqual(tail, [4294967298, 0, 0, 0, 0, 0xde, 0xc3]);
+    await key("Escape");
+    await poll("discarded high-offset edit", async () => !(await text("#position")).includes("EDITMODE"));
+    await goto("0000000000000000");
+    await clickLabel("F7 Search");
+    await submit("FF EE DD CC");
+    await waitStatus("Searching");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    assert(browserActions.every(({ method, url }) =>
+        method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
+    assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, and read and staged an edit above 4 GiB.");
+} catch (error) {
+    process.stderr.write(stderr);
+    throw error;
+} finally {
+    socket?.close();
+    if (browser && browser.exitCode === null && browser.signalCode === null) {
+        browser.kill();
+        await Promise.race([once(browser, "exit"), delay(3000)]);
+    }
+    server.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

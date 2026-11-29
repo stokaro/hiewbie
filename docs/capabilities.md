@@ -19,7 +19,9 @@ options are rejected instead of being silently ignored. `--json` is scoped to
 native CLI and headless callers share one catalog.
 
 The same ordinary Rust API is available when the core is compiled for WASM.
-There is no browser frontend, JavaScript binding or browser runtime claim here.
+The initial [browser editor](../web/README.md) is verified through a separate
+real-browser acceptance workflow. Its coverage remains narrower than the
+portable capability inventory.
 The future adapter in [#96](https://github.com/stokaro/hiewbie/issues/96) must
 query its loaded core, then add only its own implemented file/terminal
 capabilities. It must not copy a native feature list.

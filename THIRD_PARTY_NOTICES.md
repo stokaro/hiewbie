@@ -24,8 +24,8 @@ inspected license files, and the native/core boundary are recorded in the
 | iced-x86, portable core | `1.22.0` | MIT |
 | yaxpeax-arm, portable core | `0.5.0` | 0BSD |
 | yaxpeax-arch, portable core | `0.3.3` | 0BSD |
-| Serde, `xtask` only | `1.0.229` | MIT OR Apache-2.0 |
-| Serde JSON, `xtask` only | `1.0.154` | MIT OR Apache-2.0 |
+| Serde, portable core and adapters | `1.0.229` | MIT OR Apache-2.0 |
+| Serde JSON, `xtask` and browser adapter | `1.0.154` | MIT OR Apache-2.0 |
 
 The complete transitive graph is not exclusively MIT. Notable distinctions are
 `foldhash 0.1.5` (Zlib), `unicode-ident 1.0.27` (`(MIT OR Apache-2.0) AND
@@ -47,9 +47,10 @@ relicense them. The analysis dependencies use the published decoder and x86
 encoder code. The AArch64 production encoder is part of hiewbie. The standalone
 assembler evaluation has its own dependency manifest.
 
-No application dependency source is vendored here. Release packaging and complete
-target-specific notice aggregation remain unimplemented; this summary is not a
-complete distribution notice bundle or a full audit of the dependency graph.
+The web archive includes the resolved WebAssembly dependency inventory and its
+redistributed notices. The pinned upstream [iced-x86 notice](web/notices/iced-x86-1.22.0-LICENSE.txt)
+matches [the license in the reported source revision](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/LICENSE.txt).
+Native release packaging and complete target-specific notice aggregation remain open.
 
 ## Optional agent-development material
 

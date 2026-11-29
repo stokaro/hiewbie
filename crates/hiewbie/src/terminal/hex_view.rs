@@ -402,16 +402,4 @@ pub(super) fn draw_scrollbar(frame: &mut Frame<'_>, body: Rect, filled: std::ops
     );
 }
 
-// Unicode PC display glyphs, including IBM graphics for the C0 bytes.
-const CONTROL_GLYPHS: [char; 32] = [
-    ' ', '☺', '☻', '♥', '♦', '♣', '♠', '•', '◘', '○', '◙', '♂', '♀', '♪', '♫', '☼', '►', '◄', '↕',
-    '‼', '¶', '§', '▬', '↨', '↑', '↓', '→', '←', '∟', '↔', '▲', '▼',
-];
-pub(super) fn pc_glyph(byte: u8) -> char {
-    match byte {
-        0x00..=0x1F => CONTROL_GLYPHS[usize::from(byte)],
-        0x20..=0x7E => char::from(byte),
-        0x7F => '⌂',
-        _ => hiewbie_core::codepage::cp437(byte),
-    }
-}
+pub(super) use hiewbie_core::codepage::pc_glyph;
