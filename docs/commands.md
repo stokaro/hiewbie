@@ -31,6 +31,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.export` | None | Request export of the completed block using a platform effect |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
+| `navigate.dotted` | Unsigned numeric value | Apply the PE section-alignment rule before checked address translation |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.entry` | None | Follow the selected executable's entry point |
 | `navigate.region` | Zero-based region index | Follow a PE/TE section or ELF/Mach-O load region to its first backed byte |
@@ -65,10 +66,20 @@ The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
 continuation, cancellation, and hit navigation use the shared `Editor` API. Goto
 uses `Editor::goto_expression`: hexadecimal default, optional `0x`, decimal suffix
-`t`, and relative `+`/`-` apply to file positions. An absolute dotted address,
-such as `.401000`, uses the checked executable or explicit raw mapping. The
-shared `parse_virtual_address` accepts full-width absolute addresses and rejects
-relative expressions. No macro/remote protocol compatibility is implied by this list.
+`t`, and relative `+`/`-` apply to file positions. For a PE image, a dotted
+value below its declared nonzero `SectionAlignment` is relative to the
+current section. At or above the alignment, the value is an absolute VA.
+For example, in a section whose file start is 200h and VA is 401000h, `220`,
+`.20`, and `.401020` all reach the same byte. The section-local form requires
+a uniquely backed source and destination. A header, overlay, zero-fill,
+padding, or overlapping mapping can leave the input open with a diagnostic.
+At CLI startup the cursor is at the beginning of the file, so the local
+form requires subsequent navigation into a section. Explicit raw addressing
+uses absolute dotted values.
+
+The shared `parse_virtual_address` parses full-width absolute values for
+callers that already know the domain. It rejects relative expressions.
+See the [PE Goto recording](evidence/native-pe-goto.cast).
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 F9 browses in view and saves in edit mode. F10 truncate remains pending.
