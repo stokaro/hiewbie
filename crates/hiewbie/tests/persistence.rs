@@ -712,7 +712,7 @@ mod save_metadata {
 mod unix {
     use super::*;
     use std::io::{Read, Seek, SeekFrom, Write};
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown, symlink};
 
     #[test]
     fn recovery_copy_uses_the_verified_original_when_parent_path_is_replaced() {
@@ -766,6 +766,60 @@ mod unix {
             fs::metadata(path).unwrap().permissions().mode() & 0o7777,
             0o751
         );
+    }
+
+    #[test]
+    fn replacement_keeps_a_group_that_differs_from_the_default_for_new_files() {
+        let (directory, path, original) = fixture(b"original");
+        drop(original);
+        let source = fs::File::open(&path).unwrap();
+        let initial = source.metadata().unwrap();
+        let groups = std::process::Command::new("id").arg("-G").output().unwrap();
+        assert!(groups.status.success());
+        let groups = String::from_utf8(groups.stdout).unwrap();
+        let group = groups
+            .split_whitespace()
+            .map(|group| group.parse::<u32>().unwrap())
+            .find(|&group| group != initial.gid());
+        let Some(group) = group else {
+            eprintln!("SKIP: reproducing a permitted alternate group requires two groups");
+            return;
+        };
+        fchown(&source, None, Some(group)).unwrap();
+        source
+            .set_permissions(fs::Permissions::from_mode(0o750))
+            .unwrap();
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut save = start_save(&document);
+        let staging = fs::read_dir(directory.path())
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap()
+            .metadata()
+            .unwrap();
+        assert_eq!(staging.len(), 0);
+        assert_eq!(staging.mode() & 0o077, 0);
+        assert_eq!(staging.gid(), group);
+        while !save.is_staged() {
+            save.step(&mut document).unwrap();
+        }
+        assert!(matches!(
+            save.commit(&document).unwrap(),
+            SaveCommit::Replacement(_)
+        ));
+
+        let saved = fs::metadata(&path).unwrap();
+        assert_eq!((saved.uid(), saved.gid()), (initial.uid(), group));
+        assert_eq!(saved.permissions().mode() & 0o7777, 0o750);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
     }
 
     #[test]

@@ -8,6 +8,8 @@ use hiewbie_macos_acl::Snapshot as ExtendedAcl;
 use std::fs::{File, Metadata, Permissions};
 #[cfg(any(target_os = "freebsd", target_os = "macos"))]
 use std::os::fd::AsFd;
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 #[cfg(target_os = "freebsd")]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(windows)]
@@ -46,6 +48,8 @@ pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
 
 pub(super) struct ReplacementMetadata {
     permissions: Permissions,
+    #[cfg(unix)]
+    ownership: (u32, u32),
     #[cfg(windows)]
     attributes: u32,
     #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
@@ -80,6 +84,8 @@ impl ReplacementMetadata {
         save_io("checking the metadata source", source.check_unchanged())?;
         Ok(Self {
             permissions: metadata.permissions(),
+            #[cfg(unix)]
+            ownership: (metadata.uid(), metadata.gid()),
             #[cfg(windows)]
             attributes: metadata.file_attributes(),
             #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
@@ -87,6 +93,36 @@ impl ReplacementMetadata {
             #[cfg(any(target_os = "freebsd", target_os = "macos"))]
             acl,
         })
+    }
+
+    pub(super) fn prepare_stage(&self, file: &File) -> Result<(), SaveError> {
+        #[cfg(unix)]
+        {
+            use std::{io::ErrorKind, os::unix::fs::fchown};
+
+            let staged = save_io("checking temporary file ownership", file.metadata())?;
+            let (owner, group) = self.ownership;
+            if staged.uid() != owner {
+                return Err(SaveError::Unsupported(
+                    "replacement would change the original owner. Save Copy As is available",
+                ));
+            }
+            if staged.gid() != group {
+                // The stage is empty and private. Keep its mode private until
+                // apply restores the original permissions after writing.
+                match fchown(file, None, Some(group)) {
+                    Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                        return Err(SaveError::Unsupported(
+                            "replacement cannot preserve the original group. Save Copy As is available",
+                        ));
+                    }
+                    result => save_io("preserving the original file group", result)?,
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = file;
+        Ok(())
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
@@ -129,6 +165,12 @@ impl ReplacementMetadata {
             self.acl.apply(destination.as_fd(), self.permissions.mode()),
         )?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
+        #[cfg(unix)]
+        if (actual.uid(), actual.gid()) != self.ownership {
+            return Err(SaveError::Unsupported(
+                "the staged file could not preserve the original owner and group",
+            ));
+        }
         #[cfg(not(windows))]
         let preserved = actual.permissions() == self.permissions;
         // Windows staging is dense. A sparse source can reach this point only
