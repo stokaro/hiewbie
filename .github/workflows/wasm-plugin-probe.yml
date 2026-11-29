@@ -39,7 +39,6 @@ jobs:
         run: |
           rustup toolchain install 1.90.0 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
           command -v clang
-          command -v wasm-ld
           npm ci --prefix experiments/wasm-plugins/tools --ignore-scripts --no-audit --no-fund
           mkdir -p "$CARGO_TARGET_DIR/fixtures"
           asset=wasmtime-v36.0.12-x86_64-linux.tar.xz
@@ -53,13 +52,17 @@ jobs:
           artifacts="$CARGO_TARGET_DIR/fixtures"
           rustc +1.90.0 --version
           clang --version
-          wasm-ld --version
+          rustc_path="$(rustup which --toolchain 1.90.0 rustc)"
+          sysroot="$("$rustc_path" --print sysroot)"
+          host_target="$("$rustc_path" --version --verbose | sed -n 's/^host: //p')"
+          wasm_linker="$sysroot/lib/rustlib/$host_target/bin/gcc-ld/wasm-ld"
+          "$wasm_linker" --version
           jco="$PWD/experiments/wasm-plugins/tools/node_modules/.bin/jco"
           "$jco" --version
           cargo +1.90.0 fmt --manifest-path "$manifest" -- --check
           cargo +1.90.0 clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
           cargo +1.90.0 clippy --locked --manifest-path "$manifest" --target wasm32-unknown-unknown --lib -- -D warnings
-          python3 experiments/wasm-plugins/build_guests.py "$artifacts" --rustc "$(rustup which --toolchain 1.90.0 rustc)" --jco "$jco"
+          python3 experiments/wasm-plugins/build_guests.py "$artifacts" --rustc "$rustc_path" --wasm-ld "$wasm_linker" --jco "$jco"
           cargo +1.90.0 build --manifest-path "$manifest" --locked --release
           cargo +1.90.0 build --manifest-path "$manifest" --locked --release --target wasm32-unknown-unknown --lib
           host="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/hiewbie_wasm_plugin_probe.wasm"
