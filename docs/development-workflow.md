@@ -88,6 +88,8 @@ unsupported-relocation record navigation with byte-save assertions. The same
 scenario also checks file-global record navigation in a second fat Mach-O member.
 `--record-search PATH` records the two-field dialog and backward repeat after
 independent cursor movement, followed by an exact one-byte save.
+`--record-structural PATH` records explicit insert mode, truncation confirmation,
+fixed-block deletion and discard, and an exact EOF append.
 `--record-block PATH` records reverse block marking, scoped search, an exact
 edit, export cancellation, raw export, and confirmed append.
 `--record-cursor PATH` records native Hex and ASCII caret coordinates and
@@ -106,11 +108,12 @@ fixtures and preserves the original terminal output.
 bookmarks in a synthetic fixture and verifies that the file remains unchanged.
 `--record-decode PATH` records automatic raw x86, lettered branch follow and
 return, and bitness switching.
-`--record-structural PATH` records explicit insert mode, truncation confirmation,
-fixed-block deletion and discard, and an exact EOF append.
-The PTY scenarios run in the existing native Unix CI jobs even without
+`--record-navigation-return PATH` captures nested Goto and Search return,
+including the previous viewport after a view switch and a canceled prompt.
+The full PTY suite runs in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
+[nested navigation return](evidence/native-navigation-return.cast),
 [analysis](evidence/executable-analysis.cast),
 [symbol navigation](evidence/symbol-navigation.cast),
 [format structures](evidence/format-structures.cast),

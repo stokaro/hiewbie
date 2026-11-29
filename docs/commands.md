@@ -38,6 +38,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
 | `navigate.dotted` | Unsigned numeric value | Apply the PE section-alignment rule before checked address translation |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
+| `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
+| `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
 | `navigate.entry` | None | Follow the selected executable's entry point |
 | `navigate.region` | Zero-based region index | Follow a PE/TE section or ELF/Mach-O load region to its first backed byte |
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
@@ -56,6 +58,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `navigate.follow-branch` | Visible branch number, 1–9 | Decode again and follow a mapped direct target with its mode |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
+| `navigate.return` | None | Return from the latest eligible navigation in view mode |
 | `navigate.code` | Signed `i32` row delta | Walk decoded rows forward, or retrace recent boundaries backward |
 | `analysis.resynchronize` | None | Start decoding at the selected byte and clear cached movement boundaries |
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
@@ -107,6 +110,22 @@ confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
+
+### Navigation return
+
+Backspace in Text, Hex, or Code returns from a successful F5 Goto, a byte
+search hit including repeats, or navigation to an executable's entry, region,
+field, structure target, or symbol. A return restores the cursor, view,
+decoder and address interpretation, and saved viewport. Ordinary movement
+and failed or canceled jumps add no stop. Up to 256 general origins are
+retained per document. Byte changes, saving or replacing the document, and
+selecting a container member invalidate earlier origins. The
+numbered bookmarks and byte search continuation stay independent.
+
+Backspace uses the latest eligible transition when a Code branch or reference
+hit and a general jump coexist. In Code, `0` continues to use the branch and
+reference history directly. Opening a string result keeps its existing
+Backspace return to the results list.
 
 ### Bits and fixed-width values
 
@@ -412,9 +431,16 @@ for a read-only source and requires a distinct regular output file.
 
 ## Analysis contexts
 
-F8/Ctrl+O opens executable metadata. F5 follows the entry point; F6 lists PE
-or TE sections, or ELF/Mach-O load regions; F4 lists numeric header fields; S lists fat
-Mach-O slices. Enter follows the selected backed range or selects a slice.
+F8/Ctrl+O opens executable metadata. In the PE summary, F4 GoHdr follows the
+PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
+table. Enter follows the selected section's file bytes. Escape returns one
+level at a time. F1 opens contextual Help, H opens numeric header fields and
+Alt+F9 toggles the timestamp between local time and UTC when the host supplies
+a local offset. The compact layout shows one column below 75 cells.
+
+For other supported formats, F5 follows the entry point, F6 lists TE sections
+or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
+Enter follows the selected backed range or selects a slice.
 F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
@@ -505,9 +531,10 @@ operand still displays the slot address. A failed mapping leaves the selected
 byte and return history intact. AArch64 ADR, ADRP and literal memory operands
 also open Hex when the checked target has file backing.
 
-0 or Backspace returns from a branch or the Hex view opened by a data operand.
-Returning from that Hex view restores the prior Decode window. These keys also
-cycle through reference search hits, starting with the latest hit. Windows
+0 returns from a branch or the Hex view opened by a data operand. Returning
+from that Hex view restores the prior Decode window. 0 also cycles through
+reference search hits, starting with the latest hit. Backspace uses the same
+behavior when a Code transition is the latest eligible navigation. Windows
 contain at most 256 rows.
 Code navigation and movement histories are bounded
 to 256 entries. Backward movement retraces known boundaries; without history it

@@ -103,9 +103,15 @@ The graph also guides planned consumers such as macros.
   view. Rendering applies the adjustment after address selection. Navigation,
   instruction decoding, and the document generation use unchanged coordinates.
 - The editor holds eight screen bookmarks per view independently of the search
-  resume point and branch-return history. The viewport coordinates are logical
-  offsets and columns supplied by the frontend. On restore, the frontend
-  reapplies them to its current terminal dimensions.
+  resume point and navigation histories. Goto, byte search, and executable
+  target commands retain up to 256 origins. Each origin captures the cursor,
+  view, interpretation, and logical viewport supplied by the adapter. Failed and
+  canceled operations add no entry. Successful jumps only retain an origin
+  when they change the view position or interpretation. Return rejects origins
+  from earlier document generations. Save, file replacement, and member
+  selection prevent return to a stale image. The adapter reapplies the saved
+  viewport to the current terminal dimensions. Code branches and the reference
+  hit cycle retain their own history and the dedicated `0` binding.
 - External modification, truncation, replacement, and loss of permissions must
   be handled explicitly. A naive file-wide mapping can fault when another
   process truncates the file; choose paging or a controlled mapping strategy.
@@ -265,6 +271,10 @@ The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. Never require global
 keyboard monitoring to make an SSH session usable.
+
+The PE overview formats bounded COFF and optional-header metadata from the
+portable reader. The section table keeps presentation and file navigation tied
+to the same checked section records and excludes the synthetic header mapping.
 
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,

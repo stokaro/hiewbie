@@ -833,3 +833,45 @@ fn source_failures_propagate_without_synthesizing_format_bytes() {
     assert_eq!(document.generation(), 0);
     assert!(!document.is_dirty());
 }
+
+#[test]
+fn pe_summary_fields_use_the_width_of_the_declared_optional_header() {
+    for bits in [32, 64] {
+        let mut bytes = pe_fixture(bits);
+        let optional = 0x98;
+        put32(&mut bytes, 0x88, 0x6320_0000, Endian::Little);
+        put32(&mut bytes, optional + 64, 0xabcd, Endian::Little);
+        put32(&mut bytes, optional + 72, 0x0123_4567, Endian::Little);
+        if bits == 64 {
+            put32(&mut bytes, optional + 76, 0x2, Endian::Little);
+        } else {
+            put32(&mut bytes, optional + 24, 0x2300, Endian::Little);
+        }
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        let find = |name| image.fields.iter().find(|field| field.name == name);
+        for (name, value, pos, size) in [
+            ("COFF.TimeDateStamp", 0x6320_0000, 0x88, 4),
+            ("Optional.CheckSum", 0xabcd, optional + 64, 4),
+            (
+                "Optional.SizeOfStackReserve",
+                if bits == 64 {
+                    0x2_0123_4567
+                } else {
+                    0x0123_4567
+                },
+                optional + 72,
+                u64::from(bits / 8),
+            ),
+        ] {
+            let field = find(name).unwrap();
+            assert_eq!(field.value, value);
+            assert_eq!(field.range.offset, FileOffset::new(pos as u64));
+            assert_eq!(field.range.len, size);
+        }
+        assert_eq!(
+            find("Optional.BaseOfData").map(|field| field.value),
+            (bits == 32).then_some(0x2300),
+        );
+    }
+}

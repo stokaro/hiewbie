@@ -660,6 +660,44 @@ def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[lis
         return session.events
 
 
+def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "return.bin"
+    generated = bytearray(b"." * 0xB00)
+    for offset, label in [
+        (0x20, b"OPEN-ORIGIN"),
+        (0x120, b"FIRST-ORIGIN"),
+        (0x520, b"SEARCH-ORIGIN"),
+        (0x950, b"NEEDLE"),
+    ]:
+        generated[offset:offset + len(label)] = label
+    data = bytes(generated)
+    path.write_bytes(data)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "view Backspace restores nested navigation", record=record) as session:
+        def expect_text(action: bytes, label: str, expected: bytes) -> None:
+            before = len(session.output)
+            session.send(action, label)
+            output = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", session.output[before:])
+            if expected not in output:
+                session.fail(f"missing viewport text {expected!r} after {label}")
+
+        expect_text(F5 + b"22E\r", "Scroll Hex to the first position", b"FIRST-ORIGIN")
+        expect_text(F5 + b"600\r", "Goto a second Hex viewport", b"SEARCH-ORIGIN")
+        expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence", b"NEEDLE")
+        session.send(F4 + F3, "Switch to Decode at the search result")
+        expect_text(BACKSPACE, "Backspace restores the Hex view before Search", b"SEARCH-ORIGIN")
+        session.send(F5, "Open Goto without selecting another destination")
+        session.send(ESC, "Cancel Goto without adding another history entry")
+        expect_text(BACKSPACE, "Backspace restores the first Hex viewport", b"FIRST-ORIGIN")
+        expect_text(BACKSPACE, "Backspace reaches the opening screen", b"OPEN-ORIGIN")
+        session.send(BACKSPACE, "Leave the cursor in place when the return history is empty", require_output=False)
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime_ns)
+        return session.events
+
+
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "decode.bin"
@@ -728,6 +766,48 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(ESC, "Escape: exit from view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "structural.bin"
+    source = b"ABCDE"
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "insert, truncate, delete, and save", record=record) as session:
+        def expect_input(data: bytes, label: str, output: bytes) -> None:
+            start = len(session.output)
+            session.send(data, label)
+            if output not in session.output[start:]:
+                session.fail(f"{label} did not show {output!r}")
+
+        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+        session.send(F3, "Enter Hex overwrite mode")
+        expect_input(b"\x02", "Ctrl+B selects insert mode", b"INSERT")
+        session.send(b"58", "Insert X before C")
+        session.expect_file(source, mtime_ns=mtime)
+        expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
+        session.send(ESC, "Cancel truncation")
+        session.send(F10 + b"\r", "Confirm truncation at offset 3")
+        session.send(b"\x1a\x19", "Undo and redo truncation")
+        session.expect_file(source, mtime_ns=mtime)
+        session.send(F9, "Save the insertion and truncation", commit_path=path)
+        session.expect_file(b"ABX")
+
+        saved_mtime = path.stat().st_mtime_ns
+        session.send(F5 + b"0\r*" + RIGHT + b"*", "Mark the first two bytes")
+        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion confirmation", b"Delete 2h bytes at 0h?")
+        session.send(b"\r", "Stage deletion of the first two bytes")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+        session.send(ESC, "Discard the staged deletion")
+        session.expect_file(b"ABX", mtime_ns=saved_mtime)
+
+        session.send(F3 + b"\x02\x1b[1;5F21", "Enter insert mode and append ! at EOF")
+        session.send(F9, "Save and verify the appended byte", commit_path=path)
+        session.expect_file(b"ABX!")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
@@ -1209,7 +1289,11 @@ def analyze_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
     os.utime(path, ns=(fixed_ns, fixed_ns))
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "PE code, branches, and virtual goto", record=record) as session:
-        session.send(F8, "F8: inspect PE32+ headers")
+        session.send(F8, "F8: inspect the PE32+ summary")
+        session.send(F6, "Header F6: inspect the section table")
+        session.send(ESC, "Escape: return to the PE summary")
+        session.send(F4, "Header F4: follow the PE signature")
+        session.send(F8, "Reopen the PE32+ summary")
         session.send(F5, "Header F5: goto entry at file 200 / VA 140001000")
         session.send(F4, "F4: choose mode at the entry")
         session.send(DOWN, "select Code in the mode menu")
@@ -1294,7 +1378,8 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         expected[0x444] = 0x91
         session.expect_file(bytes(expected))
         session.send(F8 + b"n", "N: inspect every parsed symbol after record edit")
-        session.send(ESC, "Escape: close the symbol dialog")
+        session.send(ESC, "Escape: return from the symbol table to the PE summary")
+        session.send(ESC, "Escape: close the PE summary")
         session.send(ESC, "Escape: exit the editor", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
@@ -1409,48 +1494,6 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
-def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
-    directory.mkdir()
-    path = directory / "structural.bin"
-    source = b"ABCDE"
-    path.write_bytes(source)
-    mtime = path.stat().st_mtime_ns
-    with PtySession(binary, path, "insert, truncate, delete, and save", record=record) as session:
-        def expect_input(data: bytes, label: str, output: bytes) -> None:
-            start = len(session.output)
-            session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
-
-        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
-        session.send(F3, "Enter Hex overwrite mode")
-        expect_input(b"\x02", "Ctrl+B selects insert mode", b"INSERT")
-        session.send(b"58", "Insert X before C")
-        session.expect_file(source, mtime_ns=mtime)
-        expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
-        session.send(ESC, "Cancel truncation")
-        session.send(F10 + b"\r", "Confirm truncation at offset 3")
-        session.send(b"\x1a\x19", "Undo and redo truncation")
-        session.expect_file(source, mtime_ns=mtime)
-        session.send(F9, "Save the insertion and truncation", commit_path=path)
-        session.expect_file(b"ABX")
-
-        saved_mtime = path.stat().st_mtime_ns
-        session.send(F5 + b"0\r*" + RIGHT + b"*", "Mark the first two bytes")
-        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion confirmation", b"Delete 2h bytes at 0h?")
-        session.send(b"\r", "Stage deletion of the first two bytes")
-        session.expect_file(b"ABX", mtime_ns=saved_mtime)
-        session.send(ESC, "Discard the staged deletion")
-        session.expect_file(b"ABX", mtime_ns=saved_mtime)
-
-        session.send(F3 + b"\x02\x1b[1;5F21", "Enter insert mode and append ! at EOF")
-        session.send(F9, "Save and verify the appended byte", commit_path=path)
-        session.expect_file(b"ABX!")
-        session.send(ESC, "Exit Hex view", expect_exit=True)
-        session.finish()
-        return sanitized_events(session.events, str(path.parent.resolve()))
-
-
 def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "fixture.lan"
@@ -1559,6 +1602,7 @@ def main() -> int:
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
+    parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
     parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
@@ -1569,13 +1613,13 @@ def main() -> int:
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
+    parser.add_argument("--record-navigation-return", type=Path, help="record Backspace after Goto and Search")
     parser.add_argument("--record-bookmarks", type=Path, help="record per-mode screen bookmark selection and restoration")
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
-    parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
     parser.add_argument("--record-display-base", type=Path, help="record Base and preserved raw navigation")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
@@ -1591,6 +1635,8 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
+            print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
@@ -1608,8 +1654,6 @@ def main() -> int:
             print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
-            structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
-            print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -1632,6 +1676,10 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     bookmark_events = screen_bookmarks(binary, demo / "bookmarks", record=True)
             print("PASS: per-view screen bookmarks, exact Hex offset, unchanged bytes and timestamp")
+            return_events = navigation_return(
+                binary, root / "return", record=options.record_navigation_return is not None
+            )
+            print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:
@@ -1716,6 +1764,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Search recording: {options.record_search}")
+        if options.record_structural is not None:
+            write_recording(
+                options.record_structural,
+                structural_events,
+                title="hiewbie structural edits: insert, truncate, block delete, and EOF append",
+                filename="structural.bin",
+            )
+            print(f"Structural recording: {options.record_structural}")
         if options.record_integers is not None:
             write_recording(
                 options.record_integers,
@@ -1732,6 +1788,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Block recording: {options.record_block}")
+        if options.record_navigation_return is not None:
+            write_recording(
+                options.record_navigation_return,
+                return_events,
+                title="hiewbie navigation: Backspace restores Goto and Search viewports",
+                filename="return.bin",
+            )
+            print(f"Navigation return recording: {options.record_navigation_return}")
         if options.record_decode is not None:
             write_recording(
                 options.record_decode,
@@ -1783,14 +1847,6 @@ def main() -> int:
                 filename="assembly.exe",
             )
             print(f"Assembly recording: {options.record_assembly}")
-        if options.record_structural is not None:
-            write_recording(
-                options.record_structural,
-                structural_events,
-                title="hiewbie structural edits: insert, truncate, block delete, and EOF append",
-                filename="structural.bin",
-            )
-            print(f"Structural recording: {options.record_structural}")
         if options.record_display_base is not None:
             write_recording(
                 options.record_display_base,

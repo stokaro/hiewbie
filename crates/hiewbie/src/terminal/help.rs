@@ -22,6 +22,8 @@ pub(super) enum HelpTopic {
     Edit(ViewMode),
     Search,
     Assembly,
+    PeHeader,
+    PeSections,
     BitsEdit,
     IntegerValue,
     Strings,
@@ -42,6 +44,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
             Self::Assembly => "[Assembler]",
+            Self::PeHeader => "[HeaderPE]",
+            Self::PeSections => "[PE Object]",
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
@@ -62,6 +66,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
@@ -458,7 +464,6 @@ const CODE_MORE: &[Entry] = &[
     FIRST_BYTE,
     LAST_BYTE,
     key("1..9", "Follow the numbered branch target"),
-    key("Backspace", "Return from the branch target"),
     key("0", "Return from a reference or branch"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
     key("Up / Down", "Move by decoded instructions"),
@@ -475,6 +480,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Alt-1 to Alt-8", "Restore a numbered bookmark in this view"),
     key("Alt-Minus", "Remove the active bookmark"),
     key("Alt-0", "Clear bookmarks in every view"),
+    key("Backspace", "Return after Goto, Search, or a reference"),
     section(20, "hiewbie keys"),
     key("Ctrl-E", "Start editing through the byte input"),
     key("Ctrl-G", "Open the address prompt"),
@@ -663,6 +669,25 @@ const FIND: &[Entry] = &[
     key("Insert", "Toggle insertion in the field (planned)"),
     key("Ctrl-End, Alt-X", "Trim the rest of the field (planned)"),
     key("Shift-Insert", "Clipboard paste is unavailable"),
+];
+
+const PE_HEADER: &[Entry] = &[
+    key("Escape", "Return to the document"),
+    key("H", "Browse numeric fields and their source bytes"),
+    key("Alt-F9", "Toggle UTC timestamp display"),
+    FUNCTIONS,
+    function("F4", "GoHdr", "Go to the PE signature"),
+    function("F5", "Entry", "Follow the file-backed entry point"),
+    function("F6", "ObjTbl", "Inspect sections"),
+    function("F7", "Import", "Inspect import records"),
+    function("F9", "Export", "Inspect export records"),
+    function("F10", "Dir", "Inspect PE data directories"),
+    function("F12", "Resour", "Inspect resource payload records"),
+];
+
+const PE_SECTIONS: &[Entry] = &[
+    key("Enter", "Follow the selected section's file bytes"),
+    key("Escape", "Return to the PE summary"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[
