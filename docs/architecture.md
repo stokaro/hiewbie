@@ -146,6 +146,13 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
+Native save stages one bounded chunk of the selected document revision at a
+time. The terminal reports progress and accepts cancellation until it displays
+the final replacement phase. That phase synchronously syncs the temporary file,
+rechecks both identities, replaces the path, and verifies the resulting source.
+See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)
+for sparse-file allocation and explicit dense fallback.
+
 A block export carries its file range to a platform adapter as a read effect.
 The native prompt captures an optional XLT output map. The adapter applies it
 only to chunks read from the selected logical range, preserving their length.

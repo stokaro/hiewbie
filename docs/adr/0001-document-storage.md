@@ -65,8 +65,12 @@ The frontend scans one bounded step per event-loop iteration.
 1. Verify source identity/metadata and the supported save policy.
 2. For a clean transaction, reopen the verified source without rewriting it.
 3. Create a private sibling temporary file in the destination directory.
-4. Stream the logical document in 64 KiB blocks, including pending patches.
-5. Preserve ordinary permissions; require unchanged Unix owner/group.
+4. Stream the reviewed document revision in 64 KiB blocks, including pending
+   patches. The terminal polls for Esc between blocks and shows bytes staged.
+   Canceling removes the temporary file and keeps the source and edit history.
+5. Show the final replacement phase before entering its synchronous boundary.
+   Escape is disabled during this phase. Preserve ordinary permissions and
+   require unchanged Unix owner/group.
 6. Sync the temporary file; recheck the source and temporary-file identities.
 7. Replace the source path with the temporary file. This is the replacement
    commit point. Unix uses `NamedTempFile::persist`; Windows uses the pinned
@@ -81,7 +85,7 @@ flowchart TD
     Validate --> Replace["Sync, recheck, replace"]
     Replace --> Verify["Verify new source"]
     Verify --> Adopt["Clear transaction and continue"]
-    Validate -->|"error"| Retain["Keep original and pending edits"]
+    Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
     Replace -->|"before commit error"| Retain
     Verify -->|"error after commit"| Reopen["Report replacement; require reopen"]
 ```
@@ -124,9 +128,13 @@ place, and operation-specific I/O errors identify the failed save stage.
 - The temporary file is synced, but the containing directory is not fsynced.
   Power-loss durability and recovery journals remain open work. Atomic path
   replacement depends on the underlying filesystem's rename semantics.
-- Save streams the full logical file and can need free space comparable to the
-  file size. It is synchronous and has no progress/cancellation UI yet. Sparse
-  extents are not preserved by this first copy strategy.
+- Save reads the full logical file. For an already sparse source on Unix, it
+  probes the staging filesystem, leaves all-zero 64 KiB blocks unallocated,
+  and sets the final logical length even when the file ends in a hole.
+  Original extent boundaries can change. If sparse staging is unavailable for
+  a detected sparse source, including on Windows, the terminal presents the
+  logical size and asks the user to approve a dense copy. A dense save can
+  require free space comparable to the edited file size.
 - Raw devices, in-place patching, Save As, recovery exports, and
   preserving earlier transactions across a completed save are not implemented.
 
@@ -205,8 +213,12 @@ and fake sources above 4 GiB. [Native persistence tests](../../crates/hiewbie/te
 cover exact saved bytes, untouched ranges across block boundaries, discard and
 clean-save timestamps, external changes, replacement, truncation, missing files,
 readonly/link policies, Unix executable mode, and actual sparse-file reads and
-pending edits beyond 4 GiB. The sparse test does not copy/save a multi-gigabyte
-file. [Adapter tests](../../crates/hiewbie/src/file.rs) inject writer failure and
+pending edits beyond 4 GiB. The focused sparse-save regression stages a 16 MiB
+insertion beyond 4 GiB, verifies its bytes after replacement, and bounds the
+resulting allocation. Run it on a sparse filesystem with
+`cargo test --locked -p hiewbie --test persistence sparse_save_streams -- --ignored`.
+The [native PTY suite](../../scripts/pty_smoke.py) covers Esc after the staging
+dialog appears and an exact retry. [Adapter tests](../../crates/hiewbie/src/file.rs) inject writer failure and
 check temporary-path substitution. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
 a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)

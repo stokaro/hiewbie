@@ -3,7 +3,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use hiewbie::file::{FileSource, save_document};
+use hiewbie::file::{FileSource, SaveJob, SaveStart, save_document};
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<FileSource>) {
@@ -12,6 +12,72 @@ fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<Fil
     fs::write(&path, bytes).unwrap();
     let document = Document::new(FileSource::open(&path).unwrap());
     (directory, path, document)
+}
+
+fn start_save(document: &Document<FileSource>) -> SaveJob {
+    match SaveJob::begin(document, false).unwrap() {
+        SaveStart::Staging(job) => job,
+        SaveStart::Unchanged(_) => panic!("test document has pending edits"),
+    }
+}
+
+#[test]
+fn canceling_save_staging_leaves_the_file_and_undo_history_intact() {
+    let original = vec![0x12; MAX_READ_BYTES + 8];
+    let (directory, path, mut document) = fixture(&original);
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    document.overwrite(FileOffset::new(0), &[0x34]).unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert_eq!(
+        job.progress(),
+        (MAX_READ_BYTES as u64, original.len() as u64)
+    );
+    assert!(!job.is_staged());
+    assert_eq!(fs::read(&path).unwrap(), original);
+
+    drop(job);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+    assert!(document.undo().unwrap());
+    assert!(document.redo().unwrap());
+    save_document(&mut document).unwrap();
+    let mut expected = original;
+    expected[0] = 0x34;
+    assert_eq!(fs::read(&path).unwrap(), expected);
+}
+
+#[test]
+fn incomplete_or_stale_save_cannot_replace_the_source() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"first").unwrap();
+    assert!(start_save(&document).commit(&document).is_err());
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+
+    let mut other = Document::new(FileSource::open(&path).unwrap());
+    other.overwrite(FileOffset::new(0), b"first").unwrap();
+    assert!(job.step(&mut other).is_err());
+    document.overwrite(FileOffset::new(0), b"later").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.is_dirty());
+}
+
+#[test]
+fn source_change_after_staging_prevents_replacement() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"pending").unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+    fs::write(&path, b"changed externally").unwrap();
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"changed externally");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.undo().unwrap());
 }
 
 #[test]
@@ -240,6 +306,83 @@ mod unix {
         for name in [path, symbolic, hard] {
             assert_eq!(fs::read(name).unwrap(), b"original");
         }
+    }
+
+    #[test]
+    fn sparse_save_preserves_zero_ranges_including_the_tail() {
+        const MIB: u64 = 1024 * 1024;
+        let (directory, path, document) = fixture(b"head");
+        drop(document);
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(3 * MIB).unwrap();
+        drop(file);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(MIB + 3), b"edit")
+            .unwrap();
+        let sparse = allocated_bytes(&path) < 3 * MIB;
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().len(), 3 * MIB);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        let mut expected = vec![0; (3 * MIB) as usize];
+        expected[..4].copy_from_slice(b"head");
+        expected[MIB as usize + 3..MIB as usize + 7].copy_from_slice(b"edit");
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        if sparse {
+            assert!(allocated_bytes(&path) <= 256 * 1024);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a sparse filesystem and streams more than 4 GiB"]
+    fn sparse_save_streams_a_sixteen_mib_insert_above_four_gib() {
+        const MIB: u64 = 1024 * 1024;
+        const INSERT: u64 = (1 << 32) + 17;
+        const RUN: u64 = 16 * MIB;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sparse.bin");
+        {
+            let mut file = fs::File::create(&path).unwrap();
+            file.write_all(b"head").unwrap();
+            file.seek(SeekFrom::Start(INSERT)).unwrap();
+            file.write_all(b"tail").unwrap();
+            file.set_len(INSERT + MIB).unwrap();
+        }
+        assert!(allocated_bytes(&path) <= MIB);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .insert_fill(FileOffset::new(INSERT), RUN, 0x5a)
+            .unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        assert!(document.is_dirty());
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_eq!(document.len(), INSERT + RUN + MIB);
+        assert!(allocated_bytes(&path) <= RUN + MIB);
+
+        let mut saved = fs::File::open(path).unwrap();
+        let mut edge = [0; 4];
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(&edge, b"head");
+        saved.seek(SeekFrom::Start(INSERT - 4)).unwrap();
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(edge, [0; 4]);
+        let mut buffer = vec![0; MAX_READ_BYTES];
+        for _ in 0..RUN / MAX_READ_BYTES as u64 {
+            saved.read_exact(&mut buffer).unwrap();
+            assert!(buffer.iter().all(|&byte| byte == 0x5a));
+        }
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(&edge, b"tail");
+        saved.seek(SeekFrom::Start(document.len() - 4)).unwrap();
+        saved.read_exact(&mut edge).unwrap();
+        assert_eq!(edge, [0; 4]);
+        assert_eq!(saved.read(&mut edge).unwrap(), 0);
+    }
+
+    fn allocated_bytes(path: &std::path::Path) -> u64 {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(path).unwrap().blocks() * 512
     }
 
     #[test]

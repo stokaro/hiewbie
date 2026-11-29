@@ -176,14 +176,16 @@ pub struct Document<S: ByteSource> {
     generation: u64,
 }
 
+/// An opaque identity and revision for a staged document operation.
 #[derive(Clone, Debug)]
-pub(crate) struct DocumentRevision {
+pub struct DocumentRevision {
     layout: Arc<Layout>,
     generation: u64,
 }
 
 impl DocumentRevision {
-    pub(crate) fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
+    #[must_use]
+    pub fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
         self.generation == document.generation && Arc::ptr_eq(&self.layout, &document.layout)
     }
 }
@@ -239,7 +241,8 @@ impl<S: ByteSource> Document<S> {
         self.generation
     }
 
-    pub(crate) fn revision(&self) -> Result<DocumentRevision, Error> {
+    /// Capture the current revision without copying any logical bytes.
+    pub fn revision(&self) -> Result<DocumentRevision, Error> {
         if self.generation == u64::MAX {
             return Err(Error::GenerationExhausted);
         }

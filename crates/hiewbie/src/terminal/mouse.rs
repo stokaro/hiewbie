@@ -248,6 +248,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let position = Position::new(event.column, event.row);
         if self.screen_export.is_some()
+            || self.save_display.is_some()
             || self.reopen_required
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()

@@ -17,6 +17,7 @@ mod patches;
 mod pe_checksum;
 mod pe_header;
 mod render;
+mod save;
 mod screen_export;
 mod search;
 mod strings;
@@ -38,7 +39,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, ExportProgress, FileSource, ImportBudget, PatchExport, SaveError,
-    save_document,
+    SaveJob,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::patch::PatchProgress;
@@ -67,6 +68,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
+use save::{SaveAdvance, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -226,6 +228,7 @@ pub(crate) fn run(
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
+    let mut save = None;
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
@@ -240,6 +243,7 @@ pub(crate) fn run(
                 || ui.editor.block_fill_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
+                || save.is_some()
             {
                 Duration::ZERO
             } else if ui.editor.is_searching() || export.is_some() {
@@ -264,6 +268,7 @@ pub(crate) fn run(
                                 &mut export,
                                 &mut import,
                                 &mut patch_export,
+                                &mut save,
                                 &mut last_background_frame,
                             ) {
                                 continue 'draw;
@@ -294,6 +299,7 @@ pub(crate) fn run(
                 &mut export,
                 &mut import,
                 &mut patch_export,
+                &mut save,
                 &mut last_background_frame,
             ) {
                 continue 'draw;
@@ -330,15 +336,14 @@ pub(crate) fn run(
                     files.advance(&mut ui, navigation);
                 }
             }
-            UiAction::Save => match save_document(ui.editor.document_mut()) {
-                Ok(source) => {
-                    ui.editor.complete_save(source);
-                    ui.file_access = FileAccess::Updated;
-                    ui.clear_hex_entry();
-                    ui.hint("Saved; edit transaction completed");
-                }
-                Err(error) => ui.save_failed(error),
-            },
+            choice @ (UiAction::Save | UiAction::SaveDense) => {
+                save = ui.begin_save(choice == UiAction::SaveDense);
+            }
+            UiAction::CancelSave => {
+                save = None;
+                ui.save_display = None;
+                ui.notice("Save canceled. Pending edits retained.");
+            }
             UiAction::ExportBlock(request) => match BlockExport::begin_with_format(
                 ui.editor.document(),
                 request.range,
@@ -438,6 +443,7 @@ pub(crate) fn run(
             &mut export,
             &mut import,
             &mut patch_export,
+            &mut save,
             &mut last_background_frame,
         );
     }
@@ -449,12 +455,21 @@ fn advance_session(
     export: &mut Option<BlockExport>,
     import: &mut Option<BlockImport>,
     patch_export: &mut Option<PatchExport>,
+    save: &mut Option<SaveJob>,
     last_background_frame: &mut Instant,
 ) -> bool {
     if ui.screen_export.is_some() {
         return false;
     }
-    let mut redraw = false;
+    let changed_save = match ui.progress_save(save) {
+        SaveAdvance::Idle => false,
+        SaveAdvance::Copied => last_background_frame.elapsed() >= Duration::from_millis(50),
+        SaveAdvance::ChangedPhase => true,
+    };
+    if changed_save {
+        *last_background_frame = Instant::now();
+    }
+    let mut redraw = changed_save;
     if let Some(operation) = patch_export {
         match operation.step(ui.editor.document_mut()) {
             Ok(PatchProgress::Progress {
@@ -621,6 +636,8 @@ enum UiAction {
     BrowseFiles,
     NavigateFile(FileNavigation),
     Save,
+    SaveDense,
+    CancelSave,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -739,6 +756,7 @@ struct Ui<S: ByteSource> {
     assembly_select: bool,
     dialog: Option<Dialog>,
     reopen_required: bool,
+    save_display: Option<SaveDisplay>,
     export_in_progress: bool,
     import_in_progress: bool,
     patch_export_in_progress: bool,
@@ -785,6 +803,7 @@ impl<S: ByteSource> Ui<S> {
             assembly_select: false,
             dialog: None,
             reopen_required: false,
+            save_display: None,
             export_in_progress: false,
             import_in_progress: false,
             patch_export_in_progress: false,
@@ -1033,6 +1052,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
+        if self.save_display.is_some() {
+            return;
+        }
         if let Some(prompt) = &mut self.screen_export {
             prompt.reject_paste();
             return;
@@ -1090,6 +1112,9 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             };
+        }
+        if self.save_display.is_some() {
+            return self.save_key(key);
         }
         if let Some(prompt) = &mut self.screen_export {
             return match prompt.key(key) {
@@ -1403,6 +1428,7 @@ impl<S: ByteSource> Ui<S> {
             return true;
         }
         if self.reopen_required
+            || self.save_display.is_some()
             || self.export_in_progress
             || self.import_in_progress
             || self.patch_export_in_progress
@@ -1440,7 +1466,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn editing_caret_visible(&self) -> bool {
-        self.editor.is_editing() && self.dialog.is_none() && self.screen_export.is_none()
+        self.editor.is_editing()
+            && self.dialog.is_none()
+            && self.screen_export.is_none()
+            && self.save_display.is_none()
     }
 
     fn page_step(&self) -> i64 {

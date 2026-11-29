@@ -6,11 +6,13 @@
 mod block_export;
 mod block_import;
 mod patch_export;
+mod save;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
+pub use save::{SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
 use std::{
@@ -209,6 +211,7 @@ pub enum SaveError {
     Io(io::Error),
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
+    SparseUnavailable { dense_bytes: u64 },
     ReplacedButRefreshFailed(io::Error),
 }
 
@@ -218,6 +221,10 @@ impl fmt::Display for SaveError {
             Self::Io(error) => write!(formatter, "save failed before replacement: {error}"),
             Self::Document(error) => write!(formatter, "save failed before replacement: {error}"),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
+            Self::SparseUnavailable { dense_bytes } => write!(
+                formatter,
+                "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
+            ),
             Self::ReplacedButRefreshFailed(error) => write!(
                 formatter,
                 "file was replaced, but its new state could not be verified; reopen it: {error}"
@@ -231,7 +238,7 @@ impl std::error::Error for SaveError {
         match self {
             Self::Io(error) | Self::ReplacedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
-            Self::Unsupported(_) => None,
+            Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
     }
 }
@@ -275,49 +282,17 @@ fn save_io<T>(operation: &'static str, result: io::Result<T>) -> Result<T, SaveE
     })
 }
 
-/// Stream logical bytes to a sibling temporary file, sync it, check the source
-/// again, and atomically replace the original path. The document is not rebased
-/// here: call `Editor::complete_save` only after this returns `Ok`.
-///
-/// This first strategy preserves ordinary permissions and Unix ownership, but
-/// does not promise ACL/xattr preservation, directory-fsync crash durability, or
-/// a cross-process compare-and-swap. A writer racing the final check/rename is
-/// outside the guarantee. Saving is synchronous and uses a 64KiB copy buffer.
+/// Stage and commit synchronously for headless callers. Native terminals drive
+/// the same save job incrementally. The caller adopts only a verified source.
 pub fn save_document(document: &mut Document<FileSource>) -> Result<FileSource, SaveError> {
-    let metadata = document.source().check_save_policy()?;
-    let path = document.source().path().to_path_buf();
-    if !document.is_dirty() {
-        // A clean edit session must not rewrite the file or change its mtime.
-        return save_io("refreshing the clean edit session", FileSource::open(path));
+    let mut job = match SaveJob::begin(document, false)? {
+        SaveStart::Unchanged(source) => return Ok(source),
+        SaveStart::Staging(job) => job,
+    };
+    while !job.is_staged() {
+        job.step(document)?;
     }
-    let parent = path.parent().ok_or(SaveError::Unsupported(
-        "the source path has no parent directory",
-    ))?;
-    let mut temporary = save_io(
-        "creating the temporary save file",
-        tempfile::Builder::new()
-            .prefix(".hiewbie-")
-            .tempfile_in(parent),
-    )?;
-    check_replacement_owner(&temporary, &metadata)?;
-    copy_document(document, temporary.as_file_mut())?;
-    save_io(
-        "preserving file permissions",
-        temporary.as_file().set_permissions(metadata.permissions()),
-    )?;
-    #[cfg(windows)]
-    let temporary = normalize_temporary_attributes(temporary)?;
-    save_io(
-        "syncing the temporary save file",
-        temporary.as_file().sync_all(),
-    )?;
-    document.source().check_save_policy()?;
-    save_io(
-        "checking temporary file identity",
-        check_temporary_identity(&temporary),
-    )?;
-    let persisted = commit_temporary(temporary, &path)?;
-    FileSource::from_file(path, persisted).map_err(SaveError::ReplacedButRefreshFailed)
+    job.commit(document)
 }
 
 fn check_replacement_owner(
@@ -389,30 +364,6 @@ fn check_temporary_identity(temporary: &tempfile::NamedTempFile) -> io::Result<(
         return Err(io::Error::other(
             "the temporary save file was replaced; the original was not changed",
         ));
-    }
-    Ok(())
-}
-
-fn copy_document<S: ByteSource>(
-    document: &mut Document<S>,
-    output: &mut impl Write,
-) -> Result<(), SaveError> {
-    let mut buffer = vec![0; MAX_READ_BYTES];
-    let mut offset = 0;
-    while offset < document.len() {
-        let read = document.read_at(FileOffset::new(offset), &mut buffer)?;
-        if read == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "source truncated during save",
-            )
-            .into());
-        }
-        save_io(
-            "writing the temporary save file",
-            output.write_all(&buffer[..read]),
-        )?;
-        offset += read as u64;
     }
     Ok(())
 }
@@ -569,7 +520,10 @@ mod tests {
         document
             .overwrite(FileOffset::new(MAX_READ_BYTES as u64), &[2])
             .unwrap();
-        assert!(copy_document(&mut document, &mut Full).is_err());
+        let error = save::copy_chunk(&mut document, 0, &mut [0; 4], |bytes| {
+            save_io("writing the temporary save file", Full.write_all(bytes))
+        });
+        assert!(error.is_err());
         assert!(document.is_dirty());
         assert!(document.undo().unwrap());
         assert!(!document.is_dirty());

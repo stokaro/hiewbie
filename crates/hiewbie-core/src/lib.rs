@@ -42,8 +42,8 @@ pub use command::{
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;
 pub use document::{
-    ByteSource, Document, EditSnapshot, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
-    MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
+    ByteSource, Document, DocumentRevision, EditSnapshot, MAX_EDIT_BYTES, MAX_HISTORY_BYTES,
+    MAX_HISTORY_ENTRIES, MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
 };
 pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};

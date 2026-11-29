@@ -190,6 +190,33 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
+        if let Some(save) = &self.save_display {
+            use super::SaveDisplay;
+            let lines = match save {
+                SaveDisplay::Staging { copied, total } => vec![
+                    Line::raw(format!("Staged: {copied} bytes")),
+                    Line::raw(format!("Total: {total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
+                SaveDisplay::Finishing => vec![Line::raw("Finishing file replacement")],
+                SaveDisplay::DenseChoice { bytes, .. } => vec![
+                    Line::raw("Sparse staging is unavailable on this volume."),
+                    Line::raw(format!("A dense copy may need {bytes} bytes.")),
+                    Line::raw("Y saves a dense copy | Esc cancels"),
+                ],
+            };
+            let surface = draw_dialog(
+                frame,
+                area,
+                54,
+                7,
+                Line::raw(" Save "),
+                PANEL,
+                DialogFrame::WithoutClose,
+            );
+            frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+            return;
+        }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             let content = draw_dialog(
                 frame,
