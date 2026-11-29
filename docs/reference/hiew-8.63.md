@@ -264,10 +264,13 @@ shown in the title. Up and Down move that offset by a displayed row. Left and
 Right scroll horizontally and keep the offset fixed. F2 toggles wrapping and
 F6 opens the line-feed selector.
 
-Hiewbie renders the single-byte Text view from bounded reads and preserves raw
-offsets for Goto, Search, and view changes. It estimates the initial layout
-from the first 4 KiB. Exact classification, scrollbar fill, backward navigation
-from arbitrary mid-line offsets, and translation-table selection remain open.
+Hiewbie keeps the paired CP437 behavior and also detects UTF-8 Text from a
+bounded 4 KiB prefix. Both paths preserve raw offsets for Goto, Search, and
+view changes. The prefix-based choice of CR/LF, CR, or LF and recognition after
+a long first line are hiewbie behavior. The packaged HIEW configuration
+documents the available delimiters. Exact original classification, scrollbar
+fill, backward navigation from arbitrary mid-line offsets, and translation-table
+selection remain open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-text.json)
 
 The supplied profile selects Text initially and overrides the default decoding

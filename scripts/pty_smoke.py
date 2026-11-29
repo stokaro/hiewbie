@@ -1057,6 +1057,27 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
+def unicode_text_lines(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for name, delimiter in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
+        path = directory / f"{name}.txt"
+        original = f"Привет{delimiter}мир 界{delimiter}конец".encode()
+        path.write_bytes(original)
+        mtime = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"Unicode Text with {name.upper()}") as session:
+            before = len(session.output)
+            session.send(F4 + b"\x1bOP", "Select Text", expect_output="конец".encode())
+            rendered = session.output[before:]
+            if not all(word.encode() in rendered for word in ("Привет", "мир 界", "конец")):
+                session.fail(f"Text did not display the expected UTF-8 rows for {name}")
+            if any(glyph.encode() in rendered for glyph in ("♪", "◙")):
+                session.fail(f"Text displayed a {name} delimiter as a PC glyph")
+            session.send(DOWN, "Move to the second logical line")
+            session.send(ESC, "Exit the unmodified file", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime)
+
+
 def native_mouse(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     enable = (b"\x1b[?1000h", b"\x1b[?1006h")
@@ -1915,6 +1936,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            unicode_text_lines(binary, root / "unicode-text")
+            print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")
             native_mouse(binary, root / "mouse")
             print("PASS: mouse navigation, low-digit edit, modal isolation, capture cleanup, and Mouse = Off")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)

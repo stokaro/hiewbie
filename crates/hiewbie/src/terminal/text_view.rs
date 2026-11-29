@@ -3,21 +3,27 @@ use std::ops::Range;
 
 use hiewbie_core::{ByteSource, Command, Error, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
+use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::hex_view::{BYTE_BODY, draw_scrollbar, pc_glyph};
 use super::render::{FOCUSED_ROW, HEADER, MARK, dialog_surface};
-use super::{Dialog, Ui, UiAction};
+use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 
 const LINE_COLUMNS: usize = 512;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
+const UTF8_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
+const TEXT_SAMPLE_BYTES: usize = 4096;
+const ROW_LOOKAHEAD: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LineFeed {
+    Auto,
     CrLf,
     Cr,
     Lf,
@@ -30,7 +36,8 @@ impl LineFeed {
 
     fn len_at(self, bytes: &[u8]) -> usize {
         match (self, bytes) {
-            (Self::CrLf, [b'\r', b'\n', ..]) => 2,
+            (Self::Auto | Self::CrLf, [b'\r', b'\n', ..]) => 2,
+            (Self::Auto, [b'\r' | b'\n', ..]) => 1,
             (Self::Cr, [b'\r', ..]) | (Self::Lf, [b'\n', ..]) | (Self::Null, [0, ..]) => 1,
             _ => 0,
         }
@@ -46,28 +53,47 @@ struct TextOptions {
     line_feed: LineFeed,
     wrap: bool,
     tabs: bool,
+    utf8: bool,
 }
 
 impl TextOptions {
-    fn detect(bytes: &[u8]) -> Self {
-        let text = bytes
+    fn detect(bytes: &[u8], sample_cut: bool) -> Self {
+        let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
+        let sample_cut = sample_cut || sample.len() < bytes.len();
+        let utf8_text = match std::str::from_utf8(sample) {
+            Ok(text) => Some(text),
+            Err(error) if sample_cut && error.error_len().is_none() => {
+                std::str::from_utf8(&sample[..error.valid_up_to()]).ok()
+            }
+            Err(_) => None,
+        }
+        .is_some_and(|text| {
+            text.chars()
+                .all(|character| matches!(character, '\t' | '\r' | '\n') || !character.is_control())
+        });
+        let pc_text = sample
             .iter()
-            .all(|byte| matches!(byte, b'\t' | b'\r' | b'\n' | 0x20..=0x7e));
-        let line_feed = if text {
-            match bytes.iter().position(|byte| matches!(byte, b'\r' | b'\n')) {
+            .all(|byte| matches!(byte, b'\t' | b'\r' | b'\n' | 0x20..=0x7e | 0x80..=0xff));
+        let line_feed = if utf8_text || pc_text {
+            match sample.iter().position(|byte| matches!(byte, b'\r' | b'\n')) {
                 Some(index) if bytes[index..].starts_with(b"\r\n") => LineFeed::CrLf,
                 Some(index) if bytes[index] == b'\n' => LineFeed::Lf,
                 Some(_) => LineFeed::Cr,
-                None => LineFeed::CrLf,
+                None => LineFeed::Auto,
             }
         } else {
             LineFeed::CrLf
         };
         Self {
             line_feed,
-            wrap: !text,
-            tabs: text,
+            wrap: !utf8_text,
+            tabs: utf8_text,
+            utf8: utf8_text,
         }
+    }
+
+    fn row_bytes(self) -> usize {
+        if self.utf8 { UTF8_ROW_BYTES } else { ROW_BYTES }
     }
 }
 
@@ -110,32 +136,123 @@ impl TextView {
     }
 }
 
+enum Unit<'a> {
+    Byte(u8),
+    Unicode(&'a str),
+}
+
+enum Glyph<'a> {
+    Tab,
+    Single(char),
+    Unicode(&'a str),
+}
+
+impl<'a> Unit<'a> {
+    fn len(&self) -> usize {
+        match self {
+            Self::Byte(_) => 1,
+            Self::Unicode(text) => text.len(),
+        }
+    }
+
+    fn glyph(self) -> Glyph<'a> {
+        match self {
+            Self::Byte(byte) => Glyph::Single(pc_glyph(byte)),
+            Self::Unicode(text) => match text.as_bytes() {
+                [ascii] => Glyph::Single(pc_glyph(*ascii)),
+                _ if text.contains(unsafe_terminal_character) || text.cell_width() == 0 => {
+                    Glyph::Single('�')
+                }
+                _ => Glyph::Unicode(text),
+            },
+        }
+    }
+}
+
+impl Glyph<'_> {
+    fn columns(&self, column: usize) -> usize {
+        match self {
+            Self::Tab => 8 - column % 8,
+            Self::Single(_) => 1,
+            Self::Unicode(text) => usize::from(text.cell_width()),
+        }
+    }
+}
+
 struct TextLayout {
     options: TextOptions,
     columns: usize,
 }
 
 impl TextLayout {
-    fn consume(&self, bytes: &[u8], mut emit: impl FnMut(usize, Range<usize>, char)) -> usize {
+    fn consume<'a>(
+        &self,
+        bytes: &'a [u8],
+        emit: impl FnMut(Range<usize>, Range<usize>, Glyph<'a>),
+    ) -> usize {
+        let limit = self.options.row_bytes().min(bytes.len());
+        let bytes = &bytes[..bytes.len().min(limit + ROW_LOOKAHEAD)];
+        if self.options.utf8 && !bytes.is_ascii() {
+            let units = bytes.utf8_chunks().flat_map(|chunk| {
+                let graphemes = chunk.valid().graphemes(true).flat_map(|grapheme| {
+                    // Unicode groups CRLF. The explicit CR and LF modes still
+                    // have to see each byte independently.
+                    if grapheme == "\r\n" {
+                        [Some(Unit::Byte(b'\r')), Some(Unit::Byte(b'\n'))]
+                    } else {
+                        [Some(Unit::Unicode(grapheme)), None]
+                    }
+                    .into_iter()
+                    .flatten()
+                });
+                graphemes.chain(chunk.invalid().iter().copied().map(Unit::Byte))
+            });
+            self.consume_units(bytes, limit, units, emit)
+        } else {
+            self.consume_units(bytes, limit, bytes.iter().copied().map(Unit::Byte), emit)
+        }
+    }
+
+    fn consume_units<'a>(
+        &self,
+        bytes: &[u8],
+        limit: usize,
+        units: impl Iterator<Item = Unit<'a>>,
+        mut emit: impl FnMut(Range<usize>, Range<usize>, Glyph<'a>),
+    ) -> usize {
+        let mut index = 0;
         let mut column = 0;
-        for (index, byte) in bytes.iter().copied().enumerate() {
+        for unit in units {
+            if index >= limit {
+                break;
+            }
             let ending = self.options.line_feed.len_at(&bytes[index..]);
             if ending != 0 {
                 return index + ending;
             }
             if column == self.columns {
-                return index;
+                break;
             }
-            let (width, glyph) = if byte == b'\t' && self.options.tabs {
-                (8 - column % 8, ' ')
+            let end = index + unit.len();
+            if matches!(unit, Unit::Unicode("\u{feff}")) {
+                index = end;
+                continue;
+            }
+            let glyph = if bytes[index] == b'\t' && self.options.tabs {
+                Glyph::Tab
             } else {
-                (1, pc_glyph(byte))
+                unit.glyph()
             };
-            let next = (column + width).min(self.columns);
-            emit(index, column..next, glyph);
+            let next = column + glyph.columns(column);
+            if next > self.columns && matches!(glyph, Glyph::Unicode(_)) && column != 0 {
+                break;
+            }
+            let next = next.min(self.columns);
+            emit(index..end, column..next, glyph);
+            index = end;
             column = next;
         }
-        bytes.len()
+        index
     }
 
     fn next(&self, bytes: &[u8]) -> usize {
@@ -175,21 +292,22 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn prepare_text(&mut self, area: Rect) {
         self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
+        let row_bytes = self.text_options().row_bytes();
         self.visible_rows =
-            usize::from(area.height.saturating_sub(2)).clamp(1, MAX_READ_BYTES / ROW_BYTES);
-        self.text_options();
+            usize::from(area.height.saturating_sub(2)).clamp(1, MAX_READ_BYTES / row_bytes);
     }
 
     fn text_options(&mut self) -> TextOptions {
         *self.text.options.get_or_insert_with(|| {
-            let mut sample = [0; 4096];
+            let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
+            let length = self.editor.document().len();
             let count = self
                 .editor
                 .document_mut()
                 .read_at(FileOffset::new(0), &mut sample);
             count.map_or_else(
-                |_| TextOptions::detect(&[]),
-                |count| TextOptions::detect(&sample[..count]),
+                |_| TextOptions::detect(&[], false),
+                |count| TextOptions::detect(&sample[..count], (count as u64) < length),
             )
         })
     }
@@ -279,15 +397,18 @@ impl<S: ByteSource> Ui<S> {
         let layout = self.text.layout(options);
         let cursor = self.editor.cursor().get();
         let backward = matches!(code, KeyCode::Up | KeyCode::PageUp);
+        let row_bytes = options.row_bytes();
         let start = if backward {
-            cursor.saturating_sub(((count + 1) * ROW_BYTES).min(MAX_READ_BYTES - 2) as u64)
+            cursor.saturating_sub(
+                ((count + 1) * row_bytes).min(MAX_READ_BYTES - ROW_LOOKAHEAD) as u64,
+            )
         } else {
             cursor
         };
         let limit = if backward {
-            (cursor - start) as usize + 2
+            (cursor - start) as usize + ROW_LOOKAHEAD
         } else {
-            (count * ROW_BYTES + 1).min(MAX_READ_BYTES)
+            (count * row_bytes + ROW_LOOKAHEAD).min(MAX_READ_BYTES)
         };
         let data = match self.read_text(start, limit) {
             Ok(data) => data,
@@ -333,7 +454,10 @@ impl<S: ByteSource> Ui<S> {
         }
         let options = self.text_options();
         let layout = self.text.layout(options);
-        let data = match self.read_text(cursor, self.visible_rows * ROW_BYTES) {
+        let data = match self.read_text(
+            cursor,
+            (self.visible_rows * options.row_bytes() + ROW_LOOKAHEAD).min(MAX_READ_BYTES),
+        ) {
             Ok(data) => data,
             Err(error) => {
                 self.notice(format!("Read failed: {error}"));
@@ -350,22 +474,45 @@ impl<S: ByteSource> Ui<S> {
                 break;
             }
             let y = body.y + row as u16;
-            offset += layout.consume(&data[offset..], |index, columns, glyph| {
-                let position = FileOffset::new(cursor + (offset + index) as u64);
-                let style = if marked.is_some_and(|range| range.contains(position)) {
+            offset += layout.consume(&data[offset..], |source, columns, glyph| {
+                let start = cursor + (offset + source.start) as u64;
+                let end = cursor + (offset + source.end) as u64;
+                let position = FileOffset::new(start);
+                let style = if marked.is_some_and(|range| {
+                    start < range.offset.get() + range.len && range.offset.get() < end
+                }) {
                     MARK
                 } else {
                     BYTE_BODY
                 };
                 let visible = columns.start.max(scroll)..columns.end.min(right);
-                if !visible.is_empty() {
-                    let start = 1 + visible.start - scroll;
-                    let end = 1 + visible.end - scroll;
-                    self.mouse_map.add(row, start..end, position, None);
+                if visible.is_empty() || matches!(glyph, Glyph::Unicode(_)) && visible != columns {
+                    return;
                 }
-                for column in visible {
-                    let x = body.x + 1 + (column - scroll) as u16;
-                    frame.buffer_mut()[(x, y)].set_char(glyph).set_style(style);
+                let left = 1 + visible.start - scroll;
+                let width = visible.len();
+                self.mouse_map.add(row, left..left + width, position, None);
+                let x = body.x + left as u16;
+                match glyph {
+                    Glyph::Tab => {
+                        for column in 0..width {
+                            frame.buffer_mut()[(x + column as u16, y)]
+                                .set_char(' ')
+                                .set_style(style);
+                        }
+                    }
+                    Glyph::Single(character) => {
+                        frame.buffer_mut()[(x, y)]
+                            .set_char(character)
+                            .set_style(style);
+                    }
+                    Glyph::Unicode(text) => {
+                        let buffer = frame.buffer_mut();
+                        buffer.set_stringn(x, y, text, width, style);
+                        for trailing in 1..width {
+                            buffer[(x + trailing as u16, y)].set_style(style);
+                        }
+                    }
                 }
             });
         }

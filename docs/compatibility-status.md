@@ -97,7 +97,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
 | EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
-| EDIT-022 | Partial | [T], [CLI], [D]: Text view renders CP437 controls and high bytes without changing the document. Code retains undecodable raw bytes. Unicode document decoding and encoding-aware Text editing remain pending. |
+| EDIT-022 | Partial | [T], [CLI], [D]: Native Text renders CP437 or recognized UTF-8 without changing the document. Tests cover CR/LF, CR, LF, NUL selection, byte offsets, and wide and combining glyphs. Code retains undecodable raw bytes. UTF-16, explicit translation selection, and encoding-aware editing remain pending. |
 
 ## ADDR
 
