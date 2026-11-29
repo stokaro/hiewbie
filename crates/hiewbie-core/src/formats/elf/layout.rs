@@ -53,6 +53,11 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
+    /// The validated section-name string-table index, if one is declared.
+    pub(crate) fn section_name_index(&self) -> Option<usize> {
+        (self.section_names.value != 0).then_some(self.section_names.value as usize)
+    }
+
     pub(crate) fn read(
         slice: FileRange,
         mut read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,

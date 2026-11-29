@@ -1929,6 +1929,90 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
     return recording
 
 
+def elf_structure_fixture_bytes() -> bytes:
+    """Independent ELF64 fixture with distinct patch, symbol and source bytes."""
+    data = bytearray(0x800)
+    data[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into("<HHIQQQIHHHHHH", data, 16,
+                     2, 62, 1, 0x400200, 0x40, 0x500, 0, 64, 56, 1, 64, 7, 6)
+    struct.pack_into("<IIQQQQQQ", data, 0x40,
+                     1, 7, 0, 0x400000, 0x400000, len(data), 0x1000, 0x1000)
+    data[0x200:0x240] = b"\x90" * 0x40
+    data[0x200] = 0xc3
+    data[0x280:0x2c0] = b"\x5a" * 0x40
+    for at, offset, kind in [(0x300, 0x400208, 1), (0x318, 0x400210, 255)]:
+        struct.pack_into("<QQq", data, at, offset, (1 << 32) | kind, -4)
+    struct.pack_into("<IBBHQQ", data, 0x398, 1, 0x11, 0, 2, 0x400288, 4)
+    data[0x400:0x408] = b"\0target\0"
+    names = b"\0.text\0.data\0.rela.text\0.symtab\0.strtab\0.shstrtab\0"
+    data[0x430:0x430 + len(names)] = names
+    # name, type, flags, VA, file offset, size, link, info, alignment, stride
+    sections = [
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+        (1, 1, 6, 0x400200, 0x200, 0x40, 0, 0, 16, 0),
+        (7, 1, 3, 0x400280, 0x280, 0x40, 0, 0, 8, 0),
+        (13, 4, 0, 0, 0x300, 48, 4, 1, 8, 24),
+        (24, 2, 0, 0, 0x380, 48, 5, 1, 8, 24),
+        (32, 3, 0, 0, 0x400, 8, 0, 0, 1, 0),
+        (40, 3, 0, 0, 0x430, len(names), 0, 0, 1, 0),
+    ]
+    for index, section in enumerate(sections):
+        struct.pack_into("<IIQQQQIIQQ", data, 0x500 + 64 * index, *section)
+    return bytes(data)
+
+
+def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "relocations.elf"
+    expected = bytearray(elf_structure_fixture_bytes())
+    path.write_bytes(expected)
+    # CLI supplies row positions only. The expected byte offsets below come
+    # independently from this fixture, not from the parser's destination values.
+    listing = subprocess.run([str(binary), "--structures", str(path)],
+                             capture_output=True, check=True, timeout=ACTION_SECONDS)
+    if len(listing.stdout) > MAX_OUTPUT_BYTES:
+        raise SmokeFailure("ELF structure listing exceeded the output budget")
+    rows = {name: int(index) for index, name in re.findall(
+        rb"^  \[(\d+)\] [^\n]* \| (Relocation\[3:[01]\](?:\.Symbol)?)$",
+        listing.stdout, re.MULTILINE)}
+    required = (b"Relocation[3:0]", b"Relocation[3:0].Symbol", b"Relocation[3:1]")
+    if any(name not in rows for name in required):
+        raise SmokeFailure("ELF structure listing lacks the expected relocation records")
+    with PtySession(binary, path, "ELF affected bytes, symbol and raw record", record=record) as session:
+        def select(name: bytes, label: str) -> None:
+            session.send(F8 + b"t" + DOWN * rows[name], label)
+
+        session.send(F4 + F2, "Select Hex")
+        select(b"Relocation[3:0]", "Select RELA: affected bytes differ from metadata and symbol")
+        session.send(b"\r", "Follow checked affected bytes at file offset 0x208")
+        session.send(F3 + b"CC" + F9, "Save 0xCC only at affected byte 0x208", commit_path=path)
+        expected[0x208] = 0xcc
+        session.expect_file(bytes(expected))
+        select(b"Relocation[3:0].Symbol", "Select the raw symbol dependency")
+        session.send(b"\r", "Follow symbol record 0x398; definition is at 0x288")
+        session.send(F3 + b"02" + F9, "Save 0x02 only at symbol name index byte 0x398", commit_path=path)
+        expected[0x398] = 2
+        session.expect_file(bytes(expected))
+        session.send(F5 + b"208\r", "Return to known physical offset 0x208")
+        select(b"Relocation[3:1]", "Select unknown relocation type 255")
+        session.send(b"\r", "Reject unavailable target while retaining the dialog")
+        session.send(ESC, "Cancel unsupported navigation without moving the cursor")
+        session.send(F3 + b"A5" + F9, "Save 0xA5 only at byte 0x208 to prove the cursor stayed", commit_path=path)
+        expected[0x208] = 0xa5
+        session.expect_file(bytes(expected))
+        select(b"Relocation[3:1]", "Reopen the unknown relocation after edits")
+        session.send(b"r", "Follow its exact source record 0x318")
+        session.send(F3 + b"18" + F9, "Save 0x18 only at raw relocation offset byte 0x318", commit_path=path)
+        expected[0x318] = 0x18
+        session.expect_file(bytes(expected))
+        session.send(F8 + b"t", "Reinspect ELF structures after the saves")
+        session.send(ESC, "Close structures")
+        session.send(ESC, "Exit ELF view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "dos.exe"
@@ -2111,6 +2195,7 @@ def main() -> int:
     parser.add_argument("--record-netware", type=Path, help="record NetWare entry, exit, near branch, and a data-byte save")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
+    parser.add_argument("--record-elf", type=Path, help="record ELF relocation, symbol and raw-record navigation with exact saves")
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
@@ -2235,6 +2320,8 @@ def main() -> int:
             print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
+            elf_events = elf_structures_edit_save(binary, root / "elf", record=options.record_elf is not None)
+            print("PASS: ELF affected bytes, symbol record, unsupported target and exact metadata saves")
         if options.record is not None:
             write_recording(options.record, events)
             print(f"Recording: {options.record}")
@@ -2299,6 +2386,11 @@ def main() -> int:
                             title="hiewbie format records: TE targets, metadata and exact byte saves",
                             filename="firmware.te")
             print(f"Structure recording: {options.record_structures}")
+        if options.record_elf is not None:
+            write_recording(options.record_elf, elf_events,
+                            title="hiewbie ELF: relocation, symbol and raw record with exact byte saves",
+                            filename="relocations.elf")
+            print(f"ELF recording: {options.record_elf}")
         if options.record_search is not None:
             write_recording(
                 options.record_search,

@@ -186,6 +186,33 @@ records. Stateful output, multi-scalar mappings, and later Windows
 conversion changes remain outside this verification. The Rust converter,
 terminal workflow, and test fixtures are independent project code.
 
+## ELF section and relocation references
+
+The [ELF structure implementation](elf-structures.md) and
+[`elf_structures.rs`](../tests/fixtures/elf_structures.rs) fixtures are original
+MIT-licensed code generated from integer fields and independently fixed expected
+offsets. The PTY fixture is independently assembled in Python. No executable
+sample, decompressor, foreign parser implementation or new dependency is added.
+The following primary references were consulted on **2026-11-29** for format
+facts, not copied source or manual text.
+
+| Reference | Facts used |
+| --- | --- |
+| Current System V gABI 4.3 DRAFT: [section headers](https://gabi.xinuos.com/elf/03-sheader.html), [string tables](https://gabi.xinuos.com/elf/04-strtab.html), [symbols](https://gabi.xinuos.com/elf/05-symtab.html), [relocations](https://gabi.xinuos.com/elf/06-reloc.html) | Extended counts/indices; type-dependent links; NOBITS/TLS/compression; empty string tables; REL/RELA and RELR. The current compression rule permits SHF_ALLOC + SHF_COMPRESSED for ET_REL; the older 4.2 text is not used for that rule. |
+| Intel386 ABI 1.0, 2015-02-03, [§3.3.1/Table 3.6](https://www.uclibc.org/docs/psABI-i386.pdf) | i386 data-field relocation codes, widths and formulas |
+| AMD64 ABI Draft 1.0, 2018-01-28, [§4.4.1/Table 4.9](https://raw.githubusercontent.com/wiki/hjl-tools/x86-psabi/x86-64-psABI-1.0.pdf) | x86-64 scalar fields, wordclass versus fixed widths, and LP64-only PC64 |
+| Arm ABI 2026Q3 (2026-11-03), revision `9f9e067e6c6a5d3c5c8326756500cdbd940b8ff7`: [aaelf32](https://github.com/ARM-software/abi-aa/blob/9f9e067e6c6a5d3c5c8326756500cdbd940b8ff7/aaelf32/aaelf32.rst), [aaelf64](https://github.com/ARM-software/abi-aa/blob/9f9e067e6c6a5d3c5c8326756500cdbd940b8ff7/aaelf64/aaelf64.rst) | ARM/AArch64 scalar codes, widths, implicit addends, PREL31 and dynamic-field constraints. Both documents declare CC-BY-SA-4.0 AND Apache-Patent-License; their text is not relabelled MIT or copied into the implementation. |
+| Ulrich Drepper, [ELF TLS handling §2](https://www.akkadia.org/drepper/tls.pdf) | TLS symbol values differ from process VAs; stored TLS initialization templates can themselves contain relocations |
+| GNU [objcopy compression options](https://sourceware.org/binutils/docs/binutils/objcopy.html) and [ld](https://sourceware.org/binutils/docs/ld.html) | GNU `.zdebug` naming versus gABI flags and the need to decompress before interpreting logical content |
+| LLVM [D52917, revision 168480](https://reviews.llvm.org/D52917?id=168480) | Legacy ZLIB + big-endian u64 compression-header geometry, independent of ELF class and data order; format facts only, no implementation reuse |
+
+Compressed bytes remain directly inspectable but are not decompressed in this
+change. Required [#148](https://github.com/stokaro/hiewbie/issues/148) owns bounded
+decoding, a logical address domain, decompressor selection/license review and
+cross-target tests. Unsupported machine-specific relocation layouts and
+instruction sequences remain explicit rather than inheriting an unqualified
+generic interpretation.
+
 ## Provenance policy
 
 No upstream ArtCraft or HIEW implementation code or build scripts were copied.

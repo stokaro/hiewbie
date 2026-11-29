@@ -624,9 +624,15 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["elf32", "elf64"],
         byte_orders: &["little", "big"],
         limitations: &[
-            "Headers with extended numbering and checked PT_LOAD mappings. Section and relocation browsing remain open.",
+            "Extended numbering, program/section records, REL/RELA scalar relocations and section-backed RELR with checked source, symbol-record and affected-byte navigation. Unknown relocation encodings remain raw; compressed sections expose stored bytes only. Decompression and sectionless dynamic loader metadata remain open.",
         ],
-        evidence: &["crates/hiewbie-core/src/formats/tests.rs"],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/tests.rs",
+            "crates/hiewbie-core/src/formats/elf_structure_tests.rs",
+            "crates/hiewbie-core/src/elf_structure_navigation_tests.rs",
+            "crates/hiewbie/tests/elf_structures_cli.rs",
+            "docs/elf-structures.md",
+        ],
     },
     Capability {
         id: "format.fat-macho",

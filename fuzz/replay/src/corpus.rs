@@ -3,6 +3,9 @@
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
+#[path = "../../../tests/fixtures/elf_structures.rs"]
+#[allow(dead_code)]
+mod elf_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
@@ -198,6 +201,66 @@ pub fn seeds() -> Vec<Seed> {
     ] {
         add(Target::FormatsSymbols, name, bytes);
     }
+    for bits in [32, 64] {
+        for big in [false, true] {
+            for file_type in [1, 2, 3] {
+                add(
+                    Target::FormatsSymbols,
+                    &format!("elf-structures-{bits}-big-{big}-type-{file_type}"),
+                    elf_fixture::elf(bits, big, file_type),
+                );
+            }
+            add(
+                Target::FormatsSymbols,
+                &format!("elf-compressed-{bits}-big-{big}"),
+                elf_fixture::compressed(bits, big),
+            );
+            add(
+                Target::FormatsSymbols,
+                &format!("elf-legacy-compressed-{bits}-big-{big}"),
+                elf_fixture::legacy_compressed(bits, big),
+            );
+            let mut unknown = elf_fixture::elf(bits, big, 1);
+            elf_fixture::put16(&mut unknown, 18, 8, big); // unqualified MIPS r_info
+            add(
+                Target::FormatsSymbols,
+                &format!("elf-unknown-relocation-layout-{bits}-big-{big}"),
+                unknown,
+            );
+            let mut cyclic = elf_fixture::elf(bits, big, 1);
+            elf_fixture::section_u32(&mut cyclic, bits, big, 3, 24, 40, 3);
+            add(
+                Target::FormatsSymbols,
+                &format!("elf-relocation-link-cycle-{bits}-big-{big}"),
+                cyclic,
+            );
+            for (name, first, second) in [
+                ("bitmap-first", 3, 3),
+                ("unaligned", elf_fixture::BASE + 0x222, 3),
+                (
+                    "backward",
+                    elf_fixture::BASE + 0x228,
+                    elf_fixture::BASE + 0x220,
+                ),
+                ("empty-bitmap", elf_fixture::BASE + 0x220, 1),
+            ] {
+                let mut bytes = elf_fixture::elf(bits, big, 3);
+                for (index, value) in [first, second].into_iter().enumerate() {
+                    let at = elf_fixture::RELR + index * usize::from(bits / 8);
+                    if bits == 64 {
+                        elf_fixture::put64(&mut bytes, at, value, big);
+                    } else {
+                        elf_fixture::put32(&mut bytes, at, value as u32, big);
+                    }
+                }
+                add(
+                    Target::FormatsSymbols,
+                    &format!("elf-relr-{name}-{bits}-big-{big}"),
+                    bytes,
+                );
+            }
+        }
+    }
     for cpu in [7, 0x0100_0007, 12, 0x0100_000c] {
         for big in [false, true] {
             add(
@@ -302,6 +365,57 @@ pub fn seeds() -> Vec<Seed> {
 #[cfg(test)]
 mod tests {
     use hiewbie_core::{Document, MemorySource, formats, symbols};
+
+    #[test]
+    fn elf_structure_seeds_reach_distinct_relocation_and_symbol_bytes() {
+        for seed in super::seeds()
+            .into_iter()
+            .filter(|seed| seed.name.starts_with("elf-structures-"))
+        {
+            assert!(seed.bytes.len() <= crate::MAX_INPUT_BYTES);
+            let is_64 = seed.bytes[4] == 2;
+            let mapped = seed.name.ends_with("type-2") || seed.name.ends_with("type-3");
+            let mut document = Document::new(MemorySource::new(seed.bytes));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let relocation = image
+                .records
+                .iter()
+                .find(|record| record.name == "Relocation[3:0]")
+                .unwrap();
+            assert_eq!(
+                relocation.record.offset.get(),
+                super::elf_fixture::RELOCATIONS as u64
+            );
+            assert_eq!(relocation.target.unwrap().offset.get(), 0x208);
+            assert_eq!(relocation.target.unwrap().len, if is_64 { 8 } else { 4 });
+            let symbol = image
+                .records
+                .iter()
+                .find(|record| record.name == "Relocation[3:0].Symbol")
+                .unwrap();
+            assert_eq!(symbol.record, relocation.record);
+            assert_eq!(
+                symbol.target.unwrap().offset.get(),
+                if is_64 { 0x398 } else { 0x390 }
+            );
+            assert_ne!(symbol.target, relocation.target);
+            if mapped {
+                let relr = image
+                    .records
+                    .iter()
+                    .find(|record| record.name == "Relr[9:1:1]")
+                    .unwrap();
+                assert_eq!(
+                    relr.record.offset.get(),
+                    (super::elf_fixture::RELR + if is_64 { 8 } else { 4 }) as u64
+                );
+                assert_eq!(
+                    relr.target.unwrap().offset.get(),
+                    if is_64 { 0x228 } else { 0x224 }
+                );
+            }
+        }
+    }
 
     #[test]
     fn compact_te_seeds_reach_real_relocation_and_debug_records() {

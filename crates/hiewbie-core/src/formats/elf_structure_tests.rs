@@ -1,0 +1,689 @@
+//! Generated ELF structure and relocation regression tests.
+
+use super::*;
+use crate::MemorySource;
+use crate::elf_structure_fixtures as fixtures;
+use fixtures::{
+    BASE, RELOCATIONS, RELR, SYMBOLS, elf, put16, put32, put64, section_header, section_u32,
+    section_word,
+};
+
+fn analyze(bytes: Vec<u8>) -> Executable {
+    inspect(&mut Document::new(MemorySource::new(bytes)), None)
+        .unwrap()
+        .unwrap()
+}
+
+fn record<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
+    image
+        .records
+        .iter()
+        .find(|record| record.name == name)
+        .unwrap_or_else(|| panic!("missing {name}"))
+}
+
+fn range(at: u64, len: u64) -> FileRange {
+    FileRange {
+        offset: FileOffset::new(at),
+        len,
+    }
+}
+
+fn single(bits: u8, big: bool, file_type: u16, machine: u16, kind: u32, rela: bool) -> Vec<u8> {
+    let mut bytes = elf(bits, big, file_type);
+    let width = usize::from(bits / 8);
+    let stride = width * if rela { 3 } else { 2 };
+    put16(&mut bytes, 18, machine, big);
+    section_u32(&mut bytes, bits, big, 3, 4, 4, if rela { 4 } else { 9 });
+    section_word(&mut bytes, bits, big, 3, 20, 32, stride as u64);
+    section_word(&mut bytes, bits, big, 3, 36, 56, stride as u64);
+    if bits == 64 {
+        put64(
+            &mut bytes,
+            RELOCATIONS + 8,
+            (1_u64 << 32) | u64::from(kind),
+            big,
+        );
+        if rela {
+            put64(&mut bytes, RELOCATIONS + 16, (-7_i64) as u64, big);
+        }
+    } else {
+        put32(&mut bytes, RELOCATIONS + 4, (1 << 8) | kind, big);
+        if rela {
+            put32(&mut bytes, RELOCATIONS + 8, (-7_i32) as u32, big);
+        }
+    }
+    bytes
+}
+
+#[test]
+fn section_and_program_records_retain_names_flags_links_and_exact_fields() {
+    for bits in [32, 64] {
+        for big in [false, true] {
+            let image = analyze(elf(bits, big, 2));
+            let section = record(&image, "Section[1]");
+            assert_eq!(section.status, StructureStatus::Interpreted);
+            assert_eq!(
+                section.record,
+                range(
+                    section_header(bits, 1) as u64,
+                    if bits == 64 { 64 } else { 40 }
+                )
+            );
+            assert_eq!(section.target, Some(range(0x200, 0x40)));
+            for text in [".text", "PROGBITS", "ALLOC|EXEC", "link=0", "info=0"] {
+                assert!(section.detail.contains(text), "{text}: {}", section.detail);
+            }
+            let segment = record(&image, "Program[0]");
+            assert_eq!(
+                segment.record,
+                range(0x40, if bits == 64 { 56 } else { 32 })
+            );
+            assert_eq!(segment.target, Some(range(0, 0x800)));
+            assert!(segment.detail.contains("LOAD"));
+            let flags = image
+                .fields
+                .iter()
+                .find(|field| field.name == "Program[0].Flags")
+                .unwrap();
+            assert_eq!(flags.value, 7);
+            assert_eq!(flags.range, range(if bits == 64 { 0x44 } else { 0x58 }, 4));
+            let tls = record(&image, "Program[1]");
+            assert!(tls.detail.contains("TLS"));
+            assert_eq!(tls.target, None);
+        }
+    }
+}
+
+#[test]
+fn scalar_type_matrix_has_independent_patch_widths_in_both_orders_and_table_kinds() {
+    let cases: &[(u16, u8, u32, u64)] = &[
+        (3, 32, 1, 4),
+        (3, 32, 2, 4),
+        (3, 32, 6, 4),
+        (3, 32, 7, 4),
+        (3, 32, 8, 4),
+        (3, 32, 20, 2),
+        (3, 32, 21, 2),
+        (3, 32, 22, 1),
+        (3, 32, 23, 1),
+        (62, 64, 1, 8),
+        (62, 64, 2, 4),
+        (62, 64, 6, 8),
+        (62, 64, 7, 8),
+        (62, 64, 8, 8),
+        (62, 64, 10, 4),
+        (62, 64, 11, 4),
+        (62, 64, 12, 2),
+        (62, 64, 13, 2),
+        (62, 64, 14, 1),
+        (62, 64, 15, 1),
+        (62, 64, 24, 8),
+        (62, 32, 1, 8),
+        (62, 32, 6, 4),
+        (62, 32, 7, 4),
+        (62, 32, 8, 4),
+        (40, 32, 2, 4),
+        (40, 32, 3, 4),
+        (40, 32, 5, 2),
+        (40, 32, 8, 1),
+        (40, 32, 21, 4),
+        (40, 32, 22, 4),
+        (40, 32, 23, 4),
+        (40, 32, 42, 4),
+        (183, 64, 257, 8),
+        (183, 64, 258, 4),
+        (183, 64, 259, 2),
+        (183, 64, 260, 8),
+        (183, 64, 261, 4),
+        (183, 64, 262, 2),
+        (183, 64, 1025, 8),
+        (183, 64, 1026, 8),
+        (183, 64, 1027, 8),
+    ];
+    for &(machine, bits, kind, width) in cases {
+        for big in [false, true] {
+            for rela in [false, true] {
+                let image = analyze(single(bits, big, 2, machine, kind, rela));
+                let relocation = record(&image, "Relocation[3:0]");
+                assert_eq!(
+                    relocation.status,
+                    StructureStatus::Interpreted,
+                    "machine={machine} kind={kind}: {}",
+                    relocation.detail
+                );
+                assert_eq!(relocation.target, Some(range(0x208, width)));
+                assert_eq!(
+                    relocation.record,
+                    range(0x300, u64::from(bits / 8) * if rela { 3 } else { 2 })
+                );
+                assert_eq!(
+                    record(&image, "Relocation[3:0].Symbol").target,
+                    Some(range(
+                        if bits == 64 { 0x398 } else { 0x390 },
+                        if bits == 64 { 24 } else { 16 }
+                    ))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn explicit_addends_preserve_signed_values_and_original_unsigned_field() {
+    for (bits, big, value, expected) in [
+        (32, false, 0x8000_0000, "-2147483648"),
+        (64, true, 0x8000_0000_0000_0000, "-9223372036854775808"),
+    ] {
+        let mut bytes = single(bits, big, 1, if bits == 64 { 62 } else { 3 }, 1, true);
+        if bits == 64 {
+            put64(&mut bytes, 0x310, value, big);
+        } else {
+            put32(&mut bytes, 0x308, value as u32, big);
+        }
+        let image = analyze(bytes);
+        assert!(record(&image, "Relocation[3:0]").detail.contains(expected));
+        assert_eq!(
+            image
+                .fields
+                .iter()
+                .find(|field| field.name == "Relocation[3:0].Addend")
+                .unwrap()
+                .value,
+            value
+        );
+    }
+}
+
+#[test]
+fn arm_prel31_and_narrow_scalar_addends_are_extracted_from_their_fields() {
+    for big in [false, true] {
+        let mut bytes = single(32, big, 1, 40, 42, false);
+        put32(&mut bytes, 0x208, 0x8000_0001, big);
+        let image = analyze(bytes);
+        assert!(
+            record(&image, "Relocation[3:0]")
+                .detail
+                .contains("implicit addend=1;")
+        );
+        let mut bytes = single(32, big, 1, 40, 8, false);
+        bytes[0x208] = 0xf0;
+        let image = analyze(bytes);
+        assert!(
+            record(&image, "Relocation[3:0]")
+                .detail
+                .contains("implicit addend=-16 ")
+        );
+    }
+}
+
+#[test]
+fn dynamic_addend_rules_keep_loader_resolver_words_distinct() {
+    for (machine, bits, kind, phrase) in [
+        (3, 32, 6, "addend is unused"),
+        (62, 64, 7, "addend is unused"),
+        (40, 32, 21, "implicit addend=305419896"),
+        (40, 32, 22, "implicit addend=0 (stored resolver"),
+        (183, 64, 1025, "implicit addend="),
+        (183, 64, 1026, "implicit addend=0 (stored resolver"),
+    ] {
+        let image = analyze(single(bits, false, 2, machine, kind, false));
+        assert!(
+            record(&image, "Relocation[3:0]").detail.contains(phrase),
+            "{}",
+            record(&image, "Relocation[3:0]").detail
+        );
+    }
+}
+
+#[test]
+fn none_has_no_patch_but_preserves_a_symbol_dependency() {
+    for (machine, bits, kind) in [
+        (3, 32, 0),
+        (62, 64, 0),
+        (40, 32, 0),
+        (183, 64, 0),
+        (183, 64, 256),
+    ] {
+        let mut bytes = single(bits, false, 1, machine, kind, true);
+        if bits == 64 {
+            put64(&mut bytes, 0x300, u64::MAX, false);
+        } else {
+            put32(&mut bytes, 0x300, u32::MAX, false);
+        }
+        let image = analyze(bytes);
+        let relocation = record(&image, "Relocation[3:0]");
+        assert_eq!(relocation.status, StructureStatus::Interpreted);
+        assert_eq!(relocation.target, None);
+        assert!(record(&image, "Relocation[3:0].Symbol").target.is_some());
+    }
+}
+
+#[test]
+fn unknown_type_and_machine_keep_raw_info_without_invented_destinations() {
+    let image = analyze(elf(64, false, 1));
+    assert_eq!(
+        record(&image, "Relocation[3:1]").status,
+        StructureStatus::Unsupported
+    );
+    assert_eq!(record(&image, "Relocation[3:1]").target, None);
+    assert!(record(&image, "Relocation[3:1].Symbol").target.is_some());
+    for (machine, bits) in [(8, 64), (183, 32), (40, 64)] {
+        let image = analyze(single(bits, false, 2, machine, 1, true));
+        let relocation = record(&image, "Relocation[3:0]");
+        assert_eq!(relocation.target, None);
+        assert!(relocation.detail.contains("r_info="));
+        assert!(!relocation.detail.contains("symbol="));
+        assert!(
+            image
+                .records
+                .iter()
+                .all(|row| row.name != "Relocation[3:0].Symbol")
+        );
+    }
+}
+
+#[test]
+fn unsupported_copy_and_tlsdesc_never_guess_a_pointer_sized_patch() {
+    for (machine, bits, kind) in [
+        (3, 32, 5),
+        (62, 64, 5),
+        (62, 64, 36),
+        (40, 32, 20),
+        (183, 64, 1024),
+        (183, 64, 1031),
+        (62, 32, 24),
+    ] {
+        let image = analyze(single(bits, false, 2, machine, kind, true));
+        assert_eq!(record(&image, "Relocation[3:0]").target, None);
+        assert_eq!(
+            record(&image, "Relocation[3:0]").status,
+            StructureStatus::Unsupported
+        );
+    }
+}
+
+#[test]
+fn source_error_while_checking_legacy_compression_remains_a_document_error() {
+    struct Failing {
+        bytes: Vec<u8>,
+        names: usize,
+    }
+    impl ByteSource for Failing {
+        fn len(&self) -> u64 {
+            self.bytes.len() as u64
+        }
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            if at.get() == (fixtures::SECTION_NAMES + 1) as u64 {
+                self.names += 1;
+                if self.names > 1 {
+                    return Err(std::io::Error::other(
+                        "source failed on repeated name lookup",
+                    ));
+                }
+            }
+            let at = at.get() as usize;
+            let count = out.len().min(self.bytes.len().saturating_sub(at));
+            out[..count].copy_from_slice(&self.bytes[at..at + count]);
+            Ok(count)
+        }
+    }
+    let source = Failing {
+        bytes: elf(64, false, 1),
+        names: 0,
+    };
+    assert!(matches!(
+        inspect(&mut Document::new(source), None),
+        Err(FormatError::Document(_))
+    ));
+}
+
+#[test]
+fn raw_symbol_indices_include_unnamed_section_entries_and_empty_string_tables() {
+    for bits in [32, 64] {
+        let mut bytes = single(bits, false, 1, if bits == 64 { 62 } else { 3 }, 1, true);
+        let at = SYMBOLS + if bits == 64 { 24 } else { 16 };
+        put32(&mut bytes, at, 0, false);
+        bytes[at + if bits == 64 { 4 } else { 12 }] = 3; // unnamed STT_SECTION
+        section_word(&mut bytes, bits, false, 5, 20, 32, 0);
+        let image = analyze(bytes);
+        let symbol = record(&image, "Relocation[3:0].Symbol");
+        assert_eq!(symbol.status, StructureStatus::Interpreted);
+        assert_eq!(
+            symbol.target,
+            Some(range(at as u64, if bits == 64 { 24 } else { 16 }))
+        );
+        assert!(symbol.detail.contains("symbol #1 \"\""));
+    }
+}
+
+#[test]
+fn special_symbol_values_are_metadata_not_runtime_definitions() {
+    for (index, phrase) in [
+        (2, "TLS offset"),
+        (3, "ABS constant"),
+        (4, "COMMON allocation"),
+    ] {
+        let mut bytes = single(64, false, 1, 62, 1, true);
+        put64(&mut bytes, 0x308, (index << 32) | 1, false);
+        let image = analyze(bytes);
+        let symbol = record(&image, "Relocation[3:0].Symbol");
+        assert!(symbol.detail.contains(phrase));
+        assert_eq!(symbol.target, Some(range(0x380 + index * 24, 24)));
+        assert_eq!(
+            record(&image, "Relocation[3:0]").target,
+            Some(range(0x208, 8))
+        );
+    }
+}
+
+#[test]
+fn bad_symbol_names_keep_the_exact_raw_symbol_record() {
+    let mut bytes = single(64, false, 1, 62, 1, true);
+    put32(&mut bytes, 0x398, u32::MAX, false);
+    let image = analyze(bytes);
+    let symbol = record(&image, "Relocation[3:0].Symbol");
+    assert_eq!(symbol.status, StructureStatus::Unsupported);
+    assert_eq!(symbol.target, Some(range(0x398, 24)));
+    assert_eq!(
+        record(&image, "Relocation[3:0]").target,
+        Some(range(0x208, 8))
+    );
+}
+
+#[test]
+fn invalid_links_and_symbol_indices_fail_locally_without_losing_load_mapping() {
+    for link in [3, 99] {
+        let mut bytes = elf(64, false, 2);
+        section_u32(&mut bytes, 64, false, 3, 24, 40, link);
+        let image = analyze(bytes);
+        assert_eq!(
+            record(&image, "Relocation[3]").status,
+            StructureStatus::Unsupported
+        );
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(BASE + 0x208)),
+            Ok(FileOffset::new(0x208))
+        );
+        assert_eq!(
+            record(&image, "Section[3]").status,
+            StructureStatus::Unsupported
+        );
+    }
+    let mut bytes = elf(64, false, 2);
+    put64(&mut bytes, 0x308, (99 << 32) | 1, false);
+    let image = analyze(bytes);
+    assert_eq!(record(&image, "Relocation[3:0].Symbol").target, None);
+    assert_eq!(
+        record(&image, "Relocation[3:0]").target,
+        Some(range(0x208, 8))
+    );
+}
+
+#[test]
+fn patch_span_must_fit_the_whole_section_and_agree_with_its_load_mapping() {
+    for file_type in [1, 2, 3] {
+        let mut bytes = single(64, false, file_type, 62, 1, true);
+        put64(
+            &mut bytes,
+            0x300,
+            if file_type == 1 { 0x3c } else { BASE + 0x23c },
+            false,
+        );
+        let image = analyze(bytes);
+        assert_eq!(record(&image, "Relocation[3:0]").target, None);
+    }
+    let mut bytes = single(64, false, 2, 62, 1, true);
+    section_word(&mut bytes, 64, false, 1, 16, 24, 0x210);
+    assert_eq!(record(&analyze(bytes), "Relocation[3:0]").target, None);
+}
+
+#[test]
+fn an_overlap_only_inside_the_patch_rejects_the_complete_target() {
+    let mut bytes = single(64, false, 2, 62, 1, true);
+    put16(&mut bytes, 56, 3, false);
+    let at = 0x40 + 2 * 56;
+    put32(&mut bytes, at, 1, false);
+    put32(&mut bytes, at + 4, 4, false);
+    for (relative, value) in [(8, 0x20a), (16, BASE + 0x20a), (32, 2), (40, 2), (48, 1)] {
+        put64(&mut bytes, at + relative, value, false);
+    }
+    let image = analyze(bytes);
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(BASE + 0x208)),
+        Ok(FileOffset::new(0x208))
+    );
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(BASE + 0x20f)),
+        Ok(FileOffset::new(0x20f))
+    );
+    assert_eq!(record(&image, "Relocation[3:0]").target, None);
+    assert!(
+        record(&image, "Relocation[3:0]")
+            .detail
+            .contains("overlapping")
+    );
+}
+
+#[test]
+fn tls_initialization_template_is_stored_but_tbss_has_no_bytes() {
+    for file_type in [1, 2, 3] {
+        let mut bytes = single(64, false, file_type, 62, 1, true);
+        section_word(&mut bytes, 64, false, 1, 8, 8, 0x403);
+        let image = analyze(bytes.clone());
+        assert_eq!(
+            record(&image, "Relocation[3:0]").target,
+            Some(range(0x208, 8))
+        );
+        assert!(
+            record(&image, "Relocation[3:0]")
+                .detail
+                .contains("TLS initialization template")
+        );
+        section_u32(&mut bytes, 64, false, 1, 4, 4, 8);
+        assert_eq!(record(&analyze(bytes), "Relocation[3:0]").target, None);
+    }
+}
+
+#[test]
+fn both_compression_layouts_keep_headers_and_raw_payload_without_logical_targets() {
+    for bits in [32, 64] {
+        for big in [false, true] {
+            for legacy in [false, true] {
+                let bytes = if legacy {
+                    fixtures::legacy_compressed(bits, big)
+                } else {
+                    fixtures::compressed(bits, big)
+                };
+                let image = analyze(bytes);
+                assert_eq!(record(&image, "Section[1]").target, None);
+                assert_eq!(record(&image, "Relocation[3:0]").target, None);
+                let compressed = record(&image, "Section[1].Compressed");
+                assert_eq!(compressed.status, StructureStatus::Unsupported);
+                assert_eq!(
+                    compressed.record,
+                    range(0x200, if legacy || bits == 32 { 12 } else { 24 })
+                );
+                assert!(compressed.target.is_some());
+                assert!(compressed.detail.contains("raw compressed payload"));
+            }
+        }
+    }
+}
+
+#[test]
+fn malformed_compression_and_huge_uncompressed_lengths_remain_bounded_metadata() {
+    let mut bytes = fixtures::compressed(64, false);
+    put64(&mut bytes, 0x208, u64::MAX, false);
+    let image = analyze(bytes.clone());
+    assert!(
+        record(&image, "Section[1].Compressed")
+            .detail
+            .contains("FFFFFFFFFFFFFFFF")
+    );
+    section_word(&mut bytes, 64, false, 1, 20, 32, 8);
+    let image = analyze(bytes);
+    assert_eq!(record(&image, "Section[1].Compressed").target, None);
+    let mut bytes = fixtures::legacy_compressed(64, true);
+    bytes[0x200] = 0;
+    let image = analyze(bytes);
+    assert_eq!(record(&image, "Section[1].Compressed").target, None);
+    assert_eq!(record(&image, "Relocation[3:0]").target, None);
+}
+
+#[test]
+fn relr_direct_and_bitmap_words_keep_source_provenance_in_both_classes_and_orders() {
+    for bits in [32, 64] {
+        for big in [false, true] {
+            let image = analyze(elf(bits, big, 3));
+            let width = u64::from(bits / 8);
+            assert_eq!(
+                record(&image, "Relr[9:0:0]").record,
+                range(RELR as u64, width)
+            );
+            assert_eq!(
+                record(&image, "Relr[9:0:0]").target,
+                Some(range(0x220, width))
+            );
+            assert_eq!(
+                record(&image, "Relr[9:1:1]").record,
+                range(RELR as u64 + width, width)
+            );
+            assert_eq!(
+                record(&image, "Relr[9:1:1]").target,
+                Some(range(0x220 + width, width))
+            );
+        }
+    }
+}
+
+#[test]
+fn a_leading_relr_bitmap_is_local_and_a_later_direct_word_recovers() {
+    let mut bytes = elf(64, false, 3);
+    put64(&mut bytes, RELR, 3, false);
+    put64(&mut bytes, RELR + 8, BASE + 0x220, false);
+    let image = analyze(bytes);
+    let bad = record(&image, "Relr[9:0:0]");
+    assert_eq!(bad.record, range(RELR as u64, 8));
+    assert_eq!(bad.target, None);
+    assert_eq!(bad.status, StructureStatus::Unsupported);
+    assert_eq!(record(&image, "Relr[9:1:0]").target, Some(range(0x220, 8)));
+}
+
+#[test]
+fn relr_overflow_and_illegal_object_kind_do_not_destroy_other_records() {
+    let mut bytes = elf(64, false, 3);
+    put64(&mut bytes, RELR, u64::MAX - 1, false);
+    let image = analyze(bytes);
+    assert_eq!(record(&image, "Relr[9:0:0]").target, None);
+    assert_eq!(
+        record(&image, "Section[1]").target,
+        Some(range(0x200, 0x40))
+    );
+    let mut bytes = elf(64, false, 1);
+    section_u32(&mut bytes, 64, false, 9, 4, 4, 19);
+    section_word(&mut bytes, 64, false, 9, 16, 24, RELR as u64);
+    section_word(&mut bytes, 64, false, 9, 20, 32, 8);
+    section_word(&mut bytes, 64, false, 9, 36, 56, 8);
+    assert_eq!(
+        record(&analyze(bytes), "Relocation[9]").status,
+        StructureStatus::Unsupported
+    );
+}
+
+#[test]
+fn extended_table_maximum_keeps_high_section_and_symbol_indices_navigable() {
+    let mut bytes = fixtures::extended(64, true, 1);
+    bytes.resize(section_header(64, 131_072), 0);
+    section_word(&mut bytes, 64, true, 0, 20, 32, 131_072);
+    let image = analyze(bytes);
+    assert_eq!(
+        record(&image, "Section[65280]").target,
+        Some(range(0x280, 0x40))
+    );
+    assert!(
+        record(&image, "Relocation[3:0].Symbol")
+            .detail
+            .contains("section=65280")
+    );
+    assert_eq!(
+        image
+            .fields
+            .iter()
+            .find(|field| field.name == "ELF.SectionHeaderCount")
+            .unwrap()
+            .value,
+        131_072
+    );
+    assert!(image.records.len() < 32);
+}
+
+#[test]
+fn retained_record_and_numeric_field_caps_preserve_the_image() {
+    let mut bytes = elf(64, false, 2);
+    let count = 5000;
+    bytes.resize(section_header(64, count), 0);
+    put16(&mut bytes, 60, count as u16, false);
+    for index in 10..count {
+        section_u32(&mut bytes, 64, false, index, 4, 4, 1);
+    }
+    let image = analyze(bytes);
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    assert_eq!(image.fields.len(), MAX_FORMAT_FIELDS);
+    assert!(image.notes.iter().any(|note| note.contains("record limit")));
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("header-field limit"))
+    );
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(BASE + 0x208)),
+        Ok(FileOffset::new(0x208))
+    );
+}
+
+#[test]
+fn oversized_optional_padded_section_table_is_rejected_before_bulk_io() {
+    use std::{cell::Cell, io, rc::Rc};
+    struct Sparse {
+        header: Vec<u8>,
+        reads: Rc<Cell<usize>>,
+    }
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            1_u64 << 40
+        }
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            self.reads.set(self.reads.get() + out.len());
+            out.fill(0);
+            if at.get() < self.header.len() as u64 {
+                let at = at.get() as usize;
+                let count = out.len().min(self.header.len() - at);
+                out[..count].copy_from_slice(&self.header[at..at + count]);
+            }
+            Ok(out.len())
+        }
+    }
+    let mut header = elf(64, false, 2);
+    put16(&mut header, 58, 512, false);
+    put16(&mut header, 60, 0, false);
+    section_word(&mut header, 64, false, 0, 20, 32, 65536);
+    let reads = Rc::new(Cell::new(0));
+    let source = Sparse {
+        header,
+        reads: reads.clone(),
+    };
+    let image = inspect(&mut Document::new(source), None).unwrap().unwrap();
+    assert!(reads.get() < 4096);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("section inventory unavailable"))
+    );
+    assert_eq!(
+        image.va_to_file(VirtualAddress::new(BASE + 0x208)),
+        Ok(FileOffset::new(0x208))
+    );
+}

@@ -226,8 +226,12 @@ shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
 The [format-record model](format-records.md) adds bounded source and target spans
-for Mach-O load commands, sections and relocations, and TE sections, relocations
-and debug directories. Each record has an interpreted/unsupported status and a
+for ELF program/section headers and relocations, Mach-O load commands, sections
+and relocations, and TE sections, relocations and debug directories. ELF uses
+the existing checked extended-count layout; separate retained-record and
+cumulative read/work limits bound even sparse large tables. Its
+[relocation contract](elf-structures.md) keeps affected bytes, raw relocation
+records and raw symbol dependencies distinct. Each record has an interpreted/unsupported status and a
 precise detail. A complete target span must be validated before it is exposed;
 unsupported semantics preserve raw record navigation. The two shared navigation
 commands validate the originating logical generation and selected slice before

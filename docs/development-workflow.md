@@ -86,6 +86,9 @@ and forwarded-export record navigation with exact byte-save assertions.
 `--record-structures PATH` records TE entry, section target, exact metadata and
 unsupported-relocation record navigation with byte-save assertions. The same
 scenario also checks file-global record navigation in a second fat Mach-O member.
+`--record-elf PATH` records ELF affected-byte and symbol-record navigation,
+unknown-target rejection with an unchanged cursor, raw-record navigation, and
+exact full-file comparisons after each save.
 `--record-search PATH` records the two-field dialog and backward repeat after
 independent cursor movement, followed by an exact one-byte save.
 `--record-structural PATH` records explicit insert mode, truncation confirmation,

@@ -6,7 +6,7 @@ use crate::{source::Source, word};
 
 pub(crate) fn check(data: &[u8]) {
     let format_limit = if data.starts_with(b"\x7fELF") {
-        formats::MAX_ELF_PROGRAM_READ_BYTES
+        formats::MAX_ELF_STRUCTURE_READ_BYTES
     } else {
         formats::MAX_FORMAT_READ_BYTES
     };
