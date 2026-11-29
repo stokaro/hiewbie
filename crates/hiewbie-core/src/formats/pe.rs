@@ -1,8 +1,10 @@
 use super::{
-    BinaryFormat, Endian, Executable, FormatError, Machine, Reader, Region, VirtualAddress, image,
-    name, u16_at, u32_at, u64_at,
+    AddressError, BinaryFormat, Endian, Executable, FormatError, Machine, Reader, Region,
+    VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
-use crate::ByteSource;
+use crate::{ByteSource, FileOffset};
+
+const SECTION_ALIGNMENT: &str = "Optional.SectionAlignment";
 
 // Independently implemented from Microsoft's PE/COFF image layout specification.
 // Ordinary symbol resolution and loader policy are separate from inspection.
@@ -116,6 +118,13 @@ pub(super) fn parse<S: ByteSource>(
         base,
         optional + base_offset as u64,
         base_size,
+    )?;
+    reader.field(
+        &mut result,
+        SECTION_ALIGNMENT,
+        u64::from(u32_at(&bytes, 32, Endian::Little)),
+        optional + 32,
+        4,
     )?;
     reader.field(
         &mut result,
@@ -242,7 +251,6 @@ fn add_summary_fields<S: ByteSource>(
         (8, "Optional.SizeOfInitializedData"),
         (12, "Optional.SizeOfUninitializedData"),
         (20, "Optional.BaseOfCode"),
-        (32, "Optional.SectionAlignment"),
         (36, "Optional.FileAlignment"),
         (64, "Optional.CheckSum"),
     ] {
@@ -284,4 +292,59 @@ fn add_summary_fields<S: ByteSource>(
         reader.field(result, name, value, optional + offset as u64, width as u64)?;
     }
     Ok(())
+}
+
+/// Values below the image's object alignment are relative to the current
+/// section. A zero field supplies no threshold and preserves absolute goto.
+pub(super) fn local_offset(
+    image: &Executable,
+    cursor: FileOffset,
+    value: u64,
+) -> Result<Option<FileOffset>, AddressError> {
+    if !image
+        .fields
+        .iter()
+        .any(|field| field.name == SECTION_ALIGNMENT && value < field.value)
+    {
+        return Ok(None);
+    }
+    // The first PE region is the header mapping. The rest are section rows.
+    let section = image
+        .regions
+        .iter()
+        .skip(1)
+        .find(|region| {
+            cursor
+                .get()
+                .checked_sub(region.file.offset.get())
+                .is_some_and(|delta| delta < region.file.len.min(region.memory_size))
+        })
+        .ok_or(AddressError::NoCurrentSection)?;
+    let cursor_address = image.file_to_va(cursor)?;
+    if image.va_to_file(cursor_address)? != cursor {
+        return Err(AddressError::Ambiguous);
+    }
+    if value >= section.memory_size {
+        return Err(AddressError::OutsideSection);
+    }
+    if value >= section.file.len {
+        return Err(AddressError::ZeroFill);
+    }
+    let target = section
+        .file
+        .offset
+        .get()
+        .checked_add(value)
+        .map(FileOffset::new)
+        .ok_or(AddressError::Overflow)?;
+    let target_address = section
+        .address
+        .get()
+        .checked_add(value)
+        .map(VirtualAddress::new)
+        .ok_or(AddressError::Overflow)?;
+    if image.file_to_va(target)? != target_address || image.va_to_file(target_address)? != target {
+        return Err(AddressError::Ambiguous);
+    }
+    Ok(Some(target))
 }
