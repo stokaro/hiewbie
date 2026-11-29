@@ -252,6 +252,7 @@ impl<S: ByteSource> Ui<S> {
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
             || self.export_in_progress
+            || self.patch_export_in_progress
         {
             if event.kind != MouseEventKind::Moved {
                 self.mouse_map.reset_block_clicks();

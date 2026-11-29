@@ -1,0 +1,341 @@
+use super::*;
+
+fn open(ui: &mut Ui<MemorySource>) {
+    assert_eq!(control(ui, KeyCode::Char('u')), UiAction::Continue);
+    assert!(matches!(ui.dialog, Some(Dialog::Patches(_))));
+}
+
+fn changed_ui() -> Ui<MemorySource> {
+    let mut ui = ui(b"0123456789ABCDEFGHIJ");
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(2), &[0xaa])
+        .unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(17), &[0xbb, 0xcc])
+        .unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(6)))
+        .unwrap();
+    ui
+}
+
+#[test]
+fn review_shows_exact_ranges_and_preserves_edits_undo_and_redo() {
+    let mut ui = changed_ui();
+    let generation = ui.editor.document().generation();
+    let changed = bytes(&mut ui);
+    open(&mut ui);
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("Pending patches"));
+    assert!(output.contains("2 ranges | 20 -> 20 bytes | +0 bytes"));
+    assert!(output.contains("0000000000000002 1  ->  0000000000000002 1"));
+    assert!(output.contains("Before: 32"));
+    assert!(output.contains("After:  AA"));
+    assert!(output.lines().last().unwrap().contains("2Export"));
+    key(&mut ui, KeyCode::Down);
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("Before: 48 49"));
+    assert!(output.contains("After:  BB CC"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 6);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), changed);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui)[17..19], *b"HI");
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), changed);
+}
+
+#[test]
+fn patch_navigation_returns_selected_row_viewport_and_incomplete_hex_digit() {
+    let mut ui = changed_ui();
+    ui.top = 0;
+    ui.pending_nibble = Some(5);
+    ui.pointed_low_nibble = true;
+    open(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    let expected = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 17);
+    assert_eq!(ui.pending_nibble, None);
+    assert!(!ui.pointed_low_nibble);
+    assert!(ui.dialog.is_none());
+    open(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    assert_eq!(ui.top, 0);
+    assert_eq!(ui.pending_nibble, Some(5));
+    assert!(ui.pointed_low_nibble);
+    assert_eq!(screen(&mut ui, 80, 25), expected);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(5));
+}
+
+#[test]
+fn patch_return_restores_eof_insertion_before_completing_the_pending_byte() {
+    let mut ui = ui(b"abc");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "41");
+    assert_eq!(bytes(&mut ui), b"Abc");
+    key(&mut ui, KeyCode::Insert);
+    control(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('a'));
+    assert_eq!(ui.editor.cursor().get(), 3);
+    assert!(ui.editor.is_inserting());
+    assert_eq!(ui.pending_nibble, Some(10));
+    let generation = ui.editor.document().generation();
+
+    open(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.pending_nibble, None);
+    key(&mut ui, KeyCode::Insert);
+    assert!(!ui.editor.is_inserting());
+    assert_eq!(ui.editor.document().generation(), generation);
+    open(&mut ui);
+    assert!(ui.editor.is_inserting());
+    assert_eq!(ui.editor.cursor().get(), 3);
+    assert_eq!(ui.pending_nibble, Some(10));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Char('5'));
+    assert_eq!(bytes(&mut ui), b"Abc\xa5");
+    assert_eq!(ui.editor.cursor().get(), 4);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), b"Abc");
+}
+
+#[test]
+fn help_export_cancel_and_paste_keep_the_active_transaction() {
+    let mut ui = changed_ui();
+    ui.pending_nibble = Some(0xe);
+    let generation = ui.editor.document().generation();
+    let changed = bytes(&mut ui);
+    open(&mut ui);
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "review.patch");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Patches]"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("Export patch"));
+    assert!(prompt.contains("review.patch"));
+    assert!(ui.has_input_caret());
+    ui.reject_paste();
+    assert!(screen(&mut ui, 80, 25).contains("Paste rejected"));
+    assert_eq!(ui.pending_nibble, Some(0xe));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Pending patches"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.pending_nibble, Some(0xe));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), changed);
+}
+
+#[test]
+fn export_confirmation_and_progress_are_modal_and_do_not_save_the_document() {
+    let mut ui = changed_ui();
+    ui.pending_nibble = Some(3);
+    let generation = ui.editor.document().generation();
+    open(&mut ui);
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "first.patch");
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "next.patch");
+    let action = key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        action,
+        UiAction::ExportPatch(patches::PatchExportRequest {
+            path: PathBuf::from("next.patch"),
+            replace_existing: false,
+        })
+    );
+    ui.confirm_patch_output();
+    assert!(screen(&mut ui, 80, 25).contains("File exists"));
+    assert!(!ui.has_input_caret());
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(
+        key(&mut ui, KeyCode::Char('y')),
+        UiAction::ExportPatch(patches::PatchExportRequest {
+            path: PathBuf::from("next.patch"),
+            replace_existing: true,
+        })
+    );
+    ui.patch_export_in_progress = true;
+    ui.patch_export_progress("Hashing source 4/20 bytes | Esc cancels");
+    assert!(screen(&mut ui, 80, 25).contains("Hashing source 4/20"));
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert_eq!(control(&mut ui, KeyCode::Char('z')), UiAction::Continue);
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelPatchExport);
+    ui.report_patch_export("Patch export canceled; source unchanged");
+    assert!(screen(&mut ui, 80, 25).contains("Patch export canceled"));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(ui.pending_nibble, Some(3));
+    assert!(ui.editor.is_editing());
+}
+
+#[test]
+fn stale_review_rejects_navigation_and_export_before_changing_cursor() {
+    let mut ui = changed_ui();
+    open(&mut ui);
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(4), &[0xdd])
+        .unwrap();
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    assert!(screen(&mut ui, 80, 25).contains("stale"));
+    key(&mut ui, KeyCode::F(2));
+    assert!(!screen(&mut ui, 80, 25).contains("Export patch"));
+    assert_eq!(ui.editor.document().generation(), generation);
+
+    key(&mut ui, KeyCode::Esc);
+    open(&mut ui);
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "pending.patch");
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(5), &[0xee])
+        .unwrap();
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("stale"));
+}
+
+#[test]
+fn readonly_review_exports_through_shared_effects_and_clamps_deleted_eof() {
+    let mut document = Document::new(MemorySource::new(b"abcdef".to_vec()));
+    document.delete(FileOffset::new(3), 3).unwrap();
+    let mut ui = Ui::new(Editor::new(document, true), "readonly.bin".into());
+    assert_eq!(
+        ui.editor.dispatch(Command::ReviewPatches).unwrap(),
+        Effect::ReviewPatches
+    );
+    assert_eq!(
+        ui.editor.dispatch(Command::ExportPatch).unwrap(),
+        Effect::ExportPatch
+    );
+    open(&mut ui);
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("6 -> 3 bytes | -3 bytes"));
+    assert!(output.contains("After:  (empty)"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 2);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(matches!(ui.dialog, Some(Dialog::Patches(_))));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "readonly.patch");
+    assert!(matches!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::ExportPatch(_)
+    ));
+    assert!(ui.editor.is_read_only());
+    assert!(!ui.editor.is_editing());
+    assert_eq!(bytes(&mut ui), b"abc");
+}
+
+#[test]
+fn empty_result_and_narrow_resized_review_remain_usable() {
+    let mut ui = ui(b"abc");
+    ui.editor
+        .document_mut()
+        .delete(FileOffset::new(0), 3)
+        .unwrap();
+    open(&mut ui);
+    for (width, height) in [(80, 25), (23, 5), (10, 2), (1, 1), (132, 40)] {
+        let _ = screen(&mut ui, width, height);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(ui.editor.document().is_empty());
+    open(&mut ui);
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.document_mut().discard();
+    open(&mut ui);
+    assert!(screen(&mut ui, 80, 25).contains("No pending changes"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Patches(_))));
+    assert_eq!(bytes(&mut ui), b"abc");
+}
+
+#[test]
+fn patch_list_pages_and_alt_shortcut_reach_all_ranges() {
+    let mut ui = ui(&[0; 200]);
+    for at in (0..200).step_by(2) {
+        ui.editor
+            .document_mut()
+            .overwrite(FileOffset::new(at), &[1])
+            .unwrap();
+    }
+    ui.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT));
+    assert!(matches!(ui.dialog, Some(Dialog::Patches(_))));
+    assert!(screen(&mut ui, 80, 25).contains("100 ranges"));
+    key(&mut ui, KeyCode::End);
+    let end = screen(&mut ui, 80, 25);
+    assert!(end.contains("00000000000000C6"));
+    key(&mut ui, KeyCode::PageUp);
+    let paged = screen(&mut ui, 80, 25);
+    assert_ne!(paged, end);
+    key(&mut ui, KeyCode::Home);
+    assert!(screen(&mut ui, 80, 25).contains("0000000000000000"));
+}
+
+#[test]
+fn failed_source_reads_keep_the_preview_and_navigation_fail_closed() {
+    struct FailingSource {
+        source: MemorySource,
+        fail: Rc<Cell<bool>>,
+    }
+    impl ByteSource for FailingSource {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            if self.fail.get() {
+                return Err(io::Error::other("source changed"));
+            }
+            self.source.read_at(offset, output)
+        }
+    }
+    let fail = Rc::new(Cell::new(false));
+    let source = FailingSource {
+        source: MemorySource::new(b"abcdef".to_vec()),
+        fail: Rc::clone(&fail),
+    };
+    let mut ui = Ui::new(
+        Editor::new(Document::new(source), false),
+        "source.bin".into(),
+    );
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(3), &[0xff])
+        .unwrap();
+    ui.pending_nibble = Some(8);
+    let generation = ui.editor.document().generation();
+    fail.set(true);
+    control(&mut ui, KeyCode::Char('u'));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("source changed"));
+    assert!(!output.contains("Before: 64"));
+    assert!(!output.contains("After:  FF"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Patches(_))));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(ui.pending_nibble, Some(8));
+    fail.set(false);
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    let mut bytes = [0; 6];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes, b"abcdef");
+}

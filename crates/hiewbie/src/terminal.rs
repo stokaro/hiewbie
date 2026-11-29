@@ -10,6 +10,7 @@ mod help;
 mod hex_view;
 mod integer_edit;
 mod mouse;
+mod patches;
 mod pe_header;
 mod render;
 mod screen_export;
@@ -31,8 +32,11 @@ use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_document};
+use hiewbie::file::{
+    BlockExport, ExportProgress, FileSource, PatchExport, SaveError, save_document,
+};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
+use hiewbie_core::patch::PatchProgress;
 use hiewbie_core::{
     BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
     Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
@@ -56,6 +60,7 @@ use calculator::Calculator;
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
+use patches::PatchExportRequest;
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -212,6 +217,7 @@ pub(crate) fn run(
     ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
+    let mut patch_export: Option<PatchExport> = None;
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
@@ -220,7 +226,10 @@ pub(crate) fn run(
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
-            } else if ui.strings_scanning() || ui.editor.block_fill_position().is_some() {
+            } else if ui.strings_scanning()
+                || ui.editor.block_fill_position().is_some()
+                || patch_export.is_some()
+            {
                 Duration::ZERO
             } else if ui.editor.is_searching() || export.is_some() {
                 Duration::from_millis(16)
@@ -239,7 +248,12 @@ pub(crate) fn run(
                         if let Some(action) = action {
                             action
                         } else {
-                            if advance_session(&mut ui, &mut export, &mut last_background_frame) {
+                            if advance_session(
+                                &mut ui,
+                                &mut export,
+                                &mut patch_export,
+                                &mut last_background_frame,
+                            ) {
                                 continue 'draw;
                             }
                             continue;
@@ -263,7 +277,12 @@ pub(crate) fn run(
                 }
                 break action;
             }
-            if advance_session(&mut ui, &mut export, &mut last_background_frame) {
+            if advance_session(
+                &mut ui,
+                &mut export,
+                &mut patch_export,
+                &mut last_background_frame,
+            ) {
                 continue 'draw;
             }
         };
@@ -327,6 +346,28 @@ pub(crate) fn run(
                 export = None;
                 ui.report_export_failure("Block export canceled");
             }
+            UiAction::ExportPatch(request) => {
+                if let Some(plan) = ui.patch_plan() {
+                    match PatchExport::begin(
+                        ui.editor.document(),
+                        plan,
+                        &request.path,
+                        request.replace_existing,
+                    ) {
+                        Ok(Some(operation)) => {
+                            patch_export = Some(operation);
+                            ui.patch_export_in_progress = true;
+                            ui.patch_export_progress("Preparing patch | Esc cancels");
+                        }
+                        Ok(None) => ui.confirm_patch_output(),
+                        Err(error) => ui.report_patch_export(error.to_string()),
+                    }
+                }
+            }
+            UiAction::CancelPatchExport => {
+                patch_export = None;
+                ui.report_patch_export("Patch export canceled; source unchanged");
+            }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
                     match prompt.save(ui.editor.document().source()) {
@@ -338,7 +379,12 @@ pub(crate) fn run(
             }
             UiAction::Continue | UiAction::CaptureScreen => {}
         }
-        advance_session(&mut ui, &mut export, &mut last_background_frame);
+        advance_session(
+            &mut ui,
+            &mut export,
+            &mut patch_export,
+            &mut last_background_frame,
+        );
     }
     Ok(())
 }
@@ -346,12 +392,41 @@ pub(crate) fn run(
 fn advance_session(
     ui: &mut Ui<FileSource>,
     export: &mut Option<BlockExport>,
+    patch_export: &mut Option<PatchExport>,
     last_background_frame: &mut Instant,
 ) -> bool {
     if ui.screen_export.is_some() {
         return false;
     }
     let mut redraw = false;
+    if let Some(operation) = patch_export {
+        match operation.step(ui.editor.document_mut()) {
+            Ok(PatchProgress::Progress {
+                stage,
+                completed,
+                total,
+            }) => {
+                ui.patch_export_progress(format!(
+                    "{} {completed}/{total} bytes | Esc cancels",
+                    patches::stage_name(stage)
+                ));
+                if last_background_frame.elapsed() >= Duration::from_millis(50) {
+                    *last_background_frame = Instant::now();
+                    redraw = true;
+                }
+            }
+            Ok(PatchProgress::Complete) => {
+                *patch_export = None;
+                ui.report_patch_export("Patch exported; source unchanged");
+                redraw = true;
+            }
+            Err(error) => {
+                *patch_export = None;
+                ui.report_patch_export(error.to_string());
+                redraw = true;
+            }
+        }
+    }
     if let Some(operation) = export {
         redraw = true;
         match operation.step(ui.editor.document_mut()) {
@@ -437,6 +512,8 @@ enum UiAction {
     Save,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
+    ExportPatch(PatchExportRequest),
+    CancelPatchExport,
     CaptureScreen,
     SaveScreen,
     Exit,
@@ -506,6 +583,7 @@ enum Dialog {
     Search(SearchDialog),
     Fill(fill::FillInput),
     Strings(Box<strings::StringBrowser>),
+    Patches(Box<patches::PatchBrowser>),
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
@@ -543,9 +621,11 @@ struct Ui<S: ByteSource> {
     dialog: Option<Dialog>,
     reopen_required: bool,
     export_in_progress: bool,
+    patch_export_in_progress: bool,
     screen_export: Option<ScreenPrompt>,
     scan_position: Option<FileOffset>,
     string_return: Option<strings::StringReturn>,
+    patch_return: Option<patches::PatchReturn>,
 }
 
 #[derive(Clone, Copy)]
@@ -585,9 +665,11 @@ impl<S: ByteSource> Ui<S> {
             dialog: None,
             reopen_required: false,
             export_in_progress: false,
+            patch_export_in_progress: false,
             screen_export: None,
             scan_position: None,
             string_return: None,
+            patch_return: None,
         }
     }
 
@@ -609,6 +691,8 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenIntegerEdit(_)
                 | Command::NopInstruction
                 | Command::ExportScreen
+                | Command::ReviewPatches
+                | Command::ExportPatch
         ) {
             self.pointed_low_nibble = false;
             if self.pending_nibble.take().is_some() {
@@ -668,6 +752,14 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Ok(Effect::ExportScreen) => UiAction::CaptureScreen,
+            Ok(Effect::ReviewPatches) => {
+                self.open_patches();
+                UiAction::Continue
+            }
+            Ok(Effect::ExportPatch) => {
+                self.open_patch_export();
+                UiAction::Continue
+            }
             Ok(Effect::OpenCalculator) => {
                 self.calculator.reopen();
                 self.dialog = Some(Dialog::Calculator);
@@ -708,6 +800,7 @@ impl<S: ByteSource> Ui<S> {
     fn reset_structural_view(&mut self) {
         self.top = self.top.min(self.editor.cursor().get());
         self.string_return = None;
+        self.patch_return = None;
         self.scan_position = None;
     }
 
@@ -805,6 +898,10 @@ impl<S: ByteSource> Ui<S> {
             prompt.reject_paste();
             return;
         }
+        if matches!(self.dialog, Some(Dialog::Patches(_))) {
+            self.reject_patch_paste();
+            return;
+        }
         if !matches!(self.dialog, Some(Dialog::Calculator | Dialog::Assembly(_))) {
             self.clear_hex_entry();
         }
@@ -874,7 +971,7 @@ impl<S: ByteSource> Ui<S> {
             (KeyCode::Char('p' | 'P'), KeyModifiers::ALT)
         ) || (is_control_char(key, 'p')
             && !matches!(self.dialog, Some(Dialog::Assembly(_))));
-        if export_screen && !self.export_in_progress {
+        if export_screen && !self.export_in_progress && !self.patch_export_in_progress {
             self.clear_dialog_pointer();
             return self.dispatch(Command::ExportScreen);
         }
@@ -899,8 +996,29 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             };
         }
+        if self.patch_export_in_progress {
+            return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                UiAction::CancelPatchExport
+            } else {
+                UiAction::Continue
+            };
+        }
         if self.dialog.is_some() {
             return self.dialog_key(key);
+        }
+        if is_control_char(key, 'u')
+            || matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Char('j' | 'J'), KeyModifiers::ALT)
+            )
+        {
+            return self.dispatch(Command::ReviewPatches);
+        }
+        if !self.editor.is_editing()
+            && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::NONE)
+            && self.return_to_patches()
+        {
+            return UiAction::Continue;
         }
         if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
             let kind = match (key.code, key.modifiers) {
@@ -1122,6 +1240,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.reopen_required
             || self.export_in_progress
+            || self.patch_export_in_progress
             || self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
         {
@@ -1132,6 +1251,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Search(search)) => search.help.is_none(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
+            Some(Dialog::Patches(patches)) => patches.has_caret(),
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::Integer(input)) => input.help.is_none(),
@@ -1567,6 +1687,7 @@ impl<S: ByteSource> Ui<S> {
                 self.strings_key(strings, key);
                 return UiAction::Continue;
             }
+            Dialog::Patches(patches) => return self.patches_key(patches, key),
             Dialog::TextEncoding(picker) => {
                 self.text_encoding_key(picker, key);
                 return UiAction::Continue;

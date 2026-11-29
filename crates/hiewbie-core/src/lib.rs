@@ -38,6 +38,7 @@ pub use command::{
     FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
+pub use document::patch;
 pub use document::{
     ByteSource, Document, MAX_EDIT_BYTES, MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES,
     MAX_PENDING_BYTES, MAX_READ_BYTES, MemorySource, Patch,
@@ -45,6 +46,7 @@ pub use document::{
 pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
+pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};
 pub use search::{
     MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
     SearchRequest,
