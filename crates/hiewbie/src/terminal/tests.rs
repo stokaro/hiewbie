@@ -289,6 +289,8 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     let document = ui.editor.document();
     let (release, stalled) = std::sync::mpsc::channel();
     let mut release = Some(release);
+    let (verify, awaiting_verification) = std::sync::mpsc::channel();
+    let mut verify = Some(verify);
     let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     let mut events = [
         Event::Resize(62, 14),
@@ -296,12 +298,23 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         Event::Key(goto),
     ]
     .into_iter();
-    let mut resized = false;
+    let published_frame = Cell::new(false);
+    let mut late_keys = [
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+    ]
+    .into_iter();
+    let mut displayed = Vec::new();
     let mut deferred = VecDeque::new();
     let result = save::commit_with_events(
-        move || {
+        move |published| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
-            job.commit(document)
+            job.commit_with_publication(document, || {
+                published();
+                awaiting_verification
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            })
         },
         |timeout| {
             if let Some(event) = events.next() {
@@ -312,13 +325,21 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
             if let Some(release) = release.take() {
                 release.send(()).unwrap();
             }
+            if published_frame.get() {
+                if let Some(key) = late_keys.next() {
+                    return Ok(Some(Event::Key(key)));
+                }
+                if let Some(verify) = verify.take() {
+                    verify.send(()).unwrap();
+                }
+            }
             std::thread::sleep(timeout);
             Ok(None)
         },
-        |width, height| {
-            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        |published| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace))
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, published))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -327,15 +348,26 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
                 .iter()
                 .map(|cell| cell.symbol())
                 .collect();
-            assert!(text.contains("Finishing file replacement"));
-            assert!(text.contains("Esc cannot cancel this phase"));
-            resized = true;
+            if published {
+                assert!(text.contains("Published replacement"));
+                assert!(text.contains("Verifying saved file"));
+                assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+                assert!(hiewbie::file::recovery_pending(&path).unwrap());
+                assert!(document.is_dirty());
+                published_frame.set(true);
+            } else {
+                assert!(text.contains("Finishing file replacement"));
+                assert!(text.contains("Esc cannot cancel this phase"));
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+            }
+            displayed.push(published);
             Ok(())
         },
         &mut deferred,
     )
     .unwrap();
-    assert!(resized);
+    assert_eq!(displayed, [false, true]);
+    assert_eq!(late_keys.len(), 0);
     assert!(result.is_ok());
     ui.finish_save(result);
     assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
@@ -464,7 +496,7 @@ fn terminal_io_failure_joins_the_finishing_save() {
     let finished_on_worker = &finished;
     let mut deferred = VecDeque::from([KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)]);
     let error = save::commit_with_events(
-        move || {
+        move |_| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
             finished_on_worker.store(true, std::sync::atomic::Ordering::Relaxed);
             Err::<(), _>(SaveError::Unsupported("injected commit failure"))
@@ -473,7 +505,7 @@ fn terminal_io_failure_joins_the_finishing_save() {
             release.send(()).unwrap();
             Err(io::Error::other("terminal disconnected"))
         },
-        |_, _| unreachable!("no resize arrived"),
+        |_| unreachable!("no resize arrived"),
         &mut deferred,
     )
     .err()

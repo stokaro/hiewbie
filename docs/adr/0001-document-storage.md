@@ -85,7 +85,9 @@ The frontend scans one bounded step per event-loop iteration.
 7. Apply and sync supported metadata to the recorded staging file. Recheck the
    source and staged identities, then replace the source path using `fs::rename`.
    This rename is the replacement commit point.
-8. Sync the replacement and its directory. Reopen the replacement read-only,
+8. Notify the terminal after the destination entry is published. If checking
+   it is still in progress, show the published phase while sync and verification
+   run. Sync the replacement and its directory. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
    capturing the new revision. Remove the recovery record after verification,
    then join the worker and adopt the result in the terminal. On success,
@@ -111,7 +113,7 @@ flowchart TD
     Checkpoint -->|"process stops during staging"| Replay["Verify edits and reconstruct from the recorded source revision"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
     Metadata -->|"failure or process stops"| Recover
-    Replace --> Verify["Verify new source"]
+    Replace --> Verify["Report publication and verify the new source"]
     Verify --> Adopt["Clear transaction and continue"]
     Validate -->|"error or Esc"| Retain["Keep original and pending edits"]
     Stage -->|"error or Esc"| Retain

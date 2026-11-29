@@ -105,7 +105,9 @@ redraws before the filesystem call returns. The interrupted-save scenario
 kills only the editor that it launched and requires a SIGKILL exit status.
 The ordinary session checks still require exact terminal restoration.
 The recovery replay uses a generated sparse file and the shipped CLI, then
-reopens the verified copy in a fresh PTY.
+reopens the verified copy in a fresh PTY. The harness waits for the settled
+frame after finishing and any interim publication notice before sending another
+command to a completed file write.
 
 Patch export also has an independent, standard-library format verifier. Its
 malformed-input, source-precondition and publication regressions run in every

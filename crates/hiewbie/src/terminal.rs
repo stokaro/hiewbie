@@ -260,26 +260,27 @@ pub(crate) fn run(
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             let document = ui.editor.document();
             let result = save::commit_with_events(
-                || match write {
+                |published| match write {
                     FileWrite::Replace | FileWrite::Copy => save
                         .take()
                         .ok_or(SaveError::Unsupported("no staged save"))?
-                        .commit(document)
+                        .commit_with_publication(document, published)
                         .map(CompletedWrite::Save),
                     FileWrite::Block => export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged block export"))?
-                        .publish(document)
+                        .publish_with_publication(document, published)
                         .map(CompletedWrite::Block),
                     FileWrite::Patch => patch_export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged patch export"))?
-                        .publish(document)
+                        .publish_with_publication(document, published)
                         .map(|()| CompletedWrite::Patch),
                 },
                 |timeout| event::poll(timeout)?.then(event::read).transpose(),
-                |_, _| {
-                    terminal.draw(|frame| render::render_finishing_write(frame, write))?;
+                |published| {
+                    terminal
+                        .draw(|frame| render::render_finishing_write(frame, write, published))?;
                     Ok(())
                 },
                 &mut deferred_keys,

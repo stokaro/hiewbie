@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -262,24 +263,34 @@ impl Ui<FileSource> {
 /// the document borrowed until reconciliation finishes, including on UI I/O
 /// failure, so no worker can outlive its session or adopt a different file.
 pub(super) fn commit_with_events<T: Send>(
-    commit: impl FnOnce() -> Result<T, SaveError> + Send,
+    commit: impl FnOnce(&dyn Fn()) -> Result<T, SaveError> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut redraw: impl FnMut(u16, u16) -> io::Result<()>,
+    mut redraw: impl FnMut(bool) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<Result<T, SaveError>> {
-    let result = file_write_with_events(commit, next_event, |event| match event {
-        Event::Resize(width, height) => redraw(width, height),
-        Event::Key(key)
-            if key.kind != KeyEventKind::Release
+    let published = AtomicBool::new(false);
+    let mut displayed = false;
+    let result = file_write_with_events(
+        || commit(&|| published.store(true, Ordering::Release)),
+        next_event,
+        |event| {
+            let resized = matches!(event, Some(Event::Resize(_, _)));
+            if let Some(Event::Key(key)) = event
+                && key.kind != KeyEventKind::Release
                 && key.code != KeyCode::Esc
                 && !is_control_char(key, 'c')
-                && deferred_keys.len() < FINISHING_INPUT_LIMIT =>
-        {
-            deferred_keys.push_back(key);
+                && deferred_keys.len() < FINISHING_INPUT_LIMIT
+            {
+                deferred_keys.push_back(key);
+            }
+            let current = published.load(Ordering::Acquire);
+            if resized || current != displayed {
+                displayed = current;
+                redraw(current)?;
+            }
             Ok(())
-        }
-        _ => Ok(()),
-    });
+        },
+    );
     if !matches!(result, Ok(Ok(_))) {
         deferred_keys.clear();
     }
@@ -295,8 +306,8 @@ pub(super) fn checkpoint_sync_with_events(
 ) -> io::Result<Option<Result<(), SaveError>>> {
     let mut canceled = false;
     let result = file_write_with_events(sync, next_event, |event| match event {
-        Event::Resize(_, _) => redraw(canceled),
-        Event::Key(key)
+        Some(Event::Resize(_, _)) => redraw(canceled),
+        Some(Event::Key(key))
             if !canceled
                 && key.kind != KeyEventKind::Release
                 && (key.code == KeyCode::Esc || is_control_char(key, 'c')) =>
@@ -314,7 +325,7 @@ const FINISHING_INPUT_LIMIT: usize = 32;
 fn file_write_with_events<T: Send>(
     write: impl FnOnce() -> Result<T, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut handle_event: impl FnMut(Event) -> io::Result<()>,
+    mut update: impl FnMut(Option<Event>) -> io::Result<()>,
 ) -> io::Result<Result<T, SaveError>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
 
@@ -327,9 +338,7 @@ fn file_write_with_events<T: Send>(
             Err(error) => return Ok(Err(error.into())),
         };
         while !worker.is_finished() {
-            if let Some(event) = next_event(CHECK_INTERVAL)? {
-                handle_event(event)?;
-            }
+            update(next_event(CHECK_INTERVAL)?)?;
         }
         // Collect pending events before handing control back. A continuous
         // input stream cannot postpone that handoff indefinitely.
@@ -337,7 +346,7 @@ fn file_write_with_events<T: Send>(
             let Some(event) = next_event(Duration::ZERO)? else {
                 break;
             };
-            handle_event(event)?;
+            update(Some(event))?;
         }
         Ok(worker
             .join()

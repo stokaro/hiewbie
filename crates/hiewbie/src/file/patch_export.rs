@@ -104,7 +104,7 @@ impl PatchExport {
             ));
         }
         if self.is_staged() {
-            self.commit(document)?;
+            self.commit(document, || {})?;
             return Ok(PatchProgress::Complete);
         }
         self.encoder.plan().validate(document)?;
@@ -133,14 +133,27 @@ impl PatchExport {
     }
 
     /// Publish a completed stage against the same logical document revision.
-    pub fn publish(mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    pub fn publish(self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        self.publish_with_publication(document, || {})
+    }
+
+    /// Notify the caller after publishing the output entry.
+    pub fn publish_with_publication(
+        mut self,
+        document: &Document<FileSource>,
+        published: impl FnOnce(),
+    ) -> Result<(), SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("patch export is not fully staged"));
         }
-        self.commit(document)
+        self.commit(document, published)
     }
 
-    fn commit(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    fn commit(
+        &mut self,
+        document: &Document<FileSource>,
+        published: impl FnOnce(),
+    ) -> Result<(), SaveError> {
         self.encoder.plan().validate(document)?;
         save_io(
             "checking the patch source during export",
@@ -181,6 +194,7 @@ impl PatchExport {
                     .map_err(|error| error.error),
             )?;
         }
+        published();
         Ok(())
     }
 }

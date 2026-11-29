@@ -56,7 +56,9 @@ if command == b"p":
     temporary.write_bytes(b"ABCDABCD")
     temporary.replace("extract.bin")
     os.write(1, b"Finishing block export\\x1b[?25l")
-    time.sleep(0.4)
+    time.sleep(0.2)
+    os.write(1, b"Published block export\\x1b[?25l")
+    time.sleep(0.2)
     os.write(1, b"Back in viewer\\x1b[?25l")
     command = os.read(0, 1)
 if command == b"!":
@@ -189,6 +191,7 @@ class PtyLifecycleTests(unittest.TestCase):
         with self.session() as session:
             session.send(b"p", "replace before the editor has reconciled", commit_path=destination)
             self.assertEqual(destination.read_bytes(), b"ABCDABCD")
+            self.assertIn(b"Published block export", session.output)
             self.assertIn(b"Back in viewer", session.output)
             session.send(b"q", "exit after the completion frame", expect_exit=True)
             session.finish()

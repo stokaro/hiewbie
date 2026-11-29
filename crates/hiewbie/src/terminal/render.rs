@@ -31,11 +31,11 @@ pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(C
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
-/// Redraw after a resize without reading from the active document.
-pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite) {
+/// Redraw the write phase without reading from the active document.
+pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite, published: bool) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
-    render_finishing_dialog(frame, area, write);
+    render_finishing_dialog(frame, area, write, published);
 }
 
 pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
@@ -58,21 +58,43 @@ fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bo
     );
 }
 
-fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite) {
-    let (title, message) = match write {
-        FileWrite::Replace => (" Save ", "Finishing file replacement"),
-        FileWrite::Copy => (" Save ", "Finishing recovery copy"),
-        FileWrite::Block => (" Export ", "Finishing block export"),
-        FileWrite::Patch => (" Export ", "Finishing patch export"),
+fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite, published: bool) {
+    let (title, finishing, after_publish) = match write {
+        FileWrite::Replace => (
+            " Save ",
+            "Finishing file replacement",
+            "Published replacement",
+        ),
+        FileWrite::Copy => (
+            " Save ",
+            "Finishing recovery copy",
+            "Published recovery copy",
+        ),
+        FileWrite::Block => (
+            " Export ",
+            "Finishing block export",
+            "Published block export",
+        ),
+        FileWrite::Patch => (
+            " Export ",
+            "Finishing patch export",
+            "Published patch export",
+        ),
+    };
+    let lines = if published {
+        let progress = match write {
+            FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
+            FileWrite::Block | FileWrite::Patch => "Completing export",
+        };
+        [after_publish, progress]
+    } else {
+        [finishing, "Esc cannot cancel this phase"]
     };
     render_write_notice(
         frame,
         area,
         title,
-        vec![
-            Line::raw(message),
-            Line::raw("Esc cannot cancel this phase"),
-        ],
+        lines.into_iter().map(Line::raw).collect(),
     );
 }
 
@@ -287,7 +309,7 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 SaveDisplay::Finishing(write) => {
-                    render_finishing_dialog(frame, area, *write);
+                    render_finishing_dialog(frame, area, *write, false);
                     return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![

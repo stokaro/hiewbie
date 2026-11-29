@@ -156,7 +156,11 @@ filesystem call returns. The terminal then stages the selected document revision
 in bounded chunks. It accepts cancellation until it displays the final
 replacement phase. A scoped worker syncs the staged bytes and
 upgrades the checkpoint to a complete recovery record before applying and
-flushing metadata, rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
+flushing metadata, rechecking identities, and replacing the path. The terminal continues processing
+resize events during finalization. Native save and export workers signal actual
+publication separately from the final result. During reconciliation, the dialog
+can show that the destination was published, while the editor waits to adopt
+a verified result.
 It defers keyboard commands until successful adoption and consumes late
 cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original

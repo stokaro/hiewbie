@@ -209,6 +209,44 @@ fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
 }
 
 #[test]
+fn publication_notice_follows_replacement_and_precedes_verification() {
+    for (boundary, replaced) in [(Fault::Replace, false), (Fault::Reopen, true)] {
+        let (_directory, path, mut document) = fixture();
+        let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+            panic!("expected an active save");
+        };
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        let mut notices = 0;
+        let result = with_fault(boundary, || {
+            job.commit_with_publication(&document, || {
+                assert_eq!(fs::read(&path).unwrap(), TARGET);
+                assert!(recovery_pending(&path).unwrap());
+                notices += 1;
+            })
+        });
+        let Err(error) = result else {
+            panic!("expected fault at {boundary:?}");
+        };
+        assert_fault(&error, boundary);
+        assert_eq!(notices, usize::from(replaced));
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            if replaced { TARGET } else { SOURCE }
+        );
+        assert_eq!(
+            Recovery::open(&path).unwrap().state().unwrap(),
+            if replaced {
+                RecoveryState::Committed
+            } else {
+                RecoveryState::Prepared
+            }
+        );
+    }
+}
+
+#[test]
 fn stale_checkpoint_cannot_publish_after_the_transaction_changes() {
     let (directory, path, mut document) = fixture();
     let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {

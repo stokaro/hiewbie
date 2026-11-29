@@ -97,16 +97,16 @@ def file_stat(path: Path) -> os.stat_result | None:
 
 
 def publication_redrawn(output: bytearray, start: int) -> bool:
-    """Wait for the frame after the finishing dialog when it was displayed.
+    """Wait for the settled frame after all observed publication notices.
 
-    The Crossterm backend sets cursor visibility at the end of each frame.
-    During an action with no further input or resize, the next frame after
-    the finishing dialog is drawn only after the scoped writer has joined.
+    Cursor visibility marks the end of a frame. With no further input or
+    resize, a finishing or published notice is followed by either the next
+    notice or the settled frame after the scoped writer has joined.
     """
-    finishing = output.find(b"Finishing", start)
-    if finishing < 0:
+    notice = max(output.rfind(b"Finishing", start), output.rfind(b"Published", start))
+    if notice < 0:
         return True
-    frame_end = CURSOR_VISIBILITY.search(output, finishing)
+    frame_end = CURSOR_VISIBILITY.search(output, notice)
     return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
 
 

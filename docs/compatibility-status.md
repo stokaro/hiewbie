@@ -122,7 +122,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | IO-003 | Implemented | [N], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB source and bounded code reads beyond 4 GiB. |
 | IO-004 | Implemented | [N], [Storage]: seek/read strategy and truncation checks; no unsafe file mapping. |
 | IO-005 | Implemented | [C]: bidirectional KMP with cross-chunk matches and bounded steps. |
-| IO-006 | Partial | [C], [T], [Analysis], [Storage]: Search, [string collection][Strings replay], output staging, block copy and move validation, and PE checksum preview provide progress and cancellation. Scoped workers sync the early save checkpoint and finalize native output while the terminal handles resize. A stalled-checkpoint regression covers immediate cancellation feedback, an unchanged source, preserved undo and redo, and cleanup after worker exit. Bounded staging, format, and decoder reads remain synchronous. |
+| IO-006 | Partial | [C], [T], [Analysis], [Storage]: Search, [string collection][Strings replay], output staging, block copy and move validation, and PE checksum preview provide progress and cancellation. Scoped workers sync the early save checkpoint and finalize native output while the terminal handles resize. A stalled-checkpoint regression covers immediate cancellation feedback, an unchanged source, preserved undo and redo, and cleanup after worker exit. A separate publication phase reports when replacement or output creation has happened and verification is pending. Bounded staging, format, and decoder reads remain synchronous. |
 | IO-007 | Partial | [Storage], [Analysis]: explicit read, table, row, text and history budgets; reproducible latency/RSS benchmarks pending. |
 
 ## ISA

@@ -365,6 +365,16 @@ impl SaveJob {
 
     /// Finalize staging and verify the newly published file entry.
     pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
+        self.commit_with_publication(document, || {})
+    }
+
+    /// Notify the caller once the destination entry is published, before any
+    /// post-publication sync or verification. The result still governs adoption.
+    pub fn commit_with_publication(
+        self,
+        document: &Document<FileSource>,
+        published: impl FnOnce(),
+    ) -> Result<SaveCommit, SaveError> {
         self.validate(document)?;
         if !self.is_staged() {
             return Err(SaveError::Unsupported(
@@ -417,6 +427,7 @@ impl SaveJob {
                         })
                     })
                     .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
+                published();
                 let mut saved = pending.finish(path)?;
                 saved.restore_modified = Some(opening_modified);
                 Ok(SaveCommit::Replacement(saved))
@@ -436,6 +447,7 @@ impl SaveJob {
                         .persist_noclobber(&path)
                         .map_err(|error| error.error),
                 )?;
+                published();
                 let verified = FileSource::from_file(path, persisted)
                     .map_err(SaveError::CopyPublishedButRefreshFailed)?;
                 Ok(SaveCommit::Copy(verified.path))

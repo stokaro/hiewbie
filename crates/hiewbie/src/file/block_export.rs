@@ -175,7 +175,7 @@ impl BlockExport {
         }
         if self.is_staged() {
             return Ok(ExportProgress::Complete {
-                block_bytes: self.commit(document)?,
+                block_bytes: self.commit(document, || {})?,
             });
         }
         self.validate_revision(document)?;
@@ -192,11 +192,20 @@ impl BlockExport {
     }
 
     /// Publish a completed stage against the same logical document revision.
-    pub fn publish(mut self, document: &Document<FileSource>) -> Result<u64, SaveError> {
+    pub fn publish(self, document: &Document<FileSource>) -> Result<u64, SaveError> {
+        self.publish_with_publication(document, || {})
+    }
+
+    /// Notify the caller after publishing the output entry.
+    pub fn publish_with_publication(
+        mut self,
+        document: &Document<FileSource>,
+        published: impl FnOnce(),
+    ) -> Result<u64, SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("block export is not fully staged"));
         }
-        self.commit(document)
+        self.commit(document, published)
     }
 
     fn validate_revision(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
@@ -257,7 +266,11 @@ impl BlockExport {
         Ok(())
     }
 
-    fn commit(&mut self, document: &Document<FileSource>) -> Result<u64, SaveError> {
+    fn commit(
+        &mut self,
+        document: &Document<FileSource>,
+        published: impl FnOnce(),
+    ) -> Result<u64, SaveError> {
         self.validate_revision(document)?;
         let temporary = self.temporary.take().ok_or(SaveError::Unsupported(
             "block export has no temporary output",
@@ -294,6 +307,7 @@ impl BlockExport {
                     .map_err(|error| error.error),
             )?;
         }
+        published();
         Ok(self.source_range.len)
     }
 }
