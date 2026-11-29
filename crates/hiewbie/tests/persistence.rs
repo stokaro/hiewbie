@@ -1072,6 +1072,21 @@ mod freebsd_metadata {
             return;
         };
         let directory = Path::new(&root).join("ownership");
+        let probe = tempfile::NamedTempFile::new_in(&directory).unwrap();
+        let stage_owner = probe.as_file().metadata().unwrap();
+        drop(probe);
+        assert_ne!(
+            fs::metadata(directory.join("foreign-owner.bin"))
+                .unwrap()
+                .uid(),
+            stage_owner.uid(),
+        );
+        assert_ne!(
+            fs::metadata(directory.join("foreign-group.bin"))
+                .unwrap()
+                .gid(),
+            stage_owner.gid(),
+        );
         for (name, expected_reason) in [
             ("foreign-owner.bin", "would change the original owner"),
             ("foreign-group.bin", "cannot preserve the original group"),
@@ -1080,10 +1095,14 @@ mod freebsd_metadata {
             let metadata = fs::metadata(&path).unwrap();
             let mut document = Document::new(FileSource::open(&path).unwrap());
             document.overwrite(FileOffset::new(0), b"O").unwrap();
-            assert!(matches!(
-                SaveJob::begin(&document, false),
-                Err(SaveError::Unsupported(reason)) if reason.contains(expected_reason)
-            ));
+            let error = match SaveJob::begin(&document, false) {
+                Err(error) => error,
+                Ok(_) => panic!("replacement unexpectedly accepted {name}"),
+            };
+            assert!(
+                matches!(&error, SaveError::Unsupported(reason) if reason.contains(expected_reason)),
+                "unexpected error for {name}: {error}",
+            );
             assert_eq!(fs::read(&path).unwrap(), b"original");
             assert!(!fs::read_dir(&directory).unwrap().any(|entry| {
                 entry
