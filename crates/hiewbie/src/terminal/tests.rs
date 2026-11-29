@@ -2363,6 +2363,82 @@ fn code_operands_match_observed_x86_extension_rows() {
 }
 
 #[test]
+fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
+    use ratatui::style::Color;
+
+    let directory = tempfile::tempdir().unwrap();
+    let ini = directory.path().join("color.ini");
+    std::fs::write(
+        &ini,
+        b"[HiewIni 5.03]\nColorCodeMemory = 0x1A\nColorCodeNumber = 0x1D\n",
+    )
+    .unwrap();
+    let settings = crate::hiew_ini::load_settings(Some(&ini)).unwrap();
+    // mov eax,[ecx]; push 41h; jz +0
+    let mut ui = ui(&[0x8b, 0x01, 0x6a, 0x41, 0x74, 0, 0xc3]);
+    ui.code_colors = settings.code_colors;
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(60, 1)].symbol(), "[");
+    assert_eq!(buffer[(60, 1)].fg, Color::LightGreen);
+    for row in [2, 3] {
+        assert_eq!(buffer[(56, row)].symbol(), "0");
+        assert_eq!(buffer[(56, row)].fg, Color::LightMagenta);
+        assert_eq!(buffer[(56, row)].bg, Color::Blue);
+    }
+}
+
+#[test]
+fn x64_code_preserves_observed_invalid_row_boundaries() {
+    let mut ui = ui(&[0xff, 0xff, 0x90, 0x1f, 0x72, 0x00, 0x6d, 0xc3]);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let output = screen(&mut ui, 120, 25);
+    for (row, (bytes, mnemonic)) in output.lines().skip(1).zip([
+        ("00000000: FFFF", "#UD"),
+        ("00000002: 90", "nop"),
+        ("00000003: 1F", "#UD(64)"),
+        ("00000004: 7200", "jc"),
+        ("00000006: 6D", "insd"),
+        ("00000007: C3", "retn"),
+    ]) {
+        assert!(row.contains(bytes), "{row}");
+        let rendered: String = row.chars().skip(43).collect();
+        assert_eq!(rendered.split_whitespace().next(), Some(mnemonic), "{row}");
+        if mnemonic == "insd" {
+            assert_eq!(rendered.trim_end(), "insd");
+        }
+    }
+}
+
+#[test]
+fn text_pe_title_displays_a_mapped_address_without_moving_the_raw_cursor() {
+    let mut ui = ui(&pe_fixture());
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    let before = ui.editor.cursor();
+    let output = screen(&mut ui, 133, 25);
+    assert!(
+        output
+            .lines()
+            .next()
+            .unwrap()
+            .contains("PE+.00000001`40000000")
+    );
+    assert_eq!(before, FileOffset::new(0));
+    assert_eq!(ui.editor.cursor(), before);
+}
+
+#[test]
 fn code_matches_the_observed_16_bit_instruction_rows() {
     for row in include_str!("../../../../tests/fixtures/x86-16-hiew-8.63.tsv").lines() {
         if row.starts_with('#') {

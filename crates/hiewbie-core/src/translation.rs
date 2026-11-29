@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::codepage::pc_glyph;
+use crate::codepage::{cp866, pc_glyph};
 
 const HEADER: usize = 16;
 const NAME: usize = 16;
@@ -10,11 +10,29 @@ const MAP: usize = 256;
 const RECORD: usize = NAME + 3 * MAP;
 pub const MAX_XLT_BYTES: usize = HEADER + 15 * RECORD;
 
+/// Single-byte OEM console pages supported by the XLT presentation.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum XltConsolePage {
+    #[default]
+    Cp437,
+    Cp866,
+}
+
+impl XltConsolePage {
+    fn glyph(self, byte: u8) -> char {
+        match self {
+            Self::Cp866 if byte >= 0x80 => cp866(byte),
+            _ => pc_glyph(byte),
+        }
+    }
+}
+
 /// A named set of independent display, input, and search case maps.
 #[derive(Clone, Debug)]
 pub struct TranslationTable {
     name: String,
     output: [u8; MAP],
+    console_page: XltConsolePage,
     input: [u8; MAP],
     search_case: Arc<[u8; MAP]>,
 }
@@ -25,9 +43,14 @@ impl TranslationTable {
         &self.name
     }
 
+    /// Select the glyphs used for console bytes after applying the output map.
+    pub fn set_console_page(&mut self, page: XltConsolePage) {
+        self.console_page = page;
+    }
+
     #[must_use]
     pub fn glyph(&self, source: u8) -> char {
-        pc_glyph(self.output[usize::from(source)])
+        self.console_page.glyph(self.output[usize::from(source)])
     }
 
     /// The raw output byte for each possible source byte.
@@ -50,7 +73,7 @@ impl TranslationTable {
         let console = if character.is_ascii() {
             character as u8
         } else {
-            (1..=u8::MAX).find(|&byte| pc_glyph(byte) == character)?
+            (1..=u8::MAX).find(|&byte| self.console_page.glyph(byte) == character)?
         };
         Some(self.input[usize::from(console)])
     }
@@ -99,6 +122,7 @@ pub fn parse_xlt(bytes: &[u8]) -> Result<Vec<TranslationTable>, &'static str> {
             TranslationTable {
                 name,
                 output,
+                console_page: XltConsolePage::default(),
                 input,
                 search_case: Arc::new(search_case),
             }
@@ -109,6 +133,24 @@ pub fn parse_xlt(bytes: &[u8]) -> Result<Vec<TranslationTable>, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_cyrillic_oem_glyphs_preserve_independent_xlt_maps() {
+        let mut bytes = vec![0; HEADER + RECORD];
+        bytes[..9].copy_from_slice(b"HiewXlat\0");
+        bytes[14..16].copy_from_slice(&[5, 0x40]);
+        bytes[HEADER + NAME + 0xff] = 0xef;
+        bytes[HEADER + NAME + MAP + 0xef] = 0xff;
+        bytes[HEADER + NAME + 2 * MAP + 0xff] = 0xdf;
+        let mut table = parse_xlt(&bytes).unwrap().remove(0);
+
+        assert_eq!(table.glyph(0xff), '∩');
+        table.set_console_page(XltConsolePage::Cp866);
+        assert_eq!(table.glyph(0xff), 'я');
+        assert_eq!(table.encode('я'), Some(0xff));
+        assert_eq!(table.output_map()[0xff], 0xef);
+        assert_eq!(table.search_case()[0xff], 0xdf);
+    }
 
     #[test]
     fn xlt_maps_are_independent_and_partial_records_are_rejected() {

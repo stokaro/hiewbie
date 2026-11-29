@@ -58,6 +58,8 @@ beyond 4 GiB, without loading the complete file into memory.
 
 The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.
 Pass `--ini PATH` or `/INI=PATH` to choose a file explicitly.
+The same INI accepts DOS color bytes in `ColorCodeMemory` and
+`ColorCodeNumber` for Decode operands.
 See [Decode key configuration](docs/commands.md#configure-decode-keys).
 
 ## Current controls

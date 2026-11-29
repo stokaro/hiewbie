@@ -227,6 +227,7 @@ pub(crate) fn run(
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
+    ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
@@ -853,6 +854,7 @@ struct Ui<S: ByteSource> {
     bytes_per_row: usize,
     visible_rows: usize,
     code_viewport: code_view::CodeViewport,
+    code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
@@ -902,6 +904,7 @@ impl<S: ByteSource> Ui<S> {
             bytes_per_row: 16,
             visible_rows: 21,
             code_viewport: code_view::CodeViewport::default(),
+            code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,

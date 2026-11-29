@@ -104,16 +104,34 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_text_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
-        let offset = scan.unwrap_or(self.editor.cursor().get());
-        let based = self.editor.display_base().apply(offset);
-        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || wide_display_address(based);
-        let label = display_address(based, ' ', wide);
-        let address = label.trim_start();
+        let offset = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let column = self
             .text
             .horizontal()
             .map_or_else(String::new, |column| column.to_string());
+        let base = self.editor.display_base();
+        if scan.is_none()
+            && let Some(image) = self.editor.executable()
+            && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+            && let Ok(va) = image.file_to_va(offset)
+        {
+            let format = if image.format == BinaryFormat::Pe64 {
+                "PE+"
+            } else {
+                "PE"
+            };
+            let based = base.apply(va.get());
+            let wide = image.format == BinaryFormat::Pe64 || wide_display_address(based);
+            let address = display_address(based, '.', wide);
+            let detail = format!("{column:>5}{format:>3}{address:>18}");
+            self.render_byte_title(frame, area, &address, &detail, format);
+            return;
+        }
+        let based = base.apply(offset.get());
+        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+            || wide_display_address(based);
+        let label = display_address(based, ' ', wide);
+        let address = label.trim_start();
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
         let detail = format!("{column:>column_width$}{address:>address_width$}");

@@ -8,13 +8,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
-use super::render::{MARK, set_body_caret};
+use super::render::{MARK, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, escaped_text};
+use crate::hiew_ini::CodeColors;
 
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const MODIFIED_BYTE: Style = BYTE_BODY.fg(Color::LightYellow);
 const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
-const MEMORY: Style = BYTE_BODY.fg(Color::LightMagenta);
 
 #[derive(Default)]
 pub(super) struct CodeViewport {
@@ -136,7 +136,8 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction = instruction_spans(row, context.mode, mapped, wide, base);
+            let mut instruction =
+                instruction_spans(row, context.mode, mapped, wide, base, self.code_colors);
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -203,6 +204,7 @@ fn instruction_spans(
     mapped: bool,
     wide: bool,
     base: DisplayBase,
+    colors: CodeColors,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
     if instruction.status != DecodeStatus::Decoded {
@@ -287,6 +289,8 @@ fn instruction_spans(
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
         "je" => ("jz", operands),
+        "jb" if mode == Some(DecodeMode::X86_64) => ("jc", operands),
+        "insd" if mode == Some(DecodeMode::X86_64) && instruction.bytes() == [0x6d] => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
@@ -319,32 +323,33 @@ fn instruction_spans(
             if mapped { '.' } else { '0' },
             wide || (base.delta() != 0 && wide_display_address(value)),
         );
-        spans.push(Span::styled(address, BYTE_BODY.fg(Color::LightGreen)));
+        spans.push(Span::styled(address, dos_style(colors.number)));
     } else {
         if let Some(size) = memory_size {
-            spans.push(Span::styled(size, MEMORY));
+            spans.push(Span::styled(size, dos_style(colors.memory)));
         }
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0));
+            spans.extend(operand_spans(register, mode, 0, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
-                BYTE_BODY.fg(Color::LightGreen),
+                dos_style(colors.number),
             ));
         } else {
             spans.extend(operand_spans(
                 operands,
                 mode,
                 instruction.x86_displacement_bytes,
+                colors,
             ));
         }
         if let Some(selector) = selector {
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 hex_literal(&format!("{selector:x}")),
-                BYTE_BODY.fg(Color::LightGreen),
+                dos_style(colors.number),
             ));
         }
     }
@@ -431,6 +436,7 @@ fn operand_spans(
     operands: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
+    colors: CodeColors,
 ) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     let mut source = operands;
@@ -443,7 +449,10 @@ fn operand_spans(
             && let Some(end) = memory.find(']')
         {
             let address = memory_operand(&memory[..end], mode, displacement_bytes);
-            spans.push(Span::styled(format!("{segment}{address}"), MEMORY));
+            spans.push(Span::styled(
+                format!("{segment}{address}"),
+                dos_style(colors.memory),
+            ));
             source = &memory[end + 1..];
         } else if let Some((register, remaining)) = x87_register(source) {
             spans.push(Span::styled(
@@ -456,10 +465,7 @@ fn operand_spans(
                 .find(|value: char| !value.is_ascii_hexdigit())
                 .unwrap_or(remaining.len());
             let number = &remaining[..end];
-            spans.push(Span::styled(
-                hex_literal(number),
-                BYTE_BODY.fg(Color::LightGreen),
-            ));
+            spans.push(Span::styled(hex_literal(number), dos_style(colors.number)));
             if end == remaining.len()
                 && let Ok(value) = u64::from_str_radix(number, 16)
                 && value >= 0x20
@@ -481,7 +487,7 @@ fn operand_spans(
             let value = source.chars().next().unwrap();
             let length = if end == 0 { value.len_utf8() } else { end };
             let style = if value.is_ascii_digit() {
-                BYTE_BODY.fg(Color::LightGreen)
+                dos_style(colors.number)
             } else if value.is_ascii_alphabetic() {
                 BYTE_BODY.fg(Color::Reset)
             } else {

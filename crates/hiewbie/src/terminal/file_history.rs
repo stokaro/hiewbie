@@ -139,6 +139,7 @@ impl FileSession {
         let previous = self.visit_index(&path);
         let mut next = ui_for_picked_file(source, self.read_only);
         next.editor.set_jump_table(ui.editor.jump_table());
+        next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         if let Some(index) = previous {
             self.recent[index].position.restore(&mut next);

@@ -94,8 +94,8 @@ impl<S: ByteSource> Ui<S> {
         let hex = self.editor.mode() == ViewMode::Hex;
         let code = self.editor.mode() == ViewMode::Code;
         let text = self.text_navigation();
-        if self.editor.mode() == ViewMode::Code
-            || (hex && !self.editor.is_editing())
+        if code
+            || ((hex || text) && !self.editor.is_editing())
             || matches!(self.dialog, Some(Dialog::Analysis(_)))
         {
             self.editor.refresh_analysis();
@@ -1453,4 +1453,28 @@ fn visible_tail(input: &str, columns: u16) -> &str {
         start = index;
     }
     &input[start..]
+}
+
+pub(super) fn dos_style(color: u8) -> Style {
+    let palette = [
+        Color::Black,
+        Color::Blue,
+        Color::Green,
+        Color::Cyan,
+        Color::Red,
+        Color::Magenta,
+        Color::Yellow,
+        Color::Gray,
+        Color::DarkGray,
+        Color::LightBlue,
+        Color::LightGreen,
+        Color::LightCyan,
+        Color::LightRed,
+        Color::LightMagenta,
+        Color::LightYellow,
+        Color::White,
+    ];
+    Style::new()
+        .fg(palette[usize::from(color & 0xf)])
+        .bg(palette[usize::from(color >> 4)])
 }

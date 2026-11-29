@@ -389,6 +389,15 @@ jump opcode and F6 found the jump at file offset 3 in both modes.
 
 [32/64-bit Windows observations](../evidence/hiew-8.63-windows-x86-32-64.json)
 
+A user-provided Windows screen shows an x86-64 Decode row consuming
+both `FF FF` bytes before resuming at the next instruction. It displays
+`#UD(64)` for `1F`, spells the short carry branch `jc`, and leaves
+the implicit operands of unprefixed `insd` off the row. A generated
+candidate regression checks these rows. The screenshots show green
+memory operands and magenta numbers. Earlier paired captures recorded
+the reverse palette. Hiewbie supports the two INI color settings to
+render both configurations.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address
