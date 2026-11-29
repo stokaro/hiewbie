@@ -53,6 +53,7 @@ jobs:
                       "runner": target["ci"]["runner"],
                       "host": target["ci"]["host"],
                       "package": target["build"]["package"],
+                      "compiler": target["build"]["compiler"],
                       "pty": target["ci"].get("pty", False),
                       "build_env": target["build"]["environment"],
                   }
@@ -150,7 +151,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
-      RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
+      RUSTUP_TOOLCHAIN: ${{ matrix.compiler }}-${{ matrix.host }}
       BUILD_TARGET: ${{ matrix.target }}
       BUILD_PACKAGE: ${{ matrix.package }}
     steps:

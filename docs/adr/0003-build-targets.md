@@ -73,8 +73,8 @@ Rust tier information is from the **1.90.0** source tag, not current stable docs
 | `x86_64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04`; workspace gates, help/version, Unix PTY smoke | Actual linked ABI floor, packaging, minimum-runtime testing |
 | `aarch64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04-arm`; same gates | Actual linked ABI floor, packaging, minimum-runtime testing |
 | `riscv64gc-unknown-linux-gnu` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Dedicated RISC-V workflow builds and inspects the ELF with the pinned GNU toolchain and tests the extracted archive in a named QEMU guest. |
-| `x86_64-unknown-freebsd` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Pinned FreeBSD VM/sysroot, linked ELF inspection, guest runtime/PTY tests |
-| `aarch64-unknown-freebsd` | Tier 3; std is not distributed by rustup 1.90.0 | Explicitly blocked; `xtask build` fails with the recorded reason | Matching compiler/std, verified sysroot and linker, ARM64 guest/hardware execution |
+| `x86_64-unknown-freebsd` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Dedicated FreeBSD workflow links and inspects the archive against the pinned 14.5 sysroot, then runs its executable in the official guest. |
+| `aarch64-unknown-freebsd` | Matching std distributed with Rust 1.98.0 | Compile check from Linux x86_64 with target compiler 1.98.0 | Dedicated FreeBSD workflow links the ELF and runs the extracted archive on ARM64 QEMU. |
 | `wasm32-unknown-unknown` | Tier 2 std, no host tools | Compile **only `hiewbie-core`** | Browser terminal/storage adapter, browser import/edit/export tests, usable static-site archive |
 
 GitHub's official runner documentation lists the selected x64 and ARM64 labels.
@@ -88,18 +88,14 @@ Workflow permissions are read-only, and checkout is pinned to an exact revision.
 
 `cargo check` exercises target-specific Rust code without a target linker. It
 does not create a release executable and cannot validate system ABI or runtime
-behavior. FreeBSD x64 still requires a linked build and runtime leg. The
-separate [RISC-V qualifier](../build-and-release.md#linux-risc-v-release-candidate)
-uses a pinned GNU toolchain, inspects ELF machine and linked ABI, and runs editor
-and PTY scenarios against the extracted archive in the declared QEMU guest.
+behavior. The separate [RISC-V qualifier](../build-and-release.md#linux-risc-v-release-candidate)
+and [FreeBSD qualifier](../build-and-release.md#freebsd-release-candidates)
+use pinned target sysroots and toolchains. They inspect the linked ELF, then
+run editor and PTY scenarios with the extracted archives in named QEMU guests.
+The FreeBSD qualifier uses the official 14.5-RELEASE base archive and BASIC-CI
+image for the cross-link and runtime, respectively.
 
-For FreeBSD x64, the straightforward linked-build path is a pinned FreeBSD VM
-with the 1.90.0 host toolchain and system linker, running
-`cargo xtask build --target x86_64-unknown-freebsd`. A cross-build is also
-possible with a matching sysroot and linker. Guest/image provenance, supported
-runtime release, and runtime/PTY checks must be fixed before claiming support.
-
-### FreeBSD ARM64 blocker
+### FreeBSD ARM64 compiler and standard library
 
 At Rust 1.90.0, `aarch64-unknown-freebsd` is Tier 3. That release's FreeBSD
 documentation lists only x86_64 and i686 artifacts as rustup-distributed.
@@ -107,11 +103,22 @@ Running `rustup target add aarch64-unknown-freebsd` is therefore not a build
 strategy for this pin. Newer stable documentation may describe a different
 support tier; it must not be used as evidence for the pinned release.
 
-The retained implementation plan is to obtain an exact matching compiler and
-ARM64 standard library from a pinned FreeBSD ports/source build, pin the guest
-and ARM64 sysroot provenance with checksums, and link with clang/lld. The target
-must reach Cargo and any future native backend build. Architecture inspection
-must read the resulting ELF, never infer its machine from the x86_64 build host.
+Rust 1.98.0 is the first stable distribution with downloadable ARM64 FreeBSD
+std. A probe linked the locked editor with Rust 1.98.0 (commit `88d9e12ae`),
+its matching target std, and Clang/lld 18.1.3 against FreeBSD 14.5-RELEASE ARM64.
+The exact archives were identified by these SHA-256 checksums.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rust 1.98.0 `rust-std` for `aarch64-unknown-freebsd` | `8a382e4ccac880d2ba3e68ee6d336e2db3142e3019c6c24f3021c99804ef9772` |
+| FreeBSD 14.5-RELEASE ARM64 `base.txz` | `4b7a61ed4ddbd598b5048d5800898ba0d43dcba4cdb12ba58302e0202eaa26aa` |
+
+The release workflow pins Rust 1.98.0 specifically for ARM64 and retains
+workspace MSRV 1.90. Official rustup components supply the matching compiler/std.
+A pinned FreeBSD ports build remains an alternative. The target reaches Cargo
+and native build scripts through the same target-specific compiler wrapper.
+Architecture inspection reads the resulting ELF and validates the AArch64
+machine, FreeBSD OSABI, and `/libexec/ld-elf.so.1`.
 An ARM64 FreeBSD hardware, VM, or emulator environment must then exercise the
 same document/command and terminal scenarios. A separately reviewed Rust
 upgrade may simplify the standard-library acquisition, but does not supply the

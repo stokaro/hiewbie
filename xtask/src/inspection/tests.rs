@@ -81,6 +81,14 @@ fn elf_machine_os_and_glibc_are_checked_independently() {
     let mut native = elf(62, 9);
     native.interpreter = Some("/libexec/ld-elf.so.1".into());
     assert_eq!(assess(&native, &freebsd).0, InspectionStatus::Complete);
+    native.interpreter = Some("/libexec/ld-elf32.so.1".into());
+    assert_eq!(assess(&native, &freebsd).0, InspectionStatus::Mismatch);
+    native.interpreter = Some("/tmp/ld-elf.so.1".into());
+    assert_eq!(assess(&native, &freebsd).0, InspectionStatus::Mismatch);
+    native.interpreter = Some("/libexec/ld-elf.so.1".into());
+    native.glibc_versions.push("2.35".into());
+    assert_eq!(assess(&native, &freebsd).0, InspectionStatus::Mismatch);
+    native.glibc_versions.clear();
     native.machine = "aarch64".into();
     assert_eq!(assess(&native, &freebsd).0, InspectionStatus::Mismatch);
 }

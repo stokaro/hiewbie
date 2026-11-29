@@ -17,9 +17,9 @@ regressions and integrated `wasm32-unknown-unknown` core compilation provide
 separate evidence. The implementation PR and CI record actual commands, test
 totals and available native-host results for each identified commit.
 
-The [build strategy][Build] retains six native CI targets, a compile-only
-FreeBSD x64 check, and the pinned-toolchain blocker for native FreeBSD ARM64.
-The [RISC-V qualifier] tests the extracted native tarball under emulation.
+The [build strategy][Build] retains six native CI targets. The
+[RISC-V qualifier] and [FreeBSD qualifier] exercise their extracted native
+tarballs under RISC-V, x64, and ARM64 emulation.
 The packaged [browser editor][Web editor] has a [Chromium replay][Web test]
 with local import, shared commands, and an exact patched download. Full release
 packaging remains open. M0-M2 remain partial; M3-M6
@@ -224,7 +224,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [RISC-V qualifier] runs the packaged editor in Ubuntu 24.04 under QEMU. Inspect the source commit's CI evidence for results. The full required host/runtime matrix remains incomplete. |
+| TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [RISC-V qualifier] and [FreeBSD qualifier] run the packaged editor in Ubuntu 24.04 RISC-V and FreeBSD 14.5 x64 and ARM64 under QEMU. Inspect the source commit's CI evidence for results. The full required host/runtime matrix remains incomplete. |
 | TERM-002 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 | TERM-003 | Partial | [P], [T]: Unix PTY now exercises Code/headers/branch navigation as well as editing; Windows ConPTY pending. |
 | TERM-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
@@ -277,7 +277,7 @@ the shipped editor, command discovery, and full extension points.
 | TEST-003 | Implemented | [N], [P]: exact persisted byte changes; reopen via file reads. |
 | TEST-004 | Implemented | [Patch preview] and [Assembly UI] exercise invalid and oversized encodings with exact unchanged bytes, dirty state, or undo history checks. |
 | TEST-005 | Partial | [Assembly] and [AArch64 Assembly]: x86 near and short branches and A64 PC-relative operands encode at multiple actual addresses. [Patch preview] verifies exact relative replacements and one undo boundary in the core. [Assembly replay] covers save and reopen. Broader ISA checks remain open. |
-| TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs. The [RISC-V qualifier] exercises x86 Code on Ubuntu RISC-V. The full host/runtime matrix remains incomplete. |
+| TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs. The [RISC-V qualifier] exercises x86 Code on Ubuntu RISC-V. The [FreeBSD qualifier] runs the portable format/ISA and native persistence fixtures and exercises x86 and AArch64 Decode on both FreeBSD guests. The full host/runtime matrix remains incomplete. |
 | TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows. The [RISC-V qualifier] navigates a sparse file beyond 4 GiB in the terminal. The interactive resource benchmark remains pending. |
 | TEST-008 | Partial | [C], [T]: chunk-boundary literal matches in both directions, cancellation, and [native PTY search replay][Search replay]; latency benchmark pending. |
 | TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact raw output and append. The translated export test covers bounded chunks, pending edits, and preservation of existing bytes outside the destination range. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. [Block transfer tests] cover overlapping transfers, no-op history, checked ranges, and source faults. [Block fill replay] and core tests cover canceled checks, faults, history, and exact save. [Block import tests] cover exact 16 MiB undo/redo/save, alias rejection, conflicts, and late cancellation. |
@@ -285,9 +285,10 @@ the shipped editor, command discovery, and full extension points.
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
-| TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The [RISC-V qualifier] runs the inspected executable from its tarball, verifies exact edits and cleanup, and verifies the archive including locked notices. The remaining artifacts still need release qualification. |
+| TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The [RISC-V qualifier] and [FreeBSD qualifier] run the inspected executables from their tarballs, verify exact edits and cleanup, and verify the archives including locked notices. The remaining artifacts still need release qualification. |
 
 [RISC-V qualifier]: build-and-release.md#linux-risc-v-release-candidate
+[FreeBSD qualifier]: build-and-release.md#freebsd-release-candidates
 [JumpTable replay]: evidence/native-jump-table.cast
 [Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
 [Navigation return replay]: evidence/native-navigation-return.cast

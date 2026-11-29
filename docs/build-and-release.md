@@ -56,8 +56,8 @@ The state column records configured checks, not successful releases.
 | Linux, x86_64 | `x86_64-unknown-linux-gnu` | Native Ubuntu 22.04 runner | Native tests and Unix PTY configured |
 | Linux, ARM64 | `aarch64-unknown-linux-gnu` | Native Ubuntu 22.04 ARM runner | Native tests and Unix PTY configured |
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
-| FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Compile check configured; VM/linking/runtime pending |
-| FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Blocked under pinned Rust 1.90.0 |
+| FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Linked archive and emulated minimum-runtime qualification configured |
+| FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Linked archive and emulated minimum-runtime qualification configured |
 | Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site archive | Core compile check configured; browser product pending |
 
 The GNU Linux triples describe the native reference runners; their native packaging
@@ -102,7 +102,7 @@ fuzz corpus replay. `build` selects the declared package, release profile, lockf
 explicit target, and reviewed `build.environment` values. The macOS rows apply
 `MACOSX_DEPLOYMENT_TARGET=11.0`; arbitrary environment injection is rejected.
 The WebAssembly target selects `hiewbie-core` only and emits a limitation notice.
-Toolchain and MSRV are 1.90.0 / 1.90; see [ADR 0003](adr/0003-build-targets.md).
+The default toolchain is Rust 1.90.0 and the workspace MSRV is 1.90. FreeBSD ARM64 uses Rust 1.98.0 and its matching target std. [ADR 0003](adr/0003-build-targets.md).
 
 The native Unix tarball producer requires matching successful inspection for the
 exact binary and commit. It writes the inspected executable, installation notes,
@@ -135,9 +135,9 @@ Automate terminal interactions using PTYs on Unix and appropriate Windows consol
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
 
-Cross-built RISC-V and FreeBSD ARM64 artifacts need explicit runtime-validation plans
-using suitable hardware, VMs or emulation. Until executed, report the limitation in
-the manifest. Never turn a missing runner into a passing runtime check.
+Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
+on suitable hardware, VMs, or emulators. Each job records its actual runtime
+class and leaves missing execution evidence incomplete.
 Format/architecture inspection must reject a host binary packaged under a target name.
 
 ### Linux RISC-V release candidate
@@ -162,27 +162,40 @@ observed runtime versions. The workflow retains the tarball, its checksum, and
 ABI and runtime evidence for the tested commit. Native hardware and the wider
 large-file benchmark matrix remain unqualified. [QEMU virt machine](https://www.qemu.org/docs/master/system/riscv/virt.html).
 
-## 6. FreeBSD ARM64 toolchain investigation
+### FreeBSD release candidates
 
-For hiewbie's pinned **Rust 1.90.0**, `aarch64-unknown-freebsd` does not have a
-rustup-distributed standard library. This is a version-specific blocker;
-current stable documentation may describe a newer support level. A workflow
-that only runs `rustup target add` under this pin is not an implementation plan.
-See the exact Rust source references and alternatives in
-[ADR 0003](adr/0003-build-targets.md), including a separately reviewed toolchain
-upgrade as an alternative to a pinned FreeBSD ports compiler/std route.
+The [FreeBSD workflow](../.github/workflows/freebsd-release.yml) links the editor
+from a locked checkout with Clang/lld 18.1.3 and the compiler declared for
+each target in the manifest. The official architecture-specific FreeBSD
+14.5-RELEASE `base.txz` provides the target libraries and headers. The builder
+checks the [sysroot and guest image hashes](../build/freebsd/inputs.sha256)
+and records its installed tools. [x64 base manifest](https://download.freebsd.org/releases/amd64/14.5-RELEASE/MANIFEST),
+[ARM64 base manifest](https://download.freebsd.org/releases/arm64/aarch64/14.5-RELEASE/MANIFEST),
+[official FreeBSD CI guest images](https://www.freebsd.org/releases/14.5R/announce/).
 
-The reference cross-builds in an x86_64 FreeBSD VM. It obtains matching FreeBSD
-`lang/rust` compiler and ARM64 standard-library packages, supplies an ARM64 sysroot,
-and uses clang/lld for target linking. Investigate and document an equivalent supported
-route for hiewbie, preferably with fewer native dependencies than the GUI reference.
+Both qualifiers boot the official BASIC-CI guests in full-system QEMU TCG
+with networking disabled. The ARM64 guest uses the pinned QEMU UEFI
+firmware. A read-only ISO carries each exact tarball and its cross-built test
+programs. The guest checks its kernel and userspace, the
+executable digest, and version/help. It runs the portable core and native
+persistence suites, decodes AArch64 code, and opens real FreeBSD PTYs for Code
+navigation, save, reopen, discard, and sparse-file navigation. It uses
+FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
+mode, and stable inode/mtime after cancel. The workflow retains the exact
+tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
+coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
+terminal combinations remain outside this evidence.
 
-- Verify compiler and target standard-library versions match exactly.
-- Pin the guest release and sysroot provenance, and verify downloaded inputs.
-- Propagate the target into Cargo, C/C++ backend builds and linker configuration.
-- Derive artifact architecture from the declared target, never the build host's `uname`.
-- Test architecture inspection and produce a runnable ARM64 smoke-test plan.
-- Record any unsupported backend explicitly instead of silently omitting functionality.
+## 6. FreeBSD ARM64 target toolchain
+
+Rust's distribution manifests show `aarch64-unknown-freebsd` absent through
+1.97.0 and available in **1.98.0**. The release job uses the official matching
+Rust 1.98.0 compiler and target std. Workspace MSRV remains 1.90. Use
+`cargo +1.98.0 xtask build --target aarch64-unknown-freebsd` with the audited
+Clang/lld wrapper and ARM64 sysroot. The build command rejects other compiler
+versions for this target. [Rust 1.97.0 distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.97.0.toml),
+[Rust 1.98.0 distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.98.0.toml),
+[decision and pinned inputs](adr/0003-build-targets.md#freebsd-arm64-compiler-and-standard-library).
 
 ## 7. Runtime baselines and artifact evidence
 
@@ -201,7 +214,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Windows ARM64 MSVC | Windows **11 / build 22000** | Native ARM64 MSVC toolchain, matching SDK, ConPTY and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
-| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Matching clang/lld and sysroot. The x64 linked/runtime path remains #93; ARM64 matching Rust compiler/std provenance remains #91. |
+| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.90.0 for x64 and Rust 1.98.0 for ARM64. |
 | Browser/WASM | Rust 1.90.0 default Wasm feature set plus DOM keyboard and local File/Blob import/download | Named minimum browser versions and a real browser frontend remain #95/#96. Core compilation is not a browser product. |
 
 The [Rust 1.90.0 platform table][Rust targets] gives compiler target floors;

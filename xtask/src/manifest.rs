@@ -348,6 +348,12 @@ impl Target {
             BuildScope::Application => "hiewbie",
             BuildScope::PortableCore => "hiewbie-core",
         };
+        // ARM64 FreeBSD first acquired an official, matching rustup std in 1.98.
+        let compiler = if self.triple == "aarch64-unknown-freebsd" {
+            "1.98.0"
+        } else {
+            compiler
+        };
         if build.package != expected_package || build.compiler != compiler || build.msrv != msrv {
             return Err(format!("{} has inconsistent package/compiler/MSRV", self.triple).into());
         }

@@ -260,5 +260,9 @@ as a conservative inventory. The iced-x86 MIT license comes from the inspected
 upstream revision. The yaxpeax-arm entry identifies the declared 0BSD license
 and the absence of a standalone upstream file. The archive uses system-provided
 glibc and libgcc on Linux. [The RISC-V qualifier](build-and-release.md#linux-risc-v-release-candidate)
-checks the exact archive. Full target coverage, distribution-wide inventory,
-and release acceptance remain tracked in #97 and #98.
+checks the exact archive. The [FreeBSD qualifier](build-and-release.md#freebsd-release-candidates)
+uses the same notice bundle and relies on the guest's libc, libthr, and libgcc_s.
+The sysroot and guest image are build and test inputs. The portable archive
+contains the application, documentation, checksums, and notices. Full target
+coverage, distribution-wide inventory, and release acceptance remain tracked in
+#97 and #98.
