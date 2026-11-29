@@ -45,7 +45,7 @@ pub fn streams(handle: BorrowedHandle<'_>) -> io::Result<Vec<StreamInfo>> {
             "Windows stream names exceed the 64 KiB save budget",
         )),
         Some(ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER)
-            if !has_named_streams(handle)? =>
+            if volume_flags(handle)? & FILE_NAMED_STREAMS == 0 =>
         {
             Ok(Vec::new())
         }
@@ -71,7 +71,7 @@ pub fn change_time(handle: BorrowedHandle<'_>) -> io::Result<i64> {
     Ok(info.ChangeTime)
 }
 
-fn has_named_streams(handle: BorrowedHandle<'_>) -> io::Result<bool> {
+pub(super) fn volume_flags(handle: BorrowedHandle<'_>) -> io::Result<u32> {
     let mut flags = 0;
     // SAFETY: The flags pointer is writable. Each unused output is optional.
     let success = unsafe {
@@ -89,7 +89,7 @@ fn has_named_streams(handle: BorrowedHandle<'_>) -> io::Result<bool> {
     if success == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(flags & FILE_NAMED_STREAMS != 0)
+    Ok(flags)
 }
 
 pub fn write_streams<'a>(
@@ -100,13 +100,23 @@ pub fn write_streams<'a>(
     if streams.peek().is_none() {
         return Ok(());
     }
+    let reopened = reopen_synchronous(handle, GENERIC_READ | GENERIC_WRITE)?;
+    for (stream, bytes) in streams {
+        write_stream(reopened.as_handle(), stream, bytes)?;
+    }
+    Ok(())
+}
+
+pub(super) fn reopen_synchronous(
+    handle: BorrowedHandle<'_>,
+    access: u32,
+) -> io::Result<OwnedHandle> {
     // SAFETY: ReOpenFile creates a new synchronous handle to the same file.
-    // BackupWrite requires a synchronous handle even if the caller's handle
-    // was opened with overlapped I/O.
+    // The caller's handle remains valid for the call.
     let reopened = unsafe {
         ReOpenFile(
             handle.as_raw_handle(),
-            GENERIC_READ | GENERIC_WRITE,
+            access,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             0,
         )
@@ -115,11 +125,7 @@ pub fn write_streams<'a>(
         return Err(io::Error::last_os_error());
     }
     // SAFETY: The successful ReOpenFile call returned one owned handle.
-    let reopened = unsafe { OwnedHandle::from_raw_handle(reopened) };
-    for (stream, bytes) in streams {
-        write_stream(reopened.as_handle(), stream, bytes)?;
-    }
-    Ok(())
+    Ok(unsafe { OwnedHandle::from_raw_handle(reopened) })
 }
 
 fn write_stream(handle: BorrowedHandle<'_>, stream: &StreamInfo, bytes: &[u8]) -> io::Result<()> {

@@ -62,7 +62,9 @@ fn interruptible_save_child() {
     let pending =
         PendingReplacement::arm(temporary, &document, Sha256::digest(STAGED).into()).unwrap();
     if std::env::var_os("HIEWBIE_TEST_RECOVERY_AFTER_RENAME").is_some() {
-        pending.replace(document.source()).unwrap();
+        pending
+            .replace(document.source(), |_, from, to| fs::rename(from, to))
+            .unwrap();
     }
     fs::write(directory.join("ready"), []).unwrap();
     // Parent kills the process with the recovery lock and bindings intact.

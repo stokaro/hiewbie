@@ -291,7 +291,11 @@ impl SaveJob {
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
                 metadata
                     .verify_source(document.source())
-                    .and_then(|()| pending.replace(document.source()))
+                    .and_then(|()| {
+                        pending.replace(document.source(), |file, from, to| {
+                            metadata.rename(file, from, to)
+                        })
+                    })
                     .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
                 pending.finish(path).map(SaveCommit::Replacement)
             }

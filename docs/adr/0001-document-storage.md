@@ -159,10 +159,18 @@ place, and operation-specific I/O errors identify the failed save stage.
   information, 256 named streams, 8 MiB per stream, and 16 MiB total. Before
   rename it rechecks the source list, exact bytes, and Windows change time.
   Save Copy As carries the logical default stream.
-- Windows ACLs and raw FreeBSD system-namespace attributes still need native
-  preservation support. FreeBSD ACLs use the
-  filesystem's ACL interface. The extended-attribute policy covers names
-  visible through the opened handle in the supported namespaces.
+- On Windows volumes with persistent ACLs, staging, the recovery record, and
+  recovery copy use a protected DACL granting access to the process account.
+  The editor verifies the Windows owner and integrity label before staging,
+  and attempts to preserve a different primary group on the empty stage.
+  It refuses replacement if the owner, group, or integrity label cannot
+  match. It rechecks the source security information and restores the original
+  DACL and inheritance setting immediately before rename. A failed rename
+  restores private access to the retained stage.
+- Windows audit SACLs and raw FreeBSD system-namespace attributes still need
+  native preservation support. FreeBSD ACLs use the filesystem's ACL interface.
+  The extended-attribute policy covers names visible through the opened handle
+  in the supported namespaces.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee

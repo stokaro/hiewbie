@@ -338,6 +338,168 @@ mod windows {
         stream.into()
     }
 
+    fn acl_command(path: &std::path::Path, options: &[&str]) {
+        let output = std::process::Command::new("icacls.exe")
+            .arg(path)
+            .args(options)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "could not set the fixture DACL: {output:?}"
+        );
+    }
+
+    fn acl_details(path: &std::path::Path) -> String {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference = 'Stop'; $a = Get-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE; $a.AreAccessRulesProtected; $a.Access.Count; $a.Sddl",
+            ])
+            .env("HIEWBIE_ACL_FIXTURE", path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "could not read the fixture DACL: {output:?}"
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .replace("\r\n", "\n")
+    }
+
+    fn save_stage(directory: &std::path::Path) -> std::path::PathBuf {
+        fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".hiewbie-save-")
+            })
+            .unwrap()
+            .path()
+    }
+
+    #[test]
+    fn windows_replacement_preserves_ownership_and_protected_or_inherited_dacl() {
+        for protected in [false, true] {
+            let (directory, path, document) = fixture(b"original");
+            drop(document);
+            if protected {
+                acl_command(&path, &["/inheritance:d"]);
+            }
+            acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+            let expected = acl_details(&path);
+            assert_eq!(expected.lines().next() == Some("True"), protected);
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            let stage = save_stage(directory.path());
+            assert_eq!(fs::metadata(&stage).unwrap().len(), 0);
+            assert!(acl_details(&stage).starts_with("True\n1\n"));
+            while !job.is_staged() {
+                job.step(&mut document).unwrap();
+            }
+            assert!(matches!(
+                job.commit(&document).unwrap(),
+                SaveCommit::Replacement(_)
+            ));
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert_eq!(acl_details(&path), expected);
+        }
+    }
+
+    #[test]
+    fn a_windows_dacl_change_after_staging_refuses_replacement_and_retains_recovery() {
+        let (directory, path, mut document) = fixture(b"original");
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        acl_command(&path, &["/grant", "*S-1-1-0:(RA)"]);
+        let changed = acl_details(&path);
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted a concurrent Windows DACL change"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(
+            error.to_string().contains("Windows access control changed"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(acl_details(&path), changed);
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[test]
+    fn a_windows_sharing_violation_restores_the_private_stage_acl() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const SHARE_READ_AND_WRITE: u32 = 3;
+        let (directory, path, mut document) = fixture(b"original");
+        let original_acl = acl_details(&path);
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+        let stage = save_stage(directory.path());
+        let private = acl_details(&stage);
+        assert_ne!(original_acl, private);
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(&stage)
+            .unwrap();
+
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement bypassed the stage's deny-delete sharing mode"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(
+            error.to_string().contains("replacing the original file"),
+            "{error}"
+        );
+        assert_eq!(acl_details(&stage), private);
+        assert_eq!(acl_details(&path), original_acl);
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        drop(reader);
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+    }
+
+    #[test]
+    fn windows_refuses_an_integrity_label_the_stage_cannot_preserve() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        acl_command(&path, &["/setintegritylevel", "L"]);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let error = match SaveJob::begin(&document, false) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted an incompatible integrity label"),
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("cannot preserve the Windows integrity label"),
+            "{error}"
+        );
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(path).unwrap(), b"original");
+        assert!(document.is_dirty());
+    }
+
     #[test]
     fn replacement_preserves_binary_unicode_and_empty_windows_named_streams() {
         let (_directory, path, document) = fixture(b"original");

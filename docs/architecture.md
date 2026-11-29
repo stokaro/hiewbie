@@ -157,10 +157,11 @@ Linux and macOS snapshot bounded, visible extended attributes from the original
 handle. FreeBSD snapshots attributes in the user namespace. Windows snapshots
 named data streams and writes them via the staging handle. The adapter verifies
 the staged metadata and revalidates the original before replacement. The Linux
-snapshot includes POSIX access ACLs. macOS extended ACLs and FreeBSD POSIX.1e
-and NFSv4 access ACLs have separate descriptor-based snapshots. On macOS and
-FreeBSD, the staged file, recovery record, and recovery copy clear inherited ACLs
-before writing data.
+snapshot includes POSIX access ACLs. macOS extended ACLs, FreeBSD POSIX.1e
+and NFSv4 access ACLs, and Windows DACLs have separate descriptor-based
+snapshots. On those hosts, the staged file, recovery record, and recovery copy
+restrict inherited access before writing data. Windows applies the source
+DACL during publication and restores private staging access if rename fails.
 On restart, the adapter reconciles that record with the actual file identities
 and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)

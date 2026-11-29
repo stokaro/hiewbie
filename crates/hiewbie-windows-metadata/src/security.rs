@@ -1,0 +1,387 @@
+use crate::native::{reopen_synchronous, volume_flags};
+use std::{
+    ffi::c_void,
+    io,
+    mem::size_of,
+    os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    ptr::{self, NonNull},
+    slice,
+};
+use windows_sys::Win32::{
+    Foundation::{ERROR_SUCCESS, LocalFree},
+    Security::{
+        ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, ACL_SIZE_INFORMATION, AclSizeInformation,
+        AddAccessAllowedAce,
+        Authorization::{GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo},
+        DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, GetAclInformation, GetLengthSid,
+        GetSecurityDescriptorControl, GetSecurityDescriptorSacl, GetTokenInformation,
+        InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT, SE_DACL_PROTECTED, TOKEN_QUERY,
+        TOKEN_USER, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
+    },
+    Storage::FileSystem::{FILE_ALL_ACCESS, READ_CONTROL, WRITE_DAC, WRITE_OWNER},
+    System::{
+        SystemServices::FILE_PERSISTENT_ACLS,
+        Threading::{GetCurrentProcess, OpenProcessToken},
+    },
+};
+
+/// A word-aligned SID or ACL copied out of a native security descriptor.
+#[derive(Debug, Eq, PartialEq)]
+struct Words(Vec<u32>);
+
+impl Words {
+    fn pointer(&self) -> *mut c_void {
+        self.0.as_ptr().cast_mut().cast()
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct Dacl {
+    acl: Option<Words>,
+    protected: bool,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct Access {
+    owner: Words,
+    group: Words,
+    dacl: Dacl,
+    label: Option<Words>,
+}
+
+/// The file's owner, primary group, DACL, and visible mandatory integrity label.
+#[derive(Debug, Eq, PartialEq)]
+pub struct SecuritySnapshot(Option<Access>);
+
+impl SecuritySnapshot {
+    pub fn read(handle: BorrowedHandle<'_>) -> io::Result<Self> {
+        if volume_flags(handle)? & FILE_PERSISTENT_ACLS == 0 {
+            return Ok(Self(None));
+        }
+        read_access(handle).map(|access| Self(Some(access)))
+    }
+
+    /// Remove inherited access before staging any payload. Grant the process
+    /// account full access so it can finish or clean up its own temporary file.
+    pub fn make_private(handle: BorrowedHandle<'_>) -> io::Result<()> {
+        let Some(before) = Self::read(handle)?.0 else {
+            return Ok(());
+        };
+        let private = Dacl {
+            acl: Some(private_acl()?),
+            protected: true,
+        };
+        let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_DAC)?;
+        set_dacl(writer.as_handle(), &private)?;
+        let expected = Access {
+            dacl: private,
+            ..before
+        };
+        check_access(handle, &expected)
+    }
+
+    /// Verify owner and integrity policy before staging data. Attempt the
+    /// source's primary group only if the empty stage uses a different group.
+    pub fn prepare_stage(&self, handle: BorrowedHandle<'_>) -> io::Result<()> {
+        let staged = Self::read(handle)?;
+        let (source, stage) = match (&self.0, staged.0) {
+            (None, None) => return Ok(()),
+            (Some(source), Some(stage)) => (source, stage),
+            _ => {
+                return Err(unsupported(
+                    "the stage cannot preserve Windows access control",
+                ));
+            }
+        };
+        if stage.owner != source.owner {
+            return Err(unsupported("replacement would change the Windows owner"));
+        }
+        if stage.label != source.label {
+            return Err(unsupported(
+                "replacement cannot preserve the Windows integrity label",
+            ));
+        }
+        if stage.group != source.group {
+            let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_OWNER)?;
+            // SAFETY: The primary group SID is valid and stays live during the
+            // call. No other security descriptor field is requested.
+            status(unsafe {
+                SetSecurityInfo(
+                    writer.as_raw_handle(),
+                    SE_FILE_OBJECT,
+                    GROUP_SECURITY_INFORMATION,
+                    ptr::null_mut(),
+                    source.group.pointer(),
+                    ptr::null(),
+                    ptr::null(),
+                )
+            })?;
+            let observed = read_access(handle)?;
+            if observed.group != source.group
+                || observed.owner != stage.owner
+                || observed.label != stage.label
+                || observed.dacl != stage.dacl
+            {
+                return Err(unsupported(
+                    "replacement could not preserve the Windows primary group",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Install and verify the original DACL as part of publication. If the
+    /// rename fails, restore the private DACL on the retained recovery stage.
+    pub fn publish(
+        &self,
+        handle: BorrowedHandle<'_>,
+        rename: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let Some(expected) = &self.0 else {
+            return rename();
+        };
+        let before = read_access(handle)?;
+        if before.owner != expected.owner
+            || before.group != expected.group
+            || before.label != expected.label
+        {
+            return Err(unsupported(
+                "the staged Windows ownership or integrity label changed",
+            ));
+        }
+        if before.dacl == expected.dacl {
+            return rename();
+        }
+        // Keep the authorized handle open until success or rollback. The
+        // source DACL need not grant WRITE_DAC on newly opened descriptors.
+        let writer = reopen_synchronous(handle, READ_CONTROL | WRITE_DAC)?;
+        let published = set_dacl(writer.as_handle(), &expected.dacl)
+            .and_then(|()| check_access(handle, expected))
+            .and_then(|()| rename());
+        if let Err(error) = published {
+            if let Err(restore) = set_dacl(writer.as_handle(), &before.dacl)
+                .and_then(|()| check_access(handle, &before))
+            {
+                return Err(io::Error::other(format!(
+                    "{error}. Restoring private access to the Windows save stage also failed: {restore}"
+                )));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+struct Descriptor(NonNull<c_void>);
+
+impl Drop for Descriptor {
+    fn drop(&mut self) {
+        // SAFETY: GetSecurityInfo allocated this descriptor with LocalAlloc.
+        unsafe { LocalFree(self.0.as_ptr()) };
+    }
+}
+
+fn read_access(handle: BorrowedHandle<'_>) -> io::Result<Access> {
+    let mut descriptor = ptr::null_mut();
+    let mut owner = ptr::null_mut();
+    let mut group = ptr::null_mut();
+    let mut dacl = ptr::null_mut();
+    let flags = OWNER_SECURITY_INFORMATION
+        | GROUP_SECURITY_INFORMATION
+        | DACL_SECURITY_INFORMATION
+        | LABEL_SECURITY_INFORMATION;
+    // SAFETY: Each requested output points to valid writable storage. The
+    // security component pointers borrow the allocated descriptor.
+    status(unsafe {
+        GetSecurityInfo(
+            handle.as_raw_handle(),
+            SE_FILE_OBJECT,
+            flags,
+            &mut owner,
+            &mut group,
+            &mut dacl,
+            ptr::null_mut(),
+            &mut descriptor,
+        )
+    })?;
+    let descriptor = Descriptor(
+        NonNull::new(descriptor)
+            .ok_or_else(|| io::Error::other("missing Windows security descriptor"))?,
+    );
+    let ptr = descriptor.0.as_ptr();
+    let mut control = 0;
+    let mut revision = 0;
+    let mut label_present = 0;
+    let mut label = ptr::null_mut();
+    let mut defaulted = 0;
+    // SAFETY: All of the descriptor and output slots are live for these
+    // calls. Only the label portion of the SACL was requested.
+    bool_result(unsafe { GetSecurityDescriptorControl(ptr, &mut control, &mut revision) })?;
+    bool_result(unsafe {
+        GetSecurityDescriptorSacl(ptr, &mut label_present, &mut label, &mut defaulted)
+    })?;
+    if control & SE_DACL_PRESENT == 0 {
+        return Err(unsupported(
+            "replacement cannot preserve an absent Windows DACL",
+        ));
+    }
+    // SAFETY: These pointers are null or identify components of the live
+    // descriptor, as documented by GetSecurityInfo and the SACL getter.
+    unsafe {
+        Ok(Access {
+            owner: copy_sid(owner)?,
+            group: copy_sid(group)?,
+            dacl: Dacl {
+                acl: copy_acl(dacl)?,
+                protected: control & SE_DACL_PROTECTED != 0,
+            },
+            label: if label_present != 0 {
+                copy_acl(label)?
+            } else {
+                None
+            },
+        })
+    }
+}
+
+// The pointer must be null or a SID owned by a live Windows descriptor/token.
+unsafe fn copy_sid(sid: PSID) -> io::Result<Words> {
+    // SAFETY: The caller supplies a Windows SID pointer. Reject missing IDs.
+    if sid.is_null() || unsafe { IsValidSid(sid) } == 0 {
+        return Err(io::Error::other(
+            "missing or invalid Windows security identifier",
+        ));
+    }
+    // SAFETY: IsValidSid accepted this SID, which stays live while copied.
+    let len = unsafe { GetLengthSid(sid) } as usize;
+    if !(8..=68).contains(&len) || !len.is_multiple_of(4) {
+        return Err(io::Error::other("invalid Windows security identifier size"));
+    }
+    // SAFETY: The validated SID consists of this many aligned 32-bit words.
+    Ok(Words(
+        unsafe { slice::from_raw_parts(sid.cast::<u32>(), len / 4) }.to_vec(),
+    ))
+}
+
+// The pointer must be null or an ACL owned by a live Windows descriptor.
+unsafe fn copy_acl(acl: *const ACL) -> io::Result<Option<Words>> {
+    if acl.is_null() {
+        return Ok(None);
+    }
+    let mut size = ACL_SIZE_INFORMATION::default();
+    // SAFETY: The caller supplies a live ACL. The output buffer is sized and
+    // aligned for the selected ACL information class.
+    bool_result(unsafe {
+        GetAclInformation(
+            acl,
+            (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
+            size_of::<ACL_SIZE_INFORMATION>() as u32,
+            AclSizeInformation,
+        )
+    })?;
+    let len = size.AclBytesInUse as usize;
+    if !(size_of::<ACL>()..=u16::MAX as usize).contains(&len) || !len.is_multiple_of(4) {
+        return Err(io::Error::other("invalid Windows ACL size"));
+    }
+    // SAFETY: Windows reported this many used bytes inside the live ACL.
+    let mut words = unsafe { slice::from_raw_parts(acl.cast::<u32>(), len / 4) }.to_vec();
+    // Make the stored ACL self-contained. Capacity padding is not part of
+    // the ACE list, and AclSize must describe the length of this owned copy.
+    words[0] = (words[0] & 0xff) | ((len as u32) << 16);
+    words[1] &= 0xffff;
+    Ok(Some(Words(words)))
+}
+
+fn private_acl() -> io::Result<Words> {
+    let mut token = ptr::null_mut();
+    // SAFETY: GetCurrentProcess returns a borrowed pseudo-handle. The token
+    // output slot is valid and receives an owned handle on success.
+    bool_result(unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) })?;
+    // SAFETY: OpenProcessToken returned a new handle that must be closed.
+    let token = unsafe { OwnedHandle::from_raw_handle(token) };
+    // TOKEN_USER followed by one SID, at most 68 bytes.
+    let mut token_data = [0_u64; 16];
+    let mut returned = 0;
+    // SAFETY: This word-aligned buffer is writable for the supplied size.
+    bool_result(unsafe {
+        GetTokenInformation(
+            token.as_raw_handle(),
+            TokenUser,
+            token_data.as_mut_ptr().cast(),
+            size_of::<[u64; 16]>() as u32,
+            &mut returned,
+        )
+    })?;
+    if (returned as usize) < size_of::<TOKEN_USER>() {
+        return Err(io::Error::other("invalid Windows token user size"));
+    }
+    // SAFETY: A successful TokenUser call populated the aligned header and
+    // its SID in token_data. The ACL is built before that buffer goes away.
+    let user = unsafe { ptr::read(token_data.as_ptr().cast::<TOKEN_USER>()) };
+    // SAFETY: TokenUser's returned SID is backed by the live token buffer.
+    let sid = unsafe { copy_sid(user.User.Sid) }?;
+    let bytes = size_of::<ACL>() + size_of::<ACCESS_ALLOWED_ACE>() - size_of::<u32>()
+        + sid.0.len() * size_of::<u32>();
+    let mut acl = vec![0_u32; bytes / size_of::<u32>()];
+    let ptr = acl.as_mut_ptr().cast();
+    // SAFETY: ACL storage is word-aligned and large enough for the header,
+    // one allow ACE and its complete SID.
+    bool_result(unsafe { InitializeAcl(ptr, bytes as u32, ACL_REVISION) })?;
+    bool_result(unsafe { AddAccessAllowedAce(ptr, ACL_REVISION, FILE_ALL_ACCESS, sid.pointer()) })?;
+    Ok(Words(acl))
+}
+
+fn set_dacl(handle: BorrowedHandle<'_>, dacl: &Dacl) -> io::Result<()> {
+    let flag = if dacl.protected {
+        PROTECTED_DACL_SECURITY_INFORMATION
+    } else {
+        UNPROTECTED_DACL_SECURITY_INFORMATION
+    };
+    let acl = dacl
+        .acl
+        .as_ref()
+        .map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
+    // SAFETY: The ACL pointer is null for an explicit null DACL or points to
+    // a valid, aligned owned ACL. The descriptor stays open for the call.
+    status(unsafe {
+        SetSecurityInfo(
+            handle.as_raw_handle(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | flag,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            acl,
+            ptr::null(),
+        )
+    })
+}
+
+fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()> {
+    if read_access(handle)? != *expected {
+        return Err(unsupported(
+            "the staged Windows security descriptor did not match",
+        ));
+    }
+    Ok(())
+}
+
+fn status(error: u32) -> io::Result<()> {
+    if error == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(error as i32))
+    }
+}
+
+fn bool_result(success: i32) -> io::Result<()> {
+    if success == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn unsupported(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, message)
+}

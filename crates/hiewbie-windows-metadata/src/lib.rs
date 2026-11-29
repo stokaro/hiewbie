@@ -9,6 +9,12 @@ mod stream_info;
 mod native;
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
+mod security;
+
+#[cfg(windows)]
 pub use native::{change_time, streams, write_streams};
+#[cfg(windows)]
+pub use security::SecuritySnapshot;
 #[cfg(windows)]
 pub use stream_info::StreamInfo;

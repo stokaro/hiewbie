@@ -338,7 +338,11 @@ impl PendingReplacement {
         })
     }
 
-    pub(super) fn replace(&self, source: &FileSource) -> Result<(), SaveError> {
+    pub(super) fn replace(
+        &self,
+        source: &FileSource,
+        rename: impl FnOnce(&File, &Path, &Path) -> io::Result<()>,
+    ) -> Result<(), SaveError> {
         source.check_save_policy()?;
         save_io(
             "checking the staged recovery data",
@@ -352,7 +356,7 @@ impl PendingReplacement {
         save_io("replacing the original file", fail_at(Fault::Replace))?;
         save_io(
             "replacing the original file",
-            fs::rename(&self.stage, source.path()),
+            rename(&self.staged_file, &self.stage, source.path()),
         )
     }
 

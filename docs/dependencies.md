@@ -68,6 +68,12 @@ and passes only named data records to
 The [record layout](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-bkup/71b49aa4-1f4f-4e1b-84a4-56f560002cf6)
 defines lengths, names, and the alternate data record type. The editor and
 portable core retain their workspace-level unsafe-code prohibition.
+The same Windows boundary reads and sets file security through
+[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo)
+and [SetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo).
+The [security information flags](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-information)
+document the separate rights for reading an integrity label, setting a DACL,
+and assigning a group SID.
 
 The registry archive for [time](https://github.com/time-rs/time/tree/857d9c404c5b6f6cb64d1bfa604c695be3369e12)
 records that revision. Its date conversion dependencies in the lockfile are

@@ -5,7 +5,8 @@ use super::{FileSource, SaveError, save_io};
 use hiewbie_freebsd_metadata::AclSnapshot as ExtendedAcl;
 #[cfg(target_os = "macos")]
 use hiewbie_macos_acl::Snapshot as ExtendedAcl;
-use std::fs::{File, Metadata, Permissions};
+#[cfg(windows)]
+use hiewbie_windows_metadata::SecuritySnapshot;
 #[cfg(any(target_os = "freebsd", target_os = "macos"))]
 use std::os::fd::AsFd;
 #[cfg(unix)]
@@ -13,7 +14,12 @@ use std::os::unix::fs::MetadataExt;
 #[cfg(target_os = "freebsd")]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(windows)]
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::{fs::MetadataExt, io::AsHandle};
+use std::{
+    fs::{self, File, Metadata, Permissions},
+    io,
+    path::Path,
+};
 
 #[cfg(windows)]
 mod windows_streams;
@@ -22,6 +28,11 @@ mod windows_streams;
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
 
 pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
+    #[cfg(windows)]
+    save_io(
+        "making the Windows temporary file private",
+        SecuritySnapshot::make_private(file.as_handle()),
+    )?;
     #[cfg(target_os = "macos")]
     save_io(
         "clearing inherited ACL from the temporary file",
@@ -44,7 +55,7 @@ pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
             )?;
         }
     }
-    #[cfg(not(any(target_os = "freebsd", target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "freebsd", target_os = "macos")))]
     let _ = file;
     Ok(())
 }
@@ -57,6 +68,8 @@ pub(super) struct ReplacementMetadata {
     attributes: u32,
     #[cfg(windows)]
     streams: windows_streams::Snapshot,
+    #[cfg(windows)]
+    security: SecuritySnapshot,
     #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
     #[cfg(any(target_os = "freebsd", target_os = "macos"))]
@@ -89,6 +102,11 @@ impl ReplacementMetadata {
             "capturing the source named streams",
             windows_streams::Snapshot::read(source),
         )?;
+        #[cfg(windows)]
+        let security = save_io(
+            "reading the source Windows access control",
+            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+        )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
         save_io("checking the metadata source", source.check_unchanged())?;
@@ -100,6 +118,8 @@ impl ReplacementMetadata {
             attributes: metadata.file_attributes(),
             #[cfg(windows)]
             streams,
+            #[cfg(windows)]
+            security,
             #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
             xattrs,
             #[cfg(any(target_os = "freebsd", target_os = "macos"))]
@@ -108,6 +128,11 @@ impl ReplacementMetadata {
     }
 
     pub(super) fn prepare_stage(&self, file: &File) -> Result<(), SaveError> {
+        #[cfg(windows)]
+        save_io(
+            "preparing Windows save-stage ownership and integrity",
+            self.security.prepare_stage(file.as_handle()),
+        )?;
         #[cfg(unix)]
         {
             use std::{io::ErrorKind, os::unix::fs::fchown};
@@ -132,7 +157,7 @@ impl ReplacementMetadata {
                 }
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         let _ = file;
         Ok(())
     }
@@ -143,6 +168,16 @@ impl ReplacementMetadata {
             "rechecking the source named streams",
             self.streams.verify_source(source),
         )?;
+        #[cfg(windows)]
+        if save_io(
+            "rechecking the source Windows access control",
+            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+        )? != self.security
+        {
+            return Err(SaveError::Unsupported(
+                "the source Windows access control changed during staging",
+            ));
+        }
         #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
         if !self.xattrs.matches(source.handle.as_file())? {
             return Err(SaveError::Unsupported(
@@ -167,6 +202,18 @@ impl ReplacementMetadata {
         )))]
         let _ = source;
         Ok(())
+    }
+
+    pub(super) fn rename(&self, file: &File, from: &Path, to: &Path) -> io::Result<()> {
+        #[cfg(windows)]
+        return self
+            .security
+            .publish(file.as_handle(), || fs::rename(from, to));
+        #[cfg(not(windows))]
+        {
+            let _ = file;
+            fs::rename(from, to)
+        }
     }
 
     pub(super) fn apply(&self, stage: &tempfile::NamedTempFile) -> Result<(), SaveError> {
