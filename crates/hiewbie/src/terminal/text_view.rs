@@ -320,7 +320,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_text(&mut self, frame: &mut Frame<'_>, body: Rect) {
-        self.mouse_map.begin(body);
+        self.mouse_map.begin(body, true);
         let cursor = self.editor.cursor().get();
         let length = self.editor.document().len();
         if self.reopen_required {

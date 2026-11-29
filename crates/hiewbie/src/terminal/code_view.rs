@@ -27,7 +27,7 @@ pub(super) struct CodeViewport {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
-        self.mouse_map.begin(body);
+        self.mouse_map.begin(body, true);
         let length = self.editor.document().len();
         if self.reopen_required || length == 0 {
             let text = if self.reopen_required {

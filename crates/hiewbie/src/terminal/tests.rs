@@ -3213,3 +3213,32 @@ fn mouse_ignores_covered_bytes_and_preserves_a_pending_digit_at_its_cell() {
     assert_eq!(ui.pending_nibble, Some(0xB));
     assert_eq!(bytes(&mut ui), [0x11; 64]);
 }
+
+#[test]
+fn mouse_scrollbar_pages_and_middle_click_returns_only_while_viewing() {
+    use ratatui::crossterm::event::{MouseButton::Middle, MouseEventKind::*};
+
+    let mut ui = ui(&[0x11; 256]);
+    screen(&mut ui, 80, 8);
+    let page = ui.page_step() as u64;
+    pointer(&mut ui, ScrollDown, 0, 2).unwrap();
+    assert_eq!(ui.editor.cursor().get(), page);
+    screen(&mut ui, 80, 8);
+    pointer(&mut ui, ScrollUp, 0, 2).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 0);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "10");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 16);
+    screen(&mut ui, 80, 8);
+    pointer(&mut ui, Down(Middle), 13, 2).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 0);
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    screen(&mut ui, 80, 8);
+    assert_eq!(pointer(&mut ui, Down(Middle), 13, 1), None);
+    assert_eq!(ui.pending_nibble, Some(0xA));
+    assert_eq!(bytes(&mut ui), [0x11; 256]);
+}

@@ -31,7 +31,7 @@ pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
-        self.mouse_map.begin(Rect::default());
+        self.mouse_map.begin(Rect::default(), false);
         self.render_document(frame);
         if let Some(prompt) = &self.screen_export {
             prompt.render(frame, frame.area());
@@ -363,7 +363,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render_bytes(&mut self, frame: &mut Frame<'_>, area: Rect) {
         let body = Rect::new(area.x, area.y + 2, area.width, area.height - 4);
-        self.mouse_map.begin(body);
+        self.mouse_map.begin(body, false);
         if self.reopen_required {
             frame.render_widget(
                 Paragraph::new("<file was replaced; exit and reopen to verify its saved state>")

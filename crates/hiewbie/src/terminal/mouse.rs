@@ -45,6 +45,7 @@ pub(super) fn capture(enable: bool) -> io::Result<()> {
 #[derive(Default)]
 pub(super) struct MouseMap {
     body: Rect,
+    scrollbar: bool,
     covered_row: Option<u16>,
     hits: Vec<Hit>,
     instructions: Vec<FileOffset>,
@@ -60,8 +61,9 @@ struct Hit {
 }
 
 impl MouseMap {
-    pub(super) fn begin(&mut self, body: Rect) {
+    pub(super) fn begin(&mut self, body: Rect, scrollbar: bool) {
         self.body = body;
+        self.scrollbar = scrollbar;
         self.covered_row = None;
         self.hits.clear();
         self.instructions.clear();
@@ -132,13 +134,24 @@ impl<S: ByteSource> Ui<S> {
                 self.select_hit(self.mouse_map.hit(position)?, position.x);
                 Some(UiAction::Continue)
             }
-            MouseEventKind::ScrollUp => Some(self.pointer_scroll(false)),
-            MouseEventKind::ScrollDown => Some(self.pointer_scroll(true)),
+            MouseEventKind::Down(MouseButton::Middle) if !self.editor.is_editing() => {
+                Some(self.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)))
+            }
+            MouseEventKind::ScrollUp => Some(self.pointer_scroll(position.x, false)),
+            MouseEventKind::ScrollDown => Some(self.pointer_scroll(position.x, true)),
             _ => None,
         }
     }
 
-    fn pointer_scroll(&mut self, forward: bool) -> UiAction {
+    fn pointer_scroll(&mut self, column: u16, forward: bool) -> UiAction {
+        if self.mouse_map.scrollbar && column == self.mouse_map.body.x {
+            let key = if forward {
+                KeyCode::PageDown
+            } else {
+                KeyCode::PageUp
+            };
+            return self.key(KeyEvent::new(key, KeyModifiers::NONE));
+        }
         if let Some(offset) = self
             .mouse_map
             .adjacent_instruction(self.editor.cursor(), forward)

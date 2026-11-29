@@ -1067,7 +1067,10 @@ def native_mouse(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "native mouse byte editing and capture") as session:
         if not all(mode in session.output for mode in enable):
             session.fail("the terminal did not enable normal mouse tracking and SGR coordinates")
+        session.send(F5 + b"35\r", "Navigate away from the beginning")
+        session.send(b"\x1b[<1;14;2M", "Middle click returns to the navigation origin")
         session.send(F3, "Begin editing")
+        session.send(b"11", "Edit byte zero after returning")
         session.send(click_low, "Click the low digit of byte zero")
         session.send(b"A", "Replace just that digit")
         session.send(wheel_down, "Advance one rendered Hex row with the wheel")
@@ -1079,7 +1082,7 @@ def native_mouse(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Commit exactly the three touched bytes", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
-        expected[0], expected[17], expected[18] = 0x0A, 0xD3, 0xB2
+        expected[0], expected[17], expected[18] = 0x1A, 0xD3, 0xB2
         session.expect_file(bytes(expected))
         session.send(ESC, "Exit and release the mouse", expect_exit=True)
         session.finish()
