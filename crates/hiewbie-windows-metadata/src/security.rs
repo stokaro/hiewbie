@@ -445,7 +445,7 @@ fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()>
                     io::ErrorKind::Unsupported,
                     format!(
                         "the staged Windows DACL did not match (expected {expected_count} entries at revision {expected_revision}, observed {observed_count} at revision {observed_revision})"
-                    ),
+                    ) + &acl_difference(expected, observed),
                 ));
             }
             _ => "DACL presence",
@@ -457,6 +457,46 @@ fn check_access(handle: BorrowedHandle<'_>, expected: &Access) -> io::Result<()>
         io::ErrorKind::Unsupported,
         format!("the staged Windows security descriptor did not match ({mismatch})"),
     ))
+}
+
+fn acl_difference(expected: &Words, observed: &Words) -> String {
+    let mut expected = expected.0.get(2..).unwrap_or_default();
+    let mut observed = observed.0.get(2..).unwrap_or_default();
+    let mut index = 0;
+    while let (Some(&left), Some(&right)) = (expected.first(), observed.first()) {
+        let [left_type, left_flags, size_low, size_high] = left.to_le_bytes();
+        let [right_type, right_flags, _, _] = right.to_le_bytes();
+        if left != right {
+            return format!(
+                ". Entry {index} header differs (types {left_type}/{right_type}, flags {left_flags:#04x}/{right_flags:#04x})"
+            );
+        }
+        let bytes = usize::from(u16::from_le_bytes([size_low, size_high]));
+        if bytes == 0 || !bytes.is_multiple_of(size_of::<u32>()) {
+            return format!(". Entry {index} has an invalid length");
+        }
+        let words = bytes / size_of::<u32>();
+        let (Some((left, left_tail)), Some((right, right_tail))) = (
+            expected.split_at_checked(words),
+            observed.split_at_checked(words),
+        ) else {
+            return format!(". Entry {index} exceeds its DACL");
+        };
+        if left != right {
+            // Report the location without exposing a trustee SID or any
+            // application data stored in a callback or conditional ACE.
+            let first_word = left
+                .iter()
+                .zip(right)
+                .position(|(a, b)| a != b)
+                .unwrap_or(0);
+            return format!(". Entry {index} payload differs at word {first_word}");
+        }
+        expected = left_tail;
+        observed = right_tail;
+        index += 1;
+    }
+    String::new()
 }
 
 fn sync(handle: BorrowedHandle<'_>) -> io::Result<()> {
