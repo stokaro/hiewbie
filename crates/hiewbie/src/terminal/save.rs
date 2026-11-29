@@ -45,6 +45,7 @@ pub(super) enum SaveDisplay {
         copied: u64,
         total: u64,
     },
+    SyncingCheckpoint,
     Finishing(FileWrite),
 }
 
@@ -156,6 +157,10 @@ impl Ui<FileSource> {
         let Some(job) = save.as_mut() else {
             return SaveAdvance::Idle;
         };
+        if job.checkpoint_needs_sync() {
+            self.save_display = Some(SaveDisplay::SyncingCheckpoint);
+            return SaveAdvance::ChangedPhase;
+        }
         if job.is_staged() {
             self.save_display = Some(SaveDisplay::Finishing(if job.is_copy() {
                 FileWrite::Copy
@@ -164,13 +169,13 @@ impl Ui<FileSource> {
             }));
             return SaveAdvance::ChangedPhase;
         }
-        if let Err(error) = job.step(self.editor.document_mut()) {
+        if let Err(error) = job.stage_step(self.editor.document_mut()) {
             *save = None;
             self.finish_save(Err(error));
             return SaveAdvance::ChangedPhase;
         }
         self.show_save_progress(job);
-        if job.is_staged() {
+        if job.is_staged() || job.checkpoint_needs_sync() {
             SaveAdvance::ChangedPhase
         } else {
             SaveAdvance::Copied
@@ -178,12 +183,39 @@ impl Ui<FileSource> {
     }
 
     fn show_save_progress(&mut self, job: &SaveJob) {
-        self.save_display = Some(if let Some((copied, total)) = job.checkpoint_progress() {
+        self.save_display = Some(if job.checkpoint_needs_sync() {
+            SaveDisplay::SyncingCheckpoint
+        } else if let Some((copied, total)) = job.checkpoint_progress() {
             SaveDisplay::Checkpoint { copied, total }
         } else {
             let (copied, total) = job.progress();
             SaveDisplay::Staging { copied, total }
         });
+    }
+
+    pub(super) fn complete_checkpoint_sync(
+        &mut self,
+        save: &mut Option<SaveJob>,
+        result: Option<Result<(), SaveError>>,
+    ) {
+        match result {
+            Some(Ok(())) => {
+                if let Some(job) = save {
+                    self.show_save_progress(job);
+                }
+            }
+            Some(Err(error)) => {
+                *save = None;
+                self.finish_save(Err(error));
+            }
+            None => self.cancel_save(save),
+        }
+    }
+
+    pub(super) fn cancel_save(&mut self, save: &mut Option<SaveJob>) {
+        *save = None;
+        self.save_display = None;
+        self.notice("Save canceled. Pending edits retained.");
     }
 
     pub(super) fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {
@@ -231,33 +263,68 @@ impl Ui<FileSource> {
 /// failure, so no worker can outlive its session or adopt a different file.
 pub(super) fn commit_with_events<T: Send>(
     commit: impl FnOnce() -> Result<T, SaveError> + Send,
-    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(u16, u16) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<Result<T, SaveError>> {
-    const CHECK_INTERVAL: Duration = Duration::from_millis(16);
-    const INPUT_LIMIT: usize = 32;
+    let result = file_write_with_events(commit, next_event, |event| match event {
+        Event::Resize(width, height) => redraw(width, height),
+        Event::Key(key)
+            if key.kind != KeyEventKind::Release
+                && key.code != KeyCode::Esc
+                && !is_control_char(key, 'c')
+                && deferred_keys.len() < FINISHING_INPUT_LIMIT =>
+        {
+            deferred_keys.push_back(key);
+            Ok(())
+        }
+        _ => Ok(()),
+    });
+    if !matches!(result, Ok(Ok(_))) {
+        deferred_keys.clear();
+    }
+    result
+}
 
-    let result = thread::scope(|scope| {
+/// Honor cancellation while the filesystem finishes syncing a private
+/// checkpoint. The caller discards the job after joining the worker.
+pub(super) fn checkpoint_sync_with_events(
+    sync: impl FnOnce() -> Result<(), SaveError> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(bool) -> io::Result<()>,
+) -> io::Result<Option<Result<(), SaveError>>> {
+    let mut canceled = false;
+    let result = file_write_with_events(sync, next_event, |event| match event {
+        Event::Resize(_, _) => redraw(canceled),
+        Event::Key(key)
+            if !canceled
+                && key.kind != KeyEventKind::Release
+                && (key.code == KeyCode::Esc || is_control_char(key, 'c')) =>
+        {
+            canceled = true;
+            redraw(true)
+        }
+        _ => Ok(()),
+    })?;
+    Ok((!canceled).then_some(result))
+}
+
+const FINISHING_INPUT_LIMIT: usize = 32;
+
+fn file_write_with_events<T: Send>(
+    write: impl FnOnce() -> Result<T, SaveError> + Send,
+    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut handle_event: impl FnMut(Event) -> io::Result<()>,
+) -> io::Result<Result<T, SaveError>> {
+    const CHECK_INTERVAL: Duration = Duration::from_millis(16);
+
+    thread::scope(|scope| {
         let worker = match thread::Builder::new()
             .name("hiewbie-file-write".into())
-            .spawn_scoped(scope, commit)
+            .spawn_scoped(scope, write)
         {
             Ok(worker) => worker,
             Err(error) => return Ok(Err(error.into())),
-        };
-        let mut handle_event = |event| match event {
-            Event::Resize(width, height) => redraw(width, height),
-            Event::Key(key)
-                if key.kind != KeyEventKind::Release
-                    && key.code != KeyCode::Esc
-                    && !is_control_char(key, 'c')
-                    && deferred_keys.len() < INPUT_LIMIT =>
-            {
-                deferred_keys.push_back(key);
-                Ok(())
-            }
-            _ => Ok(()),
         };
         while !worker.is_finished() {
             if let Some(event) = next_event(CHECK_INTERVAL)? {
@@ -266,7 +333,7 @@ pub(super) fn commit_with_events<T: Send>(
         }
         // Collect pending events before handing control back. A continuous
         // input stream cannot postpone that handoff indefinitely.
-        for _ in 0..INPUT_LIMIT {
+        for _ in 0..FINISHING_INPUT_LIMIT {
             let Some(event) = next_event(Duration::ZERO)? else {
                 break;
             };
@@ -275,11 +342,7 @@ pub(super) fn commit_with_events<T: Send>(
         Ok(worker
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-    });
-    if !matches!(result, Ok(Ok(_))) {
-        deferred_keys.clear();
-    }
-    result
+    })
 }
 
 pub(super) enum SaveAdvance {

@@ -978,14 +978,14 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
         while time.monotonic() < deadline:
-            if session.output.find(b"Esc cancels", before) >= 0 and any(
+            if session.output.find(b"Syncing", before) >= 0 and any(
                 (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
                 for stage in directory.glob(".hiewbie-save-*")
             ):
                 break
             session.read_available(0.025)
         else:
-            session.fail("save staging did not publish cancellable progress with data already staged")
+            session.fail("save did not report checkpoint sync and then write staging data")
         cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
         cancel_elapsed = time.monotonic() - cancel_started

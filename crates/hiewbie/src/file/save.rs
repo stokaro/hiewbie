@@ -260,7 +260,8 @@ impl SaveJob {
     }
 
     pub const fn is_staged(&self) -> bool {
-        self.copied == self.total && !matches!(self.checkpoint, Some(SaveCheckpoint::Writing(_)))
+        self.copied == self.total
+            && (self.is_copy() || matches!(self.checkpoint, Some(SaveCheckpoint::Sealed(_))))
     }
 
     fn validate(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
@@ -272,27 +273,52 @@ impl SaveJob {
         Ok(())
     }
 
-    /// Copy one bounded chunk. This method never replaces the original.
-    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+    pub fn checkpoint_needs_sync(&self) -> bool {
+        matches!(&self.checkpoint, Some(SaveCheckpoint::Writing(writer)) if writer.is_written())
+    }
+
+    /// Flush and publish the completed checkpoint before full-image staging.
+    /// The caller can run this on a worker with a shared document reference.
+    pub fn sync_checkpoint(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
-        if let Some(SaveCheckpoint::Writing(mut writer)) = self
-            .checkpoint
-            .take_if(|state| matches!(state, SaveCheckpoint::Writing(_)))
-        {
-            match writer.step(document, &mut self.buffer) {
-                Ok(true) => {
-                    self.checkpoint = Some(SaveCheckpoint::Sealed(writer.seal(document.source())?));
-                    #[cfg(test)]
-                    save_io(
-                        "starting complete save staging",
-                        fail_at(Fault::CheckpointSealed),
-                    )?;
-                }
-                result => {
-                    self.checkpoint = Some(SaveCheckpoint::Writing(writer));
-                    return result.map(|_| ());
-                }
-            }
+        let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.take_if(
+            |state| matches!(state, SaveCheckpoint::Writing(writer) if writer.is_written()),
+        ) else {
+            return Err(SaveError::Unsupported(
+                "no complete edit checkpoint to sync",
+            ));
+        };
+        self.checkpoint = Some(SaveCheckpoint::Sealed(writer.seal(document.source())?));
+        #[cfg(test)]
+        save_io(
+            "starting complete save staging",
+            fail_at(Fault::CheckpointSealed),
+        )?;
+        Ok(())
+    }
+
+    /// Advance a blocking save. Terminal callers split staging and syncing so
+    /// the checkpoint flush can run while the terminal continues polling input.
+    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.stage_step(document)?;
+        if self.checkpoint_needs_sync() {
+            self.sync_checkpoint(document)?;
+            self.stage_step(document)?;
+        }
+        Ok(())
+    }
+
+    /// Copy at most one buffer. A completed checkpoint needs a separate sync
+    /// before copying any bytes to the complete staging file.
+    pub fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.validate(document)?;
+        if let Some(SaveCheckpoint::Writing(writer)) = &mut self.checkpoint {
+            return writer.step(document, &mut self.buffer);
+        }
+        if self.checkpoint.is_none() && !self.is_copy() {
+            return Err(SaveError::Unsupported(
+                "the edit checkpoint must be restarted",
+            ));
         }
         if self.is_staged() {
             return Ok(());

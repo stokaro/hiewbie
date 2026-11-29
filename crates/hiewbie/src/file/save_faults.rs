@@ -209,6 +209,25 @@ fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
 }
 
 #[test]
+fn stale_checkpoint_cannot_publish_after_the_transaction_changes() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    job.stage_step(&mut document).unwrap();
+    assert!(job.checkpoint_needs_sync());
+    assert_eq!(job.progress().0, 0);
+    document.overwrite(FileOffset::new(0), b"H").unwrap();
+    assert!(job.sync_checkpoint(&document).is_err());
+    assert!(job.step(&mut document).is_err());
+    drop(job);
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_logical(&mut document, b"Head\xa5\xa5\xa5Tail");
+}
+
+#[test]
 fn a_partial_write_retries_the_same_chunk_despite_the_advanced_file_cursor() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("source.bin");

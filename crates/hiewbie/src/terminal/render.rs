@@ -38,6 +38,26 @@ pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite) {
     render_finishing_dialog(frame, area, write);
 }
 
+pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_checkpoint_sync_dialog(frame, area, canceled);
+}
+
+fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bool) {
+    let status = if canceled {
+        ["Canceling save", "Waiting for checkpoint I/O"]
+    } else {
+        ["Syncing recovery checkpoint", "Esc cancels"]
+    };
+    render_write_notice(
+        frame,
+        area,
+        " Save ",
+        status.into_iter().map(Line::raw).collect(),
+    );
+}
+
 fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite) {
     let (title, message) = match write {
         FileWrite::Replace => (" Save ", "Finishing file replacement"),
@@ -262,6 +282,10 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
+                SaveDisplay::SyncingCheckpoint => {
+                    render_checkpoint_sync_dialog(frame, area, false);
+                    return;
+                }
                 SaveDisplay::Finishing(write) => {
                     render_finishing_dialog(frame, area, *write);
                     return;

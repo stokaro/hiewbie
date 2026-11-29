@@ -150,9 +150,11 @@ actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
 Native save first records and syncs the pending edit ranges in a private
-checkpoint. It then stages the selected document revision in bounded chunks.
-The terminal reports both phases and accepts cancellation until it displays
-the final replacement phase. A scoped worker syncs the staged bytes and
+checkpoint. A scoped worker flushes it while the terminal handles resize and
+cancellation. A cancellation request stops full-image staging after a pending
+filesystem call returns. The terminal then stages the selected document revision
+in bounded chunks. It accepts cancellation until it displays the final
+replacement phase. A scoped worker syncs the staged bytes and
 upgrades the checkpoint to a complete recovery record before applying and
 flushing metadata, rechecking identities, and replacing the path. The terminal continues processing resize events during finalization.
 It defers keyboard commands until successful adoption and consumes late

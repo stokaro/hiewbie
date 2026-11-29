@@ -96,6 +96,13 @@ python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
 
+The sparse save scenario waits for checkpoint-sync feedback and partial
+full-image staging, then requires Escape to report completed cancellation
+within one second, including PTY settling. It verifies the source entry,
+bytes, length, and mtime, and retries the retained edit. The stalled checkpoint
+worker test separately checks that the terminal acknowledges cancellation and
+redraws before the filesystem call returns.
+
 Patch export also has an independent, standard-library format verifier. Its
 malformed-input, source-precondition and publication regressions run in every
 native CI job:

@@ -172,12 +172,16 @@ impl Writer {
         )
     }
 
+    pub(in crate::file) const fn is_written(&self) -> bool {
+        self.prefix_written == self.prefix.len() && self.written == self.total
+    }
+
     /// Write at most one buffer of header and replacement data.
     pub(in crate::file) fn step(
         &mut self,
         document: &mut Document<FileSource>,
         buffer: &mut [u8],
-    ) -> Result<bool, SaveError> {
+    ) -> Result<(), SaveError> {
         let header_count = (self.prefix.len() - self.prefix_written).min(buffer.len());
         let old = self.prefix_written;
         let header = &self.prefix[old..old + header_count];
@@ -194,7 +198,7 @@ impl Writer {
                 continue;
             }
             if budget == 0 {
-                return Ok(false);
+                return Ok(());
             }
             let count = (len - self.within_range).min(budget as u64) as usize;
             let bytes = &mut buffer[..count];
@@ -212,22 +216,21 @@ impl Writer {
             self.written += count as u64;
             budget -= count;
         }
-        Ok(self.prefix_written == self.prefix.len())
+        Ok(())
     }
 
     pub(in crate::file) fn seal(self, source: &FileSource) -> Result<ActiveCheckpoint, SaveError> {
+        if !self.is_written() {
+            return Err(invalid("edit checkpoint is incomplete").into());
+        }
         let Self {
             journal,
             mut temporary,
             prefix,
-            written,
             total,
             digest,
             ..
         } = self;
-        if written != total {
-            return Err(invalid("edit checkpoint is incomplete").into());
-        }
         save::write_chunk(
             temporary.as_file_mut(),
             false,

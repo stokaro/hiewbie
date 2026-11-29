@@ -240,6 +240,23 @@ pub(crate) fn run(
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
+            let document = ui.editor.document();
+            let result = save::checkpoint_sync_with_events(
+                || {
+                    save.as_mut()
+                        .ok_or(SaveError::Unsupported("no active save"))?
+                        .sync_checkpoint(document)
+                },
+                |timeout| event::poll(timeout)?.then(event::read).transpose(),
+                |canceled| {
+                    terminal.draw(|frame| render::render_syncing_checkpoint(frame, canceled))?;
+                    Ok(())
+                },
+            )?;
+            ui.complete_checkpoint_sync(&mut save, result);
+            continue 'draw;
+        }
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             let document = ui.editor.document();
             let result = save::commit_with_events(
@@ -398,11 +415,7 @@ pub(crate) fn run(
             UiAction::SaveDense(destination) => {
                 save = ui.begin_save(destination, true);
             }
-            UiAction::CancelSave => {
-                save = None;
-                ui.save_display = None;
-                ui.notice("Save canceled. Pending edits retained.");
-            }
+            UiAction::CancelSave => ui.cancel_save(&mut save),
             UiAction::ExportBlock(request) => match BlockExport::begin_with_format(
                 ui.editor.document(),
                 request.range,

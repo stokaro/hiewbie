@@ -65,11 +65,13 @@ The frontend scans one bounded step per event-loop iteration.
 1. Verify source identity/metadata and the supported save policy.
 2. For a clean transaction, reopen the verified source without rewriting it.
 3. Create a private sibling temporary file in the destination directory.
-4. Stream the changed byte ranges to a private checkpoint, then sync and
-   publish it under the recovery record name. Stream the complete logical
-   document to the staging file in 64 KiB blocks. The terminal shows each
-   phase and polls for Esc during both streams. Canceling keeps the edit
-   history and removes the checkpoint and temporary stage.
+4. Stream the changed byte ranges to a private checkpoint. A scoped worker
+   syncs and publishes the checkpoint before full staging starts. During the
+   flush, the terminal redraws on resize and acknowledges Esc or Ctrl+C with
+   a cancellation message. Any filesystem call already in progress can finish
+   before cleanup. Stream the complete logical document in 64 KiB blocks.
+   Canceling at any of these stages retains the edit history and drops the
+   checkpoint and temporary stage.
 5. Show the finishing phase before handing the staged file to a scoped worker.
    From that handoff, Escape does not cancel the operation or exit the editor.
    The terminal continues polling and redraws the finishing dialog on resize
@@ -101,6 +103,7 @@ flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate source and create private files"]
     Validate --> Checkpoint["Sync edit ranges and publish checkpoint"]
     Checkpoint --> Stage["Stream complete logical bytes"]
+    Checkpoint -->|"Esc during checkpoint sync"| Retain
     Stage --> Finish["Worker takes the staged save and terminal handles resize"]
     Finish --> Record["Sync staged bytes and upgrade recovery record"]
     Record --> Metadata["Apply and sync metadata"]
@@ -314,7 +317,7 @@ save path with real staged files and injected I/O failures:
 
 | Failure boundary | Source and recovery outcome |
 | --- | --- |
-| Sibling creation, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
+| Sibling creation, checkpoint sync, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
 | Directory sync after publication, metadata apply or sync, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
 | Replacement sync, reopen, verified-record cleanup | Disk contains the replacement. Reconciliation verifies the committed bytes and a stale transaction cannot save again. |
 

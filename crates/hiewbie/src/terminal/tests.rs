@@ -263,8 +263,18 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         ui.progress_save(&mut save),
         SaveAdvance::ChangedPhase
     ));
+    assert!(matches!(
+        ui.save_display,
+        Some(SaveDisplay::SyncingCheckpoint)
+    ));
+    let synced = save.as_mut().unwrap().sync_checkpoint(ui.editor.document());
+    ui.complete_checkpoint_sync(&mut save, Some(synced));
     assert!(matches!(ui.save_display, Some(SaveDisplay::Staging { .. })));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
+    assert!(matches!(
+        ui.progress_save(&mut save),
+        SaveAdvance::ChangedPhase
+    ));
     assert!(matches!(
         ui.progress_save(&mut save),
         SaveAdvance::ChangedPhase
@@ -335,6 +345,116 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     assert_eq!(deferred, [goto]);
     ui.key(deferred.pop_front().unwrap());
     assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+}
+
+#[test]
+fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("checkpoint.bin");
+    std::fs::write(&path, b"old bytes").unwrap();
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "checkpoint.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "4E");
+    let mut pending = ui.begin_save(SaveDestination::Original, false);
+    assert!(matches!(
+        ui.progress_save(&mut pending),
+        SaveAdvance::ChangedPhase
+    ));
+    assert_eq!(pending.as_ref().unwrap().progress(), (0, 9));
+    assert!(screen(&mut ui, 80, 25).contains("Syncing recovery checkpoint"));
+
+    let (release, parked) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let mut events = [
+        Event::Resize(62, 14),
+        Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        )),
+        Event::Key(KeyEvent::new(KeyCode::Char('B'), KeyModifiers::NONE)),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Resize(53, 12),
+    ]
+    .into_iter();
+    let mut redraws = Vec::new();
+    let job = pending.as_mut().unwrap();
+    let document = ui.editor.document();
+    let outcome = save::checkpoint_sync_with_events(
+        move || {
+            parked.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.sync_checkpoint(document)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                assert!(!timeout.is_zero());
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+                assert!(!hiewbie::file::recovery_pending(&path).unwrap());
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |canceled| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
+            terminal
+                .draw(|frame| render::render_syncing_checkpoint(frame, canceled))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains(if canceled {
+                "Waiting for checkpoint I/O"
+            } else {
+                "Syncing recovery checkpoint"
+            }));
+            redraws.push(canceled);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(redraws, [false, true, true]);
+    assert!(outcome.is_none());
+    assert!(hiewbie::file::recovery_pending(&path).unwrap());
+    ui.complete_checkpoint_sync(&mut pending, outcome);
+    assert!(pending.is_none());
+    assert!(ui.save_display.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert!(!hiewbie::file::recovery_pending(&path).unwrap());
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        modified
+    );
+
+    let read_byte = |ui: &mut Ui<FileSource>| {
+        let mut byte = [0];
+        ui.editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut byte)
+            .unwrap();
+        byte[0]
+    };
+    assert_eq!(read_byte(&mut ui), b'N');
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(read_byte(&mut ui), b'o');
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(read_byte(&mut ui), b'N');
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
