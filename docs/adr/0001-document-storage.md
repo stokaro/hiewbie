@@ -129,12 +129,18 @@ place, and operation-specific I/O errors identify the failed save stage.
   of this snapshot. Inherited attributes absent from the original are removed.
   The stage is verified and the original attributes are checked again before
   rename. An attribute failure leaves replacement incomplete.
+- On macOS, a separately captured ACL preserves the original ACL flags,
+  entry order, identities, and permissions. Save staging, the recovery record,
+  and recovery-copy staging clear inherited ACLs before writing any payload.
+  Replacement installs the snapshot and reads it back on the staging handle.
+  A changed source ACL refuses replacement and retains the staged recovery bytes.
+  Save Copy As and recovery copy output use their private creation mode.
 - The metadata snapshot is bounded to 64 KiB of names, 8 MiB per value, and
   16 MiB of values in total. The editor refuses replacement for attributes
   that encode Linux IMA/EVM integrity, file capabilities, or macOS compressed
   storage state. Save Copy As is available for the logical bytes.
-- Windows alternate streams and ACLs, macOS extended ACLs, and FreeBSD
-  ACLs and extended attributes still need native preservation support.
+- Windows alternate streams and ACLs, along with FreeBSD ACLs and extended
+  attributes, still need native preservation support.
   The extended-attribute policy covers names visible through the opened handle.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
@@ -315,8 +321,9 @@ The [native PTY suite](../../scripts/pty_smoke.py) covers Esc during staging,
 an exact retry, and link notices with exact copy output.
 [Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution.
 The native persistence fixtures cover binary and empty xattrs, an xattr-only
-concurrent change, a Linux named-user ACL, and a parent ACL inherited only by
-the staged inode. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
+concurrent change, and a Linux named-user ACL. Generated macOS fixtures check
+ordered allow/deny entries, ACL inheritance before staging writes, and recovery
+after an ACL-only conflict. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
 a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
 records insertion, truncation, block deletion/discard, and EOF append through

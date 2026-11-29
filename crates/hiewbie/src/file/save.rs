@@ -6,9 +6,9 @@ use super::save_faults::{Fault, fail_at};
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
-use super::save_metadata::ReplacementMetadata;
 #[cfg(windows)]
 use super::save_metadata::WINDOWS_SPARSE_FILE;
+use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
     FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
     checked_file_read_len, read_file_at, resolved_entry, save_io,
@@ -178,6 +178,7 @@ impl SaveJob {
                 .rand_bytes(STAGE_RANDOM_BYTES)
                 .tempfile_in(parent),
         )?;
+        clear_inherited_acl(temporary.as_file())?;
         if matches!(target, SaveTarget::Replacement { .. }) {
             check_replacement_owner(&temporary, metadata)?;
         }

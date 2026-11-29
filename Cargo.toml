@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/hiewbie-core", "crates/hiewbie", "crates/hiewbie-web", "xtask", "fuzz/replay"]
+members = ["crates/hiewbie-core", "crates/hiewbie", "crates/hiewbie-macos-acl", "crates/hiewbie-web", "xtask", "fuzz/replay"]
 resolver = "3"
 
 [workspace.package]

@@ -562,6 +562,150 @@ mod save_metadata {
         );
         assert_eq!(fs::read(path).unwrap(), b"Original");
     }
+
+    #[cfg(target_os = "macos")]
+    mod macos {
+        use super::*;
+        use std::{path::Path, process::Command};
+
+        fn add_acl(path: &Path, entry: &str) {
+            let result = Command::new("/bin/chmod")
+                .args(["+a", entry])
+                .arg(path)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "could not set test ACL: {result:?}"
+            );
+        }
+
+        fn acl_lines(path: &Path) -> Vec<String> {
+            let result = Command::new("/bin/ls")
+                .arg("-lde")
+                .arg(path)
+                .env("LC_ALL", "C")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "could not inspect test ACL: {result:?}"
+            );
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .lines()
+                .skip(1)
+                .map(str::trim)
+                .map(str::to_owned)
+                .collect()
+        }
+
+        fn find_sibling(directory: &Path, prefix: &str) -> std::path::PathBuf {
+            let paths: Vec<_> = fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with(prefix)
+                })
+                .collect();
+            assert_eq!(paths.len(), 1);
+            paths.into_iter().next().unwrap()
+        }
+
+        #[test]
+        fn replacement_preserves_the_ordered_macos_extended_acl() {
+            let (_directory, path, document) = fixture(b"original");
+            drop(document);
+            add_acl(&path, "everyone deny execute");
+            add_acl(&path, "everyone allow read");
+            let expected = acl_lines(&path);
+            assert_eq!(expected.len(), 2);
+            assert!(expected.iter().any(|line| line.contains("deny execute")));
+            assert!(expected.iter().any(|line| line.contains("allow read")));
+
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let replacement = save_document(&mut document).unwrap();
+            document.rebase(replacement);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert_eq!(acl_lines(&path), expected);
+            let mut saved = [0; 8];
+            assert_eq!(document.read_at(FileOffset::new(0), &mut saved).unwrap(), 8);
+            assert_eq!(&saved, b"Original");
+        }
+
+        #[test]
+        fn save_staging_clears_an_inherited_macos_acl_before_writing() {
+            let (directory, path, mut document) = fixture(b"original");
+            add_acl(directory.path(), "everyone allow read,file_inherit");
+            let control = tempfile::NamedTempFile::new_in(directory.path()).unwrap();
+            assert!(!acl_lines(control.path()).is_empty());
+            drop(control);
+            assert!(acl_lines(&path).is_empty());
+
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            let staged = find_sibling(directory.path(), ".hiewbie-save-");
+            assert_eq!(fs::metadata(&staged).unwrap().len(), 0);
+            assert!(acl_lines(&staged).is_empty());
+            job.step(&mut document).unwrap();
+            assert_eq!(fs::read(&staged).unwrap(), b"Original");
+            assert!(acl_lines(&staged).is_empty());
+            let SaveCommit::Replacement(saved) = job.commit(&document).unwrap() else {
+                panic!("ordinary save must replace the source");
+            };
+            document.rebase(saved);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert!(acl_lines(&path).is_empty());
+
+            document.overwrite(FileOffset::new(0), b"A").unwrap();
+            let output = directory.path().join("copy.bin");
+            let mut copy = SaveJob::begin_copy(&document, &output, false).unwrap();
+            let staged = find_sibling(directory.path(), ".hiewbie-save-");
+            assert_eq!(fs::metadata(&staged).unwrap().len(), 0);
+            assert!(acl_lines(&staged).is_empty());
+            copy.step(&mut document).unwrap();
+            assert!(matches!(
+                copy.commit(&document).unwrap(),
+                SaveCommit::Copy(_)
+            ));
+            assert_eq!(fs::read(&output).unwrap(), b"Ariginal");
+            assert!(acl_lines(&output).is_empty());
+        }
+
+        #[test]
+        fn a_late_macos_acl_change_preserves_original_and_private_recovery_record() {
+            let (directory, path, document) = fixture(b"original");
+            drop(document);
+            add_acl(directory.path(), "everyone allow read,file_inherit");
+            add_acl(&path, "everyone deny execute");
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let mut job = start_save(&document);
+            job.step(&mut document).unwrap();
+
+            add_acl(&path, "everyone allow read");
+            let changed = acl_lines(&path);
+            assert_eq!(changed.len(), 2);
+            let error = job.commit(&document).err().unwrap();
+            assert!(error.to_string().contains("source ACL changed"));
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+            assert_eq!(acl_lines(&path), changed);
+            assert!(document.is_dirty());
+
+            let journal = find_sibling(directory.path(), ".hiewbie-recovery-");
+            assert!(acl_lines(&journal).is_empty());
+            let copy = directory.path().join("recovered.bin");
+            let recovery = Recovery::open(&path).unwrap();
+            assert_eq!(recovery.copy(&copy).unwrap(), RecoveryState::SourceChanged);
+            assert_eq!(fs::read(&copy).unwrap(), b"Original");
+            assert!(acl_lines(&copy).is_empty());
+            recovery.clear().unwrap();
+        }
+    }
 }
 
 #[cfg(unix)]

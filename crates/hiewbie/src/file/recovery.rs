@@ -274,6 +274,7 @@ impl PendingReplacement {
             "creating a private recovery record",
             tempfile::NamedTempFile::new_in(parent),
         )?;
+        super::save_metadata::clear_inherited_acl(record_file.as_file())?;
         serde_json::to_writer(&mut record_file, &record).map_err(io::Error::other)?;
         record_file.write_all(b"\n")?;
         #[cfg(windows)]
@@ -502,6 +503,7 @@ impl Recovery {
             "a recovery output needs a directory",
         ))?;
         let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+        super::save_metadata::clear_inherited_acl(temporary.as_file())?;
         let preserve_holes = super::save::source_is_sparse(&payload.handle.as_file().metadata()?);
         if preserve_holes && !super::save::supports_sparse(temporary.as_file())? {
             return Err(SaveError::SparseUnavailable {

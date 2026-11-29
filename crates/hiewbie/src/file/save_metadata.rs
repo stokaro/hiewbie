@@ -1,12 +1,27 @@
 //! Metadata captured from the original handle and verified on its replacement.
 
 use super::{FileSource, SaveError, save_io};
+#[cfg(target_os = "macos")]
+use hiewbie_macos_acl::Snapshot as MacAcl;
 use std::fs::{File, Metadata, Permissions};
+#[cfg(target_os = "macos")]
+use std::os::fd::AsFd;
 #[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 
 #[cfg(windows)]
 pub(super) const WINDOWS_SPARSE_FILE: u32 = 0x200;
+
+pub(super) fn clear_inherited_acl(file: &File) -> Result<(), SaveError> {
+    #[cfg(target_os = "macos")]
+    save_io(
+        "clearing inherited ACL from the temporary file",
+        MacAcl::default().apply(file.as_fd()),
+    )?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = file;
+    Ok(())
+}
 
 pub(super) struct ReplacementMetadata {
     permissions: Permissions,
@@ -14,6 +29,8 @@ pub(super) struct ReplacementMetadata {
     attributes: u32,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     xattrs: xattrs::Snapshot,
+    #[cfg(target_os = "macos")]
+    acl: MacAcl,
 }
 
 impl ReplacementMetadata {
@@ -32,6 +49,11 @@ impl ReplacementMetadata {
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         let xattrs = xattrs::Snapshot::read(source.handle.as_file())?;
+        #[cfg(target_os = "macos")]
+        let acl = save_io(
+            "reading the source ACL",
+            MacAcl::read(source.handle.as_file().as_fd()),
+        )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
         save_io("checking the metadata source", source.check_unchanged())?;
@@ -41,6 +63,8 @@ impl ReplacementMetadata {
             attributes: metadata.file_attributes(),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             xattrs,
+            #[cfg(target_os = "macos")]
+            acl,
         })
     }
 
@@ -49,6 +73,16 @@ impl ReplacementMetadata {
         if !self.xattrs.matches(source.handle.as_file())? {
             return Err(SaveError::Unsupported(
                 "the source extended attributes changed during staging",
+            ));
+        }
+        #[cfg(target_os = "macos")]
+        if save_io(
+            "rechecking the source ACL",
+            MacAcl::read(source.handle.as_file().as_fd()),
+        )? != self.acl
+        {
+            return Err(SaveError::Unsupported(
+                "the source ACL changed during staging",
             ));
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -63,6 +97,11 @@ impl ReplacementMetadata {
         )?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         self.xattrs.apply(destination)?;
+        #[cfg(target_os = "macos")]
+        save_io(
+            "preserving and verifying the source ACL",
+            self.acl.apply(destination.as_fd()),
+        )?;
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
         #[cfg(not(windows))]
         let preserved = actual.permissions() == self.permissions;

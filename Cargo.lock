@@ -346,6 +346,7 @@ name = "hiewbie"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-macos-acl",
  "libc",
  "ratatui",
  "rustix",
@@ -380,6 +381,10 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-core",
 ]
+
+[[package]]
+name = "hiewbie-macos-acl"
+version = "0.1.0"
 
 [[package]]
 name = "hiewbie-web"
