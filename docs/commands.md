@@ -258,6 +258,11 @@ file selected with `--ini` to keep the terminal's own mouse selection as its
 default. Some terminal emulators offer a selection override while applications
 capture mouse input. Consult the emulator's selection binding.
 
+In Hex and Decode view, two complete left clicks on the same visible byte or
+instruction invoke `*`. Double-click to start tracking at the current byte,
+double-click at the other end to fix the inclusive block, then double-click to
+clear it. The cursor still follows single clicks while tracking.
+
 ### File browser
 
 Start without a filename or press F9 in a file view. The browser starts in
