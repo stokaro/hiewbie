@@ -163,8 +163,10 @@ place, and operation-specific I/O errors identify the failed save stage.
   writes the streams through the staged file handle, and verifies and flushes
   the staged streams before publication. The save limits are 64 KiB of stream
   information, 256 named streams, 8 MiB per stream, and 16 MiB total. Before
-  rename it rechecks the source list, exact bytes, and Windows change time.
-  Save Copy As carries the logical default stream.
+  rename it rechecks the source list and exact bytes. Where the filesystem
+  provides change time, the native save also checks it against the open
+  revision even when the file has no named streams. Save Copy As carries
+  the logical default stream.
 - On Windows volumes with persistent ACLs, staging, the recovery record, and
   recovery copy use a protected DACL granting access to the process account.
   The editor verifies the Windows owner and integrity label before staging,

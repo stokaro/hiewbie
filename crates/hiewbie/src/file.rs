@@ -220,21 +220,17 @@ impl FileSource {
         let writer = {
             use std::os::windows::io::AsHandle;
 
-            let opened = self.handle.as_file().as_handle();
-            let writer = save_io(
-                "opening the saved file for a timestamp update",
-                hiewbie_windows_metadata::open_for_timestamp_update(opened),
-            )?;
-            let change = save_io(
-                "verifying the saved Windows file revision",
-                hiewbie_windows_metadata::change_time(opened),
-            )?;
-            if self.change_time != Some(change) {
+            if self.change_time.is_none() {
                 return Err(SaveError::Unsupported(
-                    "the Windows file revision changed or could not be verified",
+                    "the Windows filesystem did not report a source change time",
                 ));
             }
-            writer
+            save_io(
+                "opening the saved file for a timestamp update",
+                hiewbie_windows_metadata::open_for_timestamp_update(
+                    self.handle.as_file().as_handle(),
+                ),
+            )?
         };
         #[cfg(not(windows))]
         let writer = self.handle.as_file();
@@ -347,6 +343,20 @@ impl FileSource {
         let (metadata, restriction) = self.inspect_save_target()?;
         if let Some(restriction) = restriction {
             return Err(SaveError::Unsupported(restriction.refusal()));
+        }
+        #[cfg(windows)]
+        if let Some(expected) = self.change_time {
+            use std::os::windows::io::AsHandle;
+
+            let observed = save_io(
+                "checking the Windows source change time",
+                hiewbie_windows_metadata::change_time(self.handle.as_file().as_handle()),
+            )?;
+            if expected != observed {
+                return Err(SaveError::Unsupported(
+                    "the Windows source change time differs; reopen before saving",
+                ));
+            }
         }
         Ok(metadata)
     }

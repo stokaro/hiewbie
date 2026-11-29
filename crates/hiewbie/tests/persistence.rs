@@ -183,6 +183,42 @@ fn save_accepts_a_pre_epoch_file_timestamp() {
 }
 
 #[test]
+fn save_refuses_a_same_length_external_write_with_saved_mtime() {
+    let (directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let mut job = start_save(&document);
+    job.step(&mut document).unwrap();
+    assert!(job.is_staged());
+    let original_modified = fs::metadata(&path).unwrap().modified().unwrap();
+
+    #[cfg(windows)]
+    std::thread::sleep(Duration::from_millis(25));
+    fs::write(&path, b"external").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(original_modified)
+        .unwrap();
+
+    assert!(job.commit(&document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"external");
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        original_modified
+    );
+    assert!(document.is_dirty());
+    let recovery = Recovery::open(&path).unwrap();
+    let recovered = directory.path().join("recovered.bin");
+    assert_eq!(
+        recovery.copy(&recovered).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(recovered).unwrap(), b"Original");
+    assert_eq!(fs::read(&path).unwrap(), b"external");
+}
+
+#[test]
 fn restore_modified_on_close_uses_the_first_save_baseline_after_clean_update() {
     let (_directory, path, document) = fixture(b"original");
     drop(document);
