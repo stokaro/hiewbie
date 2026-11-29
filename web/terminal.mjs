@@ -264,7 +264,9 @@ function showExtensions() {
         // A slow read must not register a manifest in a different document.
         const opened = documentVersion;
         try {
-            const input = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+            // Preserve a BOM so the same manifest grammar applies on both frontends.
+            const input = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+                .decode(await file.arrayBuffer());
             if (opened === documentVersion) send("register_extension", { input });
         } catch {
             if (opened === documentVersion) status.textContent = "Cannot read the UTF-8 extension manifest.";

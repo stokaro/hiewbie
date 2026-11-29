@@ -248,11 +248,19 @@ try {
     await click("#extension-menu");
     assert((await text("#dialog-form")).includes("Original Windows HEM loader unavailable"));
     const manifest = join(directory, "extension.hxe");
-    await writeFile(manifest, "hiewbie-extension 1\nid=smoke\nname=Local complement\noperation=invert-block\n");
-    const fileInput = await cdp("DOM.querySelector", {
-        nodeId: root.nodeId, selector: '#dialog-form input[type="file"]',
-    });
-    await cdp("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [manifest] });
+    const manifestText = "hiewbie-extension 1\nid=smoke\nname=Local complement\noperation=invert-block\n";
+    const loadManifest = async (content) => {
+        await writeFile(manifest, content);
+        const fileInput = await cdp("DOM.querySelector", {
+            nodeId: root.nodeId, selector: '#dialog-form input[type="file"]',
+        });
+        await cdp("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [manifest] });
+    };
+    await loadManifest("\ufeff" + manifestText);
+    await waitStatus("Extension manifest: missing header");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await click("#extension-menu");
+    await loadManifest(manifestText);
     await waitStatus("Extension registered");
     await key("F11");
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
