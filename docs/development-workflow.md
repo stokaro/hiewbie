@@ -125,6 +125,9 @@ Byte assertions, state assertions, and cleanup checks are the regression gate.
 overflow rejection, undo/redo, and exact saves. Native Unix CI also runs this
 scenario when no recording is requested.
 
+`--record-pe-directories PATH` records resource and certificate navigation and
+the exact payload save. Native Unix CI runs the scenario without recording.
+
 The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.
 The PTY harness keeps draining output during the same action deadline.

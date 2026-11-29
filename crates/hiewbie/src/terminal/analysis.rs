@@ -1,6 +1,8 @@
 //! Native controls for the shared executable/decoder model.
 
-use hiewbie_core::formats::Endian;
+use hiewbie_core::formats::{
+    BinaryFormat, Endian, Executable, StructureKind, StructureRecord, StructureRef,
+};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
 use ratatui::Frame;
@@ -31,6 +33,8 @@ pub(super) enum AnalysisPage {
     Regions,
     Fields,
     Structures,
+    PeDirectories,
+    PeResources,
     Slices,
     Profiles,
     Symbols,
@@ -41,6 +45,29 @@ pub(super) enum AnalysisPage {
 impl AnalysisPage {
     pub(super) fn is_symbols(self) -> bool {
         matches!(self, Self::Symbols | Self::Imports | Self::Exports)
+    }
+
+    pub(super) fn is_structures(self) -> bool {
+        matches!(
+            self,
+            Self::Structures | Self::PeDirectories | Self::PeResources
+        )
+    }
+
+    pub(super) fn structure_rows(
+        self,
+        image: &Executable,
+    ) -> impl Iterator<Item = (usize, &StructureRecord)> {
+        let kind = match self {
+            Self::PeDirectories => Some(StructureKind::DataDirectory),
+            Self::PeResources => Some(StructureKind::ResourceData),
+            _ => None,
+        };
+        image
+            .records
+            .iter()
+            .enumerate()
+            .filter(move |(_, row)| kind.is_none_or(|kind| row.kind == kind))
     }
 
     pub(super) fn symbol_kind(self) -> Option<SymbolKind> {
@@ -108,10 +135,18 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Overview | AnalysisPage::Profiles => 0,
             AnalysisPage::Regions => executable.regions.len(),
             AnalysisPage::Fields => executable.fields.len(),
-            AnalysisPage::Structures => executable.records.len(),
+            AnalysisPage::Structures | AnalysisPage::PeDirectories | AnalysisPage::PeResources => {
+                page.structure_rows(executable).count()
+            }
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
+    }
+
+    fn structure_selection(&self, dialog: &AnalysisDialog) -> Option<StructureRef> {
+        let image = self.editor.executable()?;
+        let (index, _) = dialog.page.structure_rows(image).nth(dialog.selected)?;
+        image.structure_ref(index)
     }
 
     fn analysis_dispatch(&mut self, command: Command, notice: &str) -> bool {
@@ -229,15 +264,17 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Home => dialog.selected = 0,
             KeyCode::End => dialog.selected = count.saturating_sub(1),
-            KeyCode::Left if dialog.page == AnalysisPage::Structures => {
+            KeyCode::Left if dialog.page.is_structures() => {
                 dialog.detail_scroll = dialog.detail_scroll.saturating_sub(48);
             }
-            KeyCode::Right if dialog.page == AnalysisPage::Structures => {
+            KeyCode::Right if dialog.page.is_structures() => {
                 let length = self
                     .editor
                     .executable()
-                    .and_then(|image| image.records.get(dialog.selected))
-                    .map_or(0, |record| escaped_text(&record.detail).chars().count());
+                    .and_then(|image| dialog.page.structure_rows(image).nth(dialog.selected))
+                    .map_or(0, |(_, record)| {
+                        escaped_text(&record.detail).chars().count()
+                    });
                 dialog.detail_scroll = dialog
                     .detail_scroll
                     .saturating_add(48)
@@ -318,16 +355,25 @@ impl<S: ByteSource> Ui<S> {
                 dialog.page = AnalysisPage::Symbols;
                 dialog.selected = 0;
             }
+            KeyCode::F(10) | KeyCode::F(12)
+                if dialog.page == AnalysisPage::Overview
+                    && self.editor.executable().is_some_and(|image| {
+                        matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                    }) =>
+            {
+                dialog.page = if key.code == KeyCode::F(10) {
+                    AnalysisPage::PeDirectories
+                } else {
+                    AnalysisPage::PeResources
+                };
+                dialog.selected = 0;
+            }
             KeyCode::Char('t' | 'T') if dialog.page != AnalysisPage::Profiles => {
                 dialog.page = AnalysisPage::Structures;
                 dialog.selected = 0;
             }
-            KeyCode::Char('r' | 'R') if dialog.page == AnalysisPage::Structures => {
-                if let Some(selection) = self
-                    .editor
-                    .executable()
-                    .and_then(|image| image.structure_ref(dialog.selected))
-                {
+            KeyCode::Char('r' | 'R') if dialog.page.is_structures() => {
+                if let Some(selection) = self.structure_selection(&dialog) {
                     close = self.analysis_dispatch(
                         Command::GotoStructureRecord(selection),
                         "Moved to exact structure record bytes; no repair is performed",
@@ -362,12 +408,8 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the selected region's file bytes",
                     );
                 }
-                AnalysisPage::Structures if count > 0 => {
-                    if let Some(selection) = self
-                        .editor
-                        .executable()
-                        .and_then(|image| image.structure_ref(dialog.selected))
-                    {
+                page if page.is_structures() => {
+                    if let Some(selection) = self.structure_selection(&dialog) {
                         close = self.analysis_dispatch(
                             Command::GotoStructure(selection),
                             "Moved to the structure's checked target bytes",
@@ -421,7 +463,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_symbol_dialog(frame, area, dialog);
             return;
         }
-        if dialog.page == AnalysisPage::Structures {
+        if dialog.page.is_structures() {
             self.render_structure_dialog(frame, area, dialog);
             return;
         }
@@ -439,6 +481,8 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Slices => " Universal Mach-O slices ",
             AnalysisPage::Profiles => " Decoder and raw addressing ",
             AnalysisPage::Structures
+            | AnalysisPage::PeDirectories
+            | AnalysisPage::PeResources
             | AnalysisPage::Symbols
             | AnalysisPage::Imports
             | AnalysisPage::Exports => unreachable!(),
@@ -575,6 +619,10 @@ impl<S: ByteSource> Ui<S> {
                     );
                     match dialog.page {
                         AnalysisPage::Overview => {
+                            if matches!(executable.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                            {
+                                lines.push(Line::raw("F10 Dir / F12 Resour"));
+                            }
                             let summary = [
                                 format!(
                                     "Format {} | machine {} | {} bit | {} endian",
