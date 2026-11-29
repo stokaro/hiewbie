@@ -1782,6 +1782,34 @@ def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[li
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def pe_checksum_repair(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "checksum.exe"
+    original = bytearray(pe_fixture_bytes())
+    original.append(0xA9)
+    field = 0x98 + 64
+    struct.pack_into("<I", original, field, 0x12345678)
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    zeroed = original[:field] + b"\x00" * 4 + original[field + 4:]
+    total = sum(int.from_bytes(zeroed[i:i + 2], "little") for i in range(0, len(zeroed), 2))
+    folded = (total - 1) % 65535 + 1 if total else 0
+    expected = original[:]
+    struct.pack_into("<I", expected, field, (folded + len(original)) & 0xFFFFFFFF)
+    with PtySession(binary, path, "PE checksum review, cancel, and exact save") as session:
+        session.send(F8, "Open PE header", expect_output=b"Count of sections")
+        session.send(b"c", "Preview PE checksum", expect_output=b"FO 0xD8")
+        session.send(ESC, "Cancel the preview")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(b"c", "Reopen PE checksum from the header", expect_output=b"FO 0xD8")
+        session.send(b"\r", "Stage the reviewed checksum", expect_output=b"PE checksum staged")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(F9, "Save the reviewed edit", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit after saving", expect_exit=True)
+        session.finish()
+
+
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "assembly.exe"
@@ -2478,6 +2506,8 @@ def main() -> int:
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)
             print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
+            pe_checksum_repair(binary, root / "pe-checksum")
+            print("PASS: PE checksum preview, cancellation, exact staged save, and terminal restoration")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)

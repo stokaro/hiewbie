@@ -176,6 +176,18 @@ pub struct Document<S: ByteSource> {
     generation: u64,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct DocumentRevision {
+    layout: Arc<Layout>,
+    generation: u64,
+}
+
+impl DocumentRevision {
+    pub(crate) fn matches<S: ByteSource>(&self, document: &Document<S>) -> bool {
+        self.generation == document.generation && Arc::ptr_eq(&self.layout, &document.layout)
+    }
+}
+
 impl<S: ByteSource> Document<S> {
     #[must_use]
     pub fn new(source: S) -> Self {
@@ -225,6 +237,16 @@ impl<S: ByteSource> Document<S> {
     #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
+    }
+
+    pub(crate) fn revision(&self) -> Result<DocumentRevision, Error> {
+        if self.generation == u64::MAX {
+            return Err(Error::GenerationExhausted);
+        }
+        Ok(DocumentRevision {
+            layout: Arc::clone(&self.layout),
+            generation: self.generation,
+        })
     }
 
     #[must_use]

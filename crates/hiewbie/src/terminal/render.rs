@@ -212,6 +212,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area, self.editor.strings());
             return;
         }
+        if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
+            dialog.render(frame, area, self.editor.is_read_only());
+            return;
+        }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
             browser.render(frame, area);
             return;
@@ -296,6 +300,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Help(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
                 | Dialog::BlockWrite(_)
                 | Dialog::TextEncoding(_)

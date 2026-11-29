@@ -12,8 +12,8 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::{
-    ByteSource, Command, Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, PromptKind, Ui,
-    UiAction, ViewMode, escaped_text, is_control_char,
+    ByteSource, Command, Dialog, Effect, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers,
+    PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
     pe_header,
@@ -196,6 +196,24 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::Analysis(dialog));
             } else {
                 self.hint("Dialog canceled");
+            }
+            return;
+        }
+        if is_pe
+            && dialog.page == AnalysisPage::Overview
+            && matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Char('c' | 'C'), KeyModifiers::NONE)
+                    | (KeyCode::Char('k' | 'K'), KeyModifiers::ALT)
+            )
+        {
+            if matches!(
+                self.editor.dispatch(Command::PreviewPeChecksum),
+                Ok(Effect::PreviewPeChecksum)
+            ) {
+                self.open_checksum(Some(dialog));
+            } else {
+                self.dialog = Some(Dialog::Analysis(dialog));
             }
             return;
         }

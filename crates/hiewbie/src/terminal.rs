@@ -14,6 +14,7 @@ mod integer_edit;
 mod logical_section;
 mod mouse;
 mod patches;
+mod pe_checksum;
 mod pe_header;
 mod render;
 mod screen_export;
@@ -235,6 +236,7 @@ pub(crate) fn run(
                 Duration::from_millis(100)
             } else if ui.strings_scanning()
                 || ui.logical_section_decoding()
+                || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
@@ -569,6 +571,13 @@ fn advance_session(
             redraw = true;
         }
     }
+    if ui.checksum_scanning() {
+        ui.advance_checksum();
+        if !ui.checksum_scanning() || last_background_frame.elapsed() >= Duration::from_millis(50) {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
     redraw
 }
 
@@ -689,6 +698,7 @@ enum Dialog {
     Fill(fill::FillInput),
     Strings(Box<strings::StringBrowser>),
     Patches(Box<patches::PatchBrowser>),
+    PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     ReferenceMiss,
     BlockWrite(BlockWrite),
@@ -805,6 +815,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::ExportScreen
                 | Command::OpenExtensions
                 | Command::ReviewPatches
+                | Command::PreviewPeChecksum
                 | Command::ExportPatch
         ) {
             self.pointed_low_nibble = false;
@@ -872,6 +883,10 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Ok(Effect::ExportScreen) => UiAction::CaptureScreen,
+            Ok(Effect::PreviewPeChecksum) => {
+                self.open_checksum(None);
+                UiAction::Continue
+            }
             Ok(Effect::ReviewPatches) => {
                 self.open_patches();
                 UiAction::Continue
@@ -1022,6 +1037,9 @@ impl<S: ByteSource> Ui<S> {
             prompt.reject_paste();
             return;
         }
+        if matches!(self.dialog, Some(Dialog::PeChecksum(_))) {
+            return;
+        }
         if matches!(self.dialog, Some(Dialog::Patches(_))) {
             self.reject_patch_paste();
             return;
@@ -1145,6 +1163,12 @@ impl<S: ByteSource> Ui<S> {
             || (key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n'))
         {
             return self.dispatch(Command::OpenExtensions);
+        }
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('k' | 'K'), KeyModifiers::ALT)
+        ) {
+            return self.dispatch(Command::PreviewPeChecksum);
         }
         if is_control_char(key, 'u')
             || matches!(
@@ -1835,6 +1859,10 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::Patches(patches) => return self.patches_key(patches, key),
+            Dialog::PeChecksum(dialog) => {
+                self.checksum_key(dialog, key);
+                return UiAction::Continue;
+            }
             Dialog::LogicalSection(section) => {
                 self.logical_section_key(section, key);
                 return UiAction::Continue;

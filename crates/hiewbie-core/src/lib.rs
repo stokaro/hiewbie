@@ -36,7 +36,8 @@ pub use block::{
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan, COMMANDS, Command, CommandInfo,
-    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, ViewMode,
+    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, PeChecksumProgress,
+    PeChecksumProposal, PeChecksumRun, ViewMode,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

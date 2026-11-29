@@ -1,6 +1,6 @@
 use super::{
-    AddressError, BinaryFormat, Endian, Executable, FormatError, Machine, Reader, Region,
-    VirtualAddress, image, name, u16_at, u32_at, u64_at,
+    AddressError, BinaryFormat, Endian, Executable, FormatError, ImageSignature, Machine, Reader,
+    Region, VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -206,6 +206,23 @@ pub(super) fn parse<S: ByteSource>(
                 at + offset,
                 4,
             )?;
+        }
+    }
+    if directories > 4 {
+        let at = optional + minimum as u64 + 4 * 8;
+        let entry = reader.read::<8>(at)?;
+        let offset = u64::from(u32_at(&entry, 0, Endian::Little));
+        let len = u64::from(u32_at(&entry, 4, Endian::Little));
+        if offset != 0 || len != 0 {
+            result.signature = Some(ImageSignature::Pe {
+                checksum: reader.range(optional + 64, 4)?,
+                directory: reader.range(at, 8)?,
+                certificates: if offset != 0 && len != 0 {
+                    reader.range(offset, len).ok()
+                } else {
+                    None
+                },
+            });
         }
     }
     directories::inspect(

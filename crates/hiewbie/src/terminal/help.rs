@@ -844,6 +844,7 @@ const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
     key("Alt-F9", "Toggle UTC timestamp display"),
+    key("C / Alt-K", "Preview and stage a PE checksum repair"),
     FUNCTIONS,
     function("F4", "GoHdr", "Go to the PE signature"),
     function("F5", "Entry", "Follow the file-backed entry point"),

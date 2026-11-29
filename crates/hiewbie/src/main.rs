@@ -29,6 +29,7 @@ Options:
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
+      --pe-checksum   Print a PE checksum preview without writing
       --structure-page N  Select a zero-based page of 64 records (decimal)
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
@@ -104,6 +105,7 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
+    PeChecksum,
     ElfSection(usize),
     Disassemble,
     Symbols,
@@ -191,12 +193,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some(
                     "--dump" | "--headers" | "--structures" | "--disassemble" | "--symbols"
-                    | "--imports" | "--exports",
+                    | "--imports" | "--exports" | "--pe-checksum",
                 ) => {
                     let mode = match arg.to_str() {
                         Some("--dump") => OutputMode::Dump,
                         Some("--headers") => OutputMode::Headers,
                         Some("--structures") => OutputMode::Structures,
+                        Some("--pe-checksum") => OutputMode::PeChecksum,
                         Some("--symbols") => OutputMode::Symbols,
                         Some("--imports") => OutputMode::Imports,
                         Some("--exports") => OutputMode::Exports,
@@ -204,7 +207,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     };
                     if output.replace(mode).is_some() {
                         return Err(
-                            "--dump, --headers, --structures, --disassemble, --symbols, --imports, and --exports are mutually exclusive".into(),
+                            "--dump, --headers, --structures, --disassemble, --symbols, --imports, --exports, and --pe-checksum are mutually exclusive".into(),
                         );
                     }
                     continue;
@@ -477,6 +480,7 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::ElfSection(index) => {
                 logical_output::write(&mut editor, index, options.section_page, &mut output)
             }
+            OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
             OutputMode::Symbols => symbol_output::write(&mut editor, None, &mut output),
             OutputMode::Imports => {
@@ -508,7 +512,7 @@ fn run_terminal(
     ini: Option<&std::path::Path>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
+        return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
     let settings = hiew_ini::load_settings(ini)?;
     terminal::run(
@@ -679,6 +683,63 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         "Structure records: {}; use --structures and --structure-page N for all bounded records.",
         image.records.len()
     )?;
+    if let Some(signature) = image.signature {
+        use hiewbie_core::formats::ImageSignature;
+        match signature {
+            ImageSignature::Pe {
+                directory,
+                certificates,
+                ..
+            } => {
+                writeln!(
+                    output,
+                    "PE certificate directory: FO {:016X}+{}",
+                    directory.offset.get(),
+                    directory.len
+                )?;
+                if let Some(certificates) = certificates {
+                    writeln!(
+                        output,
+                        "  Declared certificate data: FO {:016X}+{:X}",
+                        certificates.offset.get(),
+                        certificates.len
+                    )?;
+                }
+                writeln!(output, "  Authenticode validity unverified")?;
+            }
+            ImageSignature::MachO {
+                command,
+                blob,
+                coverage,
+            } => {
+                writeln!(
+                    output,
+                    "Mach-O code signature command: FO {:016X}+{}",
+                    command.offset.get(),
+                    command.len
+                )?;
+                if let Some(blob) = blob {
+                    writeln!(
+                        output,
+                        "  Signature blob: FO {:016X}+{:X}",
+                        blob.offset.get(),
+                        blob.len
+                    )?;
+                }
+                if let Some(coverage) = coverage {
+                    writeln!(
+                        output,
+                        "  Declared code coverage: FO {:016X}+{:X}",
+                        coverage.offset.get(),
+                        coverage.len
+                    )?;
+                } else {
+                    writeln!(output, "  Contiguous code coverage unavailable")?;
+                }
+                writeln!(output, "  Code signature validity unverified")?;
+            }
+        }
+    }
     for note in &image.notes {
         writeln!(output, "Coverage: {}", terminal::escaped_text(note))?;
     }
@@ -686,6 +747,50 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         output,
         "Scope: image headers and load mappings; --structures exposes supported format records without applying relocations. Use --symbols, --imports, or --exports for on-demand symbol tables and their coverage notes."
     )
+}
+
+fn write_pe_checksum<S: ByteSource>(
+    editor: &mut Editor<S>,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    use hiewbie_core::PeChecksumProgress;
+    let mut run = editor.begin_pe_checksum().map_err(io::Error::other)?;
+    let proposal = loop {
+        match editor.step_pe_checksum(run).map_err(io::Error::other)? {
+            PeChecksumProgress::Pending(next) => run = next,
+            PeChecksumProgress::Ready(proposal) => break proposal,
+        }
+    };
+    writeln!(output, "{} CheckSum", proposal.format())?;
+    writeln!(
+        output,
+        "Algorithm: folded little-endian words plus file length"
+    )?;
+    writeln!(
+        output,
+        "Coverage: {} bytes, treating CheckSum as zero",
+        proposal.length()
+    )?;
+    writeln!(
+        output,
+        "Field: FO {:016X}+4 | {:08X} -> {:08X}",
+        proposal.range().offset.get(),
+        proposal.old(),
+        proposal.new()
+    )?;
+    writeln!(
+        output,
+        "Bytes: {:02X?} -> {:02X?}",
+        proposal.old().to_le_bytes(),
+        proposal.new().to_le_bytes()
+    )?;
+    if proposal.has_certificate() {
+        writeln!(
+            output,
+            "PE certificate table declared. Authenticode excludes CheckSum."
+        )?;
+    }
+    Ok(())
 }
 
 fn omitted(output: &mut impl Write, category: &str, count: usize) -> io::Result<()> {

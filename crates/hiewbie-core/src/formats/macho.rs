@@ -4,6 +4,8 @@ use super::{
 };
 use crate::ByteSource;
 
+mod signature;
+
 pub(super) fn is_thin(magic: [u8; 4]) -> bool {
     matches!(
         magic,

@@ -344,3 +344,40 @@ fn ne_cli_reports_segment_domains_and_preserves_bytes_after_edit() {
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(text(invoke(&path, &["--headers"])), headers);
 }
+
+#[path = "../../../tests/fixtures/macho_signature.rs"]
+mod macho_signature;
+
+#[test]
+fn checksum_preview_is_read_only_and_macho_save_preserves_signature_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pe = dir.path().join("signed.exe");
+    let mut original = pe_directories::sample(0x8664);
+    original.push(0xa9);
+    pe_directories::dword(&mut original, 0xd8, 0x1234_5678);
+    fs::write(&pe, &original).unwrap();
+    let before = fs::metadata(&pe).unwrap().modified().unwrap();
+    let output = text(invoke(&pe, &["--pe-checksum", "--read-only"]));
+    assert!(output.contains("PE32+ CheckSum"), "{output}");
+    assert!(output.contains("FO 00000000000000D8+4 | 12345678 ->"));
+    assert!(output.contains("PE certificate table declared"));
+    assert_eq!(fs::read(&pe).unwrap(), original);
+    assert_eq!(fs::metadata(&pe).unwrap().modified().unwrap(), before);
+
+    let mach = dir.path().join("signed.macho");
+    let mut original = macho_signature::signed_macho(0);
+    fs::write(&mach, &original).unwrap();
+    assert!(!invoke(&mach, &["--pe-checksum"]).status.success());
+    let output = text(invoke(&mach, &["--headers"]));
+    assert!(
+        output.contains("Signature blob: FO 0000000000000400+80"),
+        "{output}"
+    );
+    assert!(output.contains("Declared code coverage: FO 0000000000000000+380"));
+    let mut document = Document::new(FileSource::open(&mach).unwrap());
+    document.overwrite(FileOffset::new(0x300), b"X").unwrap();
+    save_document(&mut document).unwrap();
+    original[0x300] = b'X';
+    assert_eq!(fs::read(&mach).unwrap(), original);
+    assert_eq!(text(invoke(&mach, &["--headers"])), output);
+}

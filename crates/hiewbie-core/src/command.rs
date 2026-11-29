@@ -50,12 +50,14 @@ mod assembly_patch;
 mod block_fill;
 mod block_import;
 mod integer_edit;
+mod pe_checksum;
 
 use block_fill::BlockFill;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use block_import::BlockImportPlan;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
+pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -89,6 +91,7 @@ pub enum Command {
     OpenBlockImport,
     ExportScreen,
     ReviewPatches,
+    PreviewPeChecksum,
     ExportPatch,
     OpenCalculator,
     OpenIntegerEdit(IntegerEditor),
@@ -184,6 +187,7 @@ impl Command {
             Self::OpenBlockImport => "block.import",
             Self::ExportScreen => "view.export-screen",
             Self::ReviewPatches => "patch.review",
+            Self::PreviewPeChecksum => "repair.pe-checksum",
             Self::ExportPatch => "patch.export",
             Self::OpenCalculator => "tools.calculator",
             Self::OpenIntegerEdit(_) => "edit.open-integer",
@@ -386,6 +390,10 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Request a snapshot of the rendered view",
     },
     CommandInfo {
+        id: "repair.pe-checksum",
+        description: "Preview a PE image checksum update",
+    },
+    CommandInfo {
         id: "patch.review",
         description: "Review original and current ranges of pending document changes",
     },
@@ -573,6 +581,7 @@ pub enum Effect {
     OpenBlockImport,
     ExportScreen,
     ReviewPatches,
+    PreviewPeChecksum,
     ExportPatch,
     OpenCalculator,
     OpenAssembly,
@@ -1474,6 +1483,7 @@ impl<S: ByteSource> Editor<S> {
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
             Command::ExportScreen => return Ok(Effect::ExportScreen),
             Command::ReviewPatches => return Ok(Effect::ReviewPatches),
+            Command::PreviewPeChecksum => return Ok(Effect::PreviewPeChecksum),
             Command::ExportPatch => return Ok(Effect::ExportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
             Command::ExportBlock => {

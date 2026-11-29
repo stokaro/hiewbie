@@ -196,8 +196,12 @@ source reads, a single undo entry, and generation changes. There is no
 interpretation-dependent expansion of the byte range.
 
 An arbitrary byte patch must not silently rebuild sections, move instructions,
-repair checksums, alter signatures, or rewrite relocations. Such operations may
-exist as named, separately tested commands.
+repair checksums, alter signatures, or rewrite relocations. The [explicit PE
+checksum preview](commands.md#pe-checksum-repair) reads the current logical
+document in 64 KiB steps and builds a revision-bound four-byte proposal. Apply
+validates that revision and the stored field before staging one overwrite.
+Signature impact uses the persisted source and patch ranges so overwriting the
+signature metadata cannot suppress its own warning.
 
 ## 5. Format and instruction backends
 

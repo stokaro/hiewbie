@@ -90,7 +90,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-011 | Implemented | [C], [F], [A], [SN], [T]: generation changes invalidate search, metadata, symbols, decoding and direct targets after overwrites, structural edits, source-byte restores, undo/redo, discard and save. Structural changes also clear shift-sensitive positions. |
 | EDIT-012 | Implemented | [N], [P]: saved logical bytes preserve untouched ranges, including copy boundaries. |
 | EDIT-013 | Implemented | [A], [SN], [N], [ST], [P]: header-field and symbol-record navigation lead to ordinary byte edits; no format repair or checksum rewrite is invoked. |
-| EDIT-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| EDIT-014 | Implemented | [PE checksum repair], [Structures CLI], [T]: deliberate PE32/PE32+ checksum preview, cancellable bounded steps, exact field bytes, read-only inspection, stale rejection and atomic apply with undo. |
 | EDIT-015 | Partial | [C], [T], [P]: read-only mode blocks source edits and saves. Raw export rejects the source as a destination. Extension paths remain open. |
 | EDIT-016 | Partial | [N], [Storage]: Identity and metadata conflict detection, including staging and saving imported pieces. The final-check/rename race is documented. |
 | EDIT-017 | Partial | [N], [T], [Storage]: precommit errors retain edits; postcommit uncertainty requires reopen; recovery export pending. |
@@ -122,7 +122,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | IO-003 | Implemented | [N], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB source and bounded code reads beyond 4 GiB. |
 | IO-004 | Implemented | [N], [Storage]: seek/read strategy and truncation checks; no unsafe file mapping. |
 | IO-005 | Implemented | [C]: bidirectional KMP with cross-chunk matches and bounded steps. |
-| IO-006 | Partial | [C], [T], [Analysis]: search, [string collection][Strings replay], and block output staging provide cancellation and progress. Final export commit, save, and bounded format/decoder reads remain synchronous. |
+| IO-006 | Partial | [C], [T], [Analysis]: search, [string collection][Strings replay], and block output staging provide cancellation and progress. PE checksum preview also steps with progress and cancellation. Final export commit, save, and bounded format/decoder reads remain synchronous. |
 | IO-007 | Partial | [Storage], [Analysis]: explicit read, table, row, text and history budgets; reproducible latency/RSS benchmarks pending. |
 
 ## ISA
@@ -179,7 +179,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records], [ELF parser], [ELF navigation]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, [DOS] overlay boundaries and ELF NOBITS/compressed/TLS distinctions have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
 | FMT-015 | Implemented | [F], [S], [ACLI], [SCLI], [Records], [Fuzz]: current readers bound reads, parsed tables, counts, names, fields, records, notes and retained text, including combined fat-member/container metadata. Generated symbol/TE/relocation/thread seeds, sparse sources, malformed counts and coverage-guided adapters exercise budget and raw-fallback invariants. |
 | FMT-016 | Implemented | [A], [T], [README]: navigating and editing backing bytes is explicitly separate from executable rebuilding; no structural rebuild action exists yet. |
-| FMT-017 | Partial | [N]: save invokes no signer or repair command; format-aware workflows pending. |
+| FMT-017 | Implemented | [N], [PE checksum repair], [Structures CLI]: raw saves preserve untouched certificate and code-signature bytes. The pending-patch review uses persisted PE and Mach-O metadata to describe potential signature impact. Validity and signing remain outside repair. |
 | FMT-018 | Implemented | [F], [D], [A], [ACLI], [P]: executable/instruction fixtures are generated or independently written; no proprietary binary samples are required. |
 
 ## SEARCH
@@ -421,3 +421,5 @@ General block/device behavior and paired original-runtime evidence remain open.
 
 [Extensions]: adr/0007-extension-boundary.md
 [HEM probe]: ../experiments/hem-loader/README.md
+
+[PE checksum repair]: commands.md#pe-checksum-repair

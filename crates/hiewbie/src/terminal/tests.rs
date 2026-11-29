@@ -46,10 +46,13 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
 
 fn bytes(ui: &mut Ui<MemorySource>) -> Vec<u8> {
     let mut output = vec![0; ui.editor.document().len() as usize];
-    ui.editor
-        .document_mut()
-        .read_at(FileOffset::new(0), &mut output)
-        .unwrap();
+    for (index, chunk) in output.chunks_mut(hiewbie_core::MAX_READ_BYTES).enumerate() {
+        let at = FileOffset::new((index * hiewbie_core::MAX_READ_BYTES) as u64);
+        assert_eq!(
+            ui.editor.document_mut().read_at(at, chunk).unwrap(),
+            chunk.len()
+        );
+    }
     output
 }
 
@@ -4370,4 +4373,49 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     control(&mut ui, KeyCode::Char('n'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.pending_nibble, Some(0xa));
+}
+
+#[path = "../../../../tests/fixtures/pe_directories.rs"]
+mod pe_checksum_fixture;
+
+#[test]
+fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
+    let mut original = pe_checksum_fixture::sample(0x8664);
+    original.resize(2 * hiewbie_core::MAX_READ_BYTES + 1, 0);
+    pe_checksum_fixture::dword(&mut original, 0xd8, 0x1200_0000);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('c'));
+    assert!(ui.checksum_scanning());
+    ui.advance_checksum();
+    let progress = screen(&mut ui, 80, 25);
+    assert!(progress.contains("Scanned 65536 / 131073 bytes"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.checksum_scanning());
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+
+    key(&mut ui, KeyCode::Char('c'));
+    while ui.checksum_scanning() {
+        ui.advance_checksum();
+    }
+    let ready = screen(&mut ui, 80, 25);
+    assert!(ready.contains("FO 0xD8  12000000 ->"));
+    assert!(ready.contains("PE certificate table declared"));
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let edited = bytes(&mut ui);
+    assert_eq!(edited[..0xd8], original[..0xd8]);
+    assert_ne!(edited[0xd8..0xdc], original[0xd8..0xdc]);
+    assert_eq!(edited[0xdc..], original[0xdc..]);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    control(&mut ui, KeyCode::Char('u'));
+    let review = screen(&mut ui, 100, 25);
+    assert!(review.contains("excluded from the Authenticode"));
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), original);
 }
