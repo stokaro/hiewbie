@@ -5,6 +5,8 @@
 mod compression_fixture;
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 #[allow(dead_code)]
 mod elf_fixture;
@@ -308,6 +310,25 @@ pub fn seeds() -> Vec<Seed> {
     put64(&mut high_vm, 136, 0x1_0000_0600);
     put64(&mut high_vm, 0x308, 0x1_0000_0600);
     add(Target::FormatsSymbols, "macho-high-vm", high_vm);
+    for format in [2, 3, 6, 9, 14] {
+        add(
+            Target::FormatsSymbols,
+            &format!("macho-dyld-format-{format}"),
+            dyld_fixture::modern(format),
+        );
+    }
+    add(
+        Target::FormatsSymbols,
+        "macho-dyld-classic",
+        dyld_fixture::classic(),
+    );
+    let mut broken_exports = dyld_fixture::modern(6);
+    broken_exports[dyld_fixture::EXPORT + 7] = 0;
+    add(
+        Target::FormatsSymbols,
+        "macho-dyld-cyclic-trie",
+        broken_exports,
+    );
     let mut cyclic_resource = pe_fixture::sample(0x14c);
     put32(&mut cyclic_resource, 0x314, 0x8000_0000);
     add(Target::FormatsSymbols, "pe-resource-cycle", cyclic_resource);

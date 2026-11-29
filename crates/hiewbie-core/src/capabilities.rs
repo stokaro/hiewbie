@@ -930,7 +930,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "LC_SYMTAB/nlist only; export tries, dyld bindings and chained fixups remain open.",
+            "LC_SYMTAB/nlist, export tries, classic dyld rebase/bind streams, indirect symbols and selected chained pointer formats. Threaded binding, compressed chained name pools and runtime values remain unavailable.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",
