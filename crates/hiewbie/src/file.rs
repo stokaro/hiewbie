@@ -9,6 +9,7 @@ mod save_faults;
 mod block_export;
 mod block_import;
 mod patch_export;
+mod publication;
 mod recovery;
 mod save;
 mod save_metadata;
@@ -17,6 +18,7 @@ mod screen_export;
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget};
 pub use patch_export::PatchExport;
+pub use publication::{Publication, PublicationPhase};
 pub use recovery::{Recovery, RecoveryState, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
@@ -405,6 +407,7 @@ fn read_file_at(file: &mut File, offset: FileOffset, out: &mut [u8]) -> io::Resu
 /// visible instead of incorrectly claiming that a completed write was rolled back.
 #[derive(Debug)]
 pub enum SaveError {
+    Canceled,
     Io(io::Error),
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
@@ -418,6 +421,7 @@ pub enum SaveError {
 impl fmt::Display for SaveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Canceled => formatter.write_str("file write canceled before publication"),
             Self::Io(error) => error.fmt(formatter),
             Self::Document(error) => error.fmt(formatter),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
@@ -454,7 +458,7 @@ impl std::error::Error for SaveError {
             | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
             Self::RecoveryRetained(error) => Some(error.as_ref()),
-            Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
+            Self::Canceled | Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
     }
 }

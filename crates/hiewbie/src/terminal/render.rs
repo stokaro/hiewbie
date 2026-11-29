@@ -1,3 +1,4 @@
+use hiewbie::file::PublicationPhase;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{
     ByteSource, FileOffset, MAX_CODE_ROWS, MAX_READ_BYTES, SearchDirection, ViewMode,
@@ -32,10 +33,14 @@ const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
 /// Redraw the write phase without reading from the active document.
-pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite, published: bool) {
+pub(super) fn render_finishing_write(
+    frame: &mut Frame<'_>,
+    write: FileWrite,
+    phase: PublicationPhase,
+) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
-    render_finishing_dialog(frame, area, write, published);
+    render_finishing_dialog(frame, area, write, phase);
 }
 
 pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
@@ -58,7 +63,12 @@ fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bo
     );
 }
 
-fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite, published: bool) {
+fn render_finishing_dialog(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    write: FileWrite,
+    phase: PublicationPhase,
+) {
     let (title, finishing, after_publish) = match write {
         FileWrite::Replace => (
             " Save ",
@@ -81,14 +91,23 @@ fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite, 
             "Published patch export",
         ),
     };
-    let lines = if published {
-        let progress = match write {
-            FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
-            FileWrite::Block | FileWrite::Patch => "Completing export",
-        };
-        [after_publish, progress]
-    } else {
-        [finishing, "Esc cannot cancel this phase"]
+    let lines = match phase {
+        PublicationPhase::Preparing => [finishing, "Esc cancels"],
+        PublicationPhase::Canceled => [
+            match write {
+                FileWrite::Replace | FileWrite::Copy => "Canceling save",
+                FileWrite::Block | FileWrite::Patch => "Canceling export",
+            },
+            "Waiting for pending file I/O",
+        ],
+        PublicationPhase::Publishing => [finishing, "Esc cannot cancel this phase"],
+        PublicationPhase::Published => [
+            after_publish,
+            match write {
+                FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
+                FileWrite::Block | FileWrite::Patch => "Completing export",
+            },
+        ],
     };
     render_write_notice(
         frame,
@@ -309,7 +328,7 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 SaveDisplay::Finishing(write) => {
-                    render_finishing_dialog(frame, area, *write, false);
+                    render_finishing_dialog(frame, area, *write, PublicationPhase::Preparing);
                     return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![

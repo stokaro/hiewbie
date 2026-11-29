@@ -1,11 +1,12 @@
 use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use hiewbie::file::{FileSource, SaveCommit, SaveError, SaveJob, SaveStart};
+use hiewbie::file::{
+    FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
+};
 use hiewbie_core::{ByteSource, DocumentRevision};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
@@ -250,6 +251,13 @@ impl Ui<FileSource> {
             Ok(CompletedWrite::Patch) => {
                 self.report_patch_export("Patch exported; source unchanged")
             }
+            Err(SaveError::Canceled) => match write {
+                FileWrite::Replace | FileWrite::Copy => {
+                    self.notice("Save canceled. Pending edits retained.");
+                }
+                FileWrite::Block => self.report_export_failure("Block export canceled."),
+                FileWrite::Patch => self.report_patch_export("Patch export canceled."),
+            },
             Err(error) => match write {
                 FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
@@ -263,27 +271,30 @@ impl Ui<FileSource> {
 /// the document borrowed until reconciliation finishes, including on UI I/O
 /// failure, so no worker can outlive its session or adopt a different file.
 pub(super) fn commit_with_events<T: Send>(
-    commit: impl FnOnce(&dyn Fn()) -> Result<T, SaveError> + Send,
+    commit: impl FnOnce(&Publication) -> Result<T, SaveError> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut redraw: impl FnMut(bool) -> io::Result<()>,
+    mut redraw: impl FnMut(PublicationPhase) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<Result<T, SaveError>> {
-    let published = AtomicBool::new(false);
-    let mut displayed = false;
+    let publication = Publication::default();
+    let mut displayed = PublicationPhase::Preparing;
     let result = file_write_with_events(
-        || commit(&|| published.store(true, Ordering::Release)),
+        || commit(&publication),
         next_event,
-        |event| {
+        |event, active| {
             let resized = matches!(event, Some(Event::Resize(_, _)));
             if let Some(Event::Key(key)) = event
                 && key.kind != KeyEventKind::Release
-                && key.code != KeyCode::Esc
-                && !is_control_char(key, 'c')
-                && deferred_keys.len() < FINISHING_INPUT_LIMIT
             {
-                deferred_keys.push_back(key);
+                if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                    if active {
+                        publication.cancel();
+                    }
+                } else if deferred_keys.len() < FINISHING_INPUT_LIMIT {
+                    deferred_keys.push_back(key);
+                }
             }
-            let current = published.load(Ordering::Acquire);
+            let current = publication.phase();
             if resized || current != displayed {
                 displayed = current;
                 redraw(current)?;
@@ -305,7 +316,7 @@ pub(super) fn checkpoint_sync_with_events(
     mut redraw: impl FnMut(bool) -> io::Result<()>,
 ) -> io::Result<Option<Result<(), SaveError>>> {
     let mut canceled = false;
-    let result = file_write_with_events(sync, next_event, |event| match event {
+    let result = file_write_with_events(sync, next_event, |event, _| match event {
         Some(Event::Resize(_, _)) => redraw(canceled),
         Some(Event::Key(key))
             if !canceled
@@ -325,7 +336,7 @@ const FINISHING_INPUT_LIMIT: usize = 32;
 fn file_write_with_events<T: Send>(
     write: impl FnOnce() -> Result<T, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut update: impl FnMut(Option<Event>) -> io::Result<()>,
+    mut update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
 ) -> io::Result<Result<T, SaveError>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
 
@@ -338,7 +349,8 @@ fn file_write_with_events<T: Send>(
             Err(error) => return Ok(Err(error.into())),
         };
         while !worker.is_finished() {
-            update(next_event(CHECK_INTERVAL)?)?;
+            let event = next_event(CHECK_INTERVAL)?;
+            update(event, !worker.is_finished())?;
         }
         // Collect pending events before handing control back. A continuous
         // input stream cannot postpone that handoff indefinitely.
@@ -346,7 +358,7 @@ fn file_write_with_events<T: Send>(
             let Some(event) = next_event(Duration::ZERO)? else {
                 break;
             };
-            update(Some(event))?;
+            update(Some(event), false)?;
         }
         Ok(worker
             .join()

@@ -103,7 +103,10 @@ def publication_redrawn(output: bytearray, start: int) -> bool:
     resize, a finishing or published notice is followed by either the next
     notice or the settled frame after the scoped writer has joined.
     """
-    notice = max(output.rfind(b"Finishing", start), output.rfind(b"Published", start))
+    notice = max(
+        output.rfind(marker, start)
+        for marker in (b"Finishing", b"cancel this phase", b"Published")
+    )
     if notice < 0:
         return True
     frame_end = CURSOR_VISIBILITY.search(output, notice)

@@ -73,18 +73,19 @@ The frontend scans one bounded step per event-loop iteration.
    Canceling at any of these stages retains the edit history and drops the
    checkpoint and temporary stage.
 5. Show the finishing phase before handing the staged file to a scoped worker.
-   From that handoff, Escape does not cancel the operation or exit the editor.
-   The terminal continues polling and redraws the finishing dialog on resize
-   without reading the file being replaced. It holds up to 32 ordinary key
-   events for the editor after success. Late Escape and Ctrl+C are consumed
-   during finalization.
+   The terminal handles resize and accepts Esc or Ctrl+C until publication
+   starts. It holds up to 32 ordinary key events for the editor after success.
+   A pending filesystem call can finish before canceled staging is cleaned up.
 6. Set the final length and sync the logical bytes. Atomically replace the
    checkpoint with the complete recovery record while holding both file locks.
-   On Windows, clear the temporary file attribute before publication. From
-   this point, recovery can copy the logical bytes independently of the source.
-7. Apply and sync supported metadata to the recorded staging file. Recheck the
-   source and staged identities, then replace the source path using `fs::rename`.
-   This rename is the replacement commit point.
+   On Windows, clear the temporary file attribute before publication. This
+   record makes recovery independent of the source bytes.
+7. Apply and sync supported metadata and recheck the source and stage identities.
+   Immediately before calling `fs::rename`, the worker claims the publication
+   phase. Cancellation and publication compete for this transition. A successful
+   cancellation leaves the source unchanged and removes the record and stage.
+   Once the worker claims publication, Esc and Ctrl+C leave the worker to
+   complete the operation. The rename itself commits the replacement.
 8. Notify the terminal after the destination entry is published. If checking
    it is still in progress, show the published phase while sync and verification
    run. Sync the replacement and its directory. Reopen the replacement read-only,
@@ -109,7 +110,8 @@ flowchart TD
     Stage --> Finish["Worker takes the staged save and terminal handles resize"]
     Finish --> Record["Sync staged bytes and upgrade recovery record"]
     Record --> Metadata["Apply and sync metadata"]
-    Metadata --> Replace["Recheck and replace"]
+    Metadata --> Replace["Claim publication and replace"]
+    Metadata -->|"Esc before publication"| Retain
     Checkpoint -->|"process stops during staging"| Replay["Verify edits and reconstruct from the recorded source revision"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
     Metadata -->|"failure or process stops"| Recover
@@ -241,8 +243,8 @@ writer restores the opening modification time. Metadata checks have the same
 external-writer limits described for ordinary saves.
 
 The destination must be a new path. A private sibling file uses the same
-64 KiB staging, cancellation, and sparse policy as F9. The final operation
-syncs the staged bytes and publishes without replacing an existing entry,
+64 KiB staging and sparse policy as F9. Cancellation is available until the
+worker claims publication. The final operation syncs the staged bytes and publishes without replacing an existing entry,
 including one created after the prompt. The adapter verifies the published
 entry before showing success. A failure after publication reports uncertainty
 about the new path. Neither form of failure changes the current transaction.
@@ -373,11 +375,12 @@ The export steps stage at most one 64 KiB copy buffer of logical or existing
 output bytes per iteration. Source and existing-destination identities are
 checked before commit. A newly created destination uses a no-clobber commit.
 Existing destinations follow the same replacement, temporary-path checks,
-metadata limits, and final-check race policy as save. During staging, Esc drops
-the temporary file and leaves the previous destination in place. A separate
-finalization step revalidates the exact document revision and publishes the
-complete output. The terminal draws the finishing dialog, then performs the
-sync and replacement on the scoped writer. Patch export uses the same handoff.
+metadata limits, and final-check race policy as save. Esc drops the temporary
+file and leaves the previous destination in place until the worker claims
+publication. Finalization revalidates the exact document revision, syncs the
+stage, and publishes the complete output on the scoped worker. The terminal
+reports publication until the worker returns the final result. Patch export
+uses the same handoff and cancellation boundary.
 Source bytes, edit overlay, and undo state are unaffected by either export.
 
 ## Block import

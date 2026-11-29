@@ -153,16 +153,13 @@ Native save first records and syncs the pending edit ranges in a private
 checkpoint. A scoped worker flushes it while the terminal handles resize and
 cancellation. A cancellation request stops full-image staging after a pending
 filesystem call returns. The terminal then stages the selected document revision
-in bounded chunks. It accepts cancellation until it displays the final
-replacement phase. A scoped worker syncs the staged bytes and
-upgrades the checkpoint to a complete recovery record before applying and
-flushing metadata, rechecking identities, and replacing the path. The terminal continues processing
-resize events during finalization. Native save and export workers signal actual
-publication separately from the final result. During reconciliation, the dialog
-can show that the destination was published, while the editor waits to adopt
-a verified result.
-It defers keyboard commands until successful adoption and consumes late
-cancellation keys while the save is still in progress.
+in bounded chunks. A scoped worker syncs the staged bytes and upgrades the
+checkpoint to a complete recovery record before applying and flushing metadata
+and rechecking identities. The terminal processes resize and cancellation
+during these checks. The worker claims the publication phase immediately before
+the atomic filesystem call. From that point, the terminal consumes late
+cancellation keys and defers ordinary keyboard commands until successful
+adoption. It can report publication while final verification is still running.
 Linux and macOS snapshot bounded, visible extended attributes from the original
 handle. FreeBSD snapshots attributes in the user namespace. Windows snapshots
 named data streams and writes them via the staging handle. The adapter verifies
@@ -191,7 +188,8 @@ It stages those bytes and any preserved destination bytes in a sibling
 temporary file and commits after explicit acceptance and revalidation.
 The terminal uses the same scoped finalization and input handling for block
 and patch exports as for native save. It continues to accept cancellation
-through staging and publishes only the captured document revision.
+until the worker claims publication. Only the captured document revision can
+be published.
 Check the [storage ADR](adr/0001-document-storage.md#block-export)
 for destination collision and cancellation behavior.
 

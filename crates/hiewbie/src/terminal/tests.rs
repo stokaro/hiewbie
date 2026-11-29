@@ -245,6 +245,8 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
 
 #[test]
 fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
+    use hiewbie::file::PublicationPhase;
+
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("slow-save.bin");
     std::fs::write(&path, b"old bytes").unwrap();
@@ -283,7 +285,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         ui.save_display,
         Some(SaveDisplay::Finishing(FileWrite::Replace))
     ));
-    assert!(screen(&mut ui, 80, 25).contains("Esc cannot cancel this phase"));
+    assert!(screen(&mut ui, 80, 25).contains("Esc cancels"));
 
     let job = save.take().unwrap();
     let document = ui.editor.document();
@@ -292,12 +294,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     let (verify, awaiting_verification) = std::sync::mpsc::channel();
     let mut verify = Some(verify);
     let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-    let mut events = [
-        Event::Resize(62, 14),
-        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
-        Event::Key(goto),
-    ]
-    .into_iter();
+    let mut events = [Event::Resize(62, 14), Event::Key(goto)].into_iter();
     let published_frame = Cell::new(false);
     let mut late_keys = [
         KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
@@ -307,10 +304,9 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     let mut displayed = Vec::new();
     let mut deferred = VecDeque::new();
     let result = save::commit_with_events(
-        move |published| {
+        move |publication| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
-            job.commit_with_publication(document, || {
-                published();
+            job.commit_with_publication(document, publication, || {
                 awaiting_verification
                     .recv_timeout(Duration::from_secs(5))
                     .unwrap();
@@ -336,10 +332,10 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
             std::thread::sleep(timeout);
             Ok(None)
         },
-        |published| {
+        |phase| {
             let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, published))
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -348,25 +344,29 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
                 .iter()
                 .map(|cell| cell.symbol())
                 .collect();
-            if published {
+            if phase == PublicationPhase::Published {
                 assert!(text.contains("Published replacement"));
                 assert!(text.contains("Verifying saved file"));
                 assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
                 assert!(hiewbie::file::recovery_pending(&path).unwrap());
                 assert!(document.is_dirty());
                 published_frame.set(true);
-            } else {
+            } else if phase == PublicationPhase::Preparing {
                 assert!(text.contains("Finishing file replacement"));
-                assert!(text.contains("Esc cannot cancel this phase"));
+                assert!(text.contains("Esc cancels"));
                 assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+            } else {
+                assert_eq!(phase, PublicationPhase::Publishing);
+                assert!(text.contains("Esc cannot cancel this phase"));
             }
-            displayed.push(published);
+            displayed.push(phase);
             Ok(())
         },
         &mut deferred,
     )
     .unwrap();
-    assert_eq!(displayed, [false, true]);
+    assert_eq!(displayed.first(), Some(&PublicationPhase::Preparing));
+    assert_eq!(displayed.last(), Some(&PublicationPhase::Published));
     assert_eq!(late_keys.len(), 0);
     assert!(result.is_ok());
     ui.finish_save(result);
@@ -377,6 +377,83 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     assert_eq!(deferred, [goto]);
     ui.key(deferred.pop_front().unwrap());
     assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+}
+
+#[test]
+fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
+    use hiewbie::file::{PublicationPhase, SaveStart};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("old.bin");
+    std::fs::write(&path, b"AB").unwrap();
+    let original_mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "old.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let SaveStart::Staging(mut job) = SaveJob::begin(ui.editor.document(), false).unwrap() else {
+        panic!("expected a dirty document");
+    };
+    while !job.is_staged() {
+        job.step(ui.editor.document_mut()).unwrap();
+    }
+
+    let (release, paused) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let mut events = [Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))].into_iter();
+    let mut deferred = VecDeque::new();
+    let mut displayed = Vec::new();
+    let document = ui.editor.document();
+    let result = save::commit_with_events(
+        move |publication| {
+            paused.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.commit_with_publication(document, publication, || panic!("unexpected publication"))
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |phase| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
+            terminal
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains("Canceling save"));
+            displayed.push(phase);
+            Ok(())
+        },
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(displayed, [PublicationPhase::Canceled]);
+    assert!(deferred.is_empty());
+    ui.finish_write(FileWrite::Replace, result.map(CompletedWrite::Save));
+    assert!(screen(&mut ui, 80, 25).contains("Pending edits retained"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"AB");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        original_mtime
+    );
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"XB");
 }
 
 #[test]

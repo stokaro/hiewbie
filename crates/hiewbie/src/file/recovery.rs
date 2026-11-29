@@ -407,9 +407,31 @@ impl PendingReplacement {
         )?;
         #[cfg(test)]
         save_io("replacing the original file", fail_at(Fault::Replace))?;
+        let result = rename(&self.staged_file, &self.stage, source.path());
+        if let Err(ref error) = result
+            && matches!(
+                error
+                    .get_ref()
+                    .and_then(|cause| cause.downcast_ref::<SaveError>()),
+                Some(SaveError::Canceled)
+            )
+        {
+            return Err(SaveError::Canceled);
+        }
+        save_io("replacing the original file", result)
+    }
+
+    pub(super) fn discard(self) -> Result<(), SaveError> {
         save_io(
-            "replacing the original file",
-            rename(&self.staged_file, &self.stage, source.path()),
+            "discarding the canceled save",
+            (|| {
+                check_entry(&self.stage, &self.staged_file)?;
+                check_entry(&self.journal, &self.record_file.0)?;
+                fs::remove_file(&self.journal)?;
+                check_entry(&self.stage, &self.staged_file)?;
+                fs::remove_file(&self.stage)?;
+                sync_directory(&self.journal)
+            })(),
         )
     }
 

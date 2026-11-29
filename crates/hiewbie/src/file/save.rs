@@ -12,8 +12,8 @@ use super::recovery::{
 use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
-    FileSource, Fingerprint, SaveError, check_temporary_identity, checked_file_read_len,
-    read_file_at, resolved_entry, save_io,
+    FileSource, Fingerprint, Publication, SaveError, check_temporary_identity,
+    checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
 use sha2::{Digest, Sha256};
@@ -365,7 +365,7 @@ impl SaveJob {
 
     /// Finalize staging and verify the newly published file entry.
     pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
-        self.commit_with_publication(document, || {})
+        self.commit_with_publication(document, &Publication::default(), || {})
     }
 
     /// Notify the caller once the destination entry is published, before any
@@ -373,8 +373,10 @@ impl SaveJob {
     pub fn commit_with_publication(
         self,
         document: &Document<FileSource>,
+        publication: &Publication,
         published: impl FnOnce(),
     ) -> Result<SaveCommit, SaveError> {
+        publication.check_canceled()?;
         self.validate(document)?;
         if !self.is_staged() {
             return Err(SaveError::Unsupported(
@@ -401,6 +403,7 @@ impl SaveJob {
             "syncing the temporary save file",
             temporary.as_file().sync_all(),
         )?;
+        publication.check_canceled()?;
         match target {
             SaveTarget::Replacement {
                 digest,
@@ -418,15 +421,32 @@ impl SaveJob {
                     digest.finalize().into(),
                     Some(checkpoint),
                 )?;
-                pending
-                    .apply_metadata(&metadata, sparse)
+                let result = publication
+                    .check_canceled()
+                    .and_then(|()| pending.apply_metadata(&metadata, sparse))
+                    .and_then(|()| publication.check_canceled())
                     .and_then(|()| metadata.verify_source(document.source()))
                     .and_then(|()| {
                         pending.replace(document.source(), |file, from, to| {
-                            metadata.rename(file, from, to)
+                            metadata.rename(file, || {
+                                #[cfg(test)]
+                                if fail_at(Fault::CancelBeforeRename).is_err() {
+                                    assert!(publication.cancel());
+                                }
+                                publication.begin_rename()?;
+                                fs::rename(from, to)
+                            })
                         })
-                    })
-                    .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
+                    });
+                match result {
+                    Ok(()) => {}
+                    Err(SaveError::Canceled) => {
+                        pending.discard()?;
+                        return Err(SaveError::Canceled);
+                    }
+                    Err(error) => return Err(SaveError::RecoveryRetained(Box::new(error))),
+                }
+                publication.mark_published();
                 published();
                 let mut saved = pending.finish(path)?;
                 saved.restore_modified = Some(opening_modified);
@@ -441,12 +461,14 @@ impl SaveJob {
                     "checking temporary file identity",
                     check_temporary_identity(&temporary),
                 )?;
-                let persisted = save_io(
-                    "creating the recovery copy without replacing an existing file",
-                    temporary
-                        .persist_noclobber(&path)
-                        .map_err(|error| error.error),
-                )?;
+                let persisted = publication.perform(|| {
+                    save_io(
+                        "creating the recovery copy without replacing an existing file",
+                        temporary
+                            .persist_noclobber(&path)
+                            .map_err(|error| error.error),
+                    )
+                })?;
                 published();
                 let verified = FileSource::from_file(path, persisted)
                     .map_err(SaveError::CopyPublishedButRefreshFailed)?;

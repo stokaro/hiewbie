@@ -175,7 +175,7 @@ impl BlockExport {
         }
         if self.is_staged() {
             return Ok(ExportProgress::Complete {
-                block_bytes: self.commit(document, || {})?,
+                block_bytes: self.commit(document, &Publication::default())?,
             });
         }
         self.validate_revision(document)?;
@@ -193,19 +193,19 @@ impl BlockExport {
 
     /// Publish a completed stage against the same logical document revision.
     pub fn publish(self, document: &Document<FileSource>) -> Result<u64, SaveError> {
-        self.publish_with_publication(document, || {})
+        self.publish_with_publication(document, &Publication::default())
     }
 
     /// Notify the caller after publishing the output entry.
     pub fn publish_with_publication(
         mut self,
         document: &Document<FileSource>,
-        published: impl FnOnce(),
+        publication: &Publication,
     ) -> Result<u64, SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("block export is not fully staged"));
         }
-        self.commit(document, published)
+        self.commit(document, publication)
     }
 
     fn validate_revision(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
@@ -269,12 +269,13 @@ impl BlockExport {
     fn commit(
         &mut self,
         document: &Document<FileSource>,
-        published: impl FnOnce(),
+        publication: &Publication,
     ) -> Result<u64, SaveError> {
         self.validate_revision(document)?;
         let temporary = self.temporary.take().ok_or(SaveError::Unsupported(
             "block export has no temporary output",
         ))?;
+        publication.check_canceled()?;
         if let Some(previous) = &self.previous {
             let metadata = previous.check_save_policy()?;
             save_io(
@@ -298,16 +299,17 @@ impl BlockExport {
         )?;
         if let Some(previous) = &self.previous {
             previous.check_save_policy()?;
-            commit_temporary(temporary, &self.destination)?;
+            publication.perform(|| commit_temporary(temporary, &self.destination))?;
         } else {
-            save_io(
-                "creating the block output without replacing another file",
-                temporary
-                    .persist_noclobber(&self.destination)
-                    .map_err(|error| error.error),
-            )?;
+            publication.perform(|| {
+                save_io(
+                    "creating the block output without replacing another file",
+                    temporary
+                        .persist_noclobber(&self.destination)
+                        .map_err(|error| error.error),
+                )
+            })?;
         }
-        published();
         Ok(self.source_range.len)
     }
 }
