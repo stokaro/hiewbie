@@ -46,7 +46,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
-SAVE_CANCEL_SECONDS = 1.0
+NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
 FIXTURE_BYTES = bytes(range(256)) * 4
@@ -931,7 +931,7 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
         cancel_elapsed = time.monotonic() - cancel_started
-        if cancel_elapsed > SAVE_CANCEL_SECONDS:
+        if cancel_elapsed > NATIVE_CANCEL_SECONDS:
             session.fail(f"save cancellation took {cancel_elapsed:.3f}s on the native sparse fixture")
         current = path.stat()
         with path.open("rb") as fixture:
@@ -1238,6 +1238,59 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(ESC, "Exit the reopened read-only view", expect_exit=True)
         session.finish()
     return copy_events
+
+
+def cancel_large_block_transfer(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse-copy.bin"
+    length = 1 << 32
+    destination = length + 16
+    with path.open("wb") as fixture:
+        fixture.write(b"AB")
+        fixture.seek(destination)
+        fixture.write(b"XY")
+        fixture.truncate(destination + length)
+    original = path.stat()
+    if original.st_blocks * 512 >= original.st_size:
+        print("SKIP: block transfer cancellation requires a sparse filesystem")
+        return
+
+    with PtySession(binary, path, "cancel a block copy with a destination beyond 4 GiB") as session:
+        session.settle(require_output=False, output_marker=(0, b"sparse-copy.bin"))
+        session.send(b"*", "Mark the first source byte")
+        session.send(F5 + f"{length - 1:X}\r".encode(), "Goto the last source byte")
+        session.send(b"*", "Finish marking the sparse block")
+        session.send(F5 + f"{destination:X}\r".encode(), "Goto the destination beyond 4 GiB")
+        session.send(b"\x1b[15;2~", "Open block copy confirmation", expect_output=b"Copy and overwrite block")
+        before = len(session.output)
+        # Read the first progress frame without waiting for quiet output.
+        if os.write(session.master, b"y") != 1:
+            session.fail("incomplete confirmation write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while session.output.find(b"Checked ", before) < 0:
+            if time.monotonic() >= deadline:
+                session.fail("block copy did not show checked bytes before publication")
+            session.read_available(0.025)
+        started = time.monotonic()
+        session.send(ESC, "Cancel the active block copy", expect_output=b"Block transfer canceled")
+        elapsed = time.monotonic() - started
+        if elapsed > NATIVE_CANCEL_SECONDS:
+            session.fail(f"block copy cancellation took {elapsed:.3f}s on the native sparse fixture")
+        session.send(ESC, "Exit with no edit transaction", expect_exit=True)
+        session.finish()
+        current = path.stat()
+        with path.open("rb") as fixture:
+            source_bytes = fixture.read(2)
+            fixture.seek(destination)
+            destination_bytes = fixture.read(2)
+        if (
+            not os.path.samestat(original, current)
+            or original.st_size != current.st_size
+            or original.st_mtime_ns != current.st_mtime_ns
+            or (source_bytes, destination_bytes) != (b"AB", b"XY")
+        ):
+            session.fail("canceled block copy changed the source file")
+    print(f"PASS: Escape cancels an active sparse block copy beyond 4 GiB in {elapsed:.3f}s")
 
 
 def block_import(binary: Path, directory: Path) -> None:
@@ -2577,6 +2630,7 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
+            cancel_large_block_transfer(binary, root / "block-transfer-cancel")
             block_import(binary, root / "block-import")
             print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)

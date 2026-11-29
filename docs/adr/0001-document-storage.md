@@ -297,6 +297,12 @@ bytes for an overwrite copy. It displays checked bytes and polls for Esc
 between steps. A canceled or stale transfer leaves the layout and history
 intact. A completed transfer publishes one undoable edit.
 
+The native PTY test marks a 4 GiB sparse block, starts copying to a destination
+above 4 GiB, waits for checked-byte progress, and cancels with Esc. The
+local-filesystem budget is one second including terminal settling. The test
+verifies the original file identity, length, modification time, and the
+source and destination sentinels after cancellation.
+
 ## Block export
 
 The terminal can export a fixed block while the source remains open, including
