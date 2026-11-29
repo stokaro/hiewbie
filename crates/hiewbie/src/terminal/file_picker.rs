@@ -1,3 +1,4 @@
+mod attributes;
 mod filter;
 mod timestamp;
 
@@ -114,10 +115,11 @@ struct Entry {
     name_key: String,
     extension_key: String,
     modified: Option<SystemTime>,
+    attributes: [char; attributes::WIDTH],
 }
 
 impl Entry {
-    fn new(name: OsString, metadata: Option<Metadata>) -> Self {
+    fn new(name: OsString, metadata: Option<Metadata>, link: Option<&Metadata>) -> Self {
         let display = escaped_text(&name.to_string_lossy());
         let screen_width = u16::try_from(Line::raw(display.as_str()).width()).unwrap_or(u16::MAX);
         let name_key = name.to_string_lossy().to_lowercase();
@@ -127,6 +129,9 @@ impl Entry {
         let modified = metadata
             .as_ref()
             .and_then(|metadata| metadata.modified().ok());
+        let attributes = link
+            .or(metadata.as_ref())
+            .map_or([' '; attributes::WIDTH], attributes::cells);
         Self {
             name,
             metadata,
@@ -135,6 +140,7 @@ impl Entry {
             name_key,
             extension_key,
             modified,
+            attributes,
         }
     }
 
@@ -146,25 +152,10 @@ impl Entry {
         self.metadata.as_ref().map_or(0, Metadata::len)
     }
 
-    fn attributes(&self) -> [char; 4] {
-        let Some(metadata) = &self.metadata else {
-            return ['.'; 4];
-        };
-        #[cfg(windows)]
-        let flags = {
-            use std::os::windows::fs::MetadataExt;
-            metadata.file_attributes()
-        };
-        #[cfg(unix)]
-        let flags = u32::from(metadata.permissions().readonly())
-            | if metadata.is_file() { 0x20 } else { 0 }
-            | if self.name.as_encoded_bytes().first() == Some(&b'.') {
-                2
-            } else {
-                0
-            };
-        [(1, 'r'), (0x20, 'a'), (4, 's'), (2, 'h')]
-            .map(|(mask, letter)| if flags & mask == 0 { '.' } else { letter })
+    fn hidden(&self) -> bool {
+        self.metadata
+            .as_ref()
+            .is_some_and(|metadata| attributes::is_hidden(&self.name, metadata))
     }
 }
 
@@ -253,7 +244,7 @@ impl FilePicker {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                (self.show_hidden || entry.attributes()[3] != 'h')
+                (self.show_hidden || !entry.hidden())
                     && (entry.directory()
                         || self.filter == "*"
                         || filter::matches(&self.filter, &entry.name_key))
@@ -411,8 +402,13 @@ impl FilePicker {
         if area.is_empty() {
             return;
         }
-        let name_width = self.name_width.min(area.width.saturating_sub(44).max(12));
         let size_width = self.size_width;
+        let other_width = size_width + 30 + attributes::WIDTH as u16;
+        let name_width = self.name_width.min(
+            area.width
+                .saturating_sub(40 + attributes::WIDTH as u16)
+                .max(12),
+        );
         let centered = Rect::new(
             area.x,
             area.y + 1,
@@ -422,7 +418,7 @@ impl FilePicker {
         let columns = dialog_surface(
             frame,
             centered,
-            name_width.saturating_add(size_width + 34),
+            name_width.saturating_add(other_width),
             area.height.saturating_sub(4).max(5),
             Line::raw(escaped_text(&self.directory.to_string_lossy())).centered(),
             HEADER,
@@ -497,20 +493,36 @@ impl FilePicker {
 fn read_directory(path: &Path) -> io::Result<(Vec<Entry>, bool)> {
     let mut entries = Vec::new();
     if path.parent().is_some() {
-        entries.push(Entry::new("..".into(), None));
+        entries.push(Entry::new("..".into(), None, None));
     }
     let mut files = fs::read_dir(path)?;
     for entry in files.by_ref().take(MAX_ENTRIES) {
         let entry = entry?;
         // A concurrent rename or dangling symbolic link need not hide its siblings.
-        let Ok(metadata) = fs::metadata(entry.path()) else {
+        let Ok((metadata, link)) = entry_metadata(&entry) else {
             continue;
         };
         if metadata.is_file() || metadata.is_dir() {
-            entries.push(Entry::new(entry.file_name(), Some(metadata)));
+            entries.push(Entry::new(entry.file_name(), Some(metadata), link.as_ref()));
         }
     }
     Ok((entries, files.next().is_some()))
+}
+
+#[cfg(unix)]
+fn entry_metadata(entry: &fs::DirEntry) -> io::Result<(Metadata, Option<Metadata>)> {
+    let metadata = entry.metadata()?;
+    if metadata.is_symlink() {
+        // Show the link's own mode while keeping target navigation and size.
+        Ok((fs::metadata(entry.path())?, Some(metadata)))
+    } else {
+        Ok((metadata, None))
+    }
+}
+
+#[cfg(windows)]
+fn entry_metadata(entry: &fs::DirEntry) -> io::Result<(Metadata, Option<Metadata>)> {
+    fs::metadata(entry.path()).map(|metadata| (metadata, None))
 }
 
 fn render_entry(
@@ -526,7 +538,7 @@ fn render_entry(
     let (size, attrs, date, time) = match &entry.metadata {
         None => (
             ">UP---DIR<".to_string(),
-            "Attr".into(),
+            format!("{:<width$}", attributes::HEADING, width = attributes::WIDTH),
             "---Date---".into(),
             "--Time--".into(),
         ),
@@ -539,7 +551,7 @@ fn render_entry(
             let (date, time) = timestamp::columns(metadata);
             (
                 size,
-                entry.attributes().iter().collect::<String>(),
+                entry.attributes.iter().collect::<String>(),
                 date,
                 time,
             )

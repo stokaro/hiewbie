@@ -558,6 +558,9 @@ def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
     nested.mkdir()
     target = nested / "chosen.bin"
     target.write_bytes(b"abc")
+    path.chmod(0o640)
+    target.chmod(0o644)
+    nested.chmod(0o750)
     for entry in (target, nested):
         os.utime(entry, ns=(mtime_ns, mtime_ns))
     with PtySession(binary, path, "startup and F9 file picker", record=record, start_in_picker=True) as session:
@@ -570,6 +573,9 @@ def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         if b">UP---DIR<" not in session.output or b"alpha" not in session.output:
             session.fail("startup did not list the working directory")
+        for field in (b"Mode      ", b"drwxr-x---", b"-rw-r-----"):
+            if field not in session.output:
+                session.fail(f"startup did not display POSIX mode field {field!r}")
         expect_input(F10, "Open the file mask dialog", b"Enter filter", b"\x1b[4 q")
         expect_input(b"\x1b[5~*.bin\r", "Apply the mask and restore cursor shape", b"\x1b[0 q")
         session.send(DOWN, "Select the child directory")

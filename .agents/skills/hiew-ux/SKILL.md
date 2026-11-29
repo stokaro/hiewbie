@@ -25,6 +25,11 @@ user familiar with HIEW 8.63 must be unable to distinguish hiewbie from the
 original at first glance. This is a rendering requirement. Track command and
 feature coverage independently.
 
+Show host filesystem metadata using the host's conventions. On Windows, match
+HIEW's four DOS attribute cells with the file's actual flags. On Unix, show the
+actual POSIX file type and permission bits in a Mode column. Apply the same
+rule wherever filesystem attributes are displayed.
+
 Compare matching reference and hiewbie frames, including titles and bars,
 double or single borders, padding, field lengths, shadows, colors, selected
 rows, native cursor shape, and active cell. Capture transient windows such as

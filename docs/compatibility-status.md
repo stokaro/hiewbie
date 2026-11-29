@@ -42,7 +42,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. [Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing. Transient modifier and other overlay details remain open. |
 | UI-006 | Partial | [T], [Commands], [Hex observation]: Hex uses the observed F-key label positions and dims unsupported commands. Contextual Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Other dialog bars, modes, and modifier layers remain open. |
 | UI-007 | Implemented | [T], [P]: all currently implemented operations are keyboard-accessible. |
-| UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. PE header columns, framing, contextual Help, and section selection have [PE header replay] and cell tests. Complete Decode syntax, the Text scrollbar, exact PE section spacing, remaining header actions, and new paired Windows captures remain open. |
+| UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, initial raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. [Files replay] and [Files cells] cover POSIX file modes on Unix, with a separate Windows cell baseline. PE header columns, framing, contextual Help, and section selection have [PE header replay] and cell tests. Complete Decode syntax, the Text scrollbar, exact PE section spacing, remaining header actions, and new paired Windows captures remain open. |
 | UI-009 | Partial | [T], [Observation]: blue/cyan default aligns with the observed palette; block bytes use yellow on magenta. Search focus, modal alerts, and Help use state-specific colors. Complete palette and accessible theme coverage remain open. |
 | UI-010 | Partial | [T], [Commands]: Ctrl alternatives and keyboard header/profile dialogs; comprehensive command-menu and intercepted-key coverage pending. |
 | UI-011 | Partial | [T], [ST], [Input], [Commands], [Reference], [Observation]: visible deviations and unavailable commands are explicit; the observed runtime now covers primary views and dialogs, while the remaining matrix stays open. |
@@ -342,6 +342,7 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Help observation]: evidence/hiew-8.63-windows-help.json
 [Files observation]: evidence/hiew-8.63-windows-files.json
 [Files replay]: evidence/files.cast
+[Files cells]: ../crates/hiewbie/src/terminal/file_picker/tests.rs
 [History observation]: evidence/hiew-8.63-windows-history.json
 [History replay]: evidence/file-history.cast
 [Bookmark observation]: evidence/hiew-8.63-windows-bookmarks.json
