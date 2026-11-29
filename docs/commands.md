@@ -117,7 +117,7 @@ the current modification time. A clean or discarded edit visit does not
 write timestamps. Switching files ends the current visit and keeps its
 saved modification time. Access time follows the filesystem. If revision
 checks or write permissions prevent restoration, the editor reports the
-failure and F10 can still quit.
+failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
 
 ### Size-changing edits
 
