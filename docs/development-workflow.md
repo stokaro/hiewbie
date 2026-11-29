@@ -31,8 +31,10 @@ python3 -m unittest discover -s .agents/skills/gh-fix-ci/scripts -p 'test_*.py'
 
 `cargo xtask build --target TRIPLE` builds the declared application in release
 mode with locked dependencies; the WebAssembly row builds only the core.
-`cargo xtask targets` prints the validated manifest. `package` and
-`verify-release` fail explicitly because release tooling is not implemented.
+`cargo xtask targets` prints the validated manifest. `package` assembles a
+native Unix tarball from matching inspected evidence. `verify-package` also
+requires minimum-runtime evidence and verifies the entire deterministic archive.
+The full-matrix `verify-release` gate is still unimplemented.
 
 `cargo xtask inspect --target TRIPLE --artifact PATH --commit FULL_SHA`
 records binary metadata without executing the artifact. It reports target/ABI
@@ -40,8 +42,7 @@ mismatches, missing inspection tools and unavailable metadata explicitly.
 `cargo xtask validate-evidence --target TRIPLE --artifact PATH --commit FULL_SHA
 --evidence JSON` checks a producer's build/inspection/runtime bundle against
 the exact bytes, commit and selected baseline. The [build contract](build-and-release.md)
-defines the schema and remaining platform gates; this does not implement
-release packaging or publication.
+defines the schema, packaging workflow, and remaining platform gates.
 
 `hiewbie --capabilities` and `hiewbie --capabilities --json` report the compiled
 implementation catalog without opening a file or terminal. Runtime evidence

@@ -19,7 +19,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | --- | --- |
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. The application depends on the local MIT-licensed `hiewbie-core`. |
-| `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. These tool dependencies do not add binary inspection or hashing engines to the editor. |
+| `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
 The native editor enables only Ratatui's `crossterm` feature and disables
@@ -136,6 +136,25 @@ external developer/runner tools. They are invoked for inspection and are not
 linked into or distributed with the application. Their availability, versions
 and output remain distinct from runtime compatibility evidence.
 
+## Unix archive tools
+
+`xtask` creates deterministic gzip-compressed USTAR files. It uses `flate2` with
+the Rust backend and `tar` with default features disabled. These packages are
+used when assembling the archive and are outside the release executable graph.
+
+| Package | Locked version | Declared license and registry source revision |
+| --- | --- | --- |
+| flate2 | 1.1.11 | MIT OR Apache-2.0, `cd06529164c5447958f309e649ffe6c9d6329865` |
+| tar | 0.4.44 | MIT OR Apache-2.0, `0671e117756b3daf9d6e5951b22c39a516e5fd53` |
+| filetime | 0.2.30 | MIT OR Apache-2.0, `13bf4e976d2488444a9c0245fe05bf177126cb28` |
+| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0, `4e582392df3a739d2b0dfd2c537dc33e8942be38` |
+| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0, `89a031a0f42eeff31c70dc598b398cbf31f1680f` |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0, `1cc840080a9f59b95018683890a0bf870fb64526` |
+| simd-adler32 | 0.3.10 | MIT, `d93164f98d7fe2daf883f2e1bec82778dd26199a` |
+
+The published registry archives contain the corresponding standalone license
+files. `Cargo.lock` identifies their exact package checksums.
+
 ## Isolated fuzzing dependencies
 
 The stable `hiewbie-fuzz-replay` helper has no registry dependency beyond the
@@ -234,11 +253,12 @@ treating the host graph as the release matrix. `cargo metadata` provides each
 resolved package's `manifest_path`; inspect the adjacent shipped license files
 and `.cargo_vcs_info.json`, not only the manifest's license expression.
 
-Release packaging and complete notice aggregation are unimplemented. Before a
-release can pass its distribution gate, packaging must retain the applicable
-license texts, copyrights, and notices for its actual resolved and shipped
-components, including the transitive distinctions above and the iced-x86
-repository license that is absent from its package archive. The yaxpeax-arm
-license declaration must remain distinguishable from a shipped license file;
-an absent file must not be represented as an inspected notice. This inventory and
-the repository's own MIT license do not substitute for that release bundle.
+The Unix tarball includes the project license, lockfile, locked application
+dependency inventory, applicable crate notices and the pinned Rust standard
+library's copyright and license record. It includes build-time dependencies
+as a conservative inventory. The iced-x86 MIT license comes from the inspected
+upstream revision. The yaxpeax-arm entry identifies the declared 0BSD license
+and the absence of a standalone upstream file. The archive uses system-provided
+glibc and libgcc on Linux. [The RISC-V qualifier](build-and-release.md#linux-risc-v-release-candidate)
+checks the exact archive. Full target coverage, distribution-wide inventory,
+and release acceptance remain tracked in #97 and #98.

@@ -304,7 +304,7 @@
           "GNU libc",
           "libgcc_s and other actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Record linker --version, sysroot source/version/digest and rustc verbose output; runner label alone does not pin inputs."
+        "input_provenance": "Retain rustc verbose output, GCC and binutils versions, pinned builder image and signed snapshot, installed sysroot package versions, and SHA-256 of the complete builder package inventory."
       },
       "ci": {
         "mode": "native",
@@ -438,12 +438,12 @@
         "package": "hiewbie",
         "scope": "application",
         "rust_std": "rustup",
-        "prerequisites": "Install the target with rustup. A release link also needs a RISC-V GNU linker and matching libc sysroot, configured through CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER. The CI cargo check leg does not link.",
+        "prerequisites": "The Rust matrix runs cargo check. The separate riscv-release workflow uses the pinned x86_64 builder in build/riscv/Dockerfile and runs build/riscv/qualify.sh.",
         "compiler": "1.90.0",
         "msrv": "1.90",
         "environment": {},
-        "linker": "RISC-V GNU cross-linker selected under #92",
-        "sysroot": "Ubuntu 24.04 RISC-V GNU sysroot; exact package/image digests pending #92",
+        "linker": "Ubuntu GCC 13.3 RISC-V cross-driver with GNU Binutils 2.42 from the pinned Ubuntu snapshot",
+        "sysroot": "Ubuntu Noble glibc 2.39 cross-development packages, installed from the signed Ubuntu snapshot 20261129T100000Z",
         "native_libraries": [
           "GNU libc",
           "libgcc_s and other actual DT_NEEDED dependencies"
@@ -455,11 +455,9 @@
         "runner": "ubuntu-24.04",
         "host": "x86_64-unknown-linux-gnu"
       },
-      "runtime_plan": "Add a pinned GNU cross-toolchain, inspect ELF machine and ABI, then exercise the editor on RISC-V hardware or an identified QEMU guest. Record emulated execution separately from native execution.",
+      "runtime_plan": "Run the extracted GNU ELF64 LP64D release executable in full-system QEMU TCG with the pinned Ubuntu 24.04 RISC-V guest, Linux 6.8.0-31 and glibc 2.39. Retain the exact tarball, ABI and runtime evidence per source commit.",
       "release_blockers": [
-        "A reproducible linker/sysroot and linked release artifact are not configured.",
-        "Runtime and PTY validation are not configured.",
-        "Packaging, checksums, and minimum Linux/glibc baseline are not validated."
+        "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],
       "runtime": {
         "id": "riscv64gc-unknown-linux-gnu-baseline-v1",
@@ -491,6 +489,9 @@
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.90.0/src/doc/rustc/src/platform-support.md",
+          "https://snapshot.ubuntu.com/",
+          "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/",
+          "https://www.qemu.org/docs/master/system/riscv/virt.html",
           "https://packages.ubuntu.com/noble/libc6",
           "https://discourse.ubuntu.com/t/introducing-kernel-6-8-for-the-24-04-noble-numbat-release/41958"
         ],

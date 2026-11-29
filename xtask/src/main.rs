@@ -1,6 +1,7 @@
 mod evidence;
 mod inspection;
 mod manifest;
+mod package;
 
 use manifest::{BuildScope, Ci, RustStd, Target};
 use std::collections::BTreeMap;
@@ -19,6 +20,8 @@ Usage:
   cargo xtask targets
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
+  cargo xtask package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
+  cargo xtask verify-package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
 
 check: manifest, format, lint, workspace tests and offline fuzz corpus.
 build: locked target build with the selected environment; no runtime claim.
@@ -27,8 +30,9 @@ inspect: hash and inspect metadata without running the artifact; JSON to stdout.
          Unsupported inspection, target mismatch or exceeded baseline fails.
 validate-evidence: compare producer records with exact artifact bytes and commit.
 
-Selected runtime floors are intent, not successful target proof. Packaging and
-complete release verification remain unimplemented and fail explicitly.
+package: create a deterministic Unix archive from matching inspected evidence.
+verify-package: require minimum-runtime evidence and reconstruct exact archive bytes.
+Complete all-target and published release verification remains a separate gate.
 See docs/build-and-release.md for evidence schema, tool limits and producer trust.";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -47,6 +51,14 @@ enum Invocation {
         artifact: PathBuf,
         commit: String,
         evidence: PathBuf,
+    },
+    Package {
+        target: String,
+        artifact: PathBuf,
+        commit: String,
+        evidence: PathBuf,
+        archive: PathBuf,
+        verify: bool,
     },
 }
 
@@ -76,6 +88,25 @@ fn run() -> Result<()> {
     let root = workspace_root()?;
     let manifest = manifest::load(&root)?;
     match invocation {
+        Invocation::Package {
+            target,
+            artifact,
+            commit,
+            evidence,
+            archive,
+            verify,
+        } => package::run(
+            &root,
+            &manifest,
+            package::Request {
+                target: &target,
+                artifact: &artifact,
+                commit: &commit,
+                evidence: &evidence,
+                archive: &archive,
+                verify,
+            },
+        ),
         Invocation::Help => unreachable!("help returned before loading"),
         Invocation::Check => {
             run_cargo(&root, &["fmt", "--all", "--", "--check"], &BTreeMap::new())?;
@@ -182,9 +213,18 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
         [command, flag, triple] if command == "build" && flag == "--target" => {
             Ok(Invocation::Build(triple.clone()))
         }
-        [command, rest @ ..] if matches!(command.as_str(), "inspect" | "validate-evidence") => {
+        [command, rest @ ..]
+            if matches!(
+                command.as_str(),
+                "inspect" | "validate-evidence" | "package" | "verify-package"
+            ) =>
+        {
             let options = parse_options(rest)?;
-            let expected = if command == "inspect" { 3 } else { 4 };
+            let expected = match command.as_str() {
+                "inspect" => 3,
+                "validate-evidence" => 4,
+                _ => 5,
+            };
             if options.len() != expected {
                 return Err("missing or extra inspection/evidence arguments".into());
             }
@@ -206,16 +246,25 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
                     artifact,
                     commit,
                 })
-            } else {
+            } else if command == "validate-evidence" {
                 Ok(Invocation::ValidateEvidence {
                     target,
                     artifact,
                     commit,
                     evidence: PathBuf::from(value("--evidence")?),
                 })
+            } else {
+                Ok(Invocation::Package {
+                    target,
+                    artifact,
+                    commit,
+                    evidence: PathBuf::from(value("--evidence")?),
+                    archive: PathBuf::from(value("--archive")?),
+                    verify: command == "verify-package",
+                })
             }
         }
-        [command, ..] if matches!(command.as_str(), "package" | "verify-release") => Err(format!(
+        [command, ..] if command == "verify-release" => Err(format!(
             "{command} is not implemented: complete packaging and release verification remain required"
         )),
         _ => Err("invalid arguments; run cargo xtask --help".into()),
@@ -230,7 +279,7 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
     for pair in args.chunks_exact(2) {
         if !matches!(
             pair[0].as_str(),
-            "--target" | "--artifact" | "--commit" | "--evidence"
+            "--target" | "--artifact" | "--commit" | "--evidence" | "--archive"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {
@@ -312,13 +361,12 @@ mod tests {
             ])),
             Ok(Invocation::Inspect { .. })
         ));
-        for name in ["package", "verify-release"] {
-            assert!(
-                parse_invocation(&args(&[name]))
-                    .unwrap_err()
-                    .contains("not implemented")
-            );
-        }
+        assert!(parse_invocation(&args(&["package"])).is_err());
+        assert!(
+            parse_invocation(&args(&["verify-release"]))
+                .unwrap_err()
+                .contains("not implemented")
+        );
     }
     #[test]
     fn explicit_build_scope_and_blocker_are_preserved() {

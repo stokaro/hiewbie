@@ -32,7 +32,8 @@ The portable `xtask` binary provides these commands:
 | `cargo xtask check` | Validate the target manifest; run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked`; stop on the first failure. |
 | `cargo xtask build --target <triple>` | Select a declared target and build its application or portable core using `--release --locked --target`; report prerequisites and fail if compilation/linking fails. |
 | `cargo xtask targets` | Validate and print the full JSON manifest. |
-| `cargo xtask package ...` | Fail explicitly because packaging is not implemented. |
+| `cargo xtask package ...` | Build a deterministic native Unix tarball from matching inspected artifact evidence. |
+| `cargo xtask verify-package ...` | Match the whole archive to the locked package inputs and its artifact's minimum-runtime evidence. |
 | `cargo xtask verify-release ...` | Fail explicitly because release verification is not implemented. |
 
 The Cargo alias itself uses `--locked`. `xtask` invokes Cargo directly through
@@ -71,7 +72,7 @@ Rust tier information is from the **1.90.0** source tag, not current stable docs
 | `aarch64-pc-windows-msvc` | Tier 2 host tools and std | Native `windows-11-arm`; require an ARM64 Rust host | ConPTY interaction/cleanup, packaging, supported Windows baseline |
 | `x86_64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04`; workspace gates, help/version, Unix PTY smoke | Actual linked ABI floor, packaging, minimum-runtime testing |
 | `aarch64-unknown-linux-gnu` | Tier 1 host tools and std | Native `ubuntu-22.04-arm`; same gates | Actual linked ABI floor, packaging, minimum-runtime testing |
-| `riscv64gc-unknown-linux-gnu` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Pinned GNU linker/sysroot, linked ELF inspection, hardware or named emulation runtime tests |
+| `riscv64gc-unknown-linux-gnu` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Dedicated RISC-V workflow builds and inspects the ELF with the pinned GNU toolchain and tests the extracted archive in a named QEMU guest. |
 | `x86_64-unknown-freebsd` | Tier 2 host tools and std | `cargo check` of the native app from Linux x86_64 | Pinned FreeBSD VM/sysroot, linked ELF inspection, guest runtime/PTY tests |
 | `aarch64-unknown-freebsd` | Tier 3; std is not distributed by rustup 1.90.0 | Explicitly blocked; `xtask build` fails with the recorded reason | Matching compiler/std, verified sysroot and linker, ARM64 guest/hardware execution |
 | `wasm32-unknown-unknown` | Tier 2 std, no host tools | Compile **only `hiewbie-core`** | Browser terminal/storage adapter, browser import/edit/export tests, usable static-site archive |
@@ -87,16 +88,10 @@ Workflow permissions are read-only, and checkout is pinned to an exact revision.
 
 `cargo check` exercises target-specific Rust code without a target linker. It
 does not create a release executable and cannot validate system ABI or runtime
-behavior. The RISC-V and FreeBSD x64 rows retain those release blockers.
-
-For RISC-V, install the standard library with
-`rustup target add riscv64gc-unknown-linux-gnu`, supply a GNU RISC-V linker and
-matching libc sysroot, and set
-`CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER` to that linker before running
-`cargo xtask build --target riscv64gc-unknown-linux-gnu`. Toolchain/sysroot
-versions and checksums must be fixed before this becomes release automation.
-Inspect the resulting ELF machine and linked ABI, then run the editor and PTY
-scenarios on hardware or in a named QEMU environment.
+behavior. FreeBSD x64 still requires a linked build and runtime leg. The
+separate [RISC-V qualifier](../build-and-release.md#linux-risc-v-release-candidate)
+uses a pinned GNU toolchain, inspects ELF machine and linked ABI, and runs editor
+and PTY scenarios against the extracted archive in the declared QEMU guest.
 
 For FreeBSD x64, the straightforward linked-build path is a pinned FreeBSD VM
 with the 1.90.0 host toolchain and system linker, running
