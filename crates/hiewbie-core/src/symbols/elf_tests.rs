@@ -612,14 +612,15 @@ fn record_limit_is_shared_across_symbol_tables_including_unnamed_entries() {
 }
 
 #[test]
-fn extended_symbol_indices_and_compressed_tables_are_explicitly_unsupported() {
+fn orphaned_extended_symbol_indices_and_compressed_tables_have_distinct_errors() {
     let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
     fixture.symbol_section(3, SHN_XINDEX);
     assert!(matches!(
         fixture.inspect(),
-        Err(FormatError::Unsupported(
-            "ELF extended symbol section indices"
-        ))
+        Err(FormatError::Invalid {
+            message: "missing or invalid ELF extended symbol section index",
+            ..
+        })
     ));
     for index in [3, 4] {
         let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
@@ -628,6 +629,155 @@ fn extended_symbol_indices_and_compressed_tables_are_explicitly_unsupported() {
             fixture.inspect(),
             Err(FormatError::Unsupported(_))
         ));
+    }
+}
+
+// A real extended index can have the same numeric value as the 16-bit ABS
+// sentinel. Only the directly encoded symbol uses special-section semantics.
+fn extended_fixture(bits: u8, endian: Endian, relocatable: bool) -> Fixture {
+    let value = if relocatable {
+        8
+    } else {
+        BASE + TEXT as u64 + 8
+    };
+    let specs = [
+        Spec {
+            name: b"extended",
+            value,
+            size: 4,
+            info: 0x12,
+            other: 0,
+            section: SHN_XINDEX,
+        },
+        Spec {
+            name: b"absolute",
+            value,
+            size: 4,
+            info: 0x11,
+            other: 0,
+            section: SHN_ABS,
+        },
+    ];
+    let mut fixture = build_fixture(bits, endian, false, &specs);
+    let target = usize::from(SHN_ABS);
+    let names = target + 1;
+    let stride = fixture.section(1) - fixture.section(0);
+    fixture.bytes.resize(fixture.section(names + 1), 0);
+    let original = fixture.section(1);
+    let extended = fixture.section(target);
+    fixture
+        .bytes
+        .copy_within(original..original + stride, extended);
+    fixture.bytes[original..original + stride].fill(0);
+    if relocatable {
+        put16(&mut fixture.bytes, 16, 1, endian);
+        fixture.section_word(target, 12, 16, 0);
+        fixture.bytes[24..if bits == 64 { 40 } else { 32 }].fill(0);
+        put16(
+            &mut fixture.bytes,
+            if bits == 64 { 56 } else { 44 },
+            0,
+            endian,
+        );
+    }
+    let names_bytes = b"\0.text\0.shstrtab\0";
+    fixture.bytes[0x800..0x800 + names_bytes.len()].copy_from_slice(names_bytes);
+    fixture.section_u32(target, 0, 0, 1);
+    fixture.section_u32(names, 0, 0, 7);
+    fixture.section_u32(names, 4, 4, SHT_STRTAB);
+    fixture.section_word(names, 16, 24, 0x800);
+    fixture.section_word(names, 20, 32, names_bytes.len() as u64);
+    let count_at = if bits == 64 { 60 } else { 48 };
+    put16(&mut fixture.bytes, count_at, 0, endian);
+    put16(&mut fixture.bytes, count_at + 2, SHN_XINDEX, endian);
+    fixture.section_word(0, 20, 32, (names + 1) as u64);
+    fixture.section_u32(0, 24, 40, names as u32);
+    fixture.section_u32(5, 4, 4, SHT_SYMTAB_SHNDX);
+    fixture.section_u32(5, 24, 40, 4);
+    fixture.section_word(5, 16, 24, 0xf00);
+    fixture.section_word(5, 20, 32, 12);
+    fixture.section_word(5, 36, 56, 4);
+    put32(&mut fixture.bytes, 0xf04, target as u32, endian);
+    fixture
+}
+
+#[test]
+fn elf_extended_counts_and_symbol_indices_resolve_in_all_profiles() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            for relocatable in [false, true] {
+                let fixture = extended_fixture(bits, endian, relocatable);
+                let record = fixture.entry(1) as u64;
+                let (image, table) = fixture.inspect().unwrap();
+                for (suffix, value, offset, len) in [
+                    (
+                        "SectionHeaderCount",
+                        u64::from(SHN_ABS) + 2,
+                        if bits == 64 { 32 } else { 20 },
+                        u64::from(bits / 8),
+                    ),
+                    (
+                        "SectionNameIndex",
+                        u64::from(SHN_ABS) + 1,
+                        if bits == 64 { 40 } else { 24 },
+                        4,
+                    ),
+                ] {
+                    let field = image
+                        .fields
+                        .iter()
+                        .find(|field| field.name.strip_prefix("ELF.") == Some(suffix))
+                        .unwrap();
+                    assert_eq!(field.value, value);
+                    assert_eq!(field.range.offset.get(), (SECTIONS + offset) as u64);
+                    assert_eq!(field.range.len, len);
+                }
+                let expected = if relocatable {
+                    SymbolTarget::File(FileOffset::new(TEXT as u64 + 8))
+                } else {
+                    SymbolTarget::Virtual(VirtualAddress::new(BASE + TEXT as u64 + 8))
+                };
+                assert_eq!(
+                    named(&table, "extended").record.offset,
+                    FileOffset::new(record)
+                );
+                assert_eq!(named(&table, "extended").target, expected);
+                assert_eq!(named(&table, "absolute").target, SymbolTarget::Unavailable);
+                assert!(named(&table, "absolute").detail.contains("absolute value"));
+            }
+        }
+    }
+}
+
+#[test]
+fn elf_malformed_extended_index_tables_preserve_valid_header_mappings() {
+    for (mutation, expected) in [
+        (0, "ELF index table must link to a symbol table"),
+        (1, "duplicate ELF symbol section index table"),
+        (2, "ELF index table must contain one word per symbol"),
+        (3, "missing or invalid ELF extended symbol section index"),
+        (4, "ELF index table has a value for a non-extended symbol"),
+    ] {
+        let mut fixture = extended_fixture(64, Endian::Big, false);
+        match mutation {
+            0 => fixture.section_u32(5, 24, 40, 5),
+            1 => {
+                let at = fixture.section(5);
+                fixture.bytes.copy_within(at..at + 64, at + 64);
+            }
+            2 => fixture.section_word(5, 20, 32, 8),
+            3 => put32(&mut fixture.bytes, 0xf04, u32::MAX, Endian::Big),
+            _ => put32(&mut fixture.bytes, 0xf08, u32::from(SHN_ABS), Endian::Big),
+        }
+        let mut document = Document::new(MemorySource::new(fixture.bytes));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(BASE + TEXT as u64)),
+            Ok(FileOffset::new(TEXT as u64))
+        );
+        assert!(
+            matches!(symbols::inspect(&mut document, &image), Err(FormatError::Invalid { message, .. }) if message == expected)
+        );
     }
 }
 

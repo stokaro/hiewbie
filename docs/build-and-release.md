@@ -363,6 +363,23 @@ filesystem access cannot be assumed. Confirm which disassembly/assembly backends
 in WASM, and test that advertised operations preserve the expected semantics.
 The native terminal application remains the primary experience on desktop systems.
 
+Build the current local browser archive with the pinned toolchain:
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 scripts/build_web.py
+node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome
+```
+
+The zip contains the same-origin static assets, WebAssembly module, and locked
+dependency notices. Extract the archive and serve its root over HTTP using
+the [browser instructions](../web/README.md). The Chromium smoke test serves
+the actual archive, opens a generated local binary, follows a decoded branch,
+edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
+The browser CI retains the tested archive and edit frame. Full browser command
+coverage, structural edits, and release qualification remain part of #95, #96,
+and the release matrix.
+
 ## 10. Delivery phases and release gates
 
 Implement the native macOS experience early, alongside shared-core and desktop CI.

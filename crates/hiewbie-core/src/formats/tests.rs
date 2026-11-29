@@ -366,15 +366,108 @@ fn elf_alignment_virtual_overflow_and_table_extents_are_checked() {
 }
 
 #[test]
-fn elf_unknown_machine_stays_unknown_and_extended_sections_are_explicit() {
+fn elf_unknown_machine_stays_unknown_and_invalid_extended_counts_are_rejected() {
     let mut bytes = elf_fixture(64, Endian::Little);
     put16(&mut bytes, 18, 243, Endian::Little);
     let image = analyze(bytes.clone()).unwrap().unwrap();
     assert_eq!(image.machine, Machine::Other(243));
     put64(&mut bytes, 40, 0x200, Endian::Little);
+    put16(&mut bytes, 58, 64, Endian::Little);
     assert!(matches!(
         analyze(bytes),
-        Err(FormatError::Unsupported("ELF extended section numbering"))
+        Err(FormatError::Invalid {
+            message: "invalid extended ELF section count",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn elf_extended_program_counts_reach_the_last_load_and_keep_count_provenance() {
+    let count = 0xffff;
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let mut bytes = elf_fixture(bits, endian);
+            let (header, program_size, section_size, count_at, info_at) = if bits == 64 {
+                (64, 56, 64, 56, 44)
+            } else {
+                (52, 32, 40, 44, 28)
+            };
+            let programs = bytes.len();
+            let sections = programs + count * program_size;
+            bytes.resize(sections + section_size, 0);
+            bytes.copy_within(header..header + program_size, sections - program_size);
+            put16(&mut bytes, count_at, 0xffff, endian);
+            put16(&mut bytes, count_at + 2, section_size as u16, endian);
+            put16(&mut bytes, count_at + 4, 1, endian);
+            put32(&mut bytes, sections + info_at, count as u32, endian);
+            if bits == 64 {
+                put64(&mut bytes, 32, programs as u64, endian);
+                put64(&mut bytes, 40, sections as u64, endian);
+            } else {
+                put32(&mut bytes, 28, programs as u32, endian);
+                put32(&mut bytes, 32, sections as u32, endian);
+            }
+            let image = analyze(bytes.clone()).unwrap().unwrap();
+            let field = image
+                .fields
+                .iter()
+                .find(|field| field.name == "ELF.ProgramHeaderCount")
+                .unwrap();
+            assert_eq!(field.value, count as u64);
+            assert_eq!(field.range.offset.get(), (sections + info_at) as u64);
+            assert_eq!(field.range.len, 4);
+            assert_eq!(image.regions.len(), 1);
+            assert_eq!(
+                image.regions[0].header.offset.get(),
+                (sections - program_size) as u64
+            );
+            assert_eq!(
+                image.va_to_file(VirtualAddress::new(0x40_0100)),
+                Ok(FileOffset::new(0x100))
+            );
+
+            put32(&mut bytes, sections + info_at, u32::MAX, endian);
+            assert!(matches!(
+                analyze(bytes.clone()),
+                Err(FormatError::Limit {
+                    resource: "ELF header table entries",
+                    ..
+                })
+            ));
+            put32(&mut bytes, sections + info_at, count as u32 + 100, endian);
+            assert!(matches!(
+                analyze(bytes),
+                Err(FormatError::Invalid {
+                    message: "invalid ELF header table extent or stride",
+                    ..
+                })
+            ));
+        }
+    }
+}
+
+#[test]
+fn elf_extended_padded_program_table_obeys_its_byte_budget() {
+    let mut bytes = elf_fixture(64, Endian::Little);
+    let stride = 144;
+    let count = 0xffff;
+    let programs = bytes.len();
+    let sections = programs + count * stride;
+    bytes.resize(sections + 64, 0);
+    put64(&mut bytes, 32, programs as u64, Endian::Little);
+    put64(&mut bytes, 40, sections as u64, Endian::Little);
+    put16(&mut bytes, 54, stride as u16, Endian::Little);
+    put16(&mut bytes, 56, 0xffff, Endian::Little);
+    put16(&mut bytes, 58, 64, Endian::Little);
+    put16(&mut bytes, 60, 1, Endian::Little);
+    put32(&mut bytes, sections + 44, count as u32, Endian::Little);
+    assert!(matches!(
+        analyze(bytes),
+        Err(FormatError::Limit {
+            resource: "read bytes",
+            limit: MAX_ELF_PROGRAM_READ_BYTES
+        })
     ));
 }
 
@@ -563,6 +656,10 @@ fn entry_counts_are_limited_before_allocating_or_iterating() {
     put16(&mut pe, 0x86, u16::MAX, Endian::Little);
     let mut elf = elf_fixture(64, Endian::Little);
     put16(&mut elf, 56, u16::MAX, Endian::Little);
+    put64(&mut elf, 40, 0x200, Endian::Little);
+    put16(&mut elf, 58, 64, Endian::Little);
+    put16(&mut elf, 60, 1, Endian::Little);
+    put32(&mut elf, 0x200 + 44, u32::MAX, Endian::Little);
     let mut macho = macho_fixture(64, Endian::Little, 0x0100_000c);
     put32(&mut macho, 16, u32::MAX, Endian::Little);
     let mut fat = fat_fixture(true, Endian::Big);

@@ -106,6 +106,20 @@ partition, name indices, termination, and section references. Declared extended
 strides are respected, but record navigation covers only the decoded standard
 16/24 bytes; a note identifies uninterpreted trailing bytes.
 
+The reader shares section count and index geometry with the header inspector.
+A symbol with `SHN_XINDEX` uses the corresponding word in its uniquely linked
+`SHT_SYMTAB_SHNDX` section. The word must identify a real high section index,
+and words corresponding to directly encoded symbols must be zero. A number
+read from that companion table can coincide with a reserved 16-bit encoding.
+Its interpretation still follows the actual section header.
+
+The [native ELF replay](../evidence/elf-extended-symbol.cast) follows a symbol
+in section 65,299 through F8, N, and Enter. The input was generated with Apple
+Clang 21's assembler targeting `x86_64-linux-gnu`. It contains `0xff10` distinct
+allocated sections with one zero byte each, followed by an executable section
+with a global function `high_symbol` containing one `ret` instruction. The
+result has 65,302 sections and uses an extended symbol section index.
+
 Undefined global/weak entries are imports. Defined global/weak dynamic entries
 with default/protected visibility are labelled exports; other named entries
 remain ordinary symbols. These labels describe the parsed table and do not
@@ -121,8 +135,8 @@ identifies Thumb state.
 
 ABS, COMMON, TLS, NOBITS, compressed sections, section-end markers, unresolved
 names, and unsupported type/index semantics do not receive invented file
-destinations. Extended section numbering, `SHN_XINDEX`, and compressed
-symbol/string tables are unsupported. Sectionless `PT_DYNAMIC` reconstruction,
+destinations. Compressed symbol, string, and extended index tables are
+unsupported. Sectionless `PT_DYNAMIC` reconstruction,
 hash-based dynamic table discovery, versions, `DT_NEEDED` provider resolution,
 relocations/GOT/PLT slots, load bias, and IFUNC execution/resolution remain gaps.
 An empty section-backed result explicitly does not establish an empty runtime
@@ -158,8 +172,8 @@ distinction.
 
 ## Resource and failure boundaries
 
-Symbol inspection has its own limits, independent of the 1 MiB header-reader
-budget established in ADR 0004. Counts and arithmetic are checked before table
+Symbol inspection has its own limits, independent of the header-reader budgets
+in ADR 0004. Counts and arithmetic are checked before table
 allocation. Reads use bounded chunks and do not allocate in proportion to total
 file size. Mapped table spans must fit one unambiguous contiguous backed mapping;
 strings additionally stop at their declared table/directory or mapping boundary.
@@ -171,7 +185,8 @@ strings additionally stop at their declared table/directory or mapping boundary.
 | Raw bytes in one name | 1,024 before the required NUL |
 | Retained UTF-8 text | 4 MiB across names, libraries, details, notes, and charged dependency metadata |
 | Distinct coverage notes | 32 |
-| ELF sections; Mach-O load commands/sections | 4,096 per applicable bounded traversal |
+| ELF section headers | 131,072, subject to the cumulative read budget |
+| Mach-O load commands/sections | 4,096 per applicable bounded traversal |
 | ELF raw symbol records | 16,384 cumulatively across symbol sections |
 | Mach-O nlist records | 16,384 |
 | PE export address/name arrays | 16,384 entries per array; aliases share the output-row budget |
