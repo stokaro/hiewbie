@@ -20,7 +20,7 @@ pub(super) enum Progress {
     Checkpoint(u64, u64),
     Save(u64, u64),
     Block(u64, u64),
-    Patch(Option<(PatchStage, u64, u64)>),
+    Patch(Option<PatchStage>, u128, u128),
     Import(u64, u64),
 }
 
@@ -45,7 +45,10 @@ impl Job<'_> {
                 let (copied, total) = job.progress();
                 Progress::Block(copied, total)
             }
-            Self::Patch(_) => Progress::Patch(None),
+            Self::Patch(job) => {
+                let (processed, total) = job.work_progress();
+                Progress::Patch(None, processed, total)
+            }
             Self::Import(job) => Progress::Import(job.copied(), job.source_range().len),
         }
     }
@@ -67,11 +70,10 @@ impl Job<'_> {
             },
             Self::Patch(job) if job.is_staged() => Ok(None),
             Self::Patch(job) => match job.step(editor.document_mut())? {
-                PatchProgress::Progress {
-                    stage,
-                    completed,
-                    total,
-                } => Ok(Some(Progress::Patch(Some((stage, completed, total))))),
+                PatchProgress::Progress { stage, .. } => {
+                    let (processed, total) = job.work_progress();
+                    Ok(Some(Progress::Patch(Some(stage), processed, total)))
+                }
                 PatchProgress::Complete => unreachable!("already checked staged export"),
             },
             Self::Import(job) if job.is_staged() => Ok(None),

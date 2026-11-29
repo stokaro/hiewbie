@@ -127,6 +127,10 @@ impl PatchExport {
         Ok(progress)
     }
 
+    pub const fn work_progress(&self) -> (u128, u128) {
+        self.encoder.work_progress()
+    }
+
     /// The temporary contains the complete patch and has not been published.
     pub fn is_staged(&self) -> bool {
         self.staged && self.temporary.is_some()

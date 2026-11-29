@@ -265,11 +265,17 @@ pub struct PatchEncoder {
     plan: PatchPlan,
     state: State,
     buffer: Vec<u8>,
+    processed: u128,
+    total: u128,
 }
 
 impl PatchEncoder {
     #[must_use]
     pub fn new(plan: PatchPlan) -> Self {
+        let total = plan.ranges.iter().fold(
+            u128::from(plan.source_len) + u128::from(plan.target_len),
+            |sum, range| sum + u128::from(range.original.len) + u128::from(range.current.len),
+        );
         Self {
             plan,
             state: State::SourceHash {
@@ -277,12 +283,21 @@ impl PatchEncoder {
                 hash: Sha256::new(),
             },
             buffer: vec![0; MAX_READ_BYTES],
+            processed: 0,
+            total,
         }
     }
 
     #[must_use]
     pub const fn plan(&self) -> &PatchPlan {
         &self.plan
+    }
+
+    /// Logical bytes processed across the complete patch. The original and
+    /// target file lengths plus their changed ranges can exceed `u64::MAX`.
+    #[must_use]
+    pub const fn work_progress(&self) -> (u128, u128) {
+        (self.processed, self.total)
     }
 
     pub fn step<S: ByteSource>(
@@ -363,6 +378,7 @@ impl PatchEncoder {
                     },
                 )?;
                 at += count as u64;
+                self.processed += count as u128;
                 if at == range.current.len {
                     self.next_range(index + 1);
                 } else {
@@ -376,6 +392,7 @@ impl PatchEncoder {
                 require_count(read, count)?;
                 hash.update(&self.buffer[..count]);
                 at += count as u64;
+                self.processed += count as u128;
                 if at == self.plan.target_len {
                     write_line(
                         out,
@@ -416,6 +433,7 @@ impl PatchEncoder {
         require_count(read, count)?;
         hash.update(&self.buffer[..count]);
         *at += count as u64;
+        self.processed += count as u128;
         Ok(())
     }
 

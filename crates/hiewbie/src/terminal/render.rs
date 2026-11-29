@@ -76,11 +76,10 @@ pub(super) fn render_staging(
                 Line::raw("Staging block output"),
                 Line::raw(format!("{copied}/{total} bytes")),
             ],
-            Progress::Patch(Some((stage, completed, total))) => vec![
-                Line::raw(super::patches::stage_name(stage)),
-                Line::raw(format!("{completed}/{total} bytes")),
+            Progress::Patch(stage, processed, total) => vec![
+                Line::raw(stage.map_or("Preparing patch", super::patches::stage_name)),
+                Line::raw(format!("{processed}/{total} bytes")),
             ],
-            Progress::Patch(None) => vec![Line::raw("Preparing patch")],
             Progress::Import(copied, total) => vec![
                 Line::raw("Staging block import"),
                 Line::raw(format!("{copied}/{total} bytes")),
