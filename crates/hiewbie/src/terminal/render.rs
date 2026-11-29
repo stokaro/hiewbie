@@ -176,6 +176,7 @@ impl<S: ByteSource> Ui<S> {
         {
             self.render_analysis_dialog(frame, area, dialog);
         }
+        self.render_text_encoding(frame, area);
         if let Some(help) = self.active_help() {
             render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
             help.render(frame, area);
@@ -263,9 +264,14 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
-            Some(Dialog::TextEncoding(picker)) => self.render_text_encoding(frame, area, picker),
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
-            Some(Dialog::Calculator | Dialog::Help(_) | Dialog::Strings(_) | Dialog::Mode(_))
+            Some(
+                Dialog::Calculator
+                | Dialog::Help(_)
+                | Dialog::Strings(_)
+                | Dialog::Mode(_)
+                | Dialog::TextEncoding(_),
+            )
             | None => {}
         }
     }
@@ -917,21 +923,39 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
     .content
 }
 
-enum DialogFrame {
+pub(super) fn byte_chart_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: Line<'a>,
+    color_label: Line<'a>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        58,
+        21,
+        title,
+        PANEL,
+        DialogFrame::ByteChart(color_label),
+    )
+}
+
+enum DialogFrame<'a> {
     Default,
     BottomTitle,
     WithoutClose,
     TintedShadow,
+    ByteChart(Line<'a>),
 }
 
-fn draw_dialog(
+fn draw_dialog<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
     width: u16,
     height: u16,
-    title: Line<'_>,
+    title: Line<'a>,
     style: Style,
-    frame_style: DialogFrame,
+    frame_style: DialogFrame<'a>,
 ) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let surface = popup(area, width, height.min(available.height));
@@ -942,7 +966,10 @@ fn draw_dialog(
         surface.height,
     )
     .intersection(available);
-    if !matches!(frame_style, DialogFrame::TintedShadow) {
+    if !matches!(
+        frame_style,
+        DialogFrame::TintedShadow | DialogFrame::ByteChart(_)
+    ) {
         frame.render_widget(Clear, shadow);
     }
     frame.render_widget(
@@ -979,10 +1006,10 @@ fn draw_dialog(
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
         .style(style);
-    let border = if matches!(frame_style, DialogFrame::BottomTitle) {
-        border.title_bottom(title)
-    } else {
-        border.title(title)
+    let border = match frame_style {
+        DialogFrame::BottomTitle => border.title_bottom(title),
+        DialogFrame::ByteChart(bottom) => border.title(title).title_bottom(bottom),
+        _ => border.title(title),
     };
     let content = border.inner(inset);
     frame.render_widget(border, inset);

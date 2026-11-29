@@ -1006,7 +1006,7 @@ fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
     assert!(chooser.contains("Select table") && chooser.contains("Demo"));
     key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::F(9));
-    assert!(screen(&mut ui, 80, 25).contains("80 Q"));
+    assert!(screen(&mut ui, 80, 25).contains("80  Q"));
     key(&mut ui, KeyCode::Esc);
     assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
     key(&mut ui, KeyCode::Esc);
@@ -1022,6 +1022,94 @@ fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
     assert_eq!(ui.editor.cursor().get(), 1);
     key(&mut ui, KeyCode::Down);
     assert_eq!(ui.editor.cursor().get(), 3);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_byte_chart_matches_the_reference_grid_and_keeps_preview_state_separate() {
+    use hiewbie_core::codepage::pc_glyph;
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    use ratatui::style::Color;
+
+    let fixture = b"\x80Z\n";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let original = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    for ((x, y), symbol) in [
+        ((66, 2), "["),
+        ((13, 3), "╔"),
+        ((37, 3), "A"),
+        ((66, 3), "╗"),
+        ((18, 4), "0"),
+        ((63, 4), "0"),
+        ((13, 21), "╚"),
+        ((35, 21), "C"),
+        ((66, 21), "╝"),
+        ((2, 24), "H"),
+    ] {
+        assert_eq!(cells[(x, y)].symbol(), symbol, "cell {x},{y}");
+    }
+    for byte in 0..=u8::MAX {
+        let (x, y) = (19 + 3 * u16::from(byte & 0xf), 5 + u16::from(byte >> 4));
+        let cell = &cells[(x, y)];
+        assert_eq!(cell.symbol(), pc_glyph(byte).to_string(), "byte {byte:02X}");
+        assert_eq!((cell.fg, cell.bg), (Color::Black, Color::Gray));
+    }
+
+    key(&mut ui, KeyCode::Left);
+    assert!(screen(&mut ui, 80, 25).contains("Color: 7F"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Right);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(43, 21)].symbol(), "0");
+    assert_eq!(cells[(35, 21)].bg, Color::DarkGray);
+    assert_eq!(cells[(19, 13)].bg, Color::Gray);
+
+    key(&mut ui, KeyCode::PageUp);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(3)
+            .unwrap()
+            .contains("As Is")
+    );
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::PageDown);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(3)
+            .unwrap()
+            .contains("CP866")
+    );
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[XlatChart]") && help.contains("Color: 80"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("[XlatChart]"));
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 66, 2),
+        Some(UiAction::Continue)
+    );
+    assert!(screen(&mut ui, 80, 25).contains("Select table"));
+
+    key(&mut ui, KeyCode::F(9));
+    let reopened = screen(&mut ui, 80, 25);
+    assert!(reopened.lines().nth(3).unwrap().contains("As Is"));
+    assert!(reopened.contains("Color: 80"));
+    screen(&mut ui, 23, 5);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), original);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }

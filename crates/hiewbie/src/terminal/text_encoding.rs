@@ -7,14 +7,16 @@ use hiewbie_core::translation::TranslationTable;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::Color;
-use ratatui::text::Line;
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::render::{FOCUSED_ROW, HEADER, dialog_surface};
+use super::help::{Help, HelpTopic};
+use super::render::{FOCUSED_ROW, HEADER, PANEL, byte_chart_surface, dialog_surface, row};
 use super::{Dialog, Ui, is_control_char};
 use crate::hiew_xlt::TextTables;
 
+const DEFAULT_CHART_COLOR: u8 = 0x70;
 const BUILT_IN: [&str; 6] = ["Auto", "As Is", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"];
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -34,6 +36,7 @@ pub(super) enum DetectedEncoding {
 pub(super) struct TextEncoding {
     tables: TextTables,
     selection: EncodingSelection,
+    chart_color: u8,
 }
 
 impl Default for TextEncoding {
@@ -41,6 +44,7 @@ impl Default for TextEncoding {
         Self {
             tables: Ok(Arc::default()),
             selection: EncodingSelection::default(),
+            chart_color: DEFAULT_CHART_COLOR,
         }
     }
 }
@@ -53,6 +57,7 @@ impl TextEncoding {
 
     pub(super) fn copy_tables_from(&mut self, other: &Self) {
         self.set_tables(other.tables.clone());
+        self.chart_color = other.chart_color;
     }
 
     pub(super) fn selection(&self) -> EncodingSelection {
@@ -159,7 +164,31 @@ impl Utf16Decoder {
 
 pub(super) struct EncodingPicker {
     selected: EncodingSelection,
-    chart: bool,
+    chart: Option<ByteChart>,
+}
+
+struct ByteChart {
+    index: usize,
+    close: Rect,
+    help: Option<Help>,
+}
+
+impl EncodingPicker {
+    pub(super) fn chart_help(&mut self) -> Option<&mut Help> {
+        self.chart.as_mut()?.help.as_mut()
+    }
+
+    pub(super) fn clear_chart_pointer(&mut self) {
+        if let Some(chart) = &mut self.chart {
+            chart.close = Rect::default();
+        }
+    }
+
+    pub(super) fn chart_close_at(&self, position: ratatui::layout::Position) -> bool {
+        self.chart
+            .as_ref()
+            .is_some_and(|chart| chart.close.contains(position))
+    }
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -169,19 +198,56 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::TextEncoding(EncodingPicker {
             selected: self.text.encoding.selection(),
-            chart: false,
+            chart: None,
         }));
     }
 
     pub(super) fn text_encoding_key(&mut self, mut picker: EncodingPicker, key: KeyEvent) {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if picker.chart {
-                picker.chart = false;
-                self.dialog = Some(Dialog::TextEncoding(picker));
+        let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if let Some(chart) = &mut picker.chart {
+            if let Some(help) = &mut chart.help {
+                if help.closes(key) {
+                    chart.help = None;
+                }
+            } else if cancel || key.modifiers.is_empty() && key.code == KeyCode::Enter {
+                picker.chart = None;
+            } else if key.modifiers.is_empty() {
+                let detected = self.text.detected_encoding();
+                let encoding = &mut self.text.encoding;
+                let is_byte_table = |&index: &usize| {
+                    !encoding
+                        .decoder_for(
+                            EncodingSelection {
+                                index,
+                                ..picker.selected
+                            },
+                            detected,
+                        )
+                        .is_unicode()
+                };
+                match key.code {
+                    KeyCode::F(1) => chart.help = Some(Help::new(HelpTopic::TextChart)),
+                    KeyCode::PageUp => {
+                        if let Some(index) = (1..chart.index).rev().find(is_byte_table) {
+                            chart.index = index;
+                        }
+                    }
+                    KeyCode::PageDown => {
+                        if let Some(index) = (chart.index + 1..encoding.count()).find(is_byte_table)
+                        {
+                            chart.index = index;
+                        }
+                    }
+                    _ => encoding.chart_color = adjust_chart_color(encoding.chart_color, key.code),
+                }
             }
+            self.dialog = Some(Dialog::TextEncoding(picker));
             return;
         }
-        if key.modifiers.is_empty() && !picker.chart {
+        if cancel {
+            return;
+        }
+        if key.modifiers.is_empty() {
             let count = self.text.encoding.count();
             match key.code {
                 KeyCode::Up => picker.selected.index = picker.selected.index.saturating_sub(1),
@@ -190,7 +256,13 @@ impl<S: ByteSource> Ui<S> {
                     picker.selected.odd = !picker.selected.odd;
                 }
                 KeyCode::F(8) => picker.selected.index = (picker.selected.index + 1) % count,
-                KeyCode::F(9) => picker.chart = !self.picker_decoder(&picker).is_unicode(),
+                KeyCode::F(9) if !self.picker_decoder(&picker).is_unicode() => {
+                    picker.chart = Some(ByteChart {
+                        index: picker.selected.index.max(1),
+                        close: Rect::default(),
+                        help: None,
+                    });
+                }
                 KeyCode::Home => picker.selected.index = 0,
                 KeyCode::End => picker.selected.index = count - 1,
                 KeyCode::Enter => {
@@ -211,7 +283,9 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn text_encoding_labels(&self, picker: &EncodingPicker) -> [&'static str; 10] {
         let mut labels = [""; 10];
-        if !picker.chart {
+        if picker.chart.is_some() {
+            labels[0] = "Help";
+        } else {
             labels[7] = "Next";
             let decoder = self.picker_decoder(picker);
             if matches!(decoder, TextDecoder::Utf16(_)) {
@@ -224,59 +298,112 @@ impl<S: ByteSource> Ui<S> {
         labels
     }
 
-    pub(super) fn render_text_encoding(
-        &self,
-        frame: &mut Frame<'_>,
-        area: Rect,
-        picker: &EncodingPicker,
-    ) {
+    pub(super) fn render_text_encoding(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let Some(Dialog::TextEncoding(picker)) = &mut self.dialog else {
+            return;
+        };
         let encoding = &self.text.encoding;
-        let title = if picker.chart {
-            encoding.name(picker.selected.index)
-        } else {
-            "Select table"
-        };
-        let height = if picker.chart {
-            20
-        } else {
-            encoding.count() as u16 + 4
-        };
+        if let Some(chart) = &mut picker.chart {
+            let selection = EncodingSelection {
+                index: chart.index,
+                ..picker.selected
+            };
+            chart.close = render_byte_chart(
+                frame,
+                area,
+                encoding.name(chart.index),
+                encoding.decoder_for(selection, self.text.detected_encoding()),
+                encoding.chart_color,
+            );
+            return;
+        }
         let content = dialog_surface(
             frame,
             area,
-            if picker.chart { 47 } else { 30 },
-            height,
-            Line::from(format!(" {title} ")).centered(),
+            30,
+            encoding.count() as u16 + 4,
+            Line::from(" Select table ").centered(),
             HEADER,
         )
         .inner(Margin::new(1, 0));
-        if picker.chart {
-            let decoder = self.picker_decoder(picker);
-            for row in 0..content.height.min(16) {
-                let mut text = format!("{:02X} ", row * 16);
-                for column in 0..16 {
-                    text.push(decoder.glyph((row * 16 + column) as u8));
-                    text.push(' ');
-                }
-                frame.render_widget(
-                    Paragraph::new(text).style(HEADER.fg(Color::Blue)),
-                    Rect::new(content.x, content.y + row, content.width, 1),
-                );
-            }
-        } else {
-            let rows = usize::from(content.height);
-            let first = picker.selected.index.saturating_sub(rows.saturating_sub(1));
-            for (row, index) in (first..encoding.count()).take(rows).enumerate() {
-                let style = if index == picker.selected.index {
-                    FOCUSED_ROW
-                } else {
-                    HEADER.fg(Color::Blue)
-                };
-                frame.render_widget(
-                    Paragraph::new(encoding.name(index)).style(style),
-                    Rect::new(content.x, content.y + row as u16, content.width, 1),
-                );
-            }
+        let rows = usize::from(content.height);
+        let first = picker.selected.index.saturating_sub(rows.saturating_sub(1));
+        for (row, index) in (first..encoding.count()).take(rows).enumerate() {
+            let style = if index == picker.selected.index {
+                FOCUSED_ROW
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+            frame.render_widget(
+                Paragraph::new(encoding.name(index)).style(style),
+                Rect::new(content.x, content.y + row as u16, content.width, 1),
+            );
         }
+    }
+}
+
+fn render_byte_chart(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    name: &str,
+    decoder: TextDecoder<'_>,
+    color: u8,
+) -> Rect {
+    let palette = [
+        Color::Black,
+        Color::Blue,
+        Color::Green,
+        Color::Cyan,
+        Color::Red,
+        Color::Magenta,
+        Color::Yellow,
+        Color::Gray,
+        Color::DarkGray,
+        Color::LightBlue,
+        Color::LightGreen,
+        Color::LightCyan,
+        Color::LightRed,
+        Color::LightMagenta,
+        Color::LightYellow,
+        Color::White,
+    ];
+    let preview = Style::new()
+        .fg(palette[usize::from(color & 0xf)])
+        .bg(palette[usize::from(color >> 4)]);
+    let surface = byte_chart_surface(
+        frame,
+        area,
+        Line::from(name).centered(),
+        Line::from(Span::styled(format!("Color: {color:02X}"), preview)).centered(),
+    );
+    let content = surface.content;
+    if content.is_empty() {
+        return surface.close;
+    }
+
+    frame.render_widget(
+        Paragraph::new("    00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F ").style(PANEL),
+        row(content, 0),
+    );
+    for high in 0..content.height.saturating_sub(1).min(16) {
+        let base = (high * 16) as u8;
+        let mut text = format!(" {base:02X}  ");
+        for low in 0..16 {
+            text.push(decoder.glyph(base + low));
+            text.push_str("  ");
+        }
+        text.pop();
+        frame.render_widget(Paragraph::new(text).style(PANEL), row(content, high + 1));
+    }
+    surface.close
+}
+
+fn adjust_chart_color(color: u8, key: KeyCode) -> u8 {
+    match key {
+        KeyCode::Left => (color & 0xf0) | (color.wrapping_sub(1) & 0xf),
+        KeyCode::Right => (color & 0xf0) | (color.wrapping_add(1) & 0xf),
+        KeyCode::Up => color.wrapping_sub(0x10),
+        KeyCode::Down => color.wrapping_add(0x10),
+        _ => color,
     }
 }

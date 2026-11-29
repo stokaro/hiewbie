@@ -463,8 +463,12 @@ F6 in the Text view still selects line endings. In UTF-16, line feeds and NUL
 delimiters are whole code units. Lone surrogates, a byte at a misaligned
 starting offset, and a trailing byte use the PC glyph fallback for each byte.
 Arrows or F8 move the highlight, Enter applies it, and Esc cancels. F9 shows
-the selected single-byte chart. Esc returns from the chart to the chooser.
-The choice follows the current file when reopening it through History.
+the selected single-byte chart with sixteen rows and columns. Page Up and
+Page Down preview adjacent single-byte tables. Up and Down change the preview
+background. Left and Right change the preview foreground. The color sample
+persists across chart openings. F1 opens chart Help. Enter, Esc, or the close
+control returns to the chooser with its previous highlight. The encoding choice
+follows the current file when reopening it through History.
 
 An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
