@@ -470,6 +470,21 @@ persists across chart openings. F1 opens chart Help. Enter, Esc, or the close
 control returns to the chooser with its previous highlight. The encoding choice
 follows the current file when reopening it through History.
 
+The Unicode OEM profile interprets the source as UTF-16LE and converts each
+scalar to bytes in the selected numeric code page. Text draws those bytes as
+PC console glyphs. Highlight Unicode and press F4 CodePg to edit the five-digit
+field. Enter stages the number, F6 stages the other word alignment, and Enter
+in the chooser applies both. An invalid number keeps the previous page and
+returns to the field after the error is dismissed. Esc cancels the active
+field or chooser. Applying this profile aligns the origin to the selected
+byte within its current pair when that byte exists. Every converted cell
+still refers to the original UTF-16 byte range.
+
+Hiewbie bundles 117 numeric mapping tables and has a UTF-8 encoder for page
+65001. The OEM and ANSI aliases use page 437 and page 1252, respectively,
+on all hosts. Select a numeric page explicitly to match other locales.
+The direct UTF-16 profiles remain available for Unicode rendering.
+
 An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping. Invalid table

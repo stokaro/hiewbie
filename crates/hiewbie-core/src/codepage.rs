@@ -53,3 +53,7 @@ pub fn pc_glyph(byte: u8) -> char {
         _ => cp437(byte),
     }
 }
+
+mod legacy;
+
+pub use legacy::LegacyCodePage;

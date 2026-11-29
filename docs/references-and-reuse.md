@@ -166,6 +166,26 @@ establish its own metadata subset and byte-preservation behavior; firmware
 loadability, complete dyld/fixup resolution, the complete host matrix, and
 original-HIEW runtime equivalence remain distinct evidence requirements.
 
+## Text code-page data
+
+The portable Unicode-to-byte converter uses the
+[ICU Windows UCM tables](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/charset/data/ucm)
+at revision `6eac2f4d349d9f4a0825103bb41845d8e5ab7add`. The imported
+`windows-<number>-<version>.ucm` files carry IBM and contributor copyright
+notices. The [upstream license](https://github.com/unicode-org/icu-data/blob/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/LICENSE)
+and [mapping format](https://unicode-org.github.io/icu/userguide/conversion/data.html)
+allow the sorted Unicode-to-byte records and substitutions to be packaged
+with the [retained notices](../THIRD_PARTY_NOTICES.md).
+
+Run `python3 scripts/generate_code_pages.py SOURCE/charset/data/ucm
+crates/hiewbie-core/src/codepage/windows.bin` from the workspace root with
+that exact upstream checkout. The blob contains 117 pages and its SHA-256
+is `a52920d2bd1f98bc56e9fd3bdd7e1278c5cb197ab83ede759afbb9110506a198`.
+The generator includes single-scalar round-trip and forward-fallback
+records. Stateful output, multi-scalar mappings, and later Windows
+conversion changes remain outside this verification. The Rust converter,
+terminal workflow, and test fixtures are independent project code.
+
 ## Provenance policy
 
 No upstream ArtCraft or HIEW implementation code or build scripts were copied.

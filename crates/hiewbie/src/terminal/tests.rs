@@ -1150,6 +1150,80 @@ fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
 }
 
 #[test]
+fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    use ratatui::style::Color;
+
+    let mut fixture = vec![b'!'];
+    fixture.extend(utf16_fixture("First\r\nЖé€░\r\n🙂", Endian::Little));
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let initial = screen(&mut ui, 80, 25);
+    let open = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(8));
+        for _ in 0..4 {
+            key(ui, KeyCode::Down);
+        }
+    };
+    open(&mut ui);
+    assert!(screen(&mut ui, 80, 25).contains("Unicode OEM/Even"));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::F(4));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((47, 12));
+    assert!(ui.has_input_caret());
+    let fill = &terminal.backend().buffer()[(47, 12)];
+    assert_eq!(
+        (fill.symbol(), fill.fg, fill.bg),
+        ("░", Color::White, Color::Cyan)
+    );
+    type_text(&mut ui, "99999");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Invalid codepage"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Enter);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((51, 12));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Unicode OEM/Odd"));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "1251");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Unicode 1251/Odd"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), initial);
+
+    open(&mut ui);
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "1251");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.lines().nth(1).unwrap().ends_with("First"));
+    assert!(view.lines().nth(2).unwrap().ends_with("╞eê-"));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor().get(), 15);
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor().get(), 1);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "65001");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.lines().nth(2).unwrap().ends_with("╨û├⌐Γé¼Γûæ"));
+    assert_eq!(pointer(&mut ui, Down(Left), 2, 2), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor().get(), 15);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_utf16_bom_decodes_graphemes_and_navigates_by_physical_bytes() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
 

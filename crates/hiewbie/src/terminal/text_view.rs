@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
+use hiewbie_core::codepage::LegacyCodePage;
 use hiewbie_core::formats::Endian;
 use hiewbie_core::{ByteSource, Command, Document, Error, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
@@ -176,12 +177,14 @@ impl TextView {
 enum Unit<'a> {
     Byte(u8),
     Unicode(&'a str, usize),
+    Converted(char, LegacyCodePage, usize),
 }
 
 enum Glyph<'a> {
     Tab,
     Single(char),
     Unicode(&'a str),
+    Converted([char; 4], usize),
 }
 
 fn grapheme_units(
@@ -265,17 +268,49 @@ fn utf16_runs(
     (text, runs)
 }
 
+fn converted_units(
+    decoder: Utf16Decoder,
+    page: LegacyCodePage,
+    bytes: &[u8],
+    offset: u64,
+) -> impl Iterator<Item = Unit<'_>> {
+    let mut index = 0;
+    std::iter::from_fn(move || {
+        let remaining = &bytes[index..];
+        let first = *remaining.first()?;
+        if decoder.aligned(offset + index as u64)
+            && let Some((character, width)) = decoder
+                .word(remaining)
+                .and_then(|word| utf16_scalar(decoder, remaining, word))
+        {
+            index += width;
+            return Some(Unit::Converted(character, page, width));
+        }
+        index += 1;
+        Some(Unit::Byte(first))
+    })
+}
+
 impl<'a> Unit<'a> {
     fn len(&self) -> usize {
         match self {
             Self::Byte(_) => 1,
-            Self::Unicode(_, bytes) => *bytes,
+            Self::Unicode(_, bytes) | Self::Converted(_, _, bytes) => *bytes,
         }
     }
 
     fn glyph(self, decoder: TextDecoder<'_>) -> Glyph<'a> {
         match self {
             Self::Byte(byte) => Glyph::Single(decoder.glyph(byte)),
+            Self::Converted(character, page, _) => {
+                let mut bytes = [0; 4];
+                let encoded = page.encode(character, &mut bytes);
+                let mut chars = [' '; 4];
+                for (character, &byte) in chars.iter_mut().zip(encoded) {
+                    *character = pc_glyph(byte);
+                }
+                Glyph::Converted(chars, encoded.len())
+            }
             Self::Unicode(text, _) => match text.as_bytes() {
                 [ascii] => Glyph::Single(pc_glyph(*ascii)),
                 _ if text.contains(unsafe_terminal_character) || text.cell_width() == 0 => {
@@ -293,6 +328,7 @@ impl Glyph<'_> {
             Self::Tab => 8 - column % 8,
             Self::Single(_) => 1,
             Self::Unicode(text) => usize::from(text.cell_width()),
+            Self::Converted(_, width) => *width,
         }
     }
 }
@@ -382,6 +418,10 @@ impl TextLayout<'_> {
         let limit = self.row_bytes().min(bytes.len());
         let bytes = &bytes[..bytes.len().min(limit + ROW_LOOKAHEAD)];
         if let TextDecoder::Utf16(decoder) = self.decoder {
+            if let Some(page) = decoder.page {
+                let units = converted_units(decoder, page, bytes, offset);
+                return self.consume_units(bytes, offset, limit, units, emit);
+            }
             let (text, runs) = utf16_runs(decoder, bytes, offset, self.line_feed);
             let units = runs.into_iter().flat_map(|run| {
                 let (text, raw) = match run {
@@ -436,7 +476,7 @@ impl TextLayout<'_> {
                 continue;
             }
             let tab = match unit {
-                Unit::Unicode("\t", _) => true,
+                Unit::Unicode("\t", _) | Unit::Converted('\t', _, _) => true,
                 Unit::Byte(b'\t') => !matches!(self.decoder, TextDecoder::Utf16(_)),
                 _ => false,
             };
@@ -446,7 +486,10 @@ impl TextLayout<'_> {
                 unit.glyph(self.decoder)
             };
             let next = column + glyph.columns(column);
-            if next > self.columns && matches!(glyph, Glyph::Unicode(_)) && column != 0 {
+            if next > self.columns
+                && matches!(glyph, Glyph::Unicode(_) | Glyph::Converted(_, _))
+                && column != 0
+            {
                 break;
             }
             let next = next.min(self.columns);
@@ -505,7 +548,8 @@ impl TextLayout<'_> {
         // If the read starts in an unfinished physical line, skip to the first
         // known boundary. With no boundary in range, align from the current row.
         let first = if start == 0 {
-            0
+            usize::from(matches!(self.decoder, TextDecoder::Utf16(decoder)
+                if decoder.page.is_some() && !decoder.aligned(0)))
         } else {
             (0..at)
                 .find_map(|index| {
@@ -530,7 +574,7 @@ impl TextLayout<'_> {
             starts.push_back(row);
             row += self.next(&bytes[row..], start + row as u64);
         }
-        starts.front().copied().unwrap_or(0)
+        starts.front().copied().unwrap_or(first)
     }
 }
 
@@ -711,6 +755,16 @@ impl<S: ByteSource> Ui<S> {
                         frame.buffer_mut()[(x, y)]
                             .set_char(character)
                             .set_style(style);
+                    }
+                    Glyph::Converted(characters, _) => {
+                        let start = visible.start - columns.start;
+                        for (column, &character) in
+                            characters[start..start + width].iter().enumerate()
+                        {
+                            frame.buffer_mut()[(x + column as u16, y)]
+                                .set_char(character)
+                                .set_style(style);
+                        }
                     }
                     Glyph::Unicode(text) => {
                         let buffer = frame.buffer_mut();

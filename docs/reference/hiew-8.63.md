@@ -463,11 +463,25 @@ Closing the chart with Enter or Esc restores the chooser's previous highlight.
 F1 opens chart Help over the preview. Hiewbie includes CP866 in the chart order
 as an additional built-in profile.
 
-The original F8 selector displays a Unicode OEM table and enables its F4 code
-page prompt and F6 alignment control when that entry is highlighted.
-Hiewbie stages alignment for UTF-16 in the chooser and preserves the byte
-offset on confirmation. Original F8 chooser geometry and the Unicode code
-page conversion remain open. F9 in
+The original F8 selector displays a Unicode OEM table and enables F4 CodePg
+and F6 alignment when that entry is highlighted. Windows Console
+observations confirmed a five-digit decimal field with a native caret.
+Enter applies the number to the staged row, and a second Enter commits the
+chooser. Invalid 99999 opens an error and Enter returns to the field.
+On the same UTF-16LE input, pages 1251 and 866 emitted distinct best-fit PC
+glyphs. Page 65001 displayed the UTF-8 output bytes through the PC console
+glyph map, including all three bytes of the source BOM. The captured
+65001 frame left the last fixture line blank. Hiewbie lays out all three
+source lines. The odd profile advanced the origin to byte 1 of a generated
+file with a single-byte prefix.
+
+Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
+As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
+all hosts. A numeric selection can override those aliases. The direct
+UTF-16LE and UTF-16BE profiles preserve their existing Unicode display and
+raw malformed-byte fallback. Full F8 chooser geometry, host-dependent
+aliases, and the complete modern Windows conversion matrix remain open.
+F9 in
 view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9

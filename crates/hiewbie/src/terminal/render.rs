@@ -1134,7 +1134,7 @@ pub(super) fn render_input_field(frame: &mut Frame<'_>, field: Rect, input: &str
     }
 }
 
-fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &str) {
+pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &str) {
     let content = dialog_surface(frame, area, 48, 5, "", ERROR_PANEL);
     let offset = content.height.saturating_sub(1) / 2;
     frame.render_widget(

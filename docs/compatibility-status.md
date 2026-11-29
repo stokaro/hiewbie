@@ -97,7 +97,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
 | EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
-| EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover selection, cancellation, byte offsets, and line endings. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case mappings and encoding-aware editing remain pending. |
+| EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover selection, cancellation, byte offsets, and line endings. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case mappings and encoding-aware editing remain pending. |
 
 ## ADDR
 
@@ -232,7 +232,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | TERM-007 | Implemented | [Input], [README]: Fn/media-key conflicts and Ctrl fallbacks documented; no settings changed. |
 | TERM-008 | Partial | [T], [Input], [Commands]: Ctrl alternatives and keyboard profile/header dialogs; comprehensive command-menu access pending. |
 | TERM-009 | Implemented | [T], [P]: bracketed paste identified and rejected without command execution. |
-| TERM-010 | Partial | [T], [CLI], [ACLI], [N]: native/Unicode paths and escaping of metadata, decoder text and errors; Unicode document decoding and full width corpus pending. |
+| TERM-010 | Partial | [T], [CLI], [ACLI], [N]: native/Unicode paths and escaping of metadata, decoder text and errors; Native UTF-8, UTF-16 and numeric legacy output preserve byte spans. Full width corpus and host conversion parity pending. |
 | TERM-011 | Implemented | [T], [P]: tiny/narrow/large cells and real PTY resize. |
 | TERM-012 | Partial | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Native mouse acquisition, the INI opt-out, and normal mouse cleanup have Unix PTY coverage. Native ConPTY and emulator appearance remain open. |
 | TERM-013 | Planned | No implementation or test evidence yet; the full specification entry remains required. |

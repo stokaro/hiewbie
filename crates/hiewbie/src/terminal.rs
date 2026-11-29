@@ -1126,6 +1126,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Input(_) | Dialog::Fill(_)) => true,
             Some(Dialog::Search(search)) => search.help.is_none(),
+            Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
