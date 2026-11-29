@@ -19,7 +19,12 @@ fn complete_manifest_and_explicit_baselines_are_valid() {
     assert_eq!(manifest.supplemental_artifacts.len(), 1);
     for target in &manifest.targets {
         assert_eq!(target.evidence_status, Pending::Pending);
-        assert_eq!(target.build.compiler, "1.90.0");
+        let expected_compiler = if target.triple == "aarch64-unknown-freebsd" {
+            "1.98.0"
+        } else {
+            "1.90.0"
+        };
+        assert_eq!(target.build.compiler, expected_compiler);
     }
 }
 
@@ -50,6 +55,17 @@ fn missing_duplicate_or_optional_required_targets_fail() {
 
 #[test]
 fn archive_and_platform_contracts_cannot_silently_change() {
+    let mut manifest = fixture();
+    manifest.targets[0].build.compiler = "1.98.0".into();
+    assert!(manifest.validate().is_err());
+    let mut manifest = fixture();
+    let arm_freebsd = manifest
+        .targets
+        .iter_mut()
+        .find(|target| target.triple == "aarch64-unknown-freebsd")
+        .unwrap();
+    arm_freebsd.build.compiler = "1.90.0".into();
+    assert!(manifest.validate().is_err());
     let mut manifest = fixture();
     manifest.targets[0].artifact_template = "hiewbie-{version}-mac.dmg".into();
     assert!(manifest.validate().is_err());

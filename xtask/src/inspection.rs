@@ -670,12 +670,10 @@ pub fn assess(
         }
         System::Freebsd => {
             if metadata.elf_osabi != Some(9)
-                || !metadata
-                    .interpreter
-                    .as_deref()
-                    .is_some_and(|value| value.contains("/ld-elf"))
+                || metadata.interpreter.as_deref() != Some("/libexec/ld-elf.so.1")
+                || !metadata.glibc_versions.is_empty()
             {
-                return (Mismatch, Unknown, vec!["FreeBSD OSABI and loader evidence are required; generic ELF machine equality is insufficient.".into()]);
+                return (Mismatch, Unknown, vec!["FreeBSD ELF64 requires OSABI FreeBSD, interpreter /libexec/ld-elf.so.1, and FreeBSD library ABI.".into()]);
             }
             (Complete, Unknown, vec!["FreeBSD loader/OSABI and dependencies inspected. Minimum-release syscall/library compatibility requires the selected guest runtime test.".into()])
         }
