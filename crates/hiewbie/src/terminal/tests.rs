@@ -2191,7 +2191,18 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
     key(&mut ui, KeyCode::Insert);
     assert!(screen(&mut ui, 80, 25).contains("FRI"));
     shifted(&mut ui, 6);
-    assert!(screen(&mut ui, 80, 25).contains("Move and insert block"));
+    let insert = screen(&mut ui, 80, 25);
+    assert_eq!(
+        insert
+            .lines()
+            .nth(12)
+            .unwrap()
+            .chars()
+            .skip(18)
+            .take(44)
+            .collect::<String>(),
+        "║          Move and insert block           ║"
+    );
     key(&mut ui, KeyCode::Char('y'));
     assert!(ui.editor.is_inserting());
     assert_eq!(ui.editor.cursor().get(), 8);

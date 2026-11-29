@@ -218,12 +218,11 @@ impl<S: ByteSource> Ui<S> {
                     Line::from(" (Y)es or (N)o ? ").centered(),
                     ERROR_PANEL,
                 );
-                frame.render_widget(
-                    Paragraph::new(confirmation.message())
-                        .centered()
-                        .style(ERROR_PANEL),
-                    body,
-                );
+                let message = confirmation.message();
+                let inset = body.width.saturating_sub(message.len() as u16) / 2;
+                let message_area =
+                    Rect::new(body.x + inset, body.y, body.width - inset, body.height);
+                frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
             }
             Some(Dialog::Resize(confirmation)) => {
                 let body = dialog_surface(frame, area, 52, 6, confirmation.title, PANEL);
