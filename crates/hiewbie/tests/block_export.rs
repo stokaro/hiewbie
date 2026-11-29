@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use hiewbie::file::{BlockExport, ExportOffset, ExportProgress, FileSource};
+use hiewbie::file::{BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
 
@@ -94,6 +94,57 @@ fn block_export_stages_bounded_logical_bytes_and_preserves_the_original() {
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
     assert!(document.is_dirty());
     assert_eq!(document.patches()[0].bytes, [0xFA]);
+}
+
+#[test]
+fn translated_block_export_maps_only_logical_source_bytes_across_chunks() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("export.bin");
+    let original = vec![0x80; MAX_READ_BYTES + 7];
+    let previous = vec![0x80; original.len() + 3];
+    fs::write(&source, &original).unwrap();
+    fs::write(&output, &previous).unwrap();
+    let mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    document
+        .overwrite(FileOffset::new(MAX_READ_BYTES as u64 + 1), &[0x82])
+        .unwrap();
+    let mut map = std::array::from_fn(|index| index as u8);
+    map[0x80] = 0x81;
+    map[0x81] = 0x82;
+    map[0x82] = 0;
+    let block = range(1, MAX_READ_BYTES as u64 + 3);
+    let mut operation = BlockExport::begin_with_format(
+        &document,
+        block,
+        &output,
+        absolute(2),
+        true,
+        ExportFormat::Xlt(Box::new(map)),
+    )
+    .unwrap()
+    .unwrap();
+    for _ in 0..4 {
+        assert!(matches!(
+            operation.step(&mut document).unwrap(),
+            ExportProgress::Staging { .. }
+        ));
+    }
+    assert_eq!(fs::read(&output).unwrap(), previous);
+    assert_eq!(
+        operation.step(&mut document).unwrap(),
+        ExportProgress::Complete {
+            block_bytes: block.len
+        },
+    );
+    let mut expected = previous;
+    expected[2..MAX_READ_BYTES + 5].fill(0x81);
+    expected[MAX_READ_BYTES + 2] = 0;
+    assert_eq!(fs::read(output).unwrap(), expected);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::metadata(source).unwrap().modified().unwrap(), mtime);
+    assert!(document.is_dirty());
 }
 
 #[test]

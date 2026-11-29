@@ -8,7 +8,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
-use super::block::{BlockField, BlockWrite};
+use super::block::BlockField;
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::pe_header;
@@ -216,6 +216,12 @@ impl<S: ByteSource> Ui<S> {
             render_mode_picker(frame, area, picker);
             return;
         }
+        if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
+            if !self.export_in_progress {
+                dialog.render(frame, area);
+            }
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => render_prompt(frame, area, input),
             Some(Dialog::BlockTransfer(confirmation)) => {
@@ -259,11 +265,6 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Fill(input)) => super::fill::render_fill(frame, area, input),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
-            Some(Dialog::BlockWrite(dialog)) => {
-                if !self.export_in_progress {
-                    render_block_write(frame, area, dialog);
-                }
-            }
             Some(Dialog::Integer(input)) => input.render(frame, area),
             Some(Dialog::IntegerChoice(index)) => {
                 super::integer_edit::render_choices(frame, area, *index)
@@ -277,6 +278,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Help(_)
                 | Dialog::Strings(_)
                 | Dialog::Mode(_)
+                | Dialog::BlockWrite(_)
                 | Dialog::TextEncoding(_),
             )
             | None => {}
@@ -569,6 +571,16 @@ impl<S: ByteSource> Ui<S> {
             render_wide_function_bar(frame, area, &labels, &disabled, true);
             return;
         }
+        if let Some(Dialog::BlockWrite(dialog)) = self.dialog.as_ref()
+            && !self.export_in_progress
+        {
+            let mut labels = [""; 10];
+            if dialog.focus == BlockField::File {
+                labels[8] = "Files";
+            }
+            render_function_slots(frame, area, &labels, &[9]);
+            return;
+        }
         let labels = if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
             Some([""; 10])
         } else {
@@ -660,9 +672,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
                     Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
-                }
-                Some(Dialog::BlockWrite(_)) => {
-                    Some(" Tab field | Enter accept | Ctrl+U clear | Esc cancel ")
                 }
                 _ => None,
             }
@@ -1297,54 +1306,6 @@ pub(super) fn render_patterned_field(
     );
     if active {
         frame.set_cursor_position((field.x + width, field.y));
-    }
-}
-
-fn render_block_write(frame: &mut Frame<'_>, area: Rect, dialog: &BlockWrite) {
-    let panel = PANEL;
-    let content = dialog_surface(frame, area, 68, 11, " Write block ", panel);
-    let first = dialog.range.offset.get();
-    let last = first + dialog.range.len - 1;
-    let length = dialog.range.len;
-    let lines = [
-        format!("Block  {first:08X}–{last:08X}"),
-        format!("Length {length:08X}/{length}"),
-        "File".into(),
-        "Offset".into(),
-        "Format".into(),
-        dialog
-            .message
-            .as_deref()
-            .unwrap_or("Blank offset starts at zero. * appends.")
-            .into(),
-    ];
-    for (index, text) in lines
-        .into_iter()
-        .take(usize::from(content.height))
-        .enumerate()
-    {
-        frame.render_widget(
-            Paragraph::new(text).style(panel),
-            row(content, index as u16),
-        );
-    }
-    for (index, input, focus) in [
-        (2, dialog.file.as_str(), BlockField::File),
-        (3, dialog.offset.as_str(), BlockField::Offset),
-        (4, "Raw bytes", BlockField::Format),
-    ] {
-        if content.height <= index || content.width <= 8 {
-            continue;
-        }
-        let field = Rect::new(content.x + 8, content.y + index, content.width - 8, 1);
-        let focused = focus == dialog.focus;
-        let style = if focused { SELECTED } else { panel };
-        let input = escaped_text(input);
-        let tail = visible_tail(&input, field.width - 1);
-        frame.render_widget(Paragraph::new(tail).style(style), field);
-        if focused && focus != BlockField::Format {
-            frame.set_cursor_position((field.x + Span::raw(tail).width() as u16, field.y));
-        }
     }
 }
 

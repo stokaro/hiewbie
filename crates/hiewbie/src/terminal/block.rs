@@ -1,11 +1,24 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use hiewbie::file::ExportOffset;
+use hiewbie::file::{ExportFormat, ExportOffset};
 use hiewbie_core::formats::FileRange;
+use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{ByteSource, FileOffset, parse_goto};
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use ratatui::layout::{Margin, Rect};
+use ratatui::style::Color;
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
 
+use super::mouse::{ListGesture, ListPointer};
+use super::render::{
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow,
+    render_patterned_field, row, text_table_surface,
+};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
+use crate::hiew_xlt::TextTables;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct BlockExportRequest {
@@ -13,6 +26,7 @@ pub(super) struct BlockExportRequest {
     pub(super) path: PathBuf,
     pub(super) offset: ExportOffset,
     pub(super) replace_existing: bool,
+    pub(super) format: ExportFormat,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,23 +37,157 @@ pub(super) enum BlockField {
 }
 
 pub(super) struct BlockWrite {
-    pub(super) range: FileRange,
-    pub(super) file: String,
-    pub(super) offset: String,
+    range: FileRange,
+    file: String,
+    offset: String,
     pub(super) focus: BlockField,
-    pub(super) message: Option<String>,
+    message: Option<String>,
+    tables: Arc<[TranslationTable]>,
+    selected: usize,
+    first: usize,
+    pub(super) pointer: ListPointer,
+    table_accepted: bool,
     confirming: bool,
 }
 
 impl BlockWrite {
-    pub(super) fn new(range: FileRange) -> Self {
+    pub(super) fn new(range: FileRange, tables: TextTables) -> Self {
+        let (tables, message) = match tables {
+            Ok(tables) => (tables, None),
+            Err(error) => (Arc::default(), Some(escaped_text(&error))),
+        };
         Self {
             range,
             file: String::new(),
             offset: String::new(),
             focus: BlockField::File,
-            message: None,
+            message,
+            tables,
+            selected: 0,
+            first: 0,
+            pointer: ListPointer::default(),
+            table_accepted: false,
             confirming: false,
+        }
+    }
+
+    fn choosing_table(&self) -> bool {
+        self.focus == BlockField::Format && !self.table_accepted
+    }
+
+    fn selected_table(&self) -> Option<&TranslationTable> {
+        self.selected
+            .checked_sub(1)
+            .and_then(|index| self.tables.get(index))
+    }
+
+    fn loss_warning(&self) -> Option<&'static str> {
+        self.selected_table()
+            .filter(|table| !table.output_is_reversible())
+            .map(|_| "This XLT can map distinct source bytes to the same byte.")
+    }
+
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let surface = dialog_surface_with_tinted_shadow(
+            frame,
+            area,
+            70,
+            9,
+            Line::from(" Write block ").centered(),
+            PANEL,
+        );
+        let content = surface.content;
+        let first = self.range.offset.get();
+        let last = first + self.range.len - 1;
+        let length = self.range.len;
+        let format = self
+            .selected_table()
+            .map_or("As Is", TranslationTable::name);
+        for (index, label) in [
+            format!("  Block: {first:08X}-{last:08X}"),
+            format!(" BlkLen: {length:08X}/{length}"),
+            "   File:".into(),
+            " Offset:".into(),
+            format!("  Table: {format}"),
+        ]
+        .into_iter()
+        .take(usize::from(content.height))
+        .enumerate()
+        {
+            frame.render_widget(
+                Paragraph::new(label).style(PANEL),
+                row(content, index as u16),
+            );
+        }
+        if content.height >= 4 && content.width > 31 {
+            frame.render_widget(
+                Paragraph::new("('*' = append)").style(PANEL),
+                Rect::new(content.x + 31, content.y + 3, content.width - 31, 1),
+            );
+        }
+        for (index, input, field, width) in [
+            (2, self.file.as_str(), BlockField::File, 54),
+            (3, self.offset.as_str(), BlockField::Offset, 21),
+        ] {
+            let active = self.focus == field;
+            if index < content.height
+                && (index == 2 || self.focus != BlockField::File || !input.is_empty())
+            {
+                let field = Rect::new(
+                    content.x + 9,
+                    content.y + index,
+                    content.width.saturating_sub(10).min(width),
+                    1,
+                );
+                let style = if active { ACTIVE_SEARCH_FIELD } else { PANEL };
+                render_patterned_field(frame, field, input, style, active);
+            }
+        }
+        if self.choosing_table() {
+            self.render_tables(frame, area);
+        } else {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+        }
+        if let Some(message) = self.message.as_deref().or_else(|| self.loss_warning()) {
+            frame.render_widget(
+                Paragraph::new(message).centered().style(PANEL),
+                row(area, area.height - 1),
+            );
+        }
+    }
+
+    fn render_tables(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let count = self.tables.len() + 3;
+        let surface = text_table_surface(frame, area, count as u16 + 4, Line::default());
+        let mut content = surface.content.inner(Margin::new(1, 0));
+        let height = content.height.min(area.height.saturating_sub(8).max(3));
+        content.y += (content.height - height) / 2;
+        content.height = height;
+        let visible = usize::from(height).max(1);
+        self.first = self
+            .first
+            .clamp(self.selected.saturating_sub(visible - 1), self.selected)
+            .min(count.saturating_sub(visible));
+        self.pointer
+            .frame(content, self.first, self.tables.len() + 1, surface.close);
+        for (visible_row, index) in (self.first..count).take(usize::from(height)).enumerate() {
+            let (label, disabled) = match index {
+                0 => ("As Is", false),
+                index if index <= self.tables.len() => (self.tables[index - 1].name(), false),
+                index if index == self.tables.len() + 1 => ("Unicode OEM/Even", true),
+                _ => ("Utf-8", true),
+            };
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else if disabled {
+                HEADER.fg(Color::Gray)
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+            frame.render_widget(
+                Paragraph::new(label).style(style),
+                row(content, visible_row as u16),
+            );
         }
     }
 
@@ -65,6 +213,9 @@ impl BlockWrite {
             path: PathBuf::from(&self.file),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
+            format: self.selected_table().map_or(ExportFormat::Raw, |table| {
+                ExportFormat::Xlt(Box::new(*table.output_map()))
+            }),
         })
     }
 
@@ -96,7 +247,11 @@ impl BlockWrite {
                 self.parse_offset()?;
                 self.focus = BlockField::Format;
             }
-            BlockField::Format => return self.request().map(Some),
+            BlockField::Format => {
+                let request = self.request()?;
+                self.table_accepted = true;
+                return Ok(Some(request));
+            }
         }
         self.message = None;
         Ok(None)
@@ -105,6 +260,15 @@ impl BlockWrite {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn block_write_key(&mut self, mut dialog: BlockWrite, key: KeyEvent) -> UiAction {
+        dialog.pointer.reset();
+        if key.code == KeyCode::Esc && dialog.choosing_table() {
+            dialog.focus = BlockField::Offset;
+            dialog.selected = 0;
+            dialog.first = 0;
+            dialog.message = None;
+            self.dialog = Some(Dialog::BlockWrite(dialog));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             self.notice("Block export dialog canceled");
             return UiAction::Continue;
@@ -120,8 +284,25 @@ impl<S: ByteSource> Ui<S> {
             }
         } else {
             dialog.confirming = false;
+            dialog.table_accepted = false;
             dialog.message = None;
             match (key.code, key.modifiers) {
+                (KeyCode::Up | KeyCode::Left, KeyModifiers::NONE) if dialog.choosing_table() => {
+                    dialog.selected = dialog.selected.saturating_sub(1);
+                }
+                (KeyCode::Down | KeyCode::Right, KeyModifiers::NONE) if dialog.choosing_table() => {
+                    dialog.selected = (dialog.selected + 1).min(dialog.tables.len());
+                }
+                (KeyCode::Home | KeyCode::PageUp, KeyModifiers::NONE)
+                    if dialog.choosing_table() =>
+                {
+                    dialog.selected = 0;
+                }
+                (KeyCode::End | KeyCode::PageDown, KeyModifiers::NONE)
+                    if dialog.choosing_table() =>
+                {
+                    dialog.selected = dialog.tables.len();
+                }
                 (KeyCode::Tab | KeyCode::Down, KeyModifiers::NONE) => dialog.change_field(false),
                 (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
                     dialog.change_field(true);
@@ -152,6 +333,30 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::BlockWrite(dialog));
         UiAction::Continue
+    }
+
+    pub(super) fn block_write_mouse(
+        &mut self,
+        event: MouseEvent,
+        now: std::time::Instant,
+    ) -> Option<UiAction> {
+        let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog else {
+            return None;
+        };
+        let code = match dialog.pointer.gesture(event, now)? {
+            ListGesture::Select(row) => {
+                dialog.selected = row;
+                return Some(UiAction::Continue);
+            }
+            ListGesture::Activate(row) => {
+                dialog.selected = row;
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+            ListGesture::Close => KeyCode::Esc,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
 
     pub(super) fn confirm_block_output(&mut self) {

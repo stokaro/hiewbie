@@ -494,7 +494,7 @@ beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping. Invalid table
 files report an error when opening F8, with the built-in choices still
 available. The input and case maps are used by the Text [search](#search)
-dialog. Block export continues to write raw bytes.
+dialog. The output maps are also available in the F2 block export chooser.
 
 ### Search
 
@@ -566,13 +566,19 @@ moves keep the original cursor position. An insertion into the moving block,
 including its end boundary, leaves the document unchanged. Successful
 transfers clear the mark and invalidate positions tied to the old layout.
 
-F2 opens raw block export. Enter accepts the path, output offset, and raw
-format in sequence. Tab and Shift+Tab move between fields. A blank offset is
-zero, a number is an absolute file position, and `*` appends. An existing
-destination requires explicit confirmation. Existing bytes outside the
-destination span are preserved. An output offset past EOF creates a zero-filled
-gap. Esc during staging cancels the export before commit. Export is available
-for a read-only source and requires a distinct regular output file.
+F2 opens Write block. Enter accepts the path and output offset, then opens
+the table chooser. Tab and Shift+Tab move between fields. A blank offset is
+zero, a number is an absolute file position, and `*` appends. **As Is** is
+the default and writes the raw logical bytes. Select a named XLT to apply
+its output map to each byte of the marked range. The result has the same
+length. The chooser warns if the map can merge distinct source bytes.
+The Unicode and UTF-8 entries and the F9 output file chooser are unavailable.
+
+An existing destination requires explicit confirmation. Existing bytes
+outside the destination span are preserved. An output offset past EOF
+creates a zero-filled gap. Esc from the table chooser returns to the offset
+field. Esc during staging cancels the export before commit. Export is
+available for a read-only source and requires a distinct regular output file.
 
 ## Analysis contexts
 
