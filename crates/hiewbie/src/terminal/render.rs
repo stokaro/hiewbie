@@ -233,6 +233,15 @@ impl<S: ByteSource> Ui<S> {
             help.render(frame, area);
             return;
         }
+        let shortcut_close = match self.dialog.as_ref() {
+            Some(Dialog::KeyHints(hints)) => Some(self.render_key_hints(frame, area, hints)),
+            Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
+            _ => None,
+        };
+        if let Some(close) = shortcut_close {
+            self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            return;
+        }
         self.render_function_bar(frame, row(area, area.height - 1));
         if let Some(save) = &self.save_display {
             use super::SaveDisplay;
@@ -390,6 +399,8 @@ impl<S: ByteSource> Ui<S> {
             Some(
                 Dialog::Calculator
                 | Dialog::Help(_)
+                | Dialog::KeyHints(_)
+                | Dialog::License(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)

@@ -87,9 +87,9 @@ impl HelpTopic {
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
-            Self::Edit(ViewMode::Text) => [TEXT_EDIT, &[], &[]],
-            Self::Edit(ViewMode::Hex) => [HEX_EDIT, &[], &[]],
-            Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Text) => [TEXT_EDIT, MODIFIER_FALLBACKS, &[]],
+            Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
+            Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Search => [FIND, &[], &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -359,7 +359,11 @@ const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
 const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen as UTF-8");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
-const INFORMATION: Entry = key("Ctrl-Alt", "Show file information (planned)");
+const INFORMATION: Entry = key("Ctrl-Alt", "License via I here; Tab lists modifier keys");
+const MODIFIER_FALLBACKS: &[Entry] = &[
+    key("Tab", "Browse the Shift, Ctrl, and Alt function keys"),
+    key("I", "Show license information"),
+];
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
 const COMMENT: Entry = key("Semicolon", "Annotate this offset (planned)");
 const FUNCTIONS: Entry = section(20, "Functions keys");

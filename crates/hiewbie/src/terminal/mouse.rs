@@ -299,6 +299,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn clear_dialog_pointer(&mut self) {
+        self.shortcut_pointer = ListPointer::default();
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
             dialog.pointer.reset();
         }
@@ -326,6 +327,13 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             });
+        }
+        if matches!(self.dialog, Some(Dialog::KeyHints(_) | Dialog::License(_))) {
+            return matches!(
+                self.shortcut_pointer.gesture(event, now),
+                Some(ListGesture::Close)
+            )
+            .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
             return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))

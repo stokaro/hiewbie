@@ -101,6 +101,13 @@ F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.
 
+In the editor's F1 Help, Tab opens the contextual Shift, Ctrl, and Alt
+function-key layers. Left and Right select a layer, Up and Down select a
+binding, and Enter runs it. Unavailable bindings give their reason. Press I
+from Help or the modifier list to see the installed hiewbie version and MIT
+license. Escape returns to the previous screen. These keys also work with
+terminals that send chords but omit individual modifier transitions.
+
 Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's

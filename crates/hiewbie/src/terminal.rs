@@ -11,6 +11,7 @@ mod fill;
 mod help;
 mod hex_view;
 mod integer_edit;
+mod key_hints;
 mod logical_section;
 mod mouse;
 mod patches;
@@ -838,6 +839,8 @@ enum Dialog {
     IntegerChoice(usize),
     Extensions(extensions::ExtensionPicker),
     Help(Help),
+    KeyHints(key_hints::KeyHints),
+    License(key_hints::LicenseReturn),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
@@ -858,6 +861,7 @@ struct Ui<S: ByteSource> {
     pending_nibble: Option<u8>,
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
+    shortcut_pointer: mouse::ListPointer,
     message: String,
     show_hex_message: bool,
     file_access: FileAccess,
@@ -907,6 +911,7 @@ impl<S: ByteSource> Ui<S> {
             pending_nibble: None,
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
+            shortcut_pointer: mouse::ListPointer::default(),
             message: "F1 help | Enter cycle | F4 select mode | F8 headers | Esc quit".into(),
             show_hex_message: false,
             file_access: FileAccess::Read,
@@ -1396,8 +1401,6 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::F(4), KeyModifiers::NONE) => Some(IntegerEditor::ByteBits),
                 (KeyCode::F(5), KeyModifiers::NONE) => Some(IntegerEditor::WordBits),
                 (KeyCode::F(6), KeyModifiers::NONE) => Some(IntegerEditor::DwordBits),
-                (KeyCode::F(3), KeyModifiers::ALT) => Some(IntegerEditor::DwordValue),
-                (KeyCode::F(4), KeyModifiers::ALT) => Some(IntegerEditor::QwordValue),
                 _ => None,
             };
             if let Some(kind) = kind {
@@ -1414,13 +1417,6 @@ impl<S: ByteSource> Ui<S> {
         ) || is_control_char(key, 'l')
         {
             return self.dispatch(Command::OpenCalculator);
-        }
-        if key.code == KeyCode::F(1)
-            && key.modifiers == KeyModifiers::SHIFT
-            && !self.editor.is_editing()
-        {
-            self.open_analysis(AnalysisPage::Profiles);
-            return UiAction::Continue;
         }
         if !self.editor.is_editing() {
             let bookmark = match (key.code, key.modifiers) {
@@ -1488,10 +1484,7 @@ impl<S: ByteSource> Ui<S> {
                 return action;
             }
         }
-        if !self.editor.is_editing()
-            && ((key.code, key.modifiers) == (KeyCode::F(6), KeyModifiers::ALT)
-                || is_control_char(key, 'w'))
-        {
+        if !self.editor.is_editing() && is_control_char(key, 'w') {
             return self.dispatch(Command::OpenStrings);
         }
         if !self.editor.is_editing()
@@ -1500,51 +1493,11 @@ impl<S: ByteSource> Ui<S> {
         {
             return UiAction::Continue;
         }
-        if self.editor.mode() != ViewMode::Text && key.modifiers == KeyModifiers::SHIFT {
-            match key.code {
-                KeyCode::F(2) if !self.editor.is_editing() => return self.confirm_delete_block(),
-                KeyCode::F(5) if !self.editor.is_editing() => {
-                    return self.confirm_block_transfer(BlockTransfer::Copy);
-                }
-                KeyCode::F(6) if !self.editor.is_editing() => {
-                    return self.confirm_block_transfer(BlockTransfer::Move);
-                }
-                KeyCode::F(3) => {
-                    if self.editor.is_read_only() {
-                        self.notice("The document is open read-only");
-                    } else {
-                        self.open_prompt(PromptKind::Insert);
-                    }
-                    return UiAction::Continue;
-                }
-                _ => {}
-            }
+        if let Some(action) = self.modified_function(key.code, key.modifiers) {
+            return action;
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);
-        }
-        if key.code == KeyCode::F(7)
-            && key.modifiers == KeyModifiers::SHIFT
-            && !self.editor.is_editing()
-        {
-            self.repeat_search();
-            return UiAction::Continue;
-        }
-        if key.code == KeyCode::F(9) && key.modifiers == KeyModifiers::ALT && self.code_navigation()
-        {
-            return self.dispatch(Command::ToggleReferenceAlignment);
-        }
-        if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::ALT)
-            && self.editor.is_editing()
-            && self.editor.mode() == ViewMode::Code
-        {
-            return self.dispatch(Command::NopInstruction);
-        }
-        if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::ALT)
-            && !self.editor.is_editing()
-            && self.editor.mode() != ViewMode::Text
-        {
-            return self.open_fill();
         }
         if key.modifiers.contains(KeyModifiers::ALT)
             || (!matches!(key.code, KeyCode::Char(_)) && !key.modifiers.is_empty())
@@ -1936,20 +1889,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn control_key(&mut self, key: KeyEvent) -> UiAction {
-        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::F(2) {
-            return self.dispatch(Command::OpenBlockImport);
-        }
-        if key.modifiers == KeyModifiers::CONTROL && !self.editor.is_editing() {
-            let navigation = match key.code {
-                KeyCode::Backspace | KeyCode::Char('h') => Some(FileNavigation::History),
-                KeyCode::F(9) => Some(FileNavigation::Arguments),
-                KeyCode::F(11) => Some(FileNavigation::PreviousArgument),
-                KeyCode::F(12) => Some(FileNavigation::NextArgument),
-                _ => None,
-            };
-            if let Some(navigation) = navigation {
-                return self.dispatch(Command::FileNavigation(navigation));
-            }
+        if key.modifiers == KeyModifiers::CONTROL
+            && !self.editor.is_editing()
+            && matches!(key.code, KeyCode::Backspace | KeyCode::Char('h'))
+        {
+            return self.dispatch(Command::FileNavigation(FileNavigation::History));
         }
         if key.modifiers.intersects(
             KeyModifiers::ALT | KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META,
@@ -1959,22 +1903,10 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match key.code {
-            KeyCode::F(5) | KeyCode::Char('x' | 'X') if key.modifiers == KeyModifiers::CONTROL => {
+            KeyCode::Char('x' | 'X') if key.modifiers == KeyModifiers::CONTROL => {
                 self.dispatch(Command::OpenDisplayBase)
             }
-            KeyCode::F(1)
-                if key.modifiers == KeyModifiers::CONTROL && !self.editor.is_editing() =>
-            {
-                self.cycle_bitness()
-            }
-            KeyCode::F(8) if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
-                self.open_text_encoding(true);
-                UiAction::Continue
-            }
-            KeyCode::F(6) if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
-                self.toggle_text_tabs()
-            }
-            KeyCode::F(6) | KeyCode::Char('t' | 'T')
+            KeyCode::Char('t' | 'T')
                 if key.modifiers == KeyModifiers::CONTROL && self.code_navigation() =>
             {
                 self.dispatch(Command::NextReference)
@@ -2095,6 +2027,24 @@ impl<S: ByteSource> Ui<S> {
                 self.text_encoding_key(picker, key);
                 return UiAction::Continue;
             }
+            Dialog::KeyHints(hints) => {
+                self.shortcut_pointer.reset();
+                return self.key_hints_key(hints, key);
+            }
+            Dialog::License(origin) => {
+                self.shortcut_pointer.reset();
+                self.dialog = Some(
+                    if key.code == KeyCode::Esc
+                        || is_control_char(key, 'c')
+                        || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
+                    {
+                        origin.restore()
+                    } else {
+                        Dialog::License(origin)
+                    },
+                );
+                return UiAction::Continue;
+            }
             Dialog::ReferenceMiss if self.return_from_string_reference() => {
                 return UiAction::Continue;
             }
@@ -2150,8 +2100,14 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::Input(input) => input,
             Dialog::Help(mut help) => {
-                if !help.closes(key) {
-                    self.dialog = Some(Dialog::Help(help));
+                help.clear_pointer();
+                match (key.code, key.modifiers) {
+                    (KeyCode::Tab, KeyModifiers::NONE) => self.open_key_hints(help),
+                    (KeyCode::Char('i' | 'I'), KeyModifiers::NONE) => {
+                        self.dialog = Some(Dialog::License(key_hints::LicenseReturn::Help(help)));
+                    }
+                    _ if !help.closes(key) => self.dialog = Some(Dialog::Help(help)),
+                    _ => {}
                 }
                 return UiAction::Continue;
             }

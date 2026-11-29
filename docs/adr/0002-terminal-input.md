@@ -98,6 +98,31 @@ unsupported states precede instruction text so an 80-column viewport retains
 the distinction. Parser and decoder budgets are specified in
 [ADR 0004](0004-analysis-backends.md).
 
+## Modifier input and fallback
+
+HIEW 8.63 on Windows shows a contextual function-key bar while Shift, Ctrl, or
+Alt is held. Pressing Ctrl and Alt together shows the original program's license
+information. This observation comes from a user running the original. The
+exact layer labels, release and focus behavior, and dialog geometry still need
+paired captures.
+
+hiewbie exposes the Shift, Ctrl, and Alt layers through Tab in the editor's F1
+Help. The layer menu shares resolution with the editor's modified F-key
+dispatch. I in Help or the layer menu opens hiewbie's own license information.
+The menu uses ordinary navigation keys with no modified F-key dependency.
+
+The locked [Crossterm Windows key parser][crossterm-win-keys] discards standalone
+Shift, Ctrl, and Alt records. A native implementation needs to preserve these
+records in the foreground console input reader and qualify the behavior in
+ConHost and Windows Terminal. Legacy VT streams can omit these events. A
+terminal that supports the [Kitty keyboard protocol][kitty-keys] can provide
+independent modifier press and release through its event-type and all-keys
+reporting flags. Check focus-loss handling, right Alt/AltGr, and cleanup in the
+same transport before enabling the held behavior.
+
+[crossterm-win-keys]: https://docs.rs/crate/crossterm/0.29.0/source/src/event/sys/windows/parse.rs
+[kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
+
 ## Unresolved terminal work
 
 Enhanced keyboard negotiation (Kitty/CSI-u), configurable bindings, a command

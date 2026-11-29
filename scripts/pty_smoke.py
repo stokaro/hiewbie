@@ -53,6 +53,7 @@ FIXTURE_BYTES = bytes(range(256)) * 4
 FIXTURE_NAME = "данные-é.bin"
 
 ESC = b"\x1b"
+F1 = b"\x1bOP"
 F2 = b"\x1bOQ"
 F3 = b"\x1bOR"
 F4 = b"\x1bOS"
@@ -1565,6 +1566,25 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
             session.expect_file(original, mtime_ns=mtime)
 
 
+def modifier_help(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "legacy input modifier layers and license") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F1, "Open editor Help", expect_output=b"Tab lists modifier keys")
+        session.send(b"\t", "Show Shift functions", expect_output=b"Shift function keys")
+        session.send(RIGHT, "Show Ctrl functions", expect_output=b"Ctrl")
+        session.send(RIGHT, "Show Alt functions", expect_output=b"Alt")
+        session.send(b"i", "Show the hiewbie license", expect_output=b"MIT")
+        session.send(ESC, "Return from License")
+        session.send(LEFT, "Return to the Ctrl layer")
+        session.send(LEFT, "Return to the Shift layer")
+        session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        session.send(ESC, "Close decoder profiles")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def tall_text_viewport(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "tall.txt"
@@ -2679,6 +2699,8 @@ def main() -> int:
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
             quit_with_saved_timestamp(binary, root / "quit-timestamp")
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
+            modifier_help(binary, root / "modifier-help")
+            print("PASS: legacy PTY modifier layers, command activation, and license information")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             structural_restore(binary, root / "structural-restore")

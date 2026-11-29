@@ -4667,3 +4667,77 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn modifier_layers_run_contextual_keys_and_explain_missing_block() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Tab lists modifier keys"));
+    key(&mut ui, KeyCode::Tab);
+    let shift = screen(&mut ui, 80, 25);
+    assert!(shift.contains("Shift function keys"));
+    assert!(shift.contains("Finish marking a block first"));
+    assert!(shift.lines().last().unwrap().contains("3Insert"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::KeyHints(_))));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(
+        ui.dialog,
+        Some(Dialog::Input(InputDialog {
+            kind: PromptKind::Insert,
+            ..
+        }))
+    ));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Right);
+    let control = screen(&mut ui, 80, 25);
+    assert!(control.contains("Ctrl function keys"));
+    assert!(control.lines().last().unwrap().contains("5Base"));
+    key(&mut ui, KeyCode::Right);
+    let alt = screen(&mut ui, 80, 25);
+    assert!(alt.contains("Alt function keys"));
+    assert!(alt.lines().last().unwrap().contains("6String"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn license_and_modifier_menu_restore_pending_hex_input() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char('i'));
+    let license = screen(&mut ui, 80, 25);
+    assert!(license.contains("License: MIT"));
+    assert!(license.contains(concat!("hiewbie ", env!("CARGO_PKG_VERSION"))));
+    let (x, y) = close_control(&license);
+    assert_eq!(pointer(&mut ui, Down(Left), x, y), None);
+    assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));
+    assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Left);
+    let alt_edit = screen(&mut ui, 80, 25);
+    assert!(alt_edit.lines().last().unwrap().contains("3Dword"));
+    assert!(alt_edit.lines().last().unwrap().contains("4Qword"));
+    assert!(!alt_edit.lines().last().unwrap().contains("6String"));
+    key(&mut ui, KeyCode::Char('i'));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), alt_edit);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    type_text(&mut ui, "5");
+    assert_eq!(bytes(&mut ui), b"\xa5BCD");
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+}
