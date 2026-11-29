@@ -134,7 +134,13 @@ impl Help {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
         let len = self.len();
-        let height = (len as u16 + 4).min(area.height.saturating_sub(4));
+        let preferred_height = match self.topic {
+            // The observed CodeEdit panel shows 15 commands within 19 rows.
+            // Additional commands scroll within that frame.
+            HelpTopic::Edit(ViewMode::Code) => 19,
+            _ => len as u16 + 4,
+        };
+        let height = preferred_height.min(area.height.saturating_sub(4));
         // Center on the lower middle row for an even console height.
         let center = Rect::new(
             area.x,

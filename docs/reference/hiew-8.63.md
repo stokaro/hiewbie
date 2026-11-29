@@ -78,8 +78,9 @@ prompt. Page Down selects the last row of the next page, and Page Up selects
 the first row of the previous page. Enter and Escape close Help. F1 leaves an
 open Help page in place. Closing Help above an input field restores its caret.
 
-Hiewbie reproduces the frame and paging. It uses independently written command
-descriptions and identifies bindings that are still planned. The complete Help
+Hiewbie reproduces the frame and paging. CodeEdit keeps the 19-row frame
+observed at 80 by 25 and scrolls to additional commands. Hiewbie uses
+independently written command descriptions and identifies bindings that are still planned. The complete Help
 catalog and mouse interaction remain open. The reference rejected a 52 by 17
 console. Hiewbie clips the panel and keeps paging available in narrow terminals.
 [Paired Windows observations](../evidence/hiew-8.63-windows-help.json)

@@ -626,6 +626,10 @@ fn code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles() {
     assert!(edit.lines().nth(4).unwrap().contains("[CodeEdit]"));
     assert!(edit.lines().nth(5).unwrap().contains("Discard"));
     assert!(edit.lines().nth(8).unwrap().contains("F2       - Asm"));
+    key(&mut ui, KeyCode::End);
+    let last = screen(&mut ui, 80, 25);
+    assert!(last.lines().nth(4).unwrap().contains("[CodeEdit]"));
+    assert!(last.contains("Stage a run of bytes at the cursor"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.is_editing());
     assert_eq!(bytes(&mut ui), [0x90; 64]);
