@@ -6,7 +6,7 @@ Native macOS use is a first-class goal.
 **Status: native byte editing and initial executable analysis.** Text/Hex/Code,
 PE/ELF/Mach-O/TE/DOS MZ/NE/NetWare headers and load mappings, x86/ARM-family decoding,
 direct branch navigation, selected symbol/import/export tables, literal search, string
-collection, overwrite transactions, undo/redo, explicit save, and a bounded
+collection, overwrite transactions, undo/redo, pending-patch review/export, explicit save, and a bounded
 x86/AArch64 assembler are implemented. Complete loader metadata, legacy
 parity, the browser UI, and release packages remain planned. See the
 [compatibility ledger](docs/compatibility-status.md).
@@ -80,6 +80,8 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Hex edit | F4 / F5 / F6 | Edit bits in one byte, word, or dword |
 | Hex edit | Alt+F3 / Alt+F4 / Ctrl+T | Enter a dword or qword / choose any integer editor |
 | Integer editor | F9 / Esc | Stage the complete field / cancel this field |
+| View / edit | Ctrl+U / Alt+J | Review pending patches, with original/current ranges and byte previews |
+| Pending patches | Enter / Ctrl+U / F2 | Visit the selected range / return to review / export a reproducible patch without saving the source |
 | Completed block | Alt+F2 | Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
 | Completed block | Shift+F5 / Shift+F6 | Copy or move to the cursor. Insert switches placement and Y stages the transfer |
@@ -176,7 +178,7 @@ visible rows. The headless listing reports each instruction individually.
 | Input | Current interpretation |
 | --- | --- |
 | PE32 / PE32+ | Headers, mappings, entry, ordinary name/ordinal imports and exports, explicit forwarders |
-| ELF32 / ELF64 | Headers, load segments and section-backed `SYMTAB`/`DYNSYM` in either byte order |
+| ELF32 / ELF64 | Extended numbering; program/section records, section-backed `SYMTAB`/`DYNSYM`, REL/RELA scalar relocations and RELR in either byte order ([scope and bounds](docs/elf-structures.md)) |
 | Mach-O32 / Mach-O64 | Every load-command record, section flags/ranges, `LC_MAIN` and baseline `LC_UNIXTHREAD` entries, `SG_HIGHVM`, section relocations and `LC_SYMTAB`/nlist in either byte order |
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |
 | DOS MZ | Load module, initial CS:IP and SS:SP, relocation records, overlay, and segment-relative navigation |
@@ -225,7 +227,8 @@ record, including unresolved names, forwarders and definitions without file
 bytes. Names are escaped before terminal or CLI output.
 
 Coverage is deliberately explicit: PE delay imports and bound-only reconstruction,
-ELF sectionless dynamic lookup, symbol versions and GOT/PLT relocations, and
+ELF compressed content decoding, sectionless dynamic lookup, symbol versions
+and full GOT/PLT loader semantics, and
 Mach-O export tries, dyld binding streams and chained fixups remain open. Parsed
 Mach-O nlist exports do not establish the complete runtime export inventory.
 See [symbol interpretation and bounds](docs/adr/0005-symbol-navigation.md) and

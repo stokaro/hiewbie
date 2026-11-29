@@ -1,0 +1,712 @@
+//! Bounded ELF section inventory. Stored bytes and linked addresses stay distinct.
+
+use super::Layout;
+use crate::formats::{
+    Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
+    MAX_FORMAT_FIELDS, MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS,
+    MAX_FORMAT_TEXT_BYTES, Reader, StructureKind, StructureRecord, StructureStatus, u32_at, u64_at,
+};
+use crate::{ByteSource, MAX_READ_BYTES};
+
+pub(super) const SHT_SYMTAB: u32 = 2;
+pub(super) const SHT_STRTAB: u32 = 3;
+pub(super) const SHT_RELA: u32 = 4;
+pub(super) const SHT_NOBITS: u32 = 8;
+pub(super) const SHT_REL: u32 = 9;
+pub(super) const SHT_DYNSYM: u32 = 11;
+pub(super) const SHT_SYMTAB_SHNDX: u32 = 18;
+pub(super) const SHT_RELR: u32 = 19;
+pub(super) const SHF_TLS: u64 = 0x400;
+pub(super) const SHF_COMPRESSED: u64 = 0x800;
+const MAX_NAME_BYTES: usize = 256;
+
+#[derive(Clone, Copy)]
+pub(super) struct Section {
+    pub index: usize,
+    pub name: u32,
+    pub kind: u32,
+    pub flags: u64,
+    pub address: u64,
+    pub offset: u64,
+    pub size: u64,
+    pub link: u32,
+    pub info: u32,
+    pub alignment: u64,
+    pub entry_size: u64,
+    pub header: u64,
+}
+
+pub(super) fn read<const N: usize, S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    at: u64,
+    limit: usize,
+) -> Result<[u8; N], FormatError> {
+    let mut bytes = [0; N];
+    reader.read_into_with_limit(at, &mut bytes, limit)?;
+    Ok(bytes)
+}
+
+pub(super) fn note<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    text: impl Into<String>,
+) -> Result<(), FormatError> {
+    let text = clipped(text.into());
+    if image.notes.len() < MAX_FORMAT_NOTES && !image.notes.contains(&text) {
+        reader.note(image, text)?;
+    }
+    Ok(())
+}
+
+fn clipped(mut text: String) -> String {
+    const SUFFIX: &str = "... [text capped]";
+    if text.len() > MAX_FORMAT_TEXT_BYTES {
+        let mut end = MAX_FORMAT_TEXT_BYTES - SUFFIX.len();
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push_str(SUFFIX);
+    }
+    text
+}
+
+pub(super) fn room<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    count: usize,
+) -> Result<bool, FormatError> {
+    if count > MAX_FORMAT_RECORDS - image.records.len() {
+        note(
+            reader,
+            image,
+            "ELF structure record limit reached (4096); remaining records are omitted, not an empty table.",
+        )?;
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+pub(super) fn push<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    mut record: StructureRecord,
+) -> Result<bool, FormatError> {
+    if !room(reader, image, 1)? {
+        return Ok(false);
+    }
+    record.detail = clipped(record.detail);
+    reader.record(image, record)?;
+    Ok(true)
+}
+
+pub(super) fn field<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    name: String,
+    value: u64,
+    at: u64,
+    width: u64,
+) -> Result<(), FormatError> {
+    if image.fields.len() == MAX_FORMAT_FIELDS {
+        return note(
+            reader,
+            image,
+            "ELF numeric header-field limit reached; retained structure details still describe their fields.",
+        );
+    }
+    reader.field(image, name, value, at, width)
+}
+
+pub(super) fn inspect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    layout: &Layout,
+) -> Result<(), FormatError> {
+    if layout.sections.count() == 0 {
+        return Ok(());
+    }
+    let limit = if layout.sections.count() > MAX_FORMAT_ENTRIES
+        || layout.programs.count() > MAX_FORMAT_ENTRIES
+    {
+        MAX_ELF_STRUCTURE_READ_BYTES
+    } else {
+        MAX_FORMAT_READ_BYTES
+    };
+    let sections = match headers(reader, layout, limit) {
+        Ok(sections) => sections,
+        Err(error @ FormatError::Document(_)) => return Err(error),
+        Err(error) => {
+            return note(
+                reader,
+                image,
+                format!("ELF section inventory unavailable: {error}"),
+            );
+        }
+    };
+    for section in &sections {
+        // Extended numbering frequently introduces many inactive entries. Their
+        // count remains visible without consuming the retained-record budget.
+        if section.kind == 0 && section.index != 0 {
+            continue;
+        }
+        if !room(reader, image, 1)? {
+            break;
+        }
+        describe_section(reader, image, layout, &sections, section, limit)?;
+    }
+    super::relocations::inspect(reader, image, layout, &sections, limit)
+}
+
+fn headers<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    layout: &Layout,
+    limit: usize,
+) -> Result<Vec<Section>, FormatError> {
+    let table = &layout.sections;
+    let large = table.count() > MAX_FORMAT_ENTRIES;
+    let width = if large {
+        table.stride
+    } else {
+        table.minimum_stride
+    };
+    let total = table.count() as u64 * width as u64;
+    if total > limit.saturating_sub(reader.read_bytes) as u64 {
+        return Err(FormatError::Limit {
+            resource: "ELF section header read bytes",
+            limit,
+        });
+    }
+    let batch = if width == table.stride {
+        (MAX_READ_BYTES / width).max(1).min(table.count())
+    } else {
+        1
+    };
+    let mut buffer = vec![0; batch * width];
+    let mut result = Vec::with_capacity(table.count());
+    for first in (0..table.count()).step_by(batch) {
+        let count = batch.min(table.count() - first);
+        let at = table.offset + first as u64 * table.stride as u64;
+        let bytes = &mut buffer[..count * width];
+        reader.read_into_with_limit(at, bytes, limit)?;
+        for (relative, bytes) in bytes.chunks_exact(width).enumerate() {
+            let word = |at| word(bytes, at, layout.bitness, layout.endian);
+            let scalar = usize::from(layout.bitness / 8);
+            let link_at = if layout.bitness == 64 { 40 } else { 24 };
+            result.push(Section {
+                index: first + relative,
+                name: u32_at(bytes, 0, layout.endian),
+                kind: u32_at(bytes, 4, layout.endian),
+                flags: word(8),
+                address: word(8 + scalar),
+                offset: word(8 + 2 * scalar),
+                size: word(8 + 3 * scalar),
+                link: u32_at(bytes, link_at, layout.endian),
+                info: u32_at(bytes, link_at + 4, layout.endian),
+                alignment: word(link_at + 8),
+                entry_size: word(link_at + 8 + scalar),
+                header: at + relative as u64 * table.stride as u64,
+            });
+        }
+    }
+    Ok(result)
+}
+
+pub(super) fn string<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    strings: &Section,
+    offset: u32,
+    limit: usize,
+) -> Result<String, FormatError> {
+    if strings.kind != SHT_STRTAB || strings.flags & SHF_COMPRESSED != 0 {
+        return Err(reader.invalid(
+            "ELF name requires an uncompressed string table",
+            strings.header,
+        ));
+    }
+    reader.range(strings.offset, strings.size)?;
+    if strings.size == 0 && offset == 0 {
+        return Ok(String::new());
+    }
+    if u64::from(offset) >= strings.size {
+        return Err(reader.invalid("ELF name index is outside its string table", strings.header));
+    }
+    if read::<1, _>(reader, strings.offset, limit)?[0] != 0
+        || read::<1, _>(reader, strings.offset + strings.size - 1, limit)?[0] != 0
+    {
+        return Err(reader.invalid(
+            "ELF string table must start and end with NUL",
+            strings.offset,
+        ));
+    }
+    let available = (strings.size - u64::from(offset)).min(MAX_NAME_BYTES as u64) as usize;
+    let mut name = Vec::new();
+    let mut buffer = [0; 32];
+    for at in (0..available).step_by(buffer.len()) {
+        let count = buffer.len().min(available - at);
+        reader.read_into_with_limit(
+            strings.offset + u64::from(offset) + at as u64,
+            &mut buffer[..count],
+            limit,
+        )?;
+        if let Some(end) = buffer[..count].iter().position(|&byte| byte == 0) {
+            name.extend_from_slice(&buffer[..end]);
+            return Ok(String::from_utf8_lossy(&name).into_owned());
+        }
+        name.extend_from_slice(&buffer[..count]);
+    }
+    Err(reader.invalid(
+        "ELF name is unterminated or exceeds 256 bytes",
+        strings.offset + u64::from(offset),
+    ))
+}
+
+pub(super) fn is_legacy_compressed<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    layout: &Layout,
+    sections: &[Section],
+    section: &Section,
+    limit: usize,
+) -> Result<bool, FormatError> {
+    if section.name == 0 {
+        return Ok(false);
+    }
+    let names = sections
+        .get(layout.section_names.value as usize)
+        .filter(|_| layout.section_names.value != 0)
+        .ok_or_else(|| {
+            reader.invalid(
+                "target section name table is unavailable; compression cannot be determined",
+                section.header,
+            )
+        })?;
+    string(reader, names, section.name, limit).map(|name| name.starts_with(".zdebug"))
+}
+
+fn describe_section<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    layout: &Layout,
+    sections: &[Section],
+    section: &Section,
+    limit: usize,
+) -> Result<(), FormatError> {
+    let label = format!("Section[{}]", section.index);
+    let mut errors = Vec::new();
+    let name = if section.name == 0 {
+        String::new()
+    } else if let Some(names) = sections
+        .get(layout.section_names.value as usize)
+        .filter(|_| layout.section_names.value != 0)
+    {
+        match string(reader, names, section.name, limit) {
+            Ok(name) => name,
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => {
+                errors.push(error.to_string());
+                String::new()
+            }
+        }
+    } else {
+        errors.push("section name has no section-name string table".into());
+        String::new()
+    };
+    let kind = section_name(section.kind);
+    if kind.is_none() {
+        errors.push("unknown section type; only its declared raw extent is available".into());
+    }
+    if section.alignment > 1 && !section.alignment.is_power_of_two() {
+        errors.push("section alignment is not a power of two".into());
+    }
+    if section.kind != 0 {
+        if section.address.checked_add(section.size).is_none()
+            || (layout.bitness == 32 && section.size > (1_u64 << 32) - section.address)
+        {
+            errors.push("section address range overflows its ELF class".into());
+        }
+        if let Some(reason) = link_error(section, sections) {
+            errors.push(reason.into());
+        }
+    }
+    let legacy = name.starts_with(".zdebug");
+    let compressed = section.flags & SHF_COMPRESSED != 0 || legacy;
+    if compressed {
+        errors.push("compressed contents are not decompressed; logical section offsets have no direct file target".into());
+        if section.kind == SHT_NOBITS || (layout.file_type != 1 && section.flags & 2 != 0) {
+            errors.push("compressed flags are invalid for this section/image type".into());
+        }
+    }
+    let target =
+        if section.kind == 0 || section.kind == SHT_NOBITS || compressed || section.size == 0 {
+            None
+        } else {
+            match reader.range(section.offset, section.size) {
+                Ok(span) => Some(span),
+                Err(error) => {
+                    errors.push(error.to_string());
+                    None
+                }
+            }
+        };
+    let mut detail = format!(
+        "name={name:?}; type={} (0x{:X}); flags=0x{:X} {}; address=0x{:X}; file=0x{:X}; size=0x{:X}; link={}; info={}; align=0x{:X}; entry size=0x{:X}",
+        kind.unwrap_or("unknown"),
+        section.kind,
+        section.flags,
+        flag_names(section.flags),
+        section.address,
+        section.offset,
+        section.size,
+        section.link,
+        section.info,
+        section.alignment,
+        section.entry_size,
+    );
+    if layout.file_type == 1 {
+        detail.push_str("; ET_REL section-relative offsets, no linked VA");
+    }
+    if section.kind == SHT_NOBITS {
+        detail.push_str("; NOBITS zero-fill, no stored bytes");
+    }
+    if section.flags & SHF_TLS != 0 {
+        detail.push_str("; TLS template, no process-independent address");
+    }
+    for error in &errors {
+        detail.push_str("; ");
+        detail.push_str(error);
+    }
+    push(
+        reader,
+        image,
+        StructureRecord {
+            name: label.clone(),
+            kind: StructureKind::Section,
+            record: reader.range(section.header, layout.sections.minimum_stride as u64)?,
+            target,
+            status: if errors.is_empty() {
+                StructureStatus::Interpreted
+            } else {
+                StructureStatus::Unsupported
+            },
+            detail,
+        },
+    )?;
+    let scalar = u64::from(layout.bitness / 8);
+    let link_at = if layout.bitness == 64 { 40 } else { 24 };
+    for (name, value, at, width) in [
+        ("Name", u64::from(section.name), 0, 4),
+        ("Type", u64::from(section.kind), 4, 4),
+        ("Flags", section.flags, 8, scalar),
+        ("Address", section.address, 8 + scalar, scalar),
+        ("Offset", section.offset, 8 + 2 * scalar, scalar),
+        ("Size", section.size, 8 + 3 * scalar, scalar),
+        ("Link", u64::from(section.link), link_at, 4),
+        ("Info", u64::from(section.info), link_at + 4, 4),
+        ("Alignment", section.alignment, link_at + 8, scalar),
+        (
+            "EntrySize",
+            section.entry_size,
+            link_at + 8 + scalar,
+            scalar,
+        ),
+    ] {
+        field(
+            reader,
+            image,
+            format!("{label}.{name}"),
+            value,
+            section.header + at,
+            width,
+        )?;
+    }
+    if compressed && section.kind != SHT_NOBITS {
+        compressed_header(reader, image, layout, section, limit, legacy)?;
+    }
+    Ok(())
+}
+
+fn compressed_header<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    layout: &Layout,
+    section: &Section,
+    limit: usize,
+    legacy: bool,
+) -> Result<(), FormatError> {
+    if !room(reader, image, 1)? {
+        return Ok(());
+    }
+    let size = if legacy || layout.bitness == 32 {
+        12
+    } else {
+        24
+    };
+    let result = (|| {
+        reader.range(section.offset, section.size)?;
+        if section.size < size {
+            return Err(reader.invalid("truncated ELF compression header", section.offset));
+        }
+        let mut bytes = [0; 24];
+        reader.read_into_with_limit(section.offset, &mut bytes[..size as usize], limit)?;
+        let algorithm = if legacy {
+            1
+        } else {
+            u32_at(&bytes, 0, layout.endian)
+        };
+        let (length, alignment) = if legacy {
+            if bytes[..4] != *b"ZLIB" {
+                return Err(reader.invalid("invalid GNU compressed section header", section.offset));
+            }
+            (u64_at(&bytes, 4, Endian::Big), section.alignment)
+        } else if layout.bitness == 64 {
+            if u32_at(&bytes, 4, layout.endian) != 0 {
+                return Err(
+                    reader.invalid("nonzero ELF compression reserved word", section.offset + 4)
+                );
+            }
+            (
+                u64_at(&bytes, 8, layout.endian),
+                u64_at(&bytes, 16, layout.endian),
+            )
+        } else {
+            (
+                u64::from(u32_at(&bytes, 4, layout.endian)),
+                u64::from(u32_at(&bytes, 8, layout.endian)),
+            )
+        };
+        if alignment > 1 && !alignment.is_power_of_two() {
+            return Err(reader.invalid("invalid ELF uncompressed alignment", section.offset));
+        }
+        let algorithm_name = match algorithm {
+            1 => "ZLIB",
+            2 => "ZSTD",
+            _ => "unknown",
+        };
+        Ok((
+            reader.range(section.offset, size)?,
+            (section.size > size)
+                .then(|| reader.range(section.offset + size, section.size - size))
+                .transpose()?,
+            format!(
+                "{}compression={algorithm_name} ({algorithm}); uncompressed size=0x{length:X}; alignment=0x{alignment:X}; target is raw compressed payload, not logical bytes; decompression unsupported",
+                if legacy { "GNU .zdebug legacy; " } else { "" }
+            ),
+        ))
+    })();
+    let (record, target, detail) = match result {
+        Ok(value) => value,
+        Err(error @ FormatError::Document(_)) => return Err(error),
+        Err(error) => (
+            reader.range(section.header, layout.sections.minimum_stride as u64)?,
+            None,
+            format!("compression header unavailable: {error}"),
+        ),
+    };
+    push(
+        reader,
+        image,
+        StructureRecord {
+            name: format!("Section[{}].Compressed", section.index),
+            kind: StructureKind::Section,
+            record,
+            target,
+            status: StructureStatus::Unsupported,
+            detail,
+        },
+    )?;
+    Ok(())
+}
+
+fn link_error(section: &Section, sections: &[Section]) -> Option<&'static str> {
+    let required = match section.kind {
+        SHT_SYMTAB | SHT_DYNSYM | 6 => Some(SHT_STRTAB),
+        SHT_REL | SHT_RELA | SHT_SYMTAB_SHNDX | 5 | 17 => Some(SHT_SYMTAB),
+        _ => None,
+    };
+    if let Some(kind) = required {
+        let Some(linked) = sections.get(section.link as usize) else {
+            return Some("section link is outside the section table");
+        };
+        if linked.index == section.index
+            || (linked.kind != kind && !(kind == SHT_SYMTAB && linked.kind == SHT_DYNSYM))
+        {
+            return Some("section link has the wrong type or forms a self-cycle");
+        }
+    }
+    if (required.is_some() || section.flags & 0x80 != 0) && section.link as usize >= sections.len()
+    {
+        return Some("section link is outside the section table");
+    }
+    if section.flags & 0x40 != 0 && section.info as usize >= sections.len() {
+        return Some("section info is outside the section table");
+    }
+    None
+}
+
+pub(super) fn word(bytes: &[u8], at: usize, bits: u8, endian: Endian) -> u64 {
+    if bits == 64 {
+        u64_at(bytes, at, endian)
+    } else {
+        u64::from(u32_at(bytes, at, endian))
+    }
+}
+
+fn section_name(kind: u32) -> Option<&'static str> {
+    Some(match kind {
+        0 => "NULL",
+        1 => "PROGBITS",
+        2 => "SYMTAB",
+        3 => "STRTAB",
+        4 => "RELA",
+        5 => "HASH",
+        6 => "DYNAMIC",
+        7 => "NOTE",
+        8 => "NOBITS",
+        9 => "REL",
+        10 => "SHLIB",
+        11 => "DYNSYM",
+        14 => "INIT_ARRAY",
+        15 => "FINI_ARRAY",
+        16 => "PREINIT_ARRAY",
+        17 => "GROUP",
+        18 => "SYMTAB_SHNDX",
+        19 => "RELR",
+        _ => return None,
+    })
+}
+
+fn flag_names(flags: u64) -> String {
+    [
+        (1, "WRITE"),
+        (2, "ALLOC"),
+        (4, "EXEC"),
+        (0x10, "MERGE"),
+        (0x20, "STRINGS"),
+        (0x40, "INFO_LINK"),
+        (0x80, "LINK_ORDER"),
+        (0x200, "GROUP"),
+        (SHF_TLS, "TLS"),
+        (SHF_COMPRESSED, "COMPRESSED"),
+    ]
+    .into_iter()
+    .filter_map(|(flag, name)| (flags & flag != 0).then_some(name))
+    .collect::<Vec<_>>()
+    .join("|")
+}
+
+pub(super) fn program<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    bytes: &[u8],
+    index: usize,
+    kind: u32,
+    at: u64,
+) -> Result<(), FormatError> {
+    if !room(reader, image, 1)? {
+        return Ok(());
+    }
+    let bits = image.bitness;
+    let endian = image.endian;
+    let (offset, address, physical, file_size, memory_size, flags, alignment) = if bits == 64 {
+        (
+            word(bytes, 8, bits, endian),
+            word(bytes, 16, bits, endian),
+            word(bytes, 24, bits, endian),
+            word(bytes, 32, bits, endian),
+            word(bytes, 40, bits, endian),
+            u32_at(bytes, 4, endian),
+            word(bytes, 48, bits, endian),
+        )
+    } else {
+        (
+            word(bytes, 4, bits, endian),
+            word(bytes, 8, bits, endian),
+            word(bytes, 12, bits, endian),
+            word(bytes, 16, bits, endian),
+            word(bytes, 20, bits, endian),
+            u32_at(bytes, 24, endian),
+            word(bytes, 28, bits, endian),
+        )
+    };
+    let name = match kind {
+        0 => "NULL",
+        1 => "LOAD",
+        2 => "DYNAMIC",
+        3 => "INTERP",
+        4 => "NOTE",
+        5 => "SHLIB",
+        6 => "PHDR",
+        7 => "TLS",
+        0x6474_e550 => "GNU_EH_FRAME",
+        0x6474_e551 => "GNU_STACK",
+        0x6474_e552 => "GNU_RELRO",
+        _ => "unknown",
+    };
+    let mapped = if kind == 0 || file_size == 0 {
+        Ok(None)
+    } else {
+        reader.range(offset, file_size).map(Some)
+    };
+    let mut detail = format!(
+        "type={name} (0x{kind:X}); flags=0x{flags:X}; file=0x{offset:X}; VA=0x{address:X}; physical=0x{physical:X}; file size=0x{file_size:X}; memory size=0x{memory_size:X}; align=0x{alignment:X}; target is stored segment bytes"
+    );
+    let (target, status) = match mapped {
+        Ok(span) => (
+            span,
+            if name == "unknown" {
+                StructureStatus::Unsupported
+            } else {
+                StructureStatus::Interpreted
+            },
+        ),
+        Err(error) => {
+            detail.push_str(&format!("; {error}"));
+            (None, StructureStatus::Unsupported)
+        }
+    };
+    push(
+        reader,
+        image,
+        StructureRecord {
+            name: format!("Program[{index}]"),
+            kind: StructureKind::Segment,
+            record: reader.range(at, bytes.len() as u64)?,
+            target,
+            status,
+            detail,
+        },
+    )?;
+    let scalar = u64::from(bits / 8);
+    let fields = [
+        ("Offset", offset, if bits == 64 { 8 } else { 4 }),
+        ("VirtualAddress", address, if bits == 64 { 16 } else { 8 }),
+        (
+            "PhysicalAddress",
+            physical,
+            if bits == 64 { 24 } else { 12 },
+        ),
+        ("FileSize", file_size, if bits == 64 { 32 } else { 16 }),
+        ("MemorySize", memory_size, if bits == 64 { 40 } else { 20 }),
+        ("Alignment", alignment, if bits == 64 { 48 } else { 28 }),
+    ];
+    for (label, value, relative) in fields {
+        if kind != 1 || label == "PhysicalAddress" {
+            field(
+                reader,
+                image,
+                format!("Program[{index}].{label}"),
+                value,
+                at + relative,
+                scalar,
+            )?;
+        }
+    }
+    field(
+        reader,
+        image,
+        format!("Program[{index}].Flags"),
+        u64::from(flags),
+        at + if bits == 64 { 4 } else { 24 },
+        4,
+    )
+}

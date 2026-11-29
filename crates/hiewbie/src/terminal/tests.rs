@@ -3395,6 +3395,9 @@ mod assembly_tests;
 #[path = "strings_tests.rs"]
 mod strings_tests;
 
+#[path = "patches_tests.rs"]
+mod patches_tests;
+
 #[test]
 fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
@@ -4362,7 +4365,7 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     assert_eq!(bytes(&mut ui), [0x10, 0x20, 0x30]);
     key(&mut ui, KeyCode::Char('A'));
     assert_eq!(ui.pending_nibble, Some(0xa));
-    control(&mut ui, KeyCode::Char('u'));
+    control(&mut ui, KeyCode::Char('n'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.pending_nibble, Some(0xa));
 }

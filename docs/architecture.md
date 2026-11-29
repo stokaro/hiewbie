@@ -160,6 +160,17 @@ bytes and instruction length. Reject oversized output before changing the
 document; padding and widening a patch are explicit operations. Encoding failure
 must leave bytes, undo history, and dirty state unchanged.
 
+Pending-patch review uses the portable `PatchPlan`, which pins document identity
+and generation while retaining bounded source/target splice metadata. The
+planner selects monotonic unchanged anchors from the source-piece layout;
+sparse overwrites and structural changes become ordered replacement ranges.
+`PatchEncoder` hashes and serializes the plan in bounded steps through an
+arbitrary writer. Native `PatchExport` adds temporary-file staging, source and
+destination identity checks, explicit replacement confirmation and publication.
+Neither review nor export changes the source transaction. The versioned
+[patch format](patch-format.md) defines original-byte preconditions and exact
+coordinates; the independent Python verifier reproduces into a new output.
+
 The editor core prepares a single reviewed encoding in the current Code edit
 session. The default span is one decoded instruction before viewport grouping.
 The caller may explicitly widen it to a contiguous file-backed span within the
@@ -231,8 +242,12 @@ shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
 The [format-record model](format-records.md) adds bounded source and target spans
-for Mach-O load commands, sections and relocations, and TE sections, relocations
-and debug directories. Each record has an interpreted/unsupported status and a
+for ELF program/section headers and relocations, Mach-O load commands, sections
+and relocations, and TE sections, relocations and debug directories. ELF uses
+the existing checked extended-count layout; separate retained-record and
+cumulative read/work limits bound even sparse large tables. Its
+[relocation contract](elf-structures.md) keeps affected bytes, raw relocation
+records and raw symbol dependencies distinct. Each record has an interpreted/unsupported status and a
 precise detail. A complete target span must be validated before it is exposed;
 unsupported semantics preserve raw record navigation. The two shared navigation
 commands validate the originating logical generation and selected slice before

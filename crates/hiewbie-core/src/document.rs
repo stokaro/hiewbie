@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, io, mem::size_of, sync::Arc};
 
 mod layout;
+#[path = "patch.rs"]
+pub mod patch;
 #[cfg(test)]
 mod structural_tests;
 mod transfer;
@@ -215,6 +217,31 @@ impl<S: ByteSource> Document<S> {
     #[must_use]
     pub const fn source(&self) -> &S {
         &self.source
+    }
+
+    /// Read the persisted baseline, ignoring pending structural edits and
+    /// overwrites. Offsets belong to the original source rather than the
+    /// current logical document. The same bounded and exact short-read rules
+    /// as [`Self::read_at`] apply, and reading never alters edit history.
+    pub fn read_source_at(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<usize, Error> {
+        if out.len() > MAX_READ_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "read buffer",
+                limit: MAX_READ_BYTES,
+            });
+        }
+        if offset.get() > self.source_len {
+            return Err(Error::OutOfBounds {
+                offset: offset.get(),
+                length: 0,
+                document_len: self.source_len,
+            });
+        }
+        let count = out
+            .len()
+            .min((self.source_len - offset.get()).min(MAX_READ_BYTES as u64) as usize);
+        Self::read_source_exact(&mut self.source, offset.get(), &mut out[..count])?;
+        Ok(count)
     }
 
     /// Read logical bytes, including pending edits, up to the end of the file.

@@ -1,0 +1,533 @@
+use std::path::PathBuf;
+
+use hiewbie_core::patch::{PatchPlan, PatchRange, PatchStage};
+use hiewbie_core::{ByteSource, Command, Document, FileOffset, ViewMode};
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::widgets::Paragraph;
+
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface, render_input_field, row};
+use super::{
+    Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
+    escaped_text, is_control_char,
+};
+
+const PREVIEW_BYTES: usize = 16;
+const MAX_PATH_BYTES: usize = 4096;
+
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct PatchExportRequest {
+    pub(super) path: PathBuf,
+    pub(super) replace_existing: bool,
+}
+
+struct ExportPrompt {
+    path: String,
+    confirming: bool,
+}
+
+pub(super) struct PatchBrowser {
+    plan: PatchPlan,
+    selected: usize,
+    first: usize,
+    rows: usize,
+    before: String,
+    after: String,
+    message: Option<String>,
+    export: Option<ExportPrompt>,
+    progress: Option<String>,
+    pub(super) help: Option<Help>,
+}
+
+pub(super) struct PatchReturn {
+    browser: Box<PatchBrowser>,
+    mode: ViewMode,
+    cursor: FileOffset,
+    top: u64,
+    column: u16,
+    entry_column: EntryColumn,
+    insert_mode: bool,
+    nibble: Option<u8>,
+    pointed_low_nibble: bool,
+}
+
+pub(super) const fn stage_name(stage: PatchStage) -> &'static str {
+    match stage {
+        PatchStage::SourceHash => "Hashing source",
+        PatchStage::Preconditions => "Checking original ranges",
+        PatchStage::Replacement => "Writing replacements",
+        PatchStage::TargetHash => "Hashing result",
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn open_patches(&mut self) {
+        if self.return_to_patches() {
+            return;
+        }
+        match PatchPlan::new(self.editor.document()) {
+            Ok(plan) => {
+                let mut browser = PatchBrowser {
+                    plan,
+                    selected: 0,
+                    first: 0,
+                    rows: 1,
+                    before: String::new(),
+                    after: String::new(),
+                    message: None,
+                    export: None,
+                    progress: None,
+                    help: None,
+                };
+                browser.refresh_preview(self.editor.document_mut());
+                self.dialog = Some(Dialog::Patches(Box::new(browser)));
+            }
+            Err(error) => self.notice(error.to_string()),
+        }
+    }
+
+    pub(super) fn open_patch_export(&mut self) {
+        if !matches!(self.dialog, Some(Dialog::Patches(_))) {
+            self.open_patches();
+        }
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+            if let Err(error) = browser.plan.validate(self.editor.document()) {
+                browser.message = Some(escaped_text(&error.to_string()));
+                return;
+            }
+            browser.message = None;
+            browser.export = Some(ExportPrompt {
+                path: String::new(),
+                confirming: false,
+            });
+        }
+    }
+
+    pub(super) fn patch_plan(&self) -> Option<PatchPlan> {
+        match self.dialog.as_ref()? {
+            Dialog::Patches(browser) => Some(browser.plan.clone()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn confirm_patch_output(&mut self) {
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog
+            && let Some(prompt) = &mut browser.export
+        {
+            prompt.confirming = true;
+        }
+    }
+
+    pub(super) fn patch_export_progress(&mut self, text: impl AsRef<str>) {
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+            browser.progress = Some(escaped_text(text.as_ref()));
+            browser.message = None;
+        }
+    }
+
+    pub(super) fn report_patch_export(&mut self, text: impl AsRef<str>) {
+        self.patch_export_in_progress = false;
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+            browser.progress = None;
+            browser.export = None;
+            browser.message = Some(escaped_text(text.as_ref()));
+        }
+        self.notice(text);
+    }
+
+    pub(super) fn reject_patch_paste(&mut self) {
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+            browser.message = Some("Paste rejected. Type the path or press Esc.".into());
+        }
+    }
+
+    pub(super) fn return_to_patches(&mut self) -> bool {
+        let Some(origin) = self.patch_return.take() else {
+            return false;
+        };
+        if origin
+            .browser
+            .plan
+            .validate(self.editor.document())
+            .is_err()
+        {
+            self.notice("Patch review is stale. Ctrl+U reviews the current changes.");
+            return true;
+        }
+        let restored = (|| {
+            self.editor.dispatch(Command::SetMode(origin.mode))?;
+            // Restore placement before Goto: an EOF insertion position would
+            // otherwise be clamped to the last byte in overwrite mode.
+            if self.editor.is_inserting() != origin.insert_mode {
+                self.editor.dispatch(Command::ToggleInsert)?;
+            }
+            self.editor.dispatch(Command::Goto(origin.cursor))?;
+            Ok::<(), hiewbie_core::Error>(())
+        })();
+        if restored.is_err() || self.editor.cursor() != origin.cursor {
+            self.clear_hex_entry();
+            self.notice("Patch context could not be restored; pending Hex digit canceled");
+            self.dialog = Some(Dialog::Patches(origin.browser));
+            return true;
+        }
+        self.top = origin.top;
+        if origin.mode == ViewMode::Text {
+            self.text.restore_horizontal(origin.column);
+        }
+        self.entry_column = origin.entry_column;
+        self.pending_nibble = origin.nibble;
+        self.pointed_low_nibble = origin.pointed_low_nibble;
+        self.dialog = Some(Dialog::Patches(origin.browser));
+        true
+    }
+
+    pub(super) fn patches_key(
+        &mut self,
+        mut browser: Box<PatchBrowser>,
+        key: KeyEvent,
+    ) -> UiAction {
+        if let Some(help) = &mut browser.help {
+            if help.closes(key) {
+                browser.help = None;
+            }
+            self.dialog = Some(Dialog::Patches(browser));
+            return UiAction::Continue;
+        }
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            if browser.export.take().is_some() {
+                browser.message = None;
+                self.dialog = Some(Dialog::Patches(browser));
+            }
+            return UiAction::Continue;
+        }
+        if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            browser.help = Some(Help::new(HelpTopic::Patches));
+            self.dialog = Some(Dialog::Patches(browser));
+            return UiAction::Continue;
+        }
+        if browser.export.is_some() {
+            let action = match browser.export_key(key, self.editor.document()) {
+                Ok(Some(request)) => UiAction::ExportPatch(request),
+                Ok(None) => UiAction::Continue,
+                Err(message) => {
+                    browser.message = Some(escaped_text(&message));
+                    UiAction::Continue
+                }
+            };
+            self.dialog = Some(Dialog::Patches(browser));
+            return action;
+        }
+        if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+            let previous = browser.selected;
+            let last = browser.plan.ranges().len().saturating_sub(1);
+            match key.code {
+                KeyCode::Up => browser.selected = browser.selected.saturating_sub(1),
+                KeyCode::Down => browser.selected = (browser.selected + 1).min(last),
+                KeyCode::Home => browser.selected = 0,
+                KeyCode::End => browser.selected = last,
+                KeyCode::PageUp => {
+                    browser.selected = browser.selected.saturating_sub(browser.rows);
+                }
+                KeyCode::PageDown => {
+                    browser.selected = browser.selected.saturating_add(browser.rows).min(last);
+                }
+                KeyCode::F(2) | KeyCode::Char('e' | 'E') => {
+                    self.dialog = Some(Dialog::Patches(browser));
+                    return self.dispatch(Command::ExportPatch);
+                }
+                KeyCode::Enter | KeyCode::Char('g' | 'G') => {
+                    match browser.goto_target(self.editor.document_mut()) {
+                        Ok(Some(offset)) => {
+                            let mode = self.editor.mode();
+                            let cursor = self.editor.cursor();
+                            let top = self.top;
+                            let column = self.text.horizontal().unwrap_or(0) as u16;
+                            match self.editor.dispatch(Command::GotoFileTarget(offset)) {
+                                Ok(_) => {
+                                    self.patch_return = Some(PatchReturn {
+                                        browser,
+                                        mode,
+                                        cursor,
+                                        top,
+                                        column,
+                                        entry_column: self.entry_column,
+                                        insert_mode: self.editor.is_inserting(),
+                                        nibble: self.pending_nibble.take(),
+                                        pointed_low_nibble: self.pointed_low_nibble,
+                                    });
+                                    self.pointed_low_nibble = false;
+                                    self.top = offset.get();
+                                    self.notice("Patch range | Ctrl+U returns to the review");
+                                    return UiAction::Continue;
+                                }
+                                Err(error) => {
+                                    browser.message = Some(escaped_text(&error.to_string()));
+                                }
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => browser.message = Some(escaped_text(&error.to_string())),
+                    }
+                }
+                _ => {}
+            }
+            if previous != browser.selected {
+                browser.refresh_preview(self.editor.document_mut());
+            }
+        }
+        self.dialog = Some(Dialog::Patches(browser));
+        UiAction::Continue
+    }
+}
+
+impl PatchBrowser {
+    pub(super) fn has_caret(&self) -> bool {
+        self.help.is_none()
+            && self.progress.is_none()
+            && self
+                .export
+                .as_ref()
+                .is_some_and(|prompt| !prompt.confirming)
+    }
+
+    fn selected_range(&self) -> Option<PatchRange> {
+        self.plan.ranges().get(self.selected).copied()
+    }
+
+    fn refresh_preview<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        self.before.clear();
+        self.after.clear();
+        self.message = None;
+        let result = (|| {
+            self.plan.validate(document)?;
+            let Some(range) = self.selected_range() else {
+                return Ok(());
+            };
+            let mut bytes = [0; PREVIEW_BYTES];
+            let count = range.original.len.min(PREVIEW_BYTES as u64) as usize;
+            document.read_source_at(range.original.offset, &mut bytes[..count])?;
+            self.before = hex_preview(&bytes[..count], range.original.len);
+            let count = range.current.len.min(PREVIEW_BYTES as u64) as usize;
+            document.read_at(range.current.offset, &mut bytes[..count])?;
+            self.after = hex_preview(&bytes[..count], range.current.len);
+            Ok::<(), hiewbie_core::Error>(())
+        })();
+        if let Err(error) = result {
+            self.before.clear();
+            self.after.clear();
+            self.message = Some(escaped_text(&error.to_string()));
+        }
+    }
+
+    fn goto_target<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+    ) -> Result<Option<FileOffset>, hiewbie_core::Error> {
+        self.plan.validate(document)?;
+        let Some(range) = self.selected_range() else {
+            return Ok(None);
+        };
+        // A deleted EOF range has no surviving byte at its original boundary.
+        // Visit the preceding byte, or the sole empty-document position zero.
+        let target = FileOffset::new(
+            range
+                .current
+                .offset
+                .get()
+                .min(document.len().saturating_sub(1)),
+        );
+        if !document.is_empty() {
+            document.read_at(target, &mut [0])?;
+        } else if self.plan.source_len() != 0 {
+            document.read_source_at(FileOffset::new(0), &mut [0])?;
+        }
+        Ok(Some(target))
+    }
+
+    fn export_key<S: ByteSource>(
+        &mut self,
+        key: KeyEvent,
+        document: &Document<S>,
+    ) -> Result<Option<PatchExportRequest>, String> {
+        let Some(prompt) = &mut self.export else {
+            return Ok(None);
+        };
+        let plain = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+        let submit = if prompt.confirming {
+            if plain && matches!(key.code, KeyCode::Char('n' | 'N')) {
+                prompt.confirming = false;
+            }
+            plain && matches!(key.code, KeyCode::Char('y' | 'Y'))
+        } else {
+            match key.code {
+                KeyCode::Backspace if plain => {
+                    prompt.path.pop();
+                    self.message = None;
+                }
+                _ if is_control_char(key, 'u') => {
+                    prompt.path.clear();
+                    self.message = None;
+                }
+                KeyCode::Char(character)
+                    if plain
+                        && !character.is_control()
+                        && prompt.path.len() + character.len_utf8() <= MAX_PATH_BYTES =>
+                {
+                    prompt.path.push(character);
+                    self.message = None;
+                }
+                _ => {}
+            }
+            key.code == KeyCode::Enter && key.modifiers.is_empty()
+        };
+        if !submit {
+            return Ok(None);
+        }
+        self.plan
+            .validate(document)
+            .map_err(|error| error.to_string())?;
+        if prompt.path.is_empty() {
+            return Err("Enter an output file path".into());
+        }
+        Ok(Some(PatchExportRequest {
+            path: PathBuf::from(&prompt.path),
+            replace_existing: prompt.confirming,
+        }))
+    }
+
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let body = dialog_surface(
+            frame,
+            area,
+            96,
+            area.height.saturating_sub(2).min(23),
+            " Pending patches ",
+            PANEL,
+        );
+        if body.height == 0 || body.width == 0 {
+            return;
+        }
+        let delta = i128::from(self.plan.target_len()) - i128::from(self.plan.source_len());
+        let summary = format!(
+            "{} ranges | {} -> {} bytes | {delta:+} bytes",
+            self.plan.ranges().len(),
+            self.plan.source_len(),
+            self.plan.target_len(),
+        );
+        frame.render_widget(Paragraph::new(summary).style(PANEL), row(body, 0));
+        if body.height > 1 {
+            frame.render_widget(
+                Paragraph::new("Original offset/length      Current offset/length (hex)")
+                    .style(PANEL),
+                row(body, 1),
+            );
+        }
+        self.rows = usize::from(body.height.saturating_sub(7)).max(1);
+        self.first = self.first.min(self.selected);
+        self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
+        let available = usize::from(body.height.saturating_sub(2)).min(self.rows);
+        for (index, range) in self
+            .plan
+            .ranges()
+            .iter()
+            .enumerate()
+            .skip(self.first)
+            .take(available)
+        {
+            let text = format!(
+                "{:016X} {:X}  ->  {:016X} {:X}",
+                range.original.offset.get(),
+                range.original.len,
+                range.current.offset.get(),
+                range.current.len,
+            );
+            frame.render_widget(
+                Paragraph::new(text).style(if index == self.selected {
+                    FOCUSED_ROW
+                } else {
+                    PANEL
+                }),
+                row(body, 2 + (index - self.first) as u16),
+            );
+        }
+        if self.plan.ranges().is_empty() && body.height > 2 {
+            frame.render_widget(
+                Paragraph::new("No pending changes").style(PANEL),
+                row(body, 2),
+            );
+        }
+        if body.height >= 7 {
+            for (line, text) in [
+                format!("Before: {}", self.before),
+                format!("After:  {}", self.after),
+                "Hex preview: first 16 bytes; full ranges are exported".to_owned(),
+                self.message.clone().unwrap_or_else(|| {
+                    "Enter goes to range | Ctrl+U returns | F2 exports | Esc closes".into()
+                }),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                frame.render_widget(
+                    Paragraph::new(text).style(PANEL),
+                    row(body, body.height - 4 + line as u16),
+                );
+            }
+        }
+        if let Some(progress) = &self.progress {
+            render_message(frame, area, " Export patch ", progress);
+        } else if let Some(prompt) = &self.export {
+            let field = dialog_surface(frame, area, 78, 8, " Export patch ", PANEL);
+            if field.height > 0 {
+                frame.render_widget(Paragraph::new("File:").style(PANEL), row(field, 0));
+                if field.width > 6 {
+                    render_input_field(
+                        frame,
+                        Rect::new(field.x + 6, field.y, field.width - 6, 1),
+                        &prompt.path,
+                        !prompt.confirming,
+                    );
+                }
+            }
+            if field.height > 1 {
+                let message = if prompt.confirming {
+                    "File exists. Y replaces / N edits the path / Esc cancels"
+                } else {
+                    self.message
+                        .as_deref()
+                        .unwrap_or("Enter exports | Ctrl+U clears | Esc cancels")
+                };
+                frame.render_widget(Paragraph::new(message).style(PANEL), row(field, 1));
+            }
+            if field.height > 2 {
+                frame.render_widget(
+                    Paragraph::new("SHA-256 source precondition; the source is not saved")
+                        .style(PANEL),
+                    row(field, 2),
+                );
+            }
+        }
+    }
+}
+
+fn hex_preview(bytes: &[u8], full_length: u64) -> String {
+    if full_length == 0 {
+        return "(empty)".into();
+    }
+    let mut result = bytes
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if full_length > bytes.len() as u64 {
+        result.push_str(" ...");
+    }
+    result
+}
+
+fn render_message(frame: &mut Frame<'_>, area: Rect, title: &'static str, message: &str) {
+    let body = dialog_surface(frame, area, 78, 6, title, PANEL);
+    if body.height > 0 {
+        frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 0));
+    }
+}

@@ -473,6 +473,91 @@ fn mismatched_nonallocated_and_reserved_sections_do_not_fake_a_mapping() {
     }
 }
 
+fn legacy_symbol_fixture(bits: u8, big: bool) -> Vec<u8> {
+    use crate::elf_structure_fixtures as structures;
+
+    let mut bytes = structures::legacy_compressed(bits, big);
+    let stride = if bits == 64 { 24 } else { 16 };
+    for (index, section, value) in [(1, 1, 16), (4, 2, 8)] {
+        let at = structures::SYMBOLS + index * stride;
+        if bits == 64 {
+            structures::put16(&mut bytes, at + 6, section, big);
+            structures::put64(&mut bytes, at + 8, value, big);
+        } else {
+            structures::put16(&mut bytes, at + 14, section, big);
+            structures::put32(&mut bytes, at + 4, value as u32, big);
+        }
+    }
+    bytes
+}
+
+#[test]
+fn legacy_compressed_symbol_targets_are_unavailable_without_losing_records() {
+    use crate::elf_structure_fixtures as structures;
+
+    for bits in [32, 64] {
+        for big in [false, true] {
+            for corrupt_header in [false, true] {
+                let mut bytes = legacy_symbol_fixture(bits, big);
+                if corrupt_header {
+                    bytes[structures::TEXT..structures::TEXT + 4].fill(0);
+                }
+                let mut document = Document::new(MemorySource::new(bytes));
+                let image = formats::inspect(&mut document, None).unwrap().unwrap();
+                let table = symbols::inspect(&mut document, &image).unwrap();
+                let target = named(&table, "target");
+                assert_eq!(target.target, SymbolTarget::Unavailable);
+                assert!(target.detail.contains("GNU .zdebug compressed section"));
+                let stride = if bits == 64 { 24 } else { 16 };
+                assert_eq!(
+                    target.record.offset,
+                    FileOffset::new((structures::SYMBOLS + stride) as u64)
+                );
+                assert_eq!(target.record.len, stride as u64);
+                assert_eq!(
+                    named(&table, "common").target,
+                    SymbolTarget::File(FileOffset::new(0x288))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn unavailable_section_names_suppress_only_affected_symbol_targets() {
+    use crate::elf_structure_fixtures as structures;
+
+    for bits in [32, 64] {
+        for big in [false, true] {
+            for missing_table in [false, true] {
+                let mut bytes = legacy_symbol_fixture(bits, big);
+                if missing_table {
+                    let at = if bits == 64 { 62 } else { 50 };
+                    structures::put16(&mut bytes, at, 0, big);
+                    // An explicitly unnamed section has no .zdebug prefix and
+                    // does not depend on the optional section-name table.
+                    structures::section_u32(&mut bytes, bits, big, 2, 0, 0, 0);
+                } else {
+                    structures::section_u32(&mut bytes, bits, big, 1, 0, 0, u32::MAX);
+                }
+                let mut document = Document::new(MemorySource::new(bytes));
+                let image = formats::inspect(&mut document, None).unwrap().unwrap();
+                let table = symbols::inspect(&mut document, &image).unwrap();
+                assert_eq!(named(&table, "target").target, SymbolTarget::Unavailable);
+                assert!(
+                    named(&table, "target")
+                        .detail
+                        .contains("section-name metadata unavailable")
+                );
+                assert_eq!(
+                    named(&table, "common").target,
+                    SymbolTarget::File(FileOffset::new(0x288))
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn malformed_symbols_do_not_break_header_or_raw_access() {
     for case in 0..12 {

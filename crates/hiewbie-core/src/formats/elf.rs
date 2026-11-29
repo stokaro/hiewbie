@@ -5,6 +5,8 @@ use super::{
 use crate::{ByteSource, MAX_READ_BYTES};
 
 mod layout;
+mod relocations;
+mod sections;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 pub(super) fn parse<S: ByteSource>(
@@ -112,8 +114,10 @@ pub(super) fn parse<S: ByteSource>(
             }
             let at = at + relative as u64 * table.stride as u64;
             parse_program(reader, &mut result, bytes, first + relative, kind, at)?;
+            sections::program(reader, &mut result, bytes, first + relative, kind, at)?;
         }
     }
+    sections::inspect(reader, &mut result, &layout)?;
     Ok(result)
 }
 
@@ -125,7 +129,8 @@ fn parse_program<S: ByteSource>(
     kind: u32,
     at: u64,
 ) -> Result<(), FormatError> {
-    reader.field(
+    sections::field(
+        reader,
         result,
         format!("Program[{index}].Type"),
         u64::from(kind),
@@ -195,7 +200,8 @@ fn parse_program<S: ByteSource>(
         ),
         ("Alignment", alignment, if bitness == 64 { 48 } else { 28 }),
     ] {
-        reader.field(
+        sections::field(
+            reader,
             result,
             format!("Program[{index}].{label}"),
             value,
