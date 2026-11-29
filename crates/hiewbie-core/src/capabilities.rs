@@ -786,7 +786,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["pe32", "pe32+"],
         byte_orders: &["little"],
         limitations: &[
-            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers and debug records.",
+            "Headers and load mappings, directory inventory, bounded resource trees, base relocations, certificate headers and CodeView RSDS/NB10 references.",
             "Exception, TLS, load configuration and other unparsed payloads are exposed as raw ranges. Resource rebuilding, relocation application and signature validation are unavailable.",
         ],
         evidence: &[
@@ -945,7 +945,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Ordinary imports and exports only; delay/bound imports, COFF/debug and loader resolution remain open.",
+            "Ordinary and delay imports, exports, bound DLL/forwarder records, embedded COFF symbols, and offline CodeView references. Runtime bindings, external PDBs and other debug payloads are unavailable.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",

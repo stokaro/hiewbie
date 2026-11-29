@@ -1,6 +1,9 @@
 //! Independently implemented from Microsoft's PE/COFF specification. The ordinary
 //! import/export directories describe names and pointer slots, not loaded DLLs.
 
+mod coff;
+mod loader;
+
 use super::{
     MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at,
 };
@@ -35,10 +38,6 @@ pub(super) fn parse<S: ByteSource>(
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
     let mut table = SymbolTable::new(image);
-    reader.note(
-        &mut table,
-        "PE: ordinary import and export directories only; debug/PDB symbols are not interpreted.",
-    )?;
     let dos = reader.read::<64>(0)?;
     if &dos[..2] != b"MZ" {
         return Err(reader.invalid("invalid PE DOS signature", 0));
@@ -48,9 +47,9 @@ pub(super) fn parse<S: ByteSource>(
     if &header[..4] != b"PE\0\0" {
         return Err(reader.invalid("invalid PE signature", pe));
     }
-    if u32_at(&header, 12, LE) != 0 || u32_at(&header, 16, LE) != 0 {
-        reader.note(&mut table, "PE COFF symbol tables are not interpreted.")?;
-    }
+    let coff_symbols = u64::from(u32_at(&header, 12, LE));
+    let coff_count = u64::from(u32_at(&header, 16, LE));
+    let section_count = u16_at(&header, 6, LE);
     let optional = pe + 24; // `pe` is a DWORD, so this cannot overflow u64.
     let optional_size = u64::from(u16_at(&header, 20, LE));
     let (minimum, magic, width) = match image.format {
@@ -74,22 +73,61 @@ pub(super) fn parse<S: ByteSource>(
     let imports = directory(reader, directory_base, directory_count, 1)?;
     let bound = directory(reader, directory_base, directory_count, 11)?;
     let delay = directory(reader, directory_base, directory_count, 13)?;
-    if bound.present() {
-        reader.note(
-            &mut table,
-            "PE bound-import directory is not interpreted; bound external addresses are not resolved.",
-        )?;
-    }
-    if delay.present() {
-        reader.note(&mut table, "PE delay-load imports are not interpreted.")?;
-    }
     if exports.present() {
         parse_exports(reader, image, &mut table, exports)?;
     }
     if imports.present() {
         parse_imports(reader, image, &mut table, imports, width)?;
     }
+    if delay.present() {
+        inspect_optional(
+            reader,
+            &mut table,
+            "PE delay-load imports",
+            |reader, table| loader::delay(reader, image, table, delay, width),
+        )?;
+    }
+    if bound.present() {
+        inspect_optional(
+            reader,
+            &mut table,
+            "PE bound-import directory",
+            |reader, table| loader::bound(reader, image, table, bound),
+        )?;
+    }
+    if coff_symbols != 0 || coff_count != 0 {
+        let geometry = coff::Layout {
+            offset: coff_symbols,
+            count: coff_count,
+            sections: optional + optional_size,
+            section_count,
+        };
+        inspect_optional(reader, &mut table, "PE COFF symbols", |reader, table| {
+            coff::parse(reader, image, table, geometry)
+        })?;
+    }
+    reader.note(
+        &mut table,
+        "PE debug/PDB references are in Structures; external symbol files are not loaded.",
+    )?;
     Ok(table)
+}
+
+/// Each optional family is atomic. Its failed read work remains charged.
+fn inspect_optional<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    table: &mut SymbolTable,
+    label: &str,
+    inspect: impl FnOnce(&mut Reader<'_, S>, &mut SymbolTable) -> Result<(), FormatError>,
+) -> Result<(), FormatError> {
+    let (entries, notes, text) = (table.entries.len(), table.notes.len(), reader.text_bytes);
+    if let Err(error) = inspect(reader, table) {
+        table.entries.truncate(entries);
+        table.notes.truncate(notes);
+        reader.text_bytes = text;
+        reader.note(table, &format!("{label}: {error}"))?;
+    }
+    Ok(())
 }
 
 fn directory<S: ByteSource>(
@@ -364,14 +402,25 @@ fn parse_imports<S: ByteSource>(
             });
         }
         let lookup = u64::from(u32_at(&raw, 0, LE));
-        let bound = u32_at(&raw, 4, LE) != 0;
+        let timestamp = u32_at(&raw, 4, LE);
+        let bound = timestamp != 0;
         let library = name(reader, image, u64::from(u32_at(&raw, 12, LE)), RVA_END)?;
         let iat = u64::from(u32_at(&raw, 16, LE));
         if bound || !matches!(u32_at(&raw, 8, LE), 0 | u32::MAX) {
             reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
         }
         if lookup == 0 && bound {
-            reader.note(table, "PE bound-only imports without a lookup table are omitted: bound IAT values are external addresses, not names or ordinals.")?;
+            reader.note(table, "PE bound-only imports without a lookup table retain the DLL descriptor; bound IAT values do not supply names or ordinals.")?;
+            loader::dependency(
+                reader,
+                table,
+                at,
+                20,
+                library,
+                format!(
+                    "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
+                ),
+            )?;
             continue;
         }
         if iat == 0 {
@@ -384,10 +433,13 @@ fn parse_imports<S: ByteSource>(
             reader,
             image,
             table,
-            if lookup == 0 { iat } else { lookup },
-            iat,
-            width,
-            &library,
+            Thunks {
+                lookup: if lookup == 0 { iat } else { lookup },
+                iat,
+                width,
+                library: &library,
+                source: ImportSource::Ordinary,
+            },
         )?;
     }
     Err(FormatError::Limit {
@@ -396,16 +448,43 @@ fn parse_imports<S: ByteSource>(
     })
 }
 
+#[derive(Clone, Copy)]
+enum ImportSource {
+    Ordinary,
+    Delay { domain: loader::AddressDomain },
+}
+
+struct Thunks<'a> {
+    lookup: u64,
+    iat: u64,
+    width: u64,
+    library: &'a str,
+    source: ImportSource,
+}
+
 fn parse_thunks<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     table: &mut SymbolTable,
-    lookup: u64,
-    iat: u64,
-    width: u64,
-    library: &str,
-) -> Result<(), FormatError> {
+    thunks: Thunks<'_>,
+) -> Result<u64, FormatError> {
+    let Thunks {
+        lookup,
+        iat,
+        width,
+        library,
+        source,
+    } = thunks;
     let ordinal_flag = if width == 8 { 1u64 << 63 } else { 1u64 << 31 };
+    let slot = match source {
+        ImportSource::Ordinary => "IAT pointer slot",
+        ImportSource::Delay {
+            domain: loader::AddressDomain::Rva,
+        } => "delay IAT pointer slot (RVA descriptor)",
+        ImportSource::Delay {
+            domain: loader::AddressDomain::Va32,
+        } => "delay IAT pointer slot (legacy VA descriptor)",
+    };
     for index in 0..=MAX_SYMBOLS {
         let delta = index as u64 * width;
         let lookup_offset = map(reader, image, lookup + delta, width)?;
@@ -415,13 +494,10 @@ fn parse_thunks<S: ByteSource>(
             if lookup != iat && thunk(reader, iat_offset, width)? != 0 {
                 return Err(reader.invalid("PE IAT lacks its matching terminator", iat_offset));
             }
-            return Ok(());
+            return Ok(index as u64);
         }
         if index == MAX_SYMBOLS {
-            return Err(FormatError::Limit {
-                resource: "PE import thunks",
-                limit: MAX_SYMBOLS,
-            });
+            break;
         }
         let (import_name, ordinal, detail) = if value & ordinal_flag != 0 {
             if value & !(ordinal_flag | 0xffff) != 0 {
@@ -431,22 +507,28 @@ fn parse_thunks<S: ByteSource>(
             (
                 format!("#{ordinal}"),
                 Some(ordinal),
-                "ordinal import; IAT pointer slot".to_owned(),
+                format!("ordinal import; {slot}"),
             )
         } else {
-            if value > 0x7fff_ffff {
-                return Err(reader.invalid(
-                    "reserved bits or bound address in PE name import",
-                    lookup_offset,
-                ));
+            let name_rva = match source {
+                ImportSource::Delay {
+                    domain: loader::AddressDomain::Va32,
+                } => loader::AddressDomain::Va32.rva(reader, image, value, lookup_offset)?,
+                _ if value <= 0x7fff_ffff => value,
+                _ => {
+                    return Err(reader.invalid(
+                        "reserved bits or bound address in PE name import",
+                        lookup_offset,
+                    ));
+                }
+            };
+            if name_rva == 0 {
+                return Err(reader.invalid("missing PE import name RVA", lookup_offset));
             }
-            let hint_offset = map(reader, image, value, 2)?;
+            let hint_offset = map(reader, image, name_rva, 2)?;
             let hint = u16_at(&reader.read::<2>(hint_offset)?, 0, LE);
-            (
-                name(reader, image, value + 2, RVA_END)?,
-                None,
-                format!("hint {hint}; IAT pointer slot"),
-            )
+            let import_name = name(reader, image, name_rva + 2, RVA_END)?;
+            (import_name, None, format!("hint {hint}; {slot}"))
         };
         let target = SymbolTarget::ImportSlot(address(reader, image, iat + delta)?);
         let record = reader.range(lookup_offset, width)?;

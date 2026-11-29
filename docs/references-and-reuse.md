@@ -106,14 +106,15 @@ The symbol-reader work uses published layout facts from these primary sources:
 
 | Source | Inspected scope |
 | --- | --- |
-| Microsoft [PE/COFF specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) | Ordinary import descriptors, lookup/IAT metadata, name/ordinal imports, export aliases, and bounded forwarders |
+| Microsoft [PE/COFF specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) | Ordinary import descriptors, lookup/IAT metadata, name/ordinal imports, export aliases and forwarders, delay descriptors, and 18-byte COFF symbol/string records |
+| LLVM 20.1.8 [CVDebugRecord.h](https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/llvm/include/llvm/Object/CVDebugRecord.h) and [COFF.h](https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/llvm/include/llvm/BinaryFormat/COFF.h) | CodeView RSDS/NB10 identities and COFF layout facts. The PE loader fixtures are independently generated |
 | System V gABI 4.2 [sections](https://gabi.xinuos.com/v42/elf/03-sheader.html), [string tables](https://gabi.xinuos.com/v42/elf/04-strtab.html), and [symbol tables](https://gabi.xinuos.com/v42/elf/05-symtab.html) | ELF32/64 section-backed symbol records, links, bindings, visibility, values, and string boundaries |
 | System V gABI [dynamic linking](https://gabi.xinuos.com/elf/08-dynamic.html), the GNU [dynamic linking supplement](https://sourceware.org/gnu-gabi/program-loading-and-dynamic-linking.txt), and the LSB [symbol versioning ABI](https://refspecs.linuxfoundation.org/LSB_3.1.1/LSB-Core-generic/LSB-Core-generic/symversion.html) | Dynamic tags, System V and GNU hash geometry, and version indices/records. The loader fixtures use generated integer fields and original names. |
 | Arm [ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#553symbol-values), consulted 2026-11-28 | ARM/Thumb instruction-state encoding in function symbol values |
 | Apple XNU [loader.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/loader.h) and [nlist.h](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/EXTERNAL_HEADERS/mach-o/nlist.h) at `43a90889846e00bfb5cf1d255cdc0a701a1e05a4` | Mach-O section/nlist layouts, symbol flags, dylib dependency ordinals, and explicit dyld-metadata gaps |
 
 The [readers](../crates/hiewbie-core/src/symbols.rs), their per-format tests, and
-the shared [fixture generators](../tests/fixtures/symbol_images.rs) are original
+the shared [symbol fixtures](../tests/fixtures/symbol_images.rs) and [PE loader fixtures](../tests/fixtures/pe_loader.rs) are original
 hiewbie code. Tests construct byte arrays or sparse byte sources from documented
 integer fields; no upstream header text, binary samples, proprietary HIEW code,
 or manual text is copied. This work introduces no new dependency or third-party

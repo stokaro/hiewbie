@@ -18,6 +18,8 @@ mod pe_navigation;
 
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
+#[path = "pe_loader_tests.rs"]
+mod pe_loader;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]

@@ -115,8 +115,10 @@ RVA without a span.
 | Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
 | Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
 | Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
-| Debug | 28-byte descriptors, type, size and both address fields; explicit file-only payloads work, and conflicting pointers have no destination |
+| Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
+| Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal thunks and file slots. Symbols shows associated DLL and forwarder records |
+| COFF Symbol Table | Exact pointer/count descriptor and bounded table range. Symbols shows short/long names and checked section-relative definitions |
 | Exception, TLS, Load Configuration, remaining declared indices | Raw descriptor and checked bytes. Machine-specific unwind records, callbacks, versioned loader fields and remaining payloads stay uninterpreted |
 
 Resource names and child offsets are relative to the resource root. Leaf
@@ -130,6 +132,9 @@ remain available if traversal stops on malformed content or a resource limit.
 A mapped range must fit entirely in one nonoverlapping file-backed region. A
 partial overlap, cross-region extent, zero-fill, or disk padding yields no
 fabricated target. Security and file-only debug data use raw file offsets.
+CodeView paths are bounded to 512 stored bytes and describe an external
+dependency. Enter opens the in-file debug payload and R opens its descriptor.
+The reported path is display data. Hiewbie does not open or download it.
 Certificate records describe a table's presence. Editing a resource or
 relocation as raw bytes saves exactly the pending byte changes. The editor
 preserves certificate and overlay bytes and makes no signature-validity claim

@@ -1,6 +1,7 @@
 use super::{
     AddressError, BinaryFormat, Endian, Executable, FormatError, Machine, Reader, Region,
-    VirtualAddress, image, name, u16_at, u32_at, u64_at,
+    StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at,
+    u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -207,6 +208,37 @@ pub(super) fn parse<S: ByteSource>(
                 4,
             )?;
         }
+    }
+    let symbol_offset = u64::from(u32_at(&header, 12, Endian::Little));
+    let symbol_count = u64::from(u32_at(&header, 16, Endian::Little));
+    if symbol_offset != 0 || symbol_count != 0 {
+        let target = (symbol_offset >= table + count as u64 * 40
+            && symbol_count <= crate::symbols::MAX_SYMBOLS as u64
+            && symbol_count != 0)
+            .then(|| reader.range(symbol_offset, symbol_count * 18).ok())
+            .flatten();
+        let coverage = if target.is_some() {
+            "open Symbols for names and definitions"
+        } else {
+            "no checked nonempty symbol entry range"
+        };
+        reader.record(
+            &mut result,
+            StructureRecord {
+                name: "PE.COFF.SymbolTable".into(),
+                kind: StructureKind::DataDirectory,
+                record: reader.range(pe + 12, 8)?,
+                target,
+                status: if target.is_some() {
+                    StructureStatus::Interpreted
+                } else {
+                    StructureStatus::Unsupported
+                },
+                detail: format!(
+                    "file offset 0x{symbol_offset:X}; {symbol_count} entries; {coverage}"
+                ),
+            },
+        )?;
     }
     directories::inspect(
         reader,
