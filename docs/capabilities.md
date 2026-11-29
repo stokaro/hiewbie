@@ -14,9 +14,11 @@ hiewbie --capabilities --json
 
 Neither command opens a file or initializes a terminal. Files and inspection
 options are rejected instead of being silently ignored. `--json` is scoped to
-`--capabilities`. The JSON comes directly from
-[`hiewbie_core::capabilities::current()`](../crates/hiewbie-core/src/capabilities.rs);
-native CLI and headless callers share one catalog.
+`--capabilities`. The native CLI starts with the full portable catalog from
+[`hiewbie_core::capabilities::current()`](../crates/hiewbie-core/src/capabilities.rs)
+and registers `raw.native-save`. That entry reports compiled replacement,
+timestamp, and host metadata policy. The portable catalog remains available
+to headless and browser adapters.
 
 The same ordinary Rust API is available when the core is compiled for WASM.
 The initial [browser editor](../web/README.md) is verified through a separate
@@ -62,7 +64,8 @@ additional IDs and fields while rejecting unknown required schema versions.
 
 | Operation | Compiled implementation | Present scope | Separate missing work |
 | --- | --- | --- | --- |
-| Raw read and overwrite | hiewbie-core | Bounded logical bytes, pending overwrite, undo/redo | Insert/delete, recovery, device persistence |
+| Raw read and overwrite | hiewbie-core | Bounded logical bytes, pending overwrite, undo/redo | Device persistence |
+| Native regular-file save | hiewbie native adapter | Same-directory replacement, Save Copy As, supported host metadata, and view Esc/F10 modification-time choices | Host and filesystem limits are listed by `raw.native-save`. Power-loss qualification is pending. |
 | x86-16/32/64 decoding | iced-x86 1.22.0 | Little-endian bounded decoding | Exhaustive versioned extension qualification |
 | ARM and Thumb decoding | yaxpeax-arm 0.5.0 | Little-endian bounded decoding and selected direct branches | Revision filtering, complete IT-state handling, instruction byte-order variants |
 | AArch64 decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian A64 instructions in either container data order, checked PC-relative operands, and versioned scalar and extension families | Wider scalable-vector, matrix and other extension coverage |
