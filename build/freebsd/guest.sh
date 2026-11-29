@@ -20,7 +20,11 @@ if [ "${1-}" = prepare ]; then
     chown nobody:wheel "$ownership/foreign-group.bin"
     chmod 666 "$ownership/foreign-owner.bin" "$ownership/foreign-group.bin"
     export HIEWBIE_FREEBSD_POSIX_FIXTURE HIEWBIE_FREEBSD_NFS4_FIXTURE
-    # Retain the caller's shell and drop privileges for all file operations.
+    # Only system-attribute inspection needs privilege. Run the remaining
+    # persistence tests and editor workflows as the ordinary guest user.
+    /mnt/persistence-tests --ignored \
+        --exact freebsd_metadata::replacement_refuses_unhandled_system_attributes_before_staging
+    # Retain the caller's shell when dropping privileges.
     SHELL=/bin/sh exec su -m nobody -c "exec /bin/sh /mnt/guest.sh $work"
 fi
 

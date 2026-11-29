@@ -1451,10 +1451,9 @@ mod freebsd_metadata {
     }
 
     #[test]
+    #[ignore = "requires the privileged UFS fixture used by FreeBSD guest qualification"]
     fn replacement_refuses_unhandled_system_attributes_before_staging() {
-        let Some(directory) = fixture(POSIX_FIXTURE) else {
-            return;
-        };
+        let directory = fixture(POSIX_FIXTURE).expect("missing privileged FreeBSD fixture");
         let path = directory.path().join("source.bin");
         fs::write(&path, b"original").unwrap();
         let attribute = "hiewbie.system-policy";
