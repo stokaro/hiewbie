@@ -173,9 +173,11 @@ place, and operation-specific I/O errors identify the failed save stage.
   match. It rechecks the source security information and restores the original
   DACL and inheritance settings immediately before rename. It copies a bounded
   native backup security descriptor for the owner, group, and DACL so Windows
-  retains the ordered entries and inheritance control flags. It verifies the
-  descriptor before rename. A failed rename restores private access to the
-  retained stage.
+  retains the ordered entries and inheritance control flags. It queries the
+  DACL and integrity label separately. A combined query on hosted NTFS returned
+  a different inheritance flag even when the raw descriptors matched. It
+  verifies the descriptor before rename. A failed rename restores private
+  access to the retained stage.
 - FreeBSD replacement checks system-namespace names when the process has
   permission to list them. An attribute other than the active file ACL's
   backing attribute refuses replacement before staging. The adapter checks the

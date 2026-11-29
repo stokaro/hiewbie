@@ -214,27 +214,12 @@ fn verify_publication(handle: BorrowedHandle<'_>, source: &Snapshot) -> io::Resu
         io::Error::new(
             error.kind(),
             format!(
-                "{error}. {filesystem} backup descriptors match: {}. Control flags {:#06x}/{:#06x}; first raw ACE flags {:02x?}/{:02x?}",
-                source.descriptor == staged,
+                "{error}. {filesystem} descriptor control flags (source {:#06x}, stage {:#06x})",
                 control(&source.descriptor),
                 control(&staged),
-                first_backup_ace_flags(&source.descriptor),
-                first_backup_ace_flags(&staged),
             ),
         )
     })
-}
-
-fn first_backup_ace_flags(descriptor: &[u8]) -> Option<u8> {
-    // SECURITY_DESCRIPTOR_RELATIVE stores the DACL offset at byte 16.
-    // The ACL header contains the entry count and is eight bytes long.
-    let offset = u32::from_le_bytes(descriptor.get(16..20)?.try_into().ok()?) as usize;
-    if offset == 0 {
-        return None;
-    }
-    let acl = descriptor.get(offset..)?.first_chunk::<10>()?;
-    let entries = u16::from_le_bytes([acl[4], acl[5]]);
-    (entries != 0).then_some(acl[9])
 }
 
 struct Descriptor(NonNull<c_void>);
@@ -251,10 +236,10 @@ fn read_access(handle: BorrowedHandle<'_>) -> io::Result<Access> {
     let mut owner = ptr::null_mut();
     let mut group = ptr::null_mut();
     let mut dacl = ptr::null_mut();
-    let flags = OWNER_SECURITY_INFORMATION
-        | GROUP_SECURITY_INFORMATION
-        | DACL_SECURITY_INFORMATION
-        | LABEL_SECURITY_INFORMATION;
+    // A combined DACL and integrity-label query can project inherited ACE
+    // flags differently from the backup descriptor on the same NTFS file.
+    // Read discretionary access with the same mask as the backup descriptor.
+    let flags = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     // SAFETY: Each requested output points to valid writable storage. The
     // security component pointers borrow the allocated descriptor.
     status(unsafe {
@@ -276,22 +261,15 @@ fn read_access(handle: BorrowedHandle<'_>) -> io::Result<Access> {
     let ptr = descriptor.0.as_ptr();
     let mut control = 0;
     let mut revision = 0;
-    let mut label_present = 0;
-    let mut label = ptr::null_mut();
-    let mut defaulted = 0;
-    // SAFETY: All of the descriptor and output slots are live for these
-    // calls. Only the label portion of the SACL was requested.
+    // SAFETY: The descriptor and both output slots are live for this call.
     bool_result(unsafe { GetSecurityDescriptorControl(ptr, &mut control, &mut revision) })?;
-    bool_result(unsafe {
-        GetSecurityDescriptorSacl(ptr, &mut label_present, &mut label, &mut defaulted)
-    })?;
     if control & SE_DACL_PRESENT == 0 {
         return Err(unsupported(
             "replacement cannot preserve an absent Windows DACL",
         ));
     }
     // SAFETY: These pointers are null or identify components of the live
-    // descriptor, as documented by GetSecurityInfo and the SACL getter.
+    // descriptor, as documented by GetSecurityInfo.
     unsafe {
         Ok(Access {
             owner: copy_sid(owner)?,
@@ -300,13 +278,48 @@ fn read_access(handle: BorrowedHandle<'_>) -> io::Result<Access> {
                 acl: copy_acl(dacl)?,
                 protected: control & SE_DACL_PROTECTED != 0,
             },
-            label: if label_present != 0 {
-                copy_acl(label)?
-            } else {
-                None
-            },
+            label: read_label(handle)?,
         })
     }
+}
+
+fn read_label(handle: BorrowedHandle<'_>) -> io::Result<Option<Words>> {
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: The handle is live and the descriptor output is writable.
+    status(unsafe {
+        GetSecurityInfo(
+            handle.as_raw_handle(),
+            SE_FILE_OBJECT,
+            LABEL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut descriptor,
+        )
+    })?;
+    let descriptor = Descriptor(
+        NonNull::new(descriptor)
+            .ok_or_else(|| io::Error::other("missing Windows integrity label descriptor"))?,
+    );
+    let mut present = 0;
+    let mut label = ptr::null_mut();
+    let mut defaulted = 0;
+    // SAFETY: Windows receives a live descriptor and writable output slots.
+    // The descriptor contains only the label portion of the SACL.
+    bool_result(unsafe {
+        GetSecurityDescriptorSacl(
+            descriptor.0.as_ptr(),
+            &mut present,
+            &mut label,
+            &mut defaulted,
+        )
+    })?;
+    if present == 0 {
+        return Ok(None);
+    }
+    // SAFETY: The ACL belongs to the descriptor and remains live during copying.
+    unsafe { copy_acl(label) }
 }
 
 // The pointer must be null or a SID owned by a live Windows descriptor/token.
