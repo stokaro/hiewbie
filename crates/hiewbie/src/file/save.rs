@@ -19,6 +19,7 @@ use std::{
     fs::{self, File, Metadata},
     io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 pub enum SaveStart {
@@ -35,6 +36,7 @@ enum SaveTarget {
     Replacement {
         metadata: Box<ReplacementMetadata>,
         digest: Box<Sha256>,
+        opening_modified: SystemTime,
     },
     Copy(RecoveryBaseline),
 }
@@ -105,16 +107,36 @@ impl SaveJob {
         document: &Document<FileSource>,
         allow_dense: bool,
     ) -> Result<SaveStart, SaveError> {
-        let metadata = document.source().check_save_policy()?;
-        let path = document.source().path().to_path_buf();
+        let source = document.source();
+        let metadata = source.check_save_policy()?;
+        let path = source.path().to_path_buf();
         if !document.is_dirty() {
-            return save_io("refreshing the clean edit session", FileSource::open(path))
-                .map(SaveStart::Unchanged);
+            let mut refreshed = save_io(
+                "refreshing the clean edit session",
+                source
+                    .handle
+                    .as_file()
+                    .try_clone()
+                    .and_then(|file| FileSource::from_file(path, file)),
+            )?;
+            save_io("verifying the refreshed source", source.check_unchanged())?;
+            refreshed.restore_modified = source.restore_modified;
+            #[cfg(windows)]
+            {
+                // A clean edit cannot advance the revision authorized for
+                // restoring a timestamp, even if mtime did not change.
+                refreshed.change_time = source.change_time;
+            }
+            return Ok(SaveStart::Unchanged(refreshed));
         }
         require_new_record(&path)?;
         let target = SaveTarget::Replacement {
             metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
             digest: Box::new(Sha256::new()),
+            opening_modified: match source.restore_modified {
+                Some(original) => original,
+                None => save_io("reading the opening modification time", metadata.modified())?,
+            },
         };
         Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
     }
@@ -286,7 +308,11 @@ impl SaveJob {
             temporary.as_file().sync_all(),
         )?;
         match target {
-            SaveTarget::Replacement { digest, metadata } => {
+            SaveTarget::Replacement {
+                digest,
+                metadata,
+                opening_modified,
+            } => {
                 let pending =
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
                 metadata
@@ -297,7 +323,9 @@ impl SaveJob {
                         })
                     })
                     .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
-                pending.finish(path).map(SaveCommit::Replacement)
+                let mut saved = pending.finish(path)?;
+                saved.restore_modified = Some(opening_modified);
+                Ok(SaveCommit::Replacement(saved))
             }
             SaveTarget::Copy(baseline) => {
                 save_io(

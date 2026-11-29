@@ -13,7 +13,7 @@ mod native;
 mod security;
 
 #[cfg(windows)]
-pub use native::{change_time, streams, write_streams};
+pub use native::{change_time, open_for_timestamp_update, streams, write_streams};
 #[cfg(windows)]
 pub use security::SecuritySnapshot;
 #[cfg(windows)]

@@ -137,8 +137,11 @@ without a confirmation box. F9 persisted pending bytes and returned directly to
 view. The saved byte lost the pending-change color, the cursor position was
 retained, and the title access token changed from `FWO` to `FUO`.
 
-F10 in edit mode is labeled Trunc. Its destructive confirmation and boundary
-behavior remain unobserved. Text editing was outside this capture.
+A separate NTFS run confirmed that edit F10 opens a truncation confirmation.
+At offset 3 of an eight-byte fixture, Y saved three bytes and returned to view.
+N kept the length and returned to edit. After edit F9, view Esc restored the
+opening mtime and F10 kept the save mtime. Text editing was outside this capture.
+See [the H05 observations](../../../../docs/reference/hiew-8.63.md).
 
 ## Code assembler
 
@@ -254,6 +257,6 @@ tracked in [acceptance-matrix.md](acceptance-matrix.md).
 - Shift/Ctrl/Alt function-key layers beyond the briefly observed Alt layer.
 - Goto validation, search execution and continuation, error and empty-result UI.
 - Text edit availability, Code assembly, references, names/comments, macros,
-  timestamps, truncation confirmation, and read-only failure paths.
+  timestamp behavior across file switches, and read-only failure paths.
 - Import/export/directory browsers, non-PE formats, malformed structures, and
   very large files.

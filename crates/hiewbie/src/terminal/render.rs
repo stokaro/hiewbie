@@ -864,9 +864,9 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(|mode| mode.is_x86())
                         && !self.editor.document().is_empty()
                     {
-                        &[10, 11, 12]
+                        &[11, 12]
                     } else {
-                        &[6, 10, 11, 12]
+                        &[6, 11, 12]
                     },
                 )
             };
@@ -895,7 +895,7 @@ impl<S: ByteSource> Ui<S> {
                 "Files",
                 "Quit",
             ];
-            render_function_slots(frame, area, &labels, &[10]);
+            render_function_slots(frame, area, &labels, &[]);
             return;
         }
         let labels = if self.editor.is_editing() {

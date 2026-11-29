@@ -183,6 +183,62 @@ fn save_accepts_a_pre_epoch_file_timestamp() {
 }
 
 #[test]
+fn restore_modified_on_close_uses_the_first_save_baseline_after_clean_update() {
+    let (_directory, path, document) = fixture(b"original");
+    drop(document);
+    let original_time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_200_000_000);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(original_time)
+        .unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    for (offset, byte) in [(0, b'O'), (7, b'L')] {
+        document
+            .overwrite(FileOffset::new(offset), &[byte])
+            .unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert!(!document.is_dirty());
+        assert_ne!(
+            fs::metadata(&path).unwrap().modified().unwrap(),
+            original_time
+        );
+    }
+
+    let unchanged = save_document(&mut document).unwrap();
+    document.rebase(unchanged);
+    document.source().restore_modified_on_close().unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        original_time
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"OriginaL");
+}
+
+#[test]
+fn restore_modified_on_close_refuses_an_external_write_with_saved_mtime() {
+    let (_directory, path, mut document) = fixture(b"original");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let saved = save_document(&mut document).unwrap();
+    let saved_time = fs::metadata(&path).unwrap().modified().unwrap();
+    // Leave enough time for the Windows filesystem clock to advance.
+    std::thread::sleep(Duration::from_millis(25));
+    fs::write(&path, b"external").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(saved_time)
+        .unwrap();
+
+    assert!(saved.restore_modified_on_close().is_err());
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), saved_time);
+    assert_eq!(fs::read(&path).unwrap(), b"external");
+}
+
+#[test]
 fn save_preserves_untouched_bytes_across_copy_boundaries() {
     let original: Vec<_> = (0..MAX_READ_BYTES * 2 + 9).map(|i| i as u8).collect();
     let (_directory, path, mut document) = fixture(&original);

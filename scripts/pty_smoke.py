@@ -851,10 +851,25 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path)
         expected[32] = ord("Z")
         session.expect_file(bytes(expected))
-        session.send(ESC, "Escape: exit from view", expect_exit=True)
+        session.send(ESC, "Escape: exit from view and restore opening mtime", expect_exit=True)
         session.finish()
-        session.expect_file(bytes(expected))
+        session.expect_file(bytes(expected), mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def quit_with_saved_timestamp(binary: Path, directory: Path) -> None:
+    path, original_mtime = fixture(directory)
+    expected = b"Z" + FIXTURE_BYTES[1:]
+    with PtySession(binary, path, "F10 keeps the modification time of a saved edit") as session:
+        session.send(F3 + b"5A", "Change the first byte in Hex edit")
+        session.send(F9, "Save from Hex edit", commit_path=path)
+        session.expect_file(expected)
+        saved_mtime = path.stat().st_mtime_ns
+        if saved_mtime == original_mtime:
+            session.fail("F9 did not advance the modification time")
+        session.send(F10, "F10: exit from view and keep the saved mtime", expect_exit=True)
+        session.finish()
+        session.expect_file(expected, mtime_ns=saved_mtime)
 
 
 def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -2619,6 +2634,8 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            quit_with_saved_timestamp(binary, root / "quit-timestamp")
+            print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             cancel_staged_save(binary, root / "save-cancel")

@@ -354,7 +354,7 @@ const TEXT_CHART: &[Entry] = &[
     key("Esc", "Return to the table chooser"),
 ];
 
-const ESCAPE: Entry = key("Escape", "Exit the current file");
+const ESCAPE: Entry = key("Escape", "Quit and restore the original modification time");
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
 const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen as UTF-8");
@@ -371,11 +371,7 @@ const GOTO: Entry = function("F5", "Goto", "Open the address prompt");
 const SEARCH: Entry = function("F7", "Search", "Open the pattern prompt");
 const HEADER: Entry = function("F8", "Header", "Inspect the executable");
 const FILES: Entry = function("F9", "Files", "Browse files");
-const QUIT: Entry = function(
-    "F10",
-    "Quit",
-    "Exit while preserving the timestamp (planned)",
-);
+const QUIT: Entry = function("F10", "Quit", "Quit with the current modification time");
 const MODULES: Entry = function("F11", "Hem", "Open portable extensions (also Ctrl-N)");
 const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
 const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");

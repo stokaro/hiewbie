@@ -1,5 +1,6 @@
 use crate::stream_info::{StreamInfo, parse};
 use std::{
+    fs::File,
     io,
     os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
     ptr,
@@ -12,8 +13,8 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{
         BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE, FileBasicInfo, FileStreamInfo, GetFileInformationByHandleEx,
-        GetVolumeInformationByHandleW, ReOpenFile,
+        FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo, FileStreamInfo,
+        GetFileInformationByHandleEx, GetVolumeInformationByHandleW, ReOpenFile,
     },
     System::SystemServices::FILE_NAMED_STREAMS,
 };
@@ -69,6 +70,11 @@ pub fn change_time(handle: BorrowedHandle<'_>) -> io::Result<i64> {
         return Err(io::Error::last_os_error());
     }
     Ok(info.ChangeTime)
+}
+
+/// Acquire attribute-write access to the open object without resolving its path.
+pub fn open_for_timestamp_update(handle: BorrowedHandle<'_>) -> io::Result<File> {
+    reopen_synchronous(handle, FILE_WRITE_ATTRIBUTES).map(File::from)
 }
 
 pub(super) fn volume_flags(handle: BorrowedHandle<'_>) -> io::Result<u32> {

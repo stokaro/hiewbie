@@ -129,7 +129,10 @@ Specify transaction behavior before implementing UI shortcuts. The compatibility
 contract distinguishes entering edit mode, committing an edit, saving, discarding
 an active edit, and undoing a previous command. Hex insert mode is explicit.
 Truncation and fixed-block deletion stage one reversible edit after confirmation.
-F9 persists the logical document, including pending changes in length.
+F9 persists the logical document, including pending changes in length. A
+verified native replacement carries the current visit's opening modification
+time. View Escape can restore it through the verified saved handle before
+closing. View F10 and file switches leave the saved time in place.
 Block copy and move snapshot the source by sharing its pieces and capturing
 its sparse overwrites. A move groups its placement and removal into one
 logical edit. See the [storage ADR](adr/0001-document-storage.md#block-transfers)

@@ -353,6 +353,22 @@ Insertion gives the new bytes no source origin. Move preserves the origin
 of the moved bytes. Copy creates fresh logical bytes. Save establishes a
 new baseline and releases the old edit snapshots.
 
+## Modification time on close
+
+The source returned by each native replacement keeps the opening modification
+time for its file visit. A clean F9 refresh carries it forward. View F10 keeps
+the current time. View Esc restores the opening mtime through the saved file
+handle after checking the named entry, revision, link policy, and permissions.
+Windows additionally checks the saved change time and requests an
+attribute-write handle to the same object. Clean visits perform no timestamp
+write. The editor leaves access time to the filesystem. File navigation ends
+the current visit with the saved time in place.
+
+The check and handle-bound timestamp update are separate operations. A writer
+that modifies the same object during that interval can race the update. If
+the named entry changes after the check, the write remains bound to the open
+object. Restoration failure keeps the terminal open and reports the error.
+
 ## Evidence
 
 [Core tests](../../crates/hiewbie-core/src/tests.rs) cover exact overlays,

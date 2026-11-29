@@ -348,7 +348,18 @@ pub(crate) fn run(
             }
         };
         match action {
-            UiAction::Exit => break,
+            UiAction::Exit => {
+                if ui.reopen_required || ui.editor.is_read_only() {
+                    break;
+                }
+                match ui.editor.document().source().restore_modified_on_close() {
+                    Ok(()) => break,
+                    Err(error) => ui.notice(format!(
+                        "Could not restore modification time: {error}. F10 quits with the current timestamp."
+                    )),
+                }
+            }
+            UiAction::ExitKeepTimestamp => break,
             UiAction::BrowseFiles => {
                 choose_file(
                     &mut terminal,
@@ -747,6 +758,7 @@ enum UiAction {
     CaptureScreen,
     SaveScreen,
     Exit,
+    ExitKeepTimestamp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1696,13 +1708,19 @@ impl<S: ByteSource> Ui<S> {
             let action = self.dispatch(Command::ClearBlock);
             self.notice("Block marking canceled");
             action
-        } else if self.editor.document().is_dirty() {
+        } else {
+            self.request_exit(UiAction::Exit)
+        }
+    }
+
+    fn request_exit(&mut self, action: UiAction) -> UiAction {
+        if self.editor.document().is_dirty() {
             // No frontend path should create this state. Retain a defensive
             // barrier if a future command leaves an overlay outside edit mode.
             self.notice("Pending edits exist; resolve the edit transaction before exiting");
             UiAction::Continue
         } else {
-            UiAction::Exit
+            action
         }
     }
 
@@ -1787,6 +1805,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::F(9) => self.dispatch(Command::BrowseFiles),
+            KeyCode::F(10) => self.request_exit(UiAction::ExitKeepTimestamp),
             KeyCode::Tab => self.dispatch(Command::FileNavigation(FileNavigation::NextRecent)),
             KeyCode::F(_) | KeyCode::Insert | KeyCode::Delete => {
                 self.notice(

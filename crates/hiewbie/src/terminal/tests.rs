@@ -196,6 +196,7 @@ fn hex_digits_are_atomic_and_motion_cancels_a_partial_byte() {
 fn contextual_save_ascii_undo_and_redo_use_shared_commands() {
     let mut ui = ui(b"ABC");
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseFiles);
+    assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::ExitKeepTimestamp);
     assert!(!ui.editor.is_editing());
     control(&mut ui, KeyCode::Char('e'));
     key(&mut ui, KeyCode::Tab);
