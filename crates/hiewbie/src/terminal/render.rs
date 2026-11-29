@@ -499,7 +499,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
-            dialog.render(frame, area, self.editor.is_read_only());
+            dialog.render(
+                frame,
+                area,
+                self.editor.is_read_only(),
+                self.editor.document().len(),
+            );
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {

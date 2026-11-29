@@ -240,6 +240,10 @@ pub(crate) fn run(
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
+        if ui.checksum_scanning() {
+            pe_checksum::scan(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
+        }
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
             guard.set_input_caret(false)?;
             terminal.draw(|frame| render::render_syncing_checkpoint(frame, false))?;
@@ -384,7 +388,6 @@ pub(crate) fn run(
                 Duration::from_millis(100)
             } else if ui.strings_scanning()
                 || ui.logical_section_decoding()
-                || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
                 || ui.editor.block_transfer_position().is_some()
             {
@@ -737,13 +740,6 @@ fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant)
         if !ui.logical_section_decoding()
             || last_background_frame.elapsed() >= Duration::from_millis(50)
         {
-            *last_background_frame = Instant::now();
-            redraw = true;
-        }
-    }
-    if ui.checksum_scanning() {
-        ui.advance_checksum();
-        if !ui.checksum_scanning() || last_background_frame.elapsed() >= Duration::from_millis(50) {
             *last_background_frame = Instant::now();
             redraw = true;
         }

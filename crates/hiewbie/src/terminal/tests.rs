@@ -5119,9 +5119,8 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('c'));
     assert!(ui.checksum_scanning());
-    ui.advance_checksum();
     let progress = screen(&mut ui, 80, 25);
-    assert!(progress.contains("Scanned 65536 / 131073 bytes"));
+    assert!(progress.contains("Scanned 0 / 131073 bytes"));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.checksum_scanning());
     key(&mut ui, KeyCode::Esc);
@@ -5130,12 +5129,11 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     assert!(!ui.editor.is_editing());
 
     key(&mut ui, KeyCode::Char('c'));
-    while ui.checksum_scanning() {
-        ui.advance_checksum();
-    }
+    let result = pe_checksum::calculate(&mut ui.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
+    ui.complete_checksum(result);
     let ready = screen(&mut ui, 80, 25);
     assert!(ready.contains("FO 0xD8  12000000 ->"));
-    assert!(ready.contains("PE certificate table declared"));
+    assert!(ready.contains("Certificate present."));
     assert_eq!(bytes(&mut ui), original);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
@@ -5150,4 +5148,74 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     key(&mut ui, KeyCode::Esc);
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn escape_is_acknowledged_while_a_checksum_read_is_blocked() {
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::sync::mpsc;
+
+    struct SlowRead {
+        source: MemorySource,
+        started: mpsc::Sender<()>,
+        resume: mpsc::Receiver<()>,
+    }
+
+    impl ByteSource for SlowRead {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            if output.len() == MAX_READ_BYTES {
+                self.started.send(()).map_err(io::Error::other)?;
+                self.resume
+                    .recv_timeout(Duration::from_secs(3))
+                    .map_err(io::Error::other)?;
+            }
+            self.source.read_at(offset, output)
+        }
+    }
+
+    let mut bytes = pe_checksum_fixture::runtime_sample(0x8664);
+    bytes.resize(MAX_READ_BYTES * 2, 0);
+    let total = bytes.len() as u64;
+    let (started, reading) = mpsc::channel();
+    let (resume, waiting) = mpsc::channel();
+    let source = SlowRead {
+        source: MemorySource::new(bytes),
+        started,
+        resume: waiting,
+    };
+    let mut editor = Editor::new(Document::new(source), false);
+    let before = editor.document().generation();
+    let mut escape_sent = false;
+    let mut acknowledged = false;
+    let result = pe_checksum::calculate(
+        &mut editor,
+        |timeout| {
+            if !escape_sent && reading.recv_timeout(timeout).is_ok() {
+                escape_sent = true;
+                return Ok(Some(Event::Key(KeyEvent::new(
+                    KeyCode::Esc,
+                    KeyModifiers::NONE,
+                ))));
+            }
+            Ok(None)
+        },
+        |progress, canceled| {
+            assert!(canceled);
+            assert_eq!(progress, (0, total));
+            acknowledged = true;
+            resume.send(()).unwrap();
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert!(matches!(result, Err(hiewbie::file::SaveError::Canceled)));
+    assert!(escape_sent && acknowledged);
+    assert_eq!(editor.document().generation(), before);
+    assert!(!editor.document().is_dirty());
+    assert!(!editor.is_editing());
 }

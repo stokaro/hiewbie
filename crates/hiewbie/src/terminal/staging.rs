@@ -87,11 +87,11 @@ impl Job<'_> {
 
 /// No staged output can publish here. Even cancellation in the final event
 /// drain suppresses the separate commit or import apply.
-pub(super) fn with_events(
-    initial: Progress,
-    mut step: impl FnMut() -> Result<Option<Progress>, SaveError> + Send,
+pub(super) fn with_events<P: Copy + Eq + Send>(
+    initial: P,
+    mut step: impl FnMut() -> Result<Option<P>, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut redraw: impl FnMut(Progress, bool) -> io::Result<()>,
+    mut redraw: impl FnMut(P, bool) -> io::Result<()>,
 ) -> io::Result<Result<(), SaveError>> {
     let canceled = AtomicBool::new(false);
     let progress = Mutex::new(initial);

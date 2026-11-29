@@ -2232,6 +2232,55 @@ def pe_checksum_repair(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def cancel_sparse_pe_checksum(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse.exe"
+    prefix = pe_fixture_bytes()
+    tail_offset = (1 << 32) + 2
+    with path.open("wb") as file:
+        file.write(prefix)
+        file.seek(tail_offset)
+        file.write(b"END")
+    original = path.stat()
+    if original.st_blocks * 512 >= original.st_size:
+        print("SKIP: checksum cancellation requires a sparse filesystem")
+        return
+
+    with PtySession(binary, path, "cancel checksum on a sparse PE beyond 4 GiB") as session:
+        session.send(F8, "Open PE header", expect_output=b"Count of sections")
+        # Progress updates may arrive more often than the harness's quiet
+        # period, so wait for the progress frame without settling the job.
+        before = len(session.output)
+        if os.write(session.master, b"c") != 1:
+            session.fail("incomplete checksum command write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while session.output.find(b"Scanned", before) < 0:
+            if time.monotonic() >= deadline:
+                session.fail("did not see native checksum progress")
+            session.read_available(0.025)
+        started = time.monotonic()
+        session.send(ESC, "Cancel the active checksum and restore the PE header")
+        elapsed = time.monotonic() - started
+        if elapsed > NATIVE_CANCEL_SECONDS:
+            session.fail(f"checksum cancellation took {elapsed:.3f}s on the native sparse fixture")
+        session.send(ESC, "Close the restored PE header")
+        session.send(F10, "Exit without entering an edit", expect_exit=True)
+        session.finish()
+        current = path.stat()
+        with path.open("rb") as file:
+            header = file.read(len(prefix))
+            file.seek(tail_offset)
+            tail = file.read()
+        if (
+            not os.path.samestat(original, current)
+            or current.st_size != original.st_size
+            or current.st_mtime_ns != original.st_mtime_ns
+            or (header, tail) != (prefix, b"END")
+        ):
+            session.fail("canceled checksum changed the file")
+    print(f"PASS: Escape cancels a native PE checksum beyond 4 GiB in {elapsed:.3f}s")
+
+
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "assembly.exe"
@@ -2941,6 +2990,7 @@ def main() -> int:
             print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
             pe_checksum_repair(binary, root / "pe-checksum")
             print("PASS: PE checksum preview, cancellation, exact staged save, and terminal restoration")
+            cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)

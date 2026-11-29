@@ -368,6 +368,13 @@ The PE overview formats bounded COFF and optional-header metadata from the
 portable reader. The section table keeps presentation and file navigation tied
 to the same checked section records and excludes the synthetic header mapping.
 
+PE CheckSum opens its progress view before starting a scoped worker. The
+worker validates and scans the logical image in bounded chunks. Resize and
+cancellation remain available during a pending read. Cancellation discards
+the preview even when the worker finishes during the final input drain.
+The editor applies a finished proposal only after explicit confirmation
+and revision validation.
+
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.
