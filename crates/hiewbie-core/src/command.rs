@@ -7,14 +7,17 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::formats::{DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress};
+use crate::formats::{
+    BinaryFormat, DosAddress, Endian, Executable, FileRange, StructureRef, VirtualAddress,
+};
 use crate::instructions::{AddressOperand, DecodeMode};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
-    ByteSource, Document, Error, FileOffset, JumpTable, SearchProgress, SearchRepeat, SearchRequest,
+    ByteSource, DisplayBase, DisplayBaseRequest, Document, Error, FileOffset, JumpTable,
+    SearchProgress, SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -39,8 +42,10 @@ impl fmt::Display for ViewMode {
 }
 
 mod assembly_patch;
+mod integer_edit;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
+pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -59,6 +64,8 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     ExportBlock,
     OpenCalculator,
+    OpenIntegerEdit(IntegerEditor),
+    WriteInteger { target: IntegerTarget, value: u64 },
     OpenAssembly,
     NopInstruction,
     OpenStrings,
@@ -79,6 +86,8 @@ pub enum Command {
     SetDecodeMode(Option<DecodeMode>),
     SetEndian(Option<Endian>),
     SetRawBase(VirtualAddress),
+    OpenDisplayBase,
+    SetDisplayBase(DisplayBaseRequest),
     SetRaw(bool),
     FollowBranch(usize),
     ReturnBranch,
@@ -123,6 +132,8 @@ impl Command {
             Self::GotoBlockBoundary(_) => "block.goto-boundary",
             Self::ExportBlock => "block.export",
             Self::OpenCalculator => "tools.calculator",
+            Self::OpenIntegerEdit(_) => "edit.open-integer",
+            Self::WriteInteger { .. } => "edit.write-integer",
             Self::OpenAssembly => "edit.open-assembly",
             Self::NopInstruction => "edit.nop-instruction",
             Self::OpenStrings => "tools.strings",
@@ -147,6 +158,8 @@ impl Command {
             Self::SetDecodeMode(_) => "analysis.set-architecture",
             Self::SetEndian(_) => "analysis.set-endian",
             Self::SetRawBase(_) => "analysis.set-raw-base",
+            Self::OpenDisplayBase => "view.open-display-base",
+            Self::SetDisplayBase(_) => "view.set-display-base",
             Self::SetRaw(_) => "analysis.set-raw",
             Self::FollowBranch(_) => "navigate.follow-branch",
             Self::ReturnBranch => "navigate.return-branch",
@@ -203,6 +216,14 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "edit.nop-instruction",
         description: "Replace the current instruction with architecture-appropriate NOPs",
+    },
+    CommandInfo {
+        id: "edit.open-integer",
+        description: "Read the selected numeric field and open its editor",
+    },
+    CommandInfo {
+        id: "edit.write-integer",
+        description: "Overwrite a checked fixed-width integer as one edit",
     },
     CommandInfo {
         id: "edit.restore-byte",
@@ -325,6 +346,14 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Override instruction byte order or restore the declared order",
     },
     CommandInfo {
+        id: "view.open-display-base",
+        description: "Open the presentation base prompt in Hex or Code view",
+    },
+    CommandInfo {
+        id: "view.set-display-base",
+        description: "Apply a signed presentation base or anchor the current address at a target",
+    },
+    CommandInfo {
         id: "analysis.set-raw-base",
         description: "Select raw interpretation with an explicit virtual base",
     },
@@ -410,7 +439,13 @@ pub enum Effect {
     ExportBlock(FileRange),
     OpenCalculator,
     OpenAssembly,
+    OpenIntegerEdit {
+        kind: IntegerEditor,
+        target: IntegerTarget,
+        value: u64,
+    },
     OpenStrings,
+    OpenDisplayBase,
 }
 
 /// Shared view, cursor, and edit-state semantics around a document.
@@ -427,6 +462,7 @@ pub struct Editor<S: ByteSource> {
     references: ReferenceSearch,
     block: Option<BlockMark>,
     bookmarks: Bookmarks,
+    display_base: DisplayBase,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -444,6 +480,7 @@ impl<S: ByteSource> Editor<S> {
             references: ReferenceSearch::default(),
             block: None,
             bookmarks: Bookmarks::default(),
+            display_base: DisplayBase::default(),
         }
     }
 
@@ -558,6 +595,37 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
         self.analysis.context_at(self.document.generation())
+    }
+
+    #[must_use]
+    pub const fn display_base(&self) -> DisplayBase {
+        self.display_base
+    }
+
+    /// Return the underlying coordinate and whether the active viewport uses
+    /// mapped addressing. Call `refresh_analysis` before rendering parsed data.
+    #[must_use]
+    pub fn view_address(&self, offset: FileOffset) -> (u64, bool) {
+        if self.is_editing() || self.mode == ViewMode::Text {
+            return (offset.get(), false);
+        }
+        if let Some(image) = self.executable().filter(|image| {
+            self.mode == ViewMode::Code
+                || matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+        }) {
+            return image
+                .file_to_va(offset)
+                .map_or((offset.get(), false), |va| (va.get(), true));
+        }
+        let context = self.decode_context();
+        if self.mode == ViewMode::Code
+            && context.raw
+            && context.base.get() != 0
+            && let Some(address) = context.base.get().checked_add(offset.get())
+        {
+            return (address, true);
+        }
+        (offset.get(), false)
     }
 
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
@@ -911,6 +979,20 @@ impl<S: ByteSource> Editor<S> {
                     self.edit_session = None;
                 }
             }
+            Command::OpenIntegerEdit(kind) => {
+                let target = IntegerTarget {
+                    offset: self.cursor,
+                    width: kind.width(),
+                    order: Endian::Little,
+                };
+                let value = self.read_integer(target)?;
+                return Ok(Effect::OpenIntegerEdit {
+                    kind,
+                    target,
+                    value,
+                });
+            }
+            Command::WriteInteger { target, value } => self.write_integer(target, value)?,
             Command::OpenAssembly => {
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);
@@ -1155,6 +1237,21 @@ impl<S: ByteSource> Editor<S> {
             Command::SetEndian(endian) => {
                 self.analysis.interpretation.endian = endian;
                 self.analysis.reset_code_window();
+            }
+            Command::OpenDisplayBase | Command::SetDisplayBase(_)
+                if self.is_editing() || self.mode == ViewMode::Text =>
+            {
+                return Err(analysis_error("Base is available in Hex and Code view"));
+            }
+            Command::OpenDisplayBase => return Ok(Effect::OpenDisplayBase),
+            Command::SetDisplayBase(request) => {
+                let current = if matches!(request, DisplayBaseRequest::CurrentAt(_)) {
+                    self.refresh_analysis();
+                    self.view_address(self.cursor).0
+                } else {
+                    0
+                };
+                self.display_base = request.resolve(current);
             }
             Command::SetRawBase(base) => {
                 self.analysis.interpretation.base = Some(base);

@@ -1,0 +1,362 @@
+//! PE image directory inventory and bounded, read-only structure traversal.
+
+mod resources;
+
+use crate::ByteSource;
+use crate::formats::base_relocation::relocation_type;
+use crate::formats::{
+    Endian, Executable, FileRange, FormatError, Reader, Rva, StructureKind, StructureRecord,
+    StructureStatus, u16_at, u32_at,
+};
+
+const NAMES: [&str; 16] = [
+    "Export",
+    "Import",
+    "Resource",
+    "Exception",
+    "Security",
+    "BaseRelocation",
+    "Debug",
+    "Architecture",
+    "GlobalPointer",
+    "TLS",
+    "LoadConfiguration",
+    "BoundImport",
+    "ImportAddress",
+    "DelayImport",
+    "CLR",
+    "Reserved",
+];
+
+pub(super) fn inspect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    at: u64,
+    count: u64,
+    machine: u16,
+) -> Result<(), FormatError> {
+    let first = image.records.len();
+    let mut relocation_rva = 0;
+    // The caller has checked this count against the actual optional-header extent.
+    for index in 0..count as usize {
+        let offset = at + index as u64 * 8;
+        let fields = reader.read::<8>(offset)?;
+        let address = le32(&fields, 0);
+        let size = le32(&fields, 4);
+        if index == 5 {
+            relocation_rva = address;
+        }
+        let domain = if index == 4 { "file offset" } else { "RVA" };
+        let name = NAMES.get(index).copied().unwrap_or("Unknown");
+        let mapped = match (address, size) {
+            (0, 0) => Ok(None),
+            (_, 0) if index == 8 => Ok(None),
+            (0, _) | (_, 0) => Err("directory has no complete nonempty range"),
+            _ if index == 4 => reader
+                .range(address, size)
+                .map(Some)
+                .map_err(|_| "certificate range exceeds the file"),
+            _ => rva_span(reader, image, address, size).map(Some),
+        };
+        let mut detail = format!("{domain} 0x{address:X}; size 0x{size:X}");
+        let (status, target) = match mapped {
+            Ok(None) => {
+                detail.push_str(if address != 0 {
+                    "; global pointer RVA has no range"
+                } else {
+                    "; absent"
+                });
+                (StructureStatus::Interpreted, None)
+            }
+            Ok(Some(span)) => {
+                let coverage = match index {
+                    0 => "symbol records in the Exports view",
+                    1 => "symbol records in the Imports view",
+                    2 | 4 | 5 | 6 => "raw directory range",
+                    3 => "raw range; runtime-function layouts not decoded",
+                    9 => "raw range; TLS callbacks and VA fields not decoded",
+                    10 => "raw range; versioned load configuration not decoded",
+                    _ => "raw range; payload layout not decoded",
+                };
+                detail.push_str("; ");
+                detail.push_str(coverage);
+                (StructureStatus::Unsupported, Some(span))
+            }
+            Err(reason) => {
+                detail.push_str("; ");
+                detail.push_str(reason);
+                (StructureStatus::Unsupported, None)
+            }
+        };
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.Directory[{index}] {name}"),
+                kind: StructureKind::DataDirectory,
+                record: reader.range(offset, 8)?,
+                target,
+                status,
+                detail,
+            },
+        )?;
+    }
+
+    for index in [2, 4, 5, 6] {
+        if index >= count as usize {
+            continue;
+        }
+        let row = first + index;
+        let Some(span) = image.records[row].target else {
+            continue;
+        };
+        let result = match index {
+            2 => resources::inspect(reader, image, span),
+            4 => certificates(reader, image, span),
+            5 => relocations(reader, image, span, relocation_rva, machine),
+            6 => debug_entries(reader, image, span),
+            _ => unreachable!(),
+        };
+        match result {
+            Ok(()) => image.records[row].status = StructureStatus::Interpreted,
+            Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
+                // Retain the descriptor and every already checked row for inspection.
+                image.records[row].detail.push_str(&format!("; {error}"));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn le32(data: &[u8], at: usize) -> u64 {
+    u64::from(u32_at(data, at, Endian::Little))
+}
+
+fn relative<S: ByteSource>(reader: &Reader<'_, S>, span: FileRange) -> u64 {
+    span.offset.get() - reader.slice.offset.get()
+}
+
+/// Check all overlaps in the entire span and the initialized bytes in its one
+/// selected region. Raw padding beyond VirtualSize is outside the RVA mapping.
+fn rva_span<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+    size: u64,
+) -> Result<FileRange, &'static str> {
+    if size == 0 || rva >= 1 << 32 || size > (1 << 32) - rva {
+        return Err("invalid RVA extent");
+    }
+    let address = image
+        .rva_to_va(Rva::new(rva))
+        .map_err(|_| "RVA translation overflow")?
+        .get();
+    let end = address.checked_add(size).ok_or("RVA extent overflow")?;
+    let mut target = None;
+    for region in &image.regions {
+        let start = region.address.get();
+        let region_end = start + region.memory_size;
+        if address >= region_end || start >= end {
+            continue;
+        }
+        if target.is_some() || address < start || end > region_end {
+            return Err("RVA extent is ambiguous or crosses mappings");
+        }
+        let delta = address - start;
+        if delta >= region.file.len || size > region.file.len - delta {
+            return Err("RVA extent contains zero-fill or unbacked memory");
+        }
+        target = Some(
+            reader
+                .range(relative(reader, region.file) + delta, size)
+                .map_err(|_| "RVA extent exceeds the file")?,
+        );
+    }
+    target.ok_or("RVA extent has no file-backed mapping")
+}
+
+fn describe_target(
+    detail: &mut String,
+    target: Result<Option<FileRange>, &'static str>,
+) -> (StructureStatus, Option<FileRange>) {
+    match target {
+        Ok(target) => (StructureStatus::Interpreted, target),
+        Err(reason) => {
+            detail.push_str("; ");
+            detail.push_str(reason);
+            (StructureStatus::Unsupported, None)
+        }
+    }
+}
+
+fn relocations<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    span: FileRange,
+    directory_rva: u64,
+    machine: u16,
+) -> Result<(), FormatError> {
+    let start = relative(reader, span);
+    let mut position = 0;
+    let mut block = 0;
+    while position < span.len {
+        let at = start + position;
+        if span.len - position < 8 || !(directory_rva + position).is_multiple_of(4) {
+            return Err(reader.invalid("PE relocation block is truncated or unaligned", at));
+        }
+        let fields = reader.read::<8>(at)?;
+        let page = le32(&fields, 0);
+        let size = le32(&fields, 4);
+        if size < 8 || !size.is_multiple_of(2) || size > span.len - position {
+            return Err(reader.invalid("invalid PE relocation block size", at + 4));
+        }
+        if !page.is_multiple_of(0x1000) {
+            return Err(reader.invalid("PE relocation page RVA is not page aligned", at));
+        }
+        let slots = (size - 8) / 2;
+        reader.table(at + 8, slots as usize, 2)?;
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.RelocationBlock[{block}]"),
+                kind: StructureKind::Relocation,
+                record: reader.range(at, 8)?,
+                target: (slots != 0).then_some(reader.range(at + 8, size - 8)?),
+                status: StructureStatus::Interpreted,
+                detail: format!("page RVA 0x{page:X}; block size 0x{size:X}"),
+            },
+        )?;
+        let mut slot = 0;
+        while slot < slots {
+            let entry = at + 8 + slot * 2;
+            let word = u16_at(&reader.read::<2>(entry)?, 0, Endian::Little);
+            let kind = word >> 12;
+            let rva = page + u64::from(word & 0xFFF);
+            let (label, width) = relocation_type(machine, kind);
+            let mut detail = format!("type {kind}; {label}; RVA 0x{rva:X}");
+            let slots_used = if kind == 4 {
+                if slots - slot < 2 {
+                    return Err(reader.invalid("PE HIGHADJ is missing its adjustment word", entry));
+                }
+                let adjustment = u16_at(&reader.read::<2>(entry + 2)?, 0, Endian::Little);
+                detail.push_str(&format!("; low adjustment 0x{adjustment:04X}"));
+                2
+            } else {
+                1
+            };
+            let mapped = match width {
+                Some(0) => Ok(None),
+                Some(len) => rva_span(reader, image, rva, len).map(Some),
+                None => Err("patch width is unknown"),
+            };
+            let (status, target) = describe_target(&mut detail, mapped);
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("PE.Relocation[{block}:{slot}] {label}"),
+                    kind: StructureKind::Relocation,
+                    record: reader.range(entry, slots_used * 2)?,
+                    target,
+                    status,
+                    detail,
+                },
+            )?;
+            slot += slots_used;
+        }
+        position += size;
+        block += 1;
+    }
+    Ok(())
+}
+
+fn certificates<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    span: FileRange,
+) -> Result<(), FormatError> {
+    let start = relative(reader, span);
+    let mut position = 0;
+    let mut index = 0;
+    while position < span.len {
+        let at = start + position;
+        if span.len - position < 8 || !at.is_multiple_of(8) {
+            return Err(reader.invalid("certificate header is truncated or unaligned", at));
+        }
+        let header = reader.read::<8>(at)?;
+        let size = le32(&header, 0);
+        let padded = (size + 7) & !7;
+        if size < 8 || padded > span.len - position {
+            return Err(reader.invalid("certificate length or padding exceeds its directory", at));
+        }
+        let revision = u16_at(&header, 4, Endian::Little);
+        let kind = u16_at(&header, 6, Endian::Little);
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.Certificate[{index}]"),
+                kind: StructureKind::Certificate,
+                record: reader.range(at, 8)?,
+                target: (size > 8).then_some(reader.range(at + 8, size - 8)?),
+                status: StructureStatus::Interpreted,
+                detail: format!(
+                    "file-only certificate; revision 0x{revision:04X}; type 0x{kind:04X}; length {size}; signature not verified"
+                ),
+            },
+        )?;
+        index += 1;
+        position += padded;
+    }
+    Ok(())
+}
+
+fn debug_entries<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &mut Executable,
+    span: FileRange,
+) -> Result<(), FormatError> {
+    let start = relative(reader, span);
+    if !span.len.is_multiple_of(28) {
+        return Err(reader.invalid("debug directory size is not a multiple of 28", start));
+    }
+    let count = (span.len / 28) as usize;
+    reader.table(start, count, 28)?;
+    for index in 0..count {
+        let at = start + (index as u64) * 28;
+        let fields = reader.read::<28>(at)?;
+        let kind = le32(&fields, 12);
+        let size = le32(&fields, 16);
+        let rva = le32(&fields, 20);
+        let file = le32(&fields, 24);
+        let mut detail = format!(
+            "type {kind}; size 0x{size:X}; RVA 0x{rva:X}; file offset 0x{file:X}; payload kept raw"
+        );
+        let mapped = match (size, rva, file) {
+            (0, _, _) => Ok(None),
+            (_, 0, 0) => Err("debug data has no declared location"),
+            (_, _, 0) => rva_span(reader, image, rva, size).map(Some),
+            _ => reader
+                .range(file, size)
+                .map_err(|_| "debug payload exceeds the file")
+                .and_then(|raw| {
+                    if rva == 0 || rva_span(reader, image, rva, size).ok() == Some(raw) {
+                        Ok(Some(raw))
+                    } else {
+                        Err("debug RVA and file pointer disagree")
+                    }
+                }),
+        };
+        let (status, target) = describe_target(&mut detail, mapped);
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("PE.Debug[{index}]"),
+                kind: StructureKind::DebugDirectory,
+                record: reader.range(at, 28)?,
+                target,
+                status,
+                detail,
+            },
+        )?;
+    }
+    Ok(())
+}

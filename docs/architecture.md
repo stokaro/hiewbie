@@ -52,14 +52,15 @@ and `xtask`. Add separate backends or frontend crates as actual dependency and
 platform boundaries appear. Do not create empty crates merely to match this table.
 
 Current boundaries are `crates/hiewbie-core` (document, addresses, formats,
-instructions, commands and search),
-`crates/hiewbie` (native storage, CLI, Ratatui frontend), and `xtask` (checks and
-target builds). `fuzz/replay` is a development-only portable testing boundary:
+instructions, commands and search), `crates/hiewbie` (native storage, CLI,
+Ratatui frontend), `crates/hiewbie-web` and `web/` (browser worker adapter and
+terminal), and `xtask` (checks and target builds).
+`fuzz/replay` is a development-only portable testing boundary:
 stable tests, coverage-guided fuzz targets and the isolated WASM export adapter
 share its invariant handlers and generated seeds. The application does not
 depend on these harnesses or libFuzzer.
 Selected engines are pure Rust and enter only the portable core.
-The diagram also contains planned consumers; it does not claim a browser UI.
+The graph also guides planned consumers such as macros.
 
 ## 3. Document and storage contracts
 
@@ -91,6 +92,11 @@ The diagram also contains planned consumers; it does not claim a browser UI.
   preview. The editor holds one result page and a bounded set of preceding
   checkpoints for replay. Result actions revalidate the logical generation,
   image scope when applicable, and the backing source before navigating.
+- The editor holds one signed display displacement per open document separately
+  from its raw decoder base and executable mappings. The Base prompt resolves
+  its current-position form against the unshifted address used by the active
+  view. Rendering applies the adjustment after address selection. Navigation,
+  instruction decoding, and the document generation use unchanged coordinates.
 - The editor holds eight screen bookmarks per view independently of the search
   resume point and branch-return history. The viewport coordinates are logical
   offsets and columns supplied by the frontend. On restore, the frontend
@@ -138,6 +144,13 @@ generation, mapping, and original bytes in the reviewed span. The native
 [Decode assembler](commands.md#decode-assembler) owns presentation and key
 bindings and uses the same preview and apply APIs.
 
+A fixed-width integer edit identifies its file offset, byte width, byte order,
+and value bits. Reading a field requires its full span to fit. The native bit
+and value editors keep draft input in the dialog until confirmation. A
+confirmed edit uses the shared document overwrite path for range validation,
+source reads, a single undo entry, and generation changes. There is no
+interpretation-dependent expansion of the byte range.
+
 An arbitrary byte patch must not silently rebuild sections, move instructions,
 repair checksums, alter signatures, or rewrite relocations. Such operations may
 exist as named, separately tested commands.
@@ -165,7 +178,7 @@ Selected terminal stack and remaining dependency candidates:
 | Terminal | Ratatui 0.30.2 / Crossterm 0.29.0 selected | [Input ADR](adr/0002-terminal-input.md); enhanced keys and ConPTY remain gaps |
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
-| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS headers and mappings; bounded Mach-O/TE/DOS structure records; remaining directories, loader metadata and legacy families stay explicit |
+| Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS/NetWare headers and mappings with bounded structure records; remaining directories, loader metadata and legacy families stay explicit |
 | Text assembly | In-tree bounded parsers, iced-x86 1.22.0 x86 encoder, and in-tree AArch64 word encoder | [ADR 0006](adr/0006-text-assembler-selection.md), [x86 core](x86-text-assembly.md), [AArch64 core](aarch64-text-assembly.md), and [Decode patch workflow](commands.md#decode-assembler) |
 
 The portable [capability registry](capabilities.md) reports the compiled backend
@@ -253,10 +266,22 @@ Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.
 
-The WASM product uses the same document/command behavior through a browser
-terminal adapter. It needs real local file import, navigation, edit, and patched
-file export. Native device access and Windows DLL extensions have separate,
-explicit capability limits. An empty WASM build is not a Web release.
+The browser editor hosts the same `Editor<Document>` behavior in a dedicated
+Web Worker. The browser keeps the user-selected `File` and supplies bounded
+synchronous reads to the portable core through the worker. There is one WASM
+host import for range reads. It receives an exact `u64` offset as BigInt and a
+bounded destination buffer. The JS adapter validates the requested file and
+linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
+File limits use JavaScript's exact integer range and Rust's offsets remain 64-bit.
+[File API](https://www.w3.org/TR/FileAPI/#FileReaderSync), [WebAssembly JavaScript interface](https://www.w3.org/TR/wasm-js-api-2/)
+
+Prompts and file selection run on the main thread. Goto, decoding, branch
+return, search, overwrite, undo, and redo run against the worker's shared
+document. Search yields between bounded steps for cancellation. Export uses a
+sorted snapshot of pending differences from one worker transaction and combines
+those bytes with untouched Blob slices. The browser prepares a separate copy
+for download and keeps the original File and pending edit available. Devices
+and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
 ## 7. Verification strategy
 

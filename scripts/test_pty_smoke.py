@@ -46,6 +46,11 @@ if command in (b"c", b"w"):
         temporary.write_bytes(b"ABCDABCD")
         temporary.replace("extract.bin")
     command = os.read(0, 1)
+if command == b"v":
+    os.write(1, b"Input visible")
+    time.sleep(0.4)
+    os.write(1, b"Preview ready")
+    command = os.read(0, 1)
 if command == b"!":
     os.kill(os.getpid(), signal.SIGTERM)
 if command == b"s":
@@ -156,6 +161,13 @@ class PtyLifecycleTests(unittest.TestCase):
                     self.assertEqual(destination.read_bytes(), b"ABCDABCD")
                     session.send(b"q", "exit after commit", expect_exit=True)
                     session.finish()
+
+    def test_action_waits_for_preview_after_an_earlier_redraw(self) -> None:
+        with self.session() as session:
+            session.send(b"v", "wait for delayed preview", expect_output=b"Preview ready")
+            self.assertIn(b"Input visiblePreview ready", session.output)
+            session.send(b"q", "exit after preview", expect_exit=True)
+            session.finish()
 
     def test_unreplaced_destination_cannot_satisfy_commit_wait(self) -> None:
         destination = self.directory / "extract.bin"

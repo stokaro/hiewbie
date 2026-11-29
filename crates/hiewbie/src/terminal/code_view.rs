@@ -1,13 +1,15 @@
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
-use hiewbie_core::{ByteSource, CodeRow, FileOffset};
+use hiewbie_core::{ByteSource, CodeRow, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::hex_view::{BYTE_BODY, address_digits, pc_glyph, render_scrollbar};
+use super::hex_view::{
+    BYTE_BODY, address_digits, display_address, pc_glyph, render_scrollbar, wide_display_address,
+};
 use super::render::{MARK, set_body_caret};
 use super::{EntryColumn, Ui, escaped_text};
 
@@ -56,6 +58,14 @@ impl<S: ByteSource> Ui<S> {
         }
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
+        let base = self.editor.display_base();
+        let position = |row: &CodeRow| {
+            if editing {
+                row.offset.get()
+            } else {
+                row.instruction.address.get()
+            }
+        };
         let wide = self
             .editor
             .executable()
@@ -63,7 +73,7 @@ impl<S: ByteSource> Ui<S> {
             || length.saturating_sub(1) > u64::from(u32::MAX)
             || rows
                 .iter()
-                .any(|row| row.instruction.address.get() > u64::from(u32::MAX));
+                .any(|row| wide_display_address(base.apply(position(row))));
         let op_column = if wide { 21 } else { 12 };
         let block = self
             .editor
@@ -73,17 +83,10 @@ impl<S: ByteSource> Ui<S> {
         let mut caret = None;
         for (row_index, row) in rows.iter().enumerate() {
             let offset = row.offset.get();
-            let address = if editing {
-                offset
-            } else {
-                row.instruction.address.get()
-            };
             let mapped = row.mapped && !editing && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
-            let mut spans = vec![Span::raw(format!(
-                " {marker}{}: ",
-                address_digits(address, wide)
-            ))];
+            let address = display_address(base.apply(position(row)), marker, wide);
+            let mut spans = vec![Span::raw(format!(" {address}: "))];
             for (byte_index, byte) in row.instruction.bytes().iter().copied().enumerate() {
                 let position = FileOffset::new(offset + byte_index as u64);
                 let current = cursor == position;
@@ -125,7 +128,7 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction = instruction_spans(row, context.mode, mapped, wide);
+            let mut instruction = instruction_spans(row, context.mode, mapped, wide, base);
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -187,6 +190,7 @@ fn instruction_spans(
     mode: Option<DecodeMode>,
     mapped: bool,
     wide: bool,
+    base: DisplayBase,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
     if instruction.status != DecodeStatus::Decoded {
@@ -297,12 +301,12 @@ fn instruction_spans(
         mnemonic_style,
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
-        let address = target.address.get();
-        let address = if mapped {
-            format!(".{}", address_digits(address, wide))
-        } else {
-            format!("0{}", address_digits(address, wide))
-        };
+        let value = base.apply(target.address.get());
+        let address = display_address(
+            value,
+            if mapped { '.' } else { '0' },
+            wide || (base.delta() != 0 && wide_display_address(value)),
+        );
         spans.push(Span::styled(address, BYTE_BODY.fg(Color::LightGreen)));
     } else {
         if let Some(size) = memory_size {
