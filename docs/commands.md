@@ -119,8 +119,10 @@ A successful replacement save from Hex or Code returns to view and leaves
 the file's new modification time visible to other tools. View Esc restores
 the opening modification time of the current file visit. View F10 keeps
 the current modification time. A clean or discarded edit visit does not
-write timestamps. Switching files ends the current visit and keeps its
-saved modification time. Access time follows the filesystem. If revision
+write timestamps. Set `RestoreMtime = Off` in `hiew8.ini` or the file
+selected by `--ini` to keep the new modification time on Escape as well.
+`RestoreMtime` defaults to `On`. Switching files ends the current visit
+and keeps its saved modification time. Access time follows the filesystem. If revision
 checks or write permissions prevent restoration, the editor reports the
 failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
 
@@ -870,7 +872,7 @@ case-insensitive, and Cyrillic keys such as Й and Ы use their QWERTY equivalen
 Backspace retains its view-specific role. The value accepts 1 to 36 distinct
 ASCII letters or digits. An absent setting uses the default. Malformed settings
 report an error at startup. The loader accepts comments and legacy bytes in
-unrelated entries, reads only `JumpTable`, and limits the file to 64 KiB.
+unrelated entries and limits the file to 64 KiB.
 
 [Native JumpTable recording](evidence/native-jump-table.cast)
 

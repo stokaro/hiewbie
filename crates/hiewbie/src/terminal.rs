@@ -366,7 +366,8 @@ pub(crate) fn run(
         };
         match action {
             UiAction::Exit => {
-                if ui.reopen_required || ui.editor.is_read_only() {
+                if !settings.restore_mtime_on_exit || ui.reopen_required || ui.editor.is_read_only()
+                {
                     break;
                 }
                 match ui.editor.document().source().restore_modified_on_close() {

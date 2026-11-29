@@ -406,8 +406,10 @@ new baseline and releases the old edit snapshots.
 
 The source returned by each native replacement keeps the opening modification
 time for its file visit. A clean F9 refresh carries it forward. View F10 keeps
-the current time. View Esc restores the opening mtime through the saved file
-handle after checking the named entry, revision, link policy, and permissions.
+the current time. With the default `RestoreMtime = On`, View Esc restores the
+opening mtime through the saved handle after checking the named entry,
+revision, link policy, and permissions. The hiewbie INI option
+`RestoreMtime = Off` keeps the written mtime on Escape as well.
 Windows additionally checks the saved change time and requests an
 attribute-write handle to the same object. Clean visits perform no timestamp
 write. The editor leaves access time to the filesystem. File navigation ends

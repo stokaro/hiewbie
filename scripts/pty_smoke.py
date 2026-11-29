@@ -872,6 +872,31 @@ def quit_with_saved_timestamp(binary: Path, directory: Path) -> None:
         session.expect_file(expected, mtime_ns=saved_mtime)
 
 
+def configured_mtime_on_close(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for enabled in (True, False):
+        choice = "On" if enabled else "Off"
+        path, original_mtime = fixture(directory / choice)
+        config = path.parent / "timestamp.ini"
+        config_data = f"[HiewIni 5.03]\nRestoreMtime = {choice}\n"
+        config.write_text(config_data, encoding="ascii")
+        expected = b"Z" + FIXTURE_BYTES[1:]
+        with PtySession(
+            binary, path, f"Escape with RestoreMtime {choice}",
+            editor_options=("--ini", config.name),
+        ) as session:
+            session.send(F3 + b"5A", "Change the first byte in Hex edit")
+            session.send(F9, "Save from Hex edit", commit_path=path)
+            saved_mtime = path.stat().st_mtime_ns
+            if saved_mtime == original_mtime:
+                session.fail("F9 did not advance the modification time")
+            session.send(ESC, "Exit through view Escape", expect_exit=True)
+            session.finish()
+            session.expect_file(expected, mtime_ns=original_mtime if enabled else saved_mtime)
+            if config.read_text(encoding="ascii") != config_data:
+                session.fail("the editor changed the INI file")
+
+
 def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "structural.bin"
@@ -2679,6 +2704,8 @@ def main() -> int:
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
             quit_with_saved_timestamp(binary, root / "quit-timestamp")
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
+            configured_mtime_on_close(binary, root / "timestamp-setting")
+            print("PASS: RestoreMtime On and Off preserve exact bytes and choose the Escape timestamp policy")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             structural_restore(binary, root / "structural-restore")
