@@ -355,6 +355,20 @@ latest hit without stopping at the original target.
 
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
+### Display base
+
+For H17, the supplied English and Russian manuals describe a constant added to
+displayed addresses and jumps. The current-position form takes a target after
+`*`. Two Ctrl+F5 presses target zero. The Russian manual points to the feature
+for presenting a COM file at 0100h. The contextual `[Base]` help describes
+confirming and canceling the input.
+
+Hiewbie uses a document-scoped signed displacement and keeps physical navigation
+and decoder addresses independent. Candidate terminal tests cover positive and
+negative display values, cancel, zero anchoring, and x86 branch navigation.
+Original Base panel cells and its persistence across sessions still require
+paired Windows evidence.
+
 ### Navigation state is richer than a single cursor
 
 HIEW keeps up to eight screen bookmarks per Text, Hex, and Decode view. A
@@ -396,6 +410,15 @@ view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9
 need measurement before changing persistence policy.
+
+The bundled `hiew8.hlp` `[HexEdit]` section documents byte/word/dword bit
+editing on F4–F6 and dword/qword value editing on Alt+F3/Alt+F4. Its
+`[BitsEdit]` section documents F2 inversion, F3 current-bit restore, Backspace
+previous-bit restore, and F9 Update. These bindings are author documentation
+evidence. Hiewbie's [integer editor contract](../commands.md#bits-and-fixed-width-values)
+records the implemented numeric parsing, draft baseline, and separate file save.
+The original field geometry, caret, numeric syntax, and exact F9 persistence
+transition still need a matching runtime observation under [#49](https://github.com/stokaro/hiewbie/issues/49).
 
 Hiewbie now provides bounded header-context F7 imports and F9 exports for its
 implemented PE/ELF/Mach-O tables. N (all parsed symbols) and R (metadata record)
@@ -454,11 +477,23 @@ I = `hiew8.ini`.
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
 
+H21 candidate verification also covers PE directory descriptors, resource paths,
+relocations, file-only certificates, and checked metadata/data navigation in
+the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
+F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
+implements F10 and F12 with the shared record model. TLS navigation, the
+resource string list, and paired original screen geometry remain open.
+
 The bundled H21 DOS header Help identifies F2 GoOvr, F4 Image, F5 Entry,
 F6 NewExe, and F10 GoHdr in the MZ header context. Hiewbie implements these
 jumps over checked file ranges. The command list does not establish the
 original DOS dialog geometry, nested overlay-header navigation, or COM
 default selection.
+
+The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
+Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
+Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
+The original NetWare header geometry remains unobserved.
 
 The Windows H21 observation and supplied PE32+ header screenshot show an inset
 double frame, gray fill, black shadow, and two columns separated by a single

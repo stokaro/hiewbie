@@ -170,6 +170,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Strings(browser)) => browser.help.as_mut(),
             Some(Dialog::Calculator) => self.calculator.help.as_mut(),
             Some(Dialog::Assembly(input)) => input.help.as_mut(),
+            Some(Dialog::Integer(input)) => input.help.as_mut(),
             _ => None,
         };
         if let Some(help) = help {
@@ -211,6 +212,10 @@ impl<S: ByteSource> Ui<S> {
                 if !self.export_in_progress {
                     render_block_write(frame, area, dialog);
                 }
+            }
+            Some(Dialog::Integer(input)) => input.render(frame, area),
+            Some(Dialog::IntegerChoice(index)) => {
+                super::integer_edit::render_choices(frame, area, *index)
             }
             Some(Dialog::Mode(selected)) => render_mode_picker(frame, area, *selected),
             Some(Dialog::LineFeed(selected)) => {
@@ -432,7 +437,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
             && self.editor.executable().is_some_and(pe_header::is_pe)
         {
-            let slots = match dialog.page {
+            let slots: Option<(&[&str], &[usize])> = match dialog.page {
                 super::AnalysisPage::Overview => {
                     Some((&pe_header::SUMMARY_LABELS, pe_header::SUMMARY_UNAVAILABLE))
                 }
@@ -465,6 +470,21 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &input.function_labels(), &[]);
             return;
         }
+        if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
+            let mut labels = [""; 12];
+            labels[0] = "Help";
+            if input.is_bits() {
+                labels[1] = "Not";
+                labels[2] = "Undo";
+            }
+            labels[8] = "Update";
+            render_full_function_bar(frame, area, &labels, &[]);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
+            return;
+        }
         let labels = if self.editor.is_searching() {
             Some([""; 10])
         } else {
@@ -477,6 +497,15 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
+                }
+                Some(Dialog::Analysis(dialog))
+                    if dialog.page == super::AnalysisPage::Overview
+                        && self
+                            .editor
+                            .executable()
+                            .is_some_and(|image| image.netware.is_some()) =>
+                {
+                    Some(["", "", "", "", "Entry", "Exit", "", "", "", ""])
                 }
                 Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Overview => {
                     self.editor
@@ -526,6 +555,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Analysis(_)) => {
                     Some(" F5 entry | F6 regions | F7 imports | F9 exports | N symbols | Esc ")
+                }
+                Some(Dialog::Input(input)) if input.kind == PromptKind::DisplayBase => {
+                    Some(" Enter apply | Ctrl+F5 zero here | Ctrl+U clear | Esc cancel ")
                 }
                 Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
                     Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
@@ -599,7 +631,16 @@ impl<S: ByteSource> Ui<S> {
                     },
                 )
             };
-            render_full_function_bar(frame, area, &labels, disabled);
+            if self.editor.is_editing() && !is_code {
+                let disabled: Vec<_> = disabled
+                    .iter()
+                    .copied()
+                    .filter(|slot| !(4..=6).contains(slot))
+                    .collect();
+                render_full_function_bar(frame, area, &labels, &disabled);
+            } else {
+                render_full_function_bar(frame, area, &labels, disabled);
+            }
             return;
         }
         if self.text_navigation() {
@@ -906,9 +947,18 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         }
         return;
     }
-    let content = dialog_surface(frame, area, 66, 7, " Raw virtual base ", PANEL);
+    let display = input.kind == PromptKind::DisplayBase;
+    let (width, title, hint) = if display {
+        (50, " Base ", "Signed hex or *address at cursor")
+    } else {
+        (
+            66,
+            " Raw virtual base ",
+            "Absolute hexadecimal or decimal with suffix t.",
+        )
+    };
+    let content = dialog_surface(frame, area, width, 7, title, PANEL);
     let label = " Base ";
-    let hint = "Absolute hexadecimal or decimal with suffix t.";
     if content.width <= label.len() as u16 || content.height == 0 {
         return;
     }
@@ -920,7 +970,11 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         content.width - label_width,
         1,
     );
-    render_input_field(frame, field, &input.input, true);
+    if display {
+        render_patterned_field(frame, field, &input.input, ACTIVE_SEARCH_FIELD, true);
+    } else {
+        render_input_field(frame, field, &input.input, true);
+    }
     if content.height > 1 {
         frame.render_widget(
             Paragraph::new(input.error.as_deref().unwrap_or(hint)).style(PANEL),

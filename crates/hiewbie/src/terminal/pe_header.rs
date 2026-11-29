@@ -10,10 +10,11 @@ use time::OffsetDateTime;
 use super::escaped_text;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface};
 
-pub(super) const SUMMARY_LABELS: [&str; 10] = [
+pub(super) const SUMMARY_LABELS: [&str; 12] = [
     "Help", "Flags", "Edit", "GoHdr", "Entry", "ObjTbl", "Import", "OldHdr", "Export", "Dir",
+    "Tls", "Resour",
 ];
-pub(super) const SUMMARY_UNAVAILABLE: &[usize] = &[2, 3, 8, 10];
+pub(super) const SUMMARY_UNAVAILABLE: &[usize] = &[2, 3, 8, 11];
 pub(super) const SECTION_LABELS: [&str; 10] = [
     "Help", "Flags", "Edit", "Add", "RVA", "Offset", "Clear", "Delete", "Update", "",
 ];

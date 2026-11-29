@@ -6,6 +6,8 @@ mod dos;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
+#[path = "../../../../tests/fixtures/netware_images.rs"]
+mod netware;
 #[path = "../../../../tests/fixtures/te_images.rs"]
 #[allow(dead_code)]
 mod te;
@@ -156,4 +158,132 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     assert_eq!(ui.editor.cursor().get(), dos::ENTRY as u64);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn netware_header_keys_follow_procedures_and_separate_payloads() {
+    let original = netware::netware(1);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    let output = screen(&mut ui, 100, 28);
+    for expected in [
+        "NetWare module header",
+        "LAN  FIXTURE.LAN",
+        "Entry CO 4",
+        "Exit FO 110",
+        "5Entry",
+        "6Exit",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor().get(), netware::ENTRY as u64);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(ui.editor.cursor().get(), netware::EXIT as u64);
+    for (number, offset) in [
+        (2, netware::CUSTOM),
+        (9, netware::CODE),
+        (10, netware::DATA),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        control(&mut ui, KeyCode::F(number));
+        assert_eq!(ui.editor.cursor().get(), offset as u64);
+        assert!(ui.dialog.is_none());
+    }
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 100, 28).contains("Code bytes"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), netware::DATA as u64);
+    assert!(ui.message.contains("no file-backed target"));
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 58);
+    assert_eq!(bytes(&mut ui), original);
+
+    let mut no_data = original;
+    netware::put32(&mut no_data, 54, 0);
+    netware::put32(&mut no_data, 114, u32::MAX);
+    let mut no_data = super::ui(&no_data);
+    key(&mut no_data, KeyCode::F(8));
+    control(&mut no_data, KeyCode::F(10));
+    assert!(
+        no_data
+            .message
+            .contains("No file-backed NetWare initialized data")
+    );
+    key(&mut no_data, KeyCode::F(6));
+    assert!(
+        no_data
+            .message
+            .contains("No file-backed NetWare exit procedure")
+    );
+    assert_eq!(no_data.editor.cursor().get(), 0);
+    assert!(no_data.dialog.is_some());
+}
+
+#[path = "../../../../tests/fixtures/pe_directories.rs"]
+mod pe_directories;
+
+#[test]
+fn pe_directory_keys_keep_payload_and_descriptor_navigation_separate() {
+    let original = pe_directories::sample(0x8664);
+    let mut ui = ui(&original);
+    for (name, command, expected) in [
+        ("PE.Directory[4]", KeyCode::Char('r'), 0x128),
+        ("PE.Directory[4]", KeyCode::Enter, 0x780),
+        ("PE.ResourceData", KeyCode::Enter, 0x500),
+        ("PE.ResourceData", KeyCode::Char('r'), 0x360),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let selected = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|record| record.name.starts_with(name))
+            .unwrap();
+        for _ in 0..selected {
+            key(&mut ui, KeyCode::Down);
+        }
+        let dialog = screen(&mut ui, 120, 32);
+        assert!(dialog.contains("Format structure records"));
+        assert!(dialog.contains(name));
+        key(&mut ui, command);
+        assert_eq!(ui.editor.cursor().get(), expected);
+        assert!(ui.dialog.is_none());
+    }
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
+    let original = pe_directories::sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    let header = screen(&mut ui, 110, 30);
+    let bar = header.lines().last().unwrap();
+    assert!(bar.contains("Dir") && bar.contains("Resour"), "{bar}");
+    key(&mut ui, KeyCode::F(10));
+    assert!(screen(&mut ui, 100, 30).contains("PE directories"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), 0x178);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    let dialog = screen(&mut ui, 110, 30);
+    assert!(dialog.contains("PE resources"));
+    assert!(dialog.contains("4 records"));
+    assert!(dialog.contains("type #10 / name \"Café\" / language #1033"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x504);
+    assert_eq!(bytes(&mut ui), original);
 }

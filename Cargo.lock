@@ -339,6 +339,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-web"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "iced-x86"
 version = "1.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

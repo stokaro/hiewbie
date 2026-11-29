@@ -4,6 +4,7 @@
 //! and copied RVAs keep their original PE meaning. Only file pointers lose the
 //! `StrippedSize - 40` prefix. No relocation or PE reconstruction is performed.
 
+use super::base_relocation::relocation_type;
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
     StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at,
@@ -487,20 +488,6 @@ fn relocations<S: ByteSource>(
         block_index += 1;
     }
     Ok(())
-}
-
-fn relocation_type(raw_machine: u16, kind: u16) -> (&'static str, Option<u64>) {
-    match kind {
-        0 => ("ABSOLUTE padding", Some(0)),
-        1 => ("HIGH", Some(2)),
-        2 => ("LOW", Some(2)),
-        3 => ("HIGHLOW", Some(4)),
-        4 => ("HIGHADJ", Some(2)),
-        5 if matches!(raw_machine, 0x1c0 | 0x1c2 | 0x1c4) => ("ARM_MOV32", Some(8)),
-        7 if matches!(raw_machine, 0x1c2 | 0x1c4) => ("THUMB_MOV32", Some(8)),
-        10 => ("DIR64", Some(8)),
-        _ => ("unsupported relocation type for this machine", None),
-    }
 }
 
 fn debug_directory<S: ByteSource>(

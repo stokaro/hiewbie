@@ -24,6 +24,8 @@ pub(super) enum HelpTopic {
     Assembly,
     PeHeader,
     PeSections,
+    BitsEdit,
+    IntegerValue,
     Strings,
     Calculator,
 }
@@ -44,6 +46,8 @@ impl HelpTopic {
             Self::Assembly => "[Assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
+            Self::BitsEdit => "[BitsEdit]",
+            Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::Calculator => "[Calculator]",
         }
@@ -57,12 +61,15 @@ impl HelpTopic {
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
-            Self::Edit(ViewMode::Text | ViewMode::Hex) => [HEX_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Text) => [TEXT_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Hex) => [HEX_EDIT, &[], &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::BitsEdit => [BITS_EDIT, &[], &[]],
+            Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
@@ -265,7 +272,7 @@ const ADD_NAME: Entry = function("Alt-F12", "AddNam", "Name an address (planned)
 const IMPORT: Entry = function("Ctrl-F2", "GetBlk", "Import bytes from a file (planned)");
 const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Reload the current buffer (planned)");
-const BASE: Entry = function("Ctrl-F5", "Base", "Set an address base (planned)");
+const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
 const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte (planned)");
 const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line files");
 const SAVE_STATE: Entry = function("Ctrl-F10", "SavSta", "Store the file session (planned)");
@@ -355,6 +362,7 @@ const HEX_MORE: &[Entry] = &[
     key("Ctrl-* / Ctrl-K", "Mark every byte"),
     key("Alt-*", "Adjust the marked range"),
     key("[ / ]", "Go to the start or end of the block"),
+    key("Ctrl-X", "Open Base without the function-key chord"),
 ];
 
 const TEXT: &[Entry] = &[
@@ -463,6 +471,7 @@ const CODE_MORE: &[Entry] = &[
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),
     key("Shift-F1 / Ctrl-A", "Choose decoder, endian, or raw base"),
+    key("Ctrl-X", "Open Base without the function-key chord"),
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[
@@ -493,25 +502,55 @@ const CRYPT_SETTINGS: Entry = function(
 );
 const RESTORE_PREVIOUS: Entry = key("Backspace", "Restore prior byte or cancel a pending digit");
 
+const TEXT_EDIT: &[Entry] = &[
+    key("Tab", "Switch between Hex and ASCII input"),
+    DISCARD,
+    FUNCTIONS,
+    RESTORE,
+    UPDATE,
+    RESTORE_PREVIOUS,
+];
+
 const HEX_EDIT: &[Entry] = &[
     key("Tab", "Switch between Hex and ASCII input"),
     DISCARD,
     FUNCTIONS,
     RESTORE,
-    function("F4", "Byte", "Open byte bit editing (planned)"),
-    function("F5", "Word", "Open word bit editing (planned)"),
-    function("F6", "Dword", "Open doubleword bit editing (planned)"),
+    function("F4", "Byte", "Edit the bits in the current byte"),
+    function("F5", "Word", "Edit the bits in the current word"),
+    function("F6", "Dword", "Edit the bits in the current doubleword"),
     CRYPT,
     UPDATE,
     TRUNCATE,
     CRYPT_SETTINGS,
-    function("Alt-F3", "Dword", "Edit the doubleword here (planned)"),
-    function("Alt-F4", "Qword", "Edit the quadword here (planned)"),
+    function("Alt-F3", "Dword", "Enter a doubleword value"),
+    function("Alt-F4", "Qword", "Enter a quadword value"),
+    key("Ctrl-T", "Choose a bit or value editor"),
     TABLE,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
     RESTORE_PREVIOUS,
+];
+
+const BITS_EDIT: &[Entry] = &[
+    key("Escape", "Cancel this edit"),
+    FUNCTIONS,
+    function("F2", "Not", "Invert the selected bit"),
+    function("F3", "Undo", "Restore the selected bit"),
+    function("F9", "Update", "Apply the bits to the pending edit"),
+    key("Backspace", "Restore and select the previous bit"),
+    key("0 or 1", "Set the selected bit and advance"),
+    key("Enter, Ctrl-S", "Apply the bits to the pending edit"),
+];
+
+const INTEGER_VALUE: &[Entry] = &[
+    key("Escape", "Cancel this edit"),
+    key("Enter, F9, Ctrl-S", "Apply this value to the pending edit"),
+    key("Ctrl-U", "Clear the value field"),
+    key("Hex", "Use bare hexadecimal or a 0x prefix"),
+    key("Decimal", "Use the t suffix, for example 100t"),
+    key("Minus", "Enter a signed value within the current width"),
 ];
 
 const CODE_EDIT: &[Entry] = &[
@@ -638,6 +677,8 @@ const PE_HEADER: &[Entry] = &[
     function("F6", "ObjTbl", "Inspect sections"),
     function("F7", "Import", "Inspect import records"),
     function("F9", "Export", "Inspect export records"),
+    function("F10", "Dir", "Inspect PE data directories"),
+    function("F12", "Resour", "Inspect resource payload records"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[

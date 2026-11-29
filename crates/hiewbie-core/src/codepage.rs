@@ -40,3 +40,16 @@ pub fn cp866(byte: u8) -> char {
         CP866[usize::from(byte - 0x80)]
     }
 }
+/// Display an OEM byte as a PC console cell, including the IBM C0 graphics.
+#[must_use]
+pub fn pc_glyph(byte: u8) -> char {
+    const C0: [char; 32] = [
+        ' ', '☺', '☻', '♥', '♦', '♣', '♠', '•', '◘', '○', '◙', '♂', '♀', '♪', '♫', '☼', '►', '◄',
+        '↕', '‼', '¶', '§', '▬', '↨', '↑', '↓', '→', '←', '∟', '↔', '▲', '▼',
+    ];
+    match byte {
+        0..=0x1f => C0[usize::from(byte)],
+        0x7f => '⌂',
+        _ => cp437(byte),
+    }
+}
