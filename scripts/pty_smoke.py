@@ -1078,6 +1078,27 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
             session.expect_file(original, mtime_ns=mtime)
 
 
+def tall_text_viewport(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "tall.txt"
+    lines = [f"Line {row:03} · Text" for row in range(90)]
+    lines[48] = "zzzzzzzzz"
+    lines[49] = "YYYYYYYYY"
+    original = "\n".join(lines).encode()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "fill every row in a tall Text viewport") as session:
+        session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
+        before = len(session.output)
+        session.resize(WIDTH, 51)
+        if lines[48].encode() not in session.output[before:]:
+            session.fail("Text left the last content row blank after resizing")
+        session.send(DOWN, "Scroll one line", expect_output=lines[49].encode())
+        session.send(ESC, "Exit the unmodified file", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def native_mouse(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     enable = (b"\x1b[?1000h", b"\x1b[?1006h")
@@ -1937,6 +1958,7 @@ def main() -> int:
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             unicode_text_lines(binary, root / "unicode-text")
+            tall_text_viewport(binary, root / "tall-text-viewport")
             print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")
             native_mouse(binary, root / "mouse")
             print("PASS: mouse navigation, low-digit edit, modal isolation, capture cleanup, and Mouse = Off")
