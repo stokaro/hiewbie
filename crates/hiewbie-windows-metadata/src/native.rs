@@ -72,8 +72,28 @@ pub fn change_time(handle: BorrowedHandle<'_>) -> io::Result<i64> {
 }
 
 pub(super) fn volume_flags(handle: BorrowedHandle<'_>) -> io::Result<u32> {
+    volume_information(handle, &mut [])
+}
+
+pub(super) fn volume_file_system(handle: BorrowedHandle<'_>) -> io::Result<String> {
+    let mut name = [0; 64];
+    volume_information(handle, &mut name)?;
+    let length = name
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(name.len());
+    Ok(String::from_utf16_lossy(&name[..length]))
+}
+
+fn volume_information(handle: BorrowedHandle<'_>, name: &mut [u16]) -> io::Result<u32> {
     let mut flags = 0;
-    // SAFETY: The flags pointer is writable. Each unused output is optional.
+    let name_pointer = if name.is_empty() {
+        ptr::null_mut()
+    } else {
+        name.as_mut_ptr()
+    };
+    // SAFETY: The flags and optional filesystem name buffer are writable.
+    // The remaining outputs are optional. The handle stays live.
     let success = unsafe {
         GetVolumeInformationByHandleW(
             handle.as_raw_handle(),
@@ -82,8 +102,8 @@ pub(super) fn volume_flags(handle: BorrowedHandle<'_>) -> io::Result<u32> {
             ptr::null_mut(),
             ptr::null_mut(),
             &mut flags,
-            ptr::null_mut(),
-            0,
+            name_pointer,
+            name.len() as u32,
         )
     };
     if success == 0 {

@@ -1,4 +1,4 @@
-use crate::native::{backup_write, reopen_synchronous, volume_flags};
+use crate::native::{backup_write, reopen_synchronous, volume_file_system, volume_flags};
 use std::{
     ffi::c_void,
     io,
@@ -177,15 +177,7 @@ impl SecuritySnapshot {
             READ_CONTROL | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE,
         )?;
         let published = write_backup_descriptor(writer.as_handle(), &source.descriptor)
-            .and_then(|()| check_access(handle, expected))
-            .and_then(|()| {
-                if backup_descriptor(handle)? != source.descriptor {
-                    return Err(unsupported(
-                        "the staged Windows backup descriptor did not match",
-                    ));
-                }
-                Ok(())
-            })
+            .and_then(|()| verify_publication(handle, source))
             .and_then(|()| sync(handle))
             .and_then(|()| rename());
         if let Err(error) = published {
@@ -201,6 +193,33 @@ impl SecuritySnapshot {
         }
         Ok(())
     }
+}
+
+fn verify_publication(handle: BorrowedHandle<'_>, source: &Snapshot) -> io::Result<()> {
+    let staged = backup_descriptor(handle)?;
+    let verification = check_access(handle, &source.access).and_then(|()| {
+        if staged == source.descriptor {
+            Ok(())
+        } else {
+            Err(unsupported(
+                "the staged Windows backup descriptor did not match",
+            ))
+        }
+    });
+    verification.map_err(|error| {
+        let filesystem = volume_file_system(handle).unwrap_or_else(|_| "unknown filesystem".into());
+        // A validated self-relative security descriptor has a u16 control
+        // field at offset 2. Report only its flags and the filesystem type.
+        let control = |descriptor: &[u8]| u16::from_le_bytes([descriptor[2], descriptor[3]]);
+        io::Error::new(
+            error.kind(),
+            format!(
+                "{error}. {filesystem} descriptor control flags (source {:#06x}, stage {:#06x})",
+                control(&source.descriptor),
+                control(&staged),
+            ),
+        )
+    })
 }
 
 struct Descriptor(NonNull<c_void>);
