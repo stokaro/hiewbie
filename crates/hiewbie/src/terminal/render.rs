@@ -12,6 +12,7 @@ use super::block::BlockField;
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::pe_header;
+use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
     Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, Ui, escaped_text,
@@ -30,22 +31,24 @@ pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(C
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
-/// Redraw after a resize without reading from the source being replaced.
-pub(super) fn render_finishing_save(frame: &mut Frame<'_>, copy: bool) {
+/// Redraw after a resize without reading from the active document.
+pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
-    render_finishing_dialog(frame, area, copy);
+    render_finishing_dialog(frame, area, write);
 }
 
-fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, copy: bool) {
-    let message = if copy {
-        "Finishing recovery copy"
-    } else {
-        "Finishing file replacement"
+fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite) {
+    let (title, message) = match write {
+        FileWrite::Replace => (" Save ", "Finishing file replacement"),
+        FileWrite::Copy => (" Save ", "Finishing recovery copy"),
+        FileWrite::Block => (" Export ", "Finishing block export"),
+        FileWrite::Patch => (" Export ", "Finishing patch export"),
     };
-    render_save_notice(
+    render_write_notice(
         frame,
         area,
+        title,
         vec![
             Line::raw(message),
             Line::raw("Esc cannot cancel this phase"),
@@ -53,13 +56,18 @@ fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, copy: bool) {
     );
 }
 
-fn render_save_notice(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'_>>) {
+fn render_write_notice(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &'static str,
+    lines: Vec<Line<'_>>,
+) {
     let surface = draw_dialog(
         frame,
         area,
         54,
         7,
-        Line::raw(" Save "),
+        Line::raw(title),
         PANEL,
         DialogFrame::WithoutClose,
     );
@@ -249,8 +257,8 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
-                SaveDisplay::Finishing { copy } => {
-                    render_finishing_dialog(frame, area, *copy);
+                SaveDisplay::Finishing(write) => {
+                    render_finishing_dialog(frame, area, *write);
                     return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
@@ -259,7 +267,7 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw("Y saves a dense copy | Esc cancels"),
                 ],
             };
-            render_save_notice(frame, area, lines);
+            render_write_notice(frame, area, " Save ", lines);
             return;
         }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {

@@ -16,6 +16,20 @@ pub(super) enum SaveDestination {
     Copy(PathBuf),
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum FileWrite {
+    Replace,
+    Copy,
+    Block,
+    Patch,
+}
+
+pub(super) enum CompletedWrite {
+    Save(SaveCommit),
+    Block(u64),
+    Patch,
+}
+
 pub(super) enum SaveDisplay {
     CopyPath(String),
     DenseChoice {
@@ -27,9 +41,7 @@ pub(super) enum SaveDisplay {
         copied: u64,
         total: u64,
     },
-    Finishing {
-        copy: bool,
-    },
+    Finishing(FileWrite),
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -138,9 +150,11 @@ impl Ui<FileSource> {
             return SaveAdvance::Idle;
         };
         if job.is_staged() {
-            self.save_display = Some(SaveDisplay::Finishing {
-                copy: job.is_copy(),
-            });
+            self.save_display = Some(SaveDisplay::Finishing(if job.is_copy() {
+                FileWrite::Copy
+            } else {
+                FileWrite::Replace
+            }));
             return SaveAdvance::ChangedPhase;
         }
         if let Err(error) = job.step(self.editor.document_mut()) {
@@ -179,23 +193,43 @@ impl Ui<FileSource> {
             Err(error) => self.save_failed(error),
         }
     }
+
+    pub(super) fn finish_write(
+        &mut self,
+        write: FileWrite,
+        result: Result<CompletedWrite, SaveError>,
+    ) {
+        self.save_display = None;
+        match result {
+            Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(saved)),
+            Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
+            Ok(CompletedWrite::Patch) => {
+                self.report_patch_export("Patch exported; source unchanged")
+            }
+            Err(error) => match write {
+                FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
+                FileWrite::Block => self.report_export_failure(error.to_string()),
+                FileWrite::Patch => self.report_patch_export(error.to_string()),
+            },
+        }
+    }
 }
 
-/// Finish one staged save while continuing to consume terminal events. Keep
+/// Finish one staged write while continuing to consume terminal events. Keep
 /// the document borrowed until reconciliation finishes, including on UI I/O
 /// failure, so no worker can outlive its session or adopt a different file.
-pub(super) fn commit_with_events(
-    commit: impl FnOnce() -> Result<SaveCommit, SaveError> + Send,
+pub(super) fn commit_with_events<T: Send>(
+    commit: impl FnOnce() -> Result<T, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(u16, u16) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
-) -> io::Result<Result<SaveCommit, SaveError>> {
+) -> io::Result<Result<T, SaveError>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
     const INPUT_LIMIT: usize = 32;
 
     let result = thread::scope(|scope| {
         let worker = match thread::Builder::new()
-            .name("hiewbie-save".into())
+            .name("hiewbie-file-write".into())
             .spawn_scoped(scope, commit)
         {
             Ok(worker) => worker,

@@ -80,6 +80,7 @@ TERMINAL_MODES = (
     (b"\x1b[?2004h", b"\x1b[?2004l", "bracketed paste"),
     (b"\x1b[?25l", b"\x1b[?25h", "cursor visibility"),
 )
+CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
 
 
 class SmokeFailure(RuntimeError):
@@ -91,6 +92,20 @@ def file_stat(path: Path) -> os.stat_result | None:
         return path.stat()
     except FileNotFoundError:
         return None
+
+
+def publication_redrawn(output: bytearray, start: int) -> bool:
+    """Wait for the frame after the finishing dialog when it was displayed.
+
+    The Crossterm backend sets cursor visibility at the end of each frame.
+    During an action with no further input or resize, the next frame after
+    the finishing dialog is drawn only after the scoped writer has joined.
+    """
+    finishing = output.find(b"Finishing", start)
+    if finishing < 0:
+        return True
+    frame_end = CURSOR_VISIBILITY.search(output, finishing)
+    return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
 
 
 def child_session() -> None:
@@ -309,7 +324,7 @@ class PtySession:
         *,
         require_output: bool,
         expect_exit: bool = False,
-        commit: tuple[Path, os.stat_result | None] | None = None,
+        commit: tuple[Path, os.stat_result | None, int] | None = None,
         output_marker: tuple[int, bytes] | None = None,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
@@ -317,7 +332,8 @@ class PtySession:
         Ordinary actions settle after a quiet output window. An exit action
         must receive the editor's status from the supervisor, even after output
         stops. An action that writes a new destination or atomically replaces
-        one also waits for that filesystem change. A specific output marker
+        one also waits for that filesystem change and the end of the finishing
+        dialog, when present. A specific output marker
         waits for the indicated cells from this action even after a quiet window.
         """
         started = time.monotonic()
@@ -344,10 +360,12 @@ class PtySession:
             ):
                 if commit is None:
                     return
-                path, previous = commit
+                path, previous, output_start = commit
                 current = file_stat(path)
-                if current is not None and (
-                    previous is None or not os.path.samestat(previous, current)
+                if (
+                    current is not None
+                    and (previous is None or not os.path.samestat(previous, current))
+                    and publication_redrawn(self.output, output_start)
                 ):
                     return
         if expect_exit:
@@ -356,7 +374,8 @@ class PtySession:
             self.fail(f"action deadline expired waiting for terminal output {output_marker[1]!r}")
         if commit is not None:
             self.fail(
-                f"action deadline expired while waiting for the committed file {commit[0].name}"
+                f"action deadline expired while waiting for the committed file {commit[0].name} "
+                "and its publication frame"
             )
         self.fail("action deadline expired while waiting for terminal output to settle")
 
@@ -374,7 +393,9 @@ class PtySession:
         self.event("m", label)
         if self.poll_editor() is not None:
             self.fail("cannot send input to an exited application")
-        commit = None if commit_path is None else (commit_path, file_stat(commit_path))
+        commit = (
+            None if commit_path is None else (commit_path, file_stat(commit_path), len(self.output))
+        )
         output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)

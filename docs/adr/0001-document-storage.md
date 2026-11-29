@@ -277,9 +277,11 @@ output bytes per iteration. Source and existing-destination identities are
 checked before commit. A newly created destination uses a no-clobber commit.
 Existing destinations follow the same replacement, temporary-path checks,
 metadata limits, and final-check race policy as save. During staging, Esc drops
-the temporary file and leaves the previous destination in place. The final
-sync and rename are synchronous. Source bytes, edit overlay, and undo state
-are unaffected.
+the temporary file and leaves the previous destination in place. A separate
+finalization step revalidates the exact document revision and publishes the
+complete output. The terminal draws the finishing dialog, then performs the
+sync and replacement on the scoped writer. Patch export uses the same handoff.
+Source bytes, edit overlay, and undo state are unaffected by either export.
 
 ## Block import
 

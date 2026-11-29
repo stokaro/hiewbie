@@ -103,15 +103,15 @@ impl PatchExport {
                 "this patch export has already finished",
             ));
         }
+        if self.is_staged() {
+            self.commit(document)?;
+            return Ok(PatchProgress::Complete);
+        }
         self.encoder.plan().validate(document)?;
         save_io(
             "checking the patch source during export",
             document.source().check_unchanged(),
         )?;
-        if self.staged {
-            self.commit(document)?;
-            return Ok(PatchProgress::Complete);
-        }
         let temporary = self.temporary.as_mut().ok_or(SaveError::Unsupported(
             "patch export has no temporary output",
         ))?;
@@ -127,7 +127,25 @@ impl PatchExport {
         Ok(progress)
     }
 
+    /// The temporary contains the complete patch and has not been published.
+    pub fn is_staged(&self) -> bool {
+        self.staged && self.temporary.is_some()
+    }
+
+    /// Publish a completed stage against the same logical document revision.
+    pub fn publish(mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        if !self.is_staged() {
+            return Err(SaveError::Unsupported("patch export is not fully staged"));
+        }
+        self.commit(document)
+    }
+
     fn commit(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        self.encoder.plan().validate(document)?;
+        save_io(
+            "checking the patch source during export",
+            document.source().check_unchanged(),
+        )?;
         let temporary = self.temporary.take().ok_or(SaveError::Unsupported(
             "patch export has no temporary output",
         ))?;
@@ -214,12 +232,12 @@ mod tests {
 
     #[test]
     fn commit_revalidates_the_exact_document_even_after_staging_finishes() {
-        let (directory, document, mut export) = staged_export();
+        let (directory, document, export) = staged_export();
         let source = directory.path().join("source.bin");
         let mut replacement = Document::new(FileSource::open(&source).unwrap());
         replacement.overwrite(FileOffset::new(1), b"Z").unwrap();
         assert_eq!(replacement.generation(), document.generation());
-        assert!(export.step(&mut replacement).is_err());
+        assert!(export.publish(&replacement).is_err());
         assert_eq!(
             fs::read(directory.path().join("patch.jsonl")).unwrap(),
             b"previous patch"

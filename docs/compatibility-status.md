@@ -122,7 +122,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | IO-003 | Implemented | [N], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB source and bounded code reads beyond 4 GiB. |
 | IO-004 | Implemented | [N], [Storage]: seek/read strategy and truncation checks; no unsafe file mapping. |
 | IO-005 | Implemented | [C]: bidirectional KMP with cross-chunk matches and bounded steps. |
-| IO-006 | Partial | [C], [T], [Analysis], [Storage]: Search, [string collection][Strings replay], block output staging, PE checksum preview, and native save staging provide progress and cancellation. A scoped worker finishes native save or Save Copy As while the terminal handles resize. Final block and patch export commits and bounded format and decoder reads remain synchronous. |
+| IO-006 | Partial | [C], [T], [Analysis], [Storage]: Search, [string collection][Strings replay], output staging, and PE checksum preview provide progress and cancellation. A scoped worker finalizes native save, Save Copy As, and block and patch exports while the terminal handles resize. Bounded staging, format, and decoder reads remain synchronous. |
 | IO-007 | Partial | [Storage], [Analysis]: explicit read, table, row, text and history budgets; reproducible latency/RSS benchmarks pending. |
 
 ## ISA

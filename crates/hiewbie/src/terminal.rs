@@ -69,7 +69,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use patches::PatchExportRequest;
-use save::{SaveAdvance, SaveDestination, SaveDisplay};
+use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -240,20 +240,35 @@ pub(crate) fn run(
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
-        if let Some(SaveDisplay::Finishing { copy }) = ui.save_display
-            && let Some(staged) = save.take()
-        {
+        if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
+            let document = ui.editor.document();
             let result = save::commit_with_events(
-                || staged.commit(ui.editor.document()),
+                || match write {
+                    FileWrite::Replace | FileWrite::Copy => save
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged save"))?
+                        .commit(document)
+                        .map(CompletedWrite::Save),
+                    FileWrite::Block => export
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged block export"))?
+                        .publish(document)
+                        .map(CompletedWrite::Block),
+                    FileWrite::Patch => patch_export
+                        .take()
+                        .ok_or(SaveError::Unsupported("no staged patch export"))?
+                        .publish(document)
+                        .map(|()| CompletedWrite::Patch),
+                },
                 |timeout| event::poll(timeout)?.then(event::read).transpose(),
                 |_, _| {
-                    terminal.draw(|frame| render::render_finishing_save(frame, copy))?;
+                    terminal.draw(|frame| render::render_finishing_write(frame, write))?;
                     Ok(())
                 },
                 &mut deferred_keys,
             )?;
             ui.clear_dialog_pointer();
-            ui.finish_save(result);
+            ui.finish_write(write, result);
             continue 'draw;
         }
         let action = loop {
@@ -503,6 +518,10 @@ fn advance_session(
     }
     let mut redraw = changed_save;
     if let Some(operation) = patch_export {
+        if operation.is_staged() {
+            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Patch));
+            return true;
+        }
         match operation.step(ui.editor.document_mut()) {
             Ok(PatchProgress::Progress {
                 stage,
@@ -513,7 +532,9 @@ fn advance_session(
                     "{} {completed}/{total} bytes | Esc cancels",
                     patches::stage_name(stage)
                 ));
-                if last_background_frame.elapsed() >= Duration::from_millis(50) {
+                if operation.is_staged()
+                    || last_background_frame.elapsed() >= Duration::from_millis(50)
+                {
                     *last_background_frame = Instant::now();
                     redraw = true;
                 }
@@ -531,6 +552,10 @@ fn advance_session(
         }
     }
     if let Some(operation) = export {
+        if operation.is_staged() {
+            ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block));
+            return true;
+        }
         redraw = true;
         match operation.step(ui.editor.document_mut()) {
             Ok(ExportProgress::Staging { done, total }) => {
@@ -540,9 +565,7 @@ fn advance_session(
             }
             Ok(ExportProgress::Complete { block_bytes }) => {
                 *export = None;
-                ui.export_in_progress = false;
-                ui.dialog = None;
-                ui.notice(format!("Exported {block_bytes} block bytes"));
+                ui.report_export_success(block_bytes);
             }
             Err(error) => {
                 *export = None;

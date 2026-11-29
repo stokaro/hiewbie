@@ -264,7 +264,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     ));
     assert!(matches!(
         ui.save_display,
-        Some(SaveDisplay::Finishing { .. })
+        Some(SaveDisplay::Finishing(FileWrite::Replace))
     ));
     assert!(screen(&mut ui, 80, 25).contains("Esc cannot cancel this phase"));
 
@@ -301,7 +301,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         |width, height| {
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_save(frame, false))
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -340,7 +340,7 @@ fn terminal_io_failure_joins_the_finishing_save() {
         move || {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
             finished_on_worker.store(true, std::sync::atomic::Ordering::Relaxed);
-            Err(SaveError::Unsupported("injected commit failure"))
+            Err::<(), _>(SaveError::Unsupported("injected commit failure"))
         },
         |_| {
             release.send(()).unwrap();

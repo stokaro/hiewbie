@@ -175,6 +175,9 @@ The native prompt captures an optional XLT output map. The adapter applies it
 only to chunks read from the selected logical range, preserving their length.
 It stages those bytes and any preserved destination bytes in a sibling
 temporary file and commits after explicit acceptance and revalidation.
+The terminal uses the same scoped finalization and input handling for block
+and patch exports as for native save. It continues to accept cancellation
+through staging and publishes only the captured document revision.
 Check the [storage ADR](adr/0001-document-storage.md#block-export)
 for destination collision and cancellation behavior.
 

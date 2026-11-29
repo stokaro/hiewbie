@@ -51,6 +51,14 @@ if command == b"v":
     time.sleep(0.4)
     os.write(1, b"Preview ready")
     command = os.read(0, 1)
+if command == b"p":
+    temporary = Path("staged.bin")
+    temporary.write_bytes(b"ABCDABCD")
+    temporary.replace("extract.bin")
+    os.write(1, b"Finishing block export\\x1b[?25l")
+    time.sleep(0.4)
+    os.write(1, b"Back in viewer\\x1b[?25l")
+    command = os.read(0, 1)
 if command == b"!":
     os.kill(os.getpid(), signal.SIGTERM)
 if command == b"s":
@@ -167,6 +175,16 @@ class PtyLifecycleTests(unittest.TestCase):
             session.send(b"v", "wait for delayed preview", expect_output=b"Preview ready")
             self.assertIn(b"Input visiblePreview ready", session.output)
             session.send(b"q", "exit after preview", expect_exit=True)
+            session.finish()
+
+    def test_commit_waits_for_the_editor_redraw_after_inode_replacement(self) -> None:
+        destination = self.directory / "extract.bin"
+        destination.write_bytes(b"ABCD")
+        with self.session() as session:
+            session.send(b"p", "replace before the editor has reconciled", commit_path=destination)
+            self.assertEqual(destination.read_bytes(), b"ABCDABCD")
+            self.assertIn(b"Back in viewer", session.output)
+            session.send(b"q", "exit after the completion frame", expect_exit=True)
             session.finish()
 
     def test_unreplaced_destination_cannot_satisfy_commit_wait(self) -> None:
