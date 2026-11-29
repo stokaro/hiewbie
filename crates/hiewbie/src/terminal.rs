@@ -11,6 +11,7 @@ mod fill;
 mod help;
 mod hex_view;
 mod integer_edit;
+mod logical_section;
 mod mouse;
 mod patches;
 mod pe_header;
@@ -233,6 +234,7 @@ pub(crate) fn run(
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
             } else if ui.strings_scanning()
+                || ui.logical_section_decoding()
                 || ui.editor.block_fill_position().is_some()
                 || ui.import_in_progress
                 || patch_export.is_some()
@@ -558,6 +560,15 @@ fn advance_session(
             redraw = true;
         }
     }
+    if ui.logical_section_decoding() {
+        ui.advance_logical_section();
+        if !ui.logical_section_decoding()
+            || last_background_frame.elapsed() >= Duration::from_millis(50)
+        {
+            *last_background_frame = Instant::now();
+            redraw = true;
+        }
+    }
     redraw
 }
 
@@ -693,6 +704,7 @@ enum Dialog {
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
     Analysis(AnalysisDialog),
+    LogicalSection(Box<logical_section::LogicalSectionDialog>),
 }
 
 struct Ui<S: ByteSource> {
@@ -1823,6 +1835,10 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::Patches(patches) => return self.patches_key(patches, key),
+            Dialog::LogicalSection(section) => {
+                self.logical_section_key(section, key);
+                return UiAction::Continue;
+            }
             Dialog::TextEncoding(picker) => {
                 self.text_encoding_key(picker, key);
                 return UiAction::Continue;

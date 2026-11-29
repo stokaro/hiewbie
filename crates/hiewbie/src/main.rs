@@ -3,6 +3,7 @@
 mod capability_output;
 mod hiew_ini;
 mod hiew_xlt;
+mod logical_output;
 mod structure_output;
 mod symbol_output;
 mod terminal;
@@ -29,6 +30,8 @@ Options:
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
       --structure-page N  Select a zero-based page of 64 records (decimal)
+      --elf-section N Inspect the read-only decoded ELF section (decimal index)
+      --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
@@ -47,7 +50,7 @@ Options:
   -V, --version        Print the version
       --              Treat remaining arguments as filenames
 
-The dump/headers/structures/disassemble/symbols/imports/exports modes are mutually exclusive.
+Select one noninteractive output mode at a time.
 Raw/base interpretation cannot be combined with --slice.
 Capability reporting accepts no files or inspection options.
 
@@ -101,6 +104,7 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
+    ElfSection(usize),
     Disassemble,
     Symbols,
     Imports,
@@ -121,6 +125,7 @@ struct Options {
     raw: bool,
     slice: Option<usize>,
     structure_page: usize,
+    section_page: usize,
     ini: Option<PathBuf>,
 }
 
@@ -151,6 +156,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut raw = false;
     let mut slice = None;
     let mut structure_page = None;
+    let mut section_page = None;
     let mut ini = None;
     let mut positional_only = false;
     let mut capabilities = false;
@@ -234,7 +240,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 if matches!(
                     flag,
-                    "--offset" | "--arch" | "--endian" | "--base" | "--slice" | "--structure-page"
+                    "--offset"
+                        | "--arch"
+                        | "--endian"
+                        | "--base"
+                        | "--slice"
+                        | "--structure-page"
+                        | "--elf-section"
+                        | "--section-page"
                 ) {
                     let value = match inline {
                         Some(value) => value.to_owned(),
@@ -285,20 +298,28 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 flag,
                             )?;
                         }
-                        "--structure-page" => {
+                        "--structure-page" | "--section-page" | "--elf-section" => {
                             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit())
                             {
-                                return Err(
-                                    "--structure-page requires a non-negative decimal index".into(),
-                                );
+                                return Err(format!(
+                                    "{flag} requires a non-negative decimal index"
+                                ));
                             }
-                            set_once(
-                                &mut structure_page,
-                                value
-                                    .parse::<usize>()
-                                    .map_err(|_| "--structure-page index is too large")?,
-                                flag,
-                            )?;
+                            let index = value
+                                .parse::<usize>()
+                                .map_err(|_| format!("{flag} index is too large"))?;
+                            match flag {
+                                "--structure-page" => set_once(&mut structure_page, index, flag)?,
+                                "--section-page" => set_once(&mut section_page, index, flag)?,
+                                _ => {
+                                    if output.replace(OutputMode::ElfSection(index)).is_some() {
+                                        return Err(
+                                            "noninteractive output modes are mutually exclusive"
+                                                .into(),
+                                        );
+                                    }
+                                }
+                            }
                         }
                         _ => unreachable!(),
                     }
@@ -327,6 +348,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || raw
             || slice.is_some()
             || structure_page.is_some()
+            || section_page.is_some()
             || ini.is_some()
         {
             return Err("--capabilities does not accept files or inspection options".into());
@@ -341,6 +363,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
+    }
+    if section_page.is_some() && !matches!(output, Some(OutputMode::ElfSection(_))) {
+        return Err("--section-page requires --elf-section".into());
+    }
+    if matches!(output, Some(OutputMode::ElfSection(_)))
+        && (entry || offset.is_some() || raw || base.is_some() || slice.is_some())
+    {
+        return Err("--elf-section uses section-relative positions; use --section-page".into());
     }
     if entry && offset.is_some() {
         return Err("--entry and --offset are mutually exclusive".into());
@@ -379,6 +409,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         raw,
         slice,
         structure_page: structure_page.unwrap_or(0),
+        section_page: section_page.unwrap_or(0),
         ini,
     }))
 }
@@ -442,6 +473,9 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::Headers => write_headers(&mut editor, &mut output),
             OutputMode::Structures => {
                 structure_output::write(&mut editor, options.structure_page, &mut output)
+            }
+            OutputMode::ElfSection(index) => {
+                logical_output::write(&mut editor, index, options.section_page, &mut output)
             }
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
             OutputMode::Symbols => symbol_output::write(&mut editor, None, &mut output),
@@ -881,6 +915,7 @@ mod tests {
                 raw: false,
                 slice: None,
                 structure_page: 0,
+                section_page: 0,
                 ini: None,
             })
         );

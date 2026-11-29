@@ -62,6 +62,10 @@ impl<S: ByteSource> Ui<S> {
                 ));
             }
             if let Some((index, record)) = dialog.page.structure_rows(image).nth(dialog.selected) {
+                if image.compressed_at_record(index, false).is_some() {
+                    lines[0] =
+                        Line::raw("Enter raw target / R record / D logical bytes / Esc close");
+                }
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}",
                     record.record.offset.get(),

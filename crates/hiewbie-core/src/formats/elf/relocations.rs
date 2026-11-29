@@ -1,13 +1,17 @@
 //! Relocation metadata and patch extents, never relocation application.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use super::Layout;
+use super::metadata::{Contents, Metadata};
 use super::sections::{
     self, SHF_COMPRESSED, SHF_TLS, SHT_DYNSYM, SHT_NOBITS, SHT_REL, SHT_RELA, SHT_RELR, SHT_SYMTAB,
     SHT_SYMTAB_SHNDX, Section,
 };
 use crate::ByteSource;
+use crate::formats::compressed::LogicalLocation;
 use crate::formats::{
     Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, Reader, StructureKind,
     StructureRecord, StructureStatus, u16_at, u32_at, u64_at,
@@ -61,10 +65,19 @@ struct Tables<'a> {
     limit: usize,
     extended: BTreeMap<usize, Option<Section>>,
     tls: Vec<(u64, u64)>,
+    metadata: RefCell<Metadata>,
+    names: Option<Contents>,
+    legacy: RefCell<BTreeMap<usize, bool>>,
 }
 
 impl<'a> Tables<'a> {
-    fn new(layout: &'a Layout, sections: &'a [Section], limit: usize) -> Self {
+    fn new(
+        layout: &'a Layout,
+        sections: &'a [Section],
+        limit: usize,
+        metadata: Metadata,
+        names: Option<Contents>,
+    ) -> Self {
         let mut extended = BTreeMap::new();
         let mut tls = Vec::new();
         for section in sections {
@@ -96,7 +109,49 @@ impl<'a> Tables<'a> {
             limit,
             extended,
             tls: merged,
+            metadata: RefCell::new(metadata),
+            names,
+            legacy: RefCell::new(BTreeMap::new()),
         }
+    }
+
+    fn is_legacy<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        section: &Section,
+    ) -> Result<bool, FormatError> {
+        if section.flags & SHF_COMPRESSED != 0 || section.name == 0 {
+            return Ok(false);
+        }
+        if let Some(&legacy) = self.legacy.borrow().get(&section.index) {
+            return Ok(legacy);
+        }
+        let legacy = if let Some(names) = &self.names {
+            names.string(section.name, 256)?.starts_with(b".zdebug")
+        } else {
+            sections::is_legacy_compressed(reader, self.layout, self.sections, section, self.limit)?
+        };
+        self.legacy.borrow_mut().insert(section.index, legacy);
+        Ok(legacy)
+    }
+
+    fn contents<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        section: &Section,
+    ) -> Result<Contents, FormatError> {
+        let legacy = match self.is_legacy(reader, section) {
+            Ok(legacy) => legacy,
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(_) => false,
+        };
+        self.metadata.borrow_mut().contents(
+            self.layout,
+            section,
+            legacy,
+            reader.slice,
+            |at, bytes| reader.read_into_with_limit(at, bytes, self.limit),
+        )
     }
 
     fn intersects_tls(&self, start: u64, end: u64) -> bool {
@@ -111,8 +166,10 @@ pub(super) fn inspect<S: ByteSource>(
     layout: &Layout,
     sections: &[Section],
     limit: usize,
+    metadata: Metadata,
+    decoded_names: Option<Contents>,
 ) -> Result<(), FormatError> {
-    let tables = Tables::new(layout, sections, limit);
+    let tables = Tables::new(layout, sections, limit, metadata, decoded_names);
     let mut work = 0;
     for section in sections {
         if !matches!(section.kind, SHT_REL | SHT_RELA | SHT_RELR) || section.size == 0 {
@@ -121,9 +178,7 @@ pub(super) fn inspect<S: ByteSource>(
         if !sections::room(reader, image, 1)? {
             break;
         }
-        let result = if section.flags & SHF_COMPRESSED != 0 {
-            Err(FormatError::Unsupported("compressed ELF relocation table"))
-        } else if section.kind == SHT_RELR {
+        let result = if section.kind == SHT_RELR {
             relr(reader, image, &tables, section, &mut work)
         } else {
             ordinary(reader, image, &tables, section, &mut work)
@@ -169,15 +224,54 @@ fn consume<S: ByteSource>(
 }
 
 fn table<S: ByteSource>(
-    reader: &Reader<'_, S>,
+    reader: &mut Reader<'_, S>,
+    tables: &Tables<'_>,
     section: &Section,
     minimum: u64,
-) -> Result<u64, FormatError> {
-    if section.entry_size < minimum || !section.size.is_multiple_of(section.entry_size) {
+) -> Result<(Contents, u64), FormatError> {
+    let contents = tables.contents(reader, section)?;
+    if section.entry_size < minimum || !contents.len().is_multiple_of(section.entry_size) {
         return Err(reader.invalid("invalid ELF relocation entry size", section.header));
     }
-    reader.range(section.offset, section.size)?;
-    Ok(section.size / section.entry_size)
+    let count = contents.len() / section.entry_size;
+    Ok((contents, count))
+}
+
+fn push_relocation<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &mut Executable,
+    mut record: StructureRecord,
+    source: Option<LogicalLocation>,
+    target: Option<LogicalLocation>,
+) -> Result<(), FormatError> {
+    if let Some(location) = source {
+        let _ = write!(
+            record.detail,
+            "; decoded record in section[{}] L+{:X}+{:X}",
+            location.section,
+            location.offset.get(),
+            location.len
+        );
+    }
+    if let Some(location) = target {
+        let _ = write!(
+            record.detail,
+            "; decoded target in section[{}] L+{:X}+{:X}",
+            location.section,
+            location.offset.get(),
+            location.len
+        );
+    }
+    let row = image.records.len();
+    if sections::push(reader, image, record)? {
+        if let Some(location) = source {
+            image.logical_records.insert(row, location);
+        }
+        if let Some(location) = target {
+            image.logical_targets.insert(row, location);
+        }
+    }
+    Ok(())
 }
 
 fn ordinary<S: ByteSource>(
@@ -202,7 +296,7 @@ fn ordinary<S: ByteSource>(
     let scalar = u64::from(layout.bitness / 8);
     let explicit = section.kind == SHT_RELA;
     let size = scalar * if explicit { 3 } else { 2 };
-    let count = table(reader, section, size)?;
+    let (contents, count) = table(reader, tables, section, size)?;
     let symbols = sections
         .get(section.link as usize)
         .filter(|symbols| matches!(symbols.kind, SHT_SYMTAB | SHT_DYNSYM))
@@ -228,9 +322,11 @@ fn ordinary<S: ByteSource>(
         if !sections::room(reader, image, 2)? || !consume(reader, image, work)? {
             break;
         }
-        let at = section.offset + index * section.entry_size;
+        let relative = index * section.entry_size;
         let mut bytes = [0; 24];
-        reader.read_into_with_limit(at, &mut bytes[..size as usize], limit)?;
+        contents.read(relative, &mut bytes[..size as usize], |at, bytes| {
+            reader.read_into_with_limit(at, bytes, limit)
+        })?;
         let offset = sections::word(&bytes, 0, layout.bitness, layout.endian);
         let info = sections::word(&bytes, scalar as usize, layout.bitness, layout.endian);
         let (symbol, kind) = if layout.bitness == 64 {
@@ -241,7 +337,8 @@ fn ordinary<S: ByteSource>(
         let raw_addend = explicit
             .then(|| sections::word(&bytes, (scalar * 2) as usize, layout.bitness, layout.endian));
         let label = format!("Relocation[{}:{index}]", section.index);
-        let record = reader.range(at, size)?;
+        let (record, logical_record) = contents.record(relative, size, reader.slice)?;
+        let at = record.offset.get() - reader.slice.offset.get();
         let description = relocation_type(layout.raw_machine, layout.bitness, kind);
         let supported_info = matches!(
             (layout.raw_machine, layout.bitness),
@@ -264,14 +361,25 @@ fn ordinary<S: ByteSource>(
         }
         let mut status = StructureStatus::Interpreted;
         let mut target = None;
+        let mut logical_target = None;
         if let Some(ty) = description {
             detail.push_str(&format!("; {}", ty.name));
             if ty.width == 0 {
                 detail.push_str("; NONE has no affected bytes");
             } else {
-                match affected(reader, image, tables, section, offset, ty.width, ty.aligned) {
-                    Ok(span) => {
-                        target = Some(span);
+                let affected_span =
+                    logical_affected(reader, tables, section, offset, ty.width, ty.aligned)
+                        .and_then(|logical| match logical {
+                            Some((contents, location)) => Ok((None, Some((contents, location)))),
+                            None => affected(
+                                reader, image, tables, section, offset, ty.width, ty.aligned,
+                            )
+                            .map(|span| (Some(span), None)),
+                        });
+                match affected_span {
+                    Ok((raw, logical)) => {
+                        target = raw;
+                        logical_target = logical.as_ref().map(|(_, location)| *location);
                         detail.push_str(&format!("; affected width={}", ty.width));
                         if (section.info != 0
                             && sections[section.info as usize].flags & SHF_TLS != 0)
@@ -283,13 +391,19 @@ fn ordinary<S: ByteSource>(
                             );
                         }
                         if !explicit {
-                            let file = span.offset.get() - reader.slice.offset.get();
                             let mut stored = [0; 8];
-                            reader.read_into_with_limit(
-                                file,
-                                &mut stored[..ty.width as usize],
-                                limit,
-                            )?;
+                            let bytes = &mut stored[..ty.width as usize];
+                            if let Some((data, location)) = logical {
+                                data.read(location.offset.get(), bytes, |at, bytes| {
+                                    reader.read_into_with_limit(at, bytes, limit)
+                                })?;
+                            } else if let Some(span) = raw {
+                                reader.read_into_with_limit(
+                                    span.offset.get() - reader.slice.offset.get(),
+                                    bytes,
+                                    limit,
+                                )?;
+                            }
                             let raw = integer(&stored[..ty.width as usize], layout.endian);
                             let addend = match ty.addend {
                                 Addend::Scalar => format!(
@@ -339,7 +453,7 @@ fn ordinary<S: ByteSource>(
         } else {
             detail.push_str("; link-time VA target; no runtime load bias applied");
         }
-        sections::push(
+        push_relocation(
             reader,
             image,
             StructureRecord {
@@ -350,34 +464,69 @@ fn ordinary<S: ByteSource>(
                 status,
                 detail,
             },
+            logical_record,
+            logical_target,
         )?;
-        for (name, value, relative) in [("Offset", offset, 0), ("Info", info, scalar)] {
-            sections::field(
-                reader,
-                image,
-                format!("{label}.{name}"),
-                value,
-                at + relative,
-                scalar,
-            )?;
-        }
-        if let Some(value) = raw_addend {
-            sections::field(
-                reader,
-                image,
-                format!("{label}.Addend"),
-                value,
-                at + scalar * 2,
-                scalar,
-            )?;
+        if logical_record.is_none() {
+            for (name, value, relative) in [("Offset", offset, 0), ("Info", info, scalar)] {
+                sections::field(
+                    reader,
+                    image,
+                    format!("{label}.{name}"),
+                    value,
+                    at + relative,
+                    scalar,
+                )?;
+            }
+            if let Some(value) = raw_addend {
+                sections::field(
+                    reader,
+                    image,
+                    format!("{label}.Addend"),
+                    value,
+                    at + scalar * 2,
+                    scalar,
+                )?;
+            }
         }
         // These machine families use the gABI r_info packing. Unknown psABIs
         // retain r_info intact instead of inventing a symbol index interpretation.
         if supported_info {
-            symbol_record(reader, image, tables, symbols, symbol, record, label)?;
+            symbol_record(
+                reader,
+                image,
+                tables,
+                symbols,
+                symbol,
+                (record, logical_record),
+                label,
+            )?;
         }
     }
     Ok(())
+}
+
+fn logical_affected<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    tables: &Tables<'_>,
+    relocation: &Section,
+    offset: u64,
+    width: u64,
+    aligned: bool,
+) -> Result<Option<(Contents, LogicalLocation)>, TargetError> {
+    if tables.layout.file_type != 1 || relocation.info == 0 {
+        return Ok(None);
+    }
+    let section = &tables.sections[relocation.info as usize];
+    if section.flags & SHF_COMPRESSED == 0 && !tables.is_legacy(reader, section)? {
+        return Ok(None);
+    }
+    if aligned && !offset.is_multiple_of(width) {
+        return Err("decoded relocation target is misaligned for this psABI".into());
+    }
+    let contents = tables.contents(reader, section)?;
+    let (_, location) = contents.record(offset, width, reader.slice)?;
+    Ok(location.map(|location| (contents, location)))
 }
 
 fn affected<S: ByteSource>(
@@ -390,10 +539,7 @@ fn affected<S: ByteSource>(
     aligned: bool,
 ) -> Result<FileRange, TargetError> {
     let Tables {
-        layout,
-        sections,
-        limit,
-        ..
+        layout, sections, ..
     } = tables;
     if aligned && !address.is_multiple_of(width) {
         return Err("dynamic relocation target is misaligned for this psABI".into());
@@ -408,7 +554,7 @@ fn affected<S: ByteSource>(
         if section.kind == SHT_NOBITS {
             return Err("NOBITS target has no stored bytes".into());
         }
-        if sections::is_legacy_compressed(reader, layout, sections, section, *limit)? {
+        if tables.is_legacy(reader, section)? {
             return Err(
                 "GNU compressed target requires decompression; no direct file target".into(),
             );
@@ -505,7 +651,7 @@ fn symbol_record<S: ByteSource>(
     tables: &Tables<'_>,
     symbols: &Section,
     index: u64,
-    record: FileRange,
+    (record, logical_record): (FileRange, Option<LogicalLocation>),
     label: String,
 ) -> Result<(), FormatError> {
     let Tables {
@@ -517,25 +663,26 @@ fn symbol_record<S: ByteSource>(
     let limit = *limit;
     let size = if layout.bitness == 64 { 24 } else { 16 };
     let mut backing = None;
+    let mut logical_target = None;
     let result = (|| {
-        if symbols.flags & SHF_COMPRESSED != 0 {
-            return Err(FormatError::Unsupported("compressed ELF symbol table"));
-        }
+        let contents = tables.contents(reader, symbols)?;
         if symbols.entry_size < size
-            || !symbols.size.is_multiple_of(symbols.entry_size)
-            || index >= symbols.size / symbols.entry_size
+            || !contents.len().is_multiple_of(symbols.entry_size)
+            || index >= contents.len() / symbols.entry_size
         {
             return Err(reader.invalid(
                 "ELF relocation symbol index or stride is invalid",
                 symbols.header,
             ));
         }
-        reader.range(symbols.offset, symbols.size)?;
-        let at = symbols.offset + index * symbols.entry_size;
-        let target = reader.range(at, size)?;
-        backing = Some(target);
+        let at = index * symbols.entry_size;
+        let (target, logical) = contents.record(at, size, reader.slice)?;
+        backing = logical.is_none().then_some(target);
+        logical_target = logical;
         let mut bytes = [0; 24];
-        reader.read_into_with_limit(at, &mut bytes[..size as usize], limit)?;
+        contents.read(at, &mut bytes[..size as usize], |offset, bytes| {
+            reader.read_into_with_limit(offset, bytes, limit)
+        })?;
         let (value, length, info, raw_section) = if layout.bitness == 64 {
             (
                 u64_at(&bytes, 8, layout.endian),
@@ -558,8 +705,24 @@ fn symbol_record<S: ByteSource>(
                 symbols.header,
             )
         })?;
-        let name = sections::string(reader, names, name_index, limit)?;
-        let section = symbol_section(reader, tables, symbols, index, raw_section)?;
+        if names.kind != sections::SHT_STRTAB {
+            return Err(reader.invalid(
+                "ELF relocation symbol name requires a string table",
+                names.header,
+            ));
+        }
+        let name = match tables.contents(reader, names)? {
+            Contents::Stored { .. } => sections::string(reader, names, name_index, limit)?,
+            contents => String::from_utf8_lossy(contents.string(name_index, 256)?).into_owned(),
+        };
+        let section = symbol_section(
+            reader,
+            tables,
+            symbols,
+            contents.len() / symbols.entry_size,
+            index,
+            raw_section,
+        )?;
         let semantics = if info & 15 == 6 {
             "TLS offset; no process-independent definition"
         } else if raw_section != 0xffff {
@@ -584,29 +747,26 @@ fn symbol_record<S: ByteSource>(
                     ""
                 }
             });
-        Ok((
-            target,
-            format!(
-                "symbol #{index} {name:?}; table section={}; binding={}; type={}; value=0x{value:X}; size={length}; section={}; {semantics}{backing}; target is the symbol record, not its runtime definition",
-                symbols.index,
-                info >> 4,
-                info & 15,
-                section.map_or_else(|| format!("0x{raw_section:X}"), |index| index.to_string())
-            ),
+        Ok(format!(
+            "symbol #{index} {name:?}; table section={}; binding={}; type={}; value=0x{value:X}; size={length}; section={}; {semantics}{backing}; target is the symbol record, not its runtime definition",
+            symbols.index,
+            info >> 4,
+            info & 15,
+            section.map_or_else(|| format!("0x{raw_section:X}"), |index| index.to_string())
         ))
     })();
     let (target, status, detail) = match result {
-        Ok((target, detail)) => (Some(target), StructureStatus::Interpreted, detail),
+        Ok(detail) => (backing, StructureStatus::Interpreted, detail),
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) => (
             backing,
             StructureStatus::Unsupported,
             format!(
-                "symbol #{index}; metadata interpretation unavailable: {error}; any target is the raw symbol record"
+                "symbol #{index}; metadata interpretation unavailable: {error}; a checked target follows the symbol entry"
             ),
         ),
     };
-    sections::push(
+    push_relocation(
         reader,
         image,
         StructureRecord {
@@ -617,6 +777,8 @@ fn symbol_record<S: ByteSource>(
             status,
             detail,
         },
+        logical_record,
+        logical_target,
     )?;
     Ok(())
 }
@@ -625,6 +787,7 @@ fn symbol_section<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     tables: &Tables<'_>,
     symbols: &Section,
+    symbol_count: u64,
     index: u64,
     raw: u16,
 ) -> Result<Option<usize>, FormatError> {
@@ -642,19 +805,15 @@ fn symbol_section<S: ByteSource>(
         None => None,
     };
     let extended = if let Some(table) = table {
-        if table.flags & SHF_COMPRESSED != 0
-            || table.entry_size != 4
-            || table.size != symbols.size / symbols.entry_size * 4
-            || table.info != 0
-        {
+        let contents = tables.contents(reader, table)?;
+        if table.entry_size != 4 || contents.len() != symbol_count * 4 || table.info != 0 {
             return Err(reader.invalid("invalid ELF symbol section index table", table.header));
         }
-        reader.range(table.offset, table.size)?;
-        u32_at(
-            &sections::read::<4, _>(reader, table.offset + index * 4, *limit)?,
-            0,
-            layout.endian,
-        )
+        let mut bytes = [0; 4];
+        contents.read(index * 4, &mut bytes, |at, bytes| {
+            reader.read_into_with_limit(at, bytes, *limit)
+        })?;
+        u32_at(&bytes, 0, layout.endian)
     } else {
         0
     };
@@ -697,7 +856,7 @@ fn relr<S: ByteSource>(
             section.header,
         ));
     }
-    let count = table(reader, section, width)?;
+    let (contents, count) = table(reader, tables, section, width)?;
     if section.link != 0 || section.info != 0 {
         return Err(reader.invalid("RELR has no symbol or target-section link", section.header));
     }
@@ -706,11 +865,14 @@ fn relr<S: ByteSource>(
         if !sections::room(reader, image, 1)? || !consume(reader, image, work)? {
             break;
         }
-        let at = section.offset + index * width;
+        let relative = index * width;
         let mut bytes = [0; 8];
-        reader.read_into_with_limit(at, &mut bytes[..width as usize], limit)?;
+        contents.read(relative, &mut bytes[..width as usize], |at, bytes| {
+            reader.read_into_with_limit(at, bytes, limit)
+        })?;
         let value = sections::word(&bytes, 0, layout.bitness, layout.endian);
-        let record = reader.range(at, width)?;
+        let (record, logical_record) = contents.record(relative, width, reader.slice)?;
+        let at = record.offset.get() - reader.slice.offset.get();
         if value & 1 == 0 {
             relr_record(
                 reader,
@@ -718,7 +880,7 @@ fn relr<S: ByteSource>(
                 tables,
                 section,
                 (index, 0),
-                record,
+                (record, logical_record),
                 (value, value),
             )?;
             next = value
@@ -729,7 +891,7 @@ fn relr<S: ByteSource>(
             }
         } else {
             let Some(base) = next else {
-                sections::push(
+                push_relocation(
                     reader,
                     image,
                     StructureRecord {
@@ -742,6 +904,8 @@ fn relr<S: ByteSource>(
                             "RELR raw word=0x{value:X}; bitmap precedes an address entry"
                         ),
                     },
+                    logical_record,
+                    None,
                 )?;
                 continue;
             };
@@ -761,12 +925,12 @@ fn relr<S: ByteSource>(
                     tables,
                     section,
                     (index, bit),
-                    record,
+                    (record, logical_record),
                     (value, address),
                 )?;
             }
             if value == 1 {
-                sections::push(
+                push_relocation(
                     reader,
                     image,
                     StructureRecord {
@@ -779,6 +943,8 @@ fn relr<S: ByteSource>(
                             "RELR empty bitmap 0x1; base=0x{base:X}; no affected bytes"
                         ),
                     },
+                    logical_record,
+                    None,
                 )?;
             }
             next = base
@@ -798,7 +964,7 @@ fn relr_record<S: ByteSource>(
     tables: &Tables<'_>,
     section: &Section,
     (word, bit): (u64, u8),
-    record: FileRange,
+    (record, logical_record): (FileRange, Option<LogicalLocation>),
     (raw, address): (u64, u64),
 ) -> Result<(), FormatError> {
     let layout = tables.layout;
@@ -828,7 +994,7 @@ fn relr_record<S: ByteSource>(
             (None, StructureStatus::Unsupported)
         }
     };
-    sections::push(
+    push_relocation(
         reader,
         image,
         StructureRecord {
@@ -839,6 +1005,8 @@ fn relr_record<S: ByteSource>(
             status,
             detail,
         },
+        logical_record,
+        None,
     )?;
     Ok(())
 }

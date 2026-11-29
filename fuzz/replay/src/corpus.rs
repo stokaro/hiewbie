@@ -1,6 +1,8 @@
 //! Original MIT-licensed generated fixtures. No executable samples are imported.
 //! The PE and sectionless ELF fixtures are shared with frontend symbol tests.
 
+#[path = "../../../tests/fixtures/elf_compression.rs"]
+mod compression_fixture;
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
@@ -224,6 +226,17 @@ pub fn seeds() -> Vec<Seed> {
                 &format!("elf-legacy-compressed-{bits}-big-{big}"),
                 elf_fixture::legacy_compressed(bits, big),
             );
+            for (label, encoding) in [
+                ("zlib", compression_fixture::Encoding::Zlib),
+                ("zstd", compression_fixture::Encoding::Zstd),
+                ("gnu", compression_fixture::Encoding::Gnu),
+            ] {
+                add(
+                    Target::FormatsSymbols,
+                    &format!("elf{bits}-{big}-decoded-{label}"),
+                    compression_fixture::elf(bits, big, encoding, true),
+                );
+            }
             let mut unknown = elf_fixture::elf(bits, big, 1);
             elf_fixture::put16(&mut unknown, 18, 8, big); // unqualified MIPS r_info
             add(

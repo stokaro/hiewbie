@@ -24,6 +24,10 @@ inspected license files, and the native/core boundary are recorded in the
 | iced-x86, portable core | `1.22.0` | MIT |
 | yaxpeax-arm, portable core | `0.5.0` | 0BSD |
 | yaxpeax-arch, portable core | `0.3.3` | 0BSD |
+| flate2, portable ELF zlib decoder | `1.1.11` | MIT OR Apache-2.0 |
+| miniz_oxide, Rust backend for flate2 | `0.9.1` | MIT OR Zlib OR Apache-2.0 |
+| ruzstd, portable ELF Zstandard decoder | `0.9.1` | MIT |
+| twox-hash, Zstandard content checksum | `2.1.5` | MIT |
 | Serde, portable core and adapters | `1.0.229` | MIT OR Apache-2.0 |
 | Serde JSON, `xtask` and browser adapter | `1.0.154` | MIT OR Apache-2.0 |
 

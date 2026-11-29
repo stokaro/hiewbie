@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use hiewbie_core::formats::compressed::{DecodeSection, LogicalOffset};
 use hiewbie_core::{Document, FileOffset, formats, symbols};
 
 use crate::{source::Source, word};
@@ -80,6 +81,33 @@ pub(crate) fn check(data: &[u8]) {
                 }
             }
             assert!(read.get() <= symbols::MAX_SYMBOL_READ_BYTES);
+            for descriptor in image.compressed_sections().iter().take(4) {
+                const CAP: usize = 32 * 1024;
+                if descriptor.payload.len > CAP as u64 || descriptor.decoded_len > CAP as u64 {
+                    continue;
+                }
+                read.set(0);
+                limit.set(CAP);
+                let reference = image.compressed_section_ref(descriptor.index).unwrap();
+                if let Ok(mut job) = DecodeSection::start(&image, reference) {
+                    for _ in 0..64 {
+                        match job.step(&mut document) {
+                            Ok(None) => {}
+                            Ok(Some(view)) => {
+                                assert_eq!(view.source(), *descriptor);
+                                assert_eq!(view.len() as u64, descriptor.decoded_len);
+                                assert!(
+                                    view.read(LogicalOffset::new(view.len() as u64), 1)
+                                        .is_none()
+                                );
+                                break;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+                assert!(read.get() <= CAP);
+            }
         }
         // Success, unknown magic and parse failure all preserve raw access.
         read.set(0);

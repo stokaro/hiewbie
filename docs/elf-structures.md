@@ -5,8 +5,7 @@ REL/RELA records, section-backed RELR, and dynamic tags in ELF32/ELF64
 and both data byte orders. The native header **T** dialog and `--structures` consume the same
 bounded records from the current logical document. This implements the section
 and relocation scope of [#62](https://github.com/stokaro/hiewbie/issues/62).
-FMT-004 remains Partial while compressed content decoding and additional
-relocation encodings are pending.
+FMT-004 remains Partial while additional relocation encodings are pending.
 
 ```sh
 hiewbie --headers program.elf
@@ -46,7 +45,7 @@ local diagnostics without erasing unrelated header records.
 | SHT_NULL or an empty section | Section zero retains numbering metadata; other inactive NULL entries may be omitted. No fabricated payload |
 | SHT_NOBITS | Declared memory/zero-fill; no initialized file bytes |
 | SHF_TLS with stored bytes | Raw TLS initialization template; no process-specific TLS address |
-| SHF_COMPRESSED or GNU `.zdebug` | Header and raw compressed payload through a separate `.Compressed` record; no decoded content destination |
+| SHF_COMPRESSED or GNU `.zdebug` | Header and raw compressed payload through a separate `.Compressed` record, plus an optional read-only logical destination |
 | Unknown section type | Numeric type, flags, exact header and checked declared raw span; payload semantics remain unsupported |
 
 ## Three distinct relocation destinations
@@ -120,7 +119,7 @@ ambiguous mappings, overflows and compressed logical offsets have no physical
 destination. No runtime load bias, symbol resolution or relocation application
 is performed.
 Without an affected-section link, mapped targets follow PT_LOAD backing;
-logical or decompressed section destinations are not inferred.
+an explicit compressed target uses the checked decoded section and its logical offset.
 
 ### Qualified scalar types
 
@@ -157,25 +156,52 @@ unbacked destination remains diagnosable without losing raw provenance.
 RELR is section-backed here. Discovery through dynamic tags without section
 headers belongs to [#63](https://github.com/stokaro/hiewbie/issues/63).
 
-## Compression decision
+## Compressed sections
 
-The reader recognizes gABI compression metadata (ZLIB, ZSTD or unknown numeric
-algorithm) and GNU legacy `.zdebug` headers. It exposes the compression header
-as the source and the checked compressed payload as the raw target of
-`Section[n].Compressed`. Its status explicitly says decompression is unsupported.
-A section's logical size or a relocation's decoded offset never becomes an
-offset into that payload.
+ELF32 and ELF64 use the declared byte order for the gABI compression header.
+GNU legacy `.zdebug` uses a 12-byte header with a fixed big-endian length.
+Explicit `SHF_COMPRESSED` selects the gABI header when both markers appear.
+Eligible allocated sections in ET_REL may be compressed. Linked allocated
+sections and SHT_NOBITS cannot supply a decoded view.
 
-The current gABI permits SHF_COMPRESSED with SHF_ALLOC in ET_REL, while forbidding
-that combination in ET_EXEC/ET_DYN and forbidding compressed SHT_NOBITS. GNU
-legacy ZLIB headers use a fixed 12-byte header with a big-endian uncompressed
-size regardless of ELF class and EI_DATA. Invalid compression headers retain a
-local diagnostic and their section-header provenance.
+Use **D** in the structure or symbol list to open the read-only logical view
+at the checked destination. **Shift+D** opens the logical source when both are
+available. **R** follows physical provenance, including the compression header
+when the selected row came from decoded metadata. The logical view shows the
+section header, compression header, and stored payload file ranges separately
+from its `L+` offsets. Use Up/Down, PgUp/PgDn, Home/End, and Esc to return to the
+original selection. The headless equivalent is
+`hiewbie --elf-section INDEX --section-page PAGE file.o`; both numbers are
+decimal and pages contain up to 256 bytes.
 
-Bounded decoding, logical-view provenance, cache invalidation, zlib/zstd resource
-caps and independent decompression oracles are required in
-[#148](https://github.com/stokaro/hiewbie/issues/148). This explicit follow-up is
-the compression decision allowed by #62; it does not promote FMT-004 to complete.
+The portable core consumes one zlib stream or Zstandard frame. It verifies
+declared length, exact stored extent, and checksums when the format supplies
+them. Trailing bytes, concatenation, unknown algorithms, invalid headers and
+truncated streams produce explicit errors. Dictionary-based and skippable
+Zstandard frames are outside this profile. A section decode accepts up to
+8 MiB of stored bytes and 8 MiB of decoded bytes with an 8 MiB Zstandard window
+limit. The job uses at most 16,384 steps. Each step reads up to 64 KiB, processes
+a bounded zlib input/output chunk, or advances one Zstandard block and drains up
+to 64 KiB. Esc drops the pending job and the terminal publishes bytes only after
+validation. File edits and save/reopen invalidate older jobs and views.
+
+Section names, symbol strings and records, extended symbol indices, and
+relocation records use the same checked decoder for compressed metadata.
+A format or symbol inspection separately limits related metadata to 16 decoded
+sections, 2 MiB in each direction, and 16,384 decode steps in total. Malformed
+optional metadata leaves the raw source and independent tables available.
+ET_REL relocation fields inside compressed sections remain section-relative
+logical locations. An implicit addend can be read from its validated decoded
+field. Raw file navigation, patch, and save use only original document positions.
+Decoded contents have no edit or recompression command.
+
+The generated fixtures cover both ELF widths and byte orders, gABI zlib and
+zstd, and GNU legacy. Python's zlib and the Zstandard CLI supply independent
+compressed-stream oracles. The portable fuzz replay includes decoded metadata
+and verifies that inspection preserves the stored file bytes.
+[Core regressions](../crates/hiewbie-core/src/compressed_section_tests.rs)
+[CLI tests](../crates/hiewbie/tests/elf_logical_cli.rs)
+[Terminal tests](../crates/hiewbie/src/terminal/logical_section_tests.rs)
 
 ## Bounds and failure behavior
 

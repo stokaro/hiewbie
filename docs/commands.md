@@ -653,6 +653,12 @@ is available. The symbol record and relocation record have separate source
 ranges. The CLI lists ordered dependency declarations separately from version
 requirements. See [ELF coverage and address domains](elf-structures.md).
 
+For a compressed ELF row, **D** opens its read-only logical view. **Shift+D**
+opens a separate logical source when one is available. **R** follows the
+physical provenance. Esc returns to the selected row. Use
+`--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
+command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature

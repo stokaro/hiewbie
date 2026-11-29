@@ -13,6 +13,7 @@ pub use ne::{NeAddress, NeHeader};
 pub use netware::NetWareHeader;
 
 mod base_relocation;
+pub mod compressed;
 mod dos;
 pub(crate) mod elf;
 mod macho;
@@ -326,6 +327,9 @@ pub struct Executable {
     pub records: Vec<StructureRecord>,
     pub notes: Vec<String>,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
+    compressed_sections: Vec<compressed::CompressedSection>,
+    logical_records: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
+    logical_targets: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -356,7 +360,7 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
-    /// Start an image without inferred mappings, fields, or loader metadata.
+    /// Start an image without inferred mappings, records, or loader metadata.
     pub fn new(
         generation: u64,
         format: BinaryFormat,
@@ -385,7 +389,61 @@ impl Executable {
             records: Vec::new(),
             notes: Vec::new(),
             elf_dynamic: None,
+            compressed_sections: Vec::new(),
+            logical_records: std::collections::BTreeMap::new(),
+            logical_targets: std::collections::BTreeMap::new(),
         }
+    }
+
+    pub fn compressed_sections(&self) -> &[compressed::CompressedSection] {
+        &self.compressed_sections
+    }
+
+    pub fn compressed_section_ref(&self, index: usize) -> Option<compressed::CompressedSectionRef> {
+        self.compressed_sections
+            .iter()
+            .any(|section| section.index == index)
+            .then_some(compressed::CompressedSectionRef {
+                generation: self.generation,
+                slice: self.slice,
+                index,
+            })
+    }
+
+    pub fn logical_record(&self, index: usize) -> Option<compressed::LogicalLocation> {
+        self.logical_records.get(&index).copied()
+    }
+
+    pub fn logical_target(&self, index: usize) -> Option<compressed::LogicalLocation> {
+        self.logical_targets.get(&index).copied()
+    }
+
+    pub fn compressed_at_record(
+        &self,
+        index: usize,
+        source: bool,
+    ) -> Option<(compressed::CompressedSectionRef, compressed::LogicalOffset)> {
+        let location = if source {
+            self.logical_record(index)
+                .or_else(|| self.logical_target(index))
+        } else {
+            self.logical_target(index)
+                .or_else(|| self.logical_record(index))
+        };
+        if let Some(location) = location {
+            return Some((
+                self.compressed_section_ref(location.section)?,
+                location.offset,
+            ));
+        }
+        let record = self.records.get(index)?.record;
+        let section = self.compressed_sections.iter().find(|section| {
+            record == section.section_header || record == section.compression_header
+        })?;
+        Some((
+            self.compressed_section_ref(section.index)?,
+            compressed::LogicalOffset::new(0),
+        ))
     }
 
     #[must_use]

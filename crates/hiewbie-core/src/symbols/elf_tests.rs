@@ -710,10 +710,14 @@ fn orphaned_extended_symbol_indices_and_compressed_tables_have_distinct_errors()
     for index in [3, 4] {
         let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
         fixture.section_word(index, 8, 8, SHF_COMPRESSED);
-        assert!(matches!(
-            fixture.inspect(),
-            Err(FormatError::Unsupported(_))
-        ));
+        let (_, table) = fixture.inspect().unwrap();
+        assert!(table.entries.is_empty());
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("ELF symbol section 4 unavailable"))
+        );
     }
 }
 

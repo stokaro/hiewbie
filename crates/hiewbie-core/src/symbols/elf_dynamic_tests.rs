@@ -435,7 +435,12 @@ fn compressed_section_metadata_does_not_hide_independent_loader_bytes_or_supply_
     fixture.section_word(5, 20, 32, 16);
     fixture.section_u32(1, 0, 0, 1);
     let (image, table) = fixture.inspect().unwrap();
-    assert!(table.notes.iter().all(|note| !note.contains("unavailable")));
+    assert!(
+        table
+            .notes
+            .iter()
+            .all(|note| !note.starts_with("ELF PT_DYNAMIC unavailable"))
+    );
     assert_eq!(
         named(&table, "exported")
             .target

@@ -6,9 +6,12 @@ use super::{
     BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader,
     Symbol, SymbolKind, SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
 };
-use crate::ByteSource;
+use crate::formats::compressed::{LogicalLocation, LogicalOffset};
+use crate::formats::elf::metadata::{Contents, Metadata};
+use crate::formats::elf::sections::Section;
 use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
 use crate::formats::{MAX_FORMAT_ENTRIES, Machine};
+use crate::{ByteSource, FileOffset};
 
 mod dynamic;
 
@@ -23,20 +26,6 @@ const SHN_ABS: u16 = 0xfff1;
 const SHN_COMMON: u16 = 0xfff2;
 
 #[derive(Clone, Copy)]
-struct Section {
-    name: u32,
-    kind: u32,
-    flags: u64,
-    address: u64,
-    offset: u64,
-    size: u64,
-    link: u32,
-    info: u32,
-    entry_size: u64,
-    header: u64,
-}
-
-#[derive(Clone, Copy)]
 enum SectionEncoding {
     Plain,
     LegacyCompressed,
@@ -46,10 +35,30 @@ enum SectionEncoding {
 struct TargetSections<'a> {
     sections: &'a [Section],
     names: Option<&'a Section>,
+    layout: &'a Layout,
+    metadata: Metadata,
+    decoded_names: Option<Contents>,
+    loader_records: BTreeSet<FileOffset>,
     encodings: BTreeMap<usize, SectionEncoding>,
 }
 
 impl TargetSections<'_> {
+    fn contents<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        section: &Section,
+    ) -> Result<Contents, FormatError> {
+        let legacy = section.flags & SHF_COMPRESSED == 0
+            && matches!(
+                self.encoding(reader, section.index)?,
+                SectionEncoding::LegacyCompressed
+            );
+        self.metadata
+            .contents(self.layout, section, legacy, reader.slice, |at, bytes| {
+                reader.read_into(at, bytes)
+            })
+    }
+
     fn encoding<S: ByteSource>(
         &mut self,
         reader: &mut Reader<'_, S>,
@@ -75,6 +84,14 @@ impl TargetSections<'_> {
         let name = u64::from(self.sections[index].name);
         if name == 0 {
             return Ok(SectionEncoding::Plain);
+        }
+        if let Some(contents) = &self.decoded_names {
+            let bytes = contents.string(name as u32, super::MAX_SYMBOL_NAME_BYTES)?;
+            return Ok(if bytes.starts_with(b".zdebug") {
+                SectionEncoding::LegacyCompressed
+            } else {
+                SectionEncoding::Plain
+            });
         }
         let Some(names) = self.names.filter(|names| {
             names.kind == SHT_STRTAB && names.flags & SHF_COMPRESSED == 0 && name < names.size
@@ -144,7 +161,24 @@ pub(super) fn parse<S: ByteSource>(
             .section_name_index()
             .and_then(|index| sections.get(index)),
         encodings: BTreeMap::new(),
+        layout: &layout,
+        metadata: Metadata::default(),
+        decoded_names: None,
+        loader_records: BTreeSet::new(),
     };
+    if let Some(names) = targets
+        .names
+        .filter(|names| names.kind == SHT_STRTAB && names.flags & SHF_COMPRESSED != 0)
+    {
+        match targets.contents(reader, names) {
+            Ok(logical) => targets.decoded_names = Some(logical),
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => reader.note(
+                &mut result,
+                &format!("ELF decoded section names unavailable: {error}"),
+            )?,
+        }
+    }
     let (loader_complete, mut records) = match &image.elf_dynamic {
         Some(DynamicMetadata::Table(table)) if has_loader => {
             let compressed = compressed_spans(reader, image, &mut targets)?;
@@ -190,8 +224,7 @@ pub(super) fn parse<S: ByteSource>(
         }
         Err(error) => return Err(error),
     };
-    let loader_rows = result.entries.len();
-    let dynamic_sources: BTreeSet<_> = result
+    targets.loader_records = result
         .entries
         .iter()
         .map(|symbol| symbol.record.offset)
@@ -205,6 +238,19 @@ pub(super) fn parse<S: ByteSource>(
                 continue;
             }
             found_table = true;
+            let indices = extended.get(&index).map(|&at| &sections[at]);
+            let mut encoded = false;
+            for candidate in [Some(section), indices, sections.get(section.link as usize)]
+                .into_iter()
+                .flatten()
+            {
+                encoded |= candidate.flags & SHF_COMPRESSED != 0
+                    || matches!(
+                        targets.encoding(reader, candidate.index)?,
+                        SectionEncoding::LegacyCompressed
+                    );
+            }
+
             let (entries_start, text_start, notes_start, records_start) = (
                 result.entries.len(),
                 reader.text_bytes,
@@ -216,15 +262,17 @@ pub(super) fn parse<S: ByteSource>(
                 image,
                 &mut result,
                 &mut targets,
-                (section, extended.get(&index).map(|&at| &sections[at])),
+                (section, indices),
                 file_type,
                 &mut records,
             );
             match parsed {
                 Ok(()) => {}
                 Err(error @ FormatError::Document(_)) => return Err(error),
-                Err(error) if has_loader => {
+                Err(error) if has_loader || encoded => {
                     result.entries.truncate(entries_start);
+                    result.logical_records.retain(|&row, _| row < entries_start);
+                    result.logical_targets.retain(|&row, _| row < entries_start);
                     result.notes.truncate(notes_start);
                     reader.text_bytes = text_start;
                     records = records_start;
@@ -236,13 +284,6 @@ pub(super) fn parse<S: ByteSource>(
                 Err(error) => return Err(error),
             }
         }
-    }
-    if !dynamic_sources.is_empty() && !loader_complete {
-        let mut index = 0;
-        result.entries.retain(|symbol| {
-            index += 1;
-            index <= loader_rows || !dynamic_sources.contains(&symbol.record.offset)
-        });
     }
     if !found_table && !has_loader {
         reader.note(
@@ -330,49 +371,17 @@ fn read_sections<S: ByteSource>(
         })?;
         let bytes = reader.bytes(table.offset, length)?;
         for (index, bytes) in bytes.chunks_exact(table.stride).enumerate() {
-            sections.push(section_header(
-                &bytes[..size],
-                table.offset + index as u64 * table.stride as u64,
-                layout,
-            ));
+            sections.push(Section::from_header(&bytes[..size], index, layout));
         }
     } else {
         let mut bytes = [0; 64];
         for index in 0..count {
             let at = table.offset + index as u64 * table.stride as u64;
             reader.read_into(at, &mut bytes[..size])?;
-            sections.push(section_header(&bytes[..size], at, layout));
+            sections.push(Section::from_header(&bytes[..size], index, layout));
         }
     }
     Ok(sections)
-}
-
-fn section_header(bytes: &[u8], at: u64, layout: &Layout) -> Section {
-    let endian = layout.endian;
-    let (link_at, entry_size_at, width) = if layout.bitness == 64 {
-        (40, 56, 8)
-    } else {
-        (24, 36, 4)
-    };
-    let word = |offset| {
-        if width == 8 {
-            u64_at(bytes, offset, endian)
-        } else {
-            u64::from(u32_at(bytes, offset, endian))
-        }
-    };
-    Section {
-        name: u32_at(bytes, 0, endian),
-        kind: u32_at(bytes, 4, endian),
-        flags: word(8),
-        address: word(8 + width),
-        offset: word(8 + 2 * width),
-        size: word(8 + 3 * width),
-        link: u32_at(bytes, link_at, endian),
-        info: u32_at(bytes, link_at + 4, endian),
-        entry_size: word(entry_size_at),
-        header: at,
-    }
 }
 
 fn extended_index_tables<S: ByteSource>(
@@ -414,10 +423,18 @@ fn parse_table<S: ByteSource>(
     let sections = targets.sections;
     let is_64 = image.format == BinaryFormat::Elf64;
     let entry_size = if is_64 { 24 } else { 16 };
-    if section.flags & SHF_COMPRESSED != 0 {
-        return Err(FormatError::Unsupported("compressed ELF symbol tables"));
-    }
-    if section.entry_size < entry_size || !section.size.is_multiple_of(section.entry_size) {
+    let encoded = section.flags & SHF_COMPRESSED != 0
+        || matches!(
+            targets.encoding(reader, section.index)?,
+            SectionEncoding::LegacyCompressed
+        );
+    let decoded = if encoded {
+        Some(targets.contents(reader, section)?)
+    } else {
+        None
+    };
+    let len = decoded.as_ref().map_or(section.size, Contents::len);
+    if section.entry_size < entry_size || !len.is_multiple_of(section.entry_size) {
         return Err(reader.invalid("invalid ELF symbol table entry size", section.header));
     }
     if section.entry_size > entry_size {
@@ -426,7 +443,7 @@ fn parse_table<S: ByteSource>(
             "ELF symbol entries have an extended stride; record navigation covers the standard fields, and trailing bytes are not interpreted.",
         )?;
     }
-    let count = section.size / section.entry_size;
+    let count = len / section.entry_size;
     *records = records
         .checked_add(count)
         .filter(|total| *total <= MAX_SYMBOLS as u64)
@@ -434,7 +451,10 @@ fn parse_table<S: ByteSource>(
             resource: "ELF symbol records",
             limit: MAX_SYMBOLS,
         })?;
-    reader.table(section.offset, count, section.entry_size)?;
+    let contents = match decoded {
+        Some(contents) => contents,
+        None => targets.contents(reader, section)?,
+    };
     if u64::from(section.info) > count || (count != 0 && section.info == 0) {
         return Err(reader.invalid(
             "ELF first non-local symbol index is out of range",
@@ -442,18 +462,20 @@ fn parse_table<S: ByteSource>(
         ));
     }
     let indices = if let Some(indices) = indices {
-        if indices.flags & SHF_COMPRESSED != 0 {
-            return Err(FormatError::Unsupported(
-                "compressed ELF symbol section index table",
-            ));
-        }
-        if indices.entry_size != 4 || indices.size != count * 4 {
+        let store = targets.contents(reader, indices)?;
+        if indices.entry_size != 4 || store.len() != count * 4 {
             return Err(reader.invalid(
                 "ELF index table must contain one word per symbol",
                 indices.header,
             ));
         }
-        Some(reader.bytes(indices.offset, indices.size as usize)?)
+        let mut bytes = vec![0; store.len() as usize];
+        if let Contents::Stored { offset, .. } = store {
+            bytes = reader.bytes(offset, bytes.len())?;
+        } else {
+            store.read(0, &mut bytes, |at, bytes| reader.read_into(at, bytes))?;
+        }
+        Some(bytes)
     } else {
         None
     };
@@ -463,24 +485,29 @@ fn parse_table<S: ByteSource>(
         .ok_or_else(|| {
             reader.invalid("ELF symbols require a linked string table", section.header)
         })?;
-    if strings.flags & SHF_COMPRESSED != 0 {
-        return Err(FormatError::Unsupported(
-            "compressed ELF symbol string tables",
-        ));
-    }
-    reader.range(strings.offset, strings.size)?;
-    if strings.size != 0
-        && (reader.read::<1>(strings.offset)?[0] != 0
-            || reader.read::<1>(strings.offset + strings.size - 1)?[0] != 0)
+    let strings = targets.contents(reader, strings)?;
+    if let Contents::Stored { offset, len } = strings
+        && len != 0
+        && (reader.read::<1>(offset)?[0] != 0 || reader.read::<1>(offset + len - 1)?[0] != 0)
     {
-        return Err(reader.invalid(
-            "ELF string table must start and end with NUL",
-            strings.offset,
-        ));
+        return Err(reader.invalid("ELF string table must start and end with NUL", offset));
     }
     for index in 0..count {
-        let at = section.offset + index * section.entry_size;
-        let entry = read_entry(reader, at, is_64, image.endian)?;
+        let relative = index * section.entry_size;
+        let (record, logical_record) = contents.record(relative, entry_size, reader.slice)?;
+        if logical_record.is_none() && targets.loader_records.contains(&record.offset) {
+            continue;
+        }
+        let at = record.offset.get() - reader.slice.offset.get();
+        let entry = if logical_record.is_some() {
+            let mut bytes = [0; 24];
+            contents.read(relative, &mut bytes[..entry_size as usize], |at, bytes| {
+                reader.read_into(at, bytes)
+            })?;
+            decode_entry(&bytes, is_64, image.endian)
+        } else {
+            read_entry(reader, at, is_64, image.endian)?
+        };
         let extended_index = indices
             .as_deref()
             .map_or(0, |bytes| u32_at(bytes, index as usize * 4, image.endian));
@@ -532,13 +559,18 @@ fn parse_table<S: ByteSource>(
             )?;
             continue;
         }
-        if u64::from(entry.name) >= strings.size {
+        if u64::from(entry.name) >= strings.len() {
             return Err(reader.invalid("ELF symbol name is outside its string table", at));
         }
-        let name = reader.c_string(
-            strings.offset + u64::from(entry.name),
-            strings.offset + strings.size,
-        )?;
+        let name = match &strings {
+            Contents::Stored { offset, len } => {
+                reader.c_string(*offset + u64::from(entry.name), *offset + *len)?
+            }
+            Contents::Logical(_) => {
+                String::from_utf8_lossy(strings.string(entry.name, super::MAX_SYMBOL_NAME_BYTES)?)
+                    .into_owned()
+            }
+        };
         let visible = matches!(entry.other & 3, 0 | 3);
         let external = matches!(entry.binding, 1 | 2);
         let kind = if entry.section == 0 && external {
@@ -561,7 +593,8 @@ fn parse_table<S: ByteSource>(
         } else {
             "symtab"
         };
-        let detail = format!(
+        let row = result.entries.len();
+        let mut detail = format!(
             "ELF {table_name}; {}; {}; {}; value 0x{:X}; section {}; {interpretation}",
             binding_name(entry.binding),
             type_name(entry.kind),
@@ -569,6 +602,31 @@ fn parse_table<S: ByteSource>(
             entry.value,
             section_index.unwrap_or(usize::from(entry.section)),
         );
+        if let Some(location) = logical_record {
+            use std::fmt::Write as _;
+            let _ = write!(
+                detail,
+                "; decoded symbol entry in section[{}] L+{:X}+{:X}",
+                location.section,
+                location.offset.get(),
+                location.len
+            );
+            result.logical_records.insert(row, location);
+        }
+        if let Some(section) = section_index.filter(|_| matches!(target, SymbolTarget::Unavailable))
+            && let Some(location) =
+                logical_definition(reader, targets, section, entry, (file_type, image.machine))?
+        {
+            use std::fmt::Write as _;
+            let _ = write!(
+                detail,
+                "; decoded target in section[{}] L+{:X}+{:X}",
+                location.section,
+                location.offset.get(),
+                location.len
+            );
+            result.logical_targets.insert(row, location);
+        }
         reader.push(
             result,
             Symbol {
@@ -577,7 +635,7 @@ fn parse_table<S: ByteSource>(
                 library: None,
                 ordinal: None,
                 target,
-                record: reader.range(at, entry_size)?,
+                record,
                 size: Some(entry.size),
                 detail,
             },
@@ -592,28 +650,34 @@ fn read_entry<S: ByteSource>(
     is_64: bool,
     endian: Endian,
 ) -> Result<Entry, FormatError> {
+    if is_64 {
+        Ok(decode_entry(&reader.read::<24>(at)?, true, endian))
+    } else {
+        Ok(decode_entry(&reader.read::<16>(at)?, false, endian))
+    }
+}
+
+fn decode_entry(bytes: &[u8], is_64: bool, endian: Endian) -> Entry {
     let (name, value, size, info, other, section) = if is_64 {
-        let bytes = reader.read::<24>(at)?;
         (
-            u32_at(&bytes, 0, endian),
-            u64_at(&bytes, 8, endian),
-            u64_at(&bytes, 16, endian),
+            u32_at(bytes, 0, endian),
+            u64_at(bytes, 8, endian),
+            u64_at(bytes, 16, endian),
             bytes[4],
             bytes[5],
-            u16_at(&bytes, 6, endian),
+            u16_at(bytes, 6, endian),
         )
     } else {
-        let bytes = reader.read::<16>(at)?;
         (
-            u32_at(&bytes, 0, endian),
-            u64::from(u32_at(&bytes, 4, endian)),
-            u64::from(u32_at(&bytes, 8, endian)),
+            u32_at(bytes, 0, endian),
+            u64::from(u32_at(bytes, 4, endian)),
+            u64::from(u32_at(bytes, 8, endian)),
             bytes[12],
             bytes[13],
-            u16_at(&bytes, 14, endian),
+            u16_at(bytes, 14, endian),
         )
     };
-    Ok(Entry {
+    Entry {
         name,
         value,
         size,
@@ -621,7 +685,47 @@ fn read_entry<S: ByteSource>(
         kind: info & 15,
         other,
         section,
-    })
+    }
+}
+
+fn logical_definition<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    targets: &mut TargetSections<'_>,
+    index: usize,
+    entry: Entry,
+    (file_type, machine): (u16, Machine),
+) -> Result<Option<LogicalLocation>, FormatError> {
+    if file_type != 1 || !matches!(entry.kind, 0..=3) {
+        return Ok(None);
+    }
+    let section = targets.sections[index];
+    if section.flags & SHF_COMPRESSED == 0
+        && !matches!(
+            targets.encoding(reader, index)?,
+            SectionEncoding::LegacyCompressed
+        )
+    {
+        return Ok(None);
+    }
+    let contents = match targets.contents(reader, &section) {
+        Ok(contents) => contents,
+        Err(error @ FormatError::Document(_)) => return Err(error),
+        Err(_) => return Ok(None),
+    };
+    let len = entry.size.max(1);
+    let value = if machine == Machine::Arm && entry.kind == 2 {
+        entry.value & !1
+    } else {
+        entry.value
+    };
+    if value >= contents.len() || len > contents.len() - value {
+        return Ok(None);
+    }
+    Ok(Some(LogicalLocation {
+        section: index,
+        offset: LogicalOffset::new(value),
+        len,
+    }))
 }
 
 fn target<S: ByteSource>(

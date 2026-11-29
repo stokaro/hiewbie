@@ -16,6 +16,8 @@ mod aarch64_images;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
+#[path = "logical_section_tests.rs"]
+mod logical_sections;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]

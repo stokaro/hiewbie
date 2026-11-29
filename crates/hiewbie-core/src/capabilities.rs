@@ -624,7 +624,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["elf32", "elf64"],
         byte_orders: &["little", "big"],
         limitations: &[
-            "Extended numbering, program/section and dynamic-tag records, REL/RELA scalar relocations and section-backed RELR with checked source, symbol-record and affected-byte navigation. Unknown relocation encodings and compressed payloads retain raw provenance. Decompression remains open.",
+            "Extended numbering, program/section and dynamic-tag records, REL/RELA scalar relocations and section-backed RELR. Zlib, Zstandard and GNU legacy sections have bounded read-only logical views with raw provenance. Unqualified relocation encodings remain raw.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/tests.rs",
@@ -915,7 +915,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Section-backed SYMTAB/DYNSYM with extended section indices; sectionless PT_DYNAMIC with bounded hash discovery, dependency and version metadata, and supported file-backed relocation slots. Runtime providers, bias and IFUNC results remain unresolved.",
+            "Compressed and ordinary section-backed SYMTAB/DYNSYM with extended section indices. Sectionless PT_DYNAMIC provides bounded hash discovery, dependency and version metadata, and supported file-backed relocation slots. Runtime providers, bias and IFUNC results remain unresolved.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/symbols",
