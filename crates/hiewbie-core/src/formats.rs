@@ -16,7 +16,7 @@ mod base_relocation;
 pub mod compressed;
 mod dos;
 pub(crate) mod elf;
-mod macho;
+pub(crate) mod macho;
 mod ne;
 mod netware;
 mod pe;
@@ -238,6 +238,10 @@ pub enum StructureKind {
     Certificate,
     DebugDirectory,
     DebugData,
+    ThreadLocal,
+    TlsCallback,
+    LoadConfiguration,
+    Unwind,
     EntryPoint,
 }
 
@@ -254,6 +258,10 @@ impl fmt::Display for StructureKind {
             Self::Certificate => "certificate",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
+            Self::ThreadLocal => "TLS",
+            Self::TlsCallback => "TLS callback",
+            Self::LoadConfiguration => "load configuration",
+            Self::Unwind => "unwind",
             Self::EntryPoint => "entry point",
         })
     }
@@ -327,6 +335,7 @@ pub struct Executable {
     pub records: Vec<StructureRecord>,
     pub notes: Vec<String>,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
+    pub(crate) mach_o_dyld: macho::dyld::Metadata,
     compressed_sections: Vec<compressed::CompressedSection>,
     logical_records: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
     logical_targets: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
@@ -389,6 +398,7 @@ impl Executable {
             records: Vec::new(),
             notes: Vec::new(),
             elf_dynamic: None,
+            mach_o_dyld: macho::dyld::Metadata::default(),
             compressed_sections: Vec::new(),
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),

@@ -229,6 +229,25 @@ impl<S: ByteSource> Ui<S> {
                         }
                         true
                     }
+                    KeyCode::F(11) if overview => {
+                        let callback = image
+                            .records
+                            .iter()
+                            .position(|record| record.kind == StructureKind::TlsCallback);
+                        if let Some(selection) =
+                            callback.and_then(|index| image.structure_ref(index))
+                        {
+                            if self.analysis_dispatch(
+                                Command::GotoStructure(selection),
+                                "Moved to the first stored TLS callback",
+                            ) {
+                                return;
+                            }
+                        } else {
+                            self.notice("No stored TLS callback is available");
+                        }
+                        true
+                    }
                     KeyCode::F(number)
                         if (overview
                             && pe_header::SUMMARY_UNAVAILABLE.contains(&usize::from(number)))
@@ -777,7 +796,7 @@ impl<S: ByteSource> Ui<S> {
                         AnalysisPage::Overview => {
                             if matches!(executable.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
                             {
-                                lines.push(Line::raw("F10 Dir / F12 Resour"));
+                                lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
                             }
                             let summary = [
                                 format!(

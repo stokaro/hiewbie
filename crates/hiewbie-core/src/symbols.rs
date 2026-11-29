@@ -30,6 +30,7 @@ pub enum SymbolKind {
     Dependency,
     Import,
     Export,
+    Fixup,
 }
 
 impl SymbolKind {
@@ -45,6 +46,7 @@ impl std::fmt::Display for SymbolKind {
             Self::Dependency => "dependency",
             Self::Import => "import",
             Self::Export => "export",
+            Self::Fixup => "fixup",
         })
     }
 }

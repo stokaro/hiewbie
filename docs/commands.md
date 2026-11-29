@@ -704,6 +704,12 @@ controls are additive hiewbie behavior, without an original HIEW table-layout
 or contextual-key parity claim. No navigation command applies a relocation,
 reconstructs a header or repairs a file.
 
+In a Mach-O with dyld fixups or indirect pointer sections, a numbered
+Decode indirect operand opens its checked pointer slot in Hex. The usual
+return command restores the Decode viewport. The import dialog can follow
+the same slot, and R follows its source metadata. F6 searches for x86 operands
+referencing the slot under the existing reference-scan profile.
+
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
 changes and slice selection clear it; failure leaves the context unchanged.

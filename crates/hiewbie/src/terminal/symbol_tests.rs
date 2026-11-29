@@ -115,3 +115,36 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     assert_eq!(ui.editor.cursor().get(), 0x238);
     assert_eq!(bytes(&mut ui), broken);
 }
+
+#[path = "../../../../tests/fixtures/macho_dyld.rs"]
+mod dyld;
+
+#[test]
+fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
+    let original = dyld::modern(6);
+    let mut ui = ui(&original);
+
+    key(&mut ui, KeyCode::F(8));
+    assert!(ui.editor.symbols().is_none());
+    key(&mut ui, KeyCode::F(7));
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("slot VA 100000800"));
+    assert!(output.contains("_target"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), dyld::SLOT as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    let output = screen(&mut ui, 100, 25);
+    assert!(output.contains("_def"));
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), (dyld::EXPORT + 23) as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.message.contains("no file-backed target"));
+    assert_eq!(ui.editor.cursor().get(), (dyld::EXPORT + 23) as u64);
+    assert_eq!(bytes(&mut ui), original);
+}
