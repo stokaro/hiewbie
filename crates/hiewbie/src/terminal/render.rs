@@ -474,6 +474,15 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Search(_)) => {
                     Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
                 }
+                Some(Dialog::Analysis(dialog))
+                    if dialog.page == super::AnalysisPage::Overview
+                        && self
+                            .editor
+                            .executable()
+                            .is_some_and(|image| image.netware.is_some()) =>
+                {
+                    Some(["", "", "", "", "Entry", "Exit", "", "", "", ""])
+                }
                 Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Overview => {
                     self.editor
                         .executable()

@@ -54,10 +54,12 @@ F2 = b"\x1bOQ"
 F3 = b"\x1bOR"
 F4 = b"\x1bOS"
 F5 = b"\x1b[15~"
+F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
+CTRL_F10 = b"\x1b[21;5~"
 SHIFT_F7 = b"\x1b[18;2~"
 UP = b"\x1b[A"
 DOWN = b"\x1b[B"
@@ -1319,6 +1321,39 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "fixture.lan"
+    expected = bytearray(0x140)
+    expected[:24] = b"NetWare Loadable Module\x1a"
+    expected[28:40] = b"\x0bFIXTURE.LAN"
+    for offset, word in [(24, 4), (42, 0x100), (46, 0x20), (50, 0x130),
+                         (54, 0x10), (58, 0x30), (110, 4), (114, 0x10), (122, 1)]:
+        expected[offset:offset + 4] = word.to_bytes(4, "little")
+    expected[140:145] = b" LONG"
+    expected[0x104:0x106] = b"\xeb\x04"
+    expected[0x10a] = 0xc3
+    expected[0x110] = 0xc3
+    expected[0x130] = 0x42
+    path.write_bytes(expected)
+    with PtySession(binary, path, "NetWare LAN entry, exit, and data", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + F6, "Follow the NetWare exit procedure")
+        session.send(F8 + F5, "Follow the NetWare entry point")
+        session.send(F4 + F3, "Decode the entry in x86-32")
+        session.send(b"1", "Follow the code-relative near branch")
+        session.send(BACKSPACE, "Return to the NetWare entry")
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + CTRL_F10, "Follow the initialized data file offset")
+        session.send(F3 + b"7F" + F9, "Save one initialized data byte", commit_path=path)
+        expected[0x130] = 0x7f
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit NetWare view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1396,6 +1431,7 @@ def main() -> int:
     parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
+    parser.add_argument("--record-netware", type=Path, help="record NetWare entry, exit, near branch, and a data-byte save")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
@@ -1473,6 +1509,8 @@ def main() -> int:
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)
+            print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
         if options.record is not None:
@@ -1502,6 +1540,14 @@ def main() -> int:
                 filename="dos.exe",
             )
             print(f"DOS recording: {options.record_dos}")
+        if options.record_netware is not None:
+            write_recording(
+                options.record_netware,
+                netware_events,
+                title="hiewbie NetWare LAN entry, exit, near branch, and data",
+                filename="fixture.lan",
+            )
+            print(f"NetWare recording: {options.record_netware}")
         if options.record_structures is not None:
             write_recording(options.record_structures, structure_events,
                             title="hiewbie format records: TE targets, metadata and exact byte saves",

@@ -6,6 +6,8 @@ mod dos_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
+#[path = "../../../tests/fixtures/netware_images.rs"]
+mod netware_fixture;
 #[path = "../../../tests/fixtures/symbol_images.rs"]
 mod symbol_fixture;
 #[path = "../../../tests/fixtures/te_images.rs"]
@@ -172,6 +174,9 @@ pub fn seeds() -> Vec<Seed> {
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
         ("dos-mz-relocations", dos_fixture::mz()),
+        ("netware-nlm", netware_fixture::netware(0)),
+        ("netware-lan", netware_fixture::netware(1)),
+        ("netware-dsk", netware_fixture::netware(2)),
         ("elf64-symbols", elf()),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),
