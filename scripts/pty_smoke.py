@@ -914,6 +914,49 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def structural_restore(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "source-origin.bin"
+    original = b"ABCDE"
+    saved = b"ABXCDE"
+    path.write_bytes(original)
+    original_mtime = path.stat().st_mtime_ns
+
+    with PtySession(binary, path, "restore around an unsaved insertion") as session:
+        def pending_insert() -> None:
+            session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+            session.send(F3 + b"\x0258", "Insert X at offset 2")
+
+        pending_insert()
+        start = len(session.output)
+        session.send(BACKSPACE, "Try restoring the previous inserted byte")
+        if b"inserted byte has no saved source value" not in session.output[start:]:
+            session.fail("Backspace did not report that the inserted byte has no source")
+        session.send(ESC, "Discard the insertion")
+        session.expect_file(original, mtime_ns=original_mtime)
+
+        pending_insert()
+        start = len(session.output)
+        session.send(LEFT + F3, "Try restoring the current inserted byte")
+        if b"inserted byte has no saved source value" not in session.output[start:]:
+            session.fail("F3 did not report that the inserted byte has no source")
+        session.expect_file(original, mtime_ns=original_mtime)
+        session.send(F9, "Save the insertion as a new source baseline", commit_path=path)
+        session.expect_file(saved)
+        session.send(F10, "Quit the saved view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, path, "restore an inserted byte after reopening") as session:
+        saved_mtime = path.stat().st_mtime_ns
+        session.send(F4 + F2 + F5 + b"2\r", "Reopen Hex and go to the saved inserted byte")
+        session.send(F3 + b"5A" + BACKSPACE, "Overwrite X and restore it with Backspace")
+        session.send(b"59" + LEFT + F3, "Overwrite X again and restore it with F3")
+        session.send(F9, "Finish the clean edit")
+        session.expect_file(saved, mtime_ns=saved_mtime)
+        session.send(F10, "Quit the restored view", expect_exit=True)
+        session.finish()
+
+
 def cancel_staged_save(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "sparse.bin"
@@ -2638,6 +2681,8 @@ def main() -> int:
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
+            structural_restore(binary, root / "structural-restore")
+            print("PASS: F3/Backspace distinguish a pending insertion from a saved source byte")
             cancel_staged_save(binary, root / "save-cancel")
             recovery_copy(binary, root / "save-copy")
             linked_save_copy(binary, root / "save-links")

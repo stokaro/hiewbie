@@ -244,6 +244,22 @@ The original wrote on Yes. Hiewbie stages the transfer in one undoable edit
 and uses F9 for persistence. Code uses the same transfer rules. Its original
 Code transfer screens remain unmeasured in this observation.
 
+### Insert and restore a byte in Hex
+
+The Windows console observation opened an eight-byte fixture in Hex and
+moved to offset 2. Shift+F3 displayed a count field initialized to 1. Typing
+2 and confirming with Enter grew the file to ten bytes immediately.
+The two new bytes were zero, and the previous byte at offset 2 moved to
+offset 4. In a subsequent Hex edit, Backspace restored the first inserted
+byte to zero after an overwrite. A separate Backspace restored the shifted
+byte at offset 4 to its saved value. Insert and Shift+F3 inside the tested
+overwrite edit did not grow the fixture.
+
+Hiewbie keeps inserted bytes in the undoable transaction until F9. F3 and
+Backspace report an absent source value on a pending insertion. Once F9
+saves it, the inserted byte becomes part of the source baseline. The
+native PTY scenario checks both restore keys before and after reopening.
+
 ### Calculator
 
 Alt+= opens the same dialog in view and Hex editing. Enter updates signed

@@ -108,6 +108,11 @@ source, rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
 origin after save.
 
+The [Windows reference observation](reference/hiew-8.63.md#insert-and-restore-a-byte-in-hex)
+records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
+source value on pending inserted bytes and retains the insertion for undo
+or discard. F3 and Backspace can restore the newly saved value after F9.
+
 ### Modification time on exit
 
 A successful replacement save from Hex or Code returns to view and leaves
