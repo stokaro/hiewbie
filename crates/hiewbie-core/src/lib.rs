@@ -67,6 +67,9 @@ mod elf_structure_navigation_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+#[path = "../../../tests/fixtures/pe_directories.rs"]
+mod pe_directory_fixture;
+#[cfg(test)]
 mod pe_navigation_tests;
 #[cfg(test)]
 mod structure_navigation_tests;

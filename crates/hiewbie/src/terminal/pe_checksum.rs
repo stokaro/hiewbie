@@ -129,8 +129,8 @@ fn progress_lines(run: &PeChecksumRun) -> Vec<Line<'static>> {
 }
 
 fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'static>> {
-    let old = proposal.old();
-    let new = proposal.new();
+    let old = proposal.stored();
+    let new = proposal.proposed();
     let signature = if proposal.has_certificate() {
         "PE certificate table declared. Authenticode excludes CheckSum."
     } else {

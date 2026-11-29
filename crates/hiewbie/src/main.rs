@@ -775,14 +775,14 @@ fn write_pe_checksum<S: ByteSource>(
         output,
         "Field: FO {:016X}+4 | {:08X} -> {:08X}",
         proposal.range().offset.get(),
-        proposal.old(),
-        proposal.new()
+        proposal.stored(),
+        proposal.proposed()
     )?;
     writeln!(
         output,
         "Bytes: {:02X?} -> {:02X?}",
-        proposal.old().to_le_bytes(),
-        proposal.new().to_le_bytes()
+        proposal.stored().to_le_bytes(),
+        proposal.proposed().to_le_bytes()
     )?;
     if proposal.has_certificate() {
         writeln!(

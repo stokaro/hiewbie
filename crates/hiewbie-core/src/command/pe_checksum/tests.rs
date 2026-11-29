@@ -3,8 +3,7 @@ use crate::formats::{ImageSignature, StructureStatus};
 use crate::patch::SignatureImpact;
 use crate::{Command, Editor, MemorySource, PatchPlan};
 
-#[path = "../../../../../tests/fixtures/pe_directories.rs"]
-mod pe_fixture;
+use crate::pe_directory_fixture as pe_fixture;
 
 #[path = "../../../../../tests/fixtures/macho_signature.rs"]
 mod macho_signature;
@@ -56,8 +55,8 @@ fn checksum_repair_covers_pending_and_file_only_bytes_and_is_one_edit() {
         editor.dispatch(Command::WriteByte(0x23)).unwrap();
         original[0x200] = 0x23;
         let proposal = preview(&mut editor);
-        assert_eq!(proposal.new(), known_checksum(&original, field));
-        assert_eq!(proposal.old(), 0x1234_5678);
+        assert_eq!(proposal.proposed(), known_checksum(&original, field));
+        assert_eq!(proposal.stored(), 0x1234_5678);
         assert_eq!(proposal.length(), original.len() as u64);
         assert!(proposal.has_certificate());
         let cursor = editor.cursor();
@@ -68,20 +67,20 @@ fn checksum_repair_covers_pending_and_file_only_bytes_and_is_one_edit() {
             .document_mut()
             .read_at(proposal.range().offset, &mut actual)
             .unwrap();
-        assert_eq!(actual, proposal.new().to_le_bytes());
+        assert_eq!(actual, proposal.proposed().to_le_bytes());
         editor.dispatch(Command::Undo).unwrap();
         editor
             .document_mut()
             .read_at(proposal.range().offset, &mut actual)
             .unwrap();
-        assert_eq!(actual, proposal.old().to_le_bytes());
+        assert_eq!(actual, proposal.stored().to_le_bytes());
         assert!(editor.document().is_byte_modified(FileOffset::new(0x200)));
         editor.dispatch(Command::Redo).unwrap();
         editor
             .document_mut()
             .read_at(proposal.range().offset, &mut actual)
             .unwrap();
-        assert_eq!(actual, proposal.new().to_le_bytes());
+        assert_eq!(actual, proposal.proposed().to_le_bytes());
     }
 }
 
@@ -172,7 +171,7 @@ fn bounded_final_step_preserves_64_bit_offset_and_checksum_length() {
         panic!("the final seven bytes fit in one chunk");
     };
     let total = prefix + 0x8b;
-    assert_eq!(proposal.new(), (total - 1) % 65535 + 1 + 5);
+    assert_eq!(proposal.proposed(), (total - 1) % 65535 + 1 + 5);
     assert_eq!(proposal.length(), (1 << 32) + 5);
 }
 

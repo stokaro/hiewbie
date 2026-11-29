@@ -41,12 +41,12 @@ impl PeChecksumProposal {
     }
 
     #[must_use]
-    pub const fn old(&self) -> u32 {
+    pub const fn stored(&self) -> u32 {
         self.old
     }
 
     #[must_use]
-    pub const fn new(&self) -> u32 {
+    pub const fn proposed(&self) -> u32 {
         self.new
     }
 

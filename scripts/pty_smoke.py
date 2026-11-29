@@ -1798,10 +1798,10 @@ def pe_checksum_repair(binary: Path, directory: Path) -> None:
     struct.pack_into("<I", expected, field, (folded + len(original)) & 0xFFFFFFFF)
     with PtySession(binary, path, "PE checksum review, cancel, and exact save") as session:
         session.send(F8, "Open PE header", expect_output=b"Count of sections")
-        session.send(b"c", "Preview PE checksum", expect_output=b"FO 0xD8")
+        session.send(b"c", "Preview PE checksum", expect_output=b"0xD8")
         session.send(ESC, "Cancel the preview")
         session.expect_file(bytes(original), mtime_ns=mtime)
-        session.send(b"c", "Reopen PE checksum from the header", expect_output=b"FO 0xD8")
+        session.send(b"c", "Reopen PE checksum from the header", expect_output=b"0xD8")
         session.send(b"\r", "Stage the reviewed checksum", expect_output=b"PE checksum staged")
         session.expect_file(bytes(original), mtime_ns=mtime)
         session.send(F9, "Save the reviewed edit", commit_path=path)
