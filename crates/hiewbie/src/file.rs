@@ -186,7 +186,9 @@ impl FileSource {
         #[cfg(windows)]
         let change_time = {
             use std::os::windows::io::AsHandle;
-            hiewbie_windows_metadata::change_time(handle.as_file().as_handle()).ok()
+            hiewbie_windows_metadata::change_time(handle.as_file().as_handle())
+                .ok()
+                .filter(|&time| time != 0)
         };
         let source = Self {
             path,

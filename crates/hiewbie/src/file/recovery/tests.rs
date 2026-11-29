@@ -147,6 +147,64 @@ fn interrupted_replacement_reconciles_both_sides_of_the_commit_point() {
 }
 
 #[test]
+fn interrupted_replacement_does_not_claim_an_external_same_mtime_write_was_untouched() {
+    let directory = tempfile::tempdir().unwrap();
+    interrupt(directory.path(), false);
+    let source = directory.path().join("source.bin");
+    let modified = fs::metadata(&source).unwrap().modified().unwrap();
+    #[cfg(windows)]
+    thread::sleep(Duration::from_millis(25));
+    fs::write(&source, b"external").unwrap();
+    File::options()
+        .write(true)
+        .open(&source)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(recovery.state().unwrap(), RecoveryState::SourceChanged);
+    let output = directory.path().join("verified.bin");
+    assert_eq!(
+        recovery.copy(&output).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(output).unwrap(), STAGED);
+    assert_eq!(fs::read(&source).unwrap(), b"external");
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
+}
+
+#[cfg(windows)]
+#[test]
+fn legacy_windows_record_still_recovers_bytes_with_uncertain_source_revision() {
+    let directory = tempfile::tempdir().unwrap();
+    interrupt(directory.path(), false);
+    let source = directory.path().join("source.bin");
+    let journal = journal_path(&source).unwrap();
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
+    assert!(
+        record["source"]
+            .as_object_mut()
+            .unwrap()
+            .remove("change_time")
+            .is_some()
+    );
+    record["version"] = 1.into();
+    fs::write(journal, serde_json::to_vec(&record).unwrap()).unwrap();
+
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(recovery.state().unwrap(), RecoveryState::SourceChanged);
+    let output = directory.path().join("verified.bin");
+    assert_eq!(
+        recovery.copy(&output).unwrap(),
+        RecoveryState::SourceChanged
+    );
+    assert_eq!(fs::read(output).unwrap(), STAGED);
+    assert_eq!(fs::read(&source).unwrap(), SOURCE);
+}
+
+#[test]
 fn corrupt_record_or_payload_cannot_publish_or_remove_any_bytes() {
     let directory = tempfile::tempdir().unwrap();
     interrupt(directory.path(), false);

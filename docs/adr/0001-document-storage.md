@@ -247,7 +247,12 @@ starting another edit. `hiewbie --recovery FILE` checks the persisted state.
 A verified original revision and stage mean replacement did not reach the
 source path. A source entry with the staged identity and digest verifies that
 the replacement completed. A changed or missing source with intact staged
-bytes leaves the source status uncertain and the staged output available.
+bytes leaves the source status uncertain and the staged output available. The
+version 2 record includes Windows change time when the filesystem supplies
+it. A write that restores the previous mtime still invalidates the recorded
+revision if change time differs. On Windows, version 1 records and filesystems
+without change time can verify the staged bytes and retain uncertain source
+status.
 
 `hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
 private temporary file and publishes only to a new path. Open that copy
@@ -398,7 +403,9 @@ concurrent change, and a Linux named-user ACL. Generated macOS fixtures check
 ordered allow/deny entries, ACL inheritance before staging writes, and recovery
 after an ACL-only conflict. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
-a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
+a 16 MiB edit above 4 GiB. The isolated Apple Silicon test recorded 4.31 MiB
+peak RSS with macOS `/usr/bin/time -l`. The test also asserts under 4 KiB of
+retained history after insertion and deletion and empty history after discard. [Structural replay](../evidence/structural-edits.cast)
 records insertion, truncation, block deletion/discard, and EOF append through
 the native save path.
 

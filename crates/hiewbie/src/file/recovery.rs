@@ -20,7 +20,7 @@ use std::{
 
 pub(super) const STAGE_PREFIX: &str = ".hiewbie-save-";
 pub(super) const STAGE_RANDOM_BYTES: usize = 12;
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 const MAX_RANGES: usize = 256;
 
@@ -66,6 +66,9 @@ impl FileId {
 struct Revision {
     id: FileId,
     fingerprint: Fingerprint,
+    #[cfg(windows)]
+    #[serde(default)]
+    change_time: Option<i64>,
 }
 
 impl Revision {
@@ -73,10 +76,19 @@ impl Revision {
         Ok(Self {
             id: FileId::read(source.handle.as_file())?,
             fingerprint: source.fingerprint.clone(),
+            #[cfg(windows)]
+            change_time: source.change_time,
         })
     }
 
     fn matches(&self, source: &FileSource) -> io::Result<bool> {
+        // Older Windows recovery records lack change time. They still
+        // authenticate the staged bytes, but cannot prove the named file
+        // stayed unchanged when a writer restored its last-write time.
+        #[cfg(windows)]
+        if self.change_time.is_none() || self.change_time != source.change_time {
+            return Ok(false);
+        }
         Ok(self.fingerprint == source.fingerprint
             && self.id == FileId::read(source.handle.as_file())?)
     }
@@ -132,7 +144,7 @@ impl Record {
             }
             true
         });
-        if self.version != VERSION
+        if !matches!(self.version, 1 | VERSION)
             || journal.file_name() != Some(std::ffi::OsStr::new(&self.journal_name))
             || !name_valid
             || !ranges_valid
