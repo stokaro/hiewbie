@@ -62,7 +62,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
 | KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
-| KEY-003 | Partial | [C], [A], [T], [ACLI], [Reference]: hexadecimal, decimal t, relative and dotted absolute-VA syntax reject overflow/unavailable mappings; original current-section-relative dotted interpretation remains open. |
+| KEY-003 | Partial | [C], [A], [T], [ACLI], [PE Goto tests], [PE Goto replay]: hexadecimal, decimal t, relative, absolute dotted VA, and checked PE current-section dotted use. Paired original boundary behavior and additional legacy formats remain open. |
 | KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
@@ -184,6 +184,8 @@ cover visiting, switching, and reopening files.
 | SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
 | SEARCH-003 | Partial | [Strings tests], [Strings UI], [Base replay]: evidence/native-display-base.cast
+[PE Goto tests]: ../crates/hiewbie-core/src/pe_navigation_tests.rs
+[PE Goto replay]: evidence/native-pe-goto.cast
 [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 

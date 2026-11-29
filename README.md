@@ -62,7 +62,7 @@ beyond 4 GiB, without loading the complete file into memory.
 | View | Enter | Cycle Text / Hex / Code, keeping the file offset |
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
-| View | F5 / Ctrl+G | Goto: hex, decimal `t`, relative `+` / `-`, or absolute dotted VA |
+| View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. A dotted value can select a PE section offset or a mapped VA |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
 | View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |

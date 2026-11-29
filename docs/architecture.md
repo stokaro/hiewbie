@@ -68,6 +68,10 @@ The graph also guides planned consumers such as macros.
   bounded buffer that has already passed size checks.
 - Distinguish file offset, RVA, virtual address, and slice-relative offset.
   Translation returns a result that can represent unmapped or ambiguous ranges.
+- The shared Goto handler classifies dotted PE input using the current logical
+  header's `SectionAlignment`. A smaller value uses the current backed
+  section and checks both directions for ambiguous mappings before moving.
+  Larger or equal values use absolute address translation.
 - Expose bounded random access through a storage abstraction. A file does not
   need to fit in memory or the host address space.
 - Keep pending changes separate from persisted bytes. Text, hex, disassembly,
