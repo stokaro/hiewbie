@@ -82,20 +82,74 @@ pub(super) struct KeyHints {
 }
 
 pub(super) enum LicenseReturn {
+    #[cfg(any(windows, test))]
+    Editor,
     Help(Help),
     KeyHints(KeyHints),
 }
 
 impl LicenseReturn {
-    pub(super) fn restore(self) -> Dialog {
+    pub(super) fn restore(self) -> Option<Dialog> {
         match self {
-            Self::Help(help) => Dialog::Help(help),
-            Self::KeyHints(hints) => Dialog::KeyHints(hints),
+            #[cfg(any(windows, test))]
+            Self::Editor => None,
+            Self::Help(help) => Some(Dialog::Help(help)),
+            Self::KeyHints(hints) => Some(Dialog::KeyHints(hints)),
         }
     }
 }
 
 impl<S: ByteSource> Ui<S> {
+    #[cfg(any(windows, test))]
+    pub(super) fn update_held_modifiers(&mut self, held: KeyModifiers, pressed: bool) {
+        let previous = std::mem::replace(&mut self.held_modifiers, held);
+        let license = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        if pressed && held == license && previous != license && self.editor_modifiers_available() {
+            self.dialog = Some(Dialog::License(LicenseReturn::Editor));
+        }
+    }
+
+    pub(super) fn clear_held_modifiers(&mut self) {
+        self.held_modifiers = KeyModifiers::empty();
+    }
+
+    fn editor_modifiers_available(&self) -> bool {
+        self.dialog.is_none()
+            && self.screen_export.is_none()
+            && self.save_display.is_none()
+            && !self.reopen_required
+            && !self.editor.is_searching()
+            && self.editor.block_transfer_position().is_none()
+            && self.editor.block_fill_position().is_none()
+            && !self.export_in_progress
+            && !self.import_in_progress
+            && !self.patch_export_in_progress
+    }
+
+    pub(super) fn render_held_modifiers(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
+        if let Some(layer) = Layer::from_modifiers(self.held_modifiers)
+            && self.editor_modifiers_available()
+        {
+            self.render_modifier_layer(frame, area, layer);
+            return true;
+        }
+        false
+    }
+
+    fn render_modifier_layer(&self, frame: &mut Frame<'_>, area: Rect, layer: Layer) {
+        let mut labels = [""; 12];
+        let mut disabled = [0; 12];
+        let mut disabled_count = 0;
+        for (slot, binding) in self.layer_bindings(layer) {
+            labels[usize::from(slot - 1)] = binding.label;
+            if binding.unavailable.is_some() {
+                disabled[disabled_count] = usize::from(slot);
+                disabled_count += 1;
+            }
+        }
+        render_full_function_bar(frame, area, &labels, &disabled[..disabled_count]);
+    }
+
     fn modifier_binding(&self, layer: Layer, slot: u8) -> Option<Binding> {
         use Action::*;
         use Layer::*;
@@ -326,23 +380,8 @@ impl<S: ByteSource> Ui<S> {
         let title = format!(" {} function keys ", hints.layer.name());
         let surface = dialog_surface_layout(frame, area, 64, 17, title, PANEL);
         let body = surface.content;
-        let mut labels = [""; 12];
-        let mut disabled = [0; 12];
-        let mut disabled_count = 0;
         let entries = self.layer_bindings(hints.layer);
-        for (slot, binding) in entries.clone() {
-            labels[usize::from(slot - 1)] = binding.label;
-            if binding.unavailable.is_some() {
-                disabled[disabled_count] = usize::from(slot);
-                disabled_count += 1;
-            }
-        }
-        render_full_function_bar(
-            frame,
-            row(area, area.height - 1),
-            &labels,
-            &disabled[..disabled_count],
-        );
+        self.render_modifier_layer(frame, row(area, area.height - 1), hints.layer);
         let rows = usize::from(body.height.saturating_sub(1));
         let first = (hints.selected + 1).saturating_sub(rows);
         if rows > 0 && entries.clone().next().is_none() {

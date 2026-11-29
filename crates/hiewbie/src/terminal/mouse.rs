@@ -265,7 +265,10 @@ impl<S: ByteSource> Ui<S> {
         if self.dialog.is_some() {
             return self.dialog_mouse(event, std::time::Instant::now());
         }
-        if !event.modifiers.is_empty() || !self.mouse_map.accepts(position) {
+        if !event.modifiers.is_empty()
+            || !self.held_modifiers.is_empty()
+            || !self.mouse_map.accepts(position)
+        {
             return None;
         }
 

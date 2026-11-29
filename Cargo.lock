@@ -349,6 +349,7 @@ dependencies = [
  "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
  "hiewbie-macos-acl",
+ "hiewbie-windows-input",
  "hiewbie-windows-metadata",
  "libc",
  "ratatui",
@@ -410,6 +411,13 @@ dependencies = [
  "hiewbie-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "hiewbie-windows-input"
+version = "0.1.0"
+dependencies = [
+ "windows-sys",
 ]
 
 [[package]]

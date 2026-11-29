@@ -111,16 +111,26 @@ Help. The layer menu shares resolution with the editor's modified F-key
 dispatch. I in Help or the layer menu opens hiewbie's own license information.
 The menu uses ordinary navigation keys with no modified F-key dependency.
 
-The locked [Crossterm Windows key parser][crossterm-win-keys] discards standalone
-Shift, Ctrl, and Alt records. A native implementation needs to preserve these
-records in the foreground console input reader and qualify the behavior in
-ConHost and Windows Terminal. Legacy VT streams can omit these events. A
-terminal that supports the [Kitty keyboard protocol][kitty-keys] can provide
-independent modifier press and release through its event-type and all-keys
-reporting flags. Check focus-loss handling, right Alt/AltGr, and cleanup in the
-same transport before enabling the held behavior.
+The attached Windows console reader checks the head of the [console input
+queue][windows-input] for modifier records. It reads those records directly
+and delegates all other input to the locked Crossterm 0.29 Windows reader
+with a zero timeout, which processes one native record at a time. The editor
+restores the normal bar on release or a focus-loss event. Ctrl+Alt opens the
+project's license in the idle editor. Enter or Esc closes the dialog. AltGr
+and Alt+numpad character input retain their own interpretation.
 
-[crossterm-win-keys]: https://docs.rs/crate/crossterm/0.29.0/source/src/event/sys/windows/parse.rs
+The attached-console regression in `hiewbie-windows-input` checks queue order
+and leaves ordinary function keys for the existing decoder. A Windows Server
+Core console replay of the editor covered each held layer, release, focus loss,
+Alt+F6 dispatch, Ctrl+Alt license display, and normal exit. The input was
+injected as Win32 console records.
+
+Some console hosts and legacy VT transports omit independent modifier events.
+The Help menu covers those transports. The [Kitty keyboard protocol][kitty-keys]
+defines a separate enhancement path for VT terminals. ConHost and Windows
+Terminal physical-key and paired reference captures remain to be qualified.
+
+[windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
 
 ## Unresolved terminal work

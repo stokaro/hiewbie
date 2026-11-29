@@ -643,6 +643,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if self.render_held_modifiers(frame, area) {
+            return;
+        }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
             && self.editor.executable().is_some_and(pe_header::is_pe)
         {

@@ -6,6 +6,7 @@ members = [
     "crates/hiewbie-freebsd-watch",
     "crates/hiewbie-macos-acl",
     "crates/hiewbie-web",
+    "crates/hiewbie-windows-input",
     "crates/hiewbie-windows-metadata",
     "fuzz/replay",
     "xtask",

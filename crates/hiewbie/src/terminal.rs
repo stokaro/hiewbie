@@ -10,6 +10,7 @@ mod extensions;
 mod fill;
 mod help;
 mod hex_view;
+mod input;
 mod integer_edit;
 mod key_hints;
 mod logical_section;
@@ -69,6 +70,7 @@ use calculator::Calculator;
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
+use input::{Input, InputEvent};
 use patches::PatchExportRequest;
 use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
@@ -237,11 +239,13 @@ pub(crate) fn run(
     let mut save: Option<SaveJob> = None;
     let mut deferred_keys = VecDeque::new();
     let mut last_background_frame = Instant::now();
+    let input = Input::open();
 
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
+            ui.clear_held_modifiers();
             let document = ui.editor.document();
             let result = save::commit_with_events(
                 || match write {
@@ -290,10 +294,19 @@ pub(crate) fn run(
             } else {
                 Duration::from_millis(100)
             };
-            let event = if let Some(key) = deferred_keys.pop_front() {
-                Some(Event::Key(key))
+            let next = if let Some(key) = deferred_keys.pop_front() {
+                Some(InputEvent::Terminal(Event::Key(key)))
             } else {
-                event::poll(timeout)?.then(event::read).transpose()?
+                input.next(timeout)?
+            };
+            let event = match next {
+                Some(InputEvent::Terminal(event)) => Some(event),
+                #[cfg(windows)]
+                Some(InputEvent::Modifier { held, pressed }) => {
+                    ui.update_held_modifiers(held, pressed);
+                    continue 'draw;
+                }
+                None => None,
             };
             if let Some(event) = event {
                 if matches!(event, Event::Resize(_, _)) {
@@ -321,6 +334,10 @@ pub(crate) fn run(
                     }
                     Event::Paste(_) => {
                         ui.reject_paste();
+                        UiAction::Continue
+                    }
+                    Event::FocusLost => {
+                        ui.clear_held_modifiers();
                         UiAction::Continue
                     }
                     Event::Resize(_, _) => {
@@ -362,6 +379,7 @@ pub(crate) fn run(
             }
             UiAction::ExitKeepTimestamp => break,
             UiAction::BrowseFiles => {
+                ui.clear_held_modifiers();
                 choose_file(
                     &mut terminal,
                     &mut guard,
@@ -378,6 +396,7 @@ pub(crate) fn run(
                     _ => None,
                 };
                 if let Some(list) = list {
+                    ui.clear_held_modifiers();
                     choose_file(
                         &mut terminal,
                         &mut guard,
@@ -391,12 +410,15 @@ pub(crate) fn run(
                 }
             }
             UiAction::Save => {
+                ui.clear_held_modifiers();
                 save = ui.begin_save(SaveDestination::Original, false);
             }
             UiAction::SaveCopy(path) => {
+                ui.clear_held_modifiers();
                 save = ui.begin_save(SaveDestination::Copy(path), false);
             }
             UiAction::SaveDense(destination) => {
+                ui.clear_held_modifiers();
                 save = ui.begin_save(destination, true);
             }
             UiAction::CancelSave => {
@@ -861,6 +883,7 @@ struct Ui<S: ByteSource> {
     pending_nibble: Option<u8>,
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
+    held_modifiers: KeyModifiers,
     shortcut_pointer: mouse::ListPointer,
     message: String,
     show_hex_message: bool,
@@ -911,6 +934,7 @@ impl<S: ByteSource> Ui<S> {
             pending_nibble: None,
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
+            held_modifiers: KeyModifiers::empty(),
             shortcut_pointer: mouse::ListPointer::default(),
             message: "F1 help | Enter cycle | F4 select mode | F8 headers | Esc quit".into(),
             show_hex_message: false,
@@ -1272,6 +1296,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn key(&mut self, key: KeyEvent) -> UiAction {
+        self.held_modifiers &= key.modifiers;
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
         }
@@ -2033,16 +2058,14 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::License(origin) => {
                 self.shortcut_pointer.reset();
-                self.dialog = Some(
-                    if key.code == KeyCode::Esc
-                        || is_control_char(key, 'c')
-                        || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
-                    {
-                        origin.restore()
-                    } else {
-                        Dialog::License(origin)
-                    },
-                );
+                self.dialog = if key.code == KeyCode::Esc
+                    || is_control_char(key, 'c')
+                    || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
+                {
+                    origin.restore()
+                } else {
+                    Some(Dialog::License(origin))
+                };
                 return UiAction::Continue;
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => {

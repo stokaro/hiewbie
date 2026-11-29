@@ -4741,3 +4741,68 @@ fn license_and_modifier_menu_restore_pending_hex_input() {
     assert!(ui.editor.is_editing());
     assert!(ui.editor.document().is_dirty());
 }
+
+#[test]
+fn held_modifier_transitions_display_contextual_bar_until_release() {
+    let mut ui = ui(b"ABCD");
+    let baseline = screen(&mut ui, 80, 25);
+    for (held, label) in [
+        (KeyModifiers::SHIFT, "3Insert"),
+        (KeyModifiers::CONTROL, "5Base"),
+        (KeyModifiers::ALT, "6String"),
+    ] {
+        ui.update_held_modifiers(held, true);
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.lines().last().unwrap().contains(label), "{frame}");
+        assert_eq!(
+            frame.lines().take(24).collect::<Vec<_>>(),
+            baseline.lines().take(24).collect::<Vec<_>>()
+        );
+
+        ui.update_held_modifiers(KeyModifiers::empty(), false);
+        assert_eq!(screen(&mut ui, 80, 25), baseline);
+    }
+
+    ui.update_held_modifiers(KeyModifiers::ALT, true);
+    ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
+    assert!(matches!(ui.dialog, Some(Dialog::Strings(_))));
+    ui.update_held_modifiers(KeyModifiers::empty(), false);
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
+fn held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs() {
+    use KeyModifiers as Mod;
+
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    ui.update_held_modifiers(Mod::ALT, true);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("3Dword")
+    );
+    ui.update_held_modifiers(Mod::ALT | Mod::CONTROL, true);
+    assert!(screen(&mut ui, 80, 25).contains("License: MIT"));
+    ui.update_held_modifiers(Mod::CONTROL, false);
+    ui.update_held_modifiers(Mod::empty(), false);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert!(!ui.editor.document().is_dirty());
+    type_text(&mut ui, "5");
+    assert_eq!(bytes(&mut ui), b"\xa5BCD");
+
+    key(&mut ui, KeyCode::F(1));
+    ui.update_held_modifiers(Mod::CONTROL, true);
+    ui.update_held_modifiers(Mod::ALT | Mod::CONTROL, true);
+    assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
+    ui.clear_held_modifiers();
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("License: MIT"));
+}

@@ -101,6 +101,11 @@ F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.
 
+In an attached Windows console that delivers standalone modifier events,
+holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
+Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
+Close it with Enter or Esc.
+
 In the editor's F1 Help, Tab opens the contextual Shift, Ctrl, and Alt
 function-key layers. Left and Right select a layer, Up and Down select a
 binding, and Enter runs it. Unavailable bindings give their reason. Press I
