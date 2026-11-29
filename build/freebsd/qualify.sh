@@ -17,6 +17,7 @@ case "$target" in
         base_file=base-amd64.txz
         image=FreeBSD-14.5-RELEASE-amd64-BASIC-CI-ufs.raw.xz
         emulator=qemu-system-x86_64
+        origins=(https://download.freebsd.org https://ftp.freebsd.org/pub/FreeBSD)
         ;;
     aarch64-unknown-freebsd)
         guest=arm64
@@ -25,6 +26,7 @@ case "$target" in
         base_file=base-aarch64.txz
         image=FreeBSD-14.5-RELEASE-arm64-aarch64-BASIC-CI-ufs.raw.xz
         emulator=qemu-system-aarch64
+        origins=(https://ftp.freebsd.org/pub/FreeBSD https://download.freebsd.org)
         ;;
     *) echo "Unsupported FreeBSD release target: $target" >&2; exit 2 ;;
 esac
@@ -50,17 +52,33 @@ mkdir -p "$downloads"
 (
     cd "$downloads"
     fetch() {
-        if [[ ! -f $2 ]]; then
-            curl --fail --location --retry 3 --silent --show-error "$1" -o "$2"
+        local path=$1 destination=$2 origin
+        if [[ -f $destination ]]; then
+            printf 'Using cached %s\n' "$destination"
+            return
         fi
+        for origin in "${origins[@]}"; do
+            printf 'Downloading %s from %s\n' "$destination" "$origin"
+            if curl --fail --location --silent --show-error \
+                --proto '=https' --proto-redir '=https' \
+                --connect-timeout 15 --max-time 150 --speed-time 45 --speed-limit 65536 \
+                --write-out 'Downloaded %{size_download} bytes in %{time_total}s\n' \
+                "$origin/$path" -o "$destination.partial"; then
+                mv "$destination.partial" "$destination"
+                return
+            fi
+        done
+        rm -f "$destination.partial"
+        return 1
     }
-    fetch "https://download.freebsd.org/releases/$base_path/14.5-RELEASE/base.txz" "$base_file"
-    fetch "https://download.freebsd.org/releases/CI-IMAGES/14.5-RELEASE/$image_arch/Latest/$image" "$image"
+    fetch "releases/$base_path/14.5-RELEASE/base.txz" "$base_file"
+    fetch "releases/CI-IMAGES/14.5-RELEASE/$image_arch/Latest/$image" "$image"
     sha256sum --strict --check "$out/freebsd-inputs.sha256"
+    printf 'Extracting verified %s sysroot and guest image\n' "$guest"
     tar --warning=no-unknown-keyword -xJf "$base_file" -C "$work/sysroot" \
         ./usr/lib ./usr/include ./lib ./libexec
     xz --decompress --stdout "$image" | dd of="$work/freebsd.raw" bs=4M conv=sparse status=none
-)
+) 2>&1 | tee "$out/inputs.log"
 export HIEWBIE_FREEBSD_SYSROOT="$work/sysroot" HIEWBIE_FREEBSD_TARGET="$target"
 cat > "$work/freebsd-clang" <<'LINKER'
 #!/bin/sh
@@ -111,6 +129,7 @@ install -m 644 build/freebsd/guest.sh "$work/guest/guest.sh"
 digest=$(sha256sum "$binary")
 printf '%s %s %s\n' "$version" "${digest%% *}" "${target%%-*}" > "$work/guest/identity"
 genisoimage -quiet -R -V HIEWBIE -o "$work/media.iso" "$work/guest"
+printf 'Booting the verified FreeBSD %s guest\n' "$guest"
 if ! python3 build/freebsd/run_guest.py "$guest" "$work/freebsd.raw" "$work/media.iso" "$out/runtime.log"; then
     tail -70 "$out/runtime.log"
     exit 1
