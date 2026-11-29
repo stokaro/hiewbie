@@ -102,6 +102,10 @@ impl TextEncoding {
         self.selection = EncodingSelection::default();
     }
 
+    pub(super) fn loaded_tables(&self) -> TextTables {
+        self.tables.clone()
+    }
+
     pub(super) fn copy_tables_from(&mut self, other: &Self) {
         self.set_tables(other.tables.clone());
         self.chart_color = other.chart_color;

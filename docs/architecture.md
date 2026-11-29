@@ -144,9 +144,11 @@ actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
 A block export carries its file range to a platform adapter as a read effect.
-The native adapter stages the selected logical bytes and any preserved output
-bytes in a sibling temporary file. It commits only after explicit acceptance
-and revalidation. Check the [storage ADR](adr/0001-document-storage.md#block-export)
+The native prompt captures an optional XLT output map. The adapter applies it
+only to chunks read from the selected logical range, preserving their length.
+It stages those bytes and any preserved destination bytes in a sibling
+temporary file and commits after explicit acceptance and revalidation.
+Check the [storage ADR](adr/0001-document-storage.md#block-export)
 for destination collision and cancellation behavior.
 
 Text assembly is a document operation with an explicit architecture, mode,

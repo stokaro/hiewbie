@@ -2924,7 +2924,7 @@ fn scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat() 
 
 #[test]
 fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirmation() {
-    use hiewbie::file::ExportOffset;
+    use hiewbie::file::{ExportFormat, ExportOffset};
     use std::path::PathBuf;
 
     let mut ui = ui(b"abcdef");
@@ -2932,19 +2932,61 @@ fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirm
     assert_eq!(key(&mut ui, KeyCode::F(2)), UiAction::Continue);
     let frame = screen(&mut ui, 80, 25);
     assert!(frame.contains("Write block"));
-    assert!(frame.contains("Block  00000000–00000005"));
-    assert!(frame.contains("Length 00000006/6"));
-    assert!(frame.contains("Format  Raw bytes"));
+    assert!(frame.lines().nth(9).unwrap().contains(" Write block "));
+    assert!(
+        frame
+            .lines()
+            .nth(10)
+            .unwrap()
+            .contains("Block: 00000000-00000005")
+    );
+    assert!(
+        frame
+            .lines()
+            .nth(11)
+            .unwrap()
+            .contains("BlkLen: 00000006/6")
+    );
+    assert_eq!(
+        frame
+            .lines()
+            .nth(13)
+            .unwrap()
+            .chars()
+            .skip(39)
+            .take(14)
+            .collect::<String>(),
+        "('*' = append)"
+    );
+    assert!(frame.lines().nth(14).unwrap().contains("Table: As Is"));
+    assert!(frame.lines().last().unwrap().contains("9Files"));
     type_text(&mut ui, "část.bin");
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     type_text(&mut ui, "*");
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    let picker = screen(&mut ui, 80, 25);
+    let frame_at = |line| {
+        picker
+            .lines()
+            .nth(line)
+            .unwrap()
+            .chars()
+            .skip(29)
+            .take(22)
+            .collect::<String>()
+    };
+    assert_eq!(frame_at(10), "╔════════════════════╗");
+    assert_eq!(frame_at(11), "║ As Is              ║");
+    assert_eq!(frame_at(12), "║ Unicode OEM/Even   ║");
+    assert_eq!(frame_at(13), "║ Utf-8              ║");
+    assert!(!ui.has_input_caret());
     let UiAction::ExportBlock(first) = key(&mut ui, KeyCode::Enter) else {
         panic!("the form must emit an export request");
     };
     assert_eq!(first.offset, ExportOffset::Append);
     assert_eq!(first.path, PathBuf::from("část.bin"));
     assert_eq!(first.range.len, 6);
+    assert_eq!(first.format, ExportFormat::Raw);
     assert!(!first.replace_existing);
 
     ui.confirm_block_output();
@@ -2960,6 +3002,53 @@ fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirm
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), b"abcdef");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn block_export_xlt_picker_warns_and_captures_the_selected_output_map() {
+    use hiewbie::file::ExportFormat;
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let mut ui = ui(b"\x80\x81");
+    let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40Demo\0\0\0\0\0\0\0\0\0\0\0\0".to_vec();
+    for _ in 0..3 {
+        xlt.extend(0..=u8::MAX);
+    }
+    xlt[32 + 0x80] = 0x81;
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    control(&mut ui, KeyCode::Char('k'));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "output.bin");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    let picker = screen(&mut ui, 80, 25);
+    assert!(picker.lines().nth(12).unwrap().contains("Demo"));
+    assert_eq!(pointer(&mut ui, Down(Left), 32, 13), None);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 32, 12),
+        Some(UiAction::Continue)
+    );
+    assert!(screen(&mut ui, 80, 25).contains("distinct source bytes"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    assert!(!screen(&mut ui, 80, 25).contains("Unicode OEM"));
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the chooser must emit an export request");
+    };
+    let ExportFormat::Xlt(map) = request.format else {
+        panic!("the selected map must be captured by the request");
+    };
+    assert_eq!(map[0x80], 0x81);
+    assert_eq!(map[0x81], 0x81);
+    assert_eq!(request.range.len, 2);
+    assert_eq!(bytes(&mut ui), b"\x80\x81");
     assert!(!ui.editor.document().is_dirty());
 }
 

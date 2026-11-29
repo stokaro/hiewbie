@@ -204,6 +204,12 @@ byte colors and removed the live counter. `[` and `]` moved to offsets 3 and
 in sequence. The raw export wrote bytes `00 01`. Appending a reversed mark
 of offsets 3–5 produced `00 01 03 04 05`.
 
+The 80×25 recording places the main double frame from column 7 through 72,
+on rows 9 through 15 (zero-based). The filename, offset, and table lines are
+on rows 12 through 14. Accepting the offset opens a separate centered table
+chooser with a double frame, no title, and `As Is`, `Unicode OEM/Even`, and
+`Utf-8` when no external XLT file is present.
+
 For exact block search, the fixture contained `A--A--A--A---ABABA`, and the
 marked range was 2–9. F4 switched the Search area to Block, and confirming hex
 `41` from offset 2 found offset 3. The console transport delivered the modified
@@ -214,8 +220,10 @@ modifier testing. See the [sanitized block observation](../evidence/hiew-8.63-wi
 Hiewbie retains a completed block when changing views or editing. It uses the
 marked range captured on search confirmation and asks for an additional
 confirmation before updating an existing export file. Its export currently
-offers raw bytes. The original file chooser, translation-table selection,
-cross-file block history, and import remain open.
+offers raw bytes and user XLT output maps. Hiewbie warns before confirming an
+XLT map that can merge byte values. Exact XLT map execution in original HIEW,
+both built-in Unicode export formats, the output file chooser, cross-file
+block history, and import remain open.
 
 ### Copy and move a marked block
 

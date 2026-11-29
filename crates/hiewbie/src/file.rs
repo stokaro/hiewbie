@@ -6,7 +6,7 @@
 mod block_export;
 mod screen_export;
 
-pub use block_export::{BlockExport, ExportOffset, ExportProgress};
+pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination};
 
 use std::{
