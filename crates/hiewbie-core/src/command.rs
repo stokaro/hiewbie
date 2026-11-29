@@ -75,6 +75,7 @@ pub enum Command {
     Move(i64),
     Goto(FileOffset),
     GotoVirtual(VirtualAddress),
+    GotoDotted(u64),
     GotoDos(DosAddress),
     GotoEntry,
     GotoRegion(usize),
@@ -147,6 +148,7 @@ impl Command {
             Self::Move(_) => "navigate.move",
             Self::Goto(_) => "navigate.goto",
             Self::GotoVirtual(_) => "navigate.virtual",
+            Self::GotoDotted(_) => "navigate.dotted",
             Self::GotoDos(_) => "navigate.dos",
             Self::GotoEntry => "navigate.entry",
             Self::GotoRegion(_) => "navigate.region",
@@ -308,6 +310,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "navigate.goto",
         description: "Move to a raw file offset, clamped to the document",
+    },
+    CommandInfo {
+        id: "navigate.dotted",
+        description: "Resolve a PE section-local value or an absolute mapped address",
     },
     CommandInfo {
         id: "navigate.dos",
@@ -769,10 +775,12 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, dotted-VA, and DOS segment:offset navigation.
+    /// All adapters share raw, dotted, and DOS segment:offset navigation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if expression.trim().starts_with('.') {
-            self.dispatch(Command::GotoVirtual(parse_virtual_address(expression)?))
+            self.dispatch(Command::GotoDotted(
+                parse_virtual_address(expression)?.get(),
+            ))
         } else if expression.contains(':') {
             self.dispatch(Command::GotoDos(parse_dos_address(expression)?))
         } else {
@@ -1112,9 +1120,14 @@ impl<S: ByteSource> Editor<S> {
             Command::GotoVirtual(address) => {
                 self.refresh_analysis();
                 let offset = self.analysis.virtual_offset(address, self.document.len())?;
-                self.analysis.symbol_mode = None;
-                self.analysis.walk.clear();
-                self.cursor = offset;
+                return self.dispatch(Command::Goto(offset));
+            }
+            Command::GotoDotted(value) => {
+                self.refresh_analysis();
+                let offset =
+                    self.analysis
+                        .dotted_offset(self.cursor, value, self.document.len())?;
+                return self.dispatch(Command::Goto(offset));
             }
             Command::GotoDos(address) => {
                 self.refresh_analysis();

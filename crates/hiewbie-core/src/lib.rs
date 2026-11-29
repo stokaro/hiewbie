@@ -51,6 +51,8 @@ mod aarch64_images;
 #[cfg(test)]
 mod analysis_tests;
 #[cfg(test)]
+mod pe_navigation_tests;
+#[cfg(test)]
 mod structure_navigation_tests;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/symbol_images.rs"]

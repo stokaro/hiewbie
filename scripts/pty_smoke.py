@@ -1219,6 +1219,41 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "pe-goto.exe"
+    generated = bytearray(pe_fixture_bytes())
+    # Extend the mapped .text tail beyond its stored bytes and keep a known
+    # opcode at the section-relative destination.
+    struct.pack_into("<I", generated, 0x190, 0x300)
+    generated[0x200:0x208] = b"\x90" * 8
+    generated[0x220:0x227] = bytes.fromhex("EB 04 90 90 90 90 C3")
+    data = bytes(generated)
+    path.write_bytes(data)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "checked PE section-relative goto", read_only=True, record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b".20\r", "A header byte supplies no current PE section")
+        if b"outside a backed PE section" not in session.output:
+            session.fail("Goto did not report the missing current section")
+        session.send(ESC, "Cancel the rejected jump without moving")
+        session.send(F5 + b"201\r", "Select an existing .text byte by file offset")
+        session.send(F5 + b".20\r", "Use a current-section offset to reach file offset 220")
+        before = len(session.output)
+        session.send(F4 + F3 + b"/", "Resync Decode at the known target branch")
+        if b"jmps" not in session.output[before:]:
+            session.fail("Decode did not reach the fixture's only short branch")
+        session.send(F5 + b".200\r", "Reject the section's first zero-fill address")
+        if b"zero-fill memory" not in session.output:
+            session.fail("Goto did not report the unbacked destination")
+        session.send(ESC, "Close the rejected Goto")
+        session.send(F5 + b".140001020\r", "The full mapped address reaches the same file byte")
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def analyze_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "analysis.exe"
@@ -1535,6 +1570,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
+    parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
@@ -1614,6 +1650,8 @@ def main() -> int:
             print("PASS: automatic x86 Decode, lettered branches, return, and bitness")
             jump_table_events = jump_table_navigation(binary, root / "jump-table", record=options.record_jump_table is not None)
             print("PASS: default and explicit JumpTable configuration, Cyrillic follow, return, and file switching")
+            pe_goto_events = pe_section_goto(binary, root / "pe-goto", record=options.record_pe_goto is not None)
+            print("PASS: checked PE section-local goto, raw and mapped destinations, zero-fill and header rejection")
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
@@ -1629,6 +1667,14 @@ def main() -> int:
         if options.record is not None:
             write_recording(options.record, events)
             print(f"Recording: {options.record}")
+        if options.record_pe_goto is not None:
+            write_recording(
+                options.record_pe_goto,
+                pe_goto_events,
+                title="hiewbie Goto: file, PE section-local, and absolute addresses",
+                filename="pe-goto.exe",
+            )
+            print(f"PE Goto recording: {options.record_pe_goto}")
         if options.record_analysis is not None:
             write_recording(
                 options.record_analysis,

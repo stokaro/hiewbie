@@ -277,6 +277,22 @@ impl Analysis {
         Ok(offset)
     }
 
+    pub fn dotted_offset(
+        &self,
+        cursor: FileOffset,
+        value: u64,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
+        if let Some(image) = &self.executable
+            && let Some(offset) = image
+                .pe_local_offset(cursor, value)
+                .map_err(analysis_error)?
+        {
+            return Ok(offset);
+        }
+        self.virtual_offset(VirtualAddress::new(value), len)
+    }
+
     pub fn branch_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
         if !self.automatic_raw() {
             return self.virtual_offset(address, len);

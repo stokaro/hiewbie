@@ -406,14 +406,16 @@ The separate OffTbl, GoCurs, and Jump commands use offsets under the cursor
 (`hiew8.hlp` lines 296–298 and 410–411). The field widths, address rules, and
 dialog geometry require original runtime observation.
 
-The initial analysis supports checked absolute dotted VAs and explicit raw
-bases. A dotted PE address can mean a VA or an
-offset within the current section under the original's documented alignment
-rules (`hiew_en.txt`, Local and Global offsets, lines 345-379). Display base is
-another independent operation. Test raw `220`, VA `.401020` and section-relative
-`.20` on a generated PE with raw section offset `0x200`, RVA `0x1000` and image
-base `0x400000`. A parser that accepts only absolute dotted VAs does not complete
-the original goto contract. Exact ambiguity/boundary handling needs observation.
+For H16, the original manual describes using an offset below PE object
+alignment relative to the current section and gives an absolute VA example
+(`hiew_en.txt`, Local and Global offsets, lines 345–379). Hiewbie reads the
+declared `SectionAlignment` and applies this rule independently of display
+base. The generated PE32 fixture maps raw `220`, absolute `.401020` and local
+`.20` to the same byte from the current code section. Paired original runtime
+evidence is still needed for the exact boundary, invalid inputs, and dialog
+diagnostics.
+
+[Native PE Goto recording](../evidence/native-pe-goto.cast)
 
 ### Preserve contextual and version-specific scope
 
