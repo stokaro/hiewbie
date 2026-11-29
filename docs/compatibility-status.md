@@ -90,7 +90,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-011 | Implemented | [C], [F], [A], [SN], [T]: generation changes invalidate search, metadata, symbols, decoding and direct targets after overwrites, structural edits, source-byte restores, undo/redo, discard and save. Structural changes also clear shift-sensitive positions. |
 | EDIT-012 | Implemented | [N], [P]: saved logical bytes preserve untouched ranges, including copy boundaries. |
 | EDIT-013 | Implemented | [A], [SN], [N], [ST], [P]: header-field and symbol-record navigation lead to ordinary byte edits; no format repair or checksum rewrite is invoked. |
-| EDIT-014 | Implemented | [PE checksum repair], [Structures CLI], [T]: deliberate PE32/PE32+ checksum preview, cancellable bounded steps, exact field bytes, read-only inspection, stale rejection and atomic apply with undo. |
+| EDIT-014 | Implemented | [PE checksum repair], [Structures CLI], [T]: deliberate PE32/PE32+ checksum preview, cancellable bounded steps, exact field bytes, read-only inspection, stale rejection and atomic apply with undo. The [sparse PE fixture] checks a full file scan beyond 4 GiB against an independent checksum. |
 | EDIT-015 | Partial | [C], [T], [P]: read-only mode blocks source edits and saves. Raw export rejects the source as a destination. Extension paths remain open. |
 | EDIT-016 | Partial | [N], [Storage]: Identity and metadata conflict detection, including staging and saving imported pieces. The final-check/rename race is documented. |
 | EDIT-017 | Partial | [N], [T], [Storage]: Precommit errors and canceled save staging retain edits. Save Copy As publishes exact logical bytes to a new path when the original file object still matches its fingerprint. A synchronized replacement record verifies the staged or committed file after a process stop. Injected failures cover staging, short writes, both file syncs, replacement, reopen, and cleanup. Crash recovery before complete staging remains pending. |
@@ -423,3 +423,4 @@ General block/device behavior and paired original-runtime evidence remain open.
 [HEM probe]: ../experiments/hem-loader/README.md
 
 [PE checksum repair]: commands.md#pe-checksum-repair
+[sparse PE fixture]: ../crates/hiewbie/tests/pe_checksum.rs

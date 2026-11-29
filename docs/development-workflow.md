@@ -19,6 +19,18 @@ the identified commit's runs and report status for actual results; a retained
 inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
+
+Run the full PE checksum scan on a Unix filesystem with sparse-file support:
+
+```sh
+cargo test --release --locked -p hiewbie --test pe_checksum -- --ignored
+```
+
+The x64 Linux native CI job also runs this test. The fixture stores less than
+1 MiB and scans more than 4 GiB of logical data. It checks every progress step,
+an independent expected checksum, cancellation, and rejection of a preview
+after the document changes.
+
 For documentation changes, review affected links, requirement references, and
 status claims; run `git diff --check` in a Git checkout. Do not create tooling
 merely to validate a documentation edit.

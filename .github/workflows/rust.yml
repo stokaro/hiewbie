@@ -98,6 +98,9 @@ jobs:
           fi
       - name: Check formatting, Clippy, and workspace tests
         run: cargo xtask check
+      - name: Scan a sparse PE file beyond 4 GiB
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored
       - name: Run the text assembler evaluation
         run: |
           cargo fmt --manifest-path experiments/assembler/Cargo.toml -- --check
