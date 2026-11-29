@@ -278,9 +278,11 @@ and records intended runtime baselines, toolchain requirements, capability
 profiles, configured CI strategies and release blockers. Per-build evidence is
 bound to a commit and artifact digest; configured or compiled support does not
 establish a minimum-OS runtime result. Native CI is
-configured for macOS, Windows, and Linux on x64/ARM64. RISC-V and FreeBSD x64
-receive compile checks, WebAssembly compiles the core only, and FreeBSD ARM64
-has a pinned-toolchain blocker. None of those checks produces a release package.
+configured for macOS, Windows, and Linux on x64/ARM64. The
+[Linux RISC-V qualifier](docs/build-and-release.md#linux-risc-v-release-candidate)
+builds a portable tarball and exercises its executable in QEMU. FreeBSD x64
+receives a compile check and FreeBSD ARM64 has a pinned-toolchain blocker.
+The browser editor has a separate packaged Chromium test.
 
 | Platform | Required architectures / delivery |
 | --- | --- |

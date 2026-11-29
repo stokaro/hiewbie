@@ -55,7 +55,7 @@ The state column records configured checks, not successful releases.
 | Windows, ARM64 | `aarch64-pc-windows-msvc` | Native Windows ARM64 release runner | Native tests/CLI configured; ConPTY pending |
 | Linux, x86_64 | `x86_64-unknown-linux-gnu` | Native Ubuntu 22.04 runner | Native tests and Unix PTY configured |
 | Linux, ARM64 | `aarch64-unknown-linux-gnu` | Native Ubuntu 22.04 ARM runner | Native tests and Unix PTY configured |
-| Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Compile check configured; linking/runtime pending |
+| Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
 | FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Compile check configured; VM/linking/runtime pending |
 | FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Blocked under pinned Rust 1.90.0 |
 | Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site archive | Core compile check configured; browser product pending |
@@ -92,6 +92,8 @@ cargo xtask build --target <rust-triple>
 cargo xtask targets
 cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
 cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
+cargo xtask package --target <triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
+cargo xtask verify-package --target <triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
 ```
 
 The Cargo alias itself uses locked resolution. `check` validates the manifest,
@@ -102,9 +104,13 @@ explicit target, and reviewed `build.environment` values. The macOS rows apply
 The WebAssembly target selects `hiewbie-core` only and emits a limitation notice.
 Toolchain and MSRV are 1.90.0 / 1.90; see [ADR 0003](adr/0003-build-targets.md).
 
-`cargo xtask package --target TRIPLE` and
-`cargo xtask verify-release --manifest PATH` deliberately return failure until
-packaging and release verification exist. They cannot produce a false pass.
+The native Unix tarball producer requires matching successful inspection for the
+exact binary and commit. It writes the inspected executable, installation notes,
+locked sources, dependency notices and a per-file SHA-256 manifest. Archive
+verification requires matching minimum-runtime evidence and compares the entire
+tarball with the deterministic package regenerated from those inputs.
+`cargo xtask verify-release --manifest PATH` still fails explicitly until
+the release-wide gate is implemented.
 
 The manifest should be the shared source of truth for target names, artifact names,
 build expectations and release completeness checks. Do not duplicate divergent lists
@@ -133,6 +139,28 @@ Cross-built RISC-V and FreeBSD ARM64 artifacts need explicit runtime-validation 
 using suitable hardware, VMs or emulation. Until executed, report the limitation in
 the manifest. Never turn a missing runner into a passing runtime check.
 Format/architecture inspection must reject a host binary packaged under a target name.
+
+### Linux RISC-V release candidate
+
+[The RISC-V workflow](../.github/workflows/riscv-release.yml) builds and tests an
+exact Git checkout. The [builder image recipe](../build/riscv/Dockerfile) pins
+Ubuntu x86_64, an Ubuntu snapshot, Rust 1.90.0, GCC 13.3, Binutils 2.42 and the
+glibc 2.39 cross sysroot. A signed Ubuntu Noble ports index and
+[guest input hashes](../build/riscv/guest-packages.sha256) identify the guest
+kernel and guest test tools. The Ubuntu Base 24.04.5 image is also checksum
+pinned. The workflow records the builder package inventory and exact versions
+with each artifact. [Ubuntu Snapshot](https://snapshot.ubuntu.com/),
+[Ubuntu Base 24.04](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/).
+
+The qualifier checks the RISC-V ELF64 machine, LP64D ABI, dynamic loader and
+required GLIBC symbols, then extracts the executable from the archive and runs
+it in QEMU 8.2.2 full-system TCG with Ubuntu 24.04, Linux 6.8.0-31 and glibc 2.39.
+Generated scenarios exercise help/version, x86 Code navigation, Hex and ASCII
+saves, exact bytes after reopen and cancellation, PTY restoration, and reads
+beyond 4 GiB in a sparse file. The test records the guest executable digest and
+observed runtime versions. The workflow retains the tarball, its checksum, and
+ABI and runtime evidence for the tested commit. Native hardware and the wider
+large-file benchmark matrix remain unqualified. [QEMU virt machine](https://www.qemu.org/docs/master/system/riscv/virt.html).
 
 ## 6. FreeBSD ARM64 toolchain investigation
 
@@ -172,7 +200,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. ConPTY interaction, imports and minimum-runtime evidence remain required. |
 | Windows ARM64 MSVC | Windows **11 / build 22000** | Native ARM64 MSVC toolchain, matching SDK, ConPTY and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
-| Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | GNU cross-linker and matching RISC-V sysroot remain #92. |
+| Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Matching clang/lld and sysroot. The x64 linked/runtime path remains #93; ARM64 matching Rust compiler/std provenance remains #91. |
 | Browser/WASM | Rust 1.90.0 default Wasm feature set plus DOM keyboard and local File/Blob import/download | Named minimum browser versions and a real browser frontend remain #95/#96. Core compilation is not a browser product. |
 

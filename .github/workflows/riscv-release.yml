@@ -1,0 +1,76 @@
+name: Linux RISC-V release
+
+on:
+  pull_request:
+    paths:
+      - '.cargo/**'
+      - '.github/workflows/riscv-release.yml'
+      - 'build/**'
+      - 'crates/hiewbie/**'
+      - 'crates/hiewbie-core/**'
+      - 'scripts/patch_verify.py'
+      - 'scripts/pty_smoke.py'
+      - 'scripts/riscv_guest_smoke.py'
+      - 'xtask/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'rust-toolchain.toml'
+      - 'web/notices/**'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: Qualify GNU archive in Ubuntu RISC-V
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build pinned x64 toolchain image
+        run: docker build --platform linux/amd64 --tag hiewbie-riscv-builder build/riscv
+      - name: Build, package, and boot the minimum runtime
+        id: qualify
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          container=$(docker create -i --platform linux/amd64 hiewbie-riscv-builder \
+            bash -euo pipefail -c '
+              mkdir /src
+              tar -xf - -C /src
+              cd /src
+              bash build/riscv/qualify.sh "$1" /dist
+            ' qualify "$commit")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          status=0
+          git archive "$commit" | docker start -ai "$container" || status=$?
+          # docker cp places files under the runner's ownership, preserving their modes.
+          if ! docker cp "$container:/dist" "$RUNNER_TEMP/riscv-dist" && [ "$status" -eq 0 ]; then
+            exit 1
+          fi
+          exit "$status"
+      - name: Retain the exact tested archive and evidence
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-riscv-${{ steps.qualify.outputs.commit }}
+          path: ${{ runner.temp }}/riscv-dist
+          if-no-files-found: error
+      - name: Retain diagnostics from incomplete qualification
+        if: failure() && steps.qualify.outputs.commit != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riscv-diagnostics-${{ steps.qualify.outputs.commit }}
+          path: |
+            ${{ runner.temp }}/riscv-dist/*.log
+            ${{ runner.temp }}/riscv-dist/*.txt
+          if-no-files-found: ignore

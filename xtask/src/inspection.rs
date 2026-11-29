@@ -74,7 +74,7 @@ impl ArtifactIdentity {
     }
 }
 
-fn open_artifact(path: &Path) -> Result<File> {
+pub(crate) fn open_artifact(path: &Path) -> Result<File> {
     if !std::fs::metadata(path)?.is_file() {
         return Err("artifact must be a regular file".into());
     }

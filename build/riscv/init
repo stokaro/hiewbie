@@ -1,0 +1,12 @@
+#!/usr/bin/busybox sh
+set -eu
+busybox=/usr/bin/busybox
+export LANG=C.UTF-8 PATH=/usr/bin:/usr/sbin:/bin:/sbin
+$busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+trap '$busybox poweroff -f' EXIT
+$busybox mkdir -p /dev/pts /tmp
+$busybox mount -t devpts devpts /dev/pts
+$busybox mount -t proc proc /proc
+read -r version digest </probe/identity
+/usr/bin/python3.12 /probe/riscv_guest_smoke.py /probe/hiewbie "$version" "$digest"
