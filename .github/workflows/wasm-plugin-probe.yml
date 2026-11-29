@@ -77,7 +77,7 @@ jobs:
             cargo +1.90.0 check --manifest-path "$manifest" --locked --target "$target"
           done
       - name: Retain measured results and exact fixture identities
-        uses: actions/upload-artifact@cf430e030ddbb5b0af93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-plugin-probe-${{ github.sha }}
           path: |
