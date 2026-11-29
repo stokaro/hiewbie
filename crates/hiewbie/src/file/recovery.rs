@@ -346,8 +346,19 @@ impl PendingReplacement {
             .map_err(SaveError::ReplacedButRefreshFailed)?;
         #[cfg(test)]
         fail_at(Fault::Reopen).map_err(SaveError::ReplacedButRefreshFailed)?;
-        let verified = FileSource::from_file(path, self.staged_file)
-            .map_err(SaveError::ReplacedButRefreshFailed)?;
+        let reopen = || -> io::Result<FileSource> {
+            let reader = open_regular(&path)?;
+            if FileId::read(&reader)? != FileId::read(&self.staged_file)? {
+                return Err(invalid(
+                    "the replacement path no longer names the staged file",
+                ));
+            }
+            // Capture the document revision through a verified read-only
+            // handle after the descriptor used for writing has been closed.
+            drop(self.staged_file);
+            FileSource::from_file(path, reader)
+        };
+        let verified = reopen().map_err(SaveError::ReplacedButRefreshFailed)?;
         #[cfg(test)]
         fail_at(Fault::Cleanup).map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
         check_entry(&self.journal, &self.record_file)

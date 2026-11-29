@@ -76,8 +76,9 @@ The frontend scans one bounded step per event-loop iteration.
 7. Recheck the source and staged identities, then replace the source path using
    `fs::rename`. This is the replacement commit point. Windows clears the
    temporary file attribute before this step.
-8. Sync the replacement and its directory before capturing the verified
-   source identity. Remove the recovery record after verification, then clear
+8. Sync the replacement and its directory. Reopen the replacement read-only,
+   compare its identity with the staged file, and close the writer before
+   capturing the new revision. Remove the recovery record after verification, then clear
    the overlay and history, leave edit mode, and display success.
 
 ```mermaid
@@ -121,9 +122,20 @@ place, and operation-specific I/O errors identify the failed save stage.
   owner/group, and change time. Access time is excluded because reads may change
   it. The safe `same-file` handle wrapper supplies portable identity checks;
   its Windows identity has documented filesystem-specific false-positive limits.
-- Ordinary mode/executable bits are preserved. ACLs, xattrs, alternate data
-  streams, security labels, and every filesystem-specific metadata field are not
-  copied or guaranteed. Files needing those semantics require a later strategy.
+  A conflict reports the first changed metadata field or path identity.
+- Ordinary modes and executable bits are preserved. Linux and macOS
+  replacement saves capture visible extended attributes from the original
+  handle and apply them to the staged inode. Linux POSIX access ACLs are part
+  of this snapshot. Inherited attributes absent from the original are removed.
+  The stage is verified and the original attributes are checked again before
+  rename. An attribute failure leaves replacement incomplete.
+- The metadata snapshot is bounded to 64 KiB of names, 8 MiB per value, and
+  16 MiB of values in total. The editor refuses replacement for attributes
+  that encode Linux IMA/EVM integrity, file capabilities, or macOS compressed
+  storage state. Save Copy As is available for the logical bytes.
+- Windows alternate streams and ACLs, macOS extended ACLs, and FreeBSD
+  ACLs and extended attributes still need native preservation support.
+  The extended-attribute policy covers names visible through the opened handle.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee
@@ -301,7 +313,10 @@ It checks the displayed-space value before any dense staging and verifies the
 approved dense path on a small, truncated logical result.
 The [native PTY suite](../../scripts/pty_smoke.py) covers Esc during staging,
 an exact retry, and link notices with exact copy output.
-[Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
+[Adapter tests](../../crates/hiewbie/src/file.rs) check temporary-path substitution.
+The native persistence fixtures cover binary and empty xattrs, an xattr-only
+concurrent change, a Linux named-user ACL, and a parent ACL inherited only by
+the staged inode. [Structural tests](../../crates/hiewbie-core/src/document/structural_tests.rs)
 compare an independent byte and provenance oracle and check retained history for
 a 16 MiB edit above 4 GiB. [Structural replay](../evidence/structural-edits.cast)
 records insertion, truncation, block deletion/discard, and EOF append through

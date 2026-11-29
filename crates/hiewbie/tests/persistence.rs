@@ -424,6 +424,142 @@ mod windows {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod save_metadata {
+    use super::*;
+    use rustix::fs::{XattrFlags, fgetxattr, fgetxattr_query, fsetxattr};
+    use std::{fs::File, os::unix::fs::PermissionsExt};
+
+    fn get(file: &File, name: &str) -> Vec<u8> {
+        let len = fgetxattr_query(file, name).unwrap();
+        let mut bytes = vec![0; len.max(1)];
+        assert_eq!(fgetxattr(file, name, bytes.as_mut_slice()).unwrap(), len);
+        bytes.truncate(len);
+        bytes
+    }
+
+    #[test]
+    fn replacement_preserves_binary_and_empty_extended_attributes() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::options().read(true).write(true).open(&path).unwrap();
+        for (name, bytes) in [
+            ("user.hiewbie.binary", &[0, 0xff, 0x41, 0][..]),
+            ("user.hiewbie.empty", &[][..]),
+        ] {
+            fsetxattr(&source, name, bytes, XattrFlags::empty()).unwrap();
+        }
+        source
+            .set_permissions(fs::Permissions::from_mode(0o751))
+            .unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        let reopened = File::open(&path).unwrap();
+        assert_eq!(get(&reopened, "user.hiewbie.binary"), [0, 0xff, 0x41, 0]);
+        assert!(get(&reopened, "user.hiewbie.empty").is_empty());
+        assert_eq!(
+            reopened.metadata().unwrap().permissions().mode() & 0o7777,
+            0o751
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"Original");
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn a_metadata_only_change_after_staging_retains_original_and_recovery_bytes() {
+        let (directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::open(&path).unwrap();
+        let name = "user.hiewbie.revision";
+        fsetxattr(&source, name, b"opening", XattrFlags::empty()).unwrap();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        fsetxattr(&source, name, b"changed", XattrFlags::empty()).unwrap();
+        assert!(job.commit(&document).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(get(&source, name), b"changed");
+        let recovery = Recovery::open(&path).unwrap();
+        let output = directory.path().join("recovered.bin");
+        recovery.copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
+    #[cfg(target_os = "linux")]
+    fn posix_acl() -> Vec<u8> {
+        // Linux POSIX ACL xattr version two, with owner, named user,
+        // owning group, mask, and other entries.
+        let mut bytes = 2_u32.to_le_bytes().to_vec();
+        for (tag, permission, id) in [
+            (0x01_u16, 6_u16, u32::MAX),
+            (0x02, 4, 65_534),
+            (0x04, 0, u32::MAX),
+            (0x10, 4, u32::MAX),
+            (0x20, 0, u32::MAX),
+        ] {
+            bytes.extend(tag.to_le_bytes());
+            bytes.extend(permission.to_le_bytes());
+            bytes.extend(id.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacement_preserves_a_linux_named_user_access_acl() {
+        let (_directory, path, document) = fixture(b"original");
+        drop(document);
+        let source = File::open(&path).unwrap();
+        let acl = posix_acl();
+        fsetxattr(
+            &source,
+            "system.posix_acl_access",
+            &acl,
+            XattrFlags::empty(),
+        )
+        .unwrap();
+        let mode = source.metadata().unwrap().permissions().mode();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+        let reopened = File::open(&path).unwrap();
+        assert_eq!(get(&reopened, "system.posix_acl_access"), acl);
+        assert_eq!(reopened.metadata().unwrap().permissions().mode(), mode);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacement_removes_an_acl_inherited_only_by_the_staged_inode() {
+        let (directory, path, mut document) = fixture(b"original");
+        let parent = File::open(directory.path()).unwrap();
+        fsetxattr(
+            &parent,
+            "system.posix_acl_default",
+            &posix_acl(),
+            XattrFlags::empty(),
+        )
+        .unwrap();
+        let inherited = tempfile::NamedTempFile::new_in(directory.path()).unwrap();
+        assert!(!get(inherited.as_file(), "system.posix_acl_access").is_empty());
+        drop(inherited);
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        save_document(&mut document).unwrap();
+        let replacement = File::open(&path).unwrap();
+        assert_eq!(
+            fgetxattr_query(&replacement, "system.posix_acl_access"),
+            Err(rustix::io::Errno::NODATA),
+        );
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;

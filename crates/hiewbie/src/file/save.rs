@@ -6,6 +6,7 @@ use super::save_faults::{Fault, fail_at};
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
+use super::save_metadata::ReplacementMetadata;
 use super::{
     FileSource, Fingerprint, SaveError, check_replacement_owner, check_temporary_identity,
     checked_file_read_len, read_file_at, resolved_entry, save_io,
@@ -13,7 +14,7 @@ use super::{
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File, Metadata, Permissions},
+    fs::{self, File, Metadata},
     io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
@@ -30,7 +31,7 @@ pub enum SaveCommit {
 
 enum SaveTarget {
     Replacement {
-        permissions: Permissions,
+        metadata: Box<ReplacementMetadata>,
         digest: Box<Sha256>,
     },
     Copy(RecoveryBaseline),
@@ -110,7 +111,7 @@ impl SaveJob {
         }
         require_new_record(&path)?;
         let target = SaveTarget::Replacement {
-            permissions: metadata.permissions(),
+            metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
             digest: Box::new(Sha256::new()),
         };
         Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
@@ -270,11 +271,8 @@ impl SaveJob {
         #[cfg(test)]
         save_io("setting the final file length", fail_at(Fault::StageResize))?;
         finish_staged_length(temporary.as_file(), sparse, total)?;
-        if let SaveTarget::Replacement { permissions, .. } = &target {
-            save_io(
-                "preserving file permissions",
-                temporary.as_file().set_permissions(permissions.clone()),
-            )?;
+        if let SaveTarget::Replacement { metadata, .. } = &target {
+            metadata.apply(temporary.as_file())?;
         }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
@@ -285,11 +283,12 @@ impl SaveJob {
             temporary.as_file().sync_all(),
         )?;
         match target {
-            SaveTarget::Replacement { digest, .. } => {
+            SaveTarget::Replacement { digest, metadata } => {
                 let pending =
                     PendingReplacement::arm(temporary, document, digest.finalize().into())?;
-                pending
-                    .replace(document.source())
+                metadata
+                    .verify_source(document.source())
+                    .and_then(|()| pending.replace(document.source()))
                     .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
                 pending.finish(path).map(SaveCommit::Replacement)
             }

@@ -150,6 +150,9 @@ Native save stages one bounded chunk of the selected document revision at a
 time. The terminal reports progress and accepts cancellation until it displays
 the final replacement phase. That phase syncs the staged bytes and publishes
 a bounded recovery record before rechecking identities and replacing the path.
+Linux and macOS snapshot bounded, visible extended attributes from the original
+handle. The adapter verifies the staged attributes and revalidates the original
+before replacement. The Linux snapshot includes POSIX access ACLs.
 On restart, the adapter reconciles that record with the actual file identities
 and verifies staged or committed bytes before offering a recovery copy.
 See the [storage ADR](adr/0001-document-storage.md#save-sequence-and-commit-point)

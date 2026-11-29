@@ -11,6 +11,7 @@ mod block_import;
 mod patch_export;
 mod recovery;
 mod save;
+mod save_metadata;
 mod screen_export;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
@@ -89,6 +90,42 @@ impl Fingerprint {
             ),
         })
     }
+
+    fn changed_field(&self, actual: &Self) -> Option<&'static str> {
+        if self == actual {
+            return None;
+        }
+        let basic = [
+            (self.len != actual.len, "length"),
+            (self.modified != actual.modified, "modification time"),
+            (self.created != actual.created, "creation time"),
+            (self.read_only != actual.read_only, "read-only attribute"),
+        ];
+        #[cfg(unix)]
+        let unix = [
+            (
+                self.unix.0 != actual.unix.0 || self.unix.1 != actual.unix.1,
+                "device or inode",
+            ),
+            (self.unix.2 != actual.unix.2, "link count"),
+            (self.unix.3 != actual.unix.3, "mode"),
+            (
+                self.unix.4 != actual.unix.4 || self.unix.5 != actual.unix.5,
+                "owner or group",
+            ),
+            (
+                self.unix.6 != actual.unix.6 || self.unix.7 != actual.unix.7,
+                "change time",
+            ),
+        ];
+        #[cfg(not(unix))]
+        let unix = [];
+        basic
+            .into_iter()
+            .chain(unix)
+            .find_map(|(changed, field)| changed.then_some(field))
+            .or(Some("metadata"))
+    }
 }
 
 fn epoch_nanos(time: SystemTime) -> i128 {
@@ -153,16 +190,19 @@ impl FileSource {
     /// Check both the open handle and the file currently named by the path.
     fn check_unchanged(&self) -> io::Result<()> {
         let current = Handle::from_file(open_regular(&self.path)?)?;
-        let same_metadata = |file: &File| -> io::Result<bool> {
-            Ok(Fingerprint::read(&file.metadata()?)? == self.fingerprint)
+        let change = if current != self.handle {
+            Some("path identity")
+        } else {
+            let opened = Fingerprint::read(&self.handle.as_file().metadata()?)?;
+            let named = Fingerprint::read(&current.as_file().metadata()?)?;
+            self.fingerprint
+                .changed_field(&opened)
+                .or_else(|| self.fingerprint.changed_field(&named))
         };
-        if current != self.handle
-            || !same_metadata(self.handle.as_file())?
-            || !same_metadata(current.as_file())?
-        {
-            return Err(io::Error::other(
-                "the source file changed or was replaced; reopen it before editing or saving",
-            ));
+        if let Some(field) = change {
+            return Err(io::Error::other(format!(
+                "the source file changed or was replaced ({field}); reopen it before editing or saving"
+            )));
         }
         Ok(())
     }

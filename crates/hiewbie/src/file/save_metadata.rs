@@ -1,0 +1,228 @@
+//! Metadata captured from the original handle and verified on its replacement.
+
+use super::{FileSource, SaveError, save_io};
+use std::fs::{File, Metadata, Permissions};
+
+pub(super) struct ReplacementMetadata {
+    permissions: Permissions,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    xattrs: xattrs::Snapshot,
+}
+
+impl ReplacementMetadata {
+    pub(super) fn capture(source: &FileSource, metadata: &Metadata) -> Result<Self, SaveError> {
+        #[cfg(target_os = "macos")]
+        {
+            let status = save_io(
+                "checking native compression flags",
+                rustix::fs::fstat(source.handle.as_file()).map_err(std::io::Error::from),
+            )?;
+            if status.st_flags & libc::UF_COMPRESSED != 0 {
+                return Err(SaveError::Unsupported(
+                    "replacement cannot preserve macOS filesystem compression. Save Copy As is available",
+                ));
+            }
+        }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let xattrs = xattrs::Snapshot::read(source.handle.as_file())?;
+        // Record a single source revision even if an attribute changed during
+        // enumeration. Subsequent replacement checks protect the same revision.
+        save_io("checking the metadata source", source.check_unchanged())?;
+        Ok(Self {
+            permissions: metadata.permissions(),
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            xattrs,
+        })
+    }
+
+    pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if !self.xattrs.matches(source.handle.as_file())? {
+            return Err(SaveError::Unsupported(
+                "the source extended attributes changed during staging",
+            ));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = source;
+        Ok(())
+    }
+
+    pub(super) fn apply(&self, destination: &File) -> Result<(), SaveError> {
+        save_io(
+            "preserving file permissions",
+            destination.set_permissions(self.permissions.clone()),
+        )?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        self.xattrs.apply(destination)?;
+        let actual = save_io("verifying replacement permissions", destination.metadata())?;
+        if actual.permissions() != self.permissions {
+            return Err(SaveError::Unsupported(
+                "the staged file could not preserve the original permissions",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod xattrs {
+    use super::{File, SaveError, save_io};
+    use rustix::fs::{
+        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
+        fsetxattr,
+    };
+    use rustix::io::Errno;
+    use std::{
+        collections::{BTreeMap, BTreeSet},
+        ffi::{OsStr, OsString},
+        io,
+        os::unix::ffi::{OsStrExt, OsStringExt},
+    };
+
+    const MAX_NAMES_BYTES: usize = 64 * 1024;
+    const MAX_VALUE_BYTES: usize = 8 * 1024 * 1024;
+    const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
+
+    pub(super) struct Snapshot(BTreeMap<OsString, Vec<u8>>);
+
+    impl Snapshot {
+        pub(super) fn read(file: &File) -> Result<Self, SaveError> {
+            let mut attrs = BTreeMap::new();
+            let mut remaining = MAX_TOTAL_BYTES;
+            for name in names(file)? {
+                check_attribute_policy(&name)?;
+                let bytes = get(file, &name, remaining.min(MAX_VALUE_BYTES))?;
+                remaining -= bytes.len();
+                attrs.insert(name, bytes);
+            }
+            Ok(Self(attrs))
+        }
+
+        pub(super) fn apply(&self, file: &File) -> Result<(), SaveError> {
+            let present = names(file)?;
+            // A newly created inode can inherit an ACL or an attribute from
+            // the parent. Remove anything absent from the original revision.
+            for name in present.iter().filter(|name| !self.0.contains_key(*name)) {
+                attribute_io(
+                    "removing an inherited extended attribute",
+                    name,
+                    fremovexattr(file, name),
+                )?;
+            }
+            for (name, bytes) in &self.0 {
+                if !present.contains(name) || get(file, name, MAX_VALUE_BYTES)? != *bytes {
+                    attribute_io(
+                        "preserving an extended attribute",
+                        name,
+                        fsetxattr(file, name, bytes, XattrFlags::empty()),
+                    )?;
+                }
+            }
+            if !self.matches(file)? {
+                return Err(SaveError::Unsupported(
+                    "the staged file could not preserve the original extended attributes",
+                ));
+            }
+            Ok(())
+        }
+
+        pub(super) fn matches(&self, file: &File) -> Result<bool, SaveError> {
+            if names(file)?.iter().ne(self.0.keys()) {
+                return Ok(false);
+            }
+            for (name, expected) in &self.0 {
+                if get(file, name, MAX_VALUE_BYTES)? != *expected {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+    }
+
+    fn check_attribute_policy(name: &OsStr) -> Result<(), SaveError> {
+        if matches!(
+            name.as_bytes(),
+            b"security.ima" | b"security.evm" | b"security.capability" | b"com.apple.decmpfs"
+        ) {
+            return Err(SaveError::Unsupported(
+                "the source has content integrity, privileged execution, or compression metadata. Save Copy As is available",
+            ));
+        }
+        Ok(())
+    }
+
+    fn names(file: &File) -> Result<BTreeSet<OsString>, SaveError> {
+        let len = match flistxattr_query(file) {
+            Err(Errno::NOTSUP) => return Ok(BTreeSet::new()),
+            result => save_io(
+                "querying extended attribute names",
+                result.map_err(io::Error::from),
+            )?,
+        };
+        if len > MAX_NAMES_BYTES {
+            return Err(SaveError::Unsupported(
+                "extended attribute names exceed the 64 KiB save budget",
+            ));
+        }
+        let mut list = vec![0; len.max(1)];
+        let actual = save_io(
+            "reading extended attribute names",
+            flistxattr(file, list.as_mut_slice()).map_err(io::Error::from),
+        )?;
+        if actual != len || (len != 0 && list[len - 1] != 0) {
+            return Err(
+                io::Error::other("the extended attribute list changed while reading it").into(),
+            );
+        }
+        let mut names = BTreeSet::new();
+        for entry in list[..len].split_inclusive(|byte| *byte == 0) {
+            let name = OsString::from_vec(entry[..entry.len() - 1].to_vec());
+            if name.is_empty() || !names.insert(name) {
+                return Err(io::Error::other(
+                    "the extended attribute list contains an invalid name",
+                )
+                .into());
+            }
+        }
+        Ok(names)
+    }
+
+    fn get(file: &File, name: &OsStr, budget: usize) -> Result<Vec<u8>, SaveError> {
+        let len = attribute_io(
+            "querying extended attribute size",
+            name,
+            fgetxattr_query(file, name),
+        )?;
+        if len > budget {
+            return Err(io::Error::other(format!(
+                "extended attribute {name:?} exceeds the remaining save budget of {budget} bytes"
+            ))
+            .into());
+        }
+        let mut bytes = vec![0; len.max(1)];
+        let actual = attribute_io(
+            "reading an extended attribute",
+            name,
+            fgetxattr(file, name, bytes.as_mut_slice()),
+        )?;
+        if len != actual {
+            return Err(io::Error::other(format!(
+                "extended attribute {name:?} changed while reading it"
+            ))
+            .into());
+        }
+        bytes.truncate(actual);
+        Ok(bytes)
+    }
+
+    fn attribute_io<T>(
+        operation: &'static str,
+        name: &OsStr,
+        result: rustix::io::Result<T>,
+    ) -> Result<T, SaveError> {
+        result.map_err(|error| {
+            let error = io::Error::from(error);
+            io::Error::new(error.kind(), format!("{operation} {name:?}: {error}")).into()
+        })
+    }
+}

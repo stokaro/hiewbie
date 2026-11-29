@@ -348,6 +348,7 @@ dependencies = [
  "hiewbie-core",
  "libc",
  "ratatui",
+ "rustix",
  "same-file",
  "serde",
  "serde_json",
