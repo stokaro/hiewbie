@@ -255,3 +255,44 @@ fn macho_signature_uses_checked_code_and_blob_ranges() {
         Some(SignatureImpact::MachOMayInvalidate)
     );
 }
+
+#[test]
+fn signed_fat_member_coverage_is_in_global_file_offsets() {
+    let arm = signed_macho(0);
+    let mut x64 = signed_macho(0);
+    pe_fixture::dword(&mut x64, 4, 0x0100_0007);
+    let mut bytes = vec![0; 0x2500];
+    for (offset, word) in [
+        (0, 0xcafe_babe_u32),
+        (4, 2),
+        (8, 0x0100_000c),
+        (16, 0x1000),
+        (20, 0x500),
+        (24, 12),
+        (28, 0x0100_0007),
+        (36, 0x2000),
+        (40, 0x500),
+        (44, 12),
+    ] {
+        bytes[offset..offset + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    bytes[0x1000..0x1500].copy_from_slice(&arm);
+    bytes[0x2000..0x2500].copy_from_slice(&x64);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = formats::inspect(&mut document, Some(1)).unwrap().unwrap();
+    assert!(matches!(
+        image.signature,
+        Some(ImageSignature::MachO { coverage: Some(range), .. })
+            if range.offset == FileOffset::new(0x2000) && range.len == 0x380
+    ));
+    document.overwrite(FileOffset::new(0x1200), &[1]).unwrap();
+    let plan = PatchPlan::new(&document).unwrap();
+    assert_eq!(
+        plan.signature_impact(&mut document, Some(1)).unwrap(),
+        Some(SignatureImpact::MachOOtherSlices)
+    );
+    assert_eq!(
+        plan.signature_impact(&mut document, Some(0)).unwrap(),
+        Some(SignatureImpact::MachOMayInvalidate)
+    );
+}

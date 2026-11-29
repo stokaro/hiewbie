@@ -806,6 +806,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
         Command::ReviewPatches,
+        Command::PreviewPeChecksum,
         Command::ExportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,

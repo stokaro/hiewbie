@@ -795,22 +795,6 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
-        id: "repair.pe-checksum",
-        category: Category::Format,
-        status: Status::Available,
-        backend: Some(CORE),
-        modes: &["pe32", "pe32+"],
-        byte_orders: &["little"],
-        limitations: &[
-            "Native and headless previews use the current logical bytes with a 64 KiB step budget. Native confirmation stages one reversible four-byte overwrite.",
-            "Other repairs and cryptographic signature verification are unavailable.",
-        ],
-        evidence: &[
-            "docs/commands.md#pe-checksum-repair",
-            "crates/hiewbie-core/src/command/pe_checksum/tests.rs",
-        ],
-    },
-    Capability {
         id: "format.raw",
         category: Category::Format,
         status: Status::Available,
@@ -921,6 +905,22 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &[
             "crates/hiewbie-core/src/references.rs",
             "crates/hiewbie-core/src/analysis_tests.rs",
+        ],
+    },
+    Capability {
+        id: "repair.pe-checksum",
+        category: Category::Format,
+        status: Status::Available,
+        backend: Some(CORE),
+        modes: &["pe32", "pe32+"],
+        byte_orders: &["little"],
+        limitations: &[
+            "Native and headless previews use the current logical bytes with a 64 KiB step budget. Native confirmation stages one reversible four-byte overwrite.",
+            "Other repairs and cryptographic signature verification are unavailable.",
+        ],
+        evidence: &[
+            "docs/commands.md#pe-checksum-repair",
+            "crates/hiewbie-core/src/command/pe_checksum/tests.rs",
         ],
     },
     Capability {
