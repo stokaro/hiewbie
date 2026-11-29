@@ -5,7 +5,8 @@ use super::{
 use crate::ByteSource;
 
 // Independently implemented from Microsoft's PE/COFF image layout specification.
-// Directories, symbols, relocations, and loader policy are outside this reader.
+// Ordinary symbol resolution and loader policy are separate from inspection.
+mod directories;
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,
@@ -205,5 +206,12 @@ pub(super) fn parse<S: ByteSource>(
             )?;
         }
     }
+    directories::inspect(
+        reader,
+        &mut result,
+        optional + minimum,
+        directories,
+        raw_machine,
+    )?;
     Ok(result)
 }

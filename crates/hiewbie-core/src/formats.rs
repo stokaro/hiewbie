@@ -10,12 +10,17 @@ use crate::{ByteSource, Document, Error, FileOffset};
 
 pub use dos::{DosAddress, DosHeader};
 pub use ne::{NeAddress, NeHeader};
+pub use netware::NetWareHeader;
 
+mod base_relocation;
 mod dos;
-mod elf;
+pub(crate) mod elf;
 mod macho;
 mod ne;
+mod netware;
 mod pe;
+#[cfg(test)]
+mod pe_directory_tests;
 mod te;
 
 #[cfg(test)]
@@ -25,13 +30,18 @@ mod macho_tests;
 #[cfg(test)]
 mod ne_tests;
 #[cfg(test)]
+mod netware_tests;
+#[cfg(test)]
 mod te_tests;
 #[cfg(test)]
 mod tests;
 
-/// Maximum bytes read by one inspection, independent of document length.
+/// Default maximum bytes read by one inspection, independent of document length.
 pub const MAX_FORMAT_READ_BYTES: usize = 1024 * 1024;
-/// Maximum entries in an image's section/program/load-command table.
+/// Cumulative format read budget when inspecting an ELF program table with
+/// more than `MAX_FORMAT_ENTRIES` entries.
+pub const MAX_ELF_PROGRAM_READ_BYTES: usize = 8 * 1024 * 1024;
+/// Default maximum table entries and maximum retained load regions.
 pub const MAX_FORMAT_ENTRIES: usize = 4096;
 /// Maximum architectures in a universal Mach-O container.
 pub const MAX_FAT_SLICES: usize = 64;
@@ -145,6 +155,9 @@ impl fmt::Display for Machine {
 pub enum BinaryFormat {
     Mz,
     Ne,
+    Nlm,
+    Dsk,
+    Lan,
     Pe32,
     Pe64,
     Elf32,
@@ -162,6 +175,9 @@ impl fmt::Display for BinaryFormat {
         f.write_str(match self {
             Self::Mz => "MZ",
             Self::Ne => "NE",
+            Self::Nlm => "NLM",
+            Self::Dsk => "DSK",
+            Self::Lan => "LAN",
             Self::Pe32 => "PE32",
             Self::Pe64 => "PE32+",
             Self::Elf32 => "ELF32",
@@ -210,8 +226,13 @@ pub enum StructureKind {
     Segment,
     Section,
     Relocation,
+    DataDirectory,
+    Resource,
+    ResourceData,
+    Certificate,
     DebugDirectory,
     DebugData,
+    EntryPoint,
 }
 
 impl fmt::Display for StructureKind {
@@ -221,8 +242,13 @@ impl fmt::Display for StructureKind {
             Self::Section => "section",
             Self::Segment => "segment",
             Self::Relocation => "relocation",
+            Self::DataDirectory => "data directory",
+            Self::Resource => "resource",
+            Self::ResourceData => "resource data",
+            Self::Certificate => "certificate",
             Self::DebugDirectory => "debug directory",
             Self::DebugData => "debug data",
+            Self::EntryPoint => "entry point",
         })
     }
 }
@@ -286,6 +312,7 @@ pub struct Executable {
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
     pub ne: Option<NeHeader>,
+    pub netware: Option<NetWareHeader>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -510,6 +537,8 @@ fn parse_image<S: ByteSource>(
         dos::parse(reader, generation).map(Some)
     } else if magic.starts_with(b"VZ") {
         te::parse(reader, generation).map(Some)
+    } else if magic == *b"NetW" && netware::has_signature(reader)? {
+        netware::parse(reader, generation).map(Some)
     } else if magic == *b"\x7fELF" {
         elf::parse(reader, generation).map(Some)
     } else if macho::is_thin(magic) {
@@ -575,14 +604,23 @@ impl<S: ByteSource> Reader<'_, S> {
     }
 
     fn read_into(&mut self, offset: u64, out: &mut [u8]) -> Result<(), FormatError> {
+        self.read_into_with_limit(offset, out, MAX_FORMAT_READ_BYTES)
+    }
+
+    fn read_into_with_limit(
+        &mut self,
+        offset: u64,
+        out: &mut [u8],
+        limit: usize,
+    ) -> Result<(), FormatError> {
         let range = self.range(offset, out.len() as u64)?;
         self.read_bytes = self
             .read_bytes
             .checked_add(out.len())
-            .filter(|count| *count <= MAX_FORMAT_READ_BYTES)
+            .filter(|count| *count <= limit)
             .ok_or(FormatError::Limit {
                 resource: "read bytes",
-                limit: MAX_FORMAT_READ_BYTES,
+                limit,
             })?;
         if self.document.read_at(range.offset, out)? != out.len() {
             return Err(self.invalid("short structure read", offset));
@@ -716,6 +754,7 @@ fn image<S: ByteSource>(
         entry_mode: None,
         dos: None,
         ne: None,
+        netware: None,
         slice: reader.slice,
         selected_slice: None,
         slices: Vec::new(),

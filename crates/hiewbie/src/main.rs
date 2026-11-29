@@ -514,6 +514,26 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
                 writeln!(output, "{label}: unavailable")?;
             }
         }
+    } else if let Some(netware) = &image.netware {
+        writeln!(
+            output,
+            "Module: {}",
+            terminal::escaped_text(&netware.module_name)
+        )?;
+        writeln!(
+            output,
+            "Description: {}",
+            terminal::escaped_text(&netware.description)
+        )?;
+        if let Some(entry) = image.entry {
+            writeln!(output, "Entry: CO {:X}", entry.get())?;
+        } else {
+            writeln!(output, "Entry: unavailable")?;
+        }
+        if let Some(exit) = netware.exit {
+            writeln!(output, "Exit: FO {:X}", exit.get())?;
+        }
+        writeln!(output, "Uninitialized data: {:X} bytes", netware.bss_size)?;
     } else if let Some(entry) = image.entry {
         writeln!(output, "Entry: VA {:016X}", entry.get())?;
     } else {
@@ -530,7 +550,13 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         )?;
     }
     writeln!(output, "Regions ({}):", image.regions.len())?;
-    let address_domain = if image.ne.is_some() { "NE" } else { "VA" };
+    let address_domain = if image.ne.is_some() {
+        "NE"
+    } else if image.netware.is_some() {
+        "CO"
+    } else {
+        "VA"
+    };
     for (index, region) in image.regions.iter().take(MAX_HEADER_ITEMS).enumerate() {
         writeln!(
             output,
@@ -659,6 +685,7 @@ fn write_disassembly<S: ByteSource>(
     let mapped_domain = match editor.executable() {
         Some(image) if image.dos.is_some() => "DOS",
         Some(image) if image.ne.is_some() => "NE",
+        Some(image) if image.netware.is_some() => "CO",
         _ => "VA",
     };
     for row in rows {

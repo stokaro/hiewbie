@@ -7,6 +7,7 @@ mod calculator;
 mod code_view;
 mod help;
 mod hex_view;
+mod integer_edit;
 mod render;
 mod search;
 mod strings;
@@ -29,7 +30,7 @@ use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_doc
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BRANCH_LABELS, BlockBoundary, BookmarkCommand, BookmarkViewport, ByteSource, Command, Document,
-    Editor, Effect, FileNavigation, FileOffset, ViewMode,
+    Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -366,6 +367,7 @@ enum EntryColumn {
 enum PromptKind {
     Goto,
     RawBase,
+    DisplayBase,
 }
 
 struct InputDialog {
@@ -390,6 +392,8 @@ enum Dialog {
     BlockWrite(BlockWrite),
     Calculator,
     Assembly(Box<assembly::AssemblyInput>),
+    Integer(Box<integer_edit::IntegerPanel>),
+    IntegerChoice(usize),
     Help(Help),
     Mode(ModeChoice),
     LineFeed(text_view::LineFeed),
@@ -473,7 +477,10 @@ impl<S: ByteSource> Ui<S> {
     fn dispatch(&mut self, command: Command) -> UiAction {
         if !matches!(
             command,
-            Command::OpenCalculator | Command::OpenAssembly | Command::NopInstruction
+            Command::OpenCalculator
+                | Command::OpenAssembly
+                | Command::OpenIntegerEdit(_)
+                | Command::NopInstruction
         ) && self.pending_nibble.take().is_some()
         {
             self.notice("Pending hex digit cancelled; no partial byte was applied");
@@ -528,8 +535,22 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::Calculator);
                 UiAction::Continue
             }
+            Ok(Effect::OpenDisplayBase) => {
+                self.open_prompt(PromptKind::DisplayBase);
+                UiAction::Continue
+            }
             Ok(Effect::OpenStrings) => {
                 self.open_strings();
+                UiAction::Continue
+            }
+            Ok(Effect::OpenIntegerEdit {
+                kind,
+                target,
+                value,
+            }) => {
+                self.dialog = Some(Dialog::Integer(Box::new(integer_edit::IntegerPanel::new(
+                    kind, target, value,
+                ))));
                 UiAction::Continue
             }
             Ok(Effect::OpenAssembly) => {
@@ -604,6 +625,23 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.dialog.is_some() {
             return self.dialog_key(key);
+        }
+        if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
+            let kind = match (key.code, key.modifiers) {
+                (KeyCode::F(4), KeyModifiers::NONE) => Some(IntegerEditor::ByteBits),
+                (KeyCode::F(5), KeyModifiers::NONE) => Some(IntegerEditor::WordBits),
+                (KeyCode::F(6), KeyModifiers::NONE) => Some(IntegerEditor::DwordBits),
+                (KeyCode::F(3), KeyModifiers::ALT) => Some(IntegerEditor::DwordValue),
+                (KeyCode::F(4), KeyModifiers::ALT) => Some(IntegerEditor::QwordValue),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                return self.dispatch(Command::OpenIntegerEdit(kind));
+            }
+            if is_control_char(key, 't') {
+                self.dialog = Some(Dialog::IntegerChoice(0));
+                return UiAction::Continue;
+            }
         }
         if matches!(
             (key.code, key.modifiers),
@@ -784,6 +822,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Calculator) => self.calculator.help.is_none(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
+            Some(Dialog::Integer(input)) => input.help.is_none(),
             Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
             None => self.editor.is_editing() && !self.editor.document().is_empty(),
             _ => false,
@@ -1047,6 +1086,9 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match key.code {
+            KeyCode::F(5) | KeyCode::Char('x' | 'X') if key.modifiers == KeyModifiers::CONTROL => {
+                self.dispatch(Command::OpenDisplayBase)
+            }
             KeyCode::F(1)
                 if key.modifiers == KeyModifiers::CONTROL && !self.editor.is_editing() =>
             {
@@ -1132,6 +1174,8 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             Dialog::BlockWrite(dialog) => return self.block_write_key(dialog, key),
+            Dialog::Integer(panel) => return self.integer_key(panel, key),
+            Dialog::IntegerChoice(index) => return self.integer_choice_key(index, key),
             Dialog::Assembly(input) => {
                 self.assembly_key(input, key);
                 return UiAction::Continue;
@@ -1209,6 +1253,14 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         match key.code {
+            KeyCode::F(5) | KeyCode::Char('x' | 'X')
+                if input.kind == PromptKind::DisplayBase
+                    && key.modifiers == KeyModifiers::CONTROL =>
+            {
+                return self.dispatch(Command::SetDisplayBase(
+                    hiewbie_core::DisplayBaseRequest::CurrentAt(0),
+                ));
+            }
             KeyCode::Enter => match self.apply_prompt(&input) {
                 Ok(()) => return UiAction::Continue,
                 Err(error) => input.error = Some(escaped_text(&error)),
@@ -1248,6 +1300,19 @@ impl<S: ByteSource> Ui<S> {
                     .map_err(|error| error.to_string())?;
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
+            }
+            PromptKind::DisplayBase => {
+                let request =
+                    hiewbie_core::DisplayBaseRequest::parse(&prompt.input).map_err(|error| {
+                        match error {
+                            hiewbie_core::Error::InvalidGoto(reason) => reason.to_owned(),
+                            error => error.to_string(),
+                        }
+                    })?;
+                self.editor
+                    .dispatch(Command::SetDisplayBase(request))
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
             }
             PromptKind::RawBase => {
                 let base = analysis::parse_base(&prompt.input)?;

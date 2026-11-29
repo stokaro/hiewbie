@@ -1,10 +1,11 @@
 # Bounded executable structure records
 
-The portable format reader exposes navigable DOS relocations, NE segments, TE firmware records, and selected
-Mach-O load commands, sections, thread states, and relocations. The native
-terminal and `--structures` use the same result from the current logical document,
+The portable format reader exposes navigable PE directories, DOS relocations, NE segments,
+NetWare code and data records, TE firmware records, and selected Mach-O load
+commands, sections, thread states, and relocations. The native terminal and
+`--structures` use the same result from the current logical document,
 including pending byte edits. This extends header and address inspection under
-FMT-005/006/007/008/011/013/014/015 and ADDR-001/004. It does not complete the broader
+FMT-003/005/006/007/008/009/011/013/014/015 and ADDR-001/004. It does not complete the broader
 format-inspector issue #59 or establish full HIEW format parity.
 
 The implementation is independent MIT-licensed Rust and adds no parser dependency.
@@ -55,7 +56,7 @@ information:
 
 | Member | Meaning |
 | --- | --- |
-| `name`, `kind` | Display label and load-command, segment, section, relocation, debug-directory, or debug-data category |
+| `name`, `kind` | Display label and load-command, segment, section, relocation, debug-directory, debug-data, or entry-point category |
 | `record` | Exact range of metadata bytes used for this record |
 | `target` | Optional validated range of destination bytes; its meaning is stated in the detail |
 | `status` | Interpreted metadata or an explicitly unsupported interpretation |
@@ -83,6 +84,51 @@ to the chosen span. It does not edit bytes, apply relocations, repair headers,
 load an image, or save the document. Entry navigation retains its separate
 checked VA translation; an unbacked declared entry remains visible as metadata
 without acquiring a file destination.
+
+## PE32 and PE32+
+
+In the PE header overview, F10 opens the directory inventory and F12 opens a
+list of resource data entries. T opens the complete structure list, including
+resource links, base relocation blocks and individual certificate records. F8
+returns to the header overview; Enter and R follow the selected content and
+metadata respectively.
+
+The optional header supplies a directory inventory. Each descriptor exposes its
+exact eight bytes and a complete checked destination, where available. Absent
+entries, unknown indices, conflicting or incomplete extents, and unparsed
+payloads receive distinct explanations. The Global Pointer entry can declare an
+RVA without a span.
+
+| Directory | Interpretation |
+| --- | --- |
+| Resource | Type/name/language paths with ordinal or length-prefixed UTF-16 names, 16-byte leaf data entries, code pages, and checked RVA payloads |
+| Base relocation | Page and block size, exact TypeOffset words, HIGHADJ's paired word, padding, machine-specific widths, and validated affected bytes |
+| Security | File-offset descriptor, aligned certificate headers, declared payload bytes, and revision/type; signing and signature validation remain separate |
+| Debug | 28-byte descriptors, type, size and both address fields; explicit file-only payloads work, and conflicting pointers have no destination |
+| Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
+| Exception, TLS, Load Configuration, remaining declared indices | Raw descriptor and checked bytes. Machine-specific unwind records, callbacks, versioned loader fields and remaining payloads stay uninterpreted |
+
+Resource names and child offsets are relative to the resource root. Leaf
+payloads use the image RVA domain and may be outside the resource directory.
+Repeated identifiers retain individual records, including separate paths to a
+shared subtree. Active ancestors detect cycles. The reader caps the conventional
+hierarchy at three levels and names at 64 UTF-16 code units. It rejects malformed
+UTF-16 and incomplete metadata. Already checked rows and the raw directory
+remain available if traversal stops on malformed content or a resource limit.
+
+A mapped range must fit entirely in one nonoverlapping file-backed region. A
+partial overlap, cross-region extent, zero-fill, or disk padding yields no
+fabricated target. Security and file-only debug data use raw file offsets.
+Certificate records describe a table's presence. Editing a resource or
+relocation as raw bytes saves exactly the pending byte changes. The editor
+preserves certificate and overlay bytes and makes no signature-validity claim
+after an edit. Signature impact and checksum repair are tracked in #80.
+
+[Generated fixtures](../tests/fixtures/pe_directories.rs) cover duplicate named and
+ordinal paths, cyclic metadata, machine-specific relocation types, overlapping
+spans, malformed sizes, and file-only certificates.
+[Native terminal replay](evidence/pe-directories.cast) follows both descriptor and
+payload targets and verifies the saved bytes and untouched overlay.
 
 ## DOS MZ
 
@@ -147,6 +193,33 @@ records. Enter follows backed bytes and R follows the record itself.
 Tests use [generated bytes](../tests/fixtures/ne_images.rs) and a [native
 terminal recording](evidence/native-ne.cast). Entry bundles, names, imports,
 resources, fixups, self-loading and original NE dialog appearance remain open.
+
+## NetWare/x86 NLM, LAN, and DSK
+
+The version 4 reader uses the complete NetWare/x86 signature and the
+on-disk module type. Type 0 identifies a generic NLM, 1 identifies LAN and 2
+identifies DSK. Files can have any filename. The fixed header and required
+description, stack size and name fields are bounded before following code,
+initialized data or custom bytes. Empty payloads and uninitialized data have
+metadata records with no file destination. Overlapping and out-of-file
+payloads fail parsing and leave raw bytes available.
+
+Entry, exit and check-unload offsets are relative to the start of the code
+payload. The decoder and dotted Goto use this code-relative address domain,
+shown as `CO` in the CLI. Near branches follow the relative operands stored
+in the file. Initialized data and custom data are navigable at their file
+offsets. Runtime addresses and fixup-dependent operands are outside this model.
+
+F8 opens the header, F5 follows Entry and F6 follows Exit. Ctrl+F2, Ctrl+F9
+and Ctrl+F10 follow Custom, Code and Data respectively. H opens fields and T
+opens shared structure records. Enter follows a checked target and R follows
+its metadata bytes. `--headers`, `--structures` and `--disassemble --entry`
+use the same model. Coverage uses [generated fixtures](../tests/fixtures/netware_images.rs)
+and a [native terminal replay](evidence/native-netware.cast).
+
+Packed modules, other header versions and module types, auxiliary headers,
+autoload, symbols, imports, fixups and original HIEW dialog appearance remain
+open. This reader performs ordinary file inspection.
 
 ## TE and TE64
 

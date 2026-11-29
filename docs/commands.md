@@ -17,6 +17,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.write-byte` | `u8` | Overwrite at the cursor and advance, clamped at EOF |
 | `edit.open-assembly` | None | Request an assembler dialog at a supported file-backed Code edit address |
 | `edit.nop-instruction` | None | Replace the selected instruction with aligned NOPs in Code edit with no block |
+| `edit.open-integer` | Byte/Word/Dword bits or Dword/Qword value | Read the exact field using the native Hex editor default of little endian |
+| `edit.write-integer` | File offset, width, byte order, and value bits | Write the checked field as one command without moving the cursor |
 | `edit.restore-byte` | None | Restore the source byte at the cursor, leaving the cursor in place |
 | `edit.restore-previous-byte` | None | Restore the preceding source byte and move there; no-op at offset zero |
 | `edit.undo` | None | Undo one pending command |
@@ -39,6 +41,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
+| `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
+| `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
 | `analysis.set-raw-base` | `VirtualAddress` | Set the address of file byte zero and enable raw interpretation |
 | `analysis.set-raw` | `bool` | Enable raw interpretation, or restore parsed mapping and clear the raw base |
 | `analysis.find-references` | None | Start an x86 scan for the current address |
@@ -75,6 +79,29 @@ with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's
 source, rebased after each save.
 
+### Bits and fixed-width values
+
+Use F4/F5/F6 in Hex edit to open the 8/16/32-bit editor. Alt+F3 and Alt+F4
+open 32/64-bit value entry. Ctrl+T reaches all five editors on terminals that
+intercept the function keys. The panel displays the width and the little-endian
+order used by the native bindings. The shared integer command also accepts
+explicit big-endian order for other clients.
+
+In a bit editor, the highest-numbered bit is at the left. Move with Left/Right
+or Home/End. F2 inverts the current bit, F3 restores it to the value when the
+panel opened, and Backspace restores the previous bit and moves there. Typing
+0 or 1 sets the bit and advances within the field. The value editor starts with
+the current bit pattern in hex. Accept bare hex, a `0x` prefix, or decimal
+with the `t` suffix. A minus sign selects the signed range and writes the
+two's-complement bit pattern. The parsing rule is hiewbie's documented choice
+until the original key and numeric syntax can be captured.
+
+F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
+F9 from Hex edit to save the pending transaction. Esc closes the field without
+applying it. F1 opens contextual Help and closing it restores the active
+field and caret. Failed reads, invalid values, cancel, and no-op confirmations
+preserve any incomplete Hex nibble. A changed field clears that nibble.
+
 ### Decode assembler
 
 In Decode, press F3 to enter edit mode, then F2 or Enter. The input is seeded
@@ -102,6 +129,30 @@ share `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`.
 The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
+
+### Display base
+
+Press Ctrl+F5 in Hex or Decode to open Base. Ctrl+X is the terminal fallback.
+Enter a signed hexadecimal displacement or use the decimal suffix `t`.
+For example, `100` shows a file that starts at offset zero at address 0100h.
+Use `*95` to show the current position at address 95h. Press Ctrl+F5 again
+inside the prompt to show the current position at zero, or enter `0` to clear
+the displacement. Escape leaves the current display base in place.
+
+The title marks a nonzero display base with B. Hex and Decode apply it to row
+addresses, the Text title applies it to its file position, and x86 Decode
+also adjusts the displayed direct branch target. Negative addresses keep a
+leading minus sign. Labels beyond the 64-bit display range show `!?` instead
+of wrapping. Goto, bookmarks, branch following, and the decoder use their
+original addresses. The displacement lasts for the open document, including
+view changes and saves. Each newly opened document starts with zero.
+
+For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
+`100` in Base. This reproduces the documented display convention. The byte at
+0100h remains at file offset zero. Automatic COM recognition and a separate
+DOS loader mapping are tracked under #66.
+
+[Terminal recording](evidence/native-display-base.cast)
 
 ### String collection
 
@@ -345,6 +396,12 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
+For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
+and section counts and section-name index. Escaped values link to their source
+fields in section header zero. A symbol using `SHN_XINDEX` can be followed
+through the same symbol commands when its resolved section provides a valid
+file-backed destination.
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
@@ -361,6 +418,11 @@ table bytes directly. H opens exact header fields. Outside the dialog, F5
 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
+
+In a NetWare header, F5 Entry and F6 Exit follow the file-backed procedures.
+Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data follow the corresponding
+payloads. H opens numeric fields and T opens structure records. Dotted Goto
+uses a code-relative offset, and an ordinary Goto uses a file offset.
 
 T opens [format structure records](format-records.md). Each row shows its kind,
 interpreted/unsupported status, exact metadata span and optional checked target.

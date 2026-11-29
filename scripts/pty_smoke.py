@@ -59,6 +59,7 @@ F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
+CTRL_F10 = b"\x1b[21;5~"
 SHIFT_F7 = b"\x1b[18;2~"
 UP = b"\x1b[A"
 DOWN = b"\x1b[B"
@@ -304,13 +305,15 @@ class PtySession:
         require_output: bool,
         expect_exit: bool = False,
         commit: tuple[Path, os.stat_result | None] | None = None,
+        output_marker: tuple[int, bytes] | None = None,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
 
         Ordinary actions settle after a quiet output window. An exit action
         must receive the editor's status from the supervisor, even after output
         stops. An action that writes a new destination or atomically replaces
-        one also waits for that filesystem change.
+        one also waits for that filesystem change. A specific output marker
+        waits for the indicated cells from this action even after a quiet window.
         """
         started = time.monotonic()
         deadline = min(self.deadline, started + ACTION_SECONDS)
@@ -332,6 +335,7 @@ class PtySession:
                 and now - started >= 0.15
                 and now - last_output >= 0.08
                 and (received or not require_output)
+                and (output_marker is None or self.output.find(output_marker[1], output_marker[0]) != -1)
             ):
                 if commit is None:
                     return
@@ -343,6 +347,8 @@ class PtySession:
                     return
         if expect_exit:
             self.fail("action deadline expired while waiting for the editor's exit status")
+        if output_marker is not None and self.output.find(output_marker[1], output_marker[0]) == -1:
+            self.fail(f"action deadline expired waiting for terminal output {output_marker[1]!r}")
         if commit is not None:
             self.fail(
                 f"action deadline expired while waiting for the committed file {commit[0].name}"
@@ -357,12 +363,14 @@ class PtySession:
         require_output: bool = True,
         expect_exit: bool = False,
         commit_path: Path | None = None,
+        expect_output: bytes | None = None,
     ) -> None:
         self.steps.append(label)
         self.event("m", label)
         if self.poll_editor() is not None:
             self.fail("cannot send input to an exited application")
         commit = None if commit_path is None else (commit_path, file_stat(commit_path))
+        output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)
         while pending:
@@ -375,7 +383,12 @@ class PtySession:
                 select.select([], [self.master], [], 0.025)
             except InterruptedError:
                 continue
-        self.settle(require_output=require_output, expect_exit=expect_exit, commit=commit)
+        self.settle(
+            require_output=require_output,
+            expect_exit=expect_exit,
+            commit=commit,
+            output_marker=output_marker,
+        )
 
     def set_size(self, width: int, height: int) -> None:
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -718,6 +731,49 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "integers.bin"
+    source = bytes([0xA5, 2, 3, 4, 5, 6, 7, 8, 9, 0xAC])
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "bit and typed integer edits", record=record) as session:
+        def expect_input(data: bytes, label: str, output: bytes) -> None:
+            start = len(session.output)
+            session.send(data, label)
+            if output not in session.output[start:]:
+                session.fail(f"{label} did not show {output!r}")
+
+        session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
+        expect_input(F5, "Open the Word bit editor", b"16 bits LE")
+        session.send(F2, "Toggle bit 15 in the draft")
+        expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
+        session.send(ESC, "Return to the bit draft")
+        session.send(ESC, "Cancel the bit draft")
+        session.expect_file(source, mtime_ns=mtime)
+
+        expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
+        session.send(F2 + F9, "Toggle bit 7 and stage one byte")
+        session.send(RIGHT + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
+        expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
+        session.send(b"\x150x11223344\r", "Stage a little-endian Dword")
+        session.send(b"\x1a\x19", "Undo and redo the entire Dword")
+        session.expect_file(source, mtime_ns=mtime)
+        session.send(F9, "Save the pending Byte and Dword edits", commit_path=path)
+        expected = bytes([0xA5, 0x82, 0x44, 0x33, 0x22, 0x11, 7, 8, 9, 0xAC])
+        session.expect_file(expected)
+
+        session.send(F3, "Start a separate edit transaction")
+        expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"64 bits LE")
+        session.send(b"-1\r", "Stage signed minus one across eight bytes")
+        session.expect_file(expected)
+        session.send(F9, "Save the Qword", commit_path=path)
+        session.expect_file(bytes([0xA5, 0x82]) + bytes([0xFF]) * 8)
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -885,6 +941,31 @@ def discard_resize(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "com-layout.bin"
+    data = b"\xEB\x04\x90\x90\x90\x90\xC3" + b"\x90" * 64
+    path.write_bytes(data)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "presentation base and unchanged navigation", read_only=True, record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base")
+        session.send(b"100\r", "Show headerless bytes starting at 0100h")
+        session.send(b"\r", "Switch to Decode with the display base")
+        session.send(b"1", "Follow the original near branch")
+        session.send(BACKSPACE, "Return from the original branch target")
+        session.send(F5 + b"6\r", "Goto still accepts the raw file offset 6")
+        session.send(b"\x18", "Open Base with Ctrl+X fallback")
+        session.send(b"\x18", "Anchor the current address to zero")
+        session.send(b"\x18-10", "Edit a trial negative base")
+        session.send(ESC, "Cancel the draft")
+        session.send(b"\x18" + b"0\r", "Reset the presentation base")
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "strings.bin"
@@ -951,6 +1032,45 @@ def pe_fixture_bytes() -> bytes:
     struct.pack_into("<I", data, section + 36, 0x60000020)
     data[0x200:0x208] = bytes.fromhex("EB 04 90 90 90 90 C3 90")
     return bytes(data)
+
+
+def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "directories.exe"
+    original = bytearray(pe_fixture_bytes())
+    original.extend(bytes(0x200))
+    struct.pack_into("<I", original, 0x98 + 0xF0 + 8, 0x200)
+    struct.pack_into("<I", original, 0x98 + 108, 16)
+    struct.pack_into("<II", original, 0x98 + 112 + 2 * 8, 0x1040, 0x80)
+    struct.pack_into("<II", original, 0x98 + 112 + 4 * 8, 0x580, 16)
+    for node, identifier, child in [
+        (0x240, 10, 0x80000020),
+        (0x260, 7, 0x80000040),
+        (0x280, 1033, 0x60),
+    ]:
+        struct.pack_into("<H", original, node + 14, 1)
+        struct.pack_into("<II", original, node + 16, identifier, child)
+    struct.pack_into("<IIII", original, 0x2A0, 0x1100, 4, 1200, 0)
+    original[0x300:0x304] = b"DATA"
+    original[0x570:0x577] = b"overlay"
+    struct.pack_into("<IHH4s", original, 0x580, 12, 0x200, 2, b"CERT")
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "PE resource, certificate, and byte save", record=record) as session:
+        session.send(F4 + F2, "Select Hex view")
+        session.send(F8 + F10 + DOWN * 4, "Select PE Security via F10 Dir")
+        session.send(b"r", "Follow the directory descriptor's own bytes")
+        session.send(F8 + F10 + DOWN * 4 + b"\r", "Follow the unmapped file-only certificate table")
+        session.send(F8 + b"\x1b[24~", "Open F12 Resour at the resource leaf")
+        session.send(b"\r", "Follow the resource payload")
+        session.send(F3 + b"5A", "Stage a byte change to the payload")
+        session.expect_file(bytes(original), mtime_ns=mtime)
+        session.send(F9, "Save the payload byte while preserving the certificate and overlay", commit_path=path)
+        original[0x300] = 0x5A
+        session.expect_file(bytes(original))
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(path.parent.resolve()))
 
 
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -1029,9 +1149,11 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Enter Decode")
         session.send(F3, "Begin ARM64 edit")
         session.send(b"\r", "Open the assembly prompt with Enter")
-        session.send(b"\x15b 14000100C\x10", "Review the branch to the checked virtual address")
-        if b"After   03 00 00 14" not in session.output:
-            session.fail("AArch64 preview did not show the expected PC-relative word")
+        session.send(
+            b"\x15b 14000100C\x10",
+            "Review the branch to the checked virtual address",
+            expect_output=b"After   03 00 00 14",
+        )
         session.expect_file(bytes(original))
         session.send(b"\r", "Apply the one-word patch")
         session.send(ESC, "Close assembly")
@@ -1286,6 +1408,39 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "fixture.lan"
+    expected = bytearray(0x140)
+    expected[:24] = b"NetWare Loadable Module\x1a"
+    expected[28:40] = b"\x0bFIXTURE.LAN"
+    for offset, word in [(24, 4), (42, 0x100), (46, 0x20), (50, 0x130),
+                         (54, 0x10), (58, 0x30), (110, 4), (114, 0x10), (122, 1)]:
+        expected[offset:offset + 4] = word.to_bytes(4, "little")
+    expected[140:145] = b" LONG"
+    expected[0x104:0x106] = b"\xeb\x04"
+    expected[0x10a] = 0xc3
+    expected[0x110] = 0xc3
+    expected[0x130] = 0x42
+    path.write_bytes(expected)
+    with PtySession(binary, path, "NetWare LAN entry, exit, and data", record=record) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + F6, "Follow the NetWare exit procedure")
+        session.send(F8 + F5, "Follow the NetWare entry point")
+        session.send(F4 + F3, "Decode the entry in x86-32")
+        session.send(b"1", "Follow the code-relative near branch")
+        session.send(BACKSPACE, "Return to the NetWare entry")
+        session.send(F4 + F2, "Select Hex")
+        session.send(F8 + CTRL_F10, "Follow the initialized data file offset")
+        session.send(F3 + b"7F" + F9, "Save one initialized data byte", commit_path=path)
+        expected[0x130] = 0x7f
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit NetWare view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -1360,11 +1515,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
+    parser.add_argument("--record-integers", type=Path, help="record bit and typed integer editing with exact saves")
     parser.add_argument("--record-analysis", type=Path, help="record PE headers, Code, branch/return, virtual goto, and byte save")
     parser.add_argument("--record-symbols", type=Path, help="record import/export target and metadata navigation with exact byte saves")
     parser.add_argument("--record-ne", type=Path, help="record NE header, segments, entry, and an exact byte save")
+    parser.add_argument("--record-netware", type=Path, help="record NetWare entry, exit, near branch, and a data-byte save")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
+    parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
     parser.add_argument("--record-decode", type=Path, help="record automatic x86 and branch navigation")
@@ -1374,6 +1532,7 @@ def main() -> int:
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
+    parser.add_argument("--record-display-base", type=Path, help="record Base and preserved raw navigation")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
     if os.name != "posix":
@@ -1388,6 +1547,8 @@ def main() -> int:
             root = Path(temporary)
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
+            integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
+            print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
@@ -1399,6 +1560,8 @@ def main() -> int:
             assembly_events = instruction_patch(binary, root / "assembly", record=options.record_assembly is not None)
             aarch64_instruction_patch(binary, root / "arm-assembly")
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
+            display_base_events = display_base_workflow(binary, root / "display-base", record=options.record_display_base is not None)
+            print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
             discard_resize(binary, root / "discard")
@@ -1433,10 +1596,14 @@ def main() -> int:
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
+            pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)
+            print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
+            netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)
+            print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
         if options.record is not None:
@@ -1458,6 +1625,14 @@ def main() -> int:
                 filename="symbols.exe",
             )
             print(f"Symbol recording: {options.record_symbols}")
+        if options.record_pe_directories is not None:
+            write_recording(
+                options.record_pe_directories,
+                pe_events,
+                title="hiewbie PE directories: file-only certificate and resource payload",
+                filename="directories.exe",
+            )
+            print(f"PE directories recording: {options.record_pe_directories}")
         if options.record_dos is not None:
             write_recording(
                 options.record_dos,
@@ -1474,6 +1649,14 @@ def main() -> int:
                 filename="segmented.exe",
             )
             print(f"NE recording: {options.record_ne}")
+        if options.record_netware is not None:
+            write_recording(
+                options.record_netware,
+                netware_events,
+                title="hiewbie NetWare LAN entry, exit, near branch, and data",
+                filename="fixture.lan",
+            )
+            print(f"NetWare recording: {options.record_netware}")
         if options.record_structures is not None:
             write_recording(options.record_structures, structure_events,
                             title="hiewbie format records: TE targets, metadata and exact byte saves",
@@ -1487,6 +1670,14 @@ def main() -> int:
                 filename=FIXTURE_NAME,
             )
             print(f"Search recording: {options.record_search}")
+        if options.record_integers is not None:
+            write_recording(
+                options.record_integers,
+                integer_events,
+                title="hiewbie integer edits: bit toggles, typed values and exact saves",
+                filename="integers.bin",
+            )
+            print(f"Integer editing recording: {options.record_integers}")
         if options.record_block is not None:
             write_recording(
                 options.record_block,
@@ -1546,6 +1737,14 @@ def main() -> int:
                 filename="assembly.exe",
             )
             print(f"Assembly recording: {options.record_assembly}")
+        if options.record_display_base is not None:
+            write_recording(
+                options.record_display_base,
+                display_base_events,
+                title="hiewbie Base: presentation, anchor, and raw navigation",
+                filename="com-layout.bin",
+            )
+            print(f"Display base recording: {options.record_display_base}")
         if options.record_strings is not None:
             write_recording(
                 options.record_strings,

@@ -41,6 +41,7 @@ pub(crate) fn check(data: &[u8]) {
         entry_mode: None,
         dos: None,
         ne: None,
+        netware: None,
         slice: FileRange {
             offset: FileOffset::new(word(data, 8)),
             len: word(data, 16),

@@ -1,0 +1,385 @@
+const terminal = document.querySelector("#terminal");
+const viewport = document.querySelector("#viewport");
+const filename = document.querySelector("#filename");
+const position = document.querySelector("#position");
+const status = document.querySelector("#status");
+const keys = document.querySelector("#keys");
+const fileInput = document.querySelector("#file");
+const download = document.querySelector("#download");
+const popup = document.querySelector("#popup");
+const dialogTitle = document.querySelector("#dialog-title");
+const dialogForm = document.querySelector("#dialog-form");
+const worker = new Worker("./worker.mjs", { type: "module" });
+const textMeter = document.createElement("canvas").getContext("2d");
+let frame;
+let ready = false;
+let exporting = false;
+let exportCanceled = false;
+let modes = [];
+let downloadUrl;
+
+function size() {
+    const font = getComputedStyle(viewport);
+    textMeter.font = `${font.fontSize} ${font.fontFamily}`;
+    return {
+        columns: Math.floor(viewport.clientWidth / textMeter.measureText("0").width),
+        rows: Math.floor(viewport.clientHeight / parseFloat(font.lineHeight)),
+    };
+}
+
+function invalidateDownload() {
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = undefined;
+    download.removeAttribute("href");
+    download.hidden = true;
+}
+
+function send(action, args = {}) {
+    if (!frame || exporting) return;
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin"].includes(action)) {
+        invalidateDownload();
+    }
+    worker.postMessage({ kind: "command", command: { action, ...args } });
+}
+
+function openFile(file, discard = false) {
+    worker.postMessage({ kind: "open", file, discard, viewport: size() });
+}
+
+fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (file) openFile(file);
+    terminal.focus();
+});
+
+function chooseFile() {
+    if (ready && !exporting) fileInput.click();
+}
+
+function renderFrame(next, name) {
+    frame = next;
+    filename.textContent = name;
+    const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
+    const access = editing ? (asciiInput && mode === "Hex" ? "ASCII" : "EDITMODE") : "--------";
+    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${dirty ? "*" : " "} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    const rows = frame.lines.map((cells) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        for (const cell of cells) {
+            const span = document.createElement("span");
+            span.className = cell.style;
+            span.textContent = cell.text;
+            row.append(span);
+        }
+        return row;
+    });
+    viewport.replaceChildren(...rows);
+    if (!exporting && download.hidden) status.textContent = frame.status;
+    updateKeys();
+}
+
+worker.addEventListener("message", ({ data }) => {
+    switch (data.kind) {
+    case "ready":
+        ready = true;
+        status.textContent = "F9 Files · Choose a local binary";
+        updateKeys();
+        terminal.focus();
+        break;
+    case "opened":
+        invalidateDownload();
+        break;
+    case "frame":
+        renderFrame(data.frame, data.name);
+        break;
+    case "confirm_open":
+        openPanel("Discard pending edits?", [button("Discard and open", () => {
+            closePanel();
+            invalidateDownload();
+            openFile(data.file, true);
+        }), button("Cancel", closePanel)]);
+        break;
+    case "exporting":
+        exporting = true;
+        if (!exportCanceled) status.textContent = "Preparing a patched copy · Esc cancels";
+        updateKeys();
+        break;
+    case "export_canceled":
+        exporting = false;
+        status.textContent = "Download preparation canceled";
+        updateKeys();
+        break;
+    case "export_failed":
+        exporting = false;
+        updateKeys();
+        break;
+    case "download":
+        exporting = false;
+        invalidateDownload();
+        if (exportCanceled) {
+            status.textContent = "Download preparation canceled";
+            updateKeys();
+            break;
+        }
+        downloadUrl = URL.createObjectURL(data.blob);
+        download.href = downloadUrl;
+        download.download = `${data.name}.patched`;
+        download.hidden = false;
+        status.textContent = "Patched copy ready to download";
+        updateKeys();
+        break;
+    case "error":
+        exporting = false;
+        status.textContent = data.text;
+        updateKeys();
+        break;
+    }
+});
+
+worker.addEventListener("error", () => {
+    exporting = false;
+    status.textContent = "The browser worker stopped. Reload to open a local file.";
+    updateKeys();
+});
+
+function button(text, onClick, type = "button") {
+    const control = document.createElement("button");
+    control.type = type;
+    control.textContent = text;
+    if (onClick) control.addEventListener("click", onClick);
+    return control;
+}
+
+function openPanel(title, controls, mode = false) {
+    dialogTitle.textContent = title;
+    dialogForm.replaceChildren(...controls);
+    popup.classList.toggle("mode", mode);
+    popup.hidden = false;
+    keys.inert = true;
+    download.inert = true;
+    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]), button');
+    (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
+}
+
+function closePanel() {
+    popup.hidden = true;
+    dialogForm.onsubmit = null;
+    modes = [];
+    keys.inert = false;
+    download.inert = false;
+    terminal.focus();
+}
+
+function selectMode() {
+    if (!frame || frame.editing || frame.searching) return;
+    const active = frame.mode.toLowerCase();
+    modes = ["text", "hex", "decode"].map((mode) => {
+        const control = button(mode[0].toUpperCase() + mode.slice(1), () => {
+            closePanel();
+            send("mode", { mode });
+        });
+        control.setAttribute("role", "option");
+        control.setAttribute("aria-selected", String(mode === active));
+        control.addEventListener("focus", () => {
+            for (const item of modes) item.setAttribute("aria-selected", String(item === control));
+        });
+        return control;
+    });
+    openPanel("Select mode", modes, true);
+}
+
+function input(label, initial = "") {
+    const wrapper = document.createElement("label");
+    const field = document.createElement("input");
+    field.type = "text";
+    field.value = initial;
+    field.maxLength = 4096;
+    field.spellcheck = false;
+    wrapper.append(label, field);
+    return { wrapper, field };
+}
+
+function option(text, initiallyChecked = false) {
+    const wrapper = document.createElement("label");
+    const field = document.createElement("input");
+    field.type = "checkbox";
+    field.checked = initiallyChecked;
+    wrapper.append(field, text);
+    return { wrapper, field };
+}
+
+function inputPanel(title, label, initial, action, options = []) {
+    const entry = input(label, initial);
+    openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper),
+        button("Enter", null, "submit"), button("Esc", closePanel)]);
+    entry.field.select();
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        const value = entry.field.value;
+        closePanel();
+        action(value);
+    };
+}
+
+function goto() {
+    if (frame && !frame.searching) inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }));
+}
+
+function search() {
+    if (!frame || frame.searching || frame.editing) return;
+    const hex = option("Hex bytes", frame.mode !== "Text");
+    const backward = option("Backward");
+    inputPanel("Search", "Find", "", (input) => send("search", {
+        input, hex: hex.field.checked, backward: backward.field.checked,
+    }), [hex, backward]);
+}
+
+function assemble() {
+    if (frame?.editing && frame.mode === "Decode") {
+        inputPanel("Assembler", "Instruction", "", (input) => send("assembly", { input }));
+    }
+}
+
+function showHelp() {
+    const descriptions = [
+        "F9 Files · Open a local file",
+        "F4 Mode · Text, Hex, Decode",
+        "F5 Goto · File offset, relative offset or mapped address",
+        "F7 Search · Text or hexadecimal bytes",
+        "F3 Edit · F9 prepares a download · Esc discards",
+        "In Hex edit, Tab switches byte entry columns.",
+        "In Decode, a branch label follows the target and 0 returns.",
+        "Ctrl+O opens a file. Ctrl+S prepares a download.",
+        "The function bar also works with Tab and Enter.",
+        "Downloads create a separate copy. The input stays local.",
+    ];
+    const list = document.createElement("div");
+    for (const description of descriptions) {
+        const line = document.createElement("div");
+        line.textContent = description;
+        list.append(line);
+    }
+    openPanel("Help", [list, button("Esc", closePanel)]);
+}
+
+function startExport() {
+    if (!frame?.editing || exporting) return;
+    invalidateDownload();
+    exporting = true;
+    exportCanceled = false;
+    status.textContent = "Preparing a patched copy · Esc cancels";
+    updateKeys();
+    worker.postMessage({ kind: "export" });
+}
+
+function cancelOperation() {
+    if (exporting) exportCanceled = true;
+    worker.postMessage({ kind: "cancel" });
+}
+
+function keySlots() {
+    if (exporting || frame?.searching) {
+        return [...Array.from({ length: 9 }, () => ["", false]),
+            ["Cancel", cancelOperation]];
+    }
+    if (frame?.editing) {
+        const code = frame.mode === "Decode";
+        return [
+            ["Help", showHelp], [code ? "Asm" : "", code && assemble],
+            ["Undo", () => send("begin")], ["Byte", false], ["Word", false],
+            ["Dword", false], ["Crypt", false], ["Xor", false],
+            ["Update", startExport], ["Trunc", false],
+        ];
+    }
+    const text = frame?.mode === "Text";
+    return [
+        ["Help", ready && showHelp], [text ? "Unwrap" : "PutBlk", false],
+        [text ? "" : "Edit", frame && !text && (() => send("begin"))],
+        ["Mode", frame && selectMode], ["Goto", frame && goto],
+        [text ? "LnFeed" : "DatRef", false], ["Search", frame && search],
+        [text ? "Table" : "Header", false], ["Files", ready && chooseFile], ["Quit", false],
+    ];
+}
+
+function updateKeys() {
+    keySlots().forEach(([label, action], index) => {
+        const node = keys.children[index];
+        node.lastChild.textContent = label;
+        node.disabled = !action;
+        node.setAttribute("aria-label", `F${index + 1} ${label}`);
+    });
+}
+
+for (let index = 0; index < 10; index++) {
+    const node = button("", () => {
+        const action = keySlots()[index][1];
+        if (action) action();
+    });
+    const number = document.createElement("span");
+    number.className = "number";
+    number.textContent = String(index + 1);
+    node.append(number, document.createElement("span"));
+    keys.append(node);
+}
+
+terminal.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.metaKey || event.altKey) return;
+    const { key } = event;
+    let action;
+    if (!popup.hidden) {
+        if (key === "Escape") action = closePanel;
+        if (modes.length && (key === "ArrowUp" || key === "ArrowDown")) {
+            action = () => {
+                const index = modes.indexOf(document.activeElement);
+                modes[(index + (key === "ArrowUp" ? 2 : 1)) % 3].focus();
+            };
+        }
+        if (modes.length && /^F[1-3]$/.test(key)) action = () => modes[Number(key[1]) - 1].click();
+    } else if (event.ctrlKey && key.toLowerCase() === "o" && ready && !exporting) {
+        action = chooseFile;
+    } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {
+        action = startExport;
+    } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)) {
+        action = keySlots()[Number(key.slice(1)) - 1][1];
+    } else if (exporting || frame?.searching) {
+        if (key === "Escape") action = cancelOperation;
+    } else if (frame && event.target === terminal) {
+        if (key === "Escape" && frame.editing) action = () => send("discard");
+        else if (key === "Enter" && !event.ctrlKey) {
+            action = frame.editing ? assemble : () => send("cycle");
+        } else if (event.ctrlKey && frame.editing && ["z", "y"].includes(key.toLowerCase())) {
+            action = () => send(key.toLowerCase() === "z" ? "undo" : "redo");
+        } else if (!event.ctrlKey && /^(Arrow(?:Left|Right|Up|Down)|Page(?:Up|Down))$/.test(key)) {
+            const direction = ["ArrowLeft", "ArrowUp", "PageUp"].includes(key) ? -1 : 1;
+            action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
+        } else if (!event.ctrlKey && frame.editing) {
+            if (key === "Backspace") action = () => send("restore_previous");
+            else if (frame.mode === "Hex") {
+                if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
+                else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
+            }
+        } else if (!event.ctrlKey && frame.mode === "Decode" && /^[0-9a-z]$/i.test(key)) {
+            action = () => key === "0" ? send("return_branch") : send("follow", { label: key.toUpperCase() });
+        }
+    }
+    if (action) {
+        event.preventDefault();
+        action();
+    }
+});
+
+download.addEventListener("click", () => {
+    status.textContent = "Handed the patched copy to your browser";
+    // The document stays based on the selected File. An OS download is not
+    // an acknowledgment that the original file was replaced.
+});
+new ResizeObserver(() => {
+    if (frame && !exporting) send("resize", size());
+}).observe(viewport);
+updateKeys();
+terminal.focus();
+
+window.addEventListener("beforeunload", (event) => {
+    if (frame?.dirty) event.preventDefault();
+});

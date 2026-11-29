@@ -409,6 +409,10 @@ impl Analysis {
             )
         })?;
         let profile = self.instruction_profile(mode);
+        let netware = self
+            .executable
+            .as_ref()
+            .is_some_and(|image| image.netware.is_some());
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
         let mut branch_destinations = Vec::with_capacity(BRANCH_LABELS.len());
@@ -482,6 +486,12 @@ impl Analysis {
                 });
             } else if !mapped {
                 instruction.direct_branch = None;
+            }
+            if netware {
+                instruction.address_operand = None;
+                instruction.direct_branch = instruction
+                    .direct_branch
+                    .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
             }
             let first = buffer[0];
             if group_padding
