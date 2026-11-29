@@ -68,9 +68,13 @@ The frontend scans one bounded step per event-loop iteration.
 4. Stream the reviewed document revision in 64 KiB blocks, including pending
    patches. The terminal polls for Esc between blocks and shows bytes staged.
    Canceling removes the temporary file and keeps the source and edit history.
-5. Show the final replacement phase before entering its synchronous boundary.
-   Escape is disabled during this phase. Preserve ordinary permissions and
-   require unchanged Unix owner/group.
+5. Show the finishing phase before handing the staged file to a scoped worker.
+   From that handoff, Escape does not cancel the operation or exit the editor.
+   The terminal continues polling and redraws the finishing dialog on resize
+   without reading the file being replaced. It holds up to 32 ordinary key
+   events for the editor after success. Late Escape and Ctrl+C are consumed
+   during finalization. Preserve ordinary permissions and require unchanged
+   Unix owner/group.
 6. Sync the temporary file and publish a checked recovery record. Leave both
    entries available if the process stops or replacement fails after this point.
 7. Recheck the source and staged identities, then replace the source path using
@@ -78,13 +82,16 @@ The frontend scans one bounded step per event-loop iteration.
    temporary file attribute before this step.
 8. Sync the replacement and its directory. Reopen the replacement read-only,
    compare its identity with the staged file, and close the writer before
-   capturing the new revision. Remove the recovery record after verification, then clear
-   the overlay and history, leave edit mode, and display success.
+   capturing the new revision. Remove the recovery record after verification,
+   then join the worker and adopt the result in the terminal. On success,
+   clear the overlay and history, leave edit mode, and display success. Terminal
+   I/O failure also joins the worker before returning.
 
 ```mermaid
 flowchart TD
     Pending["Source plus pending bytes"] --> Validate["Validate and stream to sibling"]
-    Validate --> Record["Sync staged bytes and publish intent"]
+    Validate --> Finish["Worker takes the staged save; terminal handles resize"]
+    Finish --> Record["Sync staged bytes and publish intent"]
     Record --> Replace["Recheck and replace"]
     Record -->|"process stops"| Recover["Classify source and verify staged bytes"]
     Replace --> Verify["Verify new source"]

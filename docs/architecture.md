@@ -148,8 +148,11 @@ cannot provide.
 
 Native save stages one bounded chunk of the selected document revision at a
 time. The terminal reports progress and accepts cancellation until it displays
-the final replacement phase. That phase syncs the staged bytes and publishes
-a bounded recovery record before rechecking identities and replacing the path.
+the final replacement phase. A scoped worker then syncs the staged bytes and
+publishes a bounded recovery record before rechecking identities and replacing
+the path. The terminal continues processing resize events during finalization.
+It defers keyboard commands until successful adoption and consumes late
+cancellation keys while the save is still in progress.
 Linux and macOS snapshot bounded, visible extended attributes from the original
 handle. The adapter verifies the staged metadata and revalidates the original
 before replacement. The Linux snapshot includes POSIX access ACLs. On macOS,

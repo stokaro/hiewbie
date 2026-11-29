@@ -30,6 +30,42 @@ pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(C
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
+/// Redraw after a resize without reading from the source being replaced.
+pub(super) fn render_finishing_save(frame: &mut Frame<'_>, copy: bool) {
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_finishing_dialog(frame, area, copy);
+}
+
+fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, copy: bool) {
+    let message = if copy {
+        "Finishing recovery copy"
+    } else {
+        "Finishing file replacement"
+    };
+    render_save_notice(
+        frame,
+        area,
+        vec![
+            Line::raw(message),
+            Line::raw("Esc cannot cancel this phase"),
+        ],
+    );
+}
+
+fn render_save_notice(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'_>>) {
+    let surface = draw_dialog(
+        frame,
+        area,
+        54,
+        7,
+        Line::raw(" Save "),
+        PANEL,
+        DialogFrame::WithoutClose,
+    );
+    frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
@@ -213,11 +249,9 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
-                SaveDisplay::Finishing { copy: true } => {
-                    vec![Line::raw("Finishing recovery copy")]
-                }
-                SaveDisplay::Finishing { copy: false } => {
-                    vec![Line::raw("Finishing file replacement")]
+                SaveDisplay::Finishing { copy } => {
+                    render_finishing_dialog(frame, area, *copy);
+                    return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
                     Line::raw("Sparse staging is unavailable on this volume."),
@@ -225,16 +259,7 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw("Y saves a dense copy | Esc cancels"),
                 ],
             };
-            let surface = draw_dialog(
-                frame,
-                area,
-                54,
-                7,
-                Line::raw(" Save "),
-                PANEL,
-                DialogFrame::WithoutClose,
-            );
-            frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+            render_save_notice(frame, area, lines);
             return;
         }
         if self.editor.is_searching() || self.editor.block_fill_position().is_some() {

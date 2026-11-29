@@ -243,6 +243,120 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
 }
 
 #[test]
+fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("slow-save.bin");
+    std::fs::write(&path, b"old bytes").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "slow-save.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "4E");
+    let mut save = ui.begin_save(SaveDestination::Original, false);
+    assert!(matches!(
+        ui.progress_save(&mut save),
+        SaveAdvance::ChangedPhase
+    ));
+    assert!(matches!(ui.save_display, Some(SaveDisplay::Staging { .. })));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
+    assert!(matches!(
+        ui.progress_save(&mut save),
+        SaveAdvance::ChangedPhase
+    ));
+    assert!(matches!(
+        ui.save_display,
+        Some(SaveDisplay::Finishing { .. })
+    ));
+    assert!(screen(&mut ui, 80, 25).contains("Esc cannot cancel this phase"));
+
+    let job = save.take().unwrap();
+    let document = ui.editor.document();
+    let (release, stalled) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut events = [
+        Event::Resize(62, 14),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Key(goto),
+    ]
+    .into_iter();
+    let mut resized = false;
+    let mut deferred = VecDeque::new();
+    let result = save::commit_with_events(
+        move || {
+            stalled.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.commit(document)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                assert!(!timeout.is_zero());
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |width, height| {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| render::render_finishing_save(frame, false))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains("Finishing file replacement"));
+            assert!(text.contains("Esc cannot cancel this phase"));
+            resized = true;
+            Ok(())
+        },
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(resized);
+    assert!(result.is_ok());
+    ui.finish_save(result);
+    assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+    assert!(ui.save_display.is_none());
+    assert!(!ui.editor.document().is_dirty());
+    assert!(!ui.editor.is_editing());
+    assert_eq!(deferred, [goto]);
+    ui.key(deferred.pop_front().unwrap());
+    assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+}
+
+#[test]
+fn terminal_io_failure_joins_the_finishing_save() {
+    let (release, stalled) = std::sync::mpsc::channel();
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    let finished_on_worker = &finished;
+    let mut deferred = VecDeque::from([KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)]);
+    let error = save::commit_with_events(
+        move || {
+            stalled.recv_timeout(Duration::from_secs(5)).unwrap();
+            finished_on_worker.store(true, std::sync::atomic::Ordering::Relaxed);
+            Err(SaveError::Unsupported("injected commit failure"))
+        },
+        |_| {
+            release.send(()).unwrap();
+            Err(io::Error::other("terminal disconnected"))
+        },
+        |_, _| unreachable!("no resize arrived"),
+        &mut deferred,
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.to_string(), "terminal disconnected");
+    assert!(finished.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(deferred.is_empty());
+}
+
+#[test]
 fn verified_replacement_reports_recovery_cleanup_without_claiming_a_failed_write() {
     let mut ui = ui(b"original");
     key(&mut ui, KeyCode::F(3));

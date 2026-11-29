@@ -33,6 +33,7 @@ mod windows_cursor;
 mod file_history;
 mod file_picker;
 
+use std::collections::VecDeque;
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -232,12 +233,29 @@ pub(crate) fn run(
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
-    let mut save = None;
+    let mut save: Option<SaveJob> = None;
+    let mut deferred_keys = VecDeque::new();
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if let Some(SaveDisplay::Finishing { copy }) = ui.save_display
+            && let Some(staged) = save.take()
+        {
+            let result = save::commit_with_events(
+                || staged.commit(ui.editor.document()),
+                |timeout| event::poll(timeout)?.then(event::read).transpose(),
+                |_, _| {
+                    terminal.draw(|frame| render::render_finishing_save(frame, copy))?;
+                    Ok(())
+                },
+                &mut deferred_keys,
+            )?;
+            ui.clear_dialog_pointer();
+            ui.finish_save(result);
+            continue 'draw;
+        }
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
@@ -255,8 +273,12 @@ pub(crate) fn run(
             } else {
                 Duration::from_millis(100)
             };
-            if event::poll(timeout)? {
-                let event = event::read()?;
+            let event = if let Some(key) = deferred_keys.pop_front() {
+                Some(Event::Key(key))
+            } else {
+                event::poll(timeout)?.then(event::read).transpose()?
+            };
+            if let Some(event) = event {
                 if matches!(event, Event::Resize(_, _)) {
                     ui.mouse_map.reset_block_clicks();
                 }
