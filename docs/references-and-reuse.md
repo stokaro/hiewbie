@@ -87,6 +87,19 @@ generated corpus provenance and bounded reproduction commands.
 - [LLVM MC](https://llvm.org/docs/CommandGuide/llvm-mc.html) and [LLVM licensing policy](https://llvm.org/docs/DeveloperPolicy.html): independent encoding oracle in the [text assembler decision](adr/0006-text-assembler-selection.md).
 - [Kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/): optional richer key-event negotiation, with legacy fallback.
 
+## ELF compressed streams
+
+The logical section reader implements the public ELF compression headers and
+uses independently licensed Rust stream decoders. The compact stored-block
+fixtures are generated from the published formats. Python's zlib and the
+Zstandard CLI create separate compressed-byte and checksum oracles. Exact
+runtime features, source revisions and licenses are recorded in the dependency
+inventory. [ELF sections](https://gabi.xinuos.com/elf/03-sheader.html)
+[GNU objcopy compression options](https://sourceware.org/binutils/docs/binutils/objcopy.html)
+[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950.html)
+[RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html)
+[Decoder inventory](dependencies.md#portable-elf-compression)
+
 ## Symbol-table format references and fixture provenance
 
 The symbol-reader work uses published layout facts from these primary sources:

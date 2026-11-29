@@ -486,6 +486,12 @@ impl<S: ByteSource> Ui<S> {
                 dialog.page = AnalysisPage::Structures;
                 dialog.selected = 0;
             }
+            KeyCode::Char('d' | 'D') if dialog.page.is_structures() || dialog.page.is_symbols() => {
+                let source =
+                    key.code == KeyCode::Char('D') || key.modifiers.contains(KeyModifiers::SHIFT);
+                self.open_logical_section(dialog, source);
+                return;
+            }
             KeyCode::Char('r' | 'R') if dialog.page.is_structures() => {
                 if let Some(selection) = self.structure_selection(&dialog) {
                     close = self.analysis_dispatch(

@@ -288,6 +288,9 @@ impl<S: ByteSource> Ui<S> {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
             Some(Dialog::Analysis(dialog)) => self.render_analysis_dialog(frame, area, dialog),
+            Some(Dialog::LogicalSection(section)) => {
+                self.render_logical_section(frame, area, section)
+            }
             Some(
                 Dialog::Calculator
                 | Dialog::Help(_)

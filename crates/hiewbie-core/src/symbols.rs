@@ -3,6 +3,9 @@
 //! This is separate from opening an executable or rendering Code. Table failures
 //! leave the existing image mappings and raw-byte editing available.
 
+use crate::formats::compressed::LogicalLocation;
+use std::collections::BTreeMap;
+
 use crate::formats::{
     AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Rva, VirtualAddress,
 };
@@ -95,17 +98,29 @@ pub struct SymbolTable {
     pub slice: FileRange,
     pub entries: Vec<Symbol>,
     pub dependencies: Vec<SymbolDependency>,
+    logical_records: BTreeMap<usize, LogicalLocation>,
+    logical_targets: BTreeMap<usize, LogicalLocation>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
 }
 
 impl SymbolTable {
+    pub fn logical_record(&self, index: usize) -> Option<LogicalLocation> {
+        self.logical_records.get(&index).copied()
+    }
+
+    pub fn logical_target(&self, index: usize) -> Option<LogicalLocation> {
+        self.logical_targets.get(&index).copied()
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
             slice: image.slice,
             entries: Vec::new(),
             dependencies: Vec::new(),
+            logical_records: BTreeMap::new(),
+            logical_targets: BTreeMap::new(),
             notes: Vec::new(),
         }
     }

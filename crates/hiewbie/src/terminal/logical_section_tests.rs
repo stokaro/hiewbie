@@ -1,0 +1,68 @@
+use super::*;
+
+#[path = "../../../../tests/fixtures/elf_compression.rs"]
+mod fixture;
+
+#[test]
+fn elf_logical_view_cancels_and_returns_to_the_same_raw_selection() {
+    for encoding in [
+        fixture::Encoding::Zlib,
+        fixture::Encoding::Zstd,
+        fixture::Encoding::Gnu,
+    ] {
+        let original = fixture::elf(64, false, encoding, true);
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let mut selected = 0;
+        let row = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|row| row.name == "Relocation[5:0]")
+            .unwrap();
+        while selected < row {
+            key(&mut ui, KeyCode::Down);
+            selected += 1;
+        }
+        key(&mut ui, KeyCode::Char('d'));
+        assert!(ui.logical_section_decoding());
+        assert!(screen(&mut ui, 80, 25).contains("Esc cancels"));
+        ui.advance_logical_section();
+        key(&mut ui, KeyCode::Esc);
+        assert!(!ui.logical_section_decoding());
+        assert_eq!(ui.editor.cursor().get(), 0);
+        key(&mut ui, KeyCode::Char('d'));
+        for _ in 0..8 {
+            if !ui.logical_section_decoding() {
+                break;
+            }
+            ui.advance_logical_section();
+        }
+        let output = screen(&mut ui, 90, 25);
+        assert!(
+            output.contains("ELF logical section (read-only)"),
+            "{output}"
+        );
+        assert!(output.contains("Section [1]"));
+        assert!(output.contains("L +00000000  45 4C 46 20 44 41 54 41"));
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::Char('A'));
+        assert!(!ui.editor.is_editing());
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Char('D'));
+        for _ in 0..8 {
+            if !ui.logical_section_decoding() {
+                break;
+            }
+            ui.advance_logical_section();
+        }
+        assert!(screen(&mut ui, 90, 25).contains("Section [5]"));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor().get(), fixture::REL as u64);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}

@@ -6,8 +6,9 @@ use crate::{ByteSource, MAX_READ_BYTES};
 
 pub(crate) mod dynamic;
 mod layout;
+pub(crate) mod metadata;
 mod relocations;
-mod sections;
+pub(crate) mod sections;
 pub(crate) use dynamic::DynamicMetadata;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 

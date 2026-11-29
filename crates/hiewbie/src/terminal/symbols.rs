@@ -101,6 +101,10 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::raw("<no entries in the parsed tables>"));
             }
             if let Some(index) = self.symbol_index(dialog.page, dialog.selected) {
+                if table.logical_record(index).is_some() || table.logical_target(index).is_some() {
+                    lines[1] =
+                        Line::raw("D logical target / Shift+D logical source / R raw source");
+                }
                 let symbol = &table.entries[index];
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}; {}",

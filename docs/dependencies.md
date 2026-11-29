@@ -139,8 +139,9 @@ and output remain distinct from runtime compatibility evidence.
 ## Unix archive tools
 
 `xtask` creates deterministic gzip-compressed USTAR files. It uses `flate2` with
-the Rust backend and `tar` with default features disabled. These packages are
-used when assembling the archive and are outside the release executable graph.
+the Rust backend and `tar` with default features disabled. The ELF section
+decoder also uses the same `flate2` feature graph in the portable runtime.
+The `tar` and `filetime` packages below belong to archive assembly.
 
 | Package | Locked version | Declared license and registry source revision |
 | --- | --- | --- |
@@ -154,6 +155,25 @@ used when assembling the archive and are outside the release executable graph.
 
 The published registry archives contain the corresponding standalone license
 files. `Cargo.lock` identifies their exact package checksums.
+
+## Portable ELF compression
+
+The locked core runtime uses `flate2` with only `rust_backend` for gABI and
+GNU legacy zlib. It uses `ruzstd` with `std` and `hash` for Zstandard. This
+retains the same Rust decoder on native and WebAssembly targets. The optional
+native zlib/zstd backends and dictionary builder are outside this feature graph.
+
+| Package | Locked version | License, source revision, inspected notice |
+| --- | --- | --- |
+| ruzstd | 0.9.1 | MIT, `aa145e8757c6982aab6a8336d3bba43d1a4c6fae`, `LICENSE` |
+| twox-hash | 2.1.5 | MIT, `0222275b9e2faaa0a09eead8057753609ff891d1`, `LICENSE.txt` |
+
+Runtime checksum support uses only `xxhash64` from `twox-hash`. The zlib
+dependency and its Rust transitive versions and source revisions are listed
+above. The native and web archive builders collect the resolved runtime notice
+files. The target graph, checksums, and license filenames come from the locked
+registry archives. [Zstandard source](https://github.com/KillingSpark/zstd-rs/tree/aa145e8757c6982aab6a8336d3bba43d1a4c6fae)
+[Checksum source](https://github.com/shepmaster/twox-hash/tree/0222275b9e2faaa0a09eead8057753609ff891d1)
 
 ## Isolated fuzzing dependencies
 

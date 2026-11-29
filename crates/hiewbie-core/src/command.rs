@@ -698,6 +698,35 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.refresh(&mut self.document);
     }
 
+    pub fn start_compressed_section(
+        &mut self,
+        reference: crate::formats::compressed::CompressedSectionRef,
+    ) -> Result<crate::formats::compressed::DecodeSection, crate::formats::FormatError> {
+        self.refresh_analysis();
+        let image = self
+            .executable()
+            .ok_or(crate::formats::FormatError::Unsupported(
+                "compressed ELF sections without a selected image",
+            ))?;
+        crate::formats::compressed::DecodeSection::start(image, reference)
+    }
+
+    pub fn step_compressed_section(
+        &mut self,
+        job: &mut crate::formats::compressed::DecodeSection,
+    ) -> Result<Option<crate::formats::compressed::DecodedSection>, crate::formats::FormatError>
+    {
+        if !self
+            .executable()
+            .is_some_and(|image| job.is_current(self.document.generation(), image))
+        {
+            return Err(crate::formats::FormatError::Unsupported(
+                "stale compressed ELF section selection",
+            ));
+        }
+        job.step(&mut self.document)
+    }
+
     /// Read bounded symbol tables only when requested, independently of Code.
     pub fn refresh_symbols(&mut self) {
         self.analysis.refresh_symbols(&mut self.document);

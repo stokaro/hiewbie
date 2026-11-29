@@ -139,7 +139,10 @@ destinations. GNU legacy `.zdebug` definitions are recognized independently of
 SHF_COMPRESSED: a cached bounded section-name prefix check suppresses physical
 targets into the compressed stream. Unavailable optional section-name metadata
 leaves the symbol record inspectable while its target remains unavailable.
-Compressed symbol, string, and extended index tables remain raw-only.
+Compressed symbol, string, and extended index tables resolve through bounded
+read-only section views. A logical record or target retains its section index
+and decoded offset. Raw navigation from a decoded symbol record follows the
+compression header. [ELF compressed-section contract](../elf-structures.md#compressed-sections)
 
 For linked images, a bounded `PT_DYNAMIC` array supplies loader metadata even
 after removing the section table. `DT_STRTAB/DT_STRSZ` delimit names.

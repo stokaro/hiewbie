@@ -1,6 +1,7 @@
 //! Bounded ELF section inventory. Stored bytes and linked addresses stay distinct.
 
 use super::Layout;
+use crate::formats::compressed::{CompressedSection, Compression};
 use crate::formats::{
     Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, MAX_FORMAT_ENTRIES,
     MAX_FORMAT_FIELDS, MAX_FORMAT_NOTES, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS,
@@ -21,7 +22,7 @@ pub(super) const SHF_COMPRESSED: u64 = 0x800;
 const MAX_NAME_BYTES: usize = 256;
 
 #[derive(Clone, Copy)]
-pub(super) struct Section {
+pub(crate) struct Section {
     pub index: usize,
     pub name: u32,
     pub kind: u32,
@@ -144,6 +145,31 @@ pub(super) fn inspect<S: ByteSource>(
             );
         }
     };
+    let names = layout
+        .section_name_index()
+        .and_then(|index| sections.get(index));
+    let mut metadata = super::metadata::Metadata::default();
+    let decoded_names = match names
+        .filter(|section| section.kind == SHT_STRTAB && section.flags & SHF_COMPRESSED != 0)
+    {
+        Some(section) => {
+            match metadata.contents(layout, section, false, reader.slice, |at, bytes| {
+                reader.read_into_with_limit(at, bytes, limit)
+            }) {
+                Ok(contents) => Some(contents),
+                Err(error @ FormatError::Document(_)) => return Err(error),
+                Err(error) => {
+                    note(
+                        reader,
+                        image,
+                        format!("ELF decoded section names unavailable: {error}"),
+                    )?;
+                    None
+                }
+            }
+        }
+        None => None,
+    };
     for section in &sections {
         // Extended numbering frequently introduces many inactive entries. Their
         // count remains visible without consuming the retained-record budget.
@@ -153,9 +179,25 @@ pub(super) fn inspect<S: ByteSource>(
         if !room(reader, image, 1)? {
             break;
         }
-        describe_section(reader, image, layout, &sections, section, limit)?;
+        describe_section(
+            reader,
+            image,
+            layout,
+            &sections,
+            section,
+            limit,
+            decoded_names.as_ref(),
+        )?;
     }
-    super::relocations::inspect(reader, image, layout, &sections, limit)
+    super::relocations::inspect(
+        reader,
+        image,
+        layout,
+        &sections,
+        limit,
+        metadata,
+        decoded_names,
+    )
 }
 
 fn headers<S: ByteSource>(
@@ -190,26 +232,33 @@ fn headers<S: ByteSource>(
         let bytes = &mut buffer[..count * width];
         reader.read_into_with_limit(at, bytes, limit)?;
         for (relative, bytes) in bytes.chunks_exact(width).enumerate() {
-            let word = |at| word(bytes, at, layout.bitness, layout.endian);
-            let scalar = usize::from(layout.bitness / 8);
-            let link_at = if layout.bitness == 64 { 40 } else { 24 };
-            result.push(Section {
-                index: first + relative,
-                name: u32_at(bytes, 0, layout.endian),
-                kind: u32_at(bytes, 4, layout.endian),
-                flags: word(8),
-                address: word(8 + scalar),
-                offset: word(8 + 2 * scalar),
-                size: word(8 + 3 * scalar),
-                link: u32_at(bytes, link_at, layout.endian),
-                info: u32_at(bytes, link_at + 4, layout.endian),
-                alignment: word(link_at + 8),
-                entry_size: word(link_at + 8 + scalar),
-                header: at + relative as u64 * table.stride as u64,
-            });
+            let index = first + relative;
+            result.push(Section::from_header(bytes, index, layout));
         }
     }
     Ok(result)
+}
+
+impl Section {
+    pub(crate) fn from_header(bytes: &[u8], index: usize, layout: &Layout) -> Self {
+        let word = |at| word(bytes, at, layout.bitness, layout.endian);
+        let scalar = usize::from(layout.bitness / 8);
+        let link_at = if layout.bitness == 64 { 40 } else { 24 };
+        Self {
+            index,
+            name: u32_at(bytes, 0, layout.endian),
+            kind: u32_at(bytes, 4, layout.endian),
+            flags: word(8),
+            address: word(8 + scalar),
+            offset: word(8 + 2 * scalar),
+            size: word(8 + 3 * scalar),
+            link: u32_at(bytes, link_at, layout.endian),
+            info: u32_at(bytes, link_at + 4, layout.endian),
+            alignment: word(link_at + 8),
+            entry_size: word(link_at + 8 + scalar),
+            header: layout.sections.offset + index as u64 * layout.sections.stride as u64,
+        }
+    }
 }
 
 pub(super) fn string<S: ByteSource>(
@@ -290,6 +339,7 @@ fn describe_section<S: ByteSource>(
     sections: &[Section],
     section: &Section,
     limit: usize,
+    decoded_names: Option<&super::metadata::Contents>,
 ) -> Result<(), FormatError> {
     let label = format!("Section[{}]", section.index);
     let mut errors = Vec::new();
@@ -299,7 +349,15 @@ fn describe_section<S: ByteSource>(
         .get(layout.section_names.value as usize)
         .filter(|_| layout.section_names.value != 0)
     {
-        match string(reader, names, section.name, limit) {
+        let name = if let Some(decoded) = decoded_names {
+            decoded
+                .string(section.name, MAX_NAME_BYTES)
+                .map(String::from_utf8_lossy)
+                .map(std::borrow::Cow::into_owned)
+        } else {
+            string(reader, names, section.name, limit)
+        };
+        match name {
             Ok(name) => name,
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
@@ -328,10 +386,10 @@ fn describe_section<S: ByteSource>(
             errors.push(reason.into());
         }
     }
-    let legacy = name.starts_with(".zdebug");
+    let legacy = section.flags & SHF_COMPRESSED == 0 && name.starts_with(".zdebug");
     let compressed = section.flags & SHF_COMPRESSED != 0 || legacy;
     if compressed {
-        errors.push("compressed contents are not decompressed; logical section offsets have no direct file target".into());
+        errors.push("compressed section contents use a separate logical address space".into());
         if section.kind == SHT_NOBITS || (layout.file_type != 1 && section.flags & 2 != 0) {
             errors.push("compressed flags are invalid for this section/image type".into());
         }
@@ -436,65 +494,23 @@ fn compressed_header<S: ByteSource>(
     if !room(reader, image, 1)? {
         return Ok(());
     }
-    let size = if legacy || layout.bitness == 32 {
-        12
-    } else {
-        24
-    };
-    let result = (|| {
-        reader.range(section.offset, section.size)?;
-        if section.size < size {
-            return Err(reader.invalid("truncated ELF compression header", section.offset));
-        }
-        let mut bytes = [0; 24];
-        reader.read_into_with_limit(section.offset, &mut bytes[..size as usize], limit)?;
-        let algorithm = if legacy {
-            1
-        } else {
-            u32_at(&bytes, 0, layout.endian)
-        };
-        let (length, alignment) = if legacy {
-            if bytes[..4] != *b"ZLIB" {
-                return Err(reader.invalid("invalid GNU compressed section header", section.offset));
-            }
-            (u64_at(&bytes, 4, Endian::Big), section.alignment)
-        } else if layout.bitness == 64 {
-            if u32_at(&bytes, 4, layout.endian) != 0 {
-                return Err(
-                    reader.invalid("nonzero ELF compression reserved word", section.offset + 4)
-                );
-            }
-            (
-                u64_at(&bytes, 8, layout.endian),
-                u64_at(&bytes, 16, layout.endian),
-            )
-        } else {
-            (
-                u64::from(u32_at(&bytes, 4, layout.endian)),
-                u64::from(u32_at(&bytes, 8, layout.endian)),
-            )
-        };
-        if alignment > 1 && !alignment.is_power_of_two() {
-            return Err(reader.invalid("invalid ELF uncompressed alignment", section.offset));
-        }
-        let algorithm_name = match algorithm {
-            1 => "ZLIB",
-            2 => "ZSTD",
-            _ => "unknown",
-        };
-        Ok((
-            reader.range(section.offset, size)?,
-            (section.size > size)
-                .then(|| reader.range(section.offset + size, section.size - size))
-                .transpose()?,
-            format!(
-                "{}compression={algorithm_name} ({algorithm}); uncompressed size=0x{length:X}; alignment=0x{alignment:X}; target is raw compressed payload, not logical bytes; decompression unsupported",
-                if legacy { "GNU .zdebug legacy; " } else { "" }
-            ),
-        ))
-    })();
+    let result = compression_descriptor(layout, section, legacy, reader.slice, |at, bytes| {
+        reader.read_into_with_limit(at, bytes, limit)
+    });
     let (record, target, detail) = match result {
-        Ok(value) => value,
+        Ok(source) => {
+            if !(layout.file_type != 1 && section.flags & 2 != 0) {
+                image.compressed_sections.push(source);
+            }
+            (
+                source.compression_header,
+                (source.payload.len != 0).then_some(source.payload),
+                format!(
+                    "compression={}; uncompressed size=0x{:X}; alignment=0x{:X}; target is raw compressed payload",
+                    source.encoding, source.decoded_len, source.decoded_alignment,
+                ),
+            )
+        }
         Err(error @ FormatError::Document(_)) => return Err(error),
         Err(error) => (
             reader.range(section.header, layout.sections.minimum_stride as u64)?,
@@ -515,6 +531,108 @@ fn compressed_header<S: ByteSource>(
         },
     )?;
     Ok(())
+}
+
+pub(crate) fn compression_descriptor(
+    layout: &Layout,
+    section: &Section,
+    legacy: bool,
+    slice: crate::formats::FileRange,
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<(), FormatError>,
+) -> Result<CompressedSection, FormatError> {
+    use crate::FileOffset;
+    use crate::formats::FileRange;
+
+    let range = |at: u64, len: u64| {
+        if at > slice.len || len > slice.len - at {
+            return Err(FormatError::Invalid {
+                message: "ELF compressed section lies outside the file",
+                offset: FileOffset::new(slice.offset.get().saturating_add(at)),
+            });
+        }
+        Ok(FileRange {
+            offset: FileOffset::new(slice.offset.get().checked_add(at).ok_or(
+                FormatError::Invalid {
+                    message: "ELF section offset overflows",
+                    offset: slice.offset,
+                },
+            )?),
+            len,
+        })
+    };
+    let invalid = |message: &'static str, at: u64| FormatError::Invalid {
+        message,
+        offset: FileOffset::new(slice.offset.get().saturating_add(at)),
+    };
+    let size = if legacy || layout.bitness == 32 {
+        12
+    } else {
+        24
+    };
+    if section.kind == SHT_NOBITS {
+        return Err(invalid(
+            "compressed SHT_NOBITS has no payload",
+            section.header,
+        ));
+    }
+    range(section.offset, section.size)?;
+    if section.size < size {
+        return Err(invalid("truncated ELF compression header", section.offset));
+    }
+    let mut bytes = [0; 24];
+    read(section.offset, &mut bytes[..size as usize])?;
+    let (encoding, decoded_len, decoded_alignment) = if legacy {
+        if bytes[..4] != *b"ZLIB" {
+            return Err(invalid(
+                "invalid GNU compressed section header",
+                section.offset,
+            ));
+        }
+        (
+            Compression::GnuZlib,
+            u64_at(&bytes, 4, Endian::Big),
+            section.alignment,
+        )
+    } else {
+        let encoding = match u32_at(&bytes, 0, layout.endian) {
+            1 => Compression::Zlib,
+            2 => Compression::Zstd,
+            code => Compression::Unknown(code),
+        };
+        let (decoded_len, decoded_alignment) = if layout.bitness == 64 {
+            if u32_at(&bytes, 4, layout.endian) != 0 {
+                return Err(invalid(
+                    "nonzero ELF compression reserved word",
+                    section.offset + 4,
+                ));
+            }
+            (
+                u64_at(&bytes, 8, layout.endian),
+                u64_at(&bytes, 16, layout.endian),
+            )
+        } else {
+            (
+                u64::from(u32_at(&bytes, 4, layout.endian)),
+                u64::from(u32_at(&bytes, 8, layout.endian)),
+            )
+        };
+        (encoding, decoded_len, decoded_alignment)
+    };
+    if decoded_alignment > 1 && !decoded_alignment.is_power_of_two() {
+        return Err(invalid(
+            "invalid ELF uncompressed alignment",
+            section.offset,
+        ));
+    }
+    Ok(CompressedSection {
+        index: section.index,
+        encoding,
+        section_header: range(section.header, layout.sections.minimum_stride as u64)?,
+        compression_header: range(section.offset, size)?,
+        payload: range(section.offset + size, section.size - size)?,
+        decoded_len,
+        decoded_alignment,
+    })
 }
 
 fn link_error(section: &Section, sections: &[Section]) -> Option<&'static str> {

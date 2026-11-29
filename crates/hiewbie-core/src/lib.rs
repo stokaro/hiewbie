@@ -83,3 +83,6 @@ mod symbol_navigation_tests;
 mod te_fixtures;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod compressed_section_tests;
