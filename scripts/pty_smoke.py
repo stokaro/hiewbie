@@ -1057,6 +1057,54 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
+def native_mouse(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    enable = (b"\x1b[?1000h", b"\x1b[?1006h")
+    disable = (b"\x1b[?1006l", b"\x1b[?1000l")
+    click_low = b"\x1b[<0;15;2M"
+    wheel_down = b"\x1b[<65;14;2M"
+
+    with PtySession(binary, path, "native mouse byte editing and capture") as session:
+        if not all(mode in session.output for mode in enable):
+            session.fail("the terminal did not enable normal mouse tracking and SGR coordinates")
+        session.send(F5 + b"35\r", "Navigate away from the beginning")
+        session.send(b"\x1b[<1;14;2M", "Middle click returns to the navigation origin")
+        session.send(F3, "Begin editing")
+        session.send(b"11", "Edit byte zero after returning")
+        session.send(click_low, "Click the low digit of byte zero")
+        session.send(b"A", "Replace just that digit")
+        session.send(wheel_down, "Advance one rendered Hex row with the wheel")
+        session.send(b"D3", "Edit byte 17")
+        session.send(b"\x1bOP", "Open edit Help")
+        session.send(click_low + wheel_down, "Ignore pointer input while Help is active", require_output=False)
+        session.send(ESC, "Close Help")
+        session.send(b"B2", "Edit the next byte with the cursor left in place")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(F9, "Commit exactly the three touched bytes", commit_path=path)
+        expected = bytearray(FIXTURE_BYTES)
+        expected[0], expected[17], expected[18] = 0x1A, 0xD3, 0xB2
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit and release the mouse", expect_exit=True)
+        session.finish()
+        for start, end in zip(enable, reversed(disable)):
+            if session.output.rfind(end) <= session.output.find(start):
+                session.fail(f"mouse protocol was not restored after enabling {start!r}")
+
+    config = directory / "mouse-off.ini"
+    config.write_text("[HiewIni 5.03]\nMouse = Off\n")
+    with PtySession(binary, path, "INI disables native mouse capture", editor_options=("--ini", config.name)) as session:
+        session.send(F3, "Begin editing with mouse capture disabled")
+        session.send(b"\x1b[<0;18;2M", "Ignore an injected click on the second byte", require_output=False)
+        session.send(b"E7", "Edit the first byte using the keyboard")
+        session.send(F9, "Save the keyboard edit", commit_path=path)
+        expected[0] = 0xE7
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit using the keyboard", expect_exit=True)
+        session.finish()
+        if any(mode in session.output for mode in enable + disable):
+            session.fail("Mouse = Off changed the terminal's mouse protocols")
+
+
 def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
@@ -1867,6 +1915,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            native_mouse(binary, root / "mouse")
+            print("PASS: mouse navigation, low-digit edit, modal isolation, capture cleanup, and Mouse = Off")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)

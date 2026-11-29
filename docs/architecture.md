@@ -280,6 +280,10 @@ The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. Never require global
 keyboard monitoring to make an SSH session usable.
+Mouse hit targets come from the byte and instruction cells of the last rendered
+viewport. The native adapter translates them to the shared navigation and
+entry behavior. Covered rows, modal overlays, active searches and background
+edits cannot route a click to the underlying document.
 
 The PE overview formats bounded COFF and optional-header metadata from the
 portable reader. The section table keeps presentation and file navigation tied

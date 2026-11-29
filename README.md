@@ -89,6 +89,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | View | F9 | Browse and open a file |
 | View | Ctrl+Backspace / Tab | Open session history / cycle its files |
 | View | Ctrl+F9 / Ctrl+F11 / Ctrl+F12 | Select / previous / next command-line file |
+| Editor viewport | Left click / wheel | Select a displayed byte or instruction / scroll rows or pages |
 | Files / History | F9 | Switch between the directory and history lists |
 | History | F2 / F5 / F8 | Toggle full paths / mark for Tab / remove a history entry |
 | Files | Arrows / Enter / Esc | Select / open a directory or file / cancel |

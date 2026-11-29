@@ -31,6 +31,7 @@ pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
+        self.mouse_map.begin(Rect::default(), false);
         self.render_document(frame);
         if let Some(prompt) = &self.screen_export {
             prompt.render(frame, frame.area());
@@ -160,6 +161,7 @@ impl<S: ByteSource> Ui<S> {
                 message.x += 1;
                 message.width -= 1;
             }
+            self.mouse_map.cover_row(message.y);
             self.render_status_message(frame, message);
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
@@ -361,6 +363,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render_bytes(&mut self, frame: &mut Frame<'_>, area: Rect) {
         let body = Rect::new(area.x, area.y + 2, area.width, area.height - 4);
+        self.mouse_map.begin(body, false);
         if self.reopen_required {
             frame.render_widget(
                 Paragraph::new("<file was replaced; exit and reopen to verify its saved state>")
@@ -401,20 +404,41 @@ impl<S: ByteSource> Ui<S> {
                     (ViewMode::Text, _) => ADDRESS_COLUMNS + index,
                     (_, EntryColumn::Ascii) => ascii_column(self.bytes_per_row) + index,
                     (_, EntryColumn::Hex) => {
-                        hex_column(index) + usize::from(self.pending_nibble.is_some())
+                        hex_column(index) + usize::from(self.hex_caret_on_low_digit())
                     }
                 };
                 set_body_caret(frame, body, column, row);
             }
         }
-        let lines = bytes[..count]
-            .chunks(self.bytes_per_row)
-            .enumerate()
-            .map(|(index, bytes)| {
-                let offset = self.top.saturating_add((index * self.bytes_per_row) as u64);
-                self.byte_line(offset, bytes)
-            })
-            .collect::<Vec<_>>();
+        let mut lines = Vec::new();
+        let text = self.editor.mode() == ViewMode::Text;
+        for (row_index, bytes) in bytes[..count].chunks(self.bytes_per_row).enumerate() {
+            let offset = self.top + (row_index * self.bytes_per_row) as u64;
+            for index in 0..bytes.len() {
+                let position = FileOffset::new(offset + index as u64);
+                let character = if text {
+                    ADDRESS_COLUMNS
+                } else {
+                    ascii_column(self.bytes_per_row)
+                } + index;
+                self.mouse_map.add(
+                    row_index,
+                    character..character + 1,
+                    position,
+                    Some(EntryColumn::Ascii),
+                );
+                if !text {
+                    let column = hex_column(index);
+                    self.mouse_map.add(
+                        row_index,
+                        column..column + 2,
+                        position,
+                        Some(EntryColumn::Hex),
+                    );
+                }
+            }
+            lines.push(self.byte_line(offset, bytes));
+        }
         frame.render_widget(Paragraph::new(lines).style(BASE), body);
     }
 

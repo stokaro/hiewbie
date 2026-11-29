@@ -220,7 +220,7 @@ impl<S: ByteSource> Ui<S> {
             Ok(BlockFillProgress::Checking { .. }) => {}
             Ok(BlockFillProgress::Complete { changed: true }) => {
                 self.file_access = FileAccess::Write;
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.entry_column = EntryColumn::Hex;
                 if self.editor.mode() == ViewMode::Code {
                     self.top = self.editor.cursor().get();

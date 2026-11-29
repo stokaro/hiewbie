@@ -9,6 +9,7 @@ mod fill;
 mod help;
 mod hex_view;
 mod integer_edit;
+mod mouse;
 mod pe_header;
 mod render;
 mod screen_export;
@@ -33,8 +34,7 @@ use hiewbie::file::{BlockExport, ExportProgress, FileSource, SaveError, save_doc
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
-    Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, JumpTable,
-    ViewMode,
+    Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -94,6 +94,7 @@ struct TerminalGuard {
     raw: bool,
     alternate: bool,
     paste: bool,
+    mouse: bool,
     cursor_hidden: bool,
     caret: Option<ActiveCaret>,
 }
@@ -104,6 +105,7 @@ impl TerminalGuard {
             raw: true,
             alternate: false,
             paste: false,
+            mouse: false,
             cursor_hidden: false,
             caret: None,
         };
@@ -159,6 +161,9 @@ impl Drop for TerminalGuard {
         if self.cursor_hidden {
             let _ = execute!(io::stdout(), Show);
         }
+        if self.mouse {
+            let _ = mouse::capture(false);
+        }
         if self.paste {
             let _ = execute!(io::stdout(), DisableBracketedPaste);
         }
@@ -175,9 +180,13 @@ pub(crate) fn run(
     start: Option<(Editor<FileSource>, &Path)>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
-    jump_table: JumpTable,
+    settings: crate::hiew_ini::Settings,
 ) -> io::Result<()> {
     let mut guard = TerminalGuard::enter()?;
+    let mouse_enabled = settings.mouse && {
+        guard.mouse = true;
+        mouse::capture(true).is_ok()
+    };
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
     // Both buffers are empty. Clear the alternate screen without querying
@@ -192,7 +201,7 @@ pub(crate) fn run(
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
         },
     };
-    ui.editor.set_jump_table(jump_table);
+    ui.editor.set_jump_table(settings.jump_table);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
     let mut last_background_frame = Instant::now();
@@ -213,6 +222,17 @@ pub(crate) fn run(
             if event::poll(timeout)? {
                 let action = match event::read()? {
                     Event::Key(key) => ui.key(key),
+                    Event::Mouse(event) => {
+                        let action = mouse_enabled.then(|| ui.mouse(event)).flatten();
+                        if let Some(action) = action {
+                            action
+                        } else {
+                            if advance_session(&mut ui, &mut export, &mut last_background_frame) {
+                                continue 'draw;
+                            }
+                            continue;
+                        }
+                    }
                     Event::Paste(_) => {
                         ui.reject_paste();
                         UiAction::Continue
@@ -266,7 +286,7 @@ pub(crate) fn run(
                 Ok(source) => {
                     ui.editor.complete_save(source);
                     ui.file_access = FileAccess::Updated;
-                    ui.pending_nibble = None;
+                    ui.clear_hex_entry();
                     ui.hint("Saved; edit transaction completed");
                 }
                 Err(error) => ui.save_failed(error),
@@ -485,6 +505,8 @@ struct Ui<S: ByteSource> {
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
+    pointed_low_nibble: bool,
+    mouse_map: mouse::MouseMap,
     message: String,
     show_hex_message: bool,
     file_access: FileAccess,
@@ -525,6 +547,8 @@ impl<S: ByteSource> Ui<S> {
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
+            pointed_low_nibble: false,
+            mouse_map: mouse::MouseMap::default(),
             message: "F1 help | Enter cycle | F4 select mode | F8 headers | Esc quit".into(),
             show_hex_message: false,
             file_access: FileAccess::Read,
@@ -558,9 +582,11 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenIntegerEdit(_)
                 | Command::NopInstruction
                 | Command::ExportScreen
-        ) && self.pending_nibble.take().is_some()
-        {
-            self.notice("Pending hex digit cancelled; no partial byte was applied");
+        ) {
+            self.pointed_low_nibble = false;
+            if self.pending_nibble.take().is_some() {
+                self.notice("Pending hex digit cancelled; no partial byte was applied");
+            }
         }
         let previous_mode = self.editor.mode();
         let previous_len = self.editor.document().len();
@@ -570,7 +596,7 @@ impl<S: ByteSource> Ui<S> {
                     self.reset_structural_view();
                 }
                 if command == Command::NopInstruction {
-                    self.pending_nibble = None;
+                    self.clear_hex_entry();
                 }
                 if matches!(command, Command::FindReferences | Command::NextReference) {
                     self.scan_position = self.editor.reference_scan_position();
@@ -670,7 +696,7 @@ impl<S: ByteSource> Ui<S> {
             .map_err(|error| error.to_string())?;
         let next = self.editor.document().len();
         if self.editor.document().generation() != generation {
-            self.pending_nibble = None;
+            self.clear_hex_entry();
             if starting {
                 self.entry_column = EntryColumn::Hex;
                 self.edit_format = format;
@@ -749,7 +775,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if !matches!(self.dialog, Some(Dialog::Calculator | Dialog::Assembly(_))) {
-            self.pending_nibble = None;
+            self.clear_hex_entry();
         }
         if self.reopen_required {
             return;
@@ -997,7 +1023,7 @@ impl<S: ByteSource> Ui<S> {
         if key.modifiers.contains(KeyModifiers::ALT)
             || (!matches!(key.code, KeyCode::Char(_)) && !key.modifiers.is_empty())
         {
-            self.pending_nibble = None;
+            self.clear_hex_entry();
             self.notice("This modified binding is not implemented; F1 lists available commands");
             return UiAction::Continue;
         }
@@ -1078,6 +1104,15 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => false,
         }
+    }
+
+    fn clear_hex_entry(&mut self) {
+        self.pending_nibble = None;
+        self.pointed_low_nibble = false;
+    }
+
+    fn hex_caret_on_low_digit(&self) -> bool {
+        self.pending_nibble.is_some() || self.pointed_low_nibble
     }
 
     fn editing_caret_visible(&self) -> bool {
@@ -1247,7 +1282,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::OpenAssembly)
             }
             KeyCode::Tab => {
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.entry_column = match self.entry_column {
                     EntryColumn::Hex => EntryColumn::Ascii,
                     EntryColumn::Ascii => EntryColumn::Hex,
@@ -1263,7 +1298,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             KeyCode::Backspace if self.pending_nibble.is_some() => {
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.hint("Pending hex digit cancelled; document unchanged");
                 UiAction::Continue
             }
@@ -1277,12 +1312,12 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char(character) => self.enter_character(character),
             KeyCode::F(3) => {
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.hint("Original byte restored; F9 saves; Esc discards");
                 self.dispatch(Command::RestoreByte)
             }
             _ => {
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.notice(
                     "Edit binding unavailable; F1 help, F9 save, Esc discard, Tab hex/ASCII",
                 );
@@ -1295,11 +1330,27 @@ impl<S: ByteSource> Ui<S> {
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
-                    self.pending_nibble = None;
+                    self.clear_hex_entry();
                     self.notice("Hex entry requires digits 0-9 or A-F; Tab selects ASCII entry");
                     return UiAction::Continue;
                 };
-                if let Some(high) = self.pending_nibble.take() {
+                let mut high = self.pending_nibble.take();
+                if std::mem::take(&mut self.pointed_low_nibble) {
+                    let offset = self.editor.cursor();
+                    let mut byte = [0];
+                    match self.editor.document_mut().read_at(offset, &mut byte) {
+                        Ok(1) => high = Some(byte[0] >> 4),
+                        Ok(_) => {
+                            self.notice("The selected byte is unavailable");
+                            return UiAction::Continue;
+                        }
+                        Err(error) => {
+                            self.notice(format!("Cannot read the selected byte: {error}"));
+                            return UiAction::Continue;
+                        }
+                    }
+                }
+                if let Some(high) = high {
                     self.hint(if self.editor.is_inserting() {
                         "Byte inserted; F9/Ctrl+S saves; Esc discards"
                     } else {
@@ -1348,7 +1399,7 @@ impl<S: ByteSource> Ui<S> {
         if key.modifiers.intersects(
             KeyModifiers::ALT | KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META,
         ) {
-            self.pending_nibble = None;
+            self.clear_hex_entry();
             self.notice("This modifier combination is not implemented");
             return UiAction::Continue;
         }
@@ -1421,7 +1472,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char('c' | 'C') if !self.editor.is_editing() => self.cancel_or_exit(),
             _ => {
-                self.pending_nibble = None;
+                self.clear_hex_entry();
                 self.notice(
                     "Binding unavailable in this context; F1 help; Esc cancels or discards editing",
                 );
@@ -1432,7 +1483,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn open_prompt(&mut self, kind: PromptKind) {
         if kind != PromptKind::Insert {
-            self.pending_nibble = None;
+            self.clear_hex_entry();
         }
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,

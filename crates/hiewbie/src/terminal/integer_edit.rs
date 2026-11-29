@@ -229,7 +229,7 @@ impl<S: ByteSource> Ui<S> {
             match result {
                 Ok(_) => {
                     if self.editor.document().generation() != version {
-                        self.pending_nibble = None;
+                        self.clear_hex_entry();
                         self.hint("Integer edit applied; F9 saves; Esc discards");
                     }
                     return UiAction::Continue;

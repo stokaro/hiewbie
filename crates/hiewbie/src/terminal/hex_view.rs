@@ -234,6 +234,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_hex(&mut self, frame: &mut Frame<'_>, body: Rect, layout: &HexLayout) {
+        self.mouse_map.begin(body, true);
         let length = self.editor.document().len();
         if self.reopen_required {
             frame.render_widget(
@@ -277,20 +278,26 @@ impl<S: ByteSource> Ui<S> {
                 let column = match self.entry_column {
                     EntryColumn::Ascii => layout.character_column() + index,
                     EntryColumn::Hex => {
-                        layout.hex_column(index) + usize::from(self.pending_nibble.is_some())
+                        layout.hex_column(index) + usize::from(self.hex_caret_on_low_digit())
                     }
                 };
                 render::set_body_caret(frame, body, column, row);
             }
         }
-        let mut rows = bytes[..count]
-            .chunks(layout.bytes_per_row)
-            .enumerate()
-            .map(|(row, bytes)| {
-                let offset = self.top + (row * layout.bytes_per_row) as u64;
-                self.hex_line(offset, bytes, layout)
-            })
-            .collect::<Vec<_>>();
+        let mut rows = Vec::new();
+        for (row, bytes) in bytes[..count].chunks(layout.bytes_per_row).enumerate() {
+            let offset = self.top + (row * layout.bytes_per_row) as u64;
+            for index in 0..bytes.len() {
+                let position = FileOffset::new(offset + index as u64);
+                let hex = layout.hex_column(index);
+                let ascii = layout.character_column() + index;
+                self.mouse_map
+                    .add(row, hex..hex + 2, position, Some(EntryColumn::Hex));
+                self.mouse_map
+                    .add(row, ascii..ascii + 1, position, Some(EntryColumn::Ascii));
+            }
+            rows.push(self.hex_line(offset, bytes, layout));
+        }
         if eof_insert
             && count.is_multiple_of(layout.bytes_per_row)
             && rows.len() < self.visible_rows

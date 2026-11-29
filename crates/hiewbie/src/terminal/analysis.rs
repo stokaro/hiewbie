@@ -92,7 +92,7 @@ pub(super) struct AnalysisDialog {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_analysis(&mut self, page: AnalysisPage) {
-        self.pending_nibble = None;
+        self.clear_hex_entry();
         self.editor.refresh_analysis();
         if page.is_symbols() {
             self.editor.refresh_symbols();
