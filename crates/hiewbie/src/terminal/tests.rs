@@ -3242,3 +3242,110 @@ fn mouse_scrollbar_pages_and_middle_click_returns_only_while_viewing() {
     assert_eq!(ui.pending_nibble, Some(0xA));
     assert_eq!(bytes(&mut ui), [0x11; 256]);
 }
+
+#[test]
+fn text_detects_lf_crlf_and_cr_for_utf8_and_preserves_raw_offsets() {
+    for delimiter in ["\n", "\r\n", "\r"] {
+        let fixture = format!("Привет{delimiter}{delimiter}три{delimiter}конец");
+        let mut ui = ui(fixture.as_bytes());
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let output = screen(&mut ui, 80, 25);
+        assert_eq!(&output.lines().nth(1).unwrap()[3..], "Привет");
+        assert_eq!(output.lines().nth(2).unwrap().chars().count(), 1);
+        assert_eq!(&output.lines().nth(3).unwrap()[3..], "три");
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(
+            ui.editor.cursor().get() as usize,
+            "Привет".len() + delimiter.len()
+        );
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(
+            ui.editor.cursor().get() as usize,
+            "Привет".len() + 2 * delimiter.len()
+        );
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(
+            ui.editor.cursor().get() as usize,
+            "Привет".len() + delimiter.len()
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(bytes(&mut ui), fixture.as_bytes());
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn text_detects_lf_for_legacy_high_bytes_and_across_the_utf8_sample_boundary() {
+    let fixture = b"\x80A\n\x81B";
+    let mut legacy = ui(fixture);
+    legacy.dispatch(Command::SetMode(ViewMode::Text));
+    let output = screen(&mut legacy, 80, 25);
+    assert!(output.lines().nth(1).unwrap().ends_with("ÇA"));
+    assert!(output.lines().nth(2).unwrap().ends_with("üB"));
+    key(&mut legacy, KeyCode::Down);
+    assert_eq!(legacy.editor.cursor().get(), 3);
+
+    let mut sample = vec![b'x'; 4095];
+    sample.extend_from_slice("я\nпосле\n".as_bytes());
+    let mut unicode = ui(&sample);
+    unicode.dispatch(Command::SetMode(ViewMode::Text));
+    unicode.dispatch(Command::Goto(FileOffset::new(4095)));
+    let output = screen(&mut unicode, 80, 25);
+    assert!(output.lines().nth(1).unwrap().ends_with("я"));
+    assert!(output.lines().nth(2).unwrap().ends_with("после"));
+    key(&mut unicode, KeyCode::Down);
+    assert_eq!(unicode.editor.cursor().get(), 4098);
+
+    let mut sample = vec![b'x'; 4095];
+    sample.extend_from_slice(b"\r\na\r\nb");
+    let mut crlf = ui(&sample);
+    crlf.dispatch(Command::SetMode(ViewMode::Text));
+    crlf.dispatch(Command::Goto(FileOffset::new(4095)));
+    let frame = screen(&mut crlf, 80, 25);
+    assert!(frame.lines().nth(2).unwrap().ends_with("a"));
+    key(&mut crlf, KeyCode::Down);
+    assert_eq!(crlf.editor.cursor().get(), 4097);
+}
+
+#[test]
+fn text_utf8_keeps_combining_and_wide_cells_anchored_to_the_source_bytes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let fixture = "\u{feff}e\u{301}界🙂\nстрока\n";
+    let mut ui = ui(fixture.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(1, 1)].symbol(), "e\u{301}");
+    assert_eq!(buffer[(2, 1)].symbol(), "界");
+    assert_eq!(buffer[(4, 1)].symbol(), "🙂");
+    pointer(&mut ui, Down(Left), 3, 1).unwrap();
+    assert_eq!(ui.editor.cursor().get() as usize, "\u{feff}e\u{301}".len());
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(
+        ui.editor.cursor().get() as usize,
+        "\u{feff}e\u{301}界🙂\n".len()
+    );
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
+}
+
+#[test]
+fn text_utf8_replaces_directional_controls_and_keeps_malformed_bytes_visible() {
+    let mut source = "abc\n".repeat(1050).into_bytes();
+    let at = source.len() as u64;
+    source.extend_from_slice("AB\u{202e}CD\n".as_bytes());
+    source.extend_from_slice(b"X\x80Y\nlast");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    ui.dispatch(Command::Goto(FileOffset::new(at)));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(!frame.contains('\u{202e}'));
+    assert!(frame.lines().nth(1).unwrap().ends_with("AB�CD"));
+    assert!(frame.lines().nth(2).unwrap().ends_with("XÇY"));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor().get(), at + "AB\u{202e}CD\n".len() as u64);
+    assert_eq!(bytes(&mut ui), source);
+}

@@ -70,15 +70,18 @@ pub(crate) fn printable(byte: u8) -> char {
 pub(crate) fn escaped_text(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for character in text.chars() {
-        if character.is_control()
-            || matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        {
+        if unsafe_terminal_character(character) {
             result.extend(character.escape_default());
         } else {
             result.push(character);
         }
     }
     result
+}
+
+fn unsafe_terminal_character(character: char) -> bool {
+    character.is_control()
+        || matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 enum ActiveCaret {

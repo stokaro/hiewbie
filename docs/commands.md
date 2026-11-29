@@ -416,6 +416,15 @@ completes the byte.
 
 ### Text view
 
+Native Text recognizes UTF-8 from a bounded prefix and displays Unicode
+graphemes at their terminal width. The first CR/LF, CR, or LF in the sample
+selects the initial delimiter. If none appears in a text sample, the viewer
+accepts any of the three when it reaches one. Legacy single-byte text with high
+bytes can still detect line endings while retaining PC glyphs. Binary inputs
+keep the CP437 view and CR/LF default. The display hides a UTF-8 BOM and renders
+malformed bytes as PC glyphs. Raw navigation and edits continue to use byte
+offsets.
+
 Up and Down move the first visible row. Page Up and Page Down move one
 viewport. F2 toggles wrapping. With wrapping off, Left and Right scroll
 horizontally, and Home resets the column. These keys leave the byte offset
