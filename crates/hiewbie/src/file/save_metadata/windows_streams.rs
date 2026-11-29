@@ -60,25 +60,40 @@ impl Snapshot {
             entries,
             change_time,
         };
-        snapshot.verify_source(source)?;
+        snapshot.verify_source_metadata(base)?;
         Ok(snapshot)
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> io::Result<()> {
-        let handle = source.handle.as_file().as_handle();
+        let base = source.handle.as_file();
+        self.verify_source_metadata(base)?;
+        let mut buffer = [0; MAX_READ_BYTES];
+        for entry in &self.entries {
+            let file = open_stream(source.path(), base, &entry.info, false)?;
+            if !matches_bytes(&file, &entry.data, &mut buffer)? {
+                return Err(io::Error::other(
+                    "the source named stream bytes changed during staging",
+                ));
+            }
+        }
+        self.verify_source_metadata(base)
+    }
+
+    fn verify_source_metadata(&self, base: &File) -> io::Result<()> {
+        let handle = base.as_handle();
+        if let Some(expected) = self.change_time
+            && change_time(handle)? != expected
+        {
+            return Err(io::Error::other(
+                "source metadata or named stream data changed during staging",
+            ));
+        }
         if !streams(handle)?
             .iter()
             .eq(self.entries.iter().map(|entry| &entry.info))
         {
             return Err(io::Error::other(
                 "the source named stream list changed during staging",
-            ));
-        }
-        if let Some(expected) = self.change_time
-            && change_time(handle)? != expected
-        {
-            return Err(io::Error::other(
-                "source metadata or named stream data changed during staging",
             ));
         }
         Ok(())
@@ -110,25 +125,31 @@ impl Snapshot {
         for entry in &self.entries {
             // Reopen for flushing only, with no creation, truncation, or write.
             // Verify the stream's base identity before using the opened handle.
-            let mut stream = open_stream(stage.path(), base, &entry.info, true)?;
-            for expected in entry.data.chunks(buffer.len()) {
-                let bytes = &mut buffer[..expected.len()];
-                stream.read_exact(bytes)?;
-                if bytes != expected {
-                    return Err(io::Error::other(
-                        "the staged named stream bytes did not match",
-                    ));
-                }
-            }
-            if stream.read(&mut buffer[..1])? != 0 {
+            let stream = open_stream(stage.path(), base, &entry.info, true)?;
+            if !matches_bytes(&stream, &entry.data, &mut buffer)? {
                 return Err(io::Error::other(
-                    "the staged named stream grew while being read",
+                    "the staged named stream bytes did not match",
                 ));
             }
             stream.sync_all()?;
         }
         Ok(())
     }
+}
+
+fn matches_bytes(
+    mut stream: &File,
+    data: &[u8],
+    buffer: &mut [u8; MAX_READ_BYTES],
+) -> io::Result<bool> {
+    for expected in data.chunks(MAX_READ_BYTES) {
+        let bytes = &mut buffer[..expected.len()];
+        stream.read_exact(bytes)?;
+        if bytes != expected {
+            return Ok(false);
+        }
+    }
+    Ok(stream.read(&mut buffer[..1])? == 0)
 }
 
 fn open_stream(path: &Path, base: &File, info: &StreamInfo, flush: bool) -> io::Result<File> {

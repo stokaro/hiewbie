@@ -156,9 +156,9 @@ place, and operation-specific I/O errors identify the failed save stage.
   handle. It checks each stream's file identity before reading its bytes,
   writes the streams through the staged file handle, and verifies and flushes
   the staged streams before publication. The save limits are 64 KiB of stream
-  information, 256 named streams, 8 MiB per stream, and 16 MiB total. A changed
-  stream list or Windows change time refuses replacement. Save Copy As carries
-  the logical default stream.
+  information, 256 named streams, 8 MiB per stream, and 16 MiB total. Before
+  rename it rechecks the source list, exact bytes, and Windows change time.
+  Save Copy As carries the logical default stream.
 - Windows ACLs and raw FreeBSD system-namespace attributes still need native
   preservation support. FreeBSD ACLs use the
   filesystem's ACL interface. The extended-attribute policy covers names
