@@ -2,6 +2,7 @@
 
 mod capability_output;
 mod hiew_ini;
+mod hiew_xlt;
 mod structure_output;
 mod symbol_output;
 mod terminal;
@@ -476,8 +477,14 @@ fn run_terminal(
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
     }
     let settings = hiew_ini::load_settings(ini)?;
-    terminal::run(start, read_only, additional_paths, settings)
-        .map_err(|error| format!("terminal error: {error}"))
+    terminal::run(
+        start,
+        read_only,
+        additional_paths,
+        settings,
+        hiew_xlt::load(ini),
+    )
+    .map_err(|error| format!("terminal error: {error}"))
 }
 
 fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write) -> io::Result<()> {

@@ -269,8 +269,7 @@ bounded 4 KiB prefix. Both paths preserve raw offsets for Goto, Search, and
 view changes. The prefix-based choice of CR/LF, CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
 documents the available delimiters. Exact original classification, scrollbar
-fill, backward navigation from arbitrary mid-line offsets, and translation-table
-selection remain open.
+fill, and backward navigation from arbitrary mid-line offsets remain open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-text.json)
 
 The supplied profile selects Text initially and overrides the default decoding
@@ -448,9 +447,12 @@ diagnostics.
 
 ### Preserve contextual and version-specific scope
 
-F8 in the original Text view selects a translation table; in Hex/Code it opens
-executable information. Hiewbie currently opens executable metadata in all
-three views; the Text translation-table context remains unimplemented. F9 in
+F8 in Text selects a display table. In Hex and Decode, F8 opens executable
+information. The documented XLT 5.40 format has separate output, input, and
+case maps (`hiew_en.txt`, XLT file structure). Hiewbie reads the output map of
+user-supplied files and offers built-in Auto, CP437, CP866, and UTF-8 display.
+The original picker and chart geometry and Unicode settings still need paired
+runtime observations. F9 in
 view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9

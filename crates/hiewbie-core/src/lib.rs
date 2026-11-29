@@ -25,6 +25,7 @@ mod references;
 mod search;
 pub mod strings;
 pub mod symbols;
+pub mod translation;
 
 pub use analysis::{CodeRow, DecodeContext, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
 pub use block::{

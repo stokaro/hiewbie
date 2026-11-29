@@ -19,6 +19,7 @@ mod structures;
 mod symbols;
 #[cfg(test)]
 mod tests;
+mod text_encoding;
 mod text_view;
 #[cfg(windows)]
 mod windows_cursor;
@@ -186,6 +187,7 @@ pub(crate) fn run(
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
+    text_tables: crate::hiew_xlt::TextTables,
 ) -> io::Result<()> {
     let mut guard = TerminalGuard::enter()?;
     if settings.mouse {
@@ -207,6 +209,7 @@ pub(crate) fn run(
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
+    ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     let mut export: Option<BlockExport> = None;
     let mut last_background_frame = Instant::now();
@@ -513,6 +516,7 @@ enum Dialog {
     Help(Help),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
+    TextEncoding(text_encoding::EncodingPicker),
     Analysis(AnalysisDialog),
 }
 
@@ -1552,6 +1556,10 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::Strings(strings) => {
                 self.strings_key(strings, key);
+                return UiAction::Continue;
+            }
+            Dialog::TextEncoding(picker) => {
+                self.text_encoding_key(picker, key);
                 return UiAction::Continue;
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => {

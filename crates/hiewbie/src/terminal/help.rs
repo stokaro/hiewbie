@@ -477,7 +477,7 @@ const TEXT: &[Entry] = &[
     GOTO,
     function("F6", "LnFeed", "Choose the line delimiter"),
     SEARCH,
-    function("F8", "Table", "Choose a character table (planned)"),
+    function("F8", "Table", "Choose a display translation table"),
     FILES,
     QUIT,
     MODULES,

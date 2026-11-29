@@ -13,6 +13,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
 use super::render::{FOCUSED_ROW, HEADER, MARK, dialog_surface};
+use super::text_encoding::{TextDecoder, TextEncoding};
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 
 const LINE_COLUMNS: usize = 512;
@@ -91,13 +92,10 @@ impl TextOptions {
             utf8: utf8_text,
         }
     }
-
-    fn row_bytes(self) -> usize {
-        if self.utf8 { UTF8_ROW_BYTES } else { ROW_BYTES }
-    }
 }
 
 pub(super) struct TextView {
+    pub(super) encoding: TextEncoding,
     options: Option<TextOptions>,
     columns: usize,
     horizontal: usize,
@@ -106,6 +104,7 @@ pub(super) struct TextView {
 impl Default for TextView {
     fn default() -> Self {
         Self {
+            encoding: TextEncoding::default(),
             options: None,
             columns: 79,
             horizontal: 0,
@@ -114,15 +113,20 @@ impl Default for TextView {
 }
 
 impl TextView {
-    fn layout(&self, options: TextOptions) -> TextLayout {
+    fn layout(&self, options: TextOptions) -> TextLayout<'_> {
         TextLayout {
             options,
+            decoder: self.encoding.decoder(options.utf8),
             columns: if options.wrap {
                 self.columns
             } else {
                 LINE_COLUMNS
             },
         }
+    }
+
+    pub(super) fn utf8_detected(&self) -> bool {
+        self.options.is_some_and(|options| options.utf8)
     }
 
     pub(super) fn restore_horizontal(&mut self, column: u16) {
@@ -155,9 +159,9 @@ impl<'a> Unit<'a> {
         }
     }
 
-    fn glyph(self) -> Glyph<'a> {
+    fn glyph(self, decoder: TextDecoder<'_>) -> Glyph<'a> {
         match self {
-            Self::Byte(byte) => Glyph::Single(pc_glyph(byte)),
+            Self::Byte(byte) => Glyph::Single(decoder.glyph(byte)),
             Self::Unicode(text) => match text.as_bytes() {
                 [ascii] => Glyph::Single(pc_glyph(*ascii)),
                 _ if text.contains(unsafe_terminal_character) || text.cell_width() == 0 => {
@@ -179,9 +183,10 @@ impl Glyph<'_> {
     }
 }
 
-struct TextLayout {
+struct TextLayout<'a> {
     options: TextOptions,
     columns: usize,
+    decoder: TextDecoder<'a>,
 }
 
 struct TextReadWindow {
@@ -228,15 +233,23 @@ impl TextReadWindow {
     }
 }
 
-impl TextLayout {
+impl TextLayout<'_> {
+    fn row_bytes(&self) -> usize {
+        if self.decoder.is_utf8() {
+            UTF8_ROW_BYTES
+        } else {
+            ROW_BYTES
+        }
+    }
+
     fn consume<'a>(
         &self,
         bytes: &'a [u8],
         emit: impl FnMut(Range<usize>, Range<usize>, Glyph<'a>),
     ) -> usize {
-        let limit = self.options.row_bytes().min(bytes.len());
+        let limit = self.row_bytes().min(bytes.len());
         let bytes = &bytes[..bytes.len().min(limit + ROW_LOOKAHEAD)];
-        if self.options.utf8 && !bytes.is_ascii() {
+        if self.decoder.is_utf8() && !bytes.is_ascii() {
             let units = bytes.utf8_chunks().flat_map(|chunk| {
                 let graphemes = chunk.valid().graphemes(true).flat_map(|grapheme| {
                     // Unicode groups CRLF. The explicit CR and LF modes still
@@ -285,7 +298,7 @@ impl TextLayout {
             let glyph = if bytes[index] == b'\t' && self.options.tabs {
                 Glyph::Tab
             } else {
-                unit.glyph()
+                unit.glyph(self.decoder)
             };
             let next = column + glyph.columns(column);
             if next > self.columns && matches!(glyph, Glyph::Unicode(_)) && column != 0 {
@@ -309,7 +322,7 @@ impl TextLayout {
         mut offset: u64,
         count: usize,
     ) -> Result<u64, Error> {
-        let mut window = TextReadWindow::new(count, self.options.row_bytes());
+        let mut window = TextReadWindow::new(count, self.row_bytes());
         let length = document.len();
         for _ in 0..count {
             let next = offset + self.next(window.row(document, offset)?) as u64;
@@ -327,7 +340,7 @@ impl TextLayout {
         mut offset: u64,
         mut count: usize,
     ) -> Result<u64, Error> {
-        let row_read = self.options.row_bytes() + ROW_LOOKAHEAD;
+        let row_read = self.row_bytes() + ROW_LOOKAHEAD;
         // Reserve one additional row for finding a preceding line boundary.
         let rows_per_read = (MAX_READ_BYTES - ROW_LOOKAHEAD) / row_read - 1;
         let mut data = Vec::new();
@@ -421,7 +434,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::F(3) => {}
             KeyCode::F(6) => self.dialog = Some(Dialog::LineFeed(options.line_feed)),
-            KeyCode::F(8) => self.notice("Translation tables are not implemented"),
+            KeyCode::F(8) => self.open_text_encoding(),
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
             KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
             KeyCode::Home if !options.wrap => *column = 0,
@@ -500,7 +513,7 @@ impl<S: ByteSource> Ui<S> {
         let scroll = self.text.horizontal().unwrap_or(0);
         let right = scroll + usize::from(body.width.saturating_sub(1));
         let marked = self.editor.block_selection().map(|block| block.range);
-        let mut window = TextReadWindow::new(self.visible_rows, options.row_bytes());
+        let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = cursor;
         for row in 0..self.visible_rows {
             let data = match window.row(self.editor.document_mut(), offset) {
