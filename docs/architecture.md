@@ -341,6 +341,11 @@ those bytes with untouched Blob slices. The browser prepares a separate copy
 for download and keeps the original File and pending edit available. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
+The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest
+execution in a detached runner and passes bounded snapshots and proposed bytes
+across the editor boundary. The editor owns validation and commits only an
+explicitly confirmed proposal through a revision-bound transaction.
+
 ## 7. Verification strategy
 
 Use generated or permissively licensed fixtures with provenance. Store expected

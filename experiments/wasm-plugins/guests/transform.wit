@@ -1,0 +1,5 @@
+package hiewbie:probe@0.1.0;
+
+world transform {
+    export propose: func(input: list<u8>) -> list<u8>;
+}

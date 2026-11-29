@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@bytecodealliance/jco": "1.16.1"
+  },
+  "name": "hiewbie-wasm-plugin-tools",
+  "private": true
+}
