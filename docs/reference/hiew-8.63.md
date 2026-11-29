@@ -264,9 +264,10 @@ shown in the title. Up and Down move that offset by a displayed row. Left and
 Right scroll horizontally and keep the offset fixed. F2 toggles wrapping and
 F6 opens the line-feed selector.
 
-Hiewbie keeps the paired CP437 behavior and also detects UTF-8 Text from a
-bounded 4 KiB prefix. Both paths preserve raw offsets for Goto, Search, and
-view changes. The prefix-based choice of CR/LF, CR, or LF and recognition after
+Hiewbie keeps the paired CP437 behavior, detects UTF-8 Text from a bounded
+4 KiB prefix, and identifies UTF-16LE/BE by its BOM. These paths preserve raw
+offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
+CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
 documents the available delimiters. Exact original classification, scrollbar
 fill, and backward navigation from arbitrary mid-line offsets remain open.
@@ -274,9 +275,9 @@ fill, and backward navigation from arbitrary mid-line offsets remain open.
 
 The supplied profile selects Text initially and overrides the default decoding
 width to 16 bits. These are settings of this distribution, not proof of built-in
-defaults. The 8.63 release notes limit UTF-8 handling to one- and two-byte
-sequences; hiewbie should not adopt that old limitation. Complete Unicode
-display remains planned; existing UTF-8 input and Unicode paths stay supported.
+defaults. The 8.63 release notes describe one- and two-byte UTF-8 sequences.
+Hiewbie supports all valid UTF-8 lengths and UTF-16 surrogate pairs in Text.
+Encoding-aware character editing and Unicode search alignment remain open.
 
 ### File listing
 
@@ -450,9 +451,11 @@ diagnostics.
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
 case maps (`hiew_en.txt`, XLT file structure). Hiewbie reads the output map of
-user-supplied files and offers built-in Auto, CP437, CP866, and UTF-8 display.
-The original picker and chart geometry and Unicode settings still need paired
-runtime observations. F9 in
+user-supplied files and offers built-in Auto, CP437, CP866, UTF-8, and UTF-16
+display. The original XlatTable help documents the F6 Even/Odd control.
+Hiewbie stages this setting for UTF-16 in the chooser and preserves the byte
+offset on confirmation. The original picker and chart geometry and Unicode
+settings still need paired runtime observations. F9 in
 view opens the file list; in edit it saves changes. F10 in
 edit truncates at the cursor; it must never be treated as a universal Quit key.
 The view Escape/F10 timestamp wording and the state immediately after edit F9

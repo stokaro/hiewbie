@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::io;
 use std::rc::Rc;
 
+use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{Document, MemorySource};
 use ratatui::backend::TestBackend;
@@ -1058,6 +1059,160 @@ fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
     assert_eq!(ui.editor.cursor().get(), 2);
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_utf16_bom_decodes_graphemes_and_navigates_by_physical_bytes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    for endian in [Endian::Little, Endian::Big] {
+        let data = utf16_fixture("\u{feff}A\t界🙂e\u{301}\r\nB\nC\rD", endian);
+        let mut ui = ui(&data);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let frame = screen(&mut ui, 80, 25);
+        assert!(
+            frame
+                .lines()
+                .nth(1)
+                .unwrap()
+                .ends_with("A       界 🙂 e\u{301}")
+        );
+        for (column, offset) in [(7, 4), (10, 6), (12, 8), (13, 12)] {
+            assert_eq!(
+                pointer(&mut ui, Down(Left), column, 1),
+                Some(UiAction::Continue)
+            );
+            assert_eq!(ui.editor.cursor().get(), offset);
+        }
+        ui.dispatch(Command::Goto(FileOffset::new(0)));
+        for (offset, next) in [(20, 'B'), (24, 'C'), (28, 'D')] {
+            key(&mut ui, KeyCode::Down);
+            assert_eq!(ui.editor.cursor().get(), offset);
+            assert!(
+                screen(&mut ui, 80, 25)
+                    .lines()
+                    .nth(1)
+                    .unwrap()
+                    .ends_with(next)
+            );
+        }
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(ui.editor.cursor().get(), 24);
+        assert_eq!(bytes(&mut ui), data);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+fn utf16_fixture(text: &str, endian: Endian) -> Vec<u8> {
+    text.encode_utf16()
+        .flat_map(|word| match endian {
+            Endian::Little => word.to_le_bytes(),
+            Endian::Big => word.to_be_bytes(),
+        })
+        .collect()
+}
+
+#[test]
+fn text_utf16_manual_alignment_and_malformed_units_preserve_each_byte() {
+    use hiewbie_core::codepage::pc_glyph;
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let data = [b'~', 4, 0x16, 0xd8, 0, 0, b'B', 0x1b];
+    let mut ui = ui(&data);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let before = screen(&mut ui, 80, 25);
+    for code in [KeyCode::F(8), KeyCode::End, KeyCode::F(6)] {
+        key(&mut ui, code);
+    }
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("Odd")
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    for code in [KeyCode::F(8), KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
+        key(&mut ui, code);
+    }
+    assert_eq!(ui.editor.cursor().get(), 0);
+    let view = screen(&mut ui, 80, 25);
+    let invalid = pc_glyph(0xd8);
+    assert_eq!(view.lines().nth(1).unwrap(), format!("↑~Ж{invalid} B←"));
+    for (column, offset) in [(2, 1), (3, 3), (4, 4), (5, 5), (6, 7)] {
+        assert_eq!(
+            pointer(&mut ui, Down(Left), column, 1),
+            Some(UiAction::Continue)
+        );
+        assert_eq!(ui.editor.cursor().get(), offset);
+    }
+    ui.dispatch(Command::Goto(FileOffset::new(2)));
+    let view = screen(&mut ui, 80, 25);
+    assert_eq!(
+        view.lines().nth(1).unwrap(),
+        format!("↑{}{invalid} B←", pc_glyph(0x16))
+    );
+    assert_eq!(bytes(&mut ui), data);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_utf16_null_delimiter_is_a_code_unit_and_page_navigation_crosses_read_windows() {
+    let data = utf16_fixture("\u{feff}A\0B", Endian::Big);
+    let mut null = ui(&data);
+    null.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut null, 80, 25);
+    key(&mut null, KeyCode::F(6));
+    key(&mut null, KeyCode::F(4));
+    assert_eq!(screen(&mut null, 80, 25).lines().nth(1).unwrap(), "↑A");
+    key(&mut null, KeyCode::Down);
+    assert_eq!(null.editor.cursor().get(), 6);
+
+    let lines: Vec<_> = (0..100)
+        .map(|row| format!("Line {row:03}: {}\r\n", "𐐀".repeat(490)))
+        .collect();
+    let data = utf16_fixture(&format!("\u{feff}{}", lines.concat()), Endian::Little);
+    let offset = |row: usize| {
+        2 + 2 * lines[..row]
+            .iter()
+            .map(|line| line.encode_utf16().count())
+            .sum::<usize>() as u64
+    };
+    let mut long = ui(&data);
+    long.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(
+        screen(&mut long, 80, 51)
+            .lines()
+            .nth(49)
+            .unwrap()
+            .contains("Line 048:")
+    );
+    key(&mut long, KeyCode::Down);
+    assert_eq!(long.editor.cursor().get(), offset(1));
+    key(&mut long, KeyCode::PageDown);
+    assert_eq!(long.editor.cursor().get(), offset(50));
+    assert!(
+        screen(&mut long, 80, 51)
+            .lines()
+            .nth(49)
+            .unwrap()
+            .contains("Line 098:")
+    );
+    key(&mut long, KeyCode::PageUp);
+    assert_eq!(long.editor.cursor().get(), offset(1));
+    for (index, expected) in data.chunks(hiewbie_core::MAX_READ_BYTES).enumerate() {
+        let mut actual = vec![0; expected.len()];
+        let start = FileOffset::new((index * hiewbie_core::MAX_READ_BYTES) as u64);
+        let count = long
+            .editor
+            .document_mut()
+            .read_at(start, &mut actual)
+            .unwrap();
+        assert_eq!(count, expected.len());
+        assert_eq!(actual, expected);
+    }
+    assert!(!long.editor.document().is_dirty());
 }
 
 #[test]
