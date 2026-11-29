@@ -5,26 +5,32 @@ use hiewbie_core::formats::Endian;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{ByteSource, Command, FileOffset};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use ratatui::layout::{Margin, Rect};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::{Margin, Position, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::help::{Help, HelpTopic};
+use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface, dialog_surface,
-    dialog_surface_with_tinted_shadow, render_search_notice, row,
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface,
+    dialog_surface_with_tinted_shadow, render_search_notice, row, text_table_surface,
 };
-use super::{Dialog, Ui, is_control_char};
+use super::{Dialog, Ui, UiAction, is_control_char};
 use crate::hiew_xlt::TextTables;
 
 const DEFAULT_CHART_COLOR: u8 = 0x70;
+const AS_IS: usize = 1;
+const UTF8: usize = 3;
 const LEGACY_UNICODE: usize = 4;
+const EXTENDED_PROFILES: [usize; 4] = [0, 2, 5, 6];
 const OEM_PAGE: u16 = 1;
 const CODE_PAGE_DIGITS: usize = 5;
 const BUILT_IN: [&str; 7] = [
-    "Auto", "As Is", "CP866", "UTF-8", "Unicode", "UTF-16LE", "UTF-16BE",
+    "Auto", "As Is", "CP866", "Utf-8", "Unicode", "UTF-16LE", "UTF-16BE",
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -149,9 +155,9 @@ impl TextEncoding {
                 DetectedEncoding::Utf8 => TextDecoder::Utf8,
                 DetectedEncoding::Utf16(endian) => utf16(endian, None),
             },
-            1 => TextDecoder::Cp437,
+            AS_IS => TextDecoder::Cp437,
             2 => TextDecoder::Cp866,
-            3 => TextDecoder::Utf8,
+            UTF8 => TextDecoder::Utf8,
             LEGACY_UNICODE => utf16(Endian::Little, code_page(selection.page)),
             5 => utf16(Endian::Little, None),
             6 => utf16(Endian::Big, None),
@@ -208,6 +214,12 @@ impl Utf16Decoder {
 
 pub(super) struct EncodingPicker {
     selected: EncodingSelection,
+    choices: Vec<usize>,
+    initial: usize,
+    first: usize,
+    extended: bool,
+    pointer: ListPointer,
+    help: Option<Help>,
     chart: Option<ByteChart>,
     code_page: Option<CodePageInput>,
 }
@@ -281,40 +293,61 @@ impl CodePageInput {
 }
 
 struct ByteChart {
-    index: usize,
     close: Rect,
-    help: Option<Help>,
+    selected: usize,
 }
 
 impl EncodingPicker {
+    fn selected_row(&self) -> usize {
+        self.choices
+            .iter()
+            .position(|&index| index == self.selected.index)
+            .unwrap_or(0)
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         self.code_page.as_ref().is_some_and(|input| !input.invalid)
     }
 
-    pub(super) fn chart_help(&mut self) -> Option<&mut Help> {
-        self.chart.as_mut()?.help.as_mut()
+    pub(super) fn help(&mut self) -> Option<&mut Help> {
+        self.help.as_mut()
     }
 
-    pub(super) fn clear_chart_pointer(&mut self) {
+    pub(super) fn clear_pointer(&mut self) {
+        self.pointer = ListPointer::default();
         if let Some(chart) = &mut self.chart {
             chart.close = Rect::default();
         }
     }
-
-    pub(super) fn chart_close_at(&self, position: ratatui::layout::Position) -> bool {
-        self.chart
-            .as_ref()
-            .is_some_and(|chart| chart.close.contains(position))
-    }
 }
 
 impl<S: ByteSource> Ui<S> {
-    pub(super) fn open_text_encoding(&mut self) {
+    pub(super) fn open_text_encoding(&mut self, extended: bool) {
         if let Err(error) = &self.text.encoding.tables {
             self.notice(Arc::clone(error));
         }
+        let choices: Vec<_> = if extended {
+            EXTENDED_PROFILES.to_vec()
+        } else {
+            std::iter::once(AS_IS)
+                .chain(BUILT_IN.len()..self.text.encoding.count())
+                .chain([LEGACY_UNICODE, UTF8])
+                .collect()
+        };
+        let mut selected = self.text.encoding.selection();
+        let initial = choices
+            .iter()
+            .position(|&index| index == selected.index)
+            .unwrap_or(0);
+        selected.index = choices[initial];
         self.dialog = Some(Dialog::TextEncoding(EncodingPicker {
-            selected: self.text.encoding.selection(),
+            selected,
+            choices,
+            initial,
+            first: 0,
+            extended,
+            pointer: ListPointer::default(),
+            help: None,
             chart: None,
             code_page: None,
         }));
@@ -322,6 +355,14 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn text_encoding_key(&mut self, mut picker: EncodingPicker, key: KeyEvent) {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        picker.pointer.reset();
+        if let Some(help) = &mut picker.help {
+            if help.closes(key) {
+                picker.help = None;
+            }
+            self.dialog = Some(Dialog::TextEncoding(picker));
+            return;
+        }
         if let Some(input) = &mut picker.code_page {
             if key.modifiers.is_empty() && key.code == KeyCode::Enter && !input.invalid {
                 match input
@@ -343,11 +384,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(chart) = &mut picker.chart {
-            if let Some(help) = &mut chart.help {
-                if help.closes(key) {
-                    chart.help = None;
-                }
-            } else if cancel || key.modifiers.is_empty() && key.code == KeyCode::Enter {
+            if cancel || key.modifiers.is_empty() && key.code == KeyCode::Enter {
                 picker.chart = None;
             } else if key.modifiers.is_empty() {
                 let detected = self.text.detected_encoding();
@@ -363,17 +400,19 @@ impl<S: ByteSource> Ui<S> {
                         )
                         .is_unicode()
                 };
+                let row = chart.selected;
                 match key.code {
-                    KeyCode::F(1) => chart.help = Some(Help::new(HelpTopic::TextChart)),
+                    KeyCode::F(1) => picker.help = Some(Help::new(HelpTopic::TextChart)),
                     KeyCode::PageUp => {
-                        if let Some(index) = (1..chart.index).rev().find(is_byte_table) {
-                            chart.index = index;
+                        if let Some(index) = picker.choices[..row].iter().rposition(is_byte_table) {
+                            chart.selected = index;
                         }
                     }
                     KeyCode::PageDown => {
-                        if let Some(index) = (chart.index + 1..encoding.count()).find(is_byte_table)
+                        if let Some(index) =
+                            picker.choices[row + 1..].iter().position(is_byte_table)
                         {
-                            chart.index = index;
+                            chart.selected = row + 1 + index;
                         }
                     }
                     _ => encoding.chart_color = adjust_chart_color(encoding.chart_color, key.code),
@@ -386,41 +425,92 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if key.modifiers.is_empty() {
-            let count = self.text.encoding.count();
+            let row = picker.selected_row();
+            let last = picker.choices.len() - 1;
+            let mut highlighted = row;
             match key.code {
-                KeyCode::Up => picker.selected.index = picker.selected.index.saturating_sub(1),
-                KeyCode::Down => picker.selected.index = (picker.selected.index + 1).min(count - 1),
+                KeyCode::Up => highlighted = row.saturating_sub(1),
+                KeyCode::Down => highlighted = (row + 1).min(last),
+                KeyCode::PageUp | KeyCode::Home => highlighted = 0,
+                KeyCode::PageDown | KeyCode::End => highlighted = last,
+                KeyCode::F(1) => {
+                    picker.help = Some(Help::new(if picker.extended {
+                        HelpTopic::TextEncoding
+                    } else {
+                        HelpTopic::TextTable
+                    }))
+                }
                 KeyCode::F(4) if picker.selected.index == LEGACY_UNICODE => {
                     picker.code_page = Some(CodePageInput::new(picker.selected.page));
                 }
                 KeyCode::F(6) if matches!(self.picker_decoder(&picker), TextDecoder::Utf16(_)) => {
                     picker.selected.odd = !picker.selected.odd;
                 }
-                KeyCode::F(8) => picker.selected.index = (picker.selected.index + 1) % count,
+                KeyCode::F(8) => {
+                    picker.selected.index = picker.choices[(picker.initial + 1) % (last + 1)];
+                    self.apply_text_encoding(picker.selected);
+                    return;
+                }
                 KeyCode::F(9) if !self.picker_decoder(&picker).is_unicode() => {
                     picker.chart = Some(ByteChart {
-                        index: picker.selected.index.max(1),
                         close: Rect::default(),
-                        help: None,
+                        selected: row,
                     });
                 }
-                KeyCode::Home => picker.selected.index = 0,
-                KeyCode::End => picker.selected.index = count - 1,
                 KeyCode::Enter => {
-                    self.text.encoding.select(picker.selected);
-                    if picker.selected.index == LEGACY_UNICODE {
-                        let offset = self.editor.cursor().get();
-                        let aligned = (offset & !1) | u64::from(picker.selected.odd);
-                        if aligned != offset && aligned < self.editor.document().len() {
-                            self.dispatch(Command::Goto(FileOffset::new(aligned)));
-                        }
-                    }
+                    self.apply_text_encoding(picker.selected);
                     return;
                 }
                 _ => {}
             }
+            picker.selected.index = picker.choices[highlighted];
         }
         self.dialog = Some(Dialog::TextEncoding(picker));
+    }
+
+    fn apply_text_encoding(&mut self, selected: EncodingSelection) {
+        self.text.encoding.select(selected);
+        if selected.index == LEGACY_UNICODE {
+            let offset = self.editor.cursor().get();
+            let aligned = (offset & !1) | u64::from(selected.odd);
+            if aligned != offset && aligned < self.editor.document().len() {
+                self.dispatch(Command::Goto(FileOffset::new(aligned)));
+            }
+        }
+    }
+
+    pub(super) fn text_encoding_mouse(
+        &mut self,
+        event: MouseEvent,
+        now: std::time::Instant,
+    ) -> Option<UiAction> {
+        let Some(Dialog::TextEncoding(picker)) = &mut self.dialog else {
+            return None;
+        };
+        if picker.code_page.is_some() {
+            return None;
+        }
+        let code = if let Some(chart) = &picker.chart {
+            (event.modifiers.is_empty()
+                && event.kind == MouseEventKind::Down(MouseButton::Left)
+                && chart.close.contains(Position::new(event.column, event.row)))
+            .then_some(KeyCode::Esc)?
+        } else {
+            match picker.pointer.gesture(event, now)? {
+                ListGesture::Select(row) => {
+                    picker.selected.index = picker.choices[row];
+                    return Some(UiAction::Continue);
+                }
+                ListGesture::Activate(row) => {
+                    picker.selected.index = picker.choices[row];
+                    KeyCode::Enter
+                }
+                ListGesture::Scroll(true) => KeyCode::Down,
+                ListGesture::Scroll(false) => KeyCode::Up,
+                ListGesture::Close => KeyCode::Esc,
+            }
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
 
     fn picker_decoder(&self, picker: &EncodingPicker) -> TextDecoder<'_> {
@@ -429,29 +519,40 @@ impl<S: ByteSource> Ui<S> {
             .decoder_for(picker.selected, self.text.detected_encoding())
     }
 
-    pub(super) fn text_encoding_labels(&self, picker: &EncodingPicker) -> [&'static str; 10] {
-        let mut labels = [""; 10];
-        if picker.code_page.is_some() {
-            return labels;
+    pub(super) fn text_encoding_labels(
+        &self,
+        picker: &EncodingPicker,
+    ) -> ([&'static str; 12], [usize; 3]) {
+        let mut labels = [""; 12];
+        if picker.code_page.is_some() || picker.help.is_some() {
+            return (labels, [0; 3]);
         }
+        labels[0] = "Help";
         if picker.chart.is_some() {
-            labels[0] = "Help";
-        } else {
-            labels[7] = "Next";
-            let decoder = self.picker_decoder(picker);
-            if matches!(decoder, TextDecoder::Utf16(_)) {
-                if picker.selected.index == LEGACY_UNICODE {
-                    labels[3] = "CodePg";
-                    labels[5] = if picker.selected.odd { "Even" } else { "Odd" };
-                } else {
-                    labels[5] = picker.selected.alignment_label();
-                }
-            }
-            if !decoder.is_unicode() {
-                labels[8] = "Table";
-            }
+            return (labels, [0; 3]);
         }
-        labels
+        labels[7] = "Next";
+        let decoder = self.picker_decoder(picker);
+        let legacy = picker.selected.index == LEGACY_UNICODE;
+        let utf16 = matches!(decoder, TextDecoder::Utf16(_));
+        let alignment = if picker.selected.odd { "Even" } else { "Odd" };
+
+        if !picker.extended {
+            labels[3] = "CodePg";
+            labels[5] = alignment;
+            labels[8] = "Table";
+            return (
+                labels,
+                [
+                    if legacy { 0 } else { 4 },
+                    if legacy { 0 } else { 6 },
+                    if decoder.is_unicode() { 9 } else { 0 },
+                ],
+            );
+        }
+        labels[5] = if utf16 { alignment } else { "" };
+        labels[8] = if decoder.is_unicode() { "" } else { "Table" };
+        (labels, [0; 3])
     }
 
     pub(super) fn render_text_encoding(&mut self, frame: &mut Frame<'_>, area: Rect) {
@@ -461,30 +562,54 @@ impl<S: ByteSource> Ui<S> {
         let encoding = &self.text.encoding;
         if let Some(chart) = &mut picker.chart {
             let selection = EncodingSelection {
-                index: chart.index,
+                index: picker.choices[chart.selected],
                 ..picker.selected
             };
             chart.close = render_byte_chart(
                 frame,
                 area,
-                encoding.name(chart.index),
+                encoding.name(selection.index.max(AS_IS)),
                 encoding.decoder_for(selection, self.text.detected_encoding()),
                 encoding.chart_color,
             );
             return;
         }
-        let content = dialog_surface(
+        let title = if picker.extended {
+            " Encoding "
+        } else {
+            " Select table "
+        };
+        let surface = text_table_surface(
             frame,
             area,
-            30,
-            encoding.count() as u16 + 4,
-            Line::from(" Select table ").centered(),
-            HEADER,
-        )
-        .inner(Margin::new(1, 0));
-        let rows = usize::from(content.height);
-        let first = picker.selected.index.saturating_sub(rows.saturating_sub(1));
-        for (row, index) in (first..encoding.count()).take(rows).enumerate() {
+            picker.choices.len() as u16 + 4,
+            Line::from(title).centered(),
+        );
+        let mut content = surface.content.inner(Margin::new(1, 0));
+        if !picker.extended {
+            // The reference reserves eight console rows outside the scrolling
+            // list, even when the fixed frame has room for another row.
+            let height = content.height.min(area.height.saturating_sub(8).max(3));
+            content.y += (content.height - height) / 2;
+            content.height = height;
+        }
+        let visible = usize::from(content.height).max(1);
+        let selected = picker.selected_row();
+        let first = selected.saturating_sub(visible - 1);
+        picker.first = picker
+            .first
+            .clamp(first, selected)
+            .min(picker.choices.len().saturating_sub(visible));
+        picker
+            .pointer
+            .frame(content, picker.first, picker.choices.len(), surface.close);
+        for (row, &index) in picker
+            .choices
+            .iter()
+            .skip(picker.first)
+            .take(usize::from(content.height))
+            .enumerate()
+        {
             let style = if index == picker.selected.index {
                 FOCUSED_ROW
             } else {

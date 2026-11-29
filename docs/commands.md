@@ -453,17 +453,21 @@ delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
 offsets for Goto, Search, and mode changes.
 
-F8 opens the Text translation chooser. Auto detects UTF-16LE and UTF-16BE
-from a BOM and otherwise uses the existing UTF-8 detection.
-As Is uses CP437 console glyphs, CP866 uses DOS Cyrillic, and UTF-8 selects
-Unicode decoding explicitly with a byte fallback for malformed sequences.
-Select UTF-16LE or UTF-16BE explicitly for files without a BOM. F6 inside the
-chooser switches UTF-16 code-unit alignment between even and odd offsets.
+F8 opens the Text table chooser with As Is, entries from the local XLT,
+Unicode, and Utf-8 in the original order. As Is displays CP437 console
+glyphs. Utf-8 selects direct Unicode decoding with a byte fallback.
+Ctrl+F8 opens the separate encoding list for Auto, CP866, UTF-16LE, and
+UTF-16BE. Auto detects UTF-16 from a BOM and otherwise uses the existing
+UTF-8 detection. Select a UTF-16 byte order explicitly for files without a
+BOM. F6 in the encoding list offers even or odd alignment for UTF-16.
 F6 in the Text view still selects line endings. In UTF-16, line feeds and NUL
 delimiters are whole code units. Lone surrogates, a byte at a misaligned
 starting offset, and a trailing byte use the PC glyph fallback for each byte.
-Arrows or F8 move the highlight, Enter applies it, and Esc cancels. F9 shows
-the selected single-byte chart with sixteen rows and columns. Page Up and
+Arrow keys, Home, End, Page Up, and Page Down move the highlight.
+Enter and a double-click apply the highlighted row. F8 Next applies the
+table following the confirmed one and closes the chooser. Esc or the close
+control cancels. F1 opens contextual Help. F9 shows the selected single-byte
+chart with sixteen rows and columns. Page Up and
 Page Down preview adjacent single-byte tables. Up and Down change the preview
 background. Left and Right change the preview foreground. The color sample
 persists across chart openings. F1 opens chart Help. Enter, Esc, or the close

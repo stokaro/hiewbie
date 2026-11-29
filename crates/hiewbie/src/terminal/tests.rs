@@ -1004,7 +1004,7 @@ fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
     key(&mut ui, KeyCode::F(8));
     let chooser = screen(&mut ui, 80, 25);
     assert!(chooser.contains("Select table") && chooser.contains("Demo"));
-    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("80  Q"));
     key(&mut ui, KeyCode::Esc);
@@ -1014,7 +1014,7 @@ fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
 
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::End);
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(8));
     let view = screen(&mut ui, 80, 25);
     assert_eq!(view.lines().nth(1).unwrap(), "↑QZ");
     assert!(view.lines().nth(2).unwrap().ends_with('Q'));
@@ -1027,6 +1027,134 @@ fn text_f8_previews_and_applies_xlt_output_without_reinterpreting_line_feeds() {
 }
 
 #[test]
+fn text_f8_matches_the_picker_cells_and_keeps_modal_mouse_input_scoped() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEventKind::{Down, Up},
+    };
+    use ratatui::style::Color;
+
+    let fixture = b"\x80Z";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let original = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(8));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    for (x, y, symbol, fg, bg) in [
+        (50, 9, "[", Color::DarkGray, Color::Cyan),
+        (29, 10, "╔", Color::Black, Color::Cyan),
+        (50, 10, "╗", Color::Black, Color::Cyan),
+        (31, 11, "A", Color::White, Color::Black),
+        (48, 11, " ", Color::White, Color::Black),
+        (49, 11, " ", Color::Black, Color::Cyan),
+        (31, 12, "U", Color::Blue, Color::Cyan),
+        (31, 13, "U", Color::Blue, Color::Cyan),
+        (53, 10, " ", Color::Cyan, Color::Black),
+        (26, 24, "C", Color::Gray, Color::Cyan),
+        (42, 24, "O", Color::Gray, Color::Cyan),
+        (66, 24, "T", Color::Black, Color::Cyan),
+    ] {
+        let cell = &buffer[(x, y)];
+        assert_eq!(
+            (cell.symbol(), cell.fg, cell.bg),
+            (symbol, fg, bg),
+            "cell {x},{y}"
+        );
+    }
+
+    key(&mut ui, KeyCode::F(4));
+    assert!(!ui.has_input_caret());
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 32, 12),
+        Some(UiAction::Continue)
+    );
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(31, 12)].bg, Color::Black);
+    assert_eq!(buffer[(26, 24)].fg, Color::Black);
+    assert_eq!(buffer[(66, 24)].fg, Color::Gray);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[XlatTable]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Select table"));
+    assert_eq!(pointer(&mut ui, Down(Left), 50, 9), None);
+    assert_eq!(pointer(&mut ui, Up(Left), 50, 9), Some(UiAction::Continue));
+    assert_eq!(screen(&mut ui, 80, 25), original);
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn text_f8_keeps_the_last_table_reachable_across_resize() {
+    let mut xlt = vec![0; 16 + 15 * 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    for (table, record) in xlt[16..].chunks_exact_mut(784).enumerate() {
+        let name = format!("Table {:02}", table + 1);
+        record[..name.len()].copy_from_slice(name.as_bytes());
+    }
+    let mut ui = ui(b"sample");
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    let tall = screen(&mut ui, 100, 30);
+    assert!(tall.lines().nth(5).unwrap().contains("Select table"));
+    assert!(tall.lines().nth(7).unwrap().contains("Table 01"));
+    assert!(tall.lines().nth(21).unwrap().contains("Table 15"));
+    assert!(tall.lines().nth(23).unwrap().contains("Utf-8"));
+    assert!(tall.lines().last().unwrap().ends_with("▒▒▒▒"));
+
+    let standard = screen(&mut ui, 80, 25);
+    assert!(
+        standard
+            .lines()
+            .nth(20)
+            .unwrap()
+            .contains("Unicode OEM/Even")
+    );
+    assert!(!standard.contains("Utf-8"));
+    key(&mut ui, KeyCode::PageDown);
+    let last = screen(&mut ui, 80, 25);
+    assert!(last.lines().nth(20).unwrap().contains("Utf-8"));
+    assert!(!last.contains("As Is"));
+    key(&mut ui, KeyCode::PageUp);
+    assert_eq!(screen(&mut ui, 80, 25), standard);
+
+    let short = screen(&mut ui, 80, 24);
+    assert!(
+        short
+            .lines()
+            .nth(3)
+            .unwrap()
+            .contains("║                    ║")
+    );
+    assert!(short.lines().nth(4).unwrap().contains("As Is"));
+    assert!(short.lines().nth(19).unwrap().contains("Table 15"));
+    assert!(
+        short
+            .lines()
+            .nth(20)
+            .unwrap()
+            .contains("║                    ║")
+    );
+    assert!(!short.contains("Unicode OEM/Even"));
+
+    key(&mut ui, KeyCode::End);
+    let narrow = screen(&mut ui, 48, 10);
+    assert!(narrow.contains("Table 15") && narrow.contains("Utf-8"));
+    key(&mut ui, KeyCode::Home);
+    let first = screen(&mut ui, 48, 10);
+    assert!(first.contains("As Is") && first.contains("Table 01"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("Select table"));
+}
+
+#[test]
 fn text_byte_chart_matches_the_reference_grid_and_keeps_preview_state_separate() {
     use hiewbie_core::codepage::pc_glyph;
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
@@ -1036,7 +1164,7 @@ fn text_byte_chart_matches_the_reference_grid_and_keeps_preview_state_separate()
     let mut ui = ui(fixture);
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let original = screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(8));
+    control(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(9));
 
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
@@ -1099,7 +1227,7 @@ fn text_byte_chart_matches_the_reference_grid_and_keeps_preview_state_separate()
         pointer(&mut ui, Down(Left), 66, 2),
         Some(UiAction::Continue)
     );
-    assert!(screen(&mut ui, 80, 25).contains("Select table"));
+    assert!(screen(&mut ui, 80, 25).contains("Encoding"));
 
     key(&mut ui, KeyCode::F(9));
     let reopened = screen(&mut ui, 80, 25);
@@ -1122,8 +1250,7 @@ fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
     let mut ui = ui(fixture);
     ui.dispatch(Command::SetMode(ViewMode::Text));
     screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::Down);
+    control(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert!(
@@ -1134,7 +1261,7 @@ fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
             .ends_with('А')
     );
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::Enter);
     assert!(
         screen(&mut ui, 80, 25)
@@ -1161,9 +1288,7 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     let initial = screen(&mut ui, 80, 25);
     let open = |ui: &mut Ui<MemorySource>| {
         key(ui, KeyCode::F(8));
-        for _ in 0..4 {
-            key(ui, KeyCode::Down);
-        }
+        key(ui, KeyCode::Down);
     };
     open(&mut ui);
     assert!(screen(&mut ui, 80, 25).contains("Unicode OEM/Even"));
@@ -1283,7 +1408,8 @@ fn text_utf16_manual_alignment_and_malformed_units_preserve_each_byte() {
     let mut ui = ui(&data);
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let before = screen(&mut ui, 80, 25);
-    for code in [KeyCode::F(8), KeyCode::End, KeyCode::F(6)] {
+    control(&mut ui, KeyCode::F(8));
+    for code in [KeyCode::End, KeyCode::F(6)] {
         key(&mut ui, code);
     }
     assert!(
@@ -1291,11 +1417,12 @@ fn text_utf16_manual_alignment_and_malformed_units_preserve_each_byte() {
             .lines()
             .last()
             .unwrap()
-            .contains("Odd")
+            .contains("Even")
     );
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), before);
-    for code in [KeyCode::F(8), KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
+    control(&mut ui, KeyCode::F(8));
+    for code in [KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
         key(&mut ui, code);
     }
     assert_eq!(ui.editor.cursor().get(), 0);

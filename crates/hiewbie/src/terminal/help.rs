@@ -20,7 +20,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
-            Dialog::TextEncoding(picker) => picker.chart_help(),
+            Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
@@ -39,6 +39,8 @@ pub(super) enum HelpTopic {
     Edit(ViewMode),
     Search,
     TextChart,
+    TextTable,
+    TextEncoding,
     Assembly,
     PeHeader,
     PeSections,
@@ -62,6 +64,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search => "[FindEdit]",
             Self::TextChart => "[XlatChart]",
+            Self::TextTable => "[XlatTable]",
+            Self::TextEncoding => "[Encoding]",
             Self::Assembly => "[Assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
@@ -85,6 +89,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
             Self::Search => [FIND, &[], &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
+            Self::TextTable => [TEXT_TABLE, &[], &[]],
+            Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
@@ -323,6 +329,20 @@ impl Entry {
     }
 }
 
+const TEXT_TABLE: &[Entry] = &[
+    function("F4", "CodePg", "Edit the Unicode output code page"),
+    function("F6", "Even/Odd", "Set Unicode byte alignment"),
+    function("F8", "Next", "Apply the table after the current one"),
+    function("F9", "Table", "Inspect a single-byte table"),
+];
+
+const TEXT_ENCODING: &[Entry] = &[
+    key("Enter", "Apply the highlighted encoding"),
+    function("F6", "Even/Odd", "Set UTF-16 byte alignment"),
+    function("F8", "Next", "Apply the encoding after the current one"),
+    function("F9", "Table", "Inspect a single-byte profile"),
+];
+
 const TEXT_CHART: &[Entry] = &[
     key("Up/Down", "Change the background color"),
     key("Left/Right", "Change the foreground color"),
@@ -489,6 +509,7 @@ const TEXT: &[Entry] = &[
     function("F6", "LnFeed", "Choose the line delimiter"),
     SEARCH,
     function("F8", "Table", "Choose a display translation table"),
+    function("Ctrl-F8", "", "Choose Auto, CP866, or direct UTF-16"),
     FILES,
     QUIT,
     MODULES,

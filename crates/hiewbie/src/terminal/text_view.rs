@@ -633,7 +633,7 @@ impl<S: ByteSource> Ui<S> {
                 let decoder = self.text.encoding.decoder(options.detected);
                 self.dialog = Some(Dialog::LineFeed(options.line_feed_for(decoder)));
             }
-            KeyCode::F(8) => self.open_text_encoding(),
+            KeyCode::F(8) => self.open_text_encoding(false),
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
             KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
             KeyCode::Home if !options.wrap => *column = 0,
