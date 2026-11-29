@@ -2239,3 +2239,97 @@ mod assembly_tests;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;
+
+#[test]
+fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
+    let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
+    let mut ui = ui(&original);
+    control(&mut ui, KeyCode::F(5));
+    assert!(ui.has_input_caret());
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("╔") && prompt.contains(" Base "));
+    assert!(prompt.contains("Signed hex or *address at cursor"));
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let hex = screen(&mut ui, 80, 25);
+    assert!(hex.lines().next().unwrap().contains("B"));
+    assert!(hex.contains("00000100:  EB 04"));
+    key(&mut ui, KeyCode::Enter);
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains("00000100: EB04"), "{code}");
+    assert!(code.contains("000000106 --↓1"), "{code}");
+    key(&mut ui, KeyCode::Char('1'));
+    assert_eq!(ui.editor.cursor().get(), 6);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "6");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    control(&mut ui, KeyCode::Char('x'));
+    control(&mut ui, KeyCode::Char('x'));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.display_base().delta(), -6);
+    assert_eq!(ui.editor.cursor().get(), 6);
+    let anchored = screen(&mut ui, 80, 25);
+    assert!(anchored.lines().next().unwrap().contains("00000000"));
+    assert!(anchored.contains("-00000006: EB04"), "{anchored}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.lines().next().unwrap().contains("00000000"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
+    let original = [0x90; 64];
+    let mut ui = ui(&original);
+    control(&mut ui, KeyCode::Char('x'));
+    type_text(&mut ui, "-10");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), -16);
+    assert!(screen(&mut ui, 80, 25).contains("-00000010:  90"));
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "*xyz");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    let invalid = screen(&mut ui, 80, 25);
+    assert!(invalid.contains("expected hexadecimal"), "{invalid}");
+    let (line, column) = invalid
+        .lines()
+        .enumerate()
+        .find_map(|(line, text)| {
+            let before = text.split_once("*xyz")?.0;
+            Some((line as u16, before.chars().count() as u16))
+        })
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal
+        .backend_mut()
+        .assert_cursor_position((column + 4, line));
+    assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.display_base().delta(), -16);
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "FFFFFFFFFFFFFFFF");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Right);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("!????????`????????")
+    );
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), 0);
+    assert!(screen(&mut ui, 80, 25).contains("00000000:  90"));
+    assert_eq!(bytes(&mut ui), original);
+}

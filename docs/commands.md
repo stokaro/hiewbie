@@ -39,6 +39,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
+| `view.open-display-base` | None | Request the Base prompt in Hex or Code view |
+| `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
 | `analysis.set-raw-base` | `VirtualAddress` | Set the address of file byte zero and enable raw interpretation |
 | `analysis.set-raw` | `bool` | Enable raw interpretation, or restore parsed mapping and clear the raw base |
 | `analysis.find-references` | None | Start an x86 scan for the current address |
@@ -102,6 +104,30 @@ share `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`.
 The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
+
+### Display base
+
+Press Ctrl+F5 in Hex or Decode to open Base. Ctrl+X is the terminal fallback.
+Enter a signed hexadecimal displacement or use the decimal suffix `t`.
+For example, `100` shows a file that starts at offset zero at address 0100h.
+Use `*95` to show the current position at address 95h. Press Ctrl+F5 again
+inside the prompt to show the current position at zero, or enter `0` to clear
+the displacement. Escape leaves the current display base in place.
+
+The title marks a nonzero display base with B. Hex and Decode apply it to row
+addresses, the Text title applies it to its file position, and x86 Decode
+also adjusts the displayed direct branch target. Negative addresses keep a
+leading minus sign. Labels beyond the 64-bit display range show `!?` instead
+of wrapping. Goto, bookmarks, branch following, and the decoder use their
+original addresses. The displacement lasts for the open document, including
+view changes and saves. Each newly opened document starts with zero.
+
+For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
+`100` in Base. This reproduces the documented display convention. The byte at
+0100h remains at file offset zero. Automatic COM recognition and a separate
+DOS loader mapping are tracked under #66.
+
+[Terminal recording](evidence/native-display-base.cast)
 
 ### String collection
 

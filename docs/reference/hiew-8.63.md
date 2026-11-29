@@ -355,6 +355,20 @@ latest hit without stopping at the original target.
 
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
+### Display base
+
+For H17, the supplied English and Russian manuals describe a constant added to
+displayed addresses and jumps. The current-position form takes a target after
+`*`. Two Ctrl+F5 presses target zero. The Russian manual points to the feature
+for presenting a COM file at 0100h. The contextual `[Base]` help describes
+confirming and canceling the input.
+
+Hiewbie uses a document-scoped signed displacement and keeps physical navigation
+and decoder addresses independent. Candidate terminal tests cover positive and
+negative display values, cancel, zero anchoring, and x86 branch navigation.
+Original Base panel cells and its persistence across sessions still require
+paired Windows evidence.
+
 ### Navigation state is richer than a single cursor
 
 HIEW keeps up to eight screen bookmarks per Text, Hex, and Decode view. A

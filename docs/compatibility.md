@@ -82,6 +82,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Hex edit | Tab | Switch hex/character input |
 | Code edit | Enter / F2 | Open assembler |
 | View | F5 | Goto |
+| Hex / Code view | Ctrl+F5 | Set the display base, including the current-position form |
 | Hex view | F6 | Find data reference |
 | Code view | F6 / Ctrl+F6 | References / next reference |
 | Code view | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |

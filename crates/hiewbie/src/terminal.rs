@@ -366,6 +366,7 @@ enum EntryColumn {
 enum PromptKind {
     Goto,
     RawBase,
+    DisplayBase,
 }
 
 struct InputDialog {
@@ -526,6 +527,10 @@ impl<S: ByteSource> Ui<S> {
             Ok(Effect::OpenCalculator) => {
                 self.calculator.reopen();
                 self.dialog = Some(Dialog::Calculator);
+                UiAction::Continue
+            }
+            Ok(Effect::OpenDisplayBase) => {
+                self.open_prompt(PromptKind::DisplayBase);
                 UiAction::Continue
             }
             Ok(Effect::OpenStrings) => {
@@ -1047,6 +1052,9 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match key.code {
+            KeyCode::F(5) | KeyCode::Char('x' | 'X') if key.modifiers == KeyModifiers::CONTROL => {
+                self.dispatch(Command::OpenDisplayBase)
+            }
             KeyCode::F(1)
                 if key.modifiers == KeyModifiers::CONTROL && !self.editor.is_editing() =>
             {
@@ -1209,6 +1217,14 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         match key.code {
+            KeyCode::F(5) | KeyCode::Char('x' | 'X')
+                if input.kind == PromptKind::DisplayBase
+                    && key.modifiers == KeyModifiers::CONTROL =>
+            {
+                return self.dispatch(Command::SetDisplayBase(
+                    hiewbie_core::DisplayBaseRequest::CurrentAt(0),
+                ));
+            }
             KeyCode::Enter => match self.apply_prompt(&input) {
                 Ok(()) => return UiAction::Continue,
                 Err(error) => input.error = Some(escaped_text(&error)),
@@ -1248,6 +1264,19 @@ impl<S: ByteSource> Ui<S> {
                     .map_err(|error| error.to_string())?;
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
+            }
+            PromptKind::DisplayBase => {
+                let request =
+                    hiewbie_core::DisplayBaseRequest::parse(&prompt.input).map_err(|error| {
+                        match error {
+                            hiewbie_core::Error::InvalidGoto(reason) => reason.to_owned(),
+                            error => error.to_string(),
+                        }
+                    })?;
+                self.editor
+                    .dispatch(Command::SetDisplayBase(request))
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
             }
             PromptKind::RawBase => {
                 let base = analysis::parse_base(&prompt.input)?;

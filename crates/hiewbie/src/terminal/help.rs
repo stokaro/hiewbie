@@ -259,7 +259,7 @@ const ADD_NAME: Entry = function("Alt-F12", "AddNam", "Name an address (planned)
 const IMPORT: Entry = function("Ctrl-F2", "GetBlk", "Import bytes from a file (planned)");
 const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Reload the current buffer (planned)");
-const BASE: Entry = function("Ctrl-F5", "Base", "Set an address base (planned)");
+const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
 const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte (planned)");
 const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line files");
 const SAVE_STATE: Entry = function("Ctrl-F10", "SavSta", "Store the file session (planned)");
@@ -349,6 +349,7 @@ const HEX_MORE: &[Entry] = &[
     key("Ctrl-* / Ctrl-K", "Mark every byte"),
     key("Alt-*", "Adjust the marked range"),
     key("[ / ]", "Go to the start or end of the block"),
+    key("Ctrl-X", "Open Base without the function-key chord"),
 ];
 
 const TEXT: &[Entry] = &[
@@ -457,6 +458,7 @@ const CODE_MORE: &[Entry] = &[
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),
     key("Shift-F1 / Ctrl-A", "Choose decoder, endian, or raw base"),
+    key("Ctrl-X", "Open Base without the function-key chord"),
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[

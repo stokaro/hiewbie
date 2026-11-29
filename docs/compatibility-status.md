@@ -36,7 +36,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | --- | --- | --- |
 | UI-001 | Implemented | [A], [T], [P], [Observation]: Text/Hex/Code share the document and cursor; the observed original preserves position across Enter cycling. |
 | UI-002 | Partial | [T], [P], [Commands], [Reference], [Observation]: separate F4 choice/Enter cycle, edit restores, Shift+F7 and Code/header/profile bindings; full modifier and command matrix remains unverified. |
-| UI-003 | Partial | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors now have paired Windows evidence. Decoder profile, overrides, and full state coverage remain open. |
+| UI-003 | Partial | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors now have paired Windows evidence. [Base replay] covers a distinct display-base marker and signed addresses. Decoder profile, overrides, and full state coverage remain open. |
 | UI-004 | Partial | [A], [T]: the cursor survives all three views. Branch return restores position and interpretation. Screen bookmarks restore mode-specific viewport state [Bookmark observation]. Other per-view navigation behavior remains open. |
 | UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. Transient modifier and other overlay details remain open. |
 | UI-006 | Partial | [T], [Commands], [Hex observation]: Hex uses the observed F-key label positions and dims unsupported commands. Contextual Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Other dialog bars, modes, and modifier layers remain open. |
@@ -101,7 +101,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | ADDR-001 | Implemented | [F], [A]: distinct FileOffset, VirtualAddress, Rva and SliceOffset types with explicit translations. |
 | ADDR-002 | Implemented | [C], [N], [F], [A], [D], [Fuzz]: checked u64 file/mapping arithmetic, offsets beyond 4 GiB, decoder PC-width semantics and an independent u128 address oracle. |
-| ADDR-003 | Partial | [A], [T], [ACLI]: FO, mapped VA and raw-base context are visible; branch history restores interpretation; annotations pending. |
+| ADDR-003 | Partial | [A], [T], [ACLI]: FO, mapped VA and raw-base context are visible; [Base replay] covers a signed presentation displacement independent of mapped targets. Branch history restores interpretation. Annotation domains remain open. |
 | ADDR-004 | Implemented | [F], [A], [T]: unmapped, zero-fill and ambiguous virtual destinations fail explicitly without moving the cursor. |
 | ADDR-005 | Implemented | [F], [Mach-O], [TE], [Records]: current readers check complete extents, overflow and truncated tables; overlapping mappings remain inspectable but translation reports ambiguity; structure targets validate full spans. |
 | ADDR-006 | Implemented | [F], [Mach-O], [Structure commands], [Structures CLI], [P]: selected fat member maps through validated provenance to global offsets; structure selections reject stale members/generations; nested fat containers remain unsupported. |
@@ -184,7 +184,8 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
-| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
+| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Base replay]: evidence/native-display-base.cast
+[Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 
 ## META
