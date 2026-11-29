@@ -1105,6 +1105,26 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def utf16_text_lines(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for endian in ("le", "be"):
+        path = directory / f"utf16-{endian}.txt"
+        original = "\ufeffStart\r\nЖ🙂\nFinish".encode(f"utf-16-{endian}")
+        path.write_bytes(original)
+        mtime = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"UTF-16 {endian.upper()} by BOM") as session:
+            before = len(session.output)
+            session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"Finish")
+            output = session.output[before:]
+            if b"Start" not in output or "Ж🙂".encode() not in output:
+                session.fail("UTF-16 rows or the surrogate pair did not display")
+            session.send(DOWN, "Move to the next UTF-16 row", expect_output="Ж🙂".encode())
+            session.send(UP, "Return to the first UTF-16 row", expect_output=b"Start")
+            session.send(ESC, "Exit", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime)
+
+
 def unicode_text_lines(binary: Path, directory: Path) -> None:
     directory.mkdir()
     for name, delimiter in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
@@ -2083,6 +2103,8 @@ def main() -> int:
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
             unicode_text_lines(binary, root / "unicode-text")
+            utf16_text_lines(binary, root / "utf16-text")
+            print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             text_translation_table(binary, root / "text-translation-table")
             tall_text_viewport(binary, root / "tall-text-viewport")
             print("PASS: UTF-8 Text with CR/LF, CR, and LF preserves bytes and timestamps")

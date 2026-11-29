@@ -20,6 +20,7 @@ use super::render::{
     FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
     render_full_function_bar,
 };
+use super::text_encoding::EncodingSelection;
 use super::{TerminalGuard, Ui, escaped_text, is_control_char, ui_for_picked_file};
 
 const MAX_RECENT: usize = 64;
@@ -31,7 +32,7 @@ struct Position {
     mode: ViewMode,
     offset: FileOffset,
     top: u64,
-    text_encoding: usize,
+    text_encoding: EncodingSelection,
 }
 
 impl Position {
@@ -40,7 +41,7 @@ impl Position {
             mode: ui.editor.mode(),
             offset: ui.editor.cursor(),
             top: ui.top,
-            text_encoding: ui.text.encoding.current(),
+            text_encoding: ui.text.encoding.selection(),
         }
     }
 

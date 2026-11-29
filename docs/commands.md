@@ -453,9 +453,15 @@ delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
 offsets for Goto, Search, and mode changes.
 
-F8 opens the Text translation chooser. Auto uses the existing UTF-8 detection.
+F8 opens the Text translation chooser. Auto detects UTF-16LE and UTF-16BE
+from a BOM and otherwise uses the existing UTF-8 detection.
 As Is uses CP437 console glyphs, CP866 uses DOS Cyrillic, and UTF-8 selects
 Unicode decoding explicitly with a byte fallback for malformed sequences.
+Select UTF-16LE or UTF-16BE explicitly for files without a BOM. F6 inside the
+chooser switches UTF-16 code-unit alignment between even and odd offsets.
+F6 in the Text view still selects line endings. In UTF-16, line feeds and NUL
+delimiters are whole code units. Lone surrogates, a byte at a misaligned
+starting offset, and a trailing byte use the PC glyph fallback for each byte.
 Arrows or F8 move the highlight, Enter applies it, and Esc cancels. F9 shows
 the selected single-byte chart. Esc returns from the chart to the chooser.
 The choice follows the current file when reopening it through History.

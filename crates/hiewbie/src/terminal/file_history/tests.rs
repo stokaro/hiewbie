@@ -22,7 +22,11 @@ fn tab_preserves_history_order_and_restores_the_document_position() {
     let b = fixture(root.path(), "b.bin", &[2; 0x300]);
     let c = fixture(root.path(), "c.bin", &[3; 0x300]);
     let mut ui = open(&a, true);
-    ui.text.encoding.select(2);
+    for code in [KeyCode::F(8), KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+    let selected_encoding = ui.text.encoding.selection();
+    assert_ne!(selected_encoding, EncodingSelection::default());
     ui.dispatch(Command::SetMode(ViewMode::Hex));
     ui.dispatch(Command::Goto(FileOffset::new(0x221)));
     ui.top = 0x200;
@@ -32,7 +36,7 @@ fn tab_preserves_history_order_and_restores_the_document_position() {
     assert_eq!(active_path(&ui), b);
     assert_eq!(ui.editor.mode(), ViewMode::Text);
     assert_eq!(ui.editor.cursor().get(), 0);
-    assert_eq!(ui.text.encoding.current(), 0);
+    assert_eq!(ui.text.encoding.selection(), EncodingSelection::default());
     files.advance(&mut ui, FileNavigation::NextArgument);
     assert_eq!(active_path(&ui), c);
     assert!(ui.editor.is_read_only());
@@ -44,7 +48,7 @@ fn tab_preserves_history_order_and_restores_the_document_position() {
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
     assert_eq!(ui.editor.cursor().get(), 0x221);
     assert_eq!(ui.top, 0x200);
-    assert_eq!(ui.text.encoding.current(), 2);
+    assert_eq!(ui.text.encoding.selection(), selected_encoding);
     assert_eq!(
         files
             .recent
