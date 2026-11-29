@@ -340,6 +340,13 @@ impl PendingReplacement {
         // file or its parent. Capture the new source fingerprint after both.
         #[cfg(test)]
         fail_at(Fault::ReplacedSync).map_err(SaveError::ReplacedButRefreshFailed)?;
+        // Flush the UFS directory's rename before flushing the inode whose
+        // link metadata the rename updates. The stage data was synced earlier.
+        #[cfg(target_os = "freebsd")]
+        sync_directory(&self.journal)
+            .and_then(|()| self.staged_file.sync_all())
+            .map_err(SaveError::ReplacedButRefreshFailed)?;
+        #[cfg(not(target_os = "freebsd"))]
         self.staged_file
             .sync_all()
             .and_then(|()| sync_directory(&self.journal))
