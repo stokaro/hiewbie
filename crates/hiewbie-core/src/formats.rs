@@ -26,6 +26,8 @@ mod te;
 #[cfg(test)]
 mod dos_tests;
 #[cfg(test)]
+mod elf_structure_tests;
+#[cfg(test)]
 mod macho_tests;
 #[cfg(test)]
 mod ne_tests;
@@ -41,6 +43,9 @@ pub const MAX_FORMAT_READ_BYTES: usize = 1024 * 1024;
 /// Cumulative format read budget when inspecting an ELF program table with
 /// more than `MAX_FORMAT_ENTRIES` entries.
 pub const MAX_ELF_PROGRAM_READ_BYTES: usize = 8 * 1024 * 1024;
+/// Cumulative read budget for extended ELF header tables and their metadata.
+/// Retained fields, regions, records, notes, and strings keep their own limits.
+pub const MAX_ELF_STRUCTURE_READ_BYTES: usize = 16 * 1024 * 1024;
 /// Default maximum table entries and maximum retained load regions.
 pub const MAX_FORMAT_ENTRIES: usize = 4096;
 /// Maximum architectures in a universal Mach-O container.

@@ -23,6 +23,7 @@ const SHN_COMMON: u16 = 0xfff2;
 
 #[derive(Clone, Copy)]
 struct Section {
+    name: u32,
     kind: u32,
     flags: u64,
     address: u64,
@@ -32,6 +33,71 @@ struct Section {
     info: u32,
     entry_size: u64,
     header: u64,
+}
+
+#[derive(Clone, Copy)]
+enum SectionEncoding {
+    Plain,
+    LegacyCompressed,
+    Unavailable,
+}
+
+struct TargetSections<'a> {
+    sections: &'a [Section],
+    names: Option<&'a Section>,
+    encodings: BTreeMap<usize, SectionEncoding>,
+}
+
+impl TargetSections<'_> {
+    fn encoding<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        index: usize,
+    ) -> Result<SectionEncoding, FormatError> {
+        if let Some(&encoding) = self.encodings.get(&index) {
+            return Ok(encoding);
+        }
+        let encoding = match self.read_encoding(reader, index) {
+            Ok(encoding) => encoding,
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(_) => SectionEncoding::Unavailable,
+        };
+        self.encodings.insert(index, encoding);
+        Ok(encoding)
+    }
+
+    fn read_encoding<S: ByteSource>(
+        &self,
+        reader: &mut Reader<'_, S>,
+        index: usize,
+    ) -> Result<SectionEncoding, FormatError> {
+        let name = u64::from(self.sections[index].name);
+        if name == 0 {
+            return Ok(SectionEncoding::Plain);
+        }
+        let Some(names) = self.names.filter(|names| {
+            names.kind == SHT_STRTAB && names.flags & SHF_COMPRESSED == 0 && name < names.size
+        }) else {
+            return Ok(SectionEncoding::Unavailable);
+        };
+        reader.range(names.offset, names.size)?;
+        if reader.read::<1>(names.offset)?[0] != 0
+            || reader.read::<1>(names.offset + names.size - 1)?[0] != 0
+        {
+            return Ok(SectionEncoding::Unavailable);
+        }
+        // GNU compression is identified by the section-name prefix, without
+        // SHF_COMPRESSED. Cache only referenced sections and read at most seven
+        // name bytes; corrupt ZLIB payloads must not acquire raw file targets.
+        let mut prefix = [0; 7];
+        let length = (names.size - name).min(prefix.len() as u64) as usize;
+        reader.read_into(names.offset + name, &mut prefix[..length])?;
+        Ok(if prefix == *b".zdebug" {
+            SectionEncoding::LegacyCompressed
+        } else {
+            SectionEncoding::Plain
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +137,11 @@ pub(super) fn parse<S: ByteSource>(
     }
     let sections = read_sections(reader, &layout)?;
     let extended = extended_index_tables(reader, &sections)?;
+    let mut targets = TargetSections {
+        sections: &sections,
+        names: layout.section_name_index().map(|index| &sections[index]),
+        encodings: BTreeMap::new(),
+    };
     if sections
         .iter()
         .any(|section| matches!(section.kind, 0x6fff_fffd..=0x6fff_ffff))
@@ -91,7 +162,7 @@ pub(super) fn parse<S: ByteSource>(
             reader,
             image,
             &mut result,
-            &sections,
+            &mut targets,
             (section, extended.get(&index).map(|&at| &sections[at])),
             file_type,
             &mut records,
@@ -155,6 +226,7 @@ fn section_header(bytes: &[u8], at: u64, layout: &Layout) -> Section {
         }
     };
     Section {
+        name: u32_at(bytes, 0, endian),
         kind: u32_at(bytes, 4, endian),
         flags: word(8),
         address: word(8 + width),
@@ -198,11 +270,12 @@ fn parse_table<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     result: &mut SymbolTable,
-    sections: &[Section],
+    targets: &mut TargetSections<'_>,
     (section, indices): (&Section, Option<&Section>),
     file_type: u16,
     records: &mut u64,
 ) -> Result<(), FormatError> {
+    let sections = targets.sections;
     let is_64 = image.format == BinaryFormat::Elf64;
     let entry_size = if is_64 { 24 } else { 16 };
     if section.flags & SHF_COMPRESSED != 0 {
@@ -345,13 +418,8 @@ fn parse_table<S: ByteSource>(
                 "ELF OS/processor-specific symbol attributes are shown numerically; their binding/type extensions are not resolved.",
             )?;
         }
-        let (target, interpretation) = target(
-            reader,
-            image,
-            section_index.map(|index| &sections[index]),
-            entry,
-            file_type,
-        )?;
+        let (target, interpretation) =
+            target(reader, image, targets, section_index, entry, file_type)?;
         let table_name = if section.kind == SHT_DYNSYM {
             "dynsym"
         } else {
@@ -421,14 +489,15 @@ fn read_entry<S: ByteSource>(
 }
 
 fn target<S: ByteSource>(
-    reader: &Reader<'_, S>,
+    reader: &mut Reader<'_, S>,
     image: &Executable,
-    section: Option<&Section>,
+    sections: &mut TargetSections<'_>,
+    section_index: Option<usize>,
     entry: Entry,
     file_type: u16,
 ) -> Result<(SymbolTarget, &'static str), FormatError> {
     let unavailable = SymbolTarget::Unavailable;
-    let Some(section) = section else {
+    let Some(section_index) = section_index else {
         let detail = match entry.section {
             0 => "undefined; no resolved definition or import slot",
             SHN_ABS => "absolute value; no section-backed target",
@@ -437,6 +506,7 @@ fn target<S: ByteSource>(
         };
         return Ok((unavailable, detail));
     };
+    let section = sections.sections[section_index];
     if entry.kind == 6 {
         return Ok((unavailable, "TLS offset; no process-independent address"));
     }
@@ -463,6 +533,21 @@ fn target<S: ByteSource>(
             unavailable,
             "null or compressed section; no direct file target",
         ));
+    }
+    match sections.encoding(reader, section_index)? {
+        SectionEncoding::Plain => {}
+        SectionEncoding::LegacyCompressed => {
+            return Ok((
+                unavailable,
+                "GNU .zdebug compressed section; no direct file target",
+            ));
+        }
+        SectionEncoding::Unavailable => {
+            return Ok((
+                unavailable,
+                "section-name metadata unavailable; compression and file target not established",
+            ));
+        }
     }
     reader.range(section.offset, section.size)?;
     let thumb = image.machine == Machine::Arm && entry.kind == 2 && entry.value & 1 != 0;

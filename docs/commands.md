@@ -68,6 +68,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
 | `view.cycle-mode` | None | Cycle Text → Hex → Code → Text |
 | `view.export-screen` | None | Request a text snapshot of the visible frame from the frontend |
+| `patch.review` | None | Review original/current ranges of pending changes without altering the transaction |
+| `patch.export` | None | Request a reproducible patch export through a platform effect, independently of source saving |
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
 | `tools.strings` | None | Open the string collection interface in view mode |
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
@@ -115,6 +117,21 @@ confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
+
+### Pending patch review and export
+
+Ctrl+U or Alt+J opens the pending-patch list from view or edit mode. It displays
+original/current offsets and lengths, before/after byte previews and the file
+size delta. Arrows and paging select a range. Enter visits it; Ctrl+U returns
+to the same list and prior viewport, including incomplete Hex input.
+
+F2 or E opens the output prompt. Enter exports, an existing destination requires
+Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
+checks bind the versioned JSONL stream to precise bytes. The export never saves
+the source; F9 from the editor is still required for that. See the
+[patch format](patch-format.md) for offsets after structural changes, bounded
+work, stale-state rejection, source/output policy, and the independent Python
+reproduction command. This is an additive hiewbie workflow.
 
 ### Navigation return
 
@@ -623,6 +640,13 @@ and section counts and section-name index. Escaped values link to their source
 fields in section header zero. A symbol using `SHN_XINDEX` can be followed
 through the same symbol commands when its resolved section provides a valid
 file-backed destination.
+
+ELF header T and `--structures` additionally expose program/section records,
+REL/RELA scalar relocations and section-backed RELR. Enter on a relocation
+follows its checked affected bytes; the companion `.Symbol` row instead follows
+the exact raw symbol entry. R follows the source metadata in either case.
+Compressed records distinguish the stored payload from unavailable decoded
+bytes. See [ELF coverage and address domains](elf-structures.md).
 
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and

@@ -9,6 +9,8 @@ description = "Portable bounded document and command model for hiewbie"
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
+sha2 = "=0.10.9"
 iced-x86.workspace = true
 yaxpeax-arm.workspace = true
 yaxpeax-arch.workspace = true

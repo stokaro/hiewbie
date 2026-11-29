@@ -87,6 +87,8 @@ pub enum Command {
     ExportBlock,
     OpenBlockImport,
     ExportScreen,
+    ReviewPatches,
+    ExportPatch,
     OpenCalculator,
     OpenIntegerEdit(IntegerEditor),
     WriteInteger {
@@ -178,6 +180,8 @@ impl Command {
             Self::ExportBlock => "block.export",
             Self::OpenBlockImport => "block.import",
             Self::ExportScreen => "view.export-screen",
+            Self::ReviewPatches => "patch.review",
+            Self::ExportPatch => "patch.export",
             Self::OpenCalculator => "tools.calculator",
             Self::OpenIntegerEdit(_) => "edit.open-integer",
             Self::WriteInteger { .. } => "edit.write-integer",
@@ -369,6 +373,14 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Request a snapshot of the rendered view",
     },
     CommandInfo {
+        id: "patch.review",
+        description: "Review original and current ranges of pending document changes",
+    },
+    CommandInfo {
+        id: "patch.export",
+        description: "Request a reproducible patch export without saving the source",
+    },
+    CommandInfo {
         id: "tools.calculator",
         description: "Open the read-only 64-bit calculator: wrapping/checked arithmetic and :le/:be value reads",
     },
@@ -547,6 +559,8 @@ pub enum Effect {
     ExportBlock(FileRange),
     OpenBlockImport,
     ExportScreen,
+    ReviewPatches,
+    ExportPatch,
     OpenCalculator,
     OpenAssembly,
     OpenIntegerEdit {
@@ -1374,6 +1388,8 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
             Command::ExportScreen => return Ok(Effect::ExportScreen),
+            Command::ReviewPatches => return Ok(Effect::ReviewPatches),
+            Command::ExportPatch => return Ok(Effect::ExportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
             Command::ExportBlock => {
                 self.require_block_view()?;

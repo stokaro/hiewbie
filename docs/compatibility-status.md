@@ -95,7 +95,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-017 | Partial | [N], [T], [Storage]: precommit errors retain edits; postcommit uncertainty requires reopen; recovery export pending. |
 | EDIT-018 | Partial | [N], [Storage]: ordinary modes/links/partial-I/O policy; ACL/xattrs/ADS and durability gaps remain. |
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
-| EDIT-020 | Partial | [C]: bounded sorted patch snapshots; display/export pending. |
+| EDIT-020 | Implemented | [Patch format], [Patch core tests], [Patch native tests], [Patch UI tests], [Patch verifier], [Patch replay]: bounded original/current range review and deterministic JSONL export for overwrite, insert/delete/truncate, fill, copy and move; source/range/target SHA-256 preconditions, generation checks, cancellation, independent reconstruction and separate source save. Native UI implemented; browser presentation remains separate. |
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Partial | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. XLT input and case maps are exercised by Text search tests. Encoding-aware editing remains pending. |
 
@@ -164,7 +164,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | FMT-001 | Partial | [A], [T], [ACLI]: raw viewing/editing and explicit mode/base interpretation are available; COM-specific reference parity remains unverified. |
 | FMT-002 | Partial | [DOS], [DOS replay], [Structures CLI]: bounded MZ/ZM header and relocation records, checked segment addressing and initial-CS x86-16 entry/near navigation, overlay jumps, preserved PE dispatch, and raw fallback. Original DOS dialog geometry and overlay header walking remain open. |
 | FMT-003 | Partial | [F], [S], [SN], [SCLI], [P]: PE32/PE32+ headers, mappings, ordinary named/ordinal imports and exports, aliases and explicit forwarders; [PE directories], [PE replay]: bounded resource trees, base-relocation blocks, certificate and debug descriptors with checked raw ranges. Delay/bound imports, COFF/PDB, deeper TLS/exception/configuration layouts, and original directory UI parity remain open. |
-| FMT-004 | Partial | [F], [S], [Symbols]: ELF32/64 headers, extended table counts and section-name indices, PT_LOAD, and section-backed SYMTAB/DYNSYM including SHN_XINDEX in both byte orders. ET_REL symbols have checked file targets. Section and relocation browsing, compressed tables, and sectionless dynamic symbols, versions, and providers remain open. |
+| FMT-004 | Partial | [F], [S], [Symbols], [ELF records], [ELF parser], [ELF navigation], [ELF CLI], [ELF replay]: ELF32/64 extended counts/indices, program/section records, section-backed symbols, REL/RELA scalar relocations and RELR in both byte orders. Raw relocation, symbol-record and affected-byte targets are distinct; ET_REL and mapped images use their own address domains. Compressed headers/raw payloads are explicit; bounded decoding remains required in [#148](https://github.com/stokaro/hiewbie/issues/148). Sectionless dynamic symbols, versions and providers remain in [#63](https://github.com/stokaro/hiewbie/issues/63); unqualified relocation encodings stay raw. |
 | FMT-005 | Partial | [Mach-O], [Records], [S], [Symbols], [Structures CLI]: every bounded load command has raw bytes/status; sections/flags, LC_MAIN/LC_UNIXTHREAD for baseline ISAs, SG_HIGHVM, object/scattered/pair relocations and references in both byte orders. Export tries, dyld bindings/chained fixups, indirect-symbol bindings and loader-specific dynamic relocation targets remain open; no relocation application. |
 | FMT-006 | Implemented | [F], [A], [T], [ACLI]: fat32/fat64 descriptors, explicit selection and global mapping; deterministic first-slice default independent of host, selected thin members only. |
 | FMT-007 | Partial | [NE], [NE replay], [Structures CLI]: NE header fields, segment records, checked segment:offset navigation, and file-backed entry and near branches. LE/LX, entry bundles, other NE tables, iterated data and original dialog geometry remain open. |
@@ -173,8 +173,8 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | FMT-010 | Partial | [Capabilities]: finite evaluated WASM-module and ar-member candidates with generated experiment plans and explicit unavailable entries. The extension loader and added format readers remain unimplemented. |
 | FMT-011 | Partial | [Analysis], [TE], [Records]: TE/TE64, initial [DOS] MZ, [NE] and [NetWare] NLM/LAN/DSK inspection are available. Loader behavior, LE/LX and other legacy gaps remain required. |
 | FMT-012 | Implemented | [A], [T], [ACLI]: failed/unsupported detection retains raw access and a diagnostic; --headers fails clearly while --dump remains available. |
-| FMT-013 | Implemented | [F], [S], [T], [ST], [Structure commands], [Structures UI]: interpreted fields, symbols and format records retain exact backing ranges; metadata/source and checked target navigation are separate. |
-| FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, and [DOS] overlay boundaries have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
+| FMT-013 | Implemented | [F], [S], [T], [ST], [Structure commands], [Structures UI], [ELF navigation], [ELF CLI]: interpreted fields, symbols and format records retain exact backing ranges; metadata/source and checked target navigation are separate. |
+| FMT-014 | Partial | [F], [A], [Mach-O], [TE], [Records], [ELF parser], [ELF navigation]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, [DOS] overlay boundaries and ELF NOBITS/compressed/TLS distinctions have known-answer tests. General overlay browsing and broader non-file-backed metadata remain open. |
 | FMT-015 | Implemented | [F], [S], [ACLI], [SCLI], [Records], [Fuzz]: current readers bound reads, parsed tables, counts, names, fields, records, notes and retained text, including combined fat-member/container metadata. Generated symbol/TE/relocation/thread seeds, sparse sources, malformed counts and coverage-guided adapters exercise budget and raw-fallback invariants. |
 | FMT-016 | Implemented | [A], [T], [README]: navigating and editing backing bytes is explicitly separate from executable rebuilding; no structural rebuild action exists yet. |
 | FMT-017 | Partial | [N]: save invokes no signer or repair command; format-aware workflows pending. |
@@ -295,6 +295,11 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Integer tests]: ../crates/hiewbie-core/src/command/integer_edit.rs
 [Integer replay]: evidence/integer-edit.cast
 [F]: ../crates/hiewbie-core/src/formats/tests.rs
+[ELF records]: elf-structures.md
+[ELF parser]: ../crates/hiewbie-core/src/formats/elf_structure_tests.rs
+[ELF navigation]: ../crates/hiewbie-core/src/elf_structure_navigation_tests.rs
+[ELF CLI]: ../crates/hiewbie/tests/elf_structures_cli.rs
+[ELF replay]: evidence/elf-structures.cast
 [Mach-O]: ../crates/hiewbie-core/src/formats/macho_tests.rs
 [TE]: ../crates/hiewbie-core/src/formats/te_tests.rs
 [Records]: format-records.md
@@ -381,6 +386,12 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Commands]: commands.md
 [README]: ../README.md
 [Reference]: reference/hiew-8.63.md
+[Patch format]: patch-format.md
+[Patch core tests]: ../crates/hiewbie-core/src/patch/tests.rs
+[Patch native tests]: ../crates/hiewbie/tests/patch_export.rs
+[Patch UI tests]: ../crates/hiewbie/src/terminal/patches_tests.rs
+[Patch verifier]: ../scripts/test_patch_verify.py
+[Patch replay]: evidence/native-patches.cast
 
 - [Core unit/command/search tests][C]
 - [Generated format/mapping fixtures][F], [decoder fixtures and bounded corpora][D], and [shared analysis/navigation regressions][A]

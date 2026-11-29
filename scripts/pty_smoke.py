@@ -34,6 +34,8 @@ import sys
 import tempfile
 import time
 
+from patch_verify import apply_patch as reproduce_patch
+
 if os.name == "posix":
     import fcntl
     import pty
@@ -1546,6 +1548,64 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    """Review and export transactions without saving; independently replay JSONL."""
+    directory.mkdir()
+    path = directory / "patch.bin"
+    one = directory / "one.hbp"
+    structural = directory / "structural.hbp"
+    original = b"ABCDE"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    review = b"\x15"  # Ctrl+U; Ctrl+J aliases Enter in legacy terminals.
+    with PtySession(binary, path, "patch review and independent reconstruction", record=record) as session:
+        session.send(F4 + F2 + RIGHT * 2 + F3 + b"58A", "Stage X at byte two and leave a pending A nibble")
+        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Pending patches")
+        session.send(b"\x1bOP", "Open patch Help", expect_output=b"[Patches]")
+        session.send(ESC, "Return to review without losing the pending nibble")
+        session.send(F2, "Open patch export", expect_output=b"precondition;")
+        session.send(b"cancel.hbp", "Enter a disposable destination")
+        session.send(ESC, "Cancel the export prompt")
+        if (directory / "cancel.hbp").exists():
+            session.fail("canceling patch export created a destination")
+        session.send(F2 + b"one.hbp\r", "Export one byte without saving the source", commit_path=one)
+        session.expect_file(original, mtime_ns=mtime_ns)
+        reproduced = directory / "one.bin"
+        reproduce_patch(path, one, reproduced)
+        exported_bytes = one.read_bytes()
+        records = [json.loads(line) for line in exported_bytes.splitlines()]
+        data = b"".join(bytes.fromhex(row["hex"]) for row in records if row["type"] == "data")
+        if reproduced.read_bytes() != b"ABXDE" or data != b"X":
+            session.fail("one-byte patch did not reproduce exactly one changed byte")
+
+        session.send(F2 + b"one.hbp\r", "Ask before replacing an existing patch")
+        session.send(ESC, "Cancel replacement and keep the exported patch")
+        if one.read_bytes() != exported_bytes:
+            session.fail("canceling replacement changed the patch bytes")
+        session.send(ESC, "Close review and return to the pending nibble")
+        session.send(b"5", "Complete the preserved A5 byte")
+        session.send(b"\x1a", "Undo the A5 edit, keeping the earlier X edit")
+        session.send(LEFT + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
+        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Pending patches")
+        session.send(DOWN, "Inspect the next range")
+        session.send(b"\r", "Go to the reviewed range")
+        session.send(review, "Return to the same review and prior viewport", expect_output=b"Pending patches")
+        session.resize(36, 10)
+        session.resize(WIDTH, HEIGHT)
+        session.send(F2 + b"structural.hbp\r", "Export the structural transaction", commit_path=structural)
+        session.expect_file(original, mtime_ns=mtime_ns)
+        reproduced = directory / "structural.bin"
+        reproduce_patch(path, structural, reproduced)
+        if reproduced.read_bytes() != b"ABXYZD":
+            session.fail("structural patch does not reproduce the intended source-coordinate edits")
+        session.send(ESC, "Close patch review")
+        session.send(F9, "Save only after both independent exports", commit_path=path)
+        session.expect_file(b"ABXYZD")
+        session.send(ESC, "Exit the saved file", expect_exit=True)
+        session.finish()
+        return sanitized_events(session.events, str(directory.resolve()))
+
+
 def discard_resize(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "discard and resize") as session:
@@ -1999,6 +2059,90 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
     return recording
 
 
+def elf_structure_fixture_bytes() -> bytes:
+    """Independent ELF64 fixture with distinct patch, symbol and source bytes."""
+    data = bytearray(0x800)
+    data[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into("<HHIQQQIHHHHHH", data, 16,
+                     2, 62, 1, 0x400200, 0x40, 0x500, 0, 64, 56, 1, 64, 7, 6)
+    struct.pack_into("<IIQQQQQQ", data, 0x40,
+                     1, 7, 0, 0x400000, 0x400000, len(data), 0x1000, 0x1000)
+    data[0x200:0x240] = b"\x90" * 0x40
+    data[0x200] = 0xc3
+    data[0x280:0x2c0] = b"\x5a" * 0x40
+    for at, offset, kind in [(0x300, 0x400208, 1), (0x318, 0x400210, 255)]:
+        struct.pack_into("<QQq", data, at, offset, (1 << 32) | kind, -4)
+    struct.pack_into("<IBBHQQ", data, 0x398, 1, 0x11, 0, 2, 0x400288, 4)
+    data[0x400:0x408] = b"\0target\0"
+    names = b"\0.text\0.data\0.rela.text\0.symtab\0.strtab\0.shstrtab\0"
+    data[0x430:0x430 + len(names)] = names
+    # name, type, flags, VA, file offset, size, link, info, alignment, stride
+    sections = [
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+        (1, 1, 6, 0x400200, 0x200, 0x40, 0, 0, 16, 0),
+        (7, 1, 3, 0x400280, 0x280, 0x40, 0, 0, 8, 0),
+        (13, 4, 0, 0, 0x300, 48, 4, 1, 8, 24),
+        (24, 2, 0, 0, 0x380, 48, 5, 1, 8, 24),
+        (32, 3, 0, 0, 0x400, 8, 0, 0, 1, 0),
+        (40, 3, 0, 0, 0x430, len(names), 0, 0, 1, 0),
+    ]
+    for index, section in enumerate(sections):
+        struct.pack_into("<IIQQQQIIQQ", data, 0x500 + 64 * index, *section)
+    return bytes(data)
+
+
+def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    directory.mkdir()
+    path = directory / "relocations.elf"
+    expected = bytearray(elf_structure_fixture_bytes())
+    path.write_bytes(expected)
+    # CLI supplies row positions only. The expected byte offsets below come
+    # independently from this fixture, not from the parser's destination values.
+    listing = subprocess.run([str(binary), "--structures", str(path)],
+                             capture_output=True, check=True, timeout=ACTION_SECONDS)
+    if len(listing.stdout) > MAX_OUTPUT_BYTES:
+        raise SmokeFailure("ELF structure listing exceeded the output budget")
+    rows = {name: int(index) for index, name in re.findall(
+        rb"^  \[(\d+)\] [^\n]* \| (Relocation\[3:[01]\](?:\.Symbol)?)$",
+        listing.stdout, re.MULTILINE)}
+    required = (b"Relocation[3:0]", b"Relocation[3:0].Symbol", b"Relocation[3:1]")
+    if any(name not in rows for name in required):
+        raise SmokeFailure("ELF structure listing lacks the expected relocation records")
+    with PtySession(binary, path, "ELF affected bytes, symbol and raw record", record=record) as session:
+        def select(name: bytes, label: str) -> None:
+            session.send(F8 + b"t" + DOWN * rows[name], label)
+
+        session.send(F4 + F2, "Select Hex")
+        select(b"Relocation[3:0]", "Select RELA: affected bytes differ from metadata and symbol")
+        session.send(b"\r", "Follow checked affected bytes at file offset 0x208")
+        session.send(F3 + b"CC" + F9, "Save 0xCC only at affected byte 0x208", commit_path=path)
+        expected[0x208] = 0xcc
+        session.expect_file(bytes(expected))
+        select(b"Relocation[3:0].Symbol", "Select the raw symbol dependency")
+        session.send(b"\r", "Follow symbol record 0x398; definition is at 0x288")
+        session.send(F3 + b"02" + F9, "Save 0x02 only at symbol name index byte 0x398", commit_path=path)
+        expected[0x398] = 2
+        session.expect_file(bytes(expected))
+        session.send(F5 + b"208\r", "Return to known physical offset 0x208")
+        select(b"Relocation[3:1]", "Select unknown relocation type 255")
+        session.send(b"\r", "Reject unavailable target while retaining the dialog")
+        session.send(ESC, "Cancel unsupported navigation without moving the cursor")
+        session.send(F3 + b"A5" + F9, "Save 0xA5 only at byte 0x208 to prove the cursor stayed", commit_path=path)
+        expected[0x208] = 0xa5
+        session.expect_file(bytes(expected))
+        select(b"Relocation[3:1]", "Reopen the unknown relocation after edits")
+        session.send(b"r", "Follow its exact source record 0x318")
+        session.send(F3 + b"18" + F9, "Save 0x18 only at raw relocation offset byte 0x318", commit_path=path)
+        expected[0x318] = 0x18
+        session.expect_file(bytes(expected))
+        session.send(F8 + b"t", "Reinspect ELF structures after the saves")
+        session.send(ESC, "Close structures")
+        session.send(ESC, "Exit ELF view", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
 def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "dos.exe"
@@ -2181,6 +2325,7 @@ def main() -> int:
     parser.add_argument("--record-netware", type=Path, help="record NetWare entry, exit, near branch, and a data-byte save")
     parser.add_argument("--record-dos", type=Path, help="record DOS entry, relocation, and overlay navigation")
     parser.add_argument("--record-structures", type=Path, help="record TE entry, structure target/record navigation and exact byte saves")
+    parser.add_argument("--record-elf", type=Path, help="record ELF relocation, symbol and raw-record navigation with exact saves")
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
     parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
@@ -2193,6 +2338,7 @@ def main() -> int:
     parser.add_argument("--record-history", type=Path, help="record file arguments and history restoration")
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
     parser.add_argument("--record-screen", type=Path, help="record screen export before resize, cancel, and replacement")
+    parser.add_argument("--record-patches", type=Path, help="record patch review, cancel, export, independent replay, and separate save")
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
@@ -2229,6 +2375,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
+            print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
             unicode_text_lines(binary, root / "unicode-text")
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
@@ -2307,6 +2455,8 @@ def main() -> int:
             print("PASS: NetWare LAN entry/exit, x86-32 branch, Ctrl-F10 data, and exact byte save")
             structure_events = structures_edit_save(binary, root / "structures", record=options.record_structures is not None)
             print("PASS: TE entry/targets/records and fat Mach-O member records with exact byte saves")
+            elf_events = elf_structures_edit_save(binary, root / "elf", record=options.record_elf is not None)
+            print("PASS: ELF affected bytes, symbol record, unsupported target and exact metadata saves")
         if options.record is not None:
             write_recording(options.record, events)
             print(f"Recording: {options.record}")
@@ -2371,6 +2521,11 @@ def main() -> int:
                             title="hiewbie format records: TE targets, metadata and exact byte saves",
                             filename="firmware.te")
             print(f"Structure recording: {options.record_structures}")
+        if options.record_elf is not None:
+            write_recording(options.record_elf, elf_events,
+                            title="hiewbie ELF: relocation, symbol and raw record with exact byte saves",
+                            filename="relocations.elf")
+            print(f"ELF recording: {options.record_elf}")
         if options.record_search is not None:
             write_recording(
                 options.record_search,
@@ -2470,6 +2625,13 @@ def main() -> int:
                 filename="screen.bin",
             )
             print(f"Screen recording: {options.record_screen}")
+        if options.record_patches is not None:
+            write_recording(
+                options.record_patches, patch_events,
+                title="hiewbie patch review: byte and structural export, independent replay, separate save",
+                filename="patch.bin",
+            )
+            print(f"Patch recording: {options.record_patches}")
         if options.record_cursor is not None:
             write_recording(
                 options.record_cursor,

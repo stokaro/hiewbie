@@ -22,6 +22,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Search(search) => search.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
+            Dialog::Patches(browser) => browser.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
@@ -47,6 +48,7 @@ pub(super) enum HelpTopic {
     BitsEdit,
     IntegerValue,
     Strings,
+    Patches,
     Calculator,
 }
 
@@ -72,6 +74,7 @@ impl HelpTopic {
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
+            Self::Patches => "[Patches]",
             Self::Calculator => "[Calculator]",
         }
     }
@@ -97,6 +100,7 @@ impl HelpTopic {
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
+            Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
     }
@@ -623,6 +627,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl-F", "Open the pattern prompt"),
     key("Ctrl-R", "Repeat the last search"),
     key("Ctrl-O", "Inspect the executable"),
+    key("Ctrl-U / Alt-J", "Review or export pending patches"),
     key("Ctrl-C", "Exit this view"),
 ];
 
@@ -637,6 +642,10 @@ const CRYPT_SETTINGS: Entry = function(
     "Configure the transformation (planned)",
 );
 const RESTORE_PREVIOUS: Entry = key("Backspace", "Restore prior byte or cancel a pending digit");
+const PATCHES: Entry = key(
+    "Ctrl-U / Alt-J",
+    "Review or export pending patches without saving",
+);
 
 const TEXT_EDIT: &[Entry] = &[
     key("Tab", "Switch between Hex and ASCII input"),
@@ -644,6 +653,7 @@ const TEXT_EDIT: &[Entry] = &[
     FUNCTIONS,
     RESTORE,
     UPDATE,
+    PATCHES,
     RESTORE_PREVIOUS,
 ];
 
@@ -670,6 +680,7 @@ const HEX_EDIT: &[Entry] = &[
     key("Insert, Ctrl-B", "Toggle Hex insertion and overwrite"),
     key("Shift-F3", "Stage a run of bytes at the cursor"),
     key("Delete", "Remove the cursor byte in Insert mode"),
+    PATCHES,
     RESTORE_PREVIOUS,
 ];
 
@@ -715,6 +726,23 @@ const CODE_EDIT: &[Entry] = &[
     LAST_BYTE,
     RESTORE_PREVIOUS,
     key("Shift-F3", "Stage a run of bytes at the cursor"),
+    PATCHES,
+];
+
+const PATCH_REVIEW: &[Entry] = &[
+    key("Up / Down", "Select an original/current byte range"),
+    key("PgUp / PgDn", "Move through the bounded range list"),
+    key("Home / End", "Select the first or last range"),
+    key("Enter / G", "Visit the changed range in the document"),
+    key("Ctrl-U", "Return from the document to this review"),
+    key("F2 / E", "Export a versioned SHA-256 checked patch"),
+    key("Escape", "Cancel the active prompt or close the review"),
+    key("Export", "Source bytes and pending edits remain unchanged"),
+    key(
+        "Deletion at EOF",
+        "Navigation visits the preceding surviving byte",
+    ),
+    key("Empty result", "Navigation visits position zero"),
 ];
 
 const ASSEMBLY: &[Entry] = &[

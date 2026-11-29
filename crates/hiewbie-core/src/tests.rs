@@ -803,6 +803,8 @@ fn command_registry_contains_every_stable_command_once() {
         Command::OpenBlockImport,
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
+        Command::ReviewPatches,
+        Command::ExportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,
         Command::NopInstruction,

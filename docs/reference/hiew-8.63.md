@@ -539,10 +539,13 @@ This extends hiewbie-side evidence without an original-runtime observation or
 a claim of complete original table, loader or navigation behavior. Remaining
 format-specific scope is recorded in [ADR 0005](../adr/0005-symbol-navigation.md).
 
-Header T now adds a shared [Mach-O/TE structure list](../format-records.md):
+Header T now adds a shared [ELF/Mach-O/TE structure list](../format-records.md):
 Enter follows a checked target and R follows exact metadata bytes, including
 unsupported records. Generated H21 scenarios cover old-thread entry metadata,
 high-VM backing, relocation records, stripped TE addresses and raw save/reopen.
+[ELF scenarios](../elf-structures.md#verification) add extended indices,
+ET_REL versus mapped targets, raw symbol dependencies, RELR bitmap provenance,
+and explicit compressed-data limitations in both classes and byte orders.
 These are hiewbie implementation tests; the record layout, added T control and
 TE/TE64 machine-width labels have no paired original-runtime observation.
 

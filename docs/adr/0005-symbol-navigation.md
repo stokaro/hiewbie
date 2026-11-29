@@ -135,10 +135,16 @@ identifies Thumb state.
 
 ABS, COMMON, TLS, NOBITS, compressed sections, section-end markers, unresolved
 names, and unsupported type/index semantics do not receive invented file
-destinations. Compressed symbol, string, and extended index tables are
+destinations. GNU legacy `.zdebug` definitions are recognized independently of
+SHF_COMPRESSED: a cached bounded section-name prefix check suppresses physical
+targets into the compressed stream. Unavailable optional section-name metadata
+leaves the symbol record inspectable while its target remains unavailable.
+Compressed symbol, string, and extended index tables are
 unsupported. Sectionless `PT_DYNAMIC` reconstruction,
 hash-based dynamic table discovery, versions, `DT_NEEDED` provider resolution,
-relocations/GOT/PLT slots, load bias, and IFUNC execution/resolution remain gaps.
+complete GOT/PLT binding, load bias, and IFUNC execution/resolution remain gaps.
+Section-backed scalar relocation inspection and raw symbol dependencies are
+separately available through the [ELF structure records](../elf-structures.md).
 An empty section-backed result explicitly does not establish an empty runtime
 import/export inventory. Unnamed entries are omitted with a coverage note.
 
