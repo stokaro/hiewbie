@@ -246,6 +246,25 @@ fn two_ufs_replacement_saves_keep_the_live_document_usable() {
     }
 }
 
+#[cfg(target_os = "freebsd")]
+#[test]
+fn ufs_refuses_external_writes_with_original_length_and_mtime() {
+    use std::io::Write;
+
+    let (_directory, path, mut document) = fixture(b"old bytes");
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut external = fs::OpenOptions::new().write(true).open(&path).unwrap();
+    external.write_all(b"BAD bytes").unwrap();
+    external.set_modified(modified).unwrap();
+    drop(external);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+
+    assert!(save_document(&mut document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"BAD bytes");
+    assert!(document.is_dirty());
+}
+
 #[test]
 fn discard_and_clean_save_do_not_rewrite_the_original() {
     let (_directory, path, mut document) = fixture(b"original");
