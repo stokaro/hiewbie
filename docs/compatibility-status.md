@@ -81,8 +81,8 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-003 | Implemented | [C], [N], [P]: discard restores original bytes and does not rewrite mtime. |
 | EDIT-004 | Implemented | [C], [N], [T]: successful save rebases and clears transaction/history. |
 | EDIT-005 | Partial | [C], [A], [T]: bounded overwrite/restore command undo/redo refreshes Code and remains distinct from source-byte restoration. [Patch preview] and [Assembly replay] verify one undo boundary per textual patch. [Structural tests] cover reversible insert/delete/truncate with shifted overwrites. General block transactions remain open. |
-| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite, raw and XLT block export, and [Structural replay] for insert/delete/truncate. [Block transfer tests] and [Block transfer replay] cover copy and move. [Block fill observation] and [Block fill replay] cover repeating patterns and staged save. Arbitrary import remains open. |
-| EDIT-007 | Implemented | [Block transfer observation], [Block transfer tests], [Block transfer replay]: overlapping copy and move use starting bytes, explicit original coordinates, checked placement, and atomic undo. |
+| EDIT-006 | Partial | [C], [T], [Block export], [Block observation]: overwrite, raw and XLT block export, and [Structural replay] for insert/delete/truncate. [Block transfer tests] and [Block transfer replay] cover copy and move. [Block fill observation] and [Block fill replay] cover repeating patterns and staged save. [Block import tests] cover native raw file ranges and spooled 16 MiB insertion. Cross-file block history and printed dumps remain open. |
+| EDIT-007 | Implemented | [Block transfer observation], [Block transfer tests], [Block transfer replay]: overlapping copy and move use starting bytes, explicit original coordinates, checked placement, atomic undo, and shared snapshot backing for copied or moved imported bytes. |
 | EDIT-008 | Partial | [C], [N], [Fuzz]: ranges and limits validated before mutation; bounded command fuzzing checks rejected operations and retained history against an independent byte model. Later edit operations remain pending. |
 | EDIT-009 | Partial | [C], [N], [Storage]: atomic logical edits and documented replacement commit point. |
 | EDIT-010 | Implemented | [T], [Structural replay]: explicit Hex insert/overwrite state, visible before entry, via Insert or Ctrl+B. |
@@ -91,7 +91,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | EDIT-013 | Implemented | [A], [SN], [N], [ST], [P]: header-field and symbol-record navigation lead to ordinary byte edits; no format repair or checksum rewrite is invoked. |
 | EDIT-014 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 | EDIT-015 | Partial | [C], [T], [P]: read-only mode blocks source edits and saves. Raw export rejects the source as a destination. Extension paths remain open. |
-| EDIT-016 | Partial | [N], [Storage]: identity/metadata conflict detection; final-check/rename race documented. |
+| EDIT-016 | Partial | [N], [Storage]: Identity and metadata conflict detection, including staging and saving imported pieces. The final-check/rename race is documented. |
 | EDIT-017 | Partial | [N], [T], [Storage]: precommit errors retain edits; postcommit uncertainty requires reopen; recovery export pending. |
 | EDIT-018 | Partial | [N], [Storage]: ordinary modes/links/partial-I/O policy; ACL/xattrs/ADS and durability gaps remain. |
 | EDIT-019 | Implemented | [N]: Unix executable permission test; special metadata is outside this save strategy. |
@@ -273,7 +273,7 @@ and browser download remain open in [#35](https://github.com/stokaro/hiewbie/iss
 | TEST-006 | Partial | [F], [D], [A], [ACLI]: host-independent x86 PE, ARM64 Mach-O and ELF fixtures are shared by six native CI jobs; per-commit results are recorded in PR/CI, while the full required host/runtime matrix remains incomplete. |
 | TEST-007 | Partial | [N], [C], [F], [A], [T]: real Unix sparse file, synthetic 1 TiB format source and large-offset code windows; interactive large-file benchmark pending. |
 | TEST-008 | Partial | [C], [T]: chunk-boundary literal matches in both directions, cancellation, and [native PTY search replay][Search replay]; latency benchmark pending. |
-| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact raw output and append. The translated export test covers bounded chunks, pending edits, and preservation of existing bytes outside the destination range. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. [Block transfer tests] cover overlapping transfers, no-op history, checked ranges, and source faults. [Block fill replay] and core tests cover canceled checks, faults, history, and exact save. General import remains open. |
+| TEST-009 | Partial | [C], [T], [Block export], [Block replay]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact raw output and append. The translated export test covers bounded chunks, pending edits, and preservation of existing bytes outside the destination range. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. [Block transfer tests] cover overlapping transfers, no-op history, checked ranges, and source faults. [Block fill replay] and core tests cover canceled checks, faults, history, and exact save. [Block import tests] cover exact 16 MiB undo/redo/save, alias rejection, conflicts, and late cancellation. |
 | TEST-010 | Implemented | [F], [D], [A], [ACLI], [Fuzz]: generated malformed/truncated formats, arithmetic overflow, overlaps, zero-fill and unmapped VAs; native/WASM corpus replay and separately budgeted coverage-guided CI. No exhaustive or complete-conformance claim. |
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys/Ctrl/paste/resize/cleanup and native cursor focus subset; terminal application/modifier matrix pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
@@ -392,5 +392,6 @@ General block/device behavior and paired original-runtime evidence remain open.
 - [Selected readers/decoders, limits and remaining analysis decisions][Analysis]
 - [Versioned original-documentation audit and open differential scenarios][Reference]
 [Block transfer tests]: ../crates/hiewbie-core/src/document/transfer_tests.rs
+[Block import tests]: ../crates/hiewbie/tests/block_import.rs
 [Block transfer observation]: evidence/hiew-8.63-windows-block-transfer.json
 [Block transfer replay]: evidence/native-block-transfer.cast

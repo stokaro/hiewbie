@@ -262,6 +262,13 @@ impl<S: ByteSource> Ui<S> {
                 super::assembly::render_assembly(frame, area, input, self.assembly_select)
             }
             Some(Dialog::Search(search)) => render_search(frame, area, search),
+            Some(Dialog::BlockRead(form)) => {
+                form.render(
+                    frame,
+                    area,
+                    self.import_in_progress.then_some(&self.message),
+                );
+            }
             Some(Dialog::Fill(input)) => super::fill::render_fill(frame, area, input),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
@@ -640,6 +647,7 @@ impl<S: ByteSource> Ui<S> {
                     Dialog::SearchNotice(_)
                     | Dialog::ReferenceMiss
                     | Dialog::Resize(_)
+                    | Dialog::BlockRead(_)
                     | Dialog::BlockTransfer(_),
                 ) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),

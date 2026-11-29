@@ -151,6 +151,13 @@ temporary file and commits after explicit acceptance and revalidation.
 Check the [storage ADR](adr/0001-document-storage.md#block-export)
 for destination collision and cancellation behavior.
 
+Native block import follows the existing piece layout and composite history.
+The native adapter captures the source identity, stages the reviewed range
+in bounded chunks, and hands an immutable snapshot to the shared editor.
+The editor validates the destination revision before publishing one splice.
+The snapshot stays available to logical reads, undo/redo, and F9 save
+through a shared backing object. See the [storage ADR](adr/0001-document-storage.md#block-import).
+
 Text assembly is a document operation with an explicit architecture, mode,
 endianness, current virtual address, and allowed patch span. Preview resulting
 bytes and instruction length. Reject oversized output before changing the

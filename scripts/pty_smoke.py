@@ -1057,6 +1057,54 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
+def block_import(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    destination = directory / "destination.bin"
+    source = directory / "source.bin"
+    destination.write_bytes(b"abcd")
+    source.write_bytes(b"wXYZt")
+    original_time = destination.stat().st_mtime_ns
+    source_time = source.stat().st_mtime_ns
+    get_block = b"\x1b[1;5Q"
+    with PtySession(binary, destination, "Ctrl+F2 reviewed block import") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(RIGHT, "Select the destination at offset 1")
+        session.send(get_block, "Open GetBlk", expect_output=b"Read block")
+        session.send(b"source.bin\r1\r2\r", "Review the source range", expect_output=b"00000002")
+        session.expect_file(b"abcd", mtime_ns=original_time)
+        session.send(ESC, "Cancel the reviewed import")
+        session.expect_file(b"abcd", mtime_ns=original_time)
+
+        session.send(get_block + b"source.bin\r1\r2\r", "Review the overwrite again", expect_output=b"00000002")
+        session.send(b"\r", "Stage the overwrite", expect_output=b"2 imported bytes")
+        session.expect_file(b"abcd", mtime_ns=original_time)
+        session.send(b"\x1a", "Undo the whole import")
+        session.send(b"\x19", "Redo the whole import")
+        session.send(F9, "Save the reviewed overwrite", commit_path=destination)
+        session.expect_file(b"aXYd")
+
+        session.send(get_block, "Open GetBlk for insertion", expect_output=b"Read block")
+        session.send(b"\x1b[2~", "Select insertion placement", expect_output=b"Insert")
+        session.send(b"source.bin\r1\r2\r", "Review the insertion", expect_output=b"00000002")
+        session.send(b"\r", "Stage the insertion", expect_output=b"2 imported bytes")
+        session.expect_file(b"aXYd")
+        session.send(F9, "Save the reviewed insertion", commit_path=destination)
+        session.expect_file(b"aXYXYd")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+    if source.read_bytes() != b"wXYZt" or source.stat().st_mtime_ns != source_time:
+        raise AssertionError("block import changed its source file")
+    with PtySession(binary, destination, "read-only GetBlk", read_only=True) as session:
+        session.send(F4 + F2, "Select Hex")
+        before = len(session.output)
+        session.send(get_block, "Reject GetBlk in read-only view")
+        if b"Read block" in session.output[before:]:
+            session.fail("read-only GetBlk opened a mutable import session")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"aXYXYd")
+
+
 def mouse_block_marking(binary: Path, directory: Path) -> None:
     path, mtime = fixture(directory)
 
@@ -2171,6 +2219,8 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
+            block_import(binary, root / "block-import")
+            print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")
             mouse_block_marking(binary, root / "mouse-block-marking")

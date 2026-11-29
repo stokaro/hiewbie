@@ -37,6 +37,19 @@ pub trait ByteSource {
     }
 }
 
+/// Immutable, shared bytes retained by staged structural edits and undo history.
+/// The adapter owns the backing resource and must keep its contents unchanged.
+pub trait EditSnapshot: std::fmt::Debug + Send + Sync {
+    fn len(&self) -> u64;
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Fill a bounded buffer completely or return an I/O error.
+    fn read_exact_at(&self, offset: FileOffset, out: &mut [u8]) -> io::Result<()>;
+}
+
 /// An owned source useful for tests, imported browser bytes, and small fixtures.
 #[derive(Clone, Debug, Default)]
 pub struct MemorySource {
@@ -342,6 +355,38 @@ impl<S: ByteSource> Document<S> {
         self.commit_splice(at, range.len, range.len, after, pattern.bytes().len())
     }
 
+    pub(crate) fn stage_snapshot(
+        &mut self,
+        offset: FileOffset,
+        snapshot: Arc<dyn EditSnapshot>,
+        insert: bool,
+    ) -> Result<(), Error> {
+        let len = snapshot.len();
+        if insert {
+            return self.splice(
+                offset,
+                0,
+                len,
+                Origin::Snapshot {
+                    snapshot,
+                    start: 0,
+                    source: None,
+                },
+                0,
+            );
+        }
+        self.check_range(offset, len)?;
+        let at = offset.get();
+        let after = self
+            .layout
+            .with_replacement(at, at + len, |start, source| Origin::Snapshot {
+                snapshot: Arc::clone(&snapshot),
+                start,
+                source,
+            })?;
+        self.commit_splice(at, len, len, after, 0)
+    }
+
     fn splice(
         &mut self,
         offset: FileOffset,
@@ -400,9 +445,8 @@ impl<S: ByteSource> Document<S> {
             .layout
             .source_offset(offset.get())
             .ok_or(Error::NoSourceOrigin)?;
-        if self.layout.is_pattern(offset.get()) {
-            // Restore the original source extent, including its modification
-            // state, rather than adding a sparse patch over the fill.
+        if self.layout.is_modified(offset.get()) {
+            // Restore the original extent under a replacement piece.
             Self::read_source_exact(&mut self.source, source, &mut [0])?;
             return self.splice(offset, 1, 1, Origin::Source(source), 0);
         }
@@ -564,6 +608,11 @@ impl<S: ByteSource> Document<S> {
                 Origin::Literal { bytes, start } => {
                     let at = start + relative as usize;
                     target.copy_from_slice(&bytes[at..at + count]);
+                }
+                Origin::Snapshot {
+                    snapshot, start, ..
+                } => {
+                    snapshot.read_exact_at(FileOffset::new(start + relative), target)?;
                 }
             }
             start += count as u64;

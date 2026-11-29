@@ -1,0 +1,222 @@
+use std::path::PathBuf;
+
+use hiewbie_core::{BlockPlacement, ByteSource, FileOffset, formats::FileRange, parse_goto};
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::Rect;
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
+
+use super::render::{ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, render_patterned_field, row};
+use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
+
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct ImportRequest {
+    pub path: PathBuf,
+    pub start: FileOffset,
+    pub len: Option<u64>,
+    pub placement: BlockPlacement,
+}
+
+pub(super) struct BlockRead {
+    fields: [String; 3],
+    focus: usize,
+    placement: BlockPlacement,
+    destination: FileOffset,
+    reviewed: Option<(FileRange, u64)>,
+    error: Option<String>,
+}
+
+impl BlockRead {
+    pub(super) fn new(destination: FileOffset, insert: bool) -> Self {
+        Self {
+            fields: Default::default(),
+            focus: 0,
+            placement: if insert {
+                BlockPlacement::Insert
+            } else {
+                BlockPlacement::Overwrite
+            },
+            destination,
+            reviewed: None,
+            error: None,
+        }
+    }
+
+    pub(super) fn reviewing(&self) -> bool {
+        self.reviewed.is_some()
+    }
+
+    fn request(&self) -> Result<ImportRequest, String> {
+        let [path, offset, len] = &self.fields;
+        if path.is_empty() {
+            return Err("Enter the input file path".into());
+        }
+        Ok(ImportRequest {
+            path: PathBuf::from(path),
+            start: number(offset)?.map_or(FileOffset::new(0), FileOffset::new),
+            len: number(len)?,
+            placement: self.placement,
+        })
+    }
+
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, progress: Option<&str>) {
+        let content = dialog_surface(
+            frame,
+            area,
+            70,
+            12,
+            Line::from(" Read block ").centered(),
+            PANEL,
+        );
+        let placement = if self.placement == BlockPlacement::Insert {
+            "Insert"
+        } else {
+            "Overwrite"
+        };
+        let destination = format!(
+            "  At file offset {:08X}   {placement}",
+            self.destination.get()
+        );
+        let (summary, hint) = if let Some((range, file_size)) = self.reviewed {
+            (
+                format!(
+                    "  Source: {:08X} + {:08X}  |  File size: {file_size:08X}",
+                    range.offset.get(),
+                    range.len
+                ),
+                "  Enter stages the import | Esc cancels",
+            )
+        } else {
+            (
+                "  Hex offset and length | Blank length reads to EOF".into(),
+                "  Insert switches placement | Tab changes field",
+            )
+        };
+        for (index, label) in [
+            destination.as_str(),
+            "        File:",
+            "      Offset:",
+            "      Length:",
+            &summary,
+            hint,
+            progress.or(self.error.as_deref()).unwrap_or(""),
+        ]
+        .into_iter()
+        .take(usize::from(content.height))
+        .enumerate()
+        {
+            frame.render_widget(
+                Paragraph::new(label).style(PANEL),
+                row(content, index as u16),
+            );
+        }
+        for (index, input) in self.fields.iter().enumerate() {
+            if content.height <= index as u16 + 1 || content.width <= 14 {
+                continue;
+            }
+            let active = !self.reviewing() && index == self.focus;
+            render_patterned_field(
+                frame,
+                Rect::new(
+                    content.x + 14,
+                    content.y + index as u16 + 1,
+                    content.width - 14,
+                    1,
+                ),
+                input,
+                if active { ACTIVE_SEARCH_FIELD } else { PANEL },
+                active,
+            );
+        }
+    }
+}
+
+fn number(input: &str) -> Result<Option<u64>, String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Ok(None);
+    }
+    if input.starts_with(['+', '-', '.', '*']) {
+        return Err("Use an unsigned file offset or length".into());
+    }
+    parse_goto(input, FileOffset::new(0), u64::MAX)
+        .map(|offset| Some(offset.get()))
+        .map_err(|error| error.to_string())
+}
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn block_read_key(&mut self, mut form: BlockRead, key: KeyEvent) -> UiAction {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            return UiAction::CancelBlockImport;
+        }
+        let action = if form.reviewing() {
+            if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+                UiAction::StartBlockImport
+            } else {
+                UiAction::Continue
+            }
+        } else {
+            form.error = None;
+            match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) if form.focus == 2 => match form.request() {
+                    Ok(request) => {
+                        self.dialog = Some(Dialog::BlockRead(form));
+                        return UiAction::ReviewBlockImport(request);
+                    }
+                    Err(error) => form.error = Some(escaped_text(&error)),
+                },
+                (KeyCode::Enter | KeyCode::Tab | KeyCode::Down, KeyModifiers::NONE) => {
+                    form.focus = (form.focus + 1) % 3;
+                }
+                (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
+                    form.focus = (form.focus + 2) % 3;
+                }
+                (KeyCode::Insert, KeyModifiers::NONE) => {
+                    form.placement = match form.placement {
+                        BlockPlacement::Overwrite => BlockPlacement::Insert,
+                        BlockPlacement::Insert => BlockPlacement::Overwrite,
+                    };
+                }
+                (KeyCode::Backspace, KeyModifiers::NONE) => {
+                    form.fields[form.focus].pop();
+                }
+                _ if is_control_char(key, 'u') => form.fields[form.focus].clear(),
+                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                    if !character.is_control() =>
+                {
+                    let field = &mut form.fields[form.focus];
+                    let limit = if form.focus == 0 { 4096 } else { 64 };
+                    if field.len() + character.len_utf8() <= limit {
+                        field.push(character);
+                    }
+                }
+                _ => {}
+            }
+            UiAction::Continue
+        };
+        self.dialog = Some(Dialog::BlockRead(form));
+        action
+    }
+
+    pub(super) fn review_block_import(
+        &mut self,
+        range: FileRange,
+        file_size: u64,
+        destination: FileOffset,
+    ) {
+        if let Some(Dialog::BlockRead(form)) = &mut self.dialog {
+            form.reviewed = Some((range, file_size));
+            form.destination = destination;
+            form.error = None;
+        }
+    }
+
+    pub(super) fn block_import_failed(&mut self, error: impl AsRef<str>) {
+        self.import_in_progress = false;
+        if let Some(Dialog::BlockRead(form)) = &mut self.dialog {
+            form.reviewed = None;
+            form.error = Some(escaped_text(error.as_ref()));
+        }
+    }
+}
