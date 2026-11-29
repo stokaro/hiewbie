@@ -63,7 +63,7 @@ cover visiting, switching, and reopening files.
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
 | KEY-002 | Partial | [A], [T], [ACLI], [Web test]: native and browser keyboard/menu routes and headless inspection use shared application commands. Macro and full browser command coverage remain open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [PE Goto tests], [PE Goto replay]: hexadecimal, decimal t, relative, absolute dotted VA, and checked PE current-section dotted use. Paired original boundary behavior and additional legacy formats remain open. |
-| KEY-004 | Partial | [A], [T]: shared position, bounded branch and reference navigation history, an independent search resume point, file history, and eight screen bookmarks per view [Bookmark observation]. General navigation return remains open. |
+| KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. Exact original mixed-history ordering, file-offset table, and configurable Code labels remain open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. The original integer dialogs, additional buffer, truncation, and timestamp behavior remain open. |
 | KEY-006 | Partial | [C], [T], [P], [Commands], [Files observation], [Files replay], [Reference observations]: F3/F9, file navigation, F4 mode and search area, F2 export, Shift+F7, headers, and Hex/Decode x86 reference keys have tests. [Assembly replay] covers contextual F2 and F9. Broader reference scenarios remain open. |
 | KEY-007 | Implemented | [T], [P]: Esc cancels search/dialog, discards edits, then exits view. |
@@ -183,10 +183,7 @@ cover visiting, switching, and reopening files.
 | --- | --- | --- |
 | SEARCH-001 | Partial | [C], [T], [Reference]: exact bytes and UTF-8 with ASCII case folding; legacy code-page case mapping, wildcard and instruction search remain open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Original repeat, no-hit, boundary, and Unicode-alignment details remain open. |
-| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Base replay]: evidence/native-display-base.cast
-[PE Goto tests]: ../crates/hiewbie-core/src/pe_navigation_tests.rs
-[PE Goto replay]: evidence/native-pe-goto.cast
-[Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
+| SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and existing x86 reference search. Original screen geometry, Store, and broader reference integration remain open. |
 | SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
 
 ## META
@@ -280,6 +277,9 @@ cover visiting, switching, and reopening files.
 | TEST-013 | Partial | [N], [T], [Storage]: writer/conflict/temp-path failures and postcommit UI state; fault/crash matrix pending. |
 | TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The remaining required artifacts still need release qualification. |
 
+[Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
+[Navigation return replay]: evidence/native-navigation-return.cast
+
 ## Evidence index
 
 The [integer tests][Integer tests] and [native replay][Integer replay] cover
@@ -345,6 +345,9 @@ General block/device behavior and paired original-runtime evidence remain open.
 [Strings tests]: ../crates/hiewbie-core/src/strings_tests.rs
 [Strings UI]: ../crates/hiewbie/src/terminal/strings_tests.rs
 [Strings replay]: evidence/native-strings.cast
+[Base replay]: evidence/native-display-base.cast
+[PE Goto tests]: ../crates/hiewbie-core/src/pe_navigation_tests.rs
+[PE Goto replay]: evidence/native-pe-goto.cast
 [Recording]: evidence/executable-analysis.cast
 [Storage]: adr/0001-document-storage.md
 [Input]: adr/0002-terminal-input.md

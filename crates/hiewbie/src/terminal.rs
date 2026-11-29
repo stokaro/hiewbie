@@ -512,7 +512,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 UiAction::Continue
             }
-            Ok(Effect::RestoreBookmark(viewport)) => {
+            Ok(Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport)) => {
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
                     self.text.restore_horizontal(viewport.column);
@@ -604,6 +604,14 @@ impl<S: ByteSource> Ui<S> {
             };
         }
         self.show_hex_message = false;
+        self.editor.set_navigation_viewport(BookmarkViewport {
+            top: if self.editor.mode() == ViewMode::Text {
+                self.editor.cursor()
+            } else {
+                FileOffset::new(self.top.min(self.editor.cursor().get()))
+            },
+            column: self.text.horizontal().unwrap_or(0) as u16,
+        });
         if self.editor.is_searching() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 let reference = self.editor.is_searching_references();
@@ -952,7 +960,8 @@ impl<S: ByteSource> Ui<S> {
                 self.open_analysis(AnalysisPage::Overview);
                 UiAction::Continue
             }
-            KeyCode::Backspace | KeyCode::Char('0')
+            KeyCode::Backspace => self.dispatch(Command::ReturnNavigation),
+            KeyCode::Char('0')
                 if self.code_navigation()
                     || (self.editor.mode() == ViewMode::Hex
                         && self.editor.has_data_operand_return()) =>

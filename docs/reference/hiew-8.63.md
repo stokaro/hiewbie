@@ -385,12 +385,21 @@ sequence, returning to a previously open file started with empty bookmark slots.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-bookmarks.json)
 
-Backspace in view returns after navigation/search in HIEW. This is separate
-from edit Backspace (`hiew_en.txt`, lines 211–217; `hiew8.hlp`, `[Bookmark]`).
-Hiewbie has bounded direct-branch and reference navigation history in Code.
-General goto/search return and deeper reference viewport behavior remain open.
-Hiewbie uses the default direct target labels 1–9 and A–Z. Both `0` and Code-view
-Backspace return. Customized JumpTable remains open.
+HIEW documents view Backspace after Goto, find, and code reference
+(`hiew8.hlp`, `[Bookmark]`, line 144). Edit Backspace is documented
+separately at line 337. The numbered screen slots in `hiew_en.txt` lines
+211–217 have their own keys.
+
+Hiewbie restores the cursor, viewport, mode, and interpretation after a
+successful Goto, literal search, or jump from executable metadata. It retains
+up to 256 origins per document and invalidates them after byte or image changes.
+When a direct branch or reference hit is the latest eligible transition,
+Backspace preserves the observed Code return behavior. `0` remains available
+for Code branches and the reference hit cycle. Mixed Goto/search/reference
+sequences, exact viewport restoration in the original, and configurable
+JumpTable labels still need paired observations.
+
+[Native navigation return recording](../evidence/native-navigation-return.cast)
 
 For H16, the original manual describes using an offset below PE object
 alignment relative to the current section and gives an absolute VA example

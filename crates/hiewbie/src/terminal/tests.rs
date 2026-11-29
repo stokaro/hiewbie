@@ -2448,6 +2448,114 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
 }
 
 #[test]
+fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
+    let mut fixture = vec![0x90; 0x900];
+    fixture[0x738..0x73a].copy_from_slice(&[0xe7, 0x4b]);
+    let mut ui = ui(&fixture);
+    ui.top = 0x200;
+    ui.dispatch(Command::Goto(FileOffset::new(0x24a)));
+    let before = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "600");
+    key(&mut ui, KeyCode::Enter);
+    let before_search = screen(&mut ui, 80, 25);
+    let before_search_top = ui.top;
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "E74B");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), 0x738);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x600);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.top, before_search_top);
+    assert_eq!(screen(&mut ui, 80, 25), before_search);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".99999999");
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x24a);
+    assert_eq!(ui.top, 0x200);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "40");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "b7");
+    assert!(ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x40);
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), fixture);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x40);
+}
+
+#[test]
+fn navigation_return_restores_text_horizontal_scroll() {
+    let source = b"0123456789ABCDEFGHIJ\r\n".repeat(16);
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    if ui.text.horizontal().is_none() {
+        key(&mut ui, KeyCode::F(2));
+    }
+    for _ in 0..5 {
+        key(&mut ui, KeyCode::Right);
+    }
+    let before = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "30");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.text.horizontal(), Some(5));
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn navigation_return_rebuilds_the_saved_decode_window() {
+    let source = [0x83, 0xc0, 1].repeat(0x300);
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x21c)));
+    ui.top = 0x210;
+    let before = screen(&mut ui, 80, 25);
+    assert!(before.contains("00000210: 83C001"));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "600");
+    key(&mut ui, KeyCode::Enter);
+    let moved = screen(&mut ui, 80, 25);
+    assert_ne!(moved, before);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), 0x21c);
+    assert_eq!(ui.top, 0x210);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     let original = pe_navigation::pe32();
     let mut ui = ui(&original);

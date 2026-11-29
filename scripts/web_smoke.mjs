@@ -156,7 +156,9 @@ try {
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
     await cdp("Page.navigate", { url: base });
-    await waitStatus("Choose a local binary");
+    await poll("the editor's initial status", () => evaluate(
+        'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
+    ));
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
