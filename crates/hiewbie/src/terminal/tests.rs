@@ -239,6 +239,77 @@ fn hex_edit_movement_preserves_digit_phase_and_writes_only_completed_bytes() {
 }
 
 #[test]
+fn hex_eof_selects_blank_cells_and_restores_the_last_byte_from_either_column() {
+    let mut ui = ui(b"ABCDE");
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let screen = terminal.backend().buffer();
+    for column in [28, 29, 67] {
+        assert_eq!(screen[(column, 1)].symbol(), " ");
+        assert_eq!(screen[(column, 1)].bg, ratatui::style::Color::Gray);
+    }
+    assert_eq!(screen[(25, 1)].symbol(), "4");
+
+    key(&mut ui, KeyCode::F(3));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((28, 1));
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "FE");
+    assert_eq!(ui.pending_nibble, None);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::Left);
+    assert!(ui.hex_caret_on_low_digit());
+    type_text(&mut ui, "9");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(bytes(&mut ui), b"ABCDI");
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert!(!ui.hex_caret_on_low_digit());
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+
+    key(&mut ui, KeyCode::Tab);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((67, 1));
+    type_text(&mut ui, "Z");
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+    key(&mut ui, KeyCode::Backspace);
+    type_text(&mut ui, "Z");
+    assert_eq!(bytes(&mut ui), b"ABCDZ");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(bytes(&mut ui), b"ABCDE");
+}
+
+#[test]
+fn hex_eof_caret_crosses_a_full_page_and_is_visible_in_an_empty_edit() {
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    for (length, x, y, top) in [(0, 13, 1, 0), (16, 13, 2, 0), (368, 13, 23, 16)] {
+        let mut ui = ui(&vec![0x77; length]);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        ui.dispatch(Command::Goto(FileOffset::new(
+            length.saturating_sub(1) as u64
+        )));
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::Right);
+        key(&mut ui, KeyCode::Right);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal.backend_mut().assert_cursor_position((x, y));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(length as u64));
+        assert_eq!(ui.top, top);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn hex_restore_preserves_the_caret_and_pending_bytes_on_source_failure() {
     struct FallibleSource {
         bytes: MemorySource,

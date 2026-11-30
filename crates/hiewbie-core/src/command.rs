@@ -113,6 +113,7 @@ pub enum Command {
     Bookmark(BookmarkCommand),
     Move(i64),
     Goto(FileOffset),
+    GotoHexEof,
     GotoVirtual(VirtualAddress),
     GotoDotted(u64),
     GotoPeSectionOffset(u64),
@@ -218,6 +219,7 @@ impl Command {
             Self::Bookmark(BookmarkCommand::Clear) => "bookmark.clear",
             Self::Move(_) => "navigate.move",
             Self::Goto(_) => "navigate.goto",
+            Self::GotoHexEof => "navigate.hex-eof",
             Self::GotoVirtual(_) => "navigate.virtual",
             Self::GotoDotted(_) => "navigate.dotted",
             Self::GotoPeSectionOffset(_) => "navigate.pe-section-offset",
@@ -451,6 +453,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "navigate.goto",
         description: "Move to a raw file offset, clamped to the document",
+    },
+    CommandInfo {
+        id: "navigate.hex-eof",
+        description: "Select the position immediately after the last Hex byte",
     },
     CommandInfo {
         id: "navigate.dotted",
@@ -747,7 +753,8 @@ impl<S: ByteSource> Editor<S> {
 
     #[must_use]
     pub fn block_selection(&self) -> Option<BlockSelection> {
-        self.block?.selection(self.cursor, self.document.len())
+        self.block?
+            .selection(self.block_cursor(), self.document.len())
     }
 
     #[must_use]
@@ -1388,7 +1395,12 @@ impl<S: ByteSource> Editor<S> {
                 } else {
                     self.document.overwrite(self.cursor, &[byte])?;
                 }
-                self.cursor = self.clamp(self.cursor.get().saturating_add(1));
+                let next = self.cursor.get().saturating_add(1);
+                self.cursor = if self.mode == ViewMode::Hex {
+                    FileOffset::new(next.min(self.document.len()))
+                } else {
+                    self.clamp(next)
+                };
             }
             Command::ToggleInsert => {
                 self.require_resize()?;
@@ -1478,8 +1490,8 @@ impl<S: ByteSource> Editor<S> {
             Command::ToggleBlock => {
                 self.require_block_view()?;
                 self.block = match self.block {
-                    None => Some(BlockMark::Tracking(self.cursor)),
-                    Some(mark @ BlockMark::Tracking(_)) => Some(mark.finish(self.cursor)),
+                    None => Some(BlockMark::Tracking(self.block_cursor())),
+                    Some(mark @ BlockMark::Tracking(_)) => Some(mark.finish(self.block_cursor())),
                     Some(BlockMark::Fixed { .. }) => None,
                 };
             }
@@ -1496,7 +1508,7 @@ impl<S: ByteSource> Editor<S> {
                 let block = self
                     .block
                     .ok_or(Error::Block("Mark a block with * first"))?;
-                self.block = Some(block.resize(self.cursor));
+                self.block = Some(block.resize(self.block_cursor()));
             }
             Command::GotoBlockBoundary(boundary) => {
                 self.require_block_view()?;
@@ -1600,6 +1612,16 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
                 self.cursor = self.clamp(offset.get());
+            }
+            Command::GotoHexEof => {
+                if self.mode != ViewMode::Hex {
+                    return Err(analysis_error(
+                        "End-of-file cursor is available in Hex mode",
+                    ));
+                }
+                self.analysis.symbol_mode = None;
+                self.analysis.walk.clear();
+                self.cursor = FileOffset::new(self.document.len());
             }
             Command::GotoVirtual(address) => {
                 self.refresh_analysis();
@@ -1926,7 +1948,12 @@ impl<S: ByteSource> Editor<S> {
         let Some(bookmark) = bookmark else {
             return Ok(Effect::None);
         };
-        self.cursor = self.clamp(bookmark.offset.get());
+        self.cursor = if self.mode == ViewMode::Hex && bookmark.offset.get() == self.document.len()
+        {
+            bookmark.offset
+        } else {
+            self.clamp(bookmark.offset.get())
+        };
         self.show_file_offsets = bookmark.show_file_offsets;
         if self.mode == ViewMode::Code {
             self.analysis.interpretation.mode = bookmark.decode_mode;
@@ -1941,14 +1968,20 @@ impl<S: ByteSource> Editor<S> {
             self.finish_block();
         }
         self.mode = mode;
-        if mode != ViewMode::Hex && self.insert_mode {
+        if mode != ViewMode::Hex {
             self.insert_mode = false;
             self.cursor = self.clamp(self.cursor.get());
         }
     }
 
     fn finish_block(&mut self) {
-        self.block = self.block.map(|mark| mark.finish(self.cursor));
+        self.block = self.block.map(|mark| mark.finish(self.block_cursor()));
+    }
+
+    // An inclusive byte mark still ends at the last actual byte when the Hex
+    // caret moves to EOF.
+    fn block_cursor(&self) -> FileOffset {
+        FileOffset::new(self.cursor.get().min(self.document.len().saturating_sub(1)))
     }
 
     fn require_block_view(&self) -> Result<(), Error> {

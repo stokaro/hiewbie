@@ -40,6 +40,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
+| `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
 | `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
 | `navigate.pe-section-offset` | Unsigned numeric value | Resolve an explicit offset within the current PE section |
 | `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
@@ -582,6 +583,15 @@ hexadecimal column. Up and Down preserve the active digit. Leaving a byte
 with an incomplete first digit discards its preview. Tab switches to the
 character column, where Left and Right move one byte. Switching back to the
 hexadecimal column selects the high digit.
+
+Right from the final byte in Hex view, or from its low digit in Hex overwrite,
+selects the blank position at EOF. Finishing the last byte or restoring it
+with F3 also moves the edit caret there. At EOF, Left returns to the previous
+digit or character cell, and edit Backspace restores the final source byte.
+An overwrite at EOF leaves the transaction unchanged. Switch to Insert to
+append. Goto expressions still require a backed byte for a nonempty file,
+and block ranges end at the last backed byte. Esc restores a starting EOF
+selection. After saving, the view returns to a backed byte.
 
 ### Text view
 

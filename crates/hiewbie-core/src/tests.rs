@@ -682,6 +682,56 @@ fn offsets_near_u64_max_are_checked_before_source_access() {
 }
 
 #[test]
+fn hex_eof_cursor_preserves_bounds_for_edits_blocks_and_other_modes() {
+    let mut editor = Editor::new(memory(b"AB"), false);
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    editor.dispatch(Command::GotoHexEof).unwrap();
+    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(editor.block_selection().unwrap().range.len, 2);
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    let mark = editor.block_selection().unwrap();
+    assert!(!mark.is_marking);
+    assert_eq!(mark.range.len, 2);
+    let viewport = BookmarkViewport::default();
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Store(viewport)))
+        .unwrap();
+    editor.dispatch(Command::Goto(offset(0))).unwrap();
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Recall))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(2));
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let generation = editor.document().generation();
+    assert!(editor.dispatch(Command::WriteByte(b'X')).is_err());
+    assert!(editor.dispatch(Command::RestoreByte).is_err());
+    assert_eq!(editor.document().generation(), generation);
+    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(logical(editor.document_mut()), b"AB");
+
+    editor.dispatch(Command::RestorePreviousByte).unwrap();
+    assert_eq!(editor.cursor(), offset(1));
+    editor.dispatch(Command::WriteByte(b'Y')).unwrap();
+    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(logical(editor.document_mut()), b"AY");
+    editor.dispatch(Command::RestorePreviousByte).unwrap();
+    assert_eq!(editor.cursor(), offset(1));
+    assert_eq!(logical(editor.document_mut()), b"AB");
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::DiscardEdit).unwrap();
+
+    editor.dispatch(Command::GotoHexEof).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    assert!(editor.dispatch(Command::GotoHexEof).is_err());
+    assert_eq!(editor.cursor(), offset(1));
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    assert_eq!(editor.cursor(), offset(1));
+    assert!(editor.goto_expression("2").is_err());
+}
+
+#[test]
 fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
     let mut editor = Editor::new(memory(b"abc"), false);
     assert!(matches!(
@@ -821,6 +871,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::Bookmark(BookmarkCommand::Clear),
         Command::Move(1),
         Command::Goto(offset(0)),
+        Command::GotoHexEof,
         Command::GotoVirtual(crate::formats::VirtualAddress::new(0)),
         Command::GotoDotted(0),
         Command::GotoPeSectionOffset(0),

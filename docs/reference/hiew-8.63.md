@@ -249,16 +249,24 @@ moving the caret to the low digit restored that byte and advanced to the
 next byte's high digit. Backspace restored the preceding byte and
 preserved the active digit.
 
-A follow-up replay compared 88 active edit frames at 80×25 and 100×35.
-Hiewbie ran in a Windows console, a macOS ARM64 PTY, and a Linux x64 PTY.
-Each platform matched the Windows HIEW reference in 78 of 88 caret and
-offset comparisons and in 77 of 88 data-row glyph comparisons. Nine caret
-differences followed a move to the EOF position in HIEW, which can select
-one cell beyond the last byte. The tenth and all 11 data-row differences
-involved incomplete digits. Hiewbie previews the first digit until the
-second is entered and cancels the preview on navigation or Backspace.
-HIEW updates the edit buffer after each digit. EOF navigation and the
-remaining viewport cases are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
+At EOF, the one-byte view fixture selected blank hexadecimal and character
+cells, and repeated Right stayed there. In the five-byte edit fixture, Right
+from the final low digit and F3 on the last byte moved the caret to EOF.
+Repeated Right kept it there. Backspace selected the final byte's high digit
+and Left selected its low digit.
+
+The edit replay compared 88 active frames at 80×25 and 100×35. Hiewbie
+ran in a Windows console, a macOS ARM64 PTY, and a Linux x64 PTY. After the
+EOF change, each platform matched the Windows HIEW reference in 87 of 88
+caret and offset comparisons and in 77 of 88 data-row glyph comparisons.
+The five-byte EOF sequence matched all 11 frames. The remaining caret
+difference and all 11 data-row differences involved incomplete digits.
+Hiewbie previews the first digit until the second is entered and cancels
+the preview on navigation or Backspace. HIEW updates its edit buffer after
+each digit. The new Hiewbie save regression verifies that overwrite stops at
+EOF and an explicit save preserves file length. The original's EOF input
+and post-save transitions are still unverified. Remaining viewport cases
+are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
 
 ### Block marking, scoped search, and export
 

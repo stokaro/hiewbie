@@ -60,7 +60,11 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn move_hex_digit(&mut self, forward: bool) -> UiAction {
         let cursor = self.editor.cursor().get();
         let length = self.editor.document().len();
-        if cursor >= length {
+        if cursor == length {
+            if !forward && length != 0 {
+                self.dispatch(Command::Move(-1));
+                self.pointed_low_nibble = true;
+            }
             return UiAction::Continue;
         }
 
@@ -73,16 +77,19 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
 
-        let next = if forward {
-            cursor.checked_add(1).filter(|&offset| offset < length)
-        } else {
-            cursor.checked_sub(1)
-        };
-        if let Some(next) = next {
-            self.dispatch(Command::Goto(FileOffset::new(next)));
+        if forward || cursor != 0 {
+            self.move_hex_byte(forward);
             self.pointed_low_nibble = !forward;
         }
         UiAction::Continue
+    }
+
+    pub(super) fn move_hex_byte(&mut self, forward: bool) -> UiAction {
+        if forward && self.editor.cursor().get().saturating_add(1) >= self.editor.document().len() {
+            self.dispatch(Command::GotoHexEof)
+        } else {
+            self.dispatch(Command::Move(if forward { 1 } else { -1 }))
+        }
     }
 
     pub(super) fn move_hex_row(&mut self, forward: bool) -> UiAction {
@@ -206,8 +213,9 @@ impl<S: ByteSource> Ui<S> {
         let base = self.editor.display_base();
         let cursor = self.editor.view_address(self.editor.cursor()).0;
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+            || wide_display_address(base.apply(cursor))
             || (base.delta() != 0
-                && [0, cursor, length.saturating_sub(1)]
+                && [0, length.saturating_sub(1)]
                     .into_iter()
                     .any(|address| wide_display_address(base.apply(address))));
         HexLayout::new(width, length, wide)
@@ -416,14 +424,6 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        if length == 0 && !self.editor.is_inserting() {
-            frame.render_widget(
-                Paragraph::new(self.hex_line(0, &[], layout)).style(BYTE_BODY),
-                body,
-            );
-            self.draw_scrollbar(frame, body, 0..0);
-            return;
-        }
         let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES);
         let limit = length.saturating_sub(self.top).min(wanted as u64) as usize;
         let mut bytes = vec![0; limit];
@@ -440,10 +440,10 @@ impl<S: ByteSource> Ui<S> {
             }
         };
 
-        let eof_insert = self.editor.is_inserting() && self.editor.cursor().get() == length;
+        let at_eof = self.editor.cursor().get() == length;
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
-            if relative < count as u64 || (eof_insert && relative == count as u64) {
+            if relative < count as u64 || (at_eof && relative == count as u64) {
                 let index = relative as usize % layout.bytes_per_row;
                 let row = relative as usize / layout.bytes_per_row;
                 let column = match self.entry_column {
@@ -469,10 +469,7 @@ impl<S: ByteSource> Ui<S> {
             }
             rows.push(self.hex_line(offset, bytes, layout));
         }
-        if eof_insert
-            && count.is_multiple_of(layout.bytes_per_row)
-            && rows.len() < self.visible_rows
-        {
+        if at_eof && count.is_multiple_of(layout.bytes_per_row) && rows.len() < self.visible_rows {
             rows.push(self.hex_line(self.top + count as u64, &[], layout));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
@@ -522,8 +519,11 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 characters.push(Span::styled(pc_glyph(shown).to_string(), style));
             } else {
-                let empty_selection = !editing && bytes.is_empty() && index == 0;
-                if empty_selection {
+                let position = offset.checked_add(index as u64);
+                let selected_eof = !editing
+                    && position == Some(self.editor.document().len())
+                    && position == Some(self.editor.cursor().get());
+                if selected_eof {
                     spans.push(Span::styled("  ", SELECTED));
                     characters.push(Span::styled(" ", SELECTED));
                 } else {

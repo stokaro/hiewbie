@@ -1968,6 +1968,32 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def hex_eof_cursor(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "eof.bin"
+    original = b"ABCDE"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex EOF cursor and overwrite bounds") as session:
+        session.send(F4 + F2 + F5 + b"4\r", "Select the last byte of the file")
+        session.send(RIGHT, "Select the blank cells beyond the final byte")
+        session.send(F3, "Begin edit at EOF", expect_output=b"\x1b[2;29H")
+        session.send(b"11", "Reject an overwrite past EOF", expect_output=b"End of file")
+        session.send(LEFT, "Move back to the final low digit", expect_output=b"\x1b[2;27H")
+        session.send(b"9", "Overwrite the final low digit and move to EOF", expect_output=b"\x1b[2;29H")
+        session.send(BACKSPACE, "Restore the last byte from EOF", expect_output=b"\x1b[2;26H")
+        session.send(F3, "Restore the last byte and advance to EOF", expect_output=b"\x1b[2;29H")
+        session.send(ESC, "Discard and recover the original EOF selection")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F3, "Begin editing again at EOF", expect_output=b"\x1b[2;29H")
+        session.send(BACKSPACE + b"5A", "Stage Z at the last byte and advance", expect_output=b"\x1b[2;29H")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F9, "Save the last byte without extending the file", commit_path=path)
+        session.expect_file(b"ABCDZ")
+        session.send(F10, "Exit the saved view", expect_exit=True)
+        session.finish()
+
+
 def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "calculator preserves pending Hex input", record=record) as session:
@@ -2998,6 +3024,8 @@ def main() -> int:
             print("PASS: PercentBar jump, exact return, and resized track geometry")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
+            hex_eof_cursor(binary, root / "hex-eof")
+            print("PASS: Hex EOF caret, bounds, source restore, edit return, and exact save")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)
             print("PASS: calculator wrapping/checked/endian evaluation, Help, diagnostics, and pending Hex input")
             assembly_events = instruction_patch(binary, root / "assembly", record=options.record_assembly is not None)

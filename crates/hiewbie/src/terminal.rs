@@ -1672,6 +1672,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Left if self.hex_digit_navigation() => self.move_hex_digit(false),
             KeyCode::Right if self.hex_digit_navigation() => self.move_hex_digit(true),
+            KeyCode::Right if self.editor.mode() == ViewMode::Hex => self.move_hex_byte(true),
             KeyCode::Left => self.dispatch(Command::Move(-1)),
             KeyCode::Right => self.dispatch(Command::Move(1)),
             KeyCode::Up if self.code_navigation() => self.dispatch(Command::MoveCode(-1)),
@@ -1804,7 +1805,12 @@ impl<S: ByteSource> Ui<S> {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
             if let Some((offset, top)) = self.hex_edit_origin.take() {
-                self.dispatch(Command::Goto(offset));
+                let restore = if offset.get() == self.editor.document().len() {
+                    Command::GotoHexEof
+                } else {
+                    Command::Goto(offset)
+                };
+                self.dispatch(restore);
                 self.top = top;
                 self.hex_unaligned = true;
             }
@@ -1983,6 +1989,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn restore_edit_byte(&mut self, previous: bool) -> UiAction {
+        if !previous
+            && self.editor.mode() == ViewMode::Hex
+            && !self.editor.is_inserting()
+            && self.editor.cursor().get() == self.editor.document().len()
+        {
+            return UiAction::Continue;
+        }
         let at_start = self.editor.cursor().get() == 0;
         let low = previous && self.hex_digit_navigation() && self.pointed_low_nibble;
         let command = if previous {
@@ -2002,7 +2015,7 @@ impl<S: ByteSource> Ui<S> {
                     });
                 } else {
                     if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
-                        self.dispatch(Command::Move(1));
+                        self.move_hex_byte(true);
                     }
                     self.hint("Original byte restored; F9 saves; Esc discards");
                 }
@@ -2013,6 +2026,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn enter_character(&mut self, character: char) -> UiAction {
+        if self.editor.mode() == ViewMode::Hex
+            && !self.editor.is_inserting()
+            && self.editor.cursor().get() == self.editor.document().len()
+        {
+            self.notice("End of file; use Insert to append bytes");
+            return UiAction::Continue;
+        }
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
