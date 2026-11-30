@@ -65,6 +65,44 @@ fn directory_changes_and_filter_preserve_native_names_and_selection() {
 }
 
 #[test]
+fn file_help_runs_the_same_reload_and_protects_unavailable_history() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("selected.bin");
+    fs::write(&file, b"selected").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+
+    press(&mut picker, KeyCode::F(1));
+    for _ in 0..7 {
+        press(&mut picker, KeyCode::Down);
+    }
+    assert!(matches!(
+        press(&mut picker, KeyCode::Char(' ')),
+        Action::Continue
+    ));
+    assert!(picker.help.is_some());
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    assert!(terminal.backend().buffer().content.chunks(80).any(|row| {
+        row.iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+            .contains("Open a file before using History")
+    }));
+
+    fs::write(root.path().join("arrived.bin"), b"new").unwrap();
+    assert!(!names(&picker).contains(&"arrived.bin"));
+    press(&mut picker, KeyCode::Down);
+    press(&mut picker, KeyCode::Down);
+    press(&mut picker, KeyCode::Char(' '));
+    assert!(picker.help.is_none());
+    assert!(names(&picker).contains(&"arrived.bin"));
+    assert_eq!(picker.selected_name(), file.file_name());
+    assert_eq!(fs::read(file).unwrap(), b"selected");
+}
+
+#[test]
 fn file_picker_has_reference_frame_metadata_selection_and_filter_caret() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path();

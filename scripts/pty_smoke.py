@@ -770,6 +770,22 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return session.events
 
 
+def file_panel_commands(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "execute Files and History commands from Help") as session:
+        session.send(F9, "Open the file list", expect_output=b">UP---DIR<")
+        session.send(F1, "Open Files Help", expect_output=b"[FileList]")
+        (directory / "arrived.bin").write_bytes(b"new listing")
+        session.send(DOWN * 9 + b" ", "Run ReRead without Alt+F4", expect_output=b"arrived.bin")
+        session.send(F1, "Reopen Files Help", expect_output=b"[FileList]")
+        session.send(DOWN * 7 + b" ", "Open History from Help", expect_output=b"Mode  Offset")
+        session.send(F1, "Open History Help", expect_output=b"[HistoryFiles]")
+        session.send(DOWN * 3 + b" ", "Return to Files from History Help", expect_output=b">UP---DIR<")
+        session.send(ESC + ESC, "Close Files and the document", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "screen bookmarks", record=record) as session:
@@ -3740,6 +3756,8 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     history_events = file_history(binary, demo / "history", record=True)
             print("PASS: command-line selection, history cycling, exact offset and mode restoration")
+            file_panel_commands(binary, root / "file-panel-commands")
+            print("PASS: ordinary keys run Files and History Help commands")
             if options.record_bookmarks is None:
                 bookmark_events = screen_bookmarks(binary, root / "bookmarks", record=False)
             else:

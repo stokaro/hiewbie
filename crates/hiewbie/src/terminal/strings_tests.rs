@@ -43,6 +43,34 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
 }
 
 #[test]
+fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
+    let mut ui = ui(b"xx\0first-name\0second-name\0");
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(1));
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[Strings]"));
+    assert!(help.contains("String-list export is planned"));
+
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "first*");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("1 string  end"));
+    assert!(result.contains("first-name"));
+    assert!(!result.contains("second-name"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn strings_filter_and_type_are_transactional_and_have_safe_resize() {
     let mut ui = ui(b"\0Caf\x82\0word!\0test\0");
     open(&mut ui);

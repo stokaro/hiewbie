@@ -10,6 +10,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
+use super::modal_keys::{self, Bar, Binding};
 use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface, row};
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
@@ -27,6 +28,29 @@ enum Pane {
     Type(StringRequest),
     Filter(TextField),
 }
+
+#[derive(Clone, Copy)]
+enum ListCommand {
+    Help,
+    Offset,
+    Reread,
+    Type,
+    Filter,
+}
+
+const LIST_BINDINGS: &[Binding<Option<ListCommand>>] = &[
+    Binding::new(1, "Help", Some(ListCommand::Help)),
+    Binding::new(2, "Offset", Some(ListCommand::Offset)).documented("Toggle file offsets"),
+    Binding::new(4, "ReRead", Some(ListCommand::Reread))
+        .documented("Collect again from the beginning"),
+    Binding::new(6, "Type", Some(ListCommand::Type))
+        .documented("Select encoding, scope, or printable policy"),
+    Binding::new(9, "Filter", Some(ListCommand::Filter))
+        .documented("Use a case-sensitive * and ? filter"),
+    Binding::new(10, "Store", None)
+        .documented("Export the string list")
+        .disabled_if(true, "String-list export is planned"),
+];
 
 pub(super) struct StringBrowser {
     request: StringRequest,
@@ -135,13 +159,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn strings_key(&mut self, mut browser: Box<StringBrowser>, key: KeyEvent) {
-        if let Some(help) = &mut browser.help {
-            if help.closes(key) {
-                browser.help = None;
-            }
+        let Some(key) = Help::route_key(&mut browser.help, key) else {
             self.dialog = Some(Dialog::Strings(browser));
             return;
-        }
+        };
         if let Pane::Filter(input) = &mut browser.pane
             && input.history_key(key, &self.string_filter_history)
         {
@@ -166,32 +187,43 @@ impl<S: ByteSource> Ui<S> {
             browser.help = Some(Help::new(HelpTopic::StringInput));
         } else if let Some(request) = browser.draft_key(key) {
             self.refresh_strings(&mut browser, request);
+        } else if let Some(command) =
+            modal_keys::action(browser.bindings(self.editor.strings()), key)
+        {
+            match command {
+                Ok(Some(ListCommand::Help)) => {
+                    browser.help = Some(Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS));
+                }
+                Ok(Some(ListCommand::Offset)) => browser.offsets = !browser.offsets,
+                Ok(Some(ListCommand::Reread)) => {
+                    let request = browser.request.clone();
+                    self.refresh_strings(&mut browser, request);
+                }
+                Ok(Some(ListCommand::Type)) => {
+                    browser.error = None;
+                    browser.pane = Pane::Type(browser.request.clone());
+                }
+                Ok(Some(ListCommand::Filter)) => {
+                    browser.error = None;
+                    browser.pane = Pane::Filter(TextField::filter(&browser.request.filter));
+                }
+                Ok(None) => {}
+                Err(reason) => browser.error = Some(reason.into()),
+            }
         } else if matches!(browser.pane, Pane::List)
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
         {
             let len = self.editor.strings().map_or(0, |scan| scan.hits().len());
             let last = len.saturating_sub(1);
             match key.code {
-                KeyCode::F(1) => browser.help = Some(Help::new(HelpTopic::Strings)),
-                KeyCode::F(2) => browser.offsets = !browser.offsets,
-                KeyCode::F(4) | KeyCode::Char('+' | '-') => {
+                KeyCode::Char('+' | '-') => {
                     let mut request = browser.request.clone();
-                    request.minimum = match key.code {
-                        KeyCode::Char('+') => request.minimum.saturating_add(1),
-                        KeyCode::Char('-') => {
-                            request.minimum.saturating_sub(1).max(MIN_STRING_CHARS)
-                        }
-                        _ => request.minimum,
+                    request.minimum = if key.code == KeyCode::Char('+') {
+                        request.minimum.saturating_add(1)
+                    } else {
+                        request.minimum.saturating_sub(1).max(MIN_STRING_CHARS)
                     };
                     self.refresh_strings(&mut browser, request);
-                }
-                KeyCode::F(6) => {
-                    browser.error = None;
-                    browser.pane = Pane::Type(browser.request.clone());
-                }
-                KeyCode::F(9) => {
-                    browser.error = None;
-                    browser.pane = Pane::Filter(TextField::filter(&browser.request.filter));
                 }
                 KeyCode::Up => browser.selected = browser.selected.saturating_sub(1),
                 KeyCode::Down => browser.selected = (browser.selected + 1).min(last),
@@ -339,16 +371,23 @@ impl StringBrowser {
         None
     }
 
-    pub(super) fn function_labels(&self, scan: Option<&StringScan>) -> [&'static str; 12] {
+    fn bindings(&self, scan: Option<&StringScan>) -> &'static [Binding<Option<ListCommand>>] {
         if matches!(self.pane, Pane::List)
             && scan.is_none_or(|s| s.progress() != StringProgress::Scanning)
         {
-            [
-                "Help", "Offset", "", "ReRead", "", "Type", "", "", "Filter", "Store", "", "",
-            ]
+            LIST_BINDINGS
         } else {
-            [""; 12]
+            &[]
         }
+    }
+
+    pub(super) fn render_functions(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        scan: Option<&StringScan>,
+    ) {
+        modal_keys::render(frame, area, self.bindings(scan), Bar::Wide);
     }
 
     pub(super) fn render(

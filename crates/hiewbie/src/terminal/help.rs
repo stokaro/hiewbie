@@ -1,11 +1,12 @@
 use hiewbie_core::{ByteSource, JumpTable, ViewMode};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::modal_keys::{Binding, HelpBinding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
 use super::{Dialog, Ui, is_control_char};
@@ -114,6 +115,7 @@ impl HelpTopic {
 #[derive(Debug)]
 pub(super) struct Help {
     topic: HelpTopic,
+    commands: Vec<HelpBinding>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -121,10 +123,17 @@ pub(super) struct Help {
     rows: usize,
 }
 
+enum HelpAction {
+    Continue,
+    Close,
+    Run(KeyEvent),
+}
+
 impl Help {
     pub(super) fn new(topic: HelpTopic) -> Self {
         Self {
             topic,
+            commands: Vec::new(),
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -138,16 +147,64 @@ impl Help {
         self
     }
 
-    fn len(&self) -> usize {
-        self.topic
-            .sections()
-            .iter()
-            .map(|section| section.len())
-            .sum()
+    pub(super) fn with_bindings<Action>(mut self, bindings: &[Binding<Action>]) -> Self {
+        self.commands = bindings.iter().filter_map(Binding::help).collect();
+        self
     }
 
-    // A Help row is an index entry. Closing or moving the highlight has no
-    // effect on the command or pending input behind the dialog.
+    fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
+        self.commands
+            .iter()
+            .copied()
+            .map(Entry::Binding)
+            .chain(self.topic.sections().into_iter().flatten().copied())
+    }
+
+    fn len(&self) -> usize {
+        self.commands.len()
+            + self
+                .topic
+                .sections()
+                .iter()
+                .map(|section| section.len())
+                .sum::<usize>()
+    }
+
+    /// An active Help consumes input unless the user runs a documented binding.
+    pub(super) fn route_key(help: &mut Option<Self>, key: KeyEvent) -> Option<KeyEvent> {
+        let Some(active) = help else { return Some(key) };
+        match active.action(key) {
+            HelpAction::Continue => None,
+            HelpAction::Close => {
+                *help = None;
+                None
+            }
+            HelpAction::Run(command) => {
+                *help = None;
+                Some(command)
+            }
+        }
+    }
+
+    fn action(&mut self, key: KeyEvent) -> HelpAction {
+        if key.code == KeyCode::Char(' ')
+            && key.modifiers.is_empty()
+            && let Some(binding) = self.commands.get(self.selected)
+        {
+            return if binding.available && key.kind == KeyEventKind::Press {
+                HelpAction::Run(binding.key)
+            } else {
+                HelpAction::Continue
+            };
+        }
+        if self.closes(key) {
+            HelpAction::Close
+        } else {
+            HelpAction::Continue
+        }
+    }
+
+    // Static reference rows keep their ordinary dismissal behavior.
     pub(super) fn closes(&mut self, key: KeyEvent) -> bool {
         self.pointer.reset();
         if is_control_char(key, 'c') {
@@ -234,10 +291,7 @@ impl Help {
             .frame(highlight, self.first, len, surface.close);
         let calculator = matches!(self.topic, HelpTopic::Calculator);
         for (index, entry) in self
-            .topic
-            .sections()
-            .into_iter()
-            .flatten()
+            .entries()
             .enumerate()
             .skip(self.first)
             .take(usize::from(content.height))
@@ -285,6 +339,7 @@ enum Entry {
     JumpTargets,
     JumpReturn,
     Function(&'static str, &'static str, &'static str),
+    Binding(HelpBinding),
     Section(usize, &'static str),
     Text(&'static str),
 }
@@ -328,6 +383,19 @@ impl Entry {
             ),
             Self::Function(binding, label, description) => {
                 format!("{binding:<8} - {label:<6} - {description}")
+            }
+            Self::Binding(binding) => {
+                let KeyCode::F(slot) = binding.key.code else {
+                    unreachable!("Modal help rows describe function keys");
+                };
+                let modifier = match binding.key.modifiers {
+                    KeyModifiers::CONTROL => "Ctrl-",
+                    KeyModifiers::ALT => "Alt-",
+                    KeyModifiers::SHIFT => "Shift-",
+                    _ => "",
+                };
+                let key = format!("{modifier}F{slot}");
+                format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
             Self::Section(lead, title) => {
@@ -786,32 +854,16 @@ const ASSEMBLY: &[Entry] = &[
 ];
 
 const FILE_HISTORY_HELP: &[Entry] = &[
-    function("F2", "Path", "Toggle the full file path"),
-    function("F5", "Mark", "Mark a file for navigation"),
-    function("F8", "Delete", "Remove the selected history entry"),
-    function("F9", "Files", "Open the file browser"),
-    function("Ctrl-F5", "MrkAll", "Mark all rows"),
     function("Ctrl-F8", "Clear", "Clear history (planned)"),
-    function("Alt-F5", "UnMark", "Remove all marks"),
     key(
         "Ctrl-Enter",
         "Open the highlighted entry with alternate options (planned)",
     ),
 ];
 const FILE_PICKER: &[Entry] = &[
-    function("F2", "Hidden", "Show or hide hidden entries"),
-    function("F3", "Name", "Sort by filename"),
-    function("F4", "Exten", "Sort by file extension"),
-    function("F5", "Time", "Sort by modification time"),
-    function("F6", "Size", "Sort by number of bytes"),
-    function("F7", "Unsort", "Use filesystem listing order"),
-    function("F8", "Revers", "Reverse the active sort"),
-    function("F9", "Files", "Show file history"),
-    function("F10", "Filter", "Set a filename mask"),
     function("Alt-F1", "Drive", "Choose a drive (planned)"),
     function("Alt-F2", "Drive", "Choose a drive (planned)"),
     function("Alt-F3", "Device", "Choose a device (planned)"),
-    function("Alt-F4", "ReRead", "Reload the current directory"),
     function("Ctrl-F1", "Store1", "Store the first path (planned)"),
     key("Ctrl-F2", "Recall the first path (planned)"),
     function("Ctrl-F3", "Store2", "Store the second path (planned)"),
@@ -858,9 +910,6 @@ const FILE_FILTER: &[Entry] = &[
 ];
 
 const FIND: &[Entry] = &[
-    function("F2", "Direct", "Reverse the search direction"),
-    function("F4", "Area", "Switch between the file and a marked range"),
-    function("F5", "GoLast", "Jump to the most recent hit"),
     function("F6", "Even/Odd", "Select Unicode alignment (planned)"),
     function("F7", "Asm", "Enter an instruction pattern (planned)"),
     function(
@@ -915,10 +964,6 @@ const STRING_BROWSER: &[Entry] = &[
     key("+ / -", "Adjust the minimum length"),
     key("Page Down", "Continue to the next result page"),
     FUNCTIONS,
-    function("F2", "Offset", "Toggle file offsets"),
-    function("F4", "ReRead", "Collect again from the beginning"),
-    function("F6", "Type", "Select encoding, scope, or printable policy"),
-    function("F9", "Filter", "Use a case-sensitive * and ? filter"),
 ];
 
 const CALCULATOR_HELP: &[Entry] = &[

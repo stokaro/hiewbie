@@ -539,7 +539,10 @@ file or directory displays its own mode and follows the target on Enter.
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. F8 reverses the
 active sort. Alt+F4 reloads the current directory. F10 edits the filename mask with `*` and `?` wildcards
-while keeping directories available. F1 describes the browser keys.
+while keeping directories available. In Files, History, Search, and Strings,
+F1 opens the current topic. Use the arrows and Space to run a listed action.
+For example, select ReRead in Files Help when the terminal intercepts Alt+F4.
+Unavailable rows display their reason. Enter or Esc closes Help.
 `--read-only` applies to every file opened by the session.
 
 The browser bounds each directory scan at 16,384 entries and marks a

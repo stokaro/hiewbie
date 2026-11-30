@@ -14,6 +14,7 @@ use ratatui::{Frame, Terminal};
 
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
+use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
@@ -268,7 +269,7 @@ impl FileSession {
         loop {
             terminal.draw(|frame| {
                 ui.render(frame);
-                dialog.render(frame, self);
+                dialog.render(frame, self, &current);
             })?;
             let action = loop {
                 match guard.wait_for_input()? {
@@ -346,6 +347,16 @@ enum ListAction {
     Open(usize),
 }
 
+#[derive(Clone, Copy)]
+enum HistoryCommand {
+    ShowHelp,
+    Paths,
+    Mark,
+    Delete,
+    Files,
+    MarkAll(bool),
+}
+
 struct List {
     kind: ListKind,
     selected: usize,
@@ -369,17 +380,43 @@ impl List {
         }
     }
 
+    fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 7] {
+        use HistoryCommand::*;
+        let entry = files.recent.get(self.selected);
+        [
+            Binding::new(1, "Help", ShowHelp),
+            Binding::new(2, "Path", Paths).documented("Toggle full file paths"),
+            Binding::new(5, "Mark", Mark)
+                .documented("Toggle the selected file's mark")
+                .disabled_if(entry.is_none(), "Select a file first"),
+            Binding::new(8, "Delete", Delete)
+                .documented("Remove the selected entry")
+                .disabled_if(
+                    entry.is_none_or(|entry| entry.path == current),
+                    if entry.is_none() {
+                        "Select a file first"
+                    } else {
+                        "The current file stays in History"
+                    },
+                ),
+            Binding::new(9, "Files", Files).documented("Open the file browser"),
+            Binding::new(5, "MrkAll", MarkAll(true))
+                .modified(KeyModifiers::CONTROL)
+                .documented("Mark every history entry"),
+            Binding::new(5, "UnMark", MarkAll(false))
+                .modified(KeyModifiers::ALT)
+                .documented("Remove all marks"),
+        ]
+    }
+
     fn key(&mut self, files: &mut FileSession, current: &Path, key: KeyEvent) -> ListAction {
         if key.kind == KeyEventKind::Release {
             return ListAction::Continue;
         }
         self.pointer.reset();
-        if let Some(help) = &mut self.help {
-            if help.closes(key) {
-                self.help = None;
-            }
+        let Some(key) = Help::route_key(&mut self.help, key) else {
             return ListAction::Continue;
-        }
+        };
         if self.error.take().is_some() {
             return ListAction::Continue;
         }
@@ -389,20 +426,34 @@ impl List {
             }
             return ListAction::Close;
         }
-        let recent = self.kind == ListKind::Recent;
-        if recent && key.code == KeyCode::F(5) {
-            let marked = match key.modifiers {
-                KeyModifiers::CONTROL => Some(true),
-                KeyModifiers::ALT => Some(false),
-                _ => None,
-            };
-            if let Some(marked) = marked {
-                files
+        if self.kind == ListKind::Recent
+            && let Some(command) = modal_keys::action(&self.bindings(files, current), key)
+        {
+            use HistoryCommand::*;
+            match command {
+                Ok(ShowHelp) => {
+                    self.help = Some(
+                        Help::new(HelpTopic::HistoryFiles)
+                            .with_bindings(&self.bindings(files, current)),
+                    );
+                }
+                Ok(Paths) => files.full_paths = !files.full_paths,
+                Ok(Mark) => {
+                    let entry = &mut files.recent[self.selected];
+                    entry.marked = !entry.marked;
+                }
+                Ok(Delete) => {
+                    files.recent.remove(self.selected);
+                    self.selected = self.selected.min(files.recent.len().saturating_sub(1));
+                }
+                Ok(Files) => return ListAction::Files,
+                Ok(MarkAll(marked)) => files
                     .recent
                     .iter_mut()
-                    .for_each(|entry| entry.marked = marked);
-                return ListAction::Continue;
+                    .for_each(|entry| entry.marked = marked),
+                Err(_) => {}
             }
+            return ListAction::Continue;
         }
         if !key.modifiers.is_empty() {
             return ListAction::Continue;
@@ -411,17 +462,6 @@ impl List {
         let last = count.saturating_sub(1);
         match key.code {
             KeyCode::Enter if count > 0 => return ListAction::Open(self.selected),
-            KeyCode::F(9) if recent => return ListAction::Files,
-            KeyCode::F(1) if recent => self.help = Some(Help::new(HelpTopic::HistoryFiles)),
-            KeyCode::F(2) if recent => files.full_paths = !files.full_paths,
-            KeyCode::F(5) if recent && count > 0 => {
-                let entry = &mut files.recent[self.selected];
-                entry.marked = !entry.marked;
-            }
-            KeyCode::F(8) if recent && count > 0 && files.recent[self.selected].path != current => {
-                files.recent.remove(self.selected);
-                self.selected = self.selected.min(count.saturating_sub(2));
-            }
             KeyCode::Up => self.selected = self.selected.saturating_sub(1),
             KeyCode::Down => self.selected = (self.selected + 1).min(last),
             KeyCode::PageUp => self.selected = self.selected.saturating_sub(self.page),
@@ -463,7 +503,7 @@ impl List {
         Some(self.key(files, current, KeyEvent::new(key, KeyModifiers::NONE)))
     }
 
-    fn render(&mut self, frame: &mut Frame<'_>, files: &FileSession) {
+    fn render(&mut self, frame: &mut Frame<'_>, files: &FileSession, current: &Path) {
         let area = frame.area();
         if area.is_empty() {
             self.pointer.frame(Rect::default(), 0, 0, Rect::default());
@@ -538,14 +578,7 @@ impl List {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
         } else if self.kind == ListKind::Recent {
-            render_full_function_bar(
-                frame,
-                bar,
-                &[
-                    "Help", "Path", "", "", "Mark", "", "", "Delete", "Files", "", "", "",
-                ],
-                &[],
-            );
+            modal_keys::render(frame, bar, &self.bindings(files, current), Bar::Wide);
         } else {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }

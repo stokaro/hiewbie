@@ -4458,6 +4458,30 @@ fn search_cells_show_both_representations_direction_and_context() {
 }
 
 #[test]
+fn search_help_runs_available_commands_without_consuming_the_draft() {
+    let mut shortcut = ui(b"ABCD");
+    let mut ui = ui(b"ABCD");
+    for editor in [&mut ui, &mut shortcut] {
+        key(editor, KeyCode::F(7));
+        type_text(editor, "41 42");
+        key(editor, KeyCode::Left);
+    }
+    key(&mut shortcut, KeyCode::F(2));
+
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(!ui.has_input_caret());
+    assert!(screen(&mut ui, 100, 25).contains("Finish marking a block"));
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
+    assert_eq!(screen(&mut ui, 80, 25), screen(&mut shortcut, 80, 25));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
 fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     use ratatui::style::Color;
 
