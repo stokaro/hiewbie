@@ -14,7 +14,7 @@ use windows_sys::Win32::{
     Storage::FileSystem::{
         BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_COMPRESSION_INFO,
         FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo,
-        FileCompressionInfo, FileStreamInfo, GetFileInformationByHandleEx,
+        FileCompressionInfo, FileStreamInfo, GetFileInformationByHandleEx, GetLogicalDrives,
         GetVolumeInformationByHandleW, ReOpenFile,
     },
     System::{
@@ -28,6 +28,16 @@ const MAX_INFO_BYTES: usize = 64 * 1024;
 
 #[repr(align(8))]
 struct StreamBuffer([u8; MAX_INFO_BYTES]);
+
+/// Return the drive letters assigned in this Windows session as an A-to-Z bitmask.
+pub fn logical_drive_mask() -> io::Result<u32> {
+    // SAFETY: This parameterless API only reads the session's assigned drives.
+    let mask = unsafe { GetLogicalDrives() };
+    if mask == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(mask)
+}
 
 pub fn streams(handle: BorrowedHandle<'_>) -> io::Result<Vec<StreamInfo>> {
     let mut buffer = Box::new(StreamBuffer([0; MAX_INFO_BYTES]));

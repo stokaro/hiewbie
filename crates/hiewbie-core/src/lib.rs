@@ -39,7 +39,7 @@ pub use command::{
     ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
-    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
+    EncodedCharacter, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
     NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
     ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
 };
@@ -54,8 +54,8 @@ pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};
 pub use search::{
-    MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
-    SearchRequest,
+    HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest,
 };
 
 #[cfg(test)]

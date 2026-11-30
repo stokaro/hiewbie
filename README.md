@@ -56,6 +56,11 @@ offset is relative to the code payload. Use `--` before a filename that
 starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
+Use `hiewbie /Oh=0 file.bin`, `hiewbie /Ot=END file.txt`, or
+`hiewbie /Oc=OEP program.exe` to open Hex at offset zero, Text at the last
+byte, or Decode at the executable entry point. The native options are
+`--mode text|hex|decode` and one of `--offset`, `--end`, or `--entry`.
+
 The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.
 Pass `--ini PATH` or `/INI=PATH` to choose a file explicitly.
 The same INI accepts DOS color bytes in `ColorCodeMemory` and
@@ -141,8 +146,11 @@ retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
 Unicode document. A single pending hex digit never changes a byte. Bracketed
 paste enters data in supported prompts and is rejected during byte editing.
-macOS function keys may require Fn. The Ctrl alternatives avoid changing
-system keyboard settings. Run
+macOS function keys may require Fn. When macOS or your terminal reserves F11,
+press **Ctrl+N** to open the extensions catalog. You can also click **11 Hem**
+when the window is wide enough to show it. The function bar preserves the
+dense 80-column layout. Above 80 columns, it distributes the visible slots
+across the full width, including their clickable padding. Run
 `hiewbie --key-report` in the affected terminal, press the keys you want to
 test, then press Esc twice to print the negotiated protocol and decoded
 events. The report omits bracketed paste contents. See

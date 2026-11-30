@@ -2,15 +2,17 @@ use super::modal_keys::{self, Binding};
 use std::fmt::Write;
 use std::sync::Arc;
 
+use hiewbie_core::codepage::{cp437, cp866};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
-    ByteSource, Command, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, ViewMode,
+    ByteSource, Command, HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::field::{Field, HistoryMenu, check_paste};
+use super::text_encoding::{TextByteEncoding, TextDecoder};
 use super::{Dialog, Ui, escaped_text, is_control_char, unsafe_terminal_character};
 
 pub(super) const SEARCH_STEP_BYTES: usize = 64 * 1024;
@@ -25,7 +27,9 @@ pub(super) struct SearchDialog {
     pub(super) field: SearchField,
     pub(super) direction: SearchDirection,
     pub(super) scope: Option<FileRange>,
-    input: Field<char>,
+    // A missing value is a whole-byte wildcard. A typed '?' is a literal.
+    input: Field<Option<char>>,
+    text_profile: SearchTextProfile,
     translated: Option<Box<TranslatedSearch>>,
     pub(super) error: Option<String>,
     pub(super) help: Option<super::Help>,
@@ -33,27 +37,157 @@ pub(super) struct SearchDialog {
 }
 
 struct TranslatedSearch {
-    table: TranslationTable,
-    bytes: Field<u8>,
+    table: Arc<TranslationTable>,
+    bytes: Field<Option<u8>>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct SearchTextProfile {
+    encoding: TextByteEncoding,
+    case: SearchCase,
+    odd: bool,
+}
+
+impl SearchTextProfile {
+    fn has_alignment(self) -> bool {
+        matches!(self.encoding, TextByteEncoding::Utf16(_))
+    }
+
+    fn byte_width(self, character: Option<char>) -> usize {
+        character.map_or(1, |ch| self.encoding.encoded_len(ch))
+    }
+
+    fn encode(self, text: &[Option<char>]) -> Result<Vec<Option<u8>>, &'static str> {
+        let mut bytes = Vec::new();
+        for &character in text {
+            match character {
+                Some(ch) => {
+                    let encoded = self.encoding.encode(ch).ok_or(UNENCODABLE)?;
+                    bytes.extend(encoded.bytes().iter().copied().map(Some));
+                }
+                None => bytes.push(None),
+            }
+        }
+        Ok(bytes)
+    }
+
+    fn decode(self, bytes: &[Option<u8>]) -> Result<Vec<Option<char>>, &'static str> {
+        if self.has_alignment() && bytes.contains(&None) {
+            return Err(UTF16_MASK);
+        }
+        let mut units = Vec::new();
+        for run in bytes.chunk_by(|left, right| left.is_some() == right.is_some()) {
+            if run[0].is_none() {
+                units.extend(std::iter::repeat_n(None, run.len()));
+                continue;
+            }
+            let literal: Vec<_> = run.iter().copied().flatten().collect();
+            let text = self.encoding.decode(&literal).ok_or(match self.encoding {
+                TextByteEncoding::Utf16(_) => "Hex query is not valid UTF-16; Ctrl+U clears it",
+                _ => "Hex query is not valid UTF-8; Ctrl+U clears it",
+            })?;
+            if text.chars().any(unsafe_terminal_character) {
+                return Err("Control bytes require the Hex field; Ctrl+U clears it");
+            }
+            units.extend(text.chars().map(Some));
+        }
+        if self.encode(&units)? != bytes {
+            return Err("Hex bytes do not round-trip in this Text encoding; use Hex");
+        }
+        Ok(units)
+    }
+
+    fn request(self, text: &[Option<char>]) -> Result<SearchRequest, String> {
+        use TextByteEncoding::*;
+
+        let bytes = self.encode(text)?;
+        let case_map = match (self.encoding, self.case) {
+            (Utf16(endian), case) => {
+                let bytes = bytes
+                    .into_iter()
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or(UTF16_MASK)?;
+                return SearchRequest::utf16(bytes, endian, self.odd, case)
+                    .map_err(|error| error.to_string());
+            }
+            (_, SearchCase::Exact) => None,
+            (Utf8, SearchCase::AsciiInsensitive) => Some(Arc::new(std::array::from_fn(|byte| {
+                (byte as u8).to_ascii_lowercase()
+            }))),
+            (Cp437, SearchCase::AsciiInsensitive) => Some(legacy_case_map(self.encoding, cp437)),
+            (Cp866, SearchCase::AsciiInsensitive) => Some(legacy_case_map(self.encoding, cp866)),
+        };
+        SearchRequest::byte_units(&bytes, case_map).map_err(|error| error.to_string())
+    }
+}
+
+const UNENCODABLE: &str = "Character is unavailable in the selected Text encoding; use Hex bytes";
+const UTF16_MASK: &str = "Single-byte wildcards require the Hex field for UTF-16";
+
+fn legacy_case_map(encoding: TextByteEncoding, decode: fn(u8) -> char) -> Arc<[u8; 256]> {
+    Arc::new(std::array::from_fn(|index| {
+        let byte = index as u8;
+        let mut lower = decode(byte).to_lowercase();
+        let Some(character) = lower.next() else {
+            return byte;
+        };
+        if lower.next().is_some() {
+            return byte;
+        }
+        encoding
+            .encode(character)
+            .map_or(byte, |encoded| encoded.bytes()[0])
+    }))
 }
 
 #[derive(Eq, PartialEq)]
-pub(super) enum SearchQuery {
-    Text(String),
-    Hex(Vec<u8>),
+enum SearchQuery {
+    Text(Vec<Option<char>>, SearchTextProfile),
+    Hex(HexSearchPattern),
     Mapped {
-        bytes: Vec<u8>,
-        case: Arc<[u8; 256]>,
+        bytes: Vec<Option<u8>>,
+        table: Arc<TranslationTable>,
+        comparison: SearchCase,
     },
 }
 
-impl SearchQuery {
+#[derive(Eq, PartialEq)]
+pub(super) struct SearchHistoryEntry {
+    query: SearchQuery,
+    direction: SearchDirection,
+    scope: Option<FileRange>,
+}
+
+impl SearchHistoryEntry {
     pub(super) fn display(&self) -> String {
-        match self {
-            Self::Text(text) => format!("ASCII  {text}"),
-            Self::Hex(bytes) => format!("Hex    {}", format_hex(bytes)),
-            Self::Mapped { bytes, .. } => format!("Table  {}", format_hex(bytes)),
+        let (pattern, exact, odd) = match &self.query {
+            SearchQuery::Text(text, profile) => (
+                format!("ASCII  {}", display_characters(text)),
+                profile.case == SearchCase::Exact,
+                profile.odd,
+            ),
+            SearchQuery::Hex(pattern) => (format!("Hex    {pattern}"), false, false),
+            SearchQuery::Mapped {
+                bytes, comparison, ..
+            } => (
+                format!("Table  {}", format_hex(bytes)),
+                *comparison == SearchCase::Exact,
+                false,
+            ),
+        };
+        let mut label = String::new();
+        for (enabled, marker) in [
+            (exact, "[Case] "),
+            (odd, "[Odd] "),
+            (self.direction == SearchDirection::Backward, "[Backward] "),
+            (self.scope.is_some(), "[Block] "),
+        ] {
+            if enabled {
+                label.push_str(marker);
+            }
         }
+        label.push_str(&pattern);
+        label
     }
 }
 
@@ -63,6 +197,8 @@ pub(super) enum SearchFunction {
     Direction,
     Area,
     LastHit,
+    Case,
+    Alignment,
 }
 
 impl SearchDialog {
@@ -70,10 +206,10 @@ impl SearchDialog {
         &self,
         has_block: bool,
         has_last_hit: bool,
-    ) -> [Binding<SearchFunction>; 4] {
+    ) -> Vec<Binding<SearchFunction>> {
         use SearchFunction::*;
 
-        [
+        let mut bindings = vec![
             Binding::new(1, "Help", Help),
             Binding::new(2, "Direct", Direction).documented("Reverse the search direction"),
             Binding::new(4, "Area", Area)
@@ -88,39 +224,80 @@ impl SearchDialog {
                     !has_last_hit,
                     "No match recorded for the current document bytes",
                 ),
-        ]
+        ];
+        if self.field == SearchField::Text {
+            bindings
+                .push(Binding::new(3, "Case", Case).documented("Toggle character case comparison"));
+            if self.text_profile.has_alignment() {
+                let next = if self.text_profile.odd { "Even" } else { "Odd" };
+                bindings.push(
+                    Binding::new(6, next, Alignment).documented("Switch UTF-16 search alignment"),
+                );
+            }
+        }
+        bindings
     }
 
-    fn request(&self) -> Result<(SearchRequest, SearchQuery), String> {
+    pub(super) fn case_label(&self) -> &'static str {
+        match (self.field, self.text_profile.case) {
+            (SearchField::Text, SearchCase::AsciiInsensitive) => "noCase",
+            _ => "Case  ",
+        }
+    }
+
+    pub(super) fn alignment_label(&self) -> &'static str {
+        if self.field == SearchField::Text && self.text_profile.odd {
+            "Odd"
+        } else {
+            "Even"
+        }
+    }
+
+    fn request(&self) -> Result<(SearchRequest, SearchHistoryEntry), String> {
         let query = match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => SearchQuery::Mapped {
                 bytes: input.bytes.values().to_vec(),
-                case: input.table.search_case(),
+                table: Arc::clone(&input.table),
+                comparison: self.text_profile.case,
             },
-            (SearchField::Text, None) => SearchQuery::Text(self.input.text()),
-            (SearchField::Hex, _) => SearchQuery::Hex(parse_hex_pattern(&self.input.text())?),
+            (SearchField::Text, None) => {
+                SearchQuery::Text(self.input.values().to_vec(), self.text_profile)
+            }
+            (SearchField::Hex, _) => SearchQuery::Hex(
+                HexSearchPattern::parse(&self.input()).map_err(|error| error.to_string())?,
+            ),
         };
         let mut request = match &query {
-            SearchQuery::Text(text) => {
-                SearchRequest::utf8(text.clone(), SearchCase::AsciiInsensitive)
-            }
-            SearchQuery::Hex(bytes) => SearchRequest::bytes(bytes.clone()),
-            SearchQuery::Mapped { bytes, case } => {
-                SearchRequest::mapped_bytes(bytes.clone(), Arc::clone(case))
-            }
-        }
-        .map_err(|error| error.to_string())?;
+            SearchQuery::Text(text, profile) => profile.request(text)?,
+            SearchQuery::Hex(pattern) => SearchRequest::hex(pattern),
+            SearchQuery::Mapped {
+                bytes,
+                table,
+                comparison,
+            } => SearchRequest::byte_units(
+                bytes,
+                (*comparison == SearchCase::AsciiInsensitive).then(|| table.search_case()),
+            )
+            .map_err(|error| error.to_string())?,
+        };
         request.direction = self.direction;
         if let Some(scope) = self.scope {
             request.scope = Some(scope.offset..scope.end().map_err(|error| error.to_string())?);
         }
-        Ok((request, query))
+        Ok((
+            request,
+            SearchHistoryEntry {
+                query,
+                direction: self.direction,
+                scope: self.scope,
+            },
+        ))
     }
 
     pub(super) fn input(&self) -> String {
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => input.display(input.bytes.values()),
-            _ => self.input.text(),
+            _ => display_characters(self.input.values()),
         }
     }
 
@@ -136,27 +313,32 @@ impl SearchDialog {
     }
 
     pub(super) fn alternate_input(&self) -> Result<String, String> {
-        let value = self.input.text();
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => Ok(format_hex(input.bytes.values())),
-            (SearchField::Text, None) => Ok(format_hex(value.as_bytes())),
-            (SearchField::Hex, _) if value.is_empty() => Ok(String::new()),
-            (SearchField::Hex, Some(input)) => Ok(input.display(&parse_hex_pattern(&value)?)),
-            (SearchField::Hex, None) => {
-                let text = String::from_utf8(parse_hex_pattern(&value)?)
-                    .map_err(|_| "Hex query is not valid UTF-8; Ctrl+U clears it")?;
-                if text.chars().any(char::is_control) {
-                    return Err("Control bytes require the Hex field; Ctrl+U clears it".into());
-                }
-                Ok(text)
+            (SearchField::Text, None) => {
+                Ok(format_hex(&self.text_profile.encode(self.input.values())?))
             }
+            (SearchField::Hex, Some(input)) => Ok(input.display(&self.hex_units()?)),
+            (SearchField::Hex, None) => Ok(display_characters(
+                &self.text_profile.decode(&self.hex_units()?)?,
+            )),
         }
     }
 
+    fn hex_units(&self) -> Result<Vec<Option<u8>>, String> {
+        if self.input.values().is_empty() {
+            return Ok(Vec::new());
+        }
+        HexSearchPattern::parse(&self.input())
+            .map_err(|error| error.to_string())?
+            .whole_bytes()
+            .ok_or_else(|| "Wildcard masks require the Hex field; Ctrl+U clears it".into())
+    }
+
     fn switch_field(&mut self) -> Result<(), String> {
-        let display = self.alternate_input()?;
         match self.field {
             SearchField::Text => {
+                let display = self.alternate_input()?;
                 let offset = match &mut self.translated {
                     Some(input) => {
                         let offset = input.bytes.caret();
@@ -165,34 +347,36 @@ impl SearchDialog {
                     }
                     None => self.input.values()[..self.input.caret()]
                         .iter()
-                        .map(|ch| ch.len_utf8())
+                        .map(|&ch| self.text_profile.byte_width(ch))
                         .sum(),
                 };
-                self.input.reset(display.chars().collect(), offset * 3);
+                self.input
+                    .reset(display.chars().map(Some).collect(), offset * 3);
                 self.field = SearchField::Hex;
             }
             SearchField::Hex => {
+                let bytes = self.hex_units()?;
                 let offset = self.input.values()[..self.input.caret()]
                     .iter()
-                    .filter(|ch| ch.is_ascii_hexdigit())
+                    .flatten()
+                    .filter(|&&ch| ch.is_ascii_hexdigit() || ch == '?')
                     .count()
                     / 2;
                 if let Some(input) = &mut self.translated {
-                    // Retain raw bytes for tables that display multiple bytes with one glyph.
-                    let value = self.input.text();
-                    let bytes = if value.is_empty() {
-                        Vec::new()
-                    } else {
-                        parse_hex_pattern(&value)?
-                    };
+                    // Keep original bytes even when multiple bytes share a glyph.
                     input.bytes.reset(bytes, offset);
                     self.input.reset(Vec::new(), 0);
                 } else {
-                    let caret = display
-                        .char_indices()
-                        .take_while(|&(byte, ch)| byte + ch.len_utf8() <= offset)
+                    let units = self.text_profile.decode(&bytes)?;
+                    let mut end = 0;
+                    let caret = units
+                        .iter()
+                        .take_while(|&&ch| {
+                            end += self.text_profile.byte_width(ch);
+                            end <= offset
+                        })
                         .count();
-                    self.input.reset(display.chars().collect(), caret);
+                    self.input.reset(units, caret);
                 }
                 self.field = SearchField::Text;
             }
@@ -200,30 +384,46 @@ impl SearchDialog {
         Ok(())
     }
 
-    fn recall(&mut self, query: &SearchQuery) -> Result<(), &'static str> {
-        match query {
-            SearchQuery::Text(value) => {
-                if self.translated.is_some() {
-                    return Err("Switch to the same translation table to recall this input");
+    fn recall(
+        &mut self,
+        entry: &SearchHistoryEntry,
+        current_block: Option<FileRange>,
+    ) -> Result<(), &'static str> {
+        if entry.scope.is_some() && entry.scope != current_block {
+            return Err("Mark the same block to recall this scoped query");
+        }
+        match &entry.query {
+            SearchQuery::Text(value, profile) => {
+                if self.translated.is_some() || self.text_profile.encoding != profile.encoding {
+                    return Err("Switch to the same Text encoding to recall this input");
                 }
-                self.input.set(value.chars().collect());
+                self.input.set(value.clone());
+                self.text_profile = *profile;
                 self.field = SearchField::Text;
             }
-            SearchQuery::Hex(bytes) => {
-                self.input.set(format_hex(bytes).chars().collect());
+            SearchQuery::Hex(pattern) => {
+                self.input
+                    .set(pattern.to_string().chars().map(Some).collect());
                 self.field = SearchField::Hex;
             }
-            SearchQuery::Mapped { bytes, case } => {
+            SearchQuery::Mapped {
+                bytes,
+                table,
+                comparison,
+            } => {
                 let input = self
                     .translated
                     .as_mut()
-                    .filter(|input| &input.table.search_case() == case)
+                    .filter(|input| &input.table == table)
                     .ok_or("Switch to the same translation table to recall this input")?;
                 input.bytes.set(bytes.clone());
+                self.text_profile.case = *comparison;
                 self.input.reset(Vec::new(), 0);
                 self.field = SearchField::Text;
             }
         }
+        self.direction = entry.direction;
+        self.scope = entry.scope;
         Ok(())
     }
 
@@ -243,20 +443,54 @@ impl SearchDialog {
                         input
                             .table
                             .encode(character)
+                            .map(Some)
                             .ok_or("Character is outside the PC console map; use Hex bytes")
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 input.bytes.put(bytes, MAX_SEARCH_PATTERN_BYTES, |_| 1)
             }
-            (SearchField::Text, None) => self.input.put_text(text, MAX_SEARCH_PATTERN_BYTES),
-            (SearchField::Hex, _) => self.input.put_text(text, MAX_SEARCH_PATTERN_BYTES * 3),
+            (SearchField::Text, None) => {
+                let encoding = self.text_profile.encoding;
+                let characters = text
+                    .chars()
+                    .map(|ch| encoding.encode(ch).map(|_| Some(ch)).ok_or(UNENCODABLE))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.input.put(characters, MAX_SEARCH_PATTERN_BYTES, |&ch| {
+                    self.text_profile.byte_width(ch)
+                })
+            }
+            (SearchField::Hex, _) => self.input.put(
+                text.chars().map(Some).collect(),
+                MAX_SEARCH_PATTERN_BYTES * 3,
+                |&ch| ch.map_or(1, char::len_utf8),
+            ),
+        }
+    }
+
+    fn put_wildcard(&mut self) -> Result<(), &'static str> {
+        match (self.field, &mut self.translated) {
+            (SearchField::Hex, _) => self.put("??"),
+            (SearchField::Text, Some(input)) => {
+                input.bytes.put(vec![None], MAX_SEARCH_PATTERN_BYTES, |_| 1)
+            }
+            (SearchField::Text, None) if self.text_profile.has_alignment() => Err(UTF16_MASK),
+            (SearchField::Text, None) => {
+                self.input.put(vec![None], MAX_SEARCH_PATTERN_BYTES, |&ch| {
+                    self.text_profile.byte_width(ch)
+                })
+            }
         }
     }
 
     pub(super) fn paste_limit(&self) -> usize {
-        match self.field {
-            SearchField::Hex => MAX_SEARCH_PATTERN_BYTES * 3,
-            SearchField::Text => MAX_SEARCH_PATTERN_BYTES,
+        match (
+            self.field,
+            self.text_profile.encoding,
+            self.translated.is_some(),
+        ) {
+            (SearchField::Text, TextByteEncoding::Utf8, false) => MAX_SEARCH_PATTERN_BYTES,
+            (SearchField::Text, TextByteEncoding::Utf16(_), _) => MAX_SEARCH_PATTERN_BYTES * 2,
+            _ => MAX_SEARCH_PATTERN_BYTES * 3,
         }
     }
 
@@ -265,9 +499,11 @@ impl SearchDialog {
             .and_then(|text| {
                 check_paste(text, self.paste_limit())?;
                 if self.field == SearchField::Hex
-                    && !text.chars().all(|ch| ch == ' ' || ch.is_ascii_hexdigit())
+                    && !text
+                        .chars()
+                        .all(|ch| matches!(ch, ' ' | '?') || ch.is_ascii_hexdigit())
                 {
-                    return Err("Paste into Hex requires hexadecimal digits and spaces");
+                    return Err("Paste into Hex requires hexadecimal digits, spaces, or ? masks");
                 }
                 self.put(text)
             })
@@ -277,40 +513,68 @@ impl SearchDialog {
 }
 
 impl TranslatedSearch {
-    fn display(&self, bytes: &[u8]) -> String {
-        bytes.iter().map(|&byte| self.table.glyph(byte)).collect()
+    fn display(&self, bytes: &[Option<u8>]) -> String {
+        bytes
+            .iter()
+            .map(|&byte| byte.map_or('?', |byte| self.table.glyph(byte)))
+            .collect()
     }
 }
 
-fn format_hex(bytes: &[u8]) -> String {
+fn display_characters(units: &[Option<char>]) -> String {
+    units.iter().map(|&ch| ch.unwrap_or('?')).collect()
+}
+
+fn format_hex(bytes: &[Option<u8>]) -> String {
     let mut hex = String::with_capacity(bytes.len() * 3);
     for byte in bytes {
         if !hex.is_empty() {
             hex.push(' ');
         }
-        let _ = write!(hex, "{byte:02X}");
+        if let Some(byte) = byte {
+            let _ = write!(hex, "{byte:02X}");
+        } else {
+            hex.push_str("??");
+        }
     }
     hex
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_search_prompt(&mut self) {
+        let mut text_profile = SearchTextProfile {
+            encoding: TextByteEncoding::Utf8,
+            case: SearchCase::AsciiInsensitive,
+            odd: false,
+        };
         let (field, translated) = if self.editor.mode() == ViewMode::Text {
-            let translated = self.text.encoding.active_table().cloned().map(|table| {
-                Box::new(TranslatedSearch {
-                    table,
+            self.prepare_text_options();
+            let decoder = self.text.encoding.decoder(self.text.detected_encoding());
+            let translated = match decoder {
+                TextDecoder::Table(table) => Some(Box::new(TranslatedSearch {
+                    table: Arc::new(table.clone()),
                     bytes: Field::default(),
-                })
-            });
+                })),
+                _ => {
+                    if let Some(encoding) = decoder.byte_encoding() {
+                        text_profile.encoding = encoding;
+                    }
+                    if let TextDecoder::Utf16(utf16) = decoder {
+                        text_profile.odd = utf16.aligned(1);
+                    }
+                    None
+                }
+            };
             (SearchField::Text, translated)
         } else {
             (SearchField::Hex, None)
         };
         self.dialog = Some(Dialog::Search(SearchDialog {
             field,
-            direction: SearchDirection::Forward,
+            direction: self.editor.search_direction(),
             scope: None,
             input: Field::default(),
+            text_profile,
             translated,
             error: None,
             help: None,
@@ -329,8 +593,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         if dialog.history.is_some() {
-            if let Some(query) = self.search_history.pick(&mut dialog.history, key) {
-                dialog.error = dialog.recall(query).err().map(str::to_owned);
+            if let Some(entry) = self.search_history.pick(&mut dialog.history, key) {
+                dialog.error = dialog
+                    .recall(entry, block.map(|block| block.range))
+                    .err()
+                    .map(str::to_owned);
             }
         } else if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty()
         {
@@ -347,10 +614,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
                 Ok(SearchFunction::Direction) => {
-                    dialog.direction = match dialog.direction {
-                        SearchDirection::Forward => SearchDirection::Backward,
-                        SearchDirection::Backward => SearchDirection::Forward,
-                    };
+                    dialog.direction = dialog.direction.reversed();
                 }
                 Ok(SearchFunction::Area) => {
                     if dialog.scope.take().is_none() {
@@ -365,13 +629,24 @@ impl<S: ByteSource> Ui<S> {
                     }
                     return;
                 }
+                Ok(SearchFunction::Case) => {
+                    dialog.text_profile.case = match dialog.text_profile.case {
+                        SearchCase::Exact => SearchCase::AsciiInsensitive,
+                        SearchCase::AsciiInsensitive => SearchCase::Exact,
+                    };
+                    dialog.error = None;
+                }
+                Ok(SearchFunction::Alignment) => {
+                    dialog.text_profile.odd = !dialog.text_profile.odd;
+                    dialog.error = None;
+                }
                 Err(reason) => dialog.error = Some(reason.into()),
             }
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => match dialog.request() {
-                    Ok((request, query)) => {
-                        self.search_history.remember(query);
+                    Ok((request, entry)) => {
+                        self.pending_search_history = Some(entry);
                         self.editor.start_search(request);
                         self.scan_position = None;
                         self.hint("Searching; Esc cancels");
@@ -385,6 +660,11 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::PageDown, KeyModifiers::NONE) => {
                     dialog.history = self.search_history.menu();
+                }
+                (KeyCode::Char('?'), modifiers)
+                    if modifiers - KeyModifiers::SHIFT == KeyModifiers::ALT =>
+                {
+                    dialog.error = dialog.put_wildcard().err().map(str::to_owned);
                 }
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
                     if !unsafe_terminal_character(character) =>
@@ -400,6 +680,25 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.dialog = Some(Dialog::Search(dialog));
+    }
+
+    pub(super) fn reverse_search(&mut self) {
+        let direction = match self.editor.reverse_search_direction() {
+            SearchDirection::Forward => "Forward",
+            SearchDirection::Backward => "Backward",
+        };
+        self.hint(format!("Search direction: {direction}"));
+    }
+
+    pub(super) fn find_different_byte(&mut self) {
+        match self.editor.start_different_byte_search() {
+            Ok(true) => {
+                self.scan_position = None;
+                self.hint("Searching for a different byte; Esc cancels");
+            }
+            Ok(false) => self.dialog = Some(Dialog::SearchNotice("Target not found")),
+            Err(error) => self.notice(format!("Search stopped: {error}")),
+        }
     }
 
     pub(super) fn repeat_search(&mut self) {
@@ -418,6 +717,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn cancel_active_search(&mut self, references: bool) {
         self.editor.cancel_search();
+        self.pending_search_history = None;
         self.scan_position = None;
         if !references || !self.return_from_string_reference() {
             self.hint("Search canceled; cursor unchanged");
@@ -429,22 +729,44 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn advance_search(&mut self) {
         let references = self.editor.is_searching_references();
         let previous_mode = self.editor.mode();
+        let different_byte = self.editor.is_searching_different_byte();
         let result = self.editor.step_search(SEARCH_STEP_BYTES);
-        self.report_search_progress(references, previous_mode, result.map_err(Into::into));
+        self.report_search_progress(
+            references,
+            different_byte,
+            previous_mode,
+            result.map_err(Into::into),
+        );
     }
 
     pub(super) fn report_search_progress(
         &mut self,
         references: bool,
+        different_byte: bool,
         previous_mode: ViewMode,
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
+        if !matches!(progress, Ok(Some(SearchProgress::Pending { .. }))) {
+            let entry = self.pending_search_history.take();
+            if matches!(
+                progress,
+                Ok(Some(SearchProgress::Found(_) | SearchProgress::NotFound))
+            ) && let Some(entry) = entry
+            {
+                self.search_history.remember(entry);
+            }
+        }
         match progress {
             Ok(Some(SearchProgress::Pending { next })) => {
                 self.scan_position = Some(next);
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
             }
             Ok(Some(SearchProgress::Found(offset))) if references => {
+                if let Some(origin) = &mut self.string_return
+                    && origin.references
+                {
+                    origin.reference_order = self.editor.navigation_order();
+                }
                 if previous_mode == ViewMode::Hex {
                     self.top = offset.get();
                 }
@@ -452,6 +774,9 @@ impl<S: ByteSource> Ui<S> {
                     "Reference at {:016X}; Ctrl+F6 finds the next",
                     offset.get()
                 ));
+            }
+            Ok(Some(SearchProgress::Found(offset))) if different_byte => {
+                self.hint(format!("Different byte at {:016X}", offset.get()));
             }
             Ok(Some(SearchProgress::Found(offset))) => self.hint(format!(
                 "Found at {:016X}; Shift+F7/Ctrl+R repeats",
@@ -473,34 +798,4 @@ impl<S: ByteSource> Ui<S> {
             }
         }
     }
-}
-
-pub(super) fn parse_hex_pattern(input: &str) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    let mut high = None;
-    for character in input.chars() {
-        if character.is_ascii_whitespace() {
-            continue;
-        }
-        let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
-            return Err("Use pairs of hexadecimal digits, optionally separated by spaces".into());
-        };
-        if let Some(first) = high.take() {
-            if bytes.len() == MAX_SEARCH_PATTERN_BYTES {
-                return Err(format!(
-                    "Search pattern exceeds {MAX_SEARCH_PATTERN_BYTES} bytes"
-                ));
-            }
-            bytes.push((first << 4) | digit as u8);
-        } else {
-            high = Some(digit as u8);
-        }
-    }
-    if high.is_some() {
-        return Err("A hex search requires two digits for every byte".into());
-    }
-    if bytes.is_empty() {
-        return Err("Search pattern must not be empty".into());
-    }
-    Ok(bytes)
 }

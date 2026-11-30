@@ -7,10 +7,11 @@ use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{Document, MemorySource};
 use ratatui::backend::TestBackend;
+use ratatui::style::Color;
 
-use super::search::{SEARCH_STEP_BYTES, parse_hex_pattern};
+use super::search::SEARCH_STEP_BYTES;
 use super::*;
-use hiewbie_core::{MAX_SEARCH_PATTERN_BYTES, SearchRequest};
+use hiewbie_core::SearchRequest;
 
 #[path = "../../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
@@ -45,6 +46,70 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     for character in text.chars() {
         key(ui, KeyCode::Char(character));
     }
+}
+
+#[test]
+fn text_replaces_and_inserts_utf8_characters_atomically() {
+    let mut ui = ui("éX".as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut ui, KeyCode::Char('e'));
+    assert!(ui.editor.is_editing());
+    key(&mut ui, KeyCode::Char('中'));
+    assert_eq!(bytes(&mut ui), "中X".as_bytes());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.document().generation(), 1);
+
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), "éX".as_bytes());
+    assert!(!ui.editor.document().is_dirty());
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), "中X".as_bytes());
+
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::Char('!'));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), "中X".as_bytes());
+
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::Insert);
+    key(&mut ui, KeyCode::Char('🦀'));
+    assert_eq!(bytes(&mut ui), "中🦀X".as_bytes());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), "éX".as_bytes());
+    assert!(!ui.editor.document().is_dirty());
+    assert!(!ui.editor.is_inserting());
+}
+
+#[test]
+fn text_keeps_the_last_scalar_addressable_and_appends_to_an_empty_file() {
+    let mut overwrite = ui("é".as_bytes());
+    overwrite.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut overwrite, KeyCode::Char('e'));
+    key(&mut overwrite, KeyCode::Char('🦀'));
+    assert_eq!(bytes(&mut overwrite), "🦀".as_bytes());
+    assert_eq!(overwrite.editor.cursor(), FileOffset::new(0));
+    key(&mut overwrite, KeyCode::Char('中'));
+    assert_eq!(bytes(&mut overwrite), "中".as_bytes());
+    assert_eq!(overwrite.editor.cursor(), FileOffset::new(0));
+
+    let mut insert = ui(b"");
+    insert.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut insert, KeyCode::Char('e'));
+    key(&mut insert, KeyCode::Char('é'));
+    assert!(!insert.editor.document().is_dirty());
+    key(&mut insert, KeyCode::Insert);
+    key(&mut insert, KeyCode::Char('é'));
+    assert_eq!(insert.editor.cursor(), FileOffset::new(2));
+    key(&mut insert, KeyCode::Char('🦀'));
+    assert_eq!(insert.editor.cursor(), FileOffset::new(6));
+    assert_eq!(bytes(&mut insert), "é🦀".as_bytes());
+    key(&mut insert, KeyCode::Esc);
+    assert!(!insert.editor.document().is_dirty());
+    assert_eq!(bytes(&mut insert), b"");
 }
 
 fn bytes<S: ByteSource>(ui: &mut Ui<S>) -> Vec<u8> {
@@ -1982,7 +2047,7 @@ fn code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles() {
     assert!(wide.lines().nth(3).unwrap().contains("[Code]"));
     assert!(wide.lines().nth(21).unwrap().contains("F6       - Refer"));
     assert!(wide.lines().nth(45).unwrap().contains("Ctrl-F7  - Other"));
-    assert!(wide.lines().last().unwrap().ends_with(&"▒".repeat(36)));
+    assert!(wide.lines().last().unwrap().ends_with("12"));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(1));
@@ -2069,6 +2134,7 @@ fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
         .start_search(SearchRequest::bytes(b"second".to_vec()).unwrap());
     ui.report_search_progress(
         false,
+        false,
         ViewMode::Hex,
         Err(io::Error::other("could not start worker").into()),
     );
@@ -2110,6 +2176,109 @@ fn shift_f7_repeats_search_only_from_view_without_modifier_collisions() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(3));
     assert_eq!(bytes(&mut ui), b"a--a--a");
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() {
+    let mut ui = ui(b"aaabaaa");
+    let direct = KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT);
+    let other = KeyEvent::new(KeyCode::F(7), KeyModifiers::CONTROL);
+    ui.key(direct);
+    assert!(screen(&mut ui, 80, 25).contains("↑FRO"));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("[Backward •File"));
+    key(&mut ui, KeyCode::Esc);
+    ui.key(direct);
+    assert!(screen(&mut ui, 80, 25).contains("↓FRO"));
+    ui.key(other);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert!(ui.message.contains("Different byte at"));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('4'));
+    ui.key(other);
+    assert_eq!(ui.pending_nibble, Some(4));
+    assert!(ui.message.contains("Transformation settings"));
+    ui.key(direct);
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.is_searching());
+    assert_eq!(
+        ui.editor.search_direction(),
+        hiewbie_core::SearchDirection::Forward
+    );
+    assert_eq!(bytes(&mut ui), b"aaabaaa");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn held_shift_recovers_repeat_search_from_unmodified_function_events() {
+    let mut ui = ui(b"a--a--a");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "61");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    ui.update_held_modifiers(KeyModifiers::SHIFT, true);
+    for (slot, match_at) in [(7, 3), (19, 6)] {
+        key(&mut ui, KeyCode::F(slot));
+        assert!(ui.editor.is_searching());
+        assert!(ui.dialog.is_none());
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(match_at));
+    }
+
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    key(&mut ui, KeyCode::F(19));
+    assert!(!ui.editor.is_searching());
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+}
+
+#[test]
+fn search_highlights_exact_match_cells_in_all_three_views() {
+    let fixture = b"zzABCy";
+    let mut ui = ui(fixture);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "414243");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(
+        ui.editor.last_search_match(),
+        Some(hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(2),
+            len: 3,
+        }),
+    );
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let highlighted = |terminal: &Terminal<TestBackend>| {
+        terminal.backend().buffer().content[80..80 * 24]
+            .iter()
+            .filter(|cell| cell.bg == Color::LightYellow)
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(highlighted(&terminal), "414243ABC");
+
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(highlighted(&terminal), "414243");
+
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(highlighted(&terminal), "ABC");
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor.dispatch(Command::WriteByte(b'X')).unwrap();
+    assert_eq!(ui.editor.last_search_match(), None);
 }
 
 #[test]
@@ -2176,7 +2345,7 @@ fn long_reference_scan_progresses_in_full_size_steps_and_can_be_canceled() {
 }
 
 #[test]
-fn search_text_is_utf8_and_hex_patterns_are_bounded() {
+fn search_text_is_utf8() {
     let mut ui = ui("a\u{0436}z".as_bytes());
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Tab);
@@ -2184,11 +2353,97 @@ fn search_text_is_utf8_and_hex_patterns_are_bounded() {
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
-    assert_eq!(parse_hex_pattern("aB 01\tFF").unwrap(), [0xab, 1, 0xff]);
-    for invalid in ["", "0", "xx", "0x12", "1 23", "\u{ff11}\u{ff12}"] {
-        assert!(parse_hex_pattern(invalid).is_err(), "accepted {invalid}");
-    }
-    assert!(parse_hex_pattern(&"00".repeat(MAX_SEARCH_PATTERN_BYTES + 1)).is_err());
+}
+
+#[test]
+fn hex_wildcards_survive_search_history_and_repeat() {
+    let fixture = [0, 0xA1, 0x20, 0x3F, 0xA0, 0xB0, 0x2F];
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "A? ");
+    ui.key(KeyEvent::new(
+        KeyCode::Char('?'),
+        KeyModifiers::ALT | KeyModifiers::SHIFT,
+    ));
+    ui.paste(" ?F");
+    key(&mut ui, KeyCode::Tab);
+    let frame = screen(&mut ui, 100, 25);
+    assert!(frame.contains("A? ?? ?F"));
+    assert!(frame.contains("Wildcard masks require the Hex field"));
+
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 100, 25).contains("A? ?? ?F"));
+    assert!(!ui.editor.is_searching());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn whole_byte_wildcards_round_trip_and_keep_character_case_policy() {
+    let fixture = b"!aQa--A?A--AZA";
+    let mut ui = ui(fixture);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41 ?? 41");
+    assert!(screen(&mut ui, 80, 25).contains("ASCII: A?A"));
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("•noCase•Even]"));
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 41 ?? 41"));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(ui.editor.last_search_match().unwrap().len, 3);
+
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    let recalled = screen(&mut ui, 80, 25);
+    assert!(recalled.contains("ASCII: A?A") && recalled.contains("Hex: 41 ?? 41"));
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(6));
+
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "A?A");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 41 3F 41"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(6));
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "A");
+    ui.key(KeyEvent::new(
+        KeyCode::Char('?'),
+        KeyModifiers::ALT | KeyModifiers::SHIFT,
+    ));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::F(3));
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("Hex: 41 ?? 41") && fields.contains("•Case  •"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(6));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(11));
+    assert_eq!(ui.editor.last_search_match().unwrap().len, 3);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -2410,7 +2665,7 @@ fn text_f8_keeps_the_last_table_reachable_across_resize() {
     assert!(tall.lines().nth(7).unwrap().contains("Table 01"));
     assert!(tall.lines().nth(21).unwrap().contains("Table 15"));
     assert!(tall.lines().nth(23).unwrap().contains("Utf-8"));
-    assert!(tall.lines().last().unwrap().ends_with("▒▒▒▒"));
+    assert!(tall.lines().last().unwrap().ends_with("12"));
 
     let standard = screen(&mut ui, 80, 25);
     assert!(
@@ -2792,6 +3047,70 @@ fn utf16_fixture(text: &str, endian: Endian) -> Vec<u8> {
             Endian::Big => word.to_be_bytes(),
         })
         .collect()
+}
+
+#[test]
+fn text_entry_respects_utf16_words_and_leaves_malformed_bytes_for_hex() {
+    for endian in [Endian::Little, Endian::Big] {
+        let data = utf16_fixture("\u{feff}🙂X", endian);
+        let mut ui = ui(&data);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        ui.dispatch(Command::Goto(FileOffset::new(4)));
+        control(&mut ui, KeyCode::Char('e'));
+        key(&mut ui, KeyCode::Char('Ж'));
+        assert_eq!(bytes(&mut ui), data);
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+
+        ui.dispatch(Command::Goto(FileOffset::new(2)));
+        key(&mut ui, KeyCode::Char('Ж'));
+        assert_eq!(bytes(&mut ui), utf16_fixture("\u{feff}ЖX", endian));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+        key(&mut ui, KeyCode::Insert);
+        key(&mut ui, KeyCode::Char('🦀'));
+        assert_eq!(bytes(&mut ui), utf16_fixture("\u{feff}Ж🦀X", endian));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), data);
+    }
+
+    let malformed = [0xff, 0xfe, 0x00, 0xd8, 0, 0, 0x78];
+    let mut terminal = ui(&malformed);
+    terminal.dispatch(Command::SetMode(ViewMode::Text));
+    terminal.dispatch(Command::Goto(FileOffset::new(2)));
+    control(&mut terminal, KeyCode::Char('e'));
+    key(&mut terminal, KeyCode::Char('Ж'));
+    assert_eq!(bytes(&mut terminal), malformed);
+    assert!(!terminal.editor.document().is_dirty());
+    key(&mut terminal, KeyCode::Tab);
+    let mut frame = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    frame.draw(|surface| terminal.render(surface)).unwrap();
+    assert_eq!(frame.get_cursor_position().unwrap(), (23, 2).into());
+    key(&mut terminal, KeyCode::Char('F'));
+    frame.draw(|surface| terminal.render(surface)).unwrap();
+    assert_eq!(frame.backend().buffer()[(23, 2)].symbol(), "F");
+    assert_eq!(frame.backend().buffer()[(24, 2)].symbol(), "_");
+    assert_eq!(bytes(&mut terminal), malformed);
+    key(&mut terminal, KeyCode::Char('1'));
+    assert_eq!(bytes(&mut terminal), [0xff, 0xfe, 0xf1, 0xd8, 0, 0, 0x78]);
+}
+
+#[test]
+fn text_entry_uses_cp866_without_best_fit_substitution() {
+    let mut ui = ui(b"XY");
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut ui, KeyCode::F(8));
+    for code in [KeyCode::Home, KeyCode::Down, KeyCode::Enter] {
+        key(&mut ui, code);
+    }
+    control(&mut ui, KeyCode::Char('e'));
+    key(&mut ui, KeyCode::Char('é'));
+    assert_eq!(bytes(&mut ui), b"XY");
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Char('Ж'));
+    assert_eq!(bytes(&mut ui), b"\x86Y");
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
 }
 
 #[test]
@@ -3226,6 +3545,94 @@ fn text_control_shift_uses_columns_or_the_wrapped_byte_origin() {
 }
 
 #[test]
+fn text_previous_row_completes_the_crlf_at_either_unit() {
+    let lengths = [20, 200, 75, 79, 80, 158, 159, 209];
+    let mut fixture = Vec::new();
+    for line in 0..120 {
+        if line != 0 {
+            fixture.extend_from_slice(b"\r\n");
+        }
+        fixture.extend(std::iter::repeat_n(
+            b'A' + (line % 26) as u8,
+            lengths[line % lengths.len()],
+        ));
+    }
+    let split = FileOffset::new(0xdf);
+    let following = FileOffset::new(0xe0);
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+
+    for wrapped in [false, true] {
+        if wrapped {
+            key(&mut ui, KeyCode::F(2));
+        }
+        assert_eq!(ui.text.horizontal().is_none(), wrapped);
+        for origin in [FileOffset::new(0xde), split] {
+            ui.dispatch(Command::Goto(origin));
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor(), following);
+            ui.dispatch(Command::Goto(origin));
+            control(&mut ui, KeyCode::PageUp);
+            assert_eq!(ui.editor.cursor(), following);
+        }
+    }
+    ui.dispatch(Command::Goto(split));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x12d));
+
+    for origin in [0x3502, 0x3503] {
+        ui.dispatch(Command::Goto(FileOffset::new(origin)));
+        key(&mut ui, KeyCode::PageUp);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x2f90));
+    }
+
+    screen(&mut ui, 100, 35);
+    ui.dispatch(Command::Goto(FileOffset::new(0x12c)));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x12d));
+
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::F(3));
+    ui.dispatch(Command::Goto(split));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x90));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_previous_row_can_complete_a_final_crlf_at_eof() {
+    let fixture = b"One\r\nTwo\r\n";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    ui.dispatch(Command::Goto(FileOffset::new(9)));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(10));
+    assert_eq!(screen(&mut ui, 80, 25).lines().nth(1).unwrap(), "↑");
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn text_utf16_previous_row_completes_the_split_crlf_in_code_units() {
+    for order in [Endian::Little, Endian::Big] {
+        let fixture = utf16_fixture("\u{feff}A\r\nB\r\nC", order);
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        screen(&mut ui, 80, 25);
+        ui.dispatch(Command::Goto(FileOffset::new(6)));
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+        assert_eq!(screen(&mut ui, 80, 25).lines().nth(1).unwrap(), "↑B");
+        assert_eq!(bytes(&mut ui), fixture);
+    }
+}
+
+#[test]
 fn text_view_wraps_legacy_rows_and_scrolls_by_original_byte_offset() {
     let mut fixture = b"Alpha\tBeta\r\nBravo\nCharlie\rDelta\r\n".to_vec();
     fixture.extend([b'X'; 76]);
@@ -3384,7 +3791,7 @@ fn text_null_line_feed_uses_zero_bytes_and_displays_crlf_as_glyphs() {
 }
 
 #[test]
-fn text_scrollbar_uses_byte_steps_with_a_screen_width_cap_on_the_last_row() {
+fn text_scrollbar_matches_reference_thresholds_with_and_without_soft_wraps() {
     let filled = |ui: &mut Ui<MemorySource>, width, height| {
         screen(ui, width, height)
             .lines()
@@ -3430,7 +3837,32 @@ fn text_scrollbar_uses_byte_steps_with_a_screen_width_cap_on_the_last_row() {
     assert_eq!(filled(&mut mixed_text, 100, 35), 9);
     key(&mut mixed_text, KeyCode::F(2));
     assert_eq!(filled(&mut mixed_text, 100, 35), 5);
+    key(&mut mixed_text, KeyCode::Down);
+    control(&mut mixed_text, KeyCode::PageDown);
+    control(&mut mixed_text, KeyCode::PageDown);
+    assert_eq!(mixed_text.editor.cursor(), FileOffset::new(0x8d));
+    assert_eq!(filled(&mut mixed_text, 100, 35), 5);
+
+    control(&mut mixed_text, KeyCode::Home);
+    assert_eq!(filled(&mut mixed_text, 80, 25), 0);
+    key(&mut mixed_text, KeyCode::PageDown);
+    control(&mut mixed_text, KeyCode::Home);
+    assert_eq!(filled(&mut mixed_text, 80, 25), 0);
     assert!(!mixed_text.editor.document().is_dirty());
+
+    let short_unterminated = (0..50)
+        .map(|row| format!("Line-{row:02}\t{}\r\n", "Z".repeat(row % 11)))
+        .chain(["END".to_owned()])
+        .collect::<String>();
+    let mut short_text = ui(short_unterminated.as_bytes());
+    short_text.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(filled(&mut short_text, 80, 25), 9);
+    key(&mut short_text, KeyCode::Down);
+    key(&mut short_text, KeyCode::Down);
+    assert_eq!(short_text.editor.cursor(), FileOffset::new(0x15));
+    assert_eq!(filled(&mut short_text, 80, 25), 10);
+    key(&mut short_text, KeyCode::F(2));
+    assert_eq!(filled(&mut short_text, 80, 25), 10);
 }
 
 #[test]
@@ -3577,7 +4009,7 @@ fn hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit() {
             .unwrap()
             .starts_with("↑.00000001`40000000:")
     );
-    assert!(first_wide.lines().last().unwrap().ends_with("11Hem   ▒"));
+    assert!(first_wide.lines().last().unwrap().ends_with("11Hem"));
 
     let wide = screen(&mut ui, 100, 32);
     assert!(
@@ -4279,14 +4711,19 @@ fn wide_text_bar_shows_the_module_slot_and_the_twelfth_key() {
     let mut ui = ui(b"hello");
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let wide = screen(&mut ui, 100, 25);
-    assert!(
-        wide.lines()
-            .last()
-            .unwrap()
-            .ends_with("11Hem   12      ▒▒▒▒")
-    );
+    assert!(wide.lines().last().unwrap().ends_with("11Hem   12"));
     let compact = screen(&mut ui, 80, 25);
     assert!(compact.lines().last().unwrap().ends_with("10Quit"));
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Left);
+    assert!(screen(&mut ui, 80, 25).contains("Open portable extensions (Ctrl+N)"));
+    for _ in 0..9 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
+    assert_eq!(bytes(&mut ui), b"hello");
 }
 
 #[test]
@@ -4706,10 +5143,10 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3       4Area   5GoLast 6       7       8       9      10")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6       7       8       9      10")
     );
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("ASCII folds with XLT or UTF-8 ASCII rules"));
+    assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), cells);
     key(&mut ui, KeyCode::Esc);
@@ -4738,6 +5175,80 @@ fn search_help_runs_available_commands_without_consuming_the_draft() {
     assert!(ui.has_input_caret());
     assert_eq!(screen(&mut ui, 80, 25), screen(&mut shortcut, 80, 25));
     assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
+fn function_bar_distributes_complete_slots_on_wide_terminals() {
+    let labels = [
+        "Help", "Wrap", "Edit", "Mode", "Goto", "", "Search", "Table", "Files", "Quit", "Hem", "",
+    ];
+    for (width, slots) in [(80, 10), (81, 10), (95, 11), (96, 12), (127, 12), (160, 12)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, 1)).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                super::render::render_full_function_bar(frame, area, &labels, &[]);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let mut x = 0;
+        for slot in 1..=slots {
+            let number = format!("{slot:>2}");
+            let actual = format!("{}{}", buffer[(x, 0)].symbol(), buffer[(x + 1, 0)].symbol());
+            assert_eq!(actual, number, "{width} columns");
+            x += width / slots + u16::from(slot <= width % slots);
+            assert_eq!(buffer[(x - 1, 0)].bg, Color::Cyan);
+            assert_ne!(buffer[(x - 1, 0)].symbol(), "▒");
+        }
+        assert_eq!(x, width);
+    }
+}
+
+#[test]
+fn wide_document_bar_clicks_match_the_rendered_slot_and_respect_dialog_focus() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let mut ui = ui(b"ABCD");
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        ui.dispatch(Command::SetMode(mode));
+        let footer = 24;
+        assert!(
+            !screen(&mut ui, 81, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("11Hem")
+        );
+        assert!(ui.dialog.is_none());
+
+        for (width, hem_start, hem_last) in [(88, 80_u16, 87), (96, 80, 87), (127, 107, 116)] {
+            let view = screen(&mut ui, width, 25);
+            assert!(view.lines().last().unwrap()[usize::from(hem_start)..].starts_with("11Hem"));
+            assert_eq!(
+                pointer(&mut ui, Down(Left), hem_last, footer),
+                Some(UiAction::Continue)
+            );
+            assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
+            key(&mut ui, KeyCode::Esc);
+        }
+
+        if mode == ViewMode::Text {
+            let view = screen(&mut ui, 127, 25);
+            assert_eq!(&view.lines().last().unwrap()[22..33], " 3         ");
+            assert!(pointer(&mut ui, Down(Left), 32, footer).is_none());
+        }
+        key(&mut ui, KeyCode::F(7));
+        screen(&mut ui, 127, 25);
+        assert!(pointer(&mut ui, Down(Left), 107, footer).is_none());
+        assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+        key(&mut ui, KeyCode::Esc);
+
+        screen(&mut ui, 80, 25);
+        control(&mut ui, KeyCode::Char('n'));
+        assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
+        key(&mut ui, KeyCode::Esc);
+    }
     assert_eq!(bytes(&mut ui), b"ABCD");
 }
 
@@ -4840,8 +5351,240 @@ fn search_keeps_exact_hex_separate_and_rejects_unconvertible_input() {
 }
 
 #[test]
+fn text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy() {
+    let cases = [
+        (false, b"!\x8f\x86\x8f".as_slice(), 'å', 'Ж', "86"),
+        (true, b"!\x86\xa6\x86".as_slice(), 'ж', 'é', "A6"),
+    ];
+    for (cyrillic, fixture, lowercase, invalid, encoded) in cases {
+        let mut ui = ui(fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        if cyrillic {
+            control(&mut ui, KeyCode::F(8));
+            for code in [KeyCode::Home, KeyCode::Down, KeyCode::Enter] {
+                key(&mut ui, code);
+            }
+        }
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Char(lowercase));
+        key(&mut ui, KeyCode::Char(invalid));
+        let fields = screen(&mut ui, 80, 25);
+        assert!(fields.contains(&format!("Hex: {encoded} ")));
+        assert!(fields.contains("Character is unavailable in the selected Text encoding"));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+
+        control(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::PageDown);
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::F(3));
+        assert!(screen(&mut ui, 80, 25).contains("•Case  •"));
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(bytes(&mut ui), fixture);
+    }
+}
+
+#[test]
+fn search_history_only_remembers_accepted_queries() {
+    let fixture = b"!A-X-A";
+    let mut ui = ui(fixture);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "58");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        ui.editor.scan_search(64).unwrap(),
+        Some(hiewbie_core::SearchProgress::Found(FileOffset::new(3)))
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    let history = screen(&mut ui, 80, 25);
+    assert!(history.contains("Hex    41"));
+    assert!(!history.contains("Hex    58"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "5A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert!(matches!(ui.dialog, Some(Dialog::SearchNotice(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 5A"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn xlt_search_history_checks_the_input_and_output_table_as_well_as_case() {
+    let fixture = b"!\x80-\x80";
+    let mut ui = ui(fixture);
+    let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40".to_vec();
+    for (name, glyph) in [(b"Map Q", b'Q'), (b"Map Z", b'Z')] {
+        let output = xlt.len() + 16;
+        xlt.extend(name);
+        xlt.resize(output, 0);
+        for _ in 0..3 {
+            xlt.extend(0..=u8::MAX);
+        }
+        xlt[output + 0x80] = glyph;
+        xlt[output + 256 + usize::from(glyph)] = 0x80;
+    }
+    let tables = hiewbie_core::translation::parse_xlt(&xlt).unwrap();
+    assert_eq!(tables[0].search_case(), tables[1].search_case());
+    ui.text.encoding.set_tables(Ok(tables.into()));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "Q");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "X");
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    let rejected = screen(&mut ui, 80, 25);
+    assert!(rejected.contains("Switch to the same translation table to recall this input"));
+    assert!(rejected.contains("ASCII: X"));
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn search_history_restores_direction_and_a_live_matching_block_scope() {
+    let mut ui = ui(b"!AbcAbc|abc");
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(6)));
+    key(&mut ui, KeyCode::Char('*'));
+
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "41 62 63");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("[Backward] [Block]"));
+    key(&mut ui, KeyCode::Enter);
+    let recalled = screen(&mut ui, 80, 25);
+    assert!(recalled.contains("[Backward •Block •Case"));
+    assert!(recalled.contains("Hex: 41 62 63"));
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::ClearBlock);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "7c");
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    let rejected = screen(&mut ui, 80, 25);
+    assert!(rejected.contains("Mark the same block to recall this scoped query"));
+    assert!(rejected.contains("[Backward •File •Case"));
+    assert!(rejected.contains("Hex: 7c"));
+    key(&mut ui, KeyCode::Esc);
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), b"!AbcAbc|abc");
+}
+
+#[test]
+fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() {
+    for endian in [Endian::Little, Endian::Big] {
+        let mut fixture = utf16_fixture("\u{feff}", endian);
+        fixture.push(0xff);
+        fixture.extend(utf16_fixture("A🙂a🙂", endian));
+        fixture.push(0xff);
+        fixture.extend(utf16_fixture("a🙂", endian));
+
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(6));
+        type_text(&mut ui, "a🙂");
+        let hex = match endian {
+            Endian::Little => "61 00 3D D8 42 DE",
+            Endian::Big => "00 61 D8 3D DE 42",
+        };
+        assert!(screen(&mut ui, 80, 25).contains(&format!("Hex: {hex}")));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Tab);
+        let fields = screen(&mut ui, 80, 25);
+        assert!(fields.contains("ASCII: a🙂"));
+        assert!(fields.contains("•noCase•Odd]"));
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::PageDown);
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains("•noCase•Odd]"));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "D8");
+        key(&mut ui, KeyCode::Tab);
+        assert!(screen(&mut ui, 80, 25).contains("Hex query is not valid UTF-16"));
+        control(&mut ui, KeyCode::Char('u'));
+        type_text(&mut ui, "??");
+        key(&mut ui, KeyCode::Tab);
+        let fields = screen(&mut ui, 80, 25);
+        assert!(fields.contains("Single-byte wildcards require the Hex field for UTF-16"));
+        assert!(fields.contains("Hex: ??"));
+        key(&mut ui, KeyCode::Esc);
+        ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(9));
+        ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        ui.advance_search();
+        assert!(matches!(ui.dialog, Some(Dialog::SearchNotice(_))));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(9));
+        assert_eq!(bytes(&mut ui), fixture);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() {
-    let fixture = b"Q\x81\x80\x82\x80";
+    let fixture = b"Q\x81\x80\x82\x80\x82\x90\x80";
     let mut ui = ui(fixture);
     let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40Search map\0\0\0\0\0\0".to_vec();
     for _ in 0..3 {
@@ -4902,6 +5645,17 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "82 ?? 80");
+    key(&mut ui, KeyCode::Tab);
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("ASCII: Q?Q") && fields.contains("Hex: 82 ?? 80"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(ui.editor.last_search_match().unwrap().len, 3);
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
@@ -5324,6 +6078,46 @@ fn block_import_help_restores_the_active_field_and_cannot_stage_a_review() {
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::StartBlockImport);
     assert_eq!(bytes(&mut ui), b"abcd");
+}
+
+#[test]
+fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
+    use hiewbie_core::strings::StringEncoding;
+
+    let mut fixture = vec![0xff];
+    fixture.extend(utf16_fixture("word", Endian::Big));
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::ToggleBlock);
+    ui.dispatch(Command::Goto(FileOffset::new(8)));
+    ui.dispatch(Command::ToggleBlock);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut ui, KeyCode::F(8));
+    for action in [KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
+        key(&mut ui, action);
+    }
+
+    assert_eq!(index_command(&mut ui, "block.export"), UiAction::Continue);
+    type_text(&mut ui, "export.txt");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Utf-8"));
+    key(&mut ui, KeyCode::Down);
+    let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("expected an explicit text export");
+    };
+    assert_eq!(request.range.offset, FileOffset::new(1));
+    assert_eq!(request.range.len, 8);
+    assert_eq!(
+        request.format,
+        hiewbie::file::ExportFormat::Utf8Text(StringEncoding::AlignedUtf16 {
+            endian: Endian::Big,
+            odd: true,
+            output_page: None,
+        })
+    );
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -6781,6 +7575,99 @@ fn text_utf8_keeps_combining_and_wide_cells_anchored_to_the_source_bytes() {
 }
 
 #[test]
+fn backward_wrapped_text_keeps_unicode_row_boundaries_beyond_the_read_window() {
+    let text = "界".repeat(8000);
+    for (bom, scalar_bytes, mut source) in [
+        (0, 3, text.as_bytes().to_vec()),
+        (
+            2,
+            2,
+            utf16_fixture(&format!("\u{feff}{text}"), Endian::Little),
+        ),
+        (2, 2, utf16_fixture(&format!("\u{feff}{text}"), Endian::Big)),
+    ] {
+        source.push(0x80);
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut ui, KeyCode::F(2));
+        screen(&mut ui, 80, 25);
+        let wide_row = 39 * scalar_bytes;
+        let start = bom + 100 * wide_row;
+        ui.dispatch(Command::Goto(FileOffset::new(start)));
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(start + wide_row));
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(start));
+
+        screen(&mut ui, 23, 25);
+        key(&mut ui, KeyCode::Up);
+        let narrow_start = start - 11 * scalar_bytes;
+        assert_eq!(ui.editor.cursor(), FileOffset::new(narrow_start));
+        let frame = screen(&mut ui, 23, 25);
+        assert!(frame.lines().nth(1).unwrap().starts_with("↑界"));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn backward_unicode_rows_handle_a_clipped_tab_and_a_trailing_crlf() {
+    let row = format!("{}x\t", "界".repeat(38));
+    let mut source = row.repeat(820).into_bytes();
+    let next_line = (source.len() + 2) as u64;
+    source.extend_from_slice(b"\r\nend");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(2));
+    screen(&mut ui, 80, 25);
+    let row_bytes = row.len() as u64;
+    let start = 600 * row_bytes;
+    ui.dispatch(Command::Goto(FileOffset::new(start)));
+    key(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(start + 23 * row_bytes));
+    key(&mut ui, KeyCode::PageUp);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(start));
+
+    ui.dispatch(Command::Goto(FileOffset::new(next_line)));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(
+        ui.editor.cursor(),
+        FileOffset::new(next_line - row_bytes - 2)
+    );
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(next_line));
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_resize_retires_mouse_targets_before_redrawing_raw_fallback_bytes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let source = b"ABC\x80D\nlast";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let original = screen(&mut ui, 80, 25);
+    assert!(original.lines().nth(1).unwrap().ends_with("ABCÇD"));
+
+    let small = screen(&mut ui, 22, 25);
+    assert!(small.contains("Resize: at least 23"));
+    assert_eq!(pointer(&mut ui, Down(Left), 4, 1), None);
+    let footer = 24;
+    assert_eq!(pointer(&mut ui, Down(Left), 4, footer), None);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    screen(&mut ui, 23, 25);
+    assert_eq!(pointer(&mut ui, Down(Left), 4, 1), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_utf8_replaces_directional_controls_and_keeps_malformed_bytes_visible() {
     let mut source = "abc\n".repeat(1050).into_bytes();
     let at = source.len() as u64;
@@ -7070,17 +7957,17 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     let help = screen(&mut ui, 132, 100);
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
-    assert!(help.contains("Alt-F4   - ReLoad - Load the file again (planned)"));
+    assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
     for (slot, row, description, navigation) in [
         (
             11,
-            4,
+            6,
             "Ctrl-F11 - PrvFil - Open the previous command-line file",
             FileNavigation::PreviousArgument,
         ),
         (
             12,
-            5,
+            7,
             "Ctrl-F12 - NxtFil - Open the next command-line file",
             FileNavigation::NextArgument,
         ),

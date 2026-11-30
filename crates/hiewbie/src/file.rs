@@ -211,6 +211,30 @@ impl FileSource {
         &self.path
     }
 
+    /// Reopen the current file object with a fresh metadata snapshot. Require
+    /// explicit reload when the path points to a different object.
+    pub fn reread(&self) -> io::Result<Self> {
+        let source = Self::open(&self.path)?;
+        if source.handle != self.handle {
+            return Err(io::Error::other(
+                "The path names a replacement file. Use Alt+F4 to reload.",
+            ));
+        }
+        Ok(source)
+    }
+
+    /// Return checked metadata for the open file and its displayed directory entry.
+    pub fn display_metadata(&self) -> io::Result<(Metadata, Metadata)> {
+        self.check_unchanged()?;
+        let file = self.handle.as_file().metadata()?;
+        #[cfg(unix)]
+        let entry = fs::symlink_metadata(&self.path)?;
+        #[cfg(windows)]
+        let entry = file.clone();
+        self.check_unchanged()?;
+        Ok((file, entry))
+    }
+
     /// Restore the opening modification time after an adopted replacement.
     /// A clean visit has no timestamp to restore. This operation closes the
     /// visit because changing mtime invalidates this source's fingerprint.

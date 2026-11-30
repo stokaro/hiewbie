@@ -1,10 +1,13 @@
 mod attributes;
 mod filter;
+mod information;
+mod roots;
 mod timestamp;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
 use std::io::{self, Write};
+use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
@@ -25,6 +28,7 @@ use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
 use super::{TerminalGuard, Ui, escaped_text, is_control_char};
 use filter::FilterInput;
+pub(super) use information::FileInformation;
 
 const MAX_ENTRIES: usize = 16_384;
 const BODY: Style = HEADER.fg(Color::Blue);
@@ -54,8 +58,10 @@ pub(super) fn browse(
     }
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
-    picker.pointer.reset();
-    picker.reload();
+    picker.reset_pointer();
+    if !picker.later_page {
+        picker.reload();
+    }
     loop {
         guard.set_input_caret(
             picker
@@ -100,13 +106,13 @@ pub(super) fn browse(
                     }
                 }
                 InputEvent::Terminal(Event::Resize(_, _)) => {
-                    picker.pointer.reset();
+                    picker.reset_pointer();
                     break Action::Continue;
                 }
                 #[cfg(unix)]
                 InputEvent::Resumed => {
                     super::redraw_terminal(terminal)?;
-                    picker.pointer.reset();
+                    picker.reset_pointer();
                     break Action::Continue;
                 }
                 _ => {}
@@ -154,6 +160,10 @@ enum FileCommand {
     History,
     Filter,
     Reload,
+    NextPage,
+    Roots,
+    StorePath(usize),
+    RecallPath(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -217,6 +227,11 @@ impl Entry {
     }
 }
 
+struct StoredPath {
+    directory: PathBuf,
+    selection: Option<OsString>,
+}
+
 pub(super) struct FilePicker {
     directory: PathBuf,
     entries: Vec<Entry>,
@@ -230,13 +245,16 @@ pub(super) struct FilePicker {
     sort: Sort,
     reverse: bool,
     show_hidden: bool,
-    limited: bool,
+    remaining: Option<Peekable<fs::ReadDir>>,
+    later_page: bool,
     history_available: bool,
     filter: String,
     filter_input: Option<FilterInput>,
     filter_history: History<String>,
     error: Option<String>,
     help: Option<Help>,
+    roots: Option<roots::Chooser>,
+    stored_paths: [Option<StoredPath>; 4],
     pointer: ListPointer,
 }
 
@@ -259,13 +277,16 @@ impl FilePicker {
             sort: Sort::Name,
             reverse: false,
             show_hidden: false,
-            limited: false,
+            remaining: None,
+            later_page: false,
             history_available: false,
             filter: "*".into(),
             filter_input: None,
             filter_history: History::default(),
             error: None,
             help: None,
+            roots: None,
+            stored_paths: [None, None, None, None],
             pointer: ListPointer::default(),
         }
     }
@@ -285,12 +306,43 @@ impl FilePicker {
     }
 
     fn load_directory(&mut self, directory: PathBuf, selection: Option<&OsStr>) {
-        match read_directory(&directory) {
-            Ok((entries, limited)) => {
+        match fs::read_dir(&directory) {
+            Ok(files) => self.load_page(directory, files.peekable(), selection, false),
+            Err(error) => self.report_error(&directory, &error),
+        }
+    }
+
+    fn next_page(&mut self) {
+        if let Some(files) = self.remaining.take() {
+            self.load_page(self.directory.clone(), files, None, true);
+        }
+    }
+
+    fn load_page(
+        &mut self,
+        directory: PathBuf,
+        mut files: Peekable<fs::ReadDir>,
+        selection: Option<&OsStr>,
+        later_page: bool,
+    ) {
+        match read_page(&directory, &mut files) {
+            Ok(entries) => {
                 self.directory = directory;
                 self.entries = entries;
-                self.limited = limited;
+                self.remaining = if files.peek().is_some() {
+                    Some(files)
+                } else {
+                    None
+                };
+                self.later_page = later_page;
                 self.reorder(selection);
+                if later_page
+                    && self.order.len() > 1
+                    && self.selected_name() == Some(OsStr::new(".."))
+                {
+                    self.selected = 1;
+                    self.scroll();
+                }
             }
             Err(error) => self.report_error(&directory, &error),
         }
@@ -362,7 +414,7 @@ impl FilePicker {
         self.first = self.first.min(self.order.len().saturating_sub(self.rows));
     }
 
-    fn bindings(&self) -> [Binding<FileCommand>; 11] {
+    fn bindings(&self) -> [Binding<FileCommand>; 12] {
         use FileCommand::*;
         [
             Binding::new(1, "Help", ShowHelp),
@@ -381,7 +433,70 @@ impl FilePicker {
             Binding::new(4, "ReRead", Reload)
                 .modified(KeyModifiers::ALT)
                 .documented("Reload the current directory"),
+            if self.remaining.is_some() {
+                Binding::new(12, "More", NextPage)
+                    .documented("Read the next batch of a large directory")
+            } else {
+                Binding::new(12, "", NextPage)
+            },
         ]
+    }
+
+    fn path_bindings(&self) -> [Binding<FileCommand>; 10] {
+        use FileCommand::*;
+        let root_label = if cfg!(windows) { "Drive" } else { "Root" };
+        let root_action = if cfg!(windows) {
+            "Choose an assigned Windows drive"
+        } else {
+            "Open the Unix filesystem root"
+        };
+        let root = |key| {
+            Binding::new(key, root_label, Roots)
+                .modified(KeyModifiers::ALT)
+                .documented(root_action)
+        };
+        let store = |slot, label| {
+            Binding::new(1 + 2 * slot as u8, label, StorePath(slot))
+                .modified(KeyModifiers::CONTROL)
+                .documented("Store this directory and its selection")
+        };
+        let recall = |slot: usize, label| {
+            Binding::new(2 + 2 * slot as u8, label, RecallPath(slot))
+                .modified(KeyModifiers::CONTROL)
+                .documented("Return to the stored directory and selection")
+                .disabled_if(self.stored_paths[slot].is_none(), "This path slot is empty")
+        };
+        [
+            root(1),
+            root(2),
+            store(0, "Store1"),
+            recall(0, "Path1"),
+            store(1, "Store2"),
+            recall(1, "Path2"),
+            store(2, "Store3"),
+            recall(2, "Path3"),
+            store(3, "Store4"),
+            recall(3, "Path4"),
+        ]
+    }
+
+    fn reset_pointer(&mut self) {
+        self.pointer.reset();
+        if let Some(chooser) = &mut self.roots {
+            chooser.reset_pointer();
+        }
+    }
+
+    fn root_selection(&mut self, selection: roots::Selection) -> Action {
+        match selection {
+            roots::Selection::Continue => {}
+            roots::Selection::Cancel => self.roots = None,
+            roots::Selection::Open(path) => {
+                self.roots = None;
+                self.load_directory(path, None);
+            }
+        }
+        Action::Continue
     }
 
     fn key(&mut self, key: KeyEvent) -> Action {
@@ -389,6 +504,10 @@ impl FilePicker {
             return Action::Continue;
         }
         self.pointer.reset();
+        if let Some(chooser) = &mut self.roots {
+            let selection = chooser.key(key);
+            return self.root_selection(selection);
+        }
         if self.help.is_none()
             && let Some(input) = &mut self.filter_input
             && input.clipboard_key(key)
@@ -422,15 +541,43 @@ impl FilePicker {
         if is_control_char(key, 'c') {
             return Action::Close;
         }
-        if let Some(command) = modal_keys::action(&self.bindings(), key) {
+        if let Some(command) = modal_keys::action(&self.bindings(), key)
+            .or_else(|| modal_keys::action(&self.path_bindings(), key))
+        {
             use FileCommand::*;
             match command {
                 Ok(ShowHelp) => {
-                    self.help = Some(Help::new(HelpTopic::Files).with_bindings(&self.bindings()))
+                    self.help = Some(
+                        Help::new(HelpTopic::Files {
+                            more: self.remaining.is_some(),
+                        })
+                        .with_bindings(&self.bindings())
+                        .with_function_rows(self.path_bindings().iter().filter_map(Binding::help)),
+                    );
                 }
                 Ok(History) => return Action::History,
                 Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
                 Ok(Reload) => self.reload(),
+                Ok(NextPage) => self.next_page(),
+                Ok(Roots) => match roots::Chooser::host(&self.directory) {
+                    Ok(chooser) => self.roots = Some(chooser),
+                    Err(error) => {
+                        self.error = Some(escaped_text(&format!("Cannot list file roots. {error}")))
+                    }
+                },
+                Ok(StorePath(slot)) => {
+                    self.stored_paths[slot] = Some(StoredPath {
+                        directory: self.directory.clone(),
+                        selection: self.selected_name().map(OsStr::to_owned),
+                    });
+                }
+                Ok(RecallPath(slot)) => {
+                    if let Some(path) = &self.stored_paths[slot] {
+                        let (directory, selection) =
+                            (path.directory.clone(), path.selection.clone());
+                        self.load_directory(directory, selection.as_deref());
+                    }
+                }
                 Ok(command @ (Hidden | SortBy(_) | Reverse)) => self.change_order(command),
                 Err(_) => {}
             }
@@ -446,6 +593,7 @@ impl FilePicker {
             KeyCode::Up => self.selected = self.selected.saturating_sub(1),
             KeyCode::Down => self.selected = (self.selected + 1).min(last),
             KeyCode::PageUp => self.selected = self.selected.saturating_sub(self.rows),
+            KeyCode::PageDown if self.selected == last => self.next_page(),
             KeyCode::PageDown => self.selected = (self.selected + self.rows).min(last),
             KeyCode::Home => self.selected = 0,
             KeyCode::End => self.selected = last,
@@ -456,6 +604,10 @@ impl FilePicker {
     }
 
     fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Action> {
+        if let Some(chooser) = &mut self.roots {
+            let selection = chooser.mouse(event, now)?;
+            return Some(self.root_selection(selection));
+        }
         if let Some(help) = &mut self.help {
             if help.mouse(event, now)? {
                 self.help = None;
@@ -545,14 +697,18 @@ impl FilePicker {
         let body = surface.content.inner(Margin::new(1, 0));
         self.rows = usize::from(body.height).max(1);
         self.scroll();
-        if self.filter_input.is_none() && self.help.is_none() && self.error.is_none() {
+        if self.filter_input.is_none()
+            && self.help.is_none()
+            && self.error.is_none()
+            && self.roots.is_none()
+        {
             self.pointer
                 .frame(body, self.first, self.order.len(), surface.close);
         }
 
         if !body.is_empty() {
-            let marker = if self.limited {
-                "+"
+            let marker = if self.remaining.is_some() {
+                "+ F12 More"
             } else {
                 self.filter.as_str()
             };
@@ -589,6 +745,9 @@ impl FilePicker {
         if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
+        } else if let Some(roots) = &mut self.roots {
+            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            roots.render(frame, area);
         } else if self.filter_input.is_some() {
             let mut labels = [""; 12];
             labels[0] = "Help";
@@ -609,12 +768,11 @@ impl FilePicker {
     }
 }
 
-fn read_directory(path: &Path) -> io::Result<(Vec<Entry>, bool)> {
+fn read_page(path: &Path, files: &mut Peekable<fs::ReadDir>) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     if path.parent().is_some() {
         entries.push(Entry::new("..".into(), None, None));
     }
-    let mut files = fs::read_dir(path)?;
     for entry in files.by_ref().take(MAX_ENTRIES) {
         let entry = entry?;
         // A concurrent rename or dangling symbolic link need not hide its siblings.
@@ -625,7 +783,7 @@ fn read_directory(path: &Path) -> io::Result<(Vec<Entry>, bool)> {
             entries.push(Entry::new(entry.file_name(), Some(metadata), link.as_ref()));
         }
     }
-    Ok((entries, files.next().is_some()))
+    Ok(entries)
 }
 
 #[cfg(unix)]

@@ -129,7 +129,7 @@ fn utf16_orders_respect_scope_alignment_and_odd_eof() {
             let mut editor = memory(&input);
             editor
                 .start_strings(&StringRequest {
-                    encoding,
+                    encoding: encoding.clone(),
                     scope: StringScope::Range(FileRange {
                         offset: FileOffset::new(1),
                         len,
@@ -144,6 +144,102 @@ fn utf16_orders_respect_scope_alignment_and_odd_eof() {
             );
         }
     }
+}
+
+#[test]
+fn text_utf16_profiles_preserve_file_alignment_surrogates_and_oem_spans() {
+    for endian in [Endian::Little, Endian::Big] {
+        let mut bytes = vec![0xff];
+        for word in "a🦀Жb\0ЖEST".encode_utf16() {
+            bytes.extend_from_slice(&match endian {
+                Endian::Little => word.to_le_bytes(),
+                Endian::Big => word.to_be_bytes(),
+            });
+        }
+        bytes.push(0x22);
+        for budget in [1, 2, 7] {
+            for (output_page, expected) in [
+                (None, [(1, 10, 4, "a🦀Жb"), (13, 8, 4, "ЖEST")]),
+                (
+                    LegacyCodePage::from_number(866),
+                    [(1, 10, 4, "a?åb"), (13, 8, 4, "åEST")],
+                ),
+            ] {
+                let mut editor = memory(&bytes);
+                editor
+                    .start_strings(&StringRequest {
+                        encoding: StringEncoding::AlignedUtf16 {
+                            endian,
+                            odd: true,
+                            output_page,
+                        },
+                        ..StringRequest::default()
+                    })
+                    .unwrap();
+                assert_eq!(page(&mut editor, budget), StringProgress::Complete);
+                assert_eq!(hits(&editor), expected);
+                editor.dispatch(Command::GotoString(1)).unwrap();
+                assert_eq!(editor.cursor(), FileOffset::new(13));
+                assert!(!editor.document().is_dirty());
+            }
+        }
+        let mut editor = memory(&bytes);
+        editor
+            .start_strings(&StringRequest {
+                encoding: StringEncoding::AlignedUtf16 {
+                    endian,
+                    odd: true,
+                    output_page: None,
+                },
+                scope: StringScope::Range(FileRange {
+                    offset: FileOffset::new(2),
+                    len: 20,
+                }),
+                ..StringRequest::default()
+            })
+            .unwrap();
+        page(&mut editor, 1);
+        assert_eq!(hits(&editor), [(13, 8, 4, "ЖEST")]);
+    }
+}
+
+#[test]
+fn xlt_strings_apply_the_display_map_and_console_page_before_filtering() {
+    use crate::translation::{XltConsolePage, parse_xlt};
+
+    let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40Synthetic map\0\0\0".to_vec();
+    for _ in 0..3 {
+        xlt.extend(0..=u8::MAX);
+    }
+    xlt[32 + 0x90] = 0x86;
+    let mut table = parse_xlt(&xlt).unwrap().remove(0);
+    table.set_console_page(XltConsolePage::Cp866);
+    let encoding = StringEncoding::Xlt(Arc::new(table));
+    let mut editor = memory(b"\0\x90EST\0\x90OTHER\x07");
+    editor
+        .start_strings(&StringRequest {
+            encoding: encoding.clone(),
+            filter: "ЖE?T".into(),
+            ..StringRequest::default()
+        })
+        .unwrap();
+    page(&mut editor, 1);
+    assert_eq!(hits(&editor), [(1, 4, 4, "ЖEST")]);
+    assert!(!editor.document().is_dirty());
+
+    let mut decoder = TextUtf8Decoder::new(
+        encoding,
+        FileRange {
+            offset: FileOffset::new(1),
+            len: 5,
+        },
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    decoder.append(b"\x90EST", &mut output).unwrap();
+    decoder.append(b"\0", &mut output).unwrap();
+    decoder.finish().unwrap();
+    assert_eq!(output, "ЖEST\0".as_bytes());
 }
 
 #[test]

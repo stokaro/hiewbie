@@ -8,7 +8,9 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_full_function_bar, row};
+use super::render::{
+    FOCUSED_ROW, FunctionSlots, PANEL, dialog_surface_layout, render_function_slots, row,
+};
 use super::{
     AnalysisPage, Dialog, Help, HelpTopic, ModeChoice, ModePicker, PromptKind, Ui, UiAction,
     is_control_char,
@@ -192,11 +194,19 @@ impl<S: ByteSource> Ui<S> {
         false
     }
 
-    pub(super) fn render_document_functions(&self, frame: &mut Frame<'_>, area: Rect) {
-        self.render_layer(frame, area, Layer::Plain);
+    pub(super) fn render_document_functions(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let (slots, labeled) = self.render_layer(frame, area, Layer::Plain);
+        if self.editor_modifiers_available() {
+            self.mouse_map.set_function_bar(area, slots, labeled);
+        }
     }
 
-    fn render_layer(&self, frame: &mut Frame<'_>, area: Rect, layer: Layer) {
+    fn render_layer(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        layer: Layer,
+    ) -> (FunctionSlots, [bool; 12]) {
         let mut labels = [""; 12];
         let mut disabled = [0; 12];
         let mut disabled_count = 0;
@@ -211,14 +221,19 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let disabled = &disabled[..disabled_count];
-        if matches!(layer, Layer::Plain)
+        let count = if matches!(layer, Layer::Plain)
             && self.editor.mode() == ViewMode::Text
-            && !self.text_navigation()
+            && self.editor.is_editing()
         {
-            super::render::render_function_slots(frame, area, &labels[..10], disabled);
+            10
         } else {
-            render_full_function_bar(frame, area, &labels, disabled);
-        }
+            labels.len()
+        };
+        render_function_slots(frame, area, &labels[..count], disabled);
+        (
+            FunctionSlots::new(area.width, count),
+            labels.map(|label| !label.is_empty()),
+        )
     }
 
     fn view_binding(&self, label: &'static str, control: ViewControl) -> Binding {
@@ -247,7 +262,11 @@ impl<S: ByteSource> Ui<S> {
             return Some(self.view_binding("Help", ViewControl::Help));
         }
         if slot == 11 {
-            return Some(Binding::command("Hem", Command::OpenExtensions));
+            return Some(Binding::new(
+                "Hem",
+                "Open portable extensions (Ctrl+N)",
+                Dispatch(Command::OpenExtensions),
+            ));
         }
         if self.editor.is_editing() {
             return self.edit_binding(slot, mode);
@@ -388,12 +407,19 @@ impl<S: ByteSource> Ui<S> {
             ),
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
+            (Control, 4) => {
+                Binding::command("ReRead", Command::FileNavigation(FileNavigation::Reread))
+            }
             (Control, 5) => Binding::command("Base", Command::OpenDisplayBase),
             (Control, 6) if self.text_navigation() => {
                 self.view_binding("Tab", ViewControl::TextTabs)
             }
             (Control, 6) if self.code_navigation() => {
                 self.analysis_binding("NextRf", Command::NextReference)
+            }
+            (Control, 7) if !editing => self.view_binding("Other", ViewControl::FindDifferentByte),
+            (Control, 7) if non_text => {
+                Binding::unavailable("CrySet", "Transformation settings are not implemented")
             }
             (Control, 8) if self.text_navigation() => {
                 self.view_binding("Encode", ViewControl::TextEncoding)
@@ -426,10 +452,13 @@ impl<S: ByteSource> Ui<S> {
                 };
                 self.integer_binding(label, editor)
             }
+            (Alt, 4) => Binding::command("ReLoad", Command::FileNavigation(FileNavigation::Reload)),
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
+            (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
             (Alt, 9) if self.code_navigation() => {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }
+            (Alt, 10) => Binding::command("Leave", Command::FileNavigation(FileNavigation::Close)),
             _ => return None,
         };
         binding.unavailable = binding.unavailable.or(match binding.action {
@@ -443,6 +472,9 @@ impl<S: ByteSource> Ui<S> {
                     .is_none_or(|block| block.is_marking) =>
             {
                 Some("Finish marking a block first")
+            }
+            Dispatch(Command::FileNavigation(_)) if editing => {
+                Some("Save with F9 or discard with Esc before changing files")
             }
             Dispatch(Command::OpenDisplayBase) if !non_text || editing => {
                 Some("Available in Hex or Code view")
@@ -534,6 +566,8 @@ impl<S: ByteSource> Ui<S> {
             Goto => self.open_prompt(PromptKind::Goto),
             Search => self.open_search_prompt(),
             RepeatSearch => self.repeat_search(),
+            ReverseSearch => self.reverse_search(),
+            FindDifferentByte => self.find_different_byte(),
             Header => self.open_analysis(AnalysisPage::Overview),
             Profiles => self.open_analysis(AnalysisPage::Profiles),
             Bitness => return self.cycle_bitness(),
@@ -669,7 +703,7 @@ pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
             Line::raw(concat!("License: ", env!("CARGO_PKG_LICENSE"))),
             Line::raw("Copyright (c) 2026 Stokaro"),
             Line::raw("See LICENSE for the full terms"),
-            Line::raw("Enter / Esc closes"),
+            Line::raw("F2 File info  Enter / Esc closes"),
         ])
         .centered()
         .style(PANEL),

@@ -110,7 +110,12 @@ fn exercise(scenario: Scenario) {
     let fail_flush = Cell::new(false);
     let deadline = Instant::now() + Duration::from_secs(8);
     let result = run_session(
-        Some((editor, &fixture, recovery)),
+        Some(OpenedArgument {
+            editor,
+            path: &fixture,
+            recovery_pending: recovery,
+            startup: FileStartup::default(),
+        }),
         false,
         Vec::new(),
         crate::hiew_ini::Settings::default(),

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use hiewbie::file::{ExportFormat, ExportOffset};
 use hiewbie_core::formats::FileRange;
+use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{ByteSource, FileOffset, parse_goto};
 use ratatui::Frame;
@@ -44,6 +45,7 @@ pub(super) struct BlockWrite {
     pub(super) focus: BlockField,
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
+    text_encoding: Option<StringEncoding>,
     selected: usize,
     first: usize,
     pub(super) pointer: ListPointer,
@@ -74,7 +76,11 @@ impl BlockWrite {
         }
     }
 
-    pub(super) fn new(range: FileRange, tables: TextTables) -> Self {
+    pub(super) fn new(
+        range: FileRange,
+        tables: TextTables,
+        text_encoding: Option<StringEncoding>,
+    ) -> Self {
         let (tables, message) = match tables {
             Ok(tables) => (tables, None),
             Err(error) => (Arc::default(), Some(escaped_text(&error))),
@@ -86,6 +92,7 @@ impl BlockWrite {
             focus: BlockField::File,
             message,
             tables,
+            text_encoding,
             selected: 0,
             first: 0,
             pointer: ListPointer::default(),
@@ -103,6 +110,37 @@ impl BlockWrite {
         self.selected
             .checked_sub(1)
             .and_then(|index| self.tables.get(index))
+    }
+
+    fn utf8_row(&self) -> usize {
+        self.tables.len() + 2
+    }
+
+    fn max_selection(&self) -> usize {
+        if self.text_encoding.is_some() {
+            self.utf8_row()
+        } else {
+            self.tables.len()
+        }
+    }
+
+    fn selectable(&self, row: usize) -> bool {
+        row <= self.tables.len() || row == self.max_selection()
+    }
+
+    fn move_selection(&mut self, forward: bool) {
+        let next = if forward {
+            (self.selected + 1).min(self.max_selection())
+        } else {
+            self.selected.saturating_sub(1)
+        };
+        self.selected = if self.selectable(next) {
+            next
+        } else if forward {
+            self.utf8_row()
+        } else {
+            self.tables.len()
+        };
     }
 
     fn loss_warning(&self) -> Option<&'static str> {
@@ -151,9 +189,12 @@ impl BlockWrite {
         let first = self.range.offset.get();
         let last = first + self.range.len - 1;
         let length = self.range.len;
-        let format = self
-            .selected_table()
-            .map_or("As Is", TranslationTable::name);
+        let format = if self.selected == self.utf8_row() {
+            "Utf-8"
+        } else {
+            self.selected_table()
+                .map_or("As Is", TranslationTable::name)
+        };
         for (index, label) in [
             format!("  Block: {first:08X}-{last:08X}"),
             format!(" BlkLen: {length:08X}/{length}"),
@@ -222,13 +263,13 @@ impl BlockWrite {
             .clamp(self.selected.saturating_sub(visible - 1), self.selected)
             .min(count.saturating_sub(visible));
         self.pointer
-            .frame(content, self.first, self.tables.len() + 1, surface.close);
+            .frame(content, self.first, self.max_selection() + 1, surface.close);
         for (visible_row, index) in (self.first..count).take(usize::from(height)).enumerate() {
             let (label, disabled) = match index {
                 0 => ("As Is", false),
                 index if index <= self.tables.len() => (self.tables[index - 1].name(), false),
                 index if index == self.tables.len() + 1 => ("Unicode OEM/Even", true),
-                _ => ("Utf-8", true),
+                _ => ("Utf-8", self.text_encoding.is_none()),
             };
             let style = if index == self.selected {
                 FOCUSED_ROW
@@ -266,9 +307,17 @@ impl BlockWrite {
             path: PathBuf::from(self.file.text()),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
-            format: self.selected_table().map_or(ExportFormat::Raw, |table| {
-                ExportFormat::Xlt(Box::new(*table.output_map()))
-            }),
+            format: if self.selected == self.utf8_row() {
+                let encoding = self
+                    .text_encoding
+                    .clone()
+                    .ok_or("Select a Text encoding first")?;
+                ExportFormat::Utf8Text(encoding)
+            } else {
+                self.selected_table().map_or(ExportFormat::Raw, |table| {
+                    ExportFormat::Xlt(Box::new(*table.output_map()))
+                })
+            },
         })
     }
 
@@ -377,10 +426,10 @@ impl<S: ByteSource> Ui<S> {
             dialog.message = None;
             match (key.code, key.modifiers) {
                 (KeyCode::Up | KeyCode::Left, KeyModifiers::NONE) if dialog.choosing_table() => {
-                    dialog.selected = dialog.selected.saturating_sub(1);
+                    dialog.move_selection(false);
                 }
                 (KeyCode::Down | KeyCode::Right, KeyModifiers::NONE) if dialog.choosing_table() => {
-                    dialog.selected = (dialog.selected + 1).min(dialog.tables.len());
+                    dialog.move_selection(true);
                 }
                 (KeyCode::Home | KeyCode::PageUp, KeyModifiers::NONE)
                     if dialog.choosing_table() =>
@@ -390,7 +439,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::End | KeyCode::PageDown, KeyModifiers::NONE)
                     if dialog.choosing_table() =>
                 {
-                    dialog.selected = dialog.tables.len();
+                    dialog.selected = dialog.max_selection();
                 }
                 (KeyCode::Tab | KeyCode::Down, KeyModifiers::NONE) => dialog.change_field(false),
                 (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
@@ -418,17 +467,18 @@ impl<S: ByteSource> Ui<S> {
             return None;
         };
         let code = match dialog.pointer.gesture(event, now)? {
-            ListGesture::Select(row) => {
+            ListGesture::Select(row) if dialog.selectable(row) => {
                 dialog.selected = row;
                 return Some(UiAction::Continue);
             }
-            ListGesture::Activate(row) => {
+            ListGesture::Activate(row) if dialog.selectable(row) => {
                 dialog.selected = row;
                 KeyCode::Enter
             }
             ListGesture::Scroll(true) => KeyCode::Down,
             ListGesture::Scroll(false) => KeyCode::Up,
             ListGesture::Close => KeyCode::Esc,
+            ListGesture::Select(_) | ListGesture::Activate(_) => return None,
         };
         Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }

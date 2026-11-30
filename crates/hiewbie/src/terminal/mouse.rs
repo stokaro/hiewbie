@@ -1,4 +1,4 @@
-//! Hit targets derived from the byte and instruction cells in the last frame.
+//! Hit targets derived from the cells in the last frame.
 
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -9,6 +9,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 
+use super::render::FunctionSlots;
 use super::{Command, Dialog, EntryColumn, ModeChoice, Ui, UiAction};
 
 #[derive(Default)]
@@ -19,6 +20,7 @@ pub(super) struct MouseMap {
     hits: Vec<Hit>,
     instructions: Vec<FileOffset>,
     block_clicks: BlockClicks,
+    function_bar: Option<(Rect, FunctionSlots, [bool; 12])>,
 }
 
 #[derive(Clone, Copy)]
@@ -132,6 +134,25 @@ impl MouseMap {
         self.covered_row = None;
         self.hits.clear();
         self.instructions.clear();
+        self.function_bar = None;
+    }
+
+    pub(super) fn set_function_bar(
+        &mut self,
+        area: Rect,
+        slots: FunctionSlots,
+        labeled: [bool; 12],
+    ) {
+        self.function_bar = Some((area, slots, labeled));
+    }
+
+    fn function_key(&self, position: Position) -> Option<KeyCode> {
+        let (area, slots, labeled) = self.function_bar?;
+        if !area.contains(position) {
+            return None;
+        }
+        let index = slots.at(position.x - area.x)?;
+        labeled[index].then_some(KeyCode::F(index as u8 + 1))
     }
 
     pub(super) fn record_scrollbar(&mut self) {
@@ -236,10 +257,15 @@ impl<S: ByteSource> Ui<S> {
         if self.dialog.is_some() {
             return self.dialog_mouse(event, std::time::Instant::now());
         }
-        if !event.modifiers.is_empty()
-            || !self.held_modifiers.is_empty()
-            || !self.mouse_map.accepts(position)
+        if !event.modifiers.is_empty() || !self.held_modifiers.is_empty() {
+            return None;
+        }
+        if event.kind == MouseEventKind::Down(MouseButton::Left)
+            && let Some(code) = self.mouse_map.function_key(position)
         {
+            return Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)));
+        }
+        if !self.mouse_map.accepts(position) {
             return None;
         }
 
@@ -309,6 +335,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::CommandIndex(_)
                     | Dialog::Macro(_)
                     | Dialog::License(_)
+                    | Dialog::FileInformation(_)
             )
         ) {
             return matches!(

@@ -25,6 +25,10 @@ pub(crate) struct NavigationHistory {
 }
 
 impl NavigationHistory {
+    pub fn order(&self) -> u64 {
+        self.order
+    }
+
     pub fn next_order(&mut self) -> u64 {
         self.order = self.order.saturating_add(1);
         self.order

@@ -1,0 +1,98 @@
+//! Checked interpretation, view, and position for explicit command-line files.
+
+use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::{ByteSource, Command, Editor, FileOffset, ViewMode};
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct FileStartup {
+    pub(crate) mode: Option<ViewMode>,
+    pub(crate) position: InitialPosition,
+    pub(crate) architecture: Option<DecodeMode>,
+    pub(crate) endian: Option<Endian>,
+    pub(crate) base: Option<VirtualAddress>,
+    pub(crate) raw: bool,
+    pub(crate) slice: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) enum InitialPosition {
+    #[default]
+    Default,
+    Offset(String),
+    Entry,
+    End,
+}
+
+impl InitialPosition {
+    pub(crate) fn from_legacy(value: &str) -> Self {
+        if value.eq_ignore_ascii_case("OEP") {
+            Self::Entry
+        } else if value.eq_ignore_ascii_case("END") {
+            Self::End
+        } else {
+            Self::Offset(value.into())
+        }
+    }
+}
+
+impl FileStartup {
+    pub(crate) fn apply<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
+        self.apply_interpretation(editor)?;
+        self.apply_position_and_mode(editor)
+    }
+
+    pub(crate) fn apply_interpretation<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+    ) -> Result<(), String> {
+        for command in [
+            self.raw.then_some(Command::SetRaw(true)),
+            self.base.map(Command::SetRawBase),
+            self.architecture
+                .map(|mode| Command::SetDecodeMode(Some(mode))),
+            self.endian.map(|endian| Command::SetEndian(Some(endian))),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            editor
+                .dispatch(command)
+                .map_err(|error| error.to_string())?;
+        }
+        if let Some(slice) = self.slice {
+            editor
+                .dispatch(Command::SelectSlice(slice))
+                .map_err(|error| format!("invalid --slice: {error}"))?;
+        }
+        Ok(())
+    }
+
+    fn apply_position_and_mode<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
+        match &self.position {
+            InitialPosition::Default => {}
+            InitialPosition::Entry => {
+                editor
+                    .dispatch(Command::GotoEntry)
+                    .map_err(|error| format!("invalid --entry: {error}"))?;
+            }
+            InitialPosition::Offset(expression) => {
+                editor
+                    .goto_expression(expression)
+                    .map_err(|error| format!("invalid --offset: {error}"))?;
+            }
+            InitialPosition::End => {
+                let last = FileOffset::new(editor.document().len().saturating_sub(1));
+                editor
+                    .dispatch(Command::GotoFileTarget(last))
+                    .map_err(|error| format!("invalid --end: {error}"))?;
+            }
+        }
+        if let Some(mode) = self.mode {
+            editor
+                .dispatch(Command::SetMode(mode))
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+}

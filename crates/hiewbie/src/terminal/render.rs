@@ -23,6 +23,7 @@ pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
 pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
+pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Black).bg(Color::LightYellow);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
@@ -515,6 +516,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(self.render_macros(frame, area, panel))
             }
             Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
+            Some(Dialog::FileInformation(information)) => Some(information.render(frame, area)),
             _ => None,
         };
         if let Some(close) = shortcut_close {
@@ -675,7 +677,7 @@ impl<S: ByteSource> Ui<S> {
                         history,
                         frame,
                         area,
-                        super::search::SearchQuery::display,
+                        super::search::SearchHistoryEntry::display,
                     );
                 }
             }
@@ -714,6 +716,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::CommandIndex(_)
                 | Dialog::Macro(_)
                 | Dialog::License(_)
+                | Dialog::FileInformation(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
@@ -751,9 +754,11 @@ impl<S: ByteSource> Ui<S> {
             "CLEAN"
         };
         let entry = if self.editor.is_editing() {
-            match self.entry_column {
-                EntryColumn::Hex => " HEX ENTRY",
-                EntryColumn::Ascii => " ASCII ENTRY",
+            match (self.entry_column, self.editor.is_inserting()) {
+                (EntryColumn::Hex, false) => " HEX ENTRY",
+                (EntryColumn::Hex, true) => " HEX INSERT",
+                (EntryColumn::Ascii, false) => " TEXT ENTRY",
+                (EntryColumn::Ascii, true) => " TEXT INSERT",
             }
         } else {
             ""
@@ -794,7 +799,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.bytes_per_row = match self.editor.mode() {
-            ViewMode::Text => (area.width as usize).saturating_sub(18).clamp(1, 256),
+            ViewMode::Text if self.entry_column == EntryColumn::Hex => {
+                ((usize::from(area.width).saturating_sub(ADDRESS_COLUMNS + 2)) / 4).clamp(1, 64)
+            }
+            ViewMode::Text => (area.width as usize)
+                .saturating_sub(ADDRESS_COLUMNS)
+                .clamp(1, 256),
             ViewMode::Hex => self.hex_layout(area.width).bytes_per_row,
             ViewMode::Code => 1,
         };
@@ -832,7 +842,7 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        if self.editor.document().is_empty() {
+        if self.editor.document().is_empty() && !self.editor.is_inserting() {
             frame.render_widget(
                 Paragraph::new("<empty file - overwrite requires existing bytes>").style(BASE),
                 body,
@@ -855,15 +865,17 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         };
+        let hex_columns =
+            self.editor.mode() != ViewMode::Text || self.entry_column == EntryColumn::Hex;
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
-            if relative < count as u64 {
+            if relative < count as u64 || self.editor.is_inserting() && relative == count as u64 {
                 let index = relative as usize % self.bytes_per_row;
                 let row = relative as usize / self.bytes_per_row;
-                let column = match (self.editor.mode(), self.entry_column) {
-                    (ViewMode::Text, _) => ADDRESS_COLUMNS + index,
-                    (_, EntryColumn::Ascii) => ascii_column(self.bytes_per_row) + index,
-                    (_, EntryColumn::Hex) => {
+                let column = match (hex_columns, self.entry_column) {
+                    (false, _) => ADDRESS_COLUMNS + index,
+                    (true, EntryColumn::Ascii) => ascii_column(self.bytes_per_row) + index,
+                    (true, EntryColumn::Hex) => {
                         hex_column(index) + usize::from(self.hex_caret_on_low_digit())
                     }
                 };
@@ -871,15 +883,14 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let mut lines = Vec::new();
-        let text = self.editor.mode() == ViewMode::Text;
         for (row_index, bytes) in bytes[..count].chunks(self.bytes_per_row).enumerate() {
             let offset = self.top + (row_index * self.bytes_per_row) as u64;
             for index in 0..bytes.len() {
                 let position = FileOffset::new(offset + index as u64);
-                let character = if text {
-                    ADDRESS_COLUMNS
-                } else {
+                let character = if hex_columns {
                     ascii_column(self.bytes_per_row)
+                } else {
+                    ADDRESS_COLUMNS
                 } + index;
                 self.mouse_map.add(
                     row_index,
@@ -887,7 +898,7 @@ impl<S: ByteSource> Ui<S> {
                     position,
                     Some(EntryColumn::Ascii),
                 );
-                if !text {
+                if hex_columns {
                     let column = hex_column(index);
                     self.mouse_map.add(
                         row_index,
@@ -897,18 +908,18 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            lines.push(self.byte_line(offset, bytes));
+            lines.push(self.byte_line(offset, bytes, hex_columns));
         }
         frame.render_widget(Paragraph::new(lines).style(BASE), body);
     }
 
-    fn byte_line(&self, offset: u64, bytes: &[u8]) -> Line<'static> {
+    fn byte_line(&self, offset: u64, bytes: &[u8], hex_columns: bool) -> Line<'static> {
         let mut spans = vec![Span::styled(format!("{offset:016X}  "), ADDRESS)];
         let block = self
             .editor
             .block_selection()
             .map(|selection| selection.range);
-        if matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code) {
+        if hex_columns {
             for index in 0..self.bytes_per_row {
                 if index > 0 && index % 2 == 0 {
                     spans.push(Span::raw(" "));
@@ -925,6 +936,12 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         SELECTED
                     }
+                } else if position.is_some_and(|position| {
+                    self.editor
+                        .document()
+                        .is_byte_modified(FileOffset::new(position))
+                }) {
+                    BASE.fg(Color::LightYellow)
                 } else {
                     BASE
                 };
@@ -946,6 +963,12 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     SELECTED
                 }
+            } else if position.is_some_and(|position| {
+                self.editor
+                    .document()
+                    .is_byte_modified(FileOffset::new(position))
+            }) {
+                BASE.fg(Color::LightYellow)
             } else {
                 BASE
             };
@@ -959,7 +982,7 @@ impl<S: ByteSource> Ui<S> {
         Line::from(spans)
     }
 
-    fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+    fn render_function_bar(&mut self, frame: &mut Frame<'_>, area: Rect) {
         if let Some(super::SaveDisplay::CopyPath(prompt)) = self.save_display.as_ref() {
             let bindings = if prompt.has_caret() {
                 modal_keys::HELP_KEYS
@@ -1128,26 +1151,7 @@ pub(super) fn render_wide_function_bar(
     disabled: &[usize],
     gray_inactive: bool,
 ) {
-    let slots = (area.width / 8).clamp(10, 12);
-    render_function_slot_colors(
-        frame,
-        area,
-        &labels[..usize::from(slots)],
-        disabled,
-        gray_inactive,
-    );
-    let tail = area.width.saturating_sub(slots * 8);
-    if tail != 0 {
-        let tail_style = if gray_inactive {
-            FOCUSED_ROW.fg(Color::Gray)
-        } else {
-            FOCUSED_ROW
-        };
-        frame.render_widget(
-            Paragraph::new("▒".repeat(usize::from(tail))).style(tail_style),
-            Rect::new(area.right() - tail, area.y, tail, 1),
-        );
-    }
+    render_function_slot_colors(frame, area, labels, disabled, gray_inactive);
 }
 
 pub(super) fn render_function_slots(
@@ -1159,6 +1163,45 @@ pub(super) fn render_function_slots(
     render_function_slot_colors(frame, area, labels, disabled, false);
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct FunctionSlots {
+    count: usize,
+    base_width: usize,
+    extra: usize,
+}
+
+impl FunctionSlots {
+    pub(super) fn new(columns: u16, count: usize) -> Self {
+        let columns = usize::from(columns);
+        if columns <= 80 || count == 0 {
+            Self {
+                count,
+                base_width: 8,
+                extra: 0,
+            }
+        } else {
+            let count = count.min(columns / 8);
+            Self {
+                count,
+                base_width: columns / count,
+                extra: columns % count,
+            }
+        }
+    }
+
+    fn width(self, index: usize) -> usize {
+        self.base_width + usize::from(index < self.extra)
+    }
+
+    pub(super) fn at(self, column: u16) -> Option<usize> {
+        let mut end = 0;
+        (0..self.count).find(|&index| {
+            end += self.width(index);
+            usize::from(column) < end
+        })
+    }
+}
+
 fn render_function_slot_colors(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1166,8 +1209,9 @@ fn render_function_slot_colors(
     disabled: &[usize],
     gray_inactive: bool,
 ) {
-    let mut spans = Vec::with_capacity(labels.len() * 2);
-    for (index, label) in labels.iter().enumerate() {
+    let slots = FunctionSlots::new(area.width, labels.len());
+    let mut spans = Vec::with_capacity(slots.count * 2);
+    for (index, label) in labels.iter().take(slots.count).enumerate() {
         spans.push(Span::styled(
             format!("{:>2}", index + 1),
             Style::new().fg(Color::Gray).bg(Color::Black),
@@ -1180,7 +1224,13 @@ fn render_function_slot_colors(
         } else {
             HEADER
         };
-        spans.push(Span::styled(format!("{label:<6}"), style));
+        let width = slots.width(index) - 2;
+        let text = if area.width > 80 {
+            format!("{label:<width$.width$}")
+        } else {
+            format!("{label:<width$}")
+        };
+        spans.push(Span::styled(text, style));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)).style(HEADER), area);
 }
@@ -1631,11 +1681,9 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
         } else {
             "File"
         };
-        let case = match search.field {
-            SearchField::Text => "noCase",
-            SearchField::Hex => "Case  ",
-        };
-        format!("══[{direction} •{scope} •{case}•Even]")
+        let case = search.case_label();
+        let alignment = search.alignment_label();
+        format!("══[{direction} •{scope} •{case}•{alignment}]")
     };
     let content = draw_dialog(
         frame,

@@ -25,6 +25,9 @@ user familiar with HIEW 8.63 must be unable to distinguish hiewbie from the
 original at first glance. This is a rendering requirement. Track command and
 feature coverage independently.
 
+Keep the eight-column function-key slots at 80 columns. On wider terminals,
+hiewbie distributes the visible slots across the full width.
+
 Show host filesystem metadata using the host's conventions. On Windows, match
 HIEW's four DOS attribute cells with the file's actual flags. On Unix, show the
 actual POSIX file type and permission bits in a Mode column. Apply the same

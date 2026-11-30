@@ -11,7 +11,7 @@ const RECORD: usize = NAME + 3 * MAP;
 pub const MAX_XLT_BYTES: usize = HEADER + 15 * RECORD;
 
 /// Single-byte OEM console pages supported by the XLT presentation.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum XltConsolePage {
     #[default]
     Cp437,
@@ -28,7 +28,7 @@ impl XltConsolePage {
 }
 
 /// A named set of independent display, input, and search case maps.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TranslationTable {
     name: String,
     output: [u8; MAP],

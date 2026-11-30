@@ -4,7 +4,8 @@ use std::path::Path;
 use hiewbie::file::{
     BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource, Publication, SaveError,
 };
-use hiewbie_core::formats::FileRange;
+use hiewbie_core::formats::{Endian, FileRange};
+use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
 
 fn range(first: u64, len: u64) -> FileRange {
@@ -38,6 +39,94 @@ fn export(
         }
     }
     panic!("fixture export failed to complete");
+}
+
+#[test]
+fn utf8_text_export_crosses_input_chunks_and_preserves_the_output_suffix() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("export.txt");
+    let mut text = "a".repeat(MAX_READ_BYTES / 2 - 1);
+    text.push_str("🙂Ж\r\n\0");
+    let mut original = vec![0x99];
+    original.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+    fs::write(&source, &original).unwrap();
+    let mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let previous = vec![b'!'; text.len() + 8];
+    fs::write(&output, &previous).unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let encoding = StringEncoding::AlignedUtf16 {
+        endian: Endian::Big,
+        odd: true,
+        output_page: None,
+    };
+    let mut operation = BlockExport::begin_with_format(
+        &document,
+        range(1, original.len() as u64 - 1),
+        &output,
+        absolute(2),
+        true,
+        ExportFormat::Utf8Text(encoding),
+    )
+    .unwrap()
+    .unwrap();
+
+    while !operation.is_staged() {
+        assert!(matches!(
+            operation.step(&mut document).unwrap(),
+            ExportProgress::Staging { .. }
+        ));
+        assert_eq!(fs::read(&output).unwrap(), previous);
+    }
+    assert_eq!(operation.publish(&document).unwrap(), text.len() as u64);
+    let mut expected = previous;
+    expected[2..2 + text.len()].copy_from_slice(text.as_bytes());
+    assert_eq!(fs::read(&output).unwrap(), expected);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
+    assert!(!document.is_dirty());
+}
+
+#[test]
+fn invalid_text_export_leaves_existing_output_and_allows_exact_raw_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("export.txt");
+    let original = b"good\xf0\x9f";
+    fs::write(&source, original).unwrap();
+    fs::write(&output, b"unchanged").unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let mut operation = BlockExport::begin_with_format(
+        &document,
+        range(0, original.len() as u64),
+        &output,
+        ExportOffset::Append,
+        true,
+        ExportFormat::Utf8Text(StringEncoding::Utf8),
+    )
+    .unwrap()
+    .unwrap();
+    operation.step(&mut document).unwrap();
+    let error = operation.step(&mut document).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("incomplete text at the block boundary")
+    );
+    assert!(!operation.is_staged());
+    assert_eq!(fs::read(&output).unwrap(), b"unchanged");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+
+    export(
+        &mut document,
+        range(0, original.len() as u64),
+        &output,
+        ExportOffset::Append,
+        true,
+    );
+    assert_eq!(fs::read(&output).unwrap(), b"unchangedgood\xf0\x9f");
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert!(!document.is_dirty());
 }
 
 #[test]

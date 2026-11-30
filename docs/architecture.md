@@ -70,6 +70,20 @@ the replay path.
 The [extension boundary](adr/0007-extension-boundary.md) records the separate
 decision for original Windows HEM DLLs.
 
+Native and browser Hex searches parse the same byte and nibble masks in the
+core. Literal queries use the existing KMP matcher. Masked queries use a
+Shift-And bit vector, which retains overlapping prefixes across reads in both
+directions. At the 4,096-byte pattern limit, the matching table takes 128 KiB.
+A step does at most 65,536 word updates and yields after at most 1,024 input
+bytes at that width. The same document generation, range, and repeat rules
+apply to both matchers.
+
+The native Text adapter encodes one character using the active source profile
+and checks the cursor against a bounded byte window. The shared
+`edit.write-character` command carries the encoded bytes and the replacement
+length, so script replay applies the same byte mutation. The document stages
+one overwrite or piece-table change per character.
+
 ## 3. Document and storage contracts
 
 - Use `u64`-based checked offset/length types. Convert to `usize` only for a
@@ -365,7 +379,9 @@ against the active document state. The modifier bar, executable index, and
 document Help use that resolver. Help places current labels and availability
 in the established function-key rows. Space on an available row calls the
 document's function-key dispatch after closing Help. The regular document bar
-uses the plain layer.
+uses the plain layer. It records the rendered slot bounds for pointer
+activation and sends clicks through the same dispatch as physical function
+keys.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
 The catalog and function-key resolver use the same frontend commands for
@@ -380,6 +396,19 @@ Reference search and instruction editing use the editor's context checks
 for catalog rows, function keys, and dispatch. The availability check uses
 cached analysis. Dispatch refreshes metadata and validates file reads when
 it starts a scan or opens an instruction.
+Strings opened from Text snapshot the active encoding, including XLT output
+mapping, UTF-16 file alignment, and any display code page. The shared scanner
+keeps physical offsets separately from projected glyphs. The same selection
+feeds rescans and filters until the user applies another Strings type.
+Explicit UTF-8 block exports capture the same Text profile and convert the
+selected range in bounded chunks. The native writer stages the converted
+bytes before publication and preserves existing destination bytes outside the
+emitted span.
+File lifecycle commands require a clean view. The native adapter opens a fresh
+checked source before replacing the current visit. Reread also requires the
+same file identity. Reload explicitly follows the current path. Leave uses the
+order in which files were last active while Tab keeps the History order and
+mark filtering. A failed transition preserves the current visit and argument.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
@@ -445,8 +474,9 @@ Native byte search, reference search, and string collection read on scoped
 workers. The UI processes resize and acknowledges cancellation during pending
 file I/O. Short slices expose accumulated string results and let buffered
 commands run in order. A completed search stays provisional until those events
-are handled. Cancellation keeps the previous cursor and repeat point. Reference
-results also require the original interpretation. The cached viewport redraws
+are handled. Cancellation keeps the previous cursor, repeat point, and query
+history. Search adds a query to history when its match or miss is accepted.
+Reference results also require the original interpretation. The cached viewport redraws
 scan progress without issuing more source reads.
 
 Native block fills, copies, and moves also check the logical bytes on scoped

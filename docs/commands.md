@@ -41,6 +41,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
+| `navigate.text-eof` | None | Select the empty row after the last byte in Text view |
 | `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
 | `navigate.pe-section-offset` | Unsigned numeric value | Resolve an explicit offset within the current PE section |
 | `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
@@ -126,7 +127,11 @@ while viewing.
 In an attached Windows console that delivers standalone modifier events,
 holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
 Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
-Close it with Enter or Esc.
+Press F2 there to see the current native path, file size, attributes, UTC
+modification time, access state, and byte position. If the file was removed or
+replaced, the panel reports the metadata error and keeps the editor on the
+same document. Enter or Esc returns to License. You can also reach the panel
+with F1 → I → F2 when the terminal omits standalone modifier events.
 
 In the editor's F1 Help, Tab opens the contextual function-key index on
 the Shift layer. Left opens the plain keys. Right cycles from Shift through
@@ -137,6 +142,13 @@ F11 on terminals too narrow to display its slot. Press I from Help or the
 index to see the installed hiewbie version and MIT license. Escape returns
 to the previous screen. The index also works on terminals that omit
 individual modifier transitions.
+
+If a terminal reports a held Shift separately, the editor also accepts bare
+F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
+
+Above 80 columns, the function-key bar distributes its visible slots across
+the terminal width. The 80-column layout retains the eight-column slots.
+Click a labeled slot in the regular editor bar to run its key binding.
 
 In Search, Area requires a completed marked range and GoLast requires
 a match against the current document bytes. Opening query history hides
@@ -176,8 +188,10 @@ resize or save a file use the usual native confirmation or save path. Running
 closes. Alt-P still captures the currently displayed frame, including a dialog.
 
 Use `view.choose-mode`, `navigate.open-goto`, or `search.open` to open the
-same native dialogs as F4, F5, and F7. `search.repeat` repeats the current
-query. The `text.` entries cover wrapping, line delimiters, display tables,
+same native dialogs as F4, F5, and F7. Use `search.repeat` to repeat the
+current pattern, `search.reverse-direction` to change direction, and
+`search.different-byte` to find the next byte that differs from the cursor
+byte. The `text.` entries cover wrapping, line delimiters, display tables,
 encoding, and tab expansion. The catalog shows the same mode, edit-state,
 read-only, and decoder restrictions as the corresponding function keys.
 `edit.open-integer` and `edit.write-integer` require an active, writable Hex
@@ -405,7 +419,9 @@ After switching back to Hex, Backspace can restore that viewport. While in
 Code, Backspace preserves the observed reference-hit cycle. The JumpTable
 return key (default `0`) uses the Code branch and reference-hit history
 directly. Reference hits expire when the byte revision changes. Opening a
-string result keeps its Backspace return to the results list.
+string result keeps its Backspace return to the results list. Backspace
+reverses newer Goto, byte-search, and branch jumps before reopening that
+list. Reference continuation from the list keeps its local return target.
 
 ### Bits and fixed-width values
 
@@ -489,12 +505,14 @@ DOS loader mapping are tracked under #66.
 
 ### String collection
 
-Press Alt+F6 or Ctrl+W while viewing a file. Collection starts with ASCII,
-a minimum of four characters, and the whole file or a completed marked block.
+Press Alt+F6 or Ctrl+W while viewing a file. Collection starts with the
+current encoding in Text and with ASCII in Hex and Decode. It scans the whole
+file or a completed marked block, with a minimum of four characters.
 The list gives the file offset, encoded byte length, encoding, and preview.
 F2 toggles the offsets and F4 rereads the collection. F6 selects ASCII, CP437,
-CP866, UTF-8, UTF-16LE, or UTF-16BE. In that dialog, S selects file, completed
-block, or the selected executable image and P switches between printable and
+CP866, UTF-8, UTF-16LE, or UTF-16BE, and keeps any inherited XLT or aligned
+UTF-16 profile available. In that dialog, S selects file, completed block, or
+the selected executable image and P switches between printable and
 alphanumeric characters. Enter applies the settings and Esc restores the list.
 The shared core also accepts an explicit half-open file range.
 
@@ -513,8 +531,11 @@ reference rules. G always goes to the data bytes and R explicitly searches
 references. Backspace returns to the list with its previous selection and
 restores the viewport. Escape cancels an active collection without moving.
 
-UTF-16 code units are paired from the first byte of the selected scope.
-Malformed or incomplete sequences and control characters delimit runs.
+Explicit UTF-16LE and UTF-16BE entries pair code units from the first byte of
+the scope. An inherited UTF-16 profile uses its even or odd absolute file
+alignment and its display code page when set. An inherited XLT uses its
+display map and console glyphs. Filters match the projected text. Malformed
+or incomplete sequences and control characters delimit runs.
 The printable policy also excludes bidirectional and invisible format
 characters that could affect terminal layout. Alphanumeric mode accepts
 letters and digits. The complete span and display length remain independent
@@ -565,19 +586,37 @@ Windows Files shows the actual read-only, archive, system, and hidden flags in
 the four-cell Attr column. Unix Files shows file type and permission bits,
 including special mode bits, in a Mode column. A symbolic link to a listed
 file or directory displays its own mode and follows the target on Enter.
+Files preserves the observed Windows DOS time columns. Those columns round
+odd seconds upward and display two-second units. The file information panel
+reports its modification time in UTC with whole-second precision.
 
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. F8 reverses the
-active sort. Alt+F4 reloads the current directory. F10 edits the filename mask with `*` and `?` wildcards
-while keeping directories available. In Files, History, Search, and Strings,
+active sort. Alt+F4 reloads the current directory from the beginning.
+F10 edits the filename mask with `*` and `?` wildcards while keeping directories
+available. In Files, History, Search, and Strings,
 F1 opens the current topic. Use the arrows and Space to run a listed action.
 For example, select ReRead in Files Help when the terminal intercepts Alt+F4.
 Unavailable rows display their reason. Enter or Esc closes Help.
 `--read-only` applies to every file opened by the session.
 
-The browser bounds each directory scan at 16,384 entries and marks a
-truncated listing with `+`. It passes the native path to the same file
-adapter used at startup.
+Alt+F1 or Alt+F2 opens the root chooser. Windows lists drive letters assigned
+by the host, including mapped drives. Unix exposes `/`, with mounted
+filesystems reached through their normal paths. Select a root with the arrow
+keys and Enter, or double-click it. Escape returns to the unchanged listing.
+
+Ctrl+F1, Ctrl+F3, Ctrl+F5, and Ctrl+F7 store the current directory and selected
+name in slots 1 through 4. Ctrl+F2, Ctrl+F4, Ctrl+F6, and Ctrl+F8 restore the
+corresponding location. The slots last for the current session. Recalling a
+missing or inaccessible directory keeps the active listing and selected row.
+The root and stored-directory actions are also available through Files Help.
+
+The browser reads up to 16,384 directory entries per batch. When more entries
+are available, the border shows `+ F12 More`. Press F12 or press Page Down on
+the last listed row of the current batch. You can also run More from Files Help.
+Sort, hidden-file visibility, and
+the filename mask apply to each batch. Esc preserves the current batch for the
+next F9. The browser passes native paths to the file adapter used at startup.
 
 The mouse works in Files, History, and the argument list. A left click selects
 a visible entry, and two complete clicks on the same cell open it as Enter
@@ -595,8 +634,17 @@ to the current document.
 The most recently selected file starts at the top after an explicit open.
 Tab cycles the existing order. If any entries are marked, Tab cycles only
 those entries. F5 toggles a mark and Ctrl+F5 and Alt+F5 mark or unmark the
-entire list. F2 toggles full paths. F8 removes an inactive entry from the list.
+entire list. F2 toggles full paths. F8 removes an inactive entry. Ctrl+F8 clears
+all other history entries and unmarks the current one. The argument list is
+independent of History.
 File reads still use the native file adapter and the session's read-only setting.
+
+Ctrl+Enter opens an input with the selected History path. F4 opens the same
+input when a terminal sends Ctrl+Enter as Enter. Edit the path, then press
+Enter to open a regular file. Relative paths resolve from the selected file's
+directory. When a native name cannot be represented in the text field, the
+blank field opens its original native path. Escape returns to the selected
+History row. A failed open retains both the draft and the active document.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
 shows the supplied names in order. Enter opens the selected file. Esc leaves
@@ -608,9 +656,46 @@ position intact. Headless inspection commands take one file.
 
 The session keeps up to 64 visited paths. Reopening a visited file restores
 its mode and byte position and uses the saved Hex or Code viewport origin
-when it still fits. An unvisited file opened from either list starts in
-Text at zero. On-disk history, bookmarks, and other per-file analysis state
-remain separate compatibility work.
+when it still fits, including a one-byte Hex shift. Text restores its encoding,
+wrap, tabs, explicit line-feed choice, and horizontal scroll. An EOF row in
+Text or Hex stays selected when it is still at the saved offset. A new file
+selected from Files starts in Text at zero.
+With no startup options, additional arguments also start in Text at zero.
+On-disk history, bookmarks, and other per-file analysis state remain separate
+compatibility work.
+
+`/Oh=0` starts in Hex at zero, `/Ot=END` starts in Text at the last byte,
+and `/Oc=OEP` starts in Decode at the executable entry point. The letters
+and `END` and `OEP` keywords are case-insensitive. An empty file starts at
+zero with `END`. A numeric offset also accepts the existing address grammar.
+These options and `--mode text|hex|decode` require interactive viewing and an
+explicit file. Native `--offset`, `--entry`, and `--end` are mutually exclusive.
+A legacy `/O` option supplies both the mode and position, so it conflicts with
+all four native options. Use `--` before a path that resembles an option.
+
+The first explicit opening of an argument through Ctrl+F9 or its shortcuts
+applies the startup options, even if Files already opened that path. Analysis
+options apply before resolving the position and selecting the startup view.
+Duplicate argument slots share the same saved view for a path. Later openings
+restore its saved view and byte position. An invalid initial target exits with
+status 1 before entering the terminal. An invalid target in another argument
+keeps the active document, cursor, and argument index.
+
+In view mode, Ctrl+F4 (ReRead) refreshes in-place changes when the path still
+names the same file. Alt+F4 (ReLoad) reopens the current path explicitly,
+including after an external replacement. Both keep the active mode and byte
+position with the same viewport rules as History. If the file shrinks past
+the saved position, the cursor moves to the last available byte. Both commands
+reset revision-dependent navigation and analysis state. A failed refresh keeps the current visit.
+Alt+F10 (Leave) closes the current file and returns to the last active visit.
+If the previous file cannot be opened, the current visit stays open. Leaving
+the last file opens Files, where Esc ends the session. Leaving keeps saved
+modification times as they are.
+
+Finish an edit with F9 or discard it with Esc before using file lifecycle
+commands. Alt+F4 in Hex edit still opens the Qword value editor. If a terminal
+intercepts these chords, use the function-key index or the `file.reload`,
+`file.reread`, and `file.close` rows in the command catalog.
 
 ### Screen bookmarks
 
@@ -806,6 +891,12 @@ with an incomplete first digit discards its preview. Tab switches to the
 character column, where Left and Right move one byte. Switching back to the
 hexadecimal column selects the high digit.
 
+F3 in native Hex overwrite restores the byte from the transaction's source
+and advances the caret by one byte after success. The shared
+`edit.restore-byte` command restores the byte at its current position and
+leaves the cursor there. A failed source read preserves the caret and the
+pending digit.
+
 Right from the final byte in Hex view, or from its low digit in Hex overwrite,
 selects the blank position at EOF. Finishing the last byte or restoring it
 with F3 also moves the edit caret there. At EOF, Left returns to the previous
@@ -838,10 +929,19 @@ F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes. The left scrollbar fills in
-whole-byte steps. The last row contributes up to one screen width of bytes,
-and reaching EOF fills the track. Horizontally scrolling a line leaves the
-progress measurement tied to the viewport's file offset.
+offsets for Goto, Search, and mode changes. The left scrollbar uses
+whole-byte steps for physical rows. When a line wraps within the viewport,
+it scales the exact byte ratio through the final row's content. The last
+row contributes up to one screen width of bytes, and reaching EOF fills the
+track. Horizontal scrolling keeps progress tied to the viewport's file offset.
+
+A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
+first backward row step then completes the pair, positioning the view just
+after LF. Page Up counts this as one row step. The final CR/LF can expose an
+empty row at EOF. When a Unicode line extends beyond the backward read window,
+backward movement fits complete rendered units before the current position
+using their terminal widths and tab stops. Raw Goto expressions still target
+backed bytes.
 
 F8 opens the Text table chooser with As Is, entries from the local XLT,
 Unicode, and Utf-8 in the original order. As Is displays CP437 console
@@ -884,26 +984,70 @@ beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping. Invalid table
 files report an error when opening F8, with the built-in choices still
 available. The input and case maps are used by the Text [search](#search)
-dialog. The output maps are also available in the F2 block export chooser.
+dialog and by encoded character entry. The output maps are also available in
+the F2 block export chooser.
+
+Ctrl+E starts Text editing with the selected source encoding. Type a character
+to replace the scalar at the cursor. Insert switches to insertion and permits
+appending at EOF. A character may occupy one to four bytes. The editor stages
+one undoable edit per keystroke, including a replacement that changes the file
+length. Cursor positions are raw byte offsets. Overwriting the final scalar
+keeps the caret at that scalar, and Insert permits advancing past it.
+
+The Text edit grid displays raw byte positions. Tab switches to raw Hex entry
+for malformed data, control bytes, or editing inside a multibyte scalar.
+Character entry requires a complete source character for overwrite and a
+character boundary for insertion. UTF-16 also requires the selected word
+alignment. The editor reports unrepresentable input and keeps the current
+bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 saves
+the transaction and Esc discards it. This editing workflow is a hiewbie
+addition.
 
 ### Search
 
-F7/Ctrl+F opens the search dialog. The field labeled ASCII accepts UTF-8 and
-folds ASCII A–Z and a–z.
-Other UTF-8 bytes and Hex input compare exactly.
+F7/Ctrl+F opens the search dialog. The ASCII field uses the current Text
+encoding when opened from Text. Hex and Decode use UTF-8 for character input.
+F3 toggles exact comparison in the ASCII field. By default, UTF-8 and UTF-16
+fold ASCII letters and compare other characters exactly. CP437 and CP866 fold
+case pairs representable in the selected page. F6 toggles even and odd absolute
+offsets for UTF-16, starting with the active Text alignment.
+Hex compares raw bytes, with `?`
+matching any value in one nibble. For example, `A? ?? ?F` matches three
+bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
+shows it as `??`. A plain `?` typed in ASCII represents the literal character.
+Tab preserves the wildcard and exact bytes when the character encoding can
+represent them. Nibble masks and UTF-16 byte masks stay in Hex. Confirming
+from ASCII applies its case setting to the exact bytes in the pattern.
+Native history and repeat retain the mask, and the browser accepts the same
+Hex syntax. The [Hex replay](evidence/hex-mask-search.cast) shows entry and
+repeat. The [field replay](evidence/native-search-wildcard-fields.cast) shows
+Tab conversion and a case-insensitive repeat on a generated file.
 Tab or Up/Down converts the query to the other representation when possible.
 When opened from Text with an XLT table selected, ASCII entry encodes PC
 console glyphs through the table's input map. Its Hex field shows the exact
 encoded bytes. Enter from ASCII compares the stored bytes through the table's
 case map. Enter from Hex compares the bytes directly. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
-The retained search keeps the case map selected when it was confirmed.
-F2 switches between forward and backward scans. F5 in the dialog jumps to the
-most recent hit in the current document generation. F1 describes the active
-bindings.
+The retained search keeps its encoding, case comparison, and alignment.
+Query history records accepted matches and misses. A canceled or failed scan
+leaves the history unchanged. History restores direction and scope. A scoped
+query can be recalled while the same block is marked. An XLT character query
+requires the same translation table and console page.
+F2 switches the draft's direction. Alt+F7 switches direction in view mode and
+updates the arrow in the title. The next prompt inherits that direction.
+With a saved pattern, repeat moves one byte beyond its last hit in the new
+direction. If the pattern had no hit, reversing an exhausted search starts
+from the current cursor. F5 in the dialog jumps to the most recent accepted
+hit in the current document generation. F1 describes the active bindings.
+
+Ctrl+F7 (Other) searches for the first byte different from the byte under the
+cursor, following the current direction. A completed block restricts the scan
+to its inclusive byte range. The command records a one-byte hit and a Backspace
+return. It preserves the saved pattern and where that pattern would repeat.
+A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
-resume one byte beyond the last hit in the original scan direction, allowing
+resume one byte beyond the last pattern hit in the current scan direction, allowing
 overlapping matches. Cursor movement preserves that point. Ctrl+Home/End and
 a successful view Goto reset the resume point to the destination. Cancellation
 preserves the previous completed query and resume point. Searches stop at the
@@ -912,12 +1056,15 @@ pending. A miss opens an alert and leaves the query exhausted until reset.
 Enter or Esc dismisses the alert. Esc during a scan cancels it and opens an
 acknowledgment. Dismissing it leaves the original cursor and selection intact.
 Following an edit, repeat keeps the request and starts from the current cursor.
+The last accepted match uses a yellow background in Text, in both Hex columns,
+and in the Decode byte column. It covers the matched byte range, including
+wildcards. A new result moves the highlight. Editing hides it. Changing bytes
+or reopening a file resets it.
 
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. Repeat uses the range captured at confirmation even
-if the visible mark later changes. An even-offset constraint exists in the
-engine. Unicode alignment controls, built-in legacy case mappings, wildcards, and
-instruction search remain tracked in the
+if the visible mark later changes. Instruction search and comparison with the
+original remain tracked in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 
 ### Blocks
@@ -958,13 +1105,19 @@ moves keep the original cursor position. An insertion into the moving block,
 including its end boundary, leaves the document unchanged. Successful
 transfers clear the mark and invalidate positions tied to the old layout.
 
-F2 opens Write block. Enter accepts the path and output offset, then opens
-the table chooser. Tab and Shift+Tab move between fields. A blank offset is
+F2 opens Write block in Hex and Decode. With a fixed block in Text, run
+`block.export` from the command catalog. Enter accepts the path and output
+offset, then opens the table chooser. Tab and Shift+Tab move between fields. A blank offset is
 zero, a number is an absolute file position, and `*` appends. **As Is** is
 the default and writes the raw logical bytes. Select a named XLT to apply
 its output map to each byte of the marked range. The result has the same
 length. The chooser warns if the map can merge distinct source bytes.
-The Unicode and UTF-8 entries and the F9 output file chooser are unavailable.
+From Text, select **Utf-8** to export the marked range using the captured
+encoding, XLT display map, or aligned UTF-16 profile. The output preserves
+decoded line endings and NULs. A split code unit, malformed sequence, or
+incomplete character cancels the conversion before publication. Select
+**As Is** for a raw export of such a range. Unicode OEM and the F9 output
+file chooser are still planned.
 
 An existing destination requires explicit confirmation. Existing bytes
 outside the destination span are preserved. An output offset past EOF
@@ -1206,6 +1359,9 @@ and Enter, or select and double-click an entry. **F2** loads a local manifest
 selected by path. Escape closes the load form or catalog. The browser opens
 the same catalog with the Hem button or F11 when the browser forwards it.
 The browser load control reads the selected manifest locally.
+On macOS, use Ctrl+N when the system or terminal intercepts F11. In a view
+wide enough to show 11 Hem, click anywhere in that slot. For a keyboard-only
+route from Help, use F1 → Tab → Left, select Hem, and press Enter.
 
 Mark a fixed block with **`*`** at both endpoints in Hex or Decode. The
 bundled **First block byte** action jumps to the block start and records a

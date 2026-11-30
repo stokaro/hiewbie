@@ -5,6 +5,7 @@ mod command_output;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
+mod startup;
 mod structure_output;
 mod symbol_output;
 mod terminal;
@@ -16,10 +17,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hiewbie::file::{FileSource, Recovery, RecoveryState};
-use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
-use hiewbie_core::{ByteSource, Command, Document, Editor, FileOffset, parse_virtual_address};
+use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
+
+use startup::{FileStartup, InitialPosition};
 
 const HELP: &str = "hiewbie - a HIEW-inspired terminal hex editor and binary inspector
 
@@ -48,7 +51,10 @@ Options:
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
-      --entry         Start at the parsed entry point; conflicts with --offset
+      --entry         Start at the parsed entry point
+      --end           Start at the last byte, or byte zero for an empty file
+      --mode MODE     Start in text, hex, or decode when viewing
+      /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
@@ -132,13 +138,7 @@ struct Options {
     additional_paths: Vec<PathBuf>,
     read_only: bool,
     output: OutputMode,
-    offset: Option<String>,
-    entry: bool,
-    architecture: Option<DecodeMode>,
-    endian: Option<Endian>,
-    base: Option<VirtualAddress>,
-    raw: bool,
-    slice: Option<usize>,
+    startup: FileStartup,
     structure_page: usize,
     section_page: usize,
     ini: Option<PathBuf>,
@@ -216,6 +216,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut recovery = None;
     let mut offset = None;
     let mut entry = false;
+    let mut end = false;
+    let mut mode = None;
+    let mut legacy_start = None;
     let mut architecture = None;
     let mut endian = None;
     let mut base = None;
@@ -327,6 +330,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     entry = true;
                     continue;
                 }
+                Some("--end") => {
+                    if std::mem::replace(&mut end, true) {
+                        return Err("duplicate --end".into());
+                    }
+                    continue;
+                }
                 Some("--raw") => {
                     raw = true;
                     continue;
@@ -337,6 +346,25 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 let (flag, inline) = argument
                     .split_once('=')
                     .map_or((argument, None), |(flag, value)| (flag, Some(value)));
+                if let Some(value) = inline {
+                    let legacy_mode = match flag.to_ascii_lowercase().as_str() {
+                        "/oh" => Some(ViewMode::Hex),
+                        "/ot" => Some(ViewMode::Text),
+                        "/oc" => Some(ViewMode::Code),
+                        _ => None,
+                    };
+                    if let Some(legacy_mode) = legacy_mode {
+                        if value.is_empty() {
+                            return Err(format!("{flag} requires an offset, END, or OEP"));
+                        }
+                        set_once(
+                            &mut legacy_start,
+                            (legacy_mode, InitialPosition::from_legacy(value)),
+                            "/O startup option",
+                        )?;
+                        continue;
+                    }
+                }
                 if flag.eq_ignore_ascii_case("/macro0") && inline.is_some() {
                     return Err(
                         "Legacy /MACRO0 scripts are unavailable; use --macro with hiewbie JSON"
@@ -360,6 +388,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 if matches!(
                     flag,
                     "--offset"
+                        | "--mode"
                         | "--arch"
                         | "--endian"
                         | "--base"
@@ -378,6 +407,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     };
                     match flag {
                         "--offset" => set_once(&mut offset, value, flag)?,
+                        "--mode" => {
+                            let selected = match value.to_ascii_lowercase().as_str() {
+                                "text" => ViewMode::Text,
+                                "hex" => ViewMode::Hex,
+                                "decode" | "code" => ViewMode::Code,
+                                _ => return Err("--mode must be text, hex, or decode".into()),
+                            };
+                            set_once(&mut mode, selected, flag)?;
+                        }
                         "--arch" => {
                             let mode = if value == "auto" {
                                 None
@@ -455,11 +493,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    let mode_requested = mode.is_some() || legacy_start.is_some();
+    let position_requested = entry || end || offset.is_some() || legacy_start.is_some();
     if let Some(action) = recovery {
         if read_only
             || output.is_some()
-            || entry
-            || offset.is_some()
+            || mode_requested
+            || position_requested
             || architecture.is_some()
             || endian.is_some()
             || base.is_some()
@@ -484,8 +524,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         if !paths.is_empty()
             || read_only
             || output.is_some()
-            || entry
-            || offset.is_some()
+            || mode_requested
+            || position_requested
             || architecture.is_some()
             || endian.is_some()
             || base.is_some()
@@ -528,12 +568,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Err("--section-page requires --elf-section".into());
     }
     if matches!(output, Some(OutputMode::ElfSection(_)))
-        && (entry || offset.is_some() || raw || base.is_some() || slice.is_some())
+        && (position_requested || raw || base.is_some() || slice.is_some())
     {
         return Err("--elf-section uses section-relative positions; use --section-page".into());
     }
-    if entry && offset.is_some() {
-        return Err("--entry and --offset are mutually exclusive".into());
+    if usize::from(entry) + usize::from(end) + usize::from(offset.is_some()) > 1 {
+        return Err("--entry, --end, and --offset are mutually exclusive".into());
+    }
+    if legacy_start.is_some() && (mode.is_some() || entry || end || offset.is_some()) {
+        return Err(
+            "/O startup options cannot be combined with --mode, --entry, --end, or --offset".into(),
+        );
+    }
+    if mode_requested && output.is_some() {
+        return Err("--mode and /O startup options apply to interactive viewing".into());
     }
     if slice.is_some() && (raw || base.is_some()) {
         return Err("--slice cannot be combined with --raw or --base".into());
@@ -541,8 +589,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut paths = paths.into_iter();
     let Some(path) = paths.next() else {
         if output.is_some()
-            || entry
-            || offset.is_some()
+            || mode_requested
+            || position_requested
             || architecture.is_some()
             || endian.is_some()
             || base.is_some()
@@ -556,18 +604,34 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if output.is_some() && paths.len() != 0 {
         return Err("noninteractive inspection accepts one file".into());
     }
+    let (mode, position) = if let Some((mode, position)) = legacy_start {
+        (Some(mode), position)
+    } else {
+        let position = if let Some(expression) = offset {
+            InitialPosition::Offset(expression)
+        } else if entry {
+            InitialPosition::Entry
+        } else if end {
+            InitialPosition::End
+        } else {
+            InitialPosition::Default
+        };
+        (mode, position)
+    };
     Ok(Invocation::Run(Options {
         path,
         additional_paths: paths.collect(),
         read_only,
         output: output.unwrap_or(OutputMode::Interactive),
-        offset,
-        entry,
-        architecture: architecture.flatten(),
-        endian,
-        base,
-        raw,
-        slice,
+        startup: FileStartup {
+            mode,
+            position,
+            architecture: architecture.flatten(),
+            endian,
+            base,
+            raw,
+            slice,
+        },
         structure_page: structure_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
         ini,
@@ -670,41 +734,7 @@ fn run(options: Options) -> Result<(), String> {
     } else {
         (Editor::new(Document::new(source), options.read_only), false)
     };
-    if options.raw {
-        editor
-            .dispatch(Command::SetRaw(true))
-            .map_err(|error| error.to_string())?;
-    }
-    if let Some(base) = options.base {
-        editor
-            .dispatch(Command::SetRawBase(base))
-            .map_err(|error| error.to_string())?;
-    }
-    if let Some(mode) = options.architecture {
-        editor
-            .dispatch(Command::SetDecodeMode(Some(mode)))
-            .map_err(|error| error.to_string())?;
-    }
-    if let Some(endian) = options.endian {
-        editor
-            .dispatch(Command::SetEndian(Some(endian)))
-            .map_err(|error| error.to_string())?;
-    }
-    if let Some(slice) = options.slice {
-        editor
-            .dispatch(Command::SelectSlice(slice))
-            .map_err(|error| format!("invalid --slice: {error}"))?;
-    }
-    if options.entry {
-        editor
-            .dispatch(Command::GotoEntry)
-            .map_err(|error| format!("invalid --entry: {error}"))?;
-    }
-    if let Some(expression) = options.offset {
-        editor
-            .goto_expression(&expression)
-            .map_err(|error| format!("invalid --offset: {error}"))?;
-    }
+    options.startup.apply(&mut editor)?;
 
     if options.output != OutputMode::Interactive {
         let offset = editor.cursor();
@@ -736,7 +766,12 @@ fn run(options: Options) -> Result<(), String> {
         };
     }
     run_terminal(
-        Some((editor, &options.path, recovery_pending)),
+        Some(terminal::OpenedArgument {
+            editor,
+            path: &options.path,
+            recovery_pending,
+            startup: options.startup,
+        }),
         options.read_only,
         options.additional_paths,
         options.ini.as_deref(),
@@ -745,7 +780,7 @@ fn run(options: Options) -> Result<(), String> {
 }
 
 fn run_terminal(
-    start: Option<(Editor<FileSource>, &std::path::Path, bool)>,
+    start: Option<terminal::OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     ini: Option<&std::path::Path>,
@@ -1226,6 +1261,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use hiewbie_core::MemorySource;
+    use hiewbie_core::formats::VirtualAddress;
 
     fn args(values: &[&str]) -> Result<Invocation, String> {
         parse_args(values.iter().map(OsString::from))
@@ -1278,7 +1314,10 @@ mod tests {
             panic!("expected interactive options");
         };
         assert_eq!(options.startup_macro, Some(PathBuf::from("script.json")));
-        assert_eq!(options.offset.as_deref(), Some("10"));
+        assert_eq!(
+            options.startup.position,
+            InitialPosition::Offset("10".into())
+        );
     }
 
     #[test]
@@ -1290,19 +1329,84 @@ mod tests {
                 additional_paths: Vec::new(),
                 read_only: true,
                 output: OutputMode::Dump,
-                offset: Some("256t".into()),
-                entry: false,
-                architecture: None,
-                endian: None,
-                base: None,
-                raw: false,
-                slice: None,
+                startup: FileStartup {
+                    position: InitialPosition::Offset("256t".into()),
+                    ..FileStartup::default()
+                },
                 structure_page: 0,
                 section_page: 0,
                 ini: None,
                 startup_macro: None,
             })
         );
+    }
+
+    #[test]
+    fn startup_modes_accept_legacy_and_native_options() {
+        for (arguments, expected_mode, expected_position) in [
+            (
+                vec!["/Oh=0", "one.bin", "two.bin"],
+                ViewMode::Hex,
+                InitialPosition::Offset("0".into()),
+            ),
+            (
+                vec!["/oT=end", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::End,
+            ),
+            (
+                vec!["/OC=Oep", "one.bin", "two.bin"],
+                ViewMode::Code,
+                InitialPosition::Entry,
+            ),
+            (
+                vec!["--mode=decode", "--end", "one.bin", "two.bin"],
+                ViewMode::Code,
+                InitialPosition::End,
+            ),
+        ] {
+            let Invocation::Run(options) =
+                parse_args(arguments.into_iter().map(OsString::from)).unwrap()
+            else {
+                panic!("expected interactive startup");
+            };
+            assert_eq!(options.startup.mode, Some(expected_mode));
+            assert_eq!(options.startup.position, expected_position);
+            assert_eq!(options.path, PathBuf::from("one.bin"));
+            assert_eq!(options.additional_paths, [PathBuf::from("two.bin")]);
+        }
+        for arguments in [vec!["/Ot"], vec!["/tmp/file=one"], vec!["--", "/Oh=0"]] {
+            let path = PathBuf::from(arguments.last().unwrap());
+            let Invocation::Run(options) =
+                parse_args(arguments.into_iter().map(OsString::from)).unwrap()
+            else {
+                panic!("expected a file argument");
+            };
+            assert_eq!(options.path, path);
+            assert_eq!(options.startup, FileStartup::default());
+        }
+    }
+
+    #[test]
+    fn startup_rejects_conflicting_or_invalid_options() {
+        for arguments in [
+            vec!["/Oh=", "file"],
+            vec!["/Oh=0"],
+            vec!["/Oh=0", "/Ot=0", "file"],
+            vec!["/Oh=0", "--offset=1", "file"],
+            vec!["/Oh=0", "--mode=text", "file"],
+            vec!["/Oh=0", "--dump", "file"],
+            vec!["--end", "--entry", "file"],
+            vec!["--end", "--end", "file"],
+            vec!["--offset=0", "--end", "file"],
+            vec!["--mode=word", "file"],
+            vec!["--mode=text", "--dump", "file"],
+        ] {
+            assert!(
+                parse_args(arguments.iter().map(OsString::from)).is_err(),
+                "{arguments:?}"
+            );
+        }
     }
 
     #[test]
@@ -1415,10 +1519,10 @@ mod tests {
             panic!("expected run");
         };
         assert_eq!(options.output, OutputMode::Disassemble);
-        assert_eq!(options.architecture, Some(DecodeMode::Aarch64));
-        assert_eq!(options.endian, Some(Endian::Little));
-        assert_eq!(options.base, Some(VirtualAddress::new(4096)));
-        assert!(options.raw);
+        assert_eq!(options.startup.architecture, Some(DecodeMode::Aarch64));
+        assert_eq!(options.startup.endian, Some(Endian::Little));
+        assert_eq!(options.startup.base, Some(VirtualAddress::new(4096)));
+        assert!(options.startup.raw);
     }
 
     #[cfg(unix)]

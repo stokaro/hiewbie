@@ -387,11 +387,15 @@ impl<S: ByteSource> Ui<S> {
             const STATUS_WIDTH: u16 = 58;
             let start = area.right() - STATUS_WIDTH;
             let caption = format!("hiewbie {}", env!("CARGO_PKG_VERSION"));
+            let direction = match self.editor.search_direction() {
+                hiewbie_core::SearchDirection::Forward => '↓',
+                hiewbie_core::SearchDirection::Backward => '↑',
+            };
             let status = if based {
                 let rest = detail.strip_prefix(' ').unwrap_or(detail);
-                format!("↓{access} {state}B{rest}│{caption:<18}")
+                format!("{direction}{access} {state}B{rest}│{caption:<18}")
             } else {
-                format!("↓{access} {state}{detail}│{caption:<18}")
+                format!("{direction}{access} {state}{detail}│{caption:<18}")
             };
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
@@ -497,6 +501,7 @@ impl<S: ByteSource> Ui<S> {
         let mut spans = vec![Span::raw(format!(" {address}:  "))];
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
+        let search_match = self.editor.last_search_match();
         for index in 0..layout.bytes_per_row {
             let byte = bytes.get(index).copied();
             let delimiter = if index + 1 < layout.bytes_per_row && index % 4 == 3 {
@@ -511,7 +516,12 @@ impl<S: ByteSource> Ui<S> {
                 let shown = pending.map_or(byte, |nibble| (nibble << 4) | (byte & 0x0F));
                 let modified =
                     editing && (shown != byte || self.editor.document().is_byte_modified(position));
-                let style = byte_style(editing, current, modified, block, position);
+                let hit = !editing && search_match.is_some_and(|range| range.contains(position));
+                let style = if hit {
+                    render::SEARCH_HIT
+                } else {
+                    byte_style(editing, current, modified, block, position)
+                };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
                 // Changes color the byte's following separator. Viewing
                 // selection covers exactly the two digits and the glyph.

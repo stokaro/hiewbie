@@ -287,11 +287,11 @@ function goto() {
 
 function search() {
     if (!frame || frame.searching || frame.editing) return;
-    const hex = option("Hex bytes", frame.mode !== "Text");
+    const hex = option("Hex bytes (? masks)", frame.mode !== "Text");
     const backward = option("Backward");
     inputPanel("Search", "Find", "", (input) => send("search", {
         input, hex: hex.field.checked, backward: backward.field.checked,
-    }), [hex, backward], (text) => !hex.field.checked || /^[0-9a-f ]*$/i.test(text));
+    }), [hex, backward], (text) => !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
 }
 
 function assemble() {

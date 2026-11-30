@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
-use super::render::{MARK, dos_style, set_body_caret};
+use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, escaped_text};
 use crate::hiew_ini::CodeColors;
 
@@ -91,6 +91,7 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .block_selection()
             .map(|selection| selection.range);
+        let search_match = self.editor.last_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
         for (row_index, row) in rows.iter().enumerate() {
@@ -108,17 +109,20 @@ impl<S: ByteSource> Ui<S> {
                 let current = cursor == position;
                 let pending = self.pending_nibble.filter(|_| current);
                 let shown = pending.map_or(byte, |digit| (digit << 4) | (byte & 15));
-                let style = if current && !editing {
-                    SELECTED_BYTE
-                } else if block.is_some_and(|range| range.contains(position)) {
-                    MARK
-                } else if editing
-                    && (shown != byte || self.editor.document().is_byte_modified(position))
-                {
-                    MODIFIED_BYTE
-                } else {
-                    BYTE_BODY
-                };
+                let style =
+                    if !editing && search_match.is_some_and(|range| range.contains(position)) {
+                        SEARCH_HIT
+                    } else if current && !editing {
+                        SELECTED_BYTE
+                    } else if block.is_some_and(|range| range.contains(position)) {
+                        MARK
+                    } else if editing
+                        && (shown != byte || self.editor.document().is_byte_modified(position))
+                    {
+                        MODIFIED_BYTE
+                    } else {
+                        BYTE_BODY
+                    };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
                 let column = op_column + 2 * byte_index;
                 self.mouse_map.add(

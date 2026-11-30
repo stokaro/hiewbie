@@ -1,8 +1,10 @@
 //! Incremental, byte-addressed string collection over one logical document generation.
 
-use crate::formats::FileRange;
+use crate::codepage::{LegacyCodePage, cp437, cp866, pc_glyph};
+use crate::formats::{Endian, FileRange};
+use crate::translation::TranslationTable;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
-use std::{collections::VecDeque, fmt};
+use std::{collections::VecDeque, fmt, sync::Arc};
 
 const PAGE_HITS: usize = 512;
 const PAGE_HISTORY: usize = 32;
@@ -11,7 +13,7 @@ const FILTER_WINDOW: usize = 1000;
 pub const MAX_STRING_FILTER_CHARS: usize = 128;
 pub const MIN_STRING_CHARS: u64 = 4;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum StringEncoding {
     #[default]
     Ascii,
@@ -20,6 +22,13 @@ pub enum StringEncoding {
     Utf8,
     Utf16Le,
     Utf16Be,
+    /// The active Text profile pairs code units by absolute file offset.
+    AlignedUtf16 {
+        endian: Endian,
+        odd: bool,
+        output_page: Option<LegacyCodePage>,
+    },
+    Xlt(Arc<TranslationTable>),
 }
 
 impl StringEncoding {
@@ -42,6 +51,20 @@ impl fmt::Display for StringEncoding {
             Self::Utf8 => "UTF-8",
             Self::Utf16Le => "UTF-16LE",
             Self::Utf16Be => "UTF-16BE",
+            Self::AlignedUtf16 {
+                endian,
+                odd,
+                output_page,
+            } => {
+                let name = match (endian, output_page) {
+                    (_, Some(_)) => "Unicode",
+                    (Endian::Little, None) => "UTF-16LE",
+                    (Endian::Big, None) => "UTF-16BE",
+                };
+                let alignment = if *odd { "Odd" } else { "Even" };
+                return write!(out, "{name}/{alignment}");
+            }
+            Self::Xlt(table) => return write!(out, "{}", table.name()),
         })
     }
 }
@@ -188,12 +211,18 @@ impl StringScan {
                 "the string filter is too long or contains controls",
             ));
         }
+        let next = match request.encoding {
+            StringEncoding::AlignedUtf16 { odd, .. } if (first & 1 == 1) != odd && first < end => {
+                first + 1
+            }
+            _ => first,
+        };
         Ok(Self {
             range,
             generation,
             end,
-            next: first,
-            encoding: request.encoding,
+            next,
+            encoding: request.encoding.clone(),
             policy: request.policy,
             minimum: request.minimum,
             filter: request.filter.chars().collect(),
@@ -203,7 +232,7 @@ impl StringScan {
             page: 1,
             history: VecDeque::new(),
             page_start: PageStart {
-                next: first,
+                next,
                 run: Run::default(),
                 pending: Pending::default(),
             },
@@ -217,8 +246,8 @@ impl StringScan {
     }
 
     #[must_use]
-    pub const fn encoding(&self) -> StringEncoding {
-        self.encoding
+    pub const fn encoding(&self) -> &StringEncoding {
+        &self.encoding
     }
 
     #[must_use]
@@ -320,7 +349,7 @@ impl StringScan {
             self.next += 1;
             for unit in self
                 .pending
-                .decode(self.encoding, byte, at)
+                .decode(&self.encoding, byte, at)
                 .into_iter()
                 .flatten()
             {
@@ -345,13 +374,38 @@ impl StringScan {
     }
 
     fn collect(&mut self, unit: Unit) {
-        let Some(c) = unit
-            .character
-            .filter(|character| self.policy.accepts(*character))
-        else {
+        let Some(character) = unit.character else {
             self.finish_run();
             return;
         };
+        if let StringEncoding::AlignedUtf16 {
+            output_page: Some(page),
+            ..
+        } = self.encoding
+        {
+            let mut buffer = [0; 4];
+            let projected = page
+                .encode(character, &mut buffer)
+                .iter()
+                .copied()
+                .map(pc_glyph);
+            if !StringPolicy::Printable.accepts(character)
+                || !projected.clone().all(|glyph| self.policy.accepts(glyph))
+            {
+                self.finish_run();
+                return;
+            }
+            for glyph in projected {
+                self.collect_character(unit, glyph);
+            }
+        } else if self.policy.accepts(character) {
+            self.collect_character(unit, character);
+        } else {
+            self.finish_run();
+        }
+    }
+
+    fn collect_character(&mut self, unit: Unit, c: char) {
         if self.run.chars == 0 {
             self.run.start = unit.start;
         }
@@ -416,6 +470,103 @@ fn matches_filter(pattern: &[char], prefix: &str) -> bool {
     pattern[pattern_pos..].iter().all(|&c| c == '*')
 }
 
+/// Incremental conversion of a marked source range to UTF-8.
+/// Invalid input aborts the export so the caller can offer a raw-byte copy.
+#[derive(Debug)]
+pub struct TextUtf8Decoder {
+    encoding: StringEncoding,
+    pending: Pending,
+    next: u64,
+    end: u64,
+}
+
+impl TextUtf8Decoder {
+    pub fn new(encoding: StringEncoding, range: FileRange) -> Result<Self, Error> {
+        let start = range.offset.get();
+        let end = range.end().map_err(crate::analysis::analysis_error)?.get();
+        if matches!(encoding, StringEncoding::AlignedUtf16 { odd, .. } if (start & 1 == 1) != odd)
+            || matches!(
+                encoding,
+                StringEncoding::Utf16Le
+                    | StringEncoding::Utf16Be
+                    | StringEncoding::AlignedUtf16 { .. }
+            ) && !range.len.is_multiple_of(2)
+        {
+            return Err(Error::InvalidPattern(
+                "the block splits an aligned UTF-16 word",
+            ));
+        }
+        Ok(Self {
+            encoding,
+            pending: Pending::default(),
+            next: start,
+            end,
+        })
+    }
+
+    /// Append UTF-8 for the next chunk. The caller must discard staged output on error.
+    pub fn append(&mut self, input: &[u8], output: &mut Vec<u8>) -> Result<(), Error> {
+        if input.len() > MAX_READ_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "text export chunk",
+                limit: MAX_READ_BYTES,
+            });
+        }
+        if input.len() as u64 > self.end - self.next {
+            return Err(Error::InvalidPattern(
+                "text export exceeds its source range",
+            ));
+        }
+        for &byte in input {
+            let at = self.next;
+            self.next += 1;
+            for unit in self
+                .pending
+                .decode(&self.encoding, byte, at)
+                .into_iter()
+                .flatten()
+            {
+                let Some(character) = unit.character else {
+                    return Err(Error::InvalidPattern(
+                        "invalid text in the selected encoding; choose As Is for raw bytes",
+                    ));
+                };
+                if let StringEncoding::AlignedUtf16 {
+                    output_page: Some(page),
+                    ..
+                } = self.encoding
+                    && !character.is_control()
+                {
+                    let mut encoded = [0; 4];
+                    for &value in page.encode(character, &mut encoded) {
+                        push_utf8(output, pc_glyph(value));
+                    }
+                } else {
+                    push_utf8(output, character);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn finish(&self) -> Result<(), Error> {
+        if self.next != self.end
+            || self.pending.utf8_len != 0
+            || self.pending.first_byte.is_some()
+            || self.pending.high.is_some()
+        {
+            return Err(Error::InvalidPattern(
+                "incomplete text at the block boundary; choose As Is for raw bytes",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn push_utf8(output: &mut Vec<u8>, character: char) {
+    output.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+}
+
 #[derive(Clone, Copy)]
 struct Unit {
     start: u64,
@@ -432,14 +583,33 @@ struct Pending {
 }
 
 impl Pending {
-    fn decode(&mut self, encoding: StringEncoding, byte: u8, at: u64) -> [Option<Unit>; 2] {
+    fn decode(&mut self, encoding: &StringEncoding, byte: u8, at: u64) -> [Option<Unit>; 2] {
         let scalar = match encoding {
             StringEncoding::Ascii => byte.is_ascii().then_some(char::from(byte)),
-            StringEncoding::Cp437 => Some(crate::codepage::cp437(byte)),
-            StringEncoding::Cp866 => Some(crate::codepage::cp866(byte)),
+            StringEncoding::Cp437 => Some(cp437(byte)),
+            StringEncoding::Cp866 => Some(cp866(byte)),
+            StringEncoding::Xlt(table) => {
+                let output = table.output_map()[usize::from(byte)];
+                Some(if output.is_ascii_control() {
+                    char::from(output)
+                } else {
+                    table.glyph(byte)
+                })
+            }
             StringEncoding::Utf8 => return self.utf8(byte, at),
-            StringEncoding::Utf16Le | StringEncoding::Utf16Be => {
-                return self.utf16(byte, at, encoding == StringEncoding::Utf16Le);
+            StringEncoding::Utf16Le
+            | StringEncoding::AlignedUtf16 {
+                endian: Endian::Little,
+                ..
+            } => {
+                return self.utf16(byte, at, true);
+            }
+            StringEncoding::Utf16Be
+            | StringEncoding::AlignedUtf16 {
+                endian: Endian::Big,
+                ..
+            } => {
+                return self.utf16(byte, at, false);
             }
         };
         [

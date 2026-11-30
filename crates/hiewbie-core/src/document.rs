@@ -397,6 +397,18 @@ impl<S: ByteSource> Document<S> {
 
     /// Insert literal bytes at a logical offset, including the end of the file.
     pub fn insert(&mut self, offset: FileOffset, bytes: &[u8]) -> Result<(), Error> {
+        self.replace_literal(offset, 0, bytes)
+    }
+
+    pub(crate) fn replace_literal(
+        &mut self,
+        offset: FileOffset,
+        removed: u64,
+        bytes: &[u8],
+    ) -> Result<(), Error> {
+        if removed == bytes.len() as u64 && removed != 0 {
+            return self.overwrite(offset, bytes);
+        }
         if bytes.len() > MAX_EDIT_BYTES {
             return Err(Error::LimitExceeded {
                 resource: "literal insertion span",
@@ -405,7 +417,7 @@ impl<S: ByteSource> Document<S> {
         }
         self.splice(
             offset,
-            0,
+            removed,
             bytes.len() as u64,
             Origin::Literal {
                 bytes: Arc::from(bytes),

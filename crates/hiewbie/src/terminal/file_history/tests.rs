@@ -16,6 +16,384 @@ fn open(path: &Path, read_only: bool) -> Ui<FileSource> {
 }
 
 #[test]
+fn alternate_open_preserves_the_list_and_uses_the_checked_open_path() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"12345");
+    let second = fixture(root.path(), "second.bin", b"67890");
+    let alternate = fixture(root.path(), "new file.bin", b"alternate");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    let current = active_path(&ui).to_path_buf();
+    let mut list = List::new(ListKind::Recent, files.visit_index(&second).unwrap());
+    let selected = list.selected;
+    assert!(matches!(
+        list.key(
+            &mut files,
+            &current,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL)
+        ),
+        ListAction::Continue
+    ));
+    assert!(
+        matches!(list.key(&mut files, &current, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), ListAction::OpenAlternate(path) if path == second)
+    );
+    list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+    );
+    assert!(list.alternate.is_none());
+    assert_eq!(list.selected, selected);
+
+    list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE),
+    );
+    list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
+    );
+    list.alternate.as_mut().unwrap().paste(Ok("missing.bin"));
+    let ListAction::OpenAlternate(missing) = list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+    ) else {
+        panic!("expected a checked open request");
+    };
+    let error = files.open_path(&mut ui, &missing, true, None).unwrap_err();
+    list.alternate.as_mut().unwrap().reject(error);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(files.argument_index, Some(0));
+    assert_eq!(list.selected, selected);
+
+    list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE),
+    );
+    list.alternate.as_mut().unwrap().paste(Ok("new file.bin"));
+    let ListAction::OpenAlternate(path) = list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+    ) else {
+        panic!("expected an alternate path");
+    };
+    assert_eq!(path, alternate);
+    files.open_path(&mut ui, &path, true, None).unwrap();
+    assert_eq!(active_path(&ui), alternate);
+    assert!(ui.editor.is_read_only());
+    assert_eq!(fs::read(first).unwrap(), b"12345");
+}
+
+#[test]
+fn reread_adopts_in_place_changes_but_reload_is_required_for_a_replacement() {
+    let root = tempfile::tempdir().unwrap();
+    let path = fixture(root.path(), "current.bin", b"original");
+    let mut ui = open(&path, true);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(6)));
+    ui.top = 4;
+    let mut files = FileSession::new(&ui, Some(&path), vec![], true, FileStartup::default());
+
+    fs::write(&path, b"next").unwrap();
+    files.refresh(&mut ui, true);
+    let mut bytes = [0; 4];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes, b"next");
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(ui.top, 3);
+    assert!(ui.editor.is_read_only());
+
+    fs::rename(&path, root.path().join("old.bin")).unwrap();
+    fs::write(&path, b"replacement").unwrap();
+    files.refresh(&mut ui, true);
+    assert!(ui.message.contains("replacement file"));
+    assert_eq!(ui.editor.document().len(), 4);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(files.argument_index, Some(0));
+
+    files.refresh(&mut ui, false);
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes, b"repl");
+    assert_eq!(ui.editor.document().len(), 11);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(files.recent.len(), 1);
+    assert_eq!(fs::read(root.path().join("old.bin")).unwrap(), b"next");
+    assert_eq!(fs::read(&path).unwrap(), b"replacement");
+}
+
+#[test]
+fn close_uses_the_previous_active_file_and_retains_current_on_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"12345");
+    let second = fixture(root.path(), "second.bin", b"67890");
+    let mut ui = open(&first, true);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), first);
+    fs::remove_file(&second).unwrap();
+    assert!(!files.close(&mut ui));
+    assert_eq!(active_path(&ui), first);
+    assert!(ui.message.contains("Cannot open"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(files.argument_index, Some(0));
+    assert_eq!(files.recent.len(), 2);
+
+    fs::write(&second, b"67890").unwrap();
+    assert!(!files.close(&mut ui));
+    assert_eq!(active_path(&ui), second);
+    assert_eq!(files.argument_index, Some(1));
+    assert_eq!(files.recent.len(), 1);
+    assert!(files.close(&mut ui));
+    assert_eq!(fs::read(first).unwrap(), b"12345");
+}
+
+#[test]
+fn file_lifecycle_shortcuts_protect_the_dirty_transaction_and_pending_digit() {
+    let root = tempfile::tempdir().unwrap();
+    let path = fixture(root.path(), "pending.bin", b"abcd");
+    let mut ui = open(&path, false);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    let shortcuts = [
+        (4, KeyModifiers::ALT, FileNavigation::Reload),
+        (4, KeyModifiers::CONTROL, FileNavigation::Reread),
+        (10, KeyModifiers::ALT, FileNavigation::Close),
+    ];
+    for (number, modifiers, navigation) in shortcuts {
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::F(number), modifiers)),
+            UiAction::NavigateFile(navigation)
+        );
+    }
+    ui.dispatch(Command::BeginEdit);
+    ui.dispatch(Command::WriteByte(b'X'));
+    ui.key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::NONE));
+    for (number, modifiers, _) in shortcuts.into_iter().skip(1) {
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::F(number), modifiers)),
+            UiAction::Continue
+        );
+        assert!(ui.message.contains("Save with F9 or discard with Esc"));
+        assert_eq!(ui.pending_nibble, Some(0xa));
+        assert!(ui.editor.is_editing());
+        assert!(ui.editor.document().is_dirty());
+    }
+    let mut bytes = [0; 4];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes, b"Xbcd");
+    assert_eq!(fs::read(path).unwrap(), b"abcd");
+}
+
+#[test]
+fn clear_history_keeps_the_current_position_and_command_line_arguments() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"12345");
+    let second = fixture(root.path(), "second.bin", b"67890");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    files.update(&ui);
+    let mut list = List::new(ListKind::Recent, 1);
+    list.key(
+        &mut files,
+        &second,
+        KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL),
+    );
+    assert_eq!(list.selected, 0);
+    assert_eq!(files.recent.len(), 1);
+    assert_eq!(files.recent[0].path, second);
+    assert_eq!(files.recent[0].position.offset, FileOffset::new(3));
+    assert_eq!(files.arguments.len(), 2);
+    assert_eq!(files.argument_index, Some(1));
+}
+
+#[test]
+fn explicit_startup_applies_on_first_visit_and_failed_open_retains_the_active_file() {
+    use crate::startup::InitialPosition;
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", &[1; 0x20]);
+    let short = fixture(root.path(), "short.bin", &[2; 2]);
+    let last = fixture(root.path(), "last.bin", &[3; 0x20]);
+    let other = fixture(root.path(), "other.bin", &[4; 4]);
+    let mut ui = open(&first, true);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Code),
+        position: InitialPosition::Offset("10".into()),
+        raw: true,
+        ..FileStartup::default()
+    };
+    startup.apply(&mut ui.editor).unwrap();
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![short.clone(), last.clone()],
+        true,
+        startup,
+    );
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x15)));
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(
+        (active_path(&ui), files.argument_index),
+        (first.as_path(), Some(0))
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x15));
+    assert!(ui.message.contains("Cannot open"));
+    assert_eq!(files.recent.len(), 1);
+
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    assert_eq!(
+        (active_path(&ui), files.argument_index),
+        (last.as_path(), Some(2))
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+    assert!(ui.editor.is_read_only());
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(
+        (active_path(&ui), files.argument_index),
+        (first.as_path(), Some(0))
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x15));
+
+    files
+        .open_source(&mut ui, FileSource::open(&other).unwrap())
+        .unwrap();
+    assert_eq!(
+        (active_path(&ui), files.argument_index),
+        (other.as_path(), None)
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(fs::read(short).unwrap(), [2; 2]);
+}
+
+#[test]
+fn first_argument_activation_applies_startup_after_a_files_visit() {
+    use crate::startup::InitialPosition;
+
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "initial.bin", &[1; 0x20]);
+    let b = fixture(root.path(), "argument.bin", &[2; 0x20]);
+    let mut ui = open(&a, true);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Code),
+        position: InitialPosition::Offset("10".into()),
+        ..FileStartup::default()
+    };
+    startup.apply(&mut ui.editor).unwrap();
+    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], true, startup);
+    files
+        .open_source(&mut ui, FileSource::open(&b).unwrap())
+        .unwrap();
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+    files.recent[0].marked = true;
+
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    assert_eq!(active_path(&ui), a);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), b);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+    assert!(files.recent[0].marked);
+    assert_eq!(files.recent.len(), 2);
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x18)));
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x18));
+    assert_eq!(fs::read(b).unwrap(), [2; 0x20]);
+}
+
+#[test]
+fn duplicate_argument_activates_the_current_path_only_after_valid_startup() {
+    use crate::startup::InitialPosition;
+
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "initial.bin", &[1; 0x20]);
+    let b = fixture(root.path(), "short.bin", &[2; 4]);
+    let mut ui = open(&a, true);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Hex),
+        position: InitialPosition::Offset("10".into()),
+        ..FileStartup::default()
+    };
+    startup.apply(&mut ui.editor).unwrap();
+    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone(), b.clone()], true, startup);
+    files
+        .open_source(&mut ui, FileSource::open(&b).unwrap())
+        .unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(2)));
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert!(ui.message.contains("invalid --offset"));
+    assert_eq!(files.argument_index, Some(1));
+    assert_eq!(active_path(&ui), b);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    assert_eq!(fs::read(&b).unwrap(), [2; 4]);
+
+    fs::write(&b, [3; 0x20]).unwrap();
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(files.argument_index, Some(2));
+    assert_eq!(active_path(&ui), b);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+    ui.dispatch(Command::Goto(FileOffset::new(0x18)));
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    assert_eq!(files.argument_index, Some(1));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x18));
+    assert_eq!(fs::read(b).unwrap(), [3; 0x20]);
+}
+
+#[test]
 fn tab_preserves_history_order_and_restores_the_document_position() {
     let root = tempfile::tempdir().unwrap();
     let a = fixture(root.path(), "a.bin", &[1; 0x300]);
@@ -30,7 +408,13 @@ fn tab_preserves_history_order_and_restores_the_document_position() {
     ui.dispatch(Command::SetMode(ViewMode::Hex));
     ui.dispatch(Command::Goto(FileOffset::new(0x221)));
     ui.top = 0x200;
-    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone(), c.clone()], true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&a),
+        vec![b.clone(), c.clone()],
+        true,
+        FileStartup::default(),
+    );
 
     files.advance(&mut ui, FileNavigation::NextArgument);
     assert_eq!(active_path(&ui), b);
@@ -68,6 +452,73 @@ fn tab_preserves_history_order_and_restores_the_document_position() {
 }
 
 #[test]
+fn revisiting_hex_preserves_a_shifted_view_and_a_still_valid_eof() {
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "a.bin", &[0xA1; 0x80]);
+    let b = fixture(root.path(), "b.bin", b"other");
+    let mut ui = open(&a, true);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    ui.dispatch(Command::GotoHexEof);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(ui.top, 1);
+    let mut files = FileSession::new(&ui, Some(&a), vec![b], true, FileStartup::default());
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(active_path(&ui), a);
+    assert_eq!(ui.top, 1);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x80));
+
+    fs::write(&a, [0xB2; 0x7f]).unwrap();
+    files.refresh(&mut ui, true);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(ui.top, 1);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x7e));
+    assert_eq!(fs::read(a).unwrap(), [0xB2; 0x7f]);
+}
+
+#[test]
+fn revisiting_text_preserves_the_presentation_and_eof() {
+    let root = tempfile::tempdir().unwrap();
+    let original = b"01\t456789\r\nsecond row of text";
+    let a = fixture(root.path(), "a.txt", original);
+    let b = fixture(root.path(), "b.txt", b"other");
+    let mut ui = open(&a, true);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    ui.toggle_text_tabs();
+    ui.open_text_line_feed();
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE));
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let row = terminal.backend().buffer().content[81..160].to_vec();
+    assert!(row.iter().any(|cell| cell.symbol() == "s"));
+    assert_eq!(ui.text.horizontal(), Some(2));
+    let mut files = FileSession::new(&ui, Some(&a), vec![b], true, FileStartup::default());
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(active_path(&ui), a);
+    assert_eq!(ui.text.horizontal(), Some(2));
+    assert_eq!(terminal.backend().buffer().content[81..160], row);
+
+    ui.toggle_text_wrap();
+    ui.dispatch(Command::GotoTextEof);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(original.len() as u64));
+    assert_eq!(ui.text.horizontal(), None);
+    assert_eq!(fs::read(a).unwrap(), original);
+}
+
+#[test]
 fn reopening_the_active_file_from_files_refreshes_the_source() {
     let root = tempfile::tempdir().unwrap();
     let path = fixture(root.path(), "active.bin", &[1, 2]);
@@ -75,10 +526,12 @@ fn reopening_the_active_file_from_files_refreshes_the_source() {
     let mut ui = open(&path, false);
     ui.dispatch(Command::SetMode(ViewMode::Hex));
     ui.dispatch(Command::Goto(FileOffset::new(1)));
-    let mut files = FileSession::new(&ui, Some(&path), vec![], false);
+    let mut files = FileSession::new(&ui, Some(&path), vec![], false, FileStartup::default());
 
     fs::rename(replacement, &path).unwrap();
-    files.open_source(&mut ui, FileSource::open(&path).unwrap());
+    files
+        .open_source(&mut ui, FileSource::open(&path).unwrap())
+        .unwrap();
 
     let mut data = [0; 3];
     ui.editor
@@ -97,7 +550,13 @@ fn argument_navigation_wraps_and_counts_duplicate_slots_independently() {
     let a = fixture(root.path(), "a.bin", &[1]);
     let b = fixture(root.path(), "b.bin", &[2]);
     let mut ui = open(&a, false);
-    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone(), a.clone()], false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&a),
+        vec![b.clone(), a.clone()],
+        false,
+        FileStartup::default(),
+    );
 
     for (navigation, path, index) in [
         (FileNavigation::PreviousArgument, &a, 2),
@@ -139,7 +598,13 @@ fn mark_filters_tab_and_deleting_history_leaves_files_untouched() {
     let a = fixture(root.path(), "a.bin", &[1]);
     let b = fixture(root.path(), "b.bin", &[2]);
     let mut ui = open(&a, false);
-    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&a),
+        vec![b.clone()],
+        false,
+        FileStartup::default(),
+    );
     files.advance(&mut ui, FileNavigation::NextArgument);
     assert_eq!(active_path(&ui), b);
 
@@ -177,7 +642,13 @@ fn history_help_preserves_protected_entries_and_runs_modified_commands() {
     let file = fixture(root.path(), "first.bin", b"first file");
     let other = fixture(root.path(), "second.bin", b"second file");
     let mut ui = open(&file, false);
-    let mut files = FileSession::new(&ui, Some(&file), vec![other.clone()], false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&file),
+        vec![other.clone()],
+        false,
+        FileStartup::default(),
+    );
     files.advance(&mut ui, FileNavigation::NextArgument);
     let mut list = List::new(ListKind::Recent, 0);
     let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
@@ -214,7 +685,13 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     let root = tempfile::tempdir().unwrap();
     let file = fixture(root.path(), "a.bin", &[1]);
     let ui = open(&file, false);
-    let mut files = FileSession::new(&ui, Some(Path::new("a.bin")), vec!["b.bin".into()], false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(Path::new("a.bin")),
+        vec!["b.bin".into()],
+        false,
+        FileStartup::default(),
+    );
     files.full_paths = false;
     let mut history = List::new(ListKind::Recent, 0);
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
@@ -322,7 +799,13 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     let a = fixture(root.path(), "a.bin", b"first");
     let b = fixture(root.path(), "b.bin", b"second");
     let mut ui = open(&a, false);
-    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&a),
+        vec![b.clone()],
+        false,
+        FileStartup::default(),
+    );
     files.full_paths = false;
     let mut args = List::new(ListKind::Arguments, 0);
     let width = 160;
@@ -373,7 +856,9 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     assert_eq!(files.argument_index, Some(1));
     assert_eq!(active_path(&ui), a);
 
-    files.open_source(&mut ui, FileSource::open(&b).unwrap());
+    files
+        .open_source(&mut ui, FileSource::open(&b).unwrap())
+        .unwrap();
     let mut history = List::new(ListKind::Recent, 0);
     terminal
         .draw(|frame| history.render(frame, &files, &b))
