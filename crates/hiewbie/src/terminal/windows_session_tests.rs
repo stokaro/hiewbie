@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
+use std::time::Instant;
 
 use hiewbie_windows_input::ConsoleState;
 use winconsole::console::{
