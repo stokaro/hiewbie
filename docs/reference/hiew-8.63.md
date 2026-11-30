@@ -683,9 +683,15 @@ at 100×29. Every row, including the last, ended in CRLF. The rows retained
 trailing spaces. They used a single byte per cell. The observed high bytes
 matched the CP437 glyphs, the house glyph used byte 0x7f, and DOS glyphs for
 bytes 0x01–0x1f became spaces. Applying these rules to the captured viewport
-reproduced all three output files byte for byte. Other Windows OEM settings,
-clipboard output, overwrite confirmation, and capture from a nested dialog
-remain unmeasured.
+reproduced all three output files byte for byte.
+
+Alt-P also opened the prompt in Hex Edit and over Search. In Hex Edit, typing
+the high nibble A over byte 0x41 and saving the screen produced A1 in the
+snapshot. Discarding the edit left the source file unchanged. Esc from the
+save prompt over Search restored the Search dialog. Choosing an existing file
+opened an overwrite dialog, and Esc left the existing bytes intact. Other
+Windows OEM settings, clipboard output, accepting overwrite, and saving the
+Search overlay remain unmeasured.
 
 The native hiewbie command currently labels its full-frame output UTF-8 and
 uses LF line endings. Its [terminal replay](../evidence/native-screen.cast)
