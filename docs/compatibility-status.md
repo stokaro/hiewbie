@@ -50,7 +50,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-012 | Partial | [T], [P], [Help observation], [Commands]: view, edit, Search, and Calculator Help render contextual rows and preserve modal state. Complete original command lists, a shared command registry, and key-event diagnostics remain open. |
 | UI-013 | Implemented | [F], [D], [A], [T]: bounded viewport, metadata reads and per-row decoding; no eager whole-file disassembly or indexing. |
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. |
-| UI-015 | Partial | [P], [Input]: acquired-mode guard and normal exit; ConPTY/signal/failure matrix pending. |
+| UI-015 | Partial | [P], [Input]: acquired-mode guard and normal exit. Fault tests verify cleanup attempts and preservation of the setup error for each registered mode. Process signals, suspension, and the ConPTY failure matrix remain open. |
 
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. The

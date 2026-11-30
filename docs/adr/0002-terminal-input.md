@@ -78,15 +78,20 @@ character-field case policy and independent last-match state.
 
 ## Terminal lifecycle
 
-A guard tracks each acquired mode before issuing the command, including partial
-initialization. It independently restores the visible cursor, bracketed-paste
-mode, alternate screen, and raw mode on normal return, propagated errors, and
-ordinary Rust unwinding. It does not claim recovery from abort, SIGKILL, a dead
-terminal connection, or every process-level signal. Mouse input is an optional
-terminal acquisition. Unix requests normal button and wheel tracking with SGR
-coordinates and releases both modes on teardown. Windows enables mouse events
-through the console mode API and restores the input mode before leaving raw
-mode. `Mouse = Off` bypasses acquisition.
+A guard records every attempted acquisition before the terminal command. It
+restores cursor height or shape, visibility, colors, bracketed paste, mouse,
+focus reporting, the Kitty keyboard stack, the alternate screen, and raw mode
+on normal return, propagated errors, and ordinary Rust unwinding. Cleanup
+keeps trying independent releases after an error. It does not retry a keyboard
+stack pop whose write may have reached the terminal. Failed setup returns its
+original diagnostic. Fault tests exercise each mode in the same acquisition
+and teardown path used by the editor.
+
+Mouse input is optional. On Unix the guard owns normal button and wheel
+tracking and SGR coordinates separately. On Windows the console input mode is
+restored before leaving raw mode. `Mouse = Off` bypasses acquisition. Abort,
+SIGKILL, a dead terminal connection, and process-level job-control signals
+remain outside this cleanup guarantee.
 
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs

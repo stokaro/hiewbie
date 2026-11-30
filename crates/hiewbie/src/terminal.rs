@@ -13,6 +13,7 @@ mod hex_view;
 mod input;
 mod integer_edit;
 mod key_hints;
+mod lifecycle;
 mod logical_section;
 mod mouse;
 mod patches;
@@ -52,16 +53,7 @@ use hiewbie_core::{
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
-use ratatui::crossterm::{
-    cursor::{Hide, SetCursorStyle, Show},
-    event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEvent, KeyEventKind,
-        KeyModifiers,
-    },
-    execute,
-    style::ResetColor,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-};
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use block::{BlockExportRequest, BlockWrite};
@@ -71,6 +63,7 @@ use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
 use input::{Input, InputEvent};
+use lifecycle::TerminalGuard;
 use patches::PatchExportRequest;
 use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
@@ -102,116 +95,6 @@ fn unsafe_terminal_character(character: char) -> bool {
         || matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
-enum ActiveCaret {
-    Ansi,
-    #[cfg(windows)]
-    Native(windows_cursor::ConsoleCursor),
-}
-
-/// Each acquisition is marked before writing, because a terminal command can
-/// take effect even when the subsequent flush reports an error. Drop also runs
-/// during partial initialization and ordinary Rust unwinding.
-struct TerminalGuard {
-    raw: bool,
-    alternate: bool,
-    paste: bool,
-    mouse: bool,
-    mouse_enabled: bool,
-    cursor_hidden: bool,
-    caret: Option<ActiveCaret>,
-    #[cfg(unix)]
-    enhanced_keyboard: bool,
-}
-
-impl TerminalGuard {
-    fn enter() -> io::Result<Self> {
-        let mut guard = Self {
-            raw: true,
-            alternate: false,
-            paste: false,
-            mouse: false,
-            mouse_enabled: false,
-            cursor_hidden: false,
-            caret: None,
-            #[cfg(unix)]
-            enhanced_keyboard: false,
-        };
-        enable_raw_mode()?;
-        guard.alternate = true;
-        execute!(io::stdout(), EnterAlternateScreen)?;
-        guard.paste = true;
-        execute!(io::stdout(), EnableBracketedPaste)?;
-        guard.cursor_hidden = true;
-        execute!(io::stdout(), Hide)?;
-        #[cfg(unix)]
-        if ratatui::crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false) {
-            guard.enhanced_keyboard = true;
-            input::enable_enhanced_keyboard()?;
-        }
-        Ok(guard)
-    }
-
-    fn set_input_caret(&mut self, visible: bool) -> io::Result<()> {
-        if self.caret.is_some() == visible {
-            return Ok(());
-        }
-        if !visible {
-            return self.restore_caret();
-        }
-        #[cfg(windows)]
-        if let Some(cursor) = windows_cursor::ConsoleCursor::underline() {
-            self.caret = Some(ActiveCaret::Native(cursor));
-            return Ok(());
-        }
-        // The terminal may receive the style before a flush error occurs.
-        self.caret = Some(ActiveCaret::Ansi);
-        execute!(io::stdout(), SetCursorStyle::SteadyUnderScore)
-    }
-
-    fn restore_caret(&mut self) -> io::Result<()> {
-        match self.caret.take() {
-            Some(ActiveCaret::Ansi) => {
-                self.caret = Some(ActiveCaret::Ansi);
-                execute!(io::stdout(), SetCursorStyle::DefaultUserShape)?;
-                self.caret = None;
-            }
-            #[cfg(windows)]
-            Some(ActiveCaret::Native(cursor)) => drop(cursor),
-            None => {}
-        }
-        Ok(())
-    }
-}
-
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
-        // Continue restoring independent modes after an individual I/O failure.
-        if self.alternate {
-            let _ = execute!(io::stdout(), ResetColor);
-        }
-        let _ = self.restore_caret();
-        if self.cursor_hidden {
-            let _ = execute!(io::stdout(), Show);
-        }
-        if self.mouse {
-            let _ = mouse::capture(false);
-        }
-        if self.paste {
-            let _ = execute!(io::stdout(), DisableBracketedPaste);
-        }
-        #[cfg(unix)]
-        if self.enhanced_keyboard {
-            input::restore_keyboard();
-        }
-        if self.alternate {
-            let _ = execute!(io::stdout(), LeaveAlternateScreen);
-        }
-        if self.raw {
-            let _ = disable_raw_mode();
-        }
-    }
-}
-
 pub(crate) fn run(
     start: Option<(Editor<FileSource>, &Path, bool)>,
     read_only: bool,
@@ -219,11 +102,7 @@ pub(crate) fn run(
     settings: crate::hiew_ini::Settings,
     text_tables: crate::hiew_xlt::TextTables,
 ) -> io::Result<()> {
-    let mut guard = TerminalGuard::enter()?;
-    if settings.mouse {
-        guard.mouse = true;
-        guard.mouse_enabled = mouse::capture(true).is_ok();
-    }
+    let mut guard = TerminalGuard::enter(settings.mouse)?;
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
     // Both buffers are empty. Clear the alternate screen without querying

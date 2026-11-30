@@ -5,8 +5,8 @@ use ratatui::crossterm::event::{self, Event};
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{
-        DisableFocusChange, EnableFocusChange, KeyEventKind, KeyboardEnhancementFlags,
-        ModifierKeyCode, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+        KeyEventKind, KeyboardEnhancementFlags, ModifierKeyCode, PopKeyboardEnhancementFlags,
+        PushKeyboardEnhancementFlags,
     },
     execute,
 };
@@ -81,22 +81,15 @@ fn terminal_event(timeout: Duration) -> io::Result<Option<InputEvent>> {
 }
 
 #[cfg(unix)]
-pub(super) fn enable_enhanced_keyboard() -> io::Result<()> {
+pub(super) fn enhance_keyboard(enable: bool) -> io::Result<()> {
+    if !enable {
+        return execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    }
     let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
         | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
         | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
         | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
-    execute!(
-        io::stdout(),
-        PushKeyboardEnhancementFlags(flags),
-        EnableFocusChange
-    )
-}
-
-#[cfg(unix)]
-pub(super) fn restore_keyboard() {
-    let _ = execute!(io::stdout(), DisableFocusChange);
-    let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    execute!(io::stdout(), PushKeyboardEnhancementFlags(flags))
 }
 
 #[cfg(unix)]
