@@ -114,7 +114,9 @@ uses a checked VA or image-relative RVA in virtual display and a file
 offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
-Backspace after a successful jump uses the general navigation history.
+F1 opens the controls for the active offset chooser. Closing Help restores
+the same selected row. Backspace after a successful jump uses the general
+navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 F9 browses in view and saves in edit mode.
@@ -163,9 +165,12 @@ stable ID, named argument types and choices, and whether the editor or a
 frontend completes the operation. In the native editor, open F1 Help and press
 `/` to search the same IDs. Type any part of the ID, use Up or Down to choose
 an entry, and press Enter. For commands with arguments, the next panel shows
-the schema and accepts a JSON object. Enter runs the command, and Escape returns
-to the preceding panel without changing document data. The field accepts
-single-line paste and validates the arguments before dispatch. Commands that
+the schema and accepts a JSON object. F1 opens Help for the selected field.
+Page Down recalls a previously accepted filter or the JSON for the selected
+command. Enter recalls a value from history. A separate Enter opens the
+argument form or runs the command. Escape closes the topmost panel and returns
+to the previous draft and caret when applicable. Both fields accept single-line
+paste, and the arguments are validated before dispatch. Commands that
 resize or save a file use the usual native confirmation or save path. Running
 `view.export-screen` from the catalog captures the document after the catalog
 closes. Alt-P still captures the currently displayed frame, including a dialog.
@@ -384,6 +389,9 @@ directly. Reference hits expire when the byte revision changes. Opening a
 string result keeps its Backspace return to the results list.
 
 ### Bits and fixed-width values
+
+F1 in the integer editor chooser lists its navigation and direct number
+choices. Closing Help returns to the same selection and pending Hex digit.
 
 Use F4/F5/F6 in Hex edit to open the 8/16/32-bit editor. Alt+F3 and Alt+F4
 open 32/64-bit value entry. Ctrl+T reaches all five editors on terminals that
@@ -656,6 +664,7 @@ usual validation.
 | Save Copy As | History records successfully published copies. F1 opens Help. Closing Help or correcting a failed write restores the path and caret. |
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. |
 | Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. While Help is open, Enter only closes Help. Confirmations do not accept paste. |
+| Command filter and JSON arguments | Help and Page Down are available in both fields. Filter history keeps accepted queries. Argument history keeps up to 32 accepted entries across command IDs and recalls entries for the selected command. Paste accepts up to 80 UTF-8 bytes in the filter and 32 KiB in JSON. |
 | CodePg | History records applied output codepages. The field accepts up to five decimal digits. |
 | Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. |
 | Extension manifest path | From the extension list, choose Load with F2 or from Help with Space. History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. |

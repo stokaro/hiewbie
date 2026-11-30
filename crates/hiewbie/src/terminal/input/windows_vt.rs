@@ -6,11 +6,12 @@ use ratatui::crossterm::event::{
 };
 
 use super::{InputEvent, ReportedInput};
+use crate::terminal::field::COMMAND_ARGUMENT_LIMIT;
 
 const ESCAPE_WAIT: Duration = Duration::from_millis(35);
 const MAX_SEQUENCE_BYTES: usize = 64;
 // The command index has the largest field limit at 32 KiB of UTF-8.
-const MAX_PASTE_UNITS: usize = 32 * 1024;
+const MAX_PASTE_UNITS: usize = COMMAND_ARGUMENT_LIMIT;
 const PASTE_BEGIN: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 

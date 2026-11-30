@@ -220,18 +220,26 @@ impl IntegerPanel {
     }
 }
 
-pub(super) fn render_choices(frame: &mut Frame<'_>, area: Rect, selected: usize) {
-    let body = dialog_surface(frame, area, 29, 9, " Integer edit ", PANEL);
-    for (index, (_, label)) in CHOICES.iter().take(body.height.into()).enumerate() {
-        let style = if index == selected {
-            FOCUSED_ROW
-        } else {
-            PANEL
-        };
-        frame.render_widget(
-            Paragraph::new(format!(" {} {label}", index + 1)).style(style),
-            row(body, index as u16),
-        );
+#[derive(Default)]
+pub(super) struct IntegerChoice {
+    selected: usize,
+    pub(super) help: Option<Help>,
+}
+
+impl IntegerChoice {
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        let body = dialog_surface(frame, area, 29, 9, " Integer edit ", PANEL);
+        for (index, (_, label)) in CHOICES.iter().take(body.height.into()).enumerate() {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                PANEL
+            };
+            frame.render_widget(
+                Paragraph::new(format!(" {} {label}", index + 1)).style(style),
+                row(body, index as u16),
+            );
+        }
     }
 }
 
@@ -293,16 +301,25 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
-    pub(super) fn integer_choice_key(&mut self, mut selected: usize, key: KeyEvent) -> UiAction {
+    pub(super) fn integer_choice_key(
+        &mut self,
+        mut choice: IntegerChoice,
+        key: KeyEvent,
+    ) -> UiAction {
+        let Some(key) = Help::route_key(&mut choice.help, key) else {
+            self.dialog = Some(Dialog::IntegerChoice(choice));
+            return UiAction::Continue;
+        };
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         }
         if key.modifiers.is_empty() {
             match key.code {
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(CHOICES.len() - 1),
+                KeyCode::F(1) => choice.help = Some(Help::new(HelpTopic::IntegerChoice)),
+                KeyCode::Up => choice.selected = choice.selected.saturating_sub(1),
+                KeyCode::Down => choice.selected = (choice.selected + 1).min(CHOICES.len() - 1),
                 KeyCode::Enter => {
-                    return self.dispatch(Command::OpenIntegerEdit(CHOICES[selected].0));
+                    return self.dispatch(Command::OpenIntegerEdit(CHOICES[choice.selected].0));
                 }
                 KeyCode::Char(choice @ '1'..='5') => {
                     let index = usize::from(choice as u8 - b'1');
@@ -311,7 +328,7 @@ impl<S: ByteSource> Ui<S> {
                 _ => {}
             }
         }
-        self.dialog = Some(Dialog::IntegerChoice(selected));
+        self.dialog = Some(Dialog::IntegerChoice(choice));
         UiAction::Continue
     }
 }

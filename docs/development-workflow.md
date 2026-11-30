@@ -259,14 +259,12 @@ powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 -Binary target/
 The script reads the active console cells and sends native Windows key records.
 It uses Ctrl+V, Alt+V, and Shift+Insert and checks rejected clipboard controls,
 Help and history cancellation, and the restored primary screen. The scenarios
-cover Search direction through Help, return to the decoder after Raw base
-entry, CodePg, the string filter, manifest loading through Help, Dword edits,
-and HIEW and UTF-8 screen export. They check unchanged fixture bytes and
+cover Search direction through Help, catalog filter and argument recall,
+return to the decoder after Raw base entry, CodePg, the string filter,
+manifest loading through Help, Dword edits, and HIEW and UTF-8 screen export. They check unchanged fixture bytes and
 modification times where no save was requested and exact bytes after edits.
-The terminal runner must drain output while the test is active. All seven
-scenarios passed in an 80 by 25 ConPTY on Windows Server Core LTSC 2022 with
-the x86_64 GNU build of editor commit `fd142fe`. The MSVC release evidence
-remains separate.
+The terminal runner must drain output while the test is active. The Windows
+CI jobs record per-commit results for the native x64 and ARM64 targets.
 
 To run the same regression from a Windows CI process with redirected streams,
 start the checked-in ConPTY host. Use a dedicated Windows test session because
@@ -285,9 +283,7 @@ each file when its field is ready. The host writes the bytes into the ConPTY
 input pipe, exercising actual terminal delivery. The scenario uses mouse
 capture and checks accepted text, rejection of Enter and F10 inside the
 payload, rejection above the 32,768-unit transport cap, ordinary F1, and
-restoration of the inherited console input flags. The eight prompt scenarios
-and the native lifecycle regression passed on Windows x64 ConPTY with a GNU
-build. The key-report scenario checks the bytes for Alt+F3 and Alt+P, confirms
+restoration of the inherited console input flags. The key-report scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 

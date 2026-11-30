@@ -964,7 +964,7 @@ enum Dialog {
     Calculator,
     Assembly(Box<assembly::AssemblyInput>),
     Integer(Box<integer_edit::IntegerPanel>),
-    IntegerChoice(usize),
+    IntegerChoice(integer_edit::IntegerChoice),
     CursorOffsets(cursor_offsets::OffsetDialog),
     Extensions(extensions::ExtensionPicker),
     Help(Help),
@@ -1020,6 +1020,7 @@ struct Ui<S: ByteSource> {
     extension_path_history: History<String>,
     integer_value_histories: [History<String>; 2],
     macro_histories: [History<String>; 3],
+    command_index_history: command_index::CommandHistory,
     assembly_history: History<String>,
     fill_assembly_history: History<String>,
     fill_history: History<BlockPattern>,
@@ -1096,6 +1097,7 @@ impl<S: ByteSource> Ui<S> {
             extension_path_history: History::default(),
             integer_value_histories: Default::default(),
             macro_histories: Default::default(),
+            command_index_history: Default::default(),
             assembly_history: History::default(),
             fill_assembly_history: History::default(),
             fill_history: History::default(),
@@ -1466,7 +1468,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Calculator) if self.calculator.has_caret() => {
                     Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
                 }
-                Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
+                Some(Dialog::CommandIndex(index)) => index.paste_limit(),
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
                 Some(Dialog::Assembly(input)) => input.paste_limit(),
                 Some(Dialog::Fill(input)) => input.paste_limit(),
@@ -1764,7 +1766,7 @@ impl<S: ByteSource> Ui<S> {
             && self.editor.mode() == ViewMode::Hex
             && is_control_char(key, 't')
         {
-            self.dialog = Some(Dialog::IntegerChoice(0));
+            self.dialog = Some(Dialog::IntegerChoice(Default::default()));
             return UiAction::Continue;
         }
         if matches!(
@@ -1937,6 +1939,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
+            Some(Dialog::CommandIndex(index)) => index.paste_limit().is_some(),
             Some(Dialog::Macro(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Calculator) => self.calculator.has_caret(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
@@ -2400,7 +2403,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
             Dialog::Fill(input) => self.fill_key(input, key),
             Dialog::Integer(panel) => self.integer_key(panel, key),
-            Dialog::IntegerChoice(index) => self.integer_choice_key(index, key),
+            Dialog::IntegerChoice(choice) => self.integer_choice_key(choice, key),
             Dialog::Assembly(input) => {
                 self.assembly_key(input, key);
                 UiAction::Continue

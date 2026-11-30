@@ -29,6 +29,9 @@ impl<S: ByteSource> Ui<S> {
             Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
             Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::CommandIndex(index) => index.help.as_mut(),
+            Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
+            Dialog::IntegerChoice(choice) => choice.help.as_mut(),
             Dialog::Input(input) => input.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
@@ -52,6 +55,8 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    CommandFilter,
+    CommandArguments,
     View(ViewMode),
     Edit(ViewMode),
     Search,
@@ -69,6 +74,9 @@ pub(super) enum HelpTopic {
     NeHeader,
     NetwareHeader,
     Decoder,
+    OffsetTable,
+    OffsetChoices,
+    IntegerChoice,
     BitsEdit,
     IntegerValue,
     Strings,
@@ -92,6 +100,8 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput => "[StringEdit]",
+            Self::CommandFilter => "[Command filter]",
+            Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
             Self::View(ViewMode::Hex) => "[Hex]",
             Self::View(ViewMode::Code) => "[Code]",
@@ -113,6 +123,9 @@ impl HelpTopic {
             Self::NeHeader => "[NE header]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
+            Self::OffsetTable => "[Offset table]",
+            Self::OffsetChoices => "[Go to cursor offset]",
+            Self::IntegerChoice => "[Integer edit]",
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
@@ -136,6 +149,8 @@ impl HelpTopic {
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, &[], &[]],
+            Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
+            Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
@@ -155,6 +170,9 @@ impl HelpTopic {
             Self::LogicalSection => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
+            Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
+            Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
+            Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
@@ -466,6 +484,26 @@ impl Entry {
         }
     }
 }
+
+const OFFSET_KEYS: &[Entry] = &[
+    key("Enter", "Follow the selected target"),
+    key("Up / Down", "Select the previous or next row"),
+    key("PgUp / PgDn", "Move one page"),
+    key("Home / End", "Select the first or last row"),
+    key("Esc", "Return to the editor at its previous position"),
+];
+
+const OFFSET_TABLE_KEYS: &[Entry] = &[key(
+    "Backspace",
+    "Go to the location of the selected pointer",
+)];
+
+const INTEGER_CHOICE_KEYS: &[Entry] = &[
+    key("Up / Down", "Select an integer editor"),
+    key("Enter", "Open the selected editor"),
+    key("1 to 5", "Open that numbered editor directly"),
+    key("Esc", "Return to Hex editing"),
+];
 
 const PE_CHECKSUM: &[Entry] = &[
     key(
@@ -1059,6 +1097,31 @@ const FILL_ASSEMBLY: &[Entry] = &[
     key("Escape", "Return to the fill pattern"),
     key("Ctrl-U / PgUp", "Clear the instruction"),
     key("PgDn", "Recall an accepted instruction"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const COMMAND_FILTER_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Open the selected argument form or run the command",
+    ),
+    key("Up / Down", "Select a command"),
+    key("Escape", "Return to the previous Help or modifier menu"),
+];
+
+const COMMAND_ARGUMENT_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Validate the JSON argument object and run the command",
+    ),
+    key("Escape", "Return to the command list"),
+];
+
+const COMMAND_FIELD_EDITING: &[Entry] = &[
+    key("PgDn", "Recall a previous value into the field"),
+    key("Ctrl-U / PgUp", "Clear the field"),
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,

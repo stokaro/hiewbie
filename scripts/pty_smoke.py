@@ -2030,6 +2030,16 @@ def named_command_index(binary: Path, directory: Path) -> None:
             b'\x15\x1b[200~{"offset":"0x3"}\x1b[201~\r',
             "Run named Goto after an explicit submit",
         )
+        session.send(LEFT, "Move away from the accepted catalog offset")
+        session.send(F1 + b"/", "Open the command filter again", expect_output=b"Commands")
+        session.send(b"\x1b[6~", "Open command filter history", expect_output=b"History")
+        session.send(b"\r", "Recall the filter without opening the argument form", expect_output=b"navigate.goto")
+        session.send(b"\r", "Open the recalled command form", expect_output=b"(required)")
+        session.send(F1, "Open argument Help", expect_output=b"[Command arguments]")
+        session.send(b"\r", "Close argument Help without submitting", expect_output=b"(required)")
+        session.send(b"\x1b[6~", "Recall JSON for this command", expect_output=b"History")
+        session.send(b"\r", "Restore JSON without dispatch", expect_output=b"0x3")
+        session.send(b"\r", "Run the recalled Goto", expect_output=b"\x1b[2;23H")
         session.send(
             F1 + b'/edit.write-byte\r\x15\x1b[200~{"byte":254}\x1b[201~\r',
             "Stage a byte through the common editor",

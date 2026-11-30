@@ -353,6 +353,45 @@ try {
         Send-Key Escape 27
     }
 
+    Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F1; Send-Key Oem2 47
+        Expect-Screen 'Commands'
+        [PromptConsole]::Clipboard('navigate.goto')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'offset (required)'
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('{"offset":"0x2"}')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen '00000002' 'Commands'
+
+        Send-Key LeftArrow
+        Expect-Screen '00000001'
+        Send-Key F1; Send-Key Oem2 47
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Enter 13
+        Expect-Screen 'navigate.goto' 'offset (required)'
+        Send-Key Enter 13
+        Expect-Screen 'offset (required)'
+        Send-Key F1
+        Expect-Screen '[Command arguments]'
+        [PromptConsole]::Clipboard('unexpected clipboard text')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'offset (required)' '[Command arguments]'
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Enter 13
+        Expect-Screen '{"offset":"0x2"}' ' History '
+        Expect-Screen '00000001'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen '00000002' 'Commands'
+    }
+
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'

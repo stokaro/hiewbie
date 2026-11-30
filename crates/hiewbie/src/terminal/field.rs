@@ -12,6 +12,7 @@ use super::render::{FOCUSED_ROW, HEADER, dialog_surface, row};
 use super::{escaped_text, is_control_char, unsafe_terminal_character};
 
 const HISTORY_LIMIT: usize = 32;
+pub(super) const COMMAND_ARGUMENT_LIMIT: usize = 32 * 1024;
 const HISTORY_VISIBLE: usize = 7;
 
 pub(super) fn toggles_insert(key: KeyEvent) -> bool {
@@ -148,6 +149,8 @@ enum TextKind {
     CodePage,
     Integer,
     Filter,
+    CommandFilter,
+    CommandArguments,
 }
 
 impl TextKind {
@@ -159,6 +162,8 @@ impl TextKind {
             Self::CodePage => 5,
             Self::Integer => 32,
             Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
+            Self::CommandFilter => 80,
+            Self::CommandArguments => COMMAND_ARGUMENT_LIMIT,
         }
     }
 
@@ -215,10 +220,20 @@ impl TextField {
         Self::new(text, TextKind::Filter)
     }
 
+    pub(super) fn command_filter() -> Self {
+        Self::new("", TextKind::CommandFilter)
+    }
+
+    pub(super) fn command_arguments() -> Self {
+        Self::new("{}", TextKind::CommandArguments)
+    }
+
     fn new(text: &str, kind: TextKind) -> Self {
         let input = match kind {
             TextKind::Path | TextKind::FileNumber => Field::default(),
-            TextKind::MacroName => Field::new(text.chars().collect()),
+            TextKind::MacroName | TextKind::CommandFilter | TextKind::CommandArguments => {
+                Field::new(text.chars().collect())
+            }
             TextKind::Filter | TextKind::CodePage => Field::inserting(text.chars().collect()),
             TextKind::Integer => {
                 let mut input = Field::inserting(Vec::new());
@@ -382,6 +397,10 @@ impl<T: PartialEq> History<T> {
         }
         self.0.push_front(value);
         self.0.truncate(HISTORY_LIMIT);
+    }
+
+    pub(super) fn iter(&self) -> impl DoubleEndedIterator<Item = &T> {
+        self.0.iter()
     }
 
     pub(super) fn latest(&self) -> Option<&T> {

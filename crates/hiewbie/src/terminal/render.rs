@@ -699,9 +699,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Integer(input)) => {
                 input.render(frame, area, &self.integer_value_histories)
             }
-            Some(Dialog::IntegerChoice(index)) => {
-                super::integer_edit::render_choices(frame, area, *index)
-            }
+            Some(Dialog::IntegerChoice(choice)) => choice.render(frame, area),
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }

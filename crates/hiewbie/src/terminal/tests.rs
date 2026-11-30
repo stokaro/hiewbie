@@ -1431,7 +1431,14 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::Char('F'));
     control(&mut ui, KeyCode::Char('t'));
-    assert!(screen(&mut ui, 80, 25).contains("5 Qword value"));
+    let choices = screen(&mut ui, 80, 25);
+    assert!(choices.contains("5 Qword value"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Integer edit]"));
+    key(&mut ui, KeyCode::Char('5'));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), choices);
+    assert_eq!(ui.pending_nibble, Some(15));
     key(&mut ui, KeyCode::Char('4'));
     assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
     let generation = ui.editor.document().generation();
@@ -6745,6 +6752,12 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     assert_eq!(ui.editor.cursor().get(), 0x20);
     shift_f(&mut ui, 9);
     key(&mut ui, KeyCode::Down);
+    let selection = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Offset table]"));
+    key(&mut ui, KeyCode::Backspace);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), selection);
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.editor.cursor().get(), 0x24);
     key(&mut ui, KeyCode::Backspace);
@@ -7049,6 +7062,73 @@ fn command_index_validates_arguments_and_matches_keyboard_editing() {
     control(&mut shortcut, KeyCode::Char('y'));
     assert_eq!(bytes(&mut menu), b"A\xfeCD");
     assert_eq!(bytes(&mut menu), bytes(&mut shortcut));
+}
+
+#[test]
+fn command_index_history_recalls_without_running_and_keeps_argument_context() {
+    let mut ui = ui(b"ABCD");
+    let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    let no_read = |_| panic!("covered command fields must not read the clipboard");
+    index_command(&mut ui, "navigate.goto");
+    assert!(ui.has_input_caret());
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste(r#"{"offset":2}"#);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char('/'));
+    type_text(&mut ui, "view.");
+    key(&mut ui, KeyCode::Left);
+    let filter_draft = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Command filter]"));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, no_read));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), filter_draft);
+
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains(" History "));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), filter_draft);
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("navigate.goto"));
+    key(&mut ui, KeyCode::Enter);
+
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste(r#"{"offset":"invalid"}"#);
+    key(&mut ui, KeyCode::Enter);
+    let rejected = screen(&mut ui, 80, 25);
+    assert!(rejected.contains("offset") && rejected.contains("invalid"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Command arguments]"));
+    ui.paste(r#"{"offset":3}"#);
+    assert!(!ui.clipboard_key(paste, no_read));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), rejected);
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    ui.paste(r#"{"offset":3}"#);
+    assert!(!ui.clipboard_key(paste, no_read));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains(r#"{"offset":2}"#));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+
+    index_command(&mut ui, "view.set-mode");
+    let other_command = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::PageDown);
+    assert!(ui.has_input_caret());
+    assert_eq!(screen(&mut ui, 80, 25), other_command);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
 }
 
 #[test]
