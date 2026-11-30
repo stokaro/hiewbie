@@ -12,7 +12,7 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::field::{FileField, History};
+use super::field::{History, TextField};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
@@ -38,8 +38,8 @@ pub(super) enum BlockField {
 
 pub(super) struct BlockWrite {
     range: FileRange,
-    file: FileField,
-    offset: FileField,
+    file: TextField,
+    offset: TextField,
     pub(super) focus: BlockField,
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
@@ -70,8 +70,8 @@ impl BlockWrite {
         };
         Self {
             range,
-            file: FileField::path(),
-            offset: FileField::number(),
+            file: TextField::path(),
+            offset: TextField::number(),
             focus: BlockField::File,
             message,
             tables,
@@ -259,7 +259,7 @@ impl BlockWrite {
         })
     }
 
-    fn focused_input(&self) -> Option<(&FileField, usize)> {
+    fn focused_input(&self) -> Option<(&TextField, usize)> {
         match self.focus {
             BlockField::File => Some((&self.file, 0)),
             BlockField::Offset => Some((&self.offset, 1)),
@@ -267,7 +267,7 @@ impl BlockWrite {
         }
     }
 
-    fn input(&mut self) -> Option<(&mut FileField, usize)> {
+    fn input(&mut self) -> Option<(&mut TextField, usize)> {
         match self.focus {
             BlockField::File => Some((&mut self.file, 0)),
             BlockField::Offset => Some((&mut self.offset, 1)),

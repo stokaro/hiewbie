@@ -1,6 +1,6 @@
 use hiewbie_core::strings::{
-    MAX_STRING_FILTER_CHARS, MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress,
-    StringRequest, StringScan, StringScope,
+    MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScan,
+    StringScope,
 };
 use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
 use ratatui::Frame;
@@ -9,9 +9,8 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{
-    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface, render_patterned_field, row,
-};
+use super::field::{History, TextField};
+use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface, row};
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
 };
@@ -26,7 +25,7 @@ const OPTIONS: [StringScope; 3] = [
 enum Pane {
     List,
     Type(StringRequest),
-    Filter(String),
+    Filter(TextField),
 }
 
 pub(super) struct StringBrowser {
@@ -143,6 +142,12 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Strings(browser));
             return;
         }
+        if let Pane::Filter(input) = &mut browser.pane
+            && input.history_key(key, &self.string_filter_history)
+        {
+            self.dialog = Some(Dialog::Strings(browser));
+            return;
+        }
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if cancel {
             if matches!(browser.pane, Pane::List) {
@@ -155,7 +160,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
 
-        if let Some(request) = browser.draft_key(key) {
+        if matches!(browser.pane, Pane::Filter(_))
+            && (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE)
+        {
+            browser.help = Some(Help::new(HelpTopic::StringInput));
+        } else if let Some(request) = browser.draft_key(key) {
             self.refresh_strings(&mut browser, request);
         } else if matches!(browser.pane, Pane::List)
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
@@ -182,7 +191,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 KeyCode::F(9) => {
                     browser.error = None;
-                    browser.pane = Pane::Filter(browser.request.filter.clone());
+                    browser.pane = Pane::Filter(TextField::filter(&browser.request.filter));
                 }
                 KeyCode::Up => browser.selected = browser.selected.saturating_sub(1),
                 KeyCode::Down => browser.selected = (browser.selected + 1).min(last),
@@ -246,6 +255,9 @@ impl<S: ByteSource> Ui<S> {
     fn refresh_strings(&mut self, browser: &mut StringBrowser, request: StringRequest) {
         match self.editor.start_strings(&request) {
             Ok(()) => {
+                if let Pane::Filter(input) = &browser.pane {
+                    input.remember(&mut self.string_filter_history);
+                }
                 browser.request = request;
                 browser.pane = Pane::List;
                 browser.selected = 0;
@@ -259,7 +271,23 @@ impl<S: ByteSource> Ui<S> {
 
 impl StringBrowser {
     pub(super) fn has_caret(&self) -> bool {
-        matches!(self.pane, Pane::Filter(_)) && self.help.is_none()
+        matches!(&self.pane, Pane::Filter(input) if !input.browsing_history())
+            && self.help.is_none()
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        match &self.pane {
+            Pane::Filter(input) if self.has_caret() => Some(input.limit()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret()
+            && let Pane::Filter(input) = &mut self.pane
+        {
+            self.error = input.paste(data).err().map(str::to_owned);
+        }
     }
 
     fn draft_key(&mut self, key: KeyEvent) -> Option<StringRequest> {
@@ -294,27 +322,17 @@ impl StringBrowser {
                 self.error = None;
             }
             Pane::Filter(input) => {
-                match key.code {
-                    KeyCode::Enter if plain => {
-                        return Some(StringRequest {
-                            filter: input.clone(),
-                            ..self.request.clone()
-                        });
-                    }
-                    KeyCode::Backspace if plain => {
-                        input.pop();
-                    }
-                    KeyCode::Char(c)
-                        if plain
-                            && !c.is_control()
-                            && input.chars().count() < MAX_STRING_FILTER_CHARS =>
-                    {
-                        input.push(c)
-                    }
-                    _ if is_control_char(key, 'u') => input.clear(),
-                    _ => return None,
+                if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
+                    return Some(StringRequest {
+                        filter: input.text(),
+                        ..self.request.clone()
+                    });
                 }
-                self.error = None;
+                match input.edit(key) {
+                    Ok(true) => self.error = None,
+                    Ok(false) => {}
+                    Err(error) => self.error = Some(error.into()),
+                }
             }
             _ => {}
         }
@@ -333,22 +351,23 @@ impl StringBrowser {
         }
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, scan: Option<&StringScan>) {
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        scan: Option<&StringScan>,
+        history: &History<String>,
+    ) {
         match &self.pane {
             Pane::Filter(input) => {
                 let content = dialog_surface(frame, area, 72, 6, " Filter ", PANEL);
                 if content.height != 0 {
-                    render_patterned_field(
-                        frame,
-                        row(content, 0),
-                        input,
-                        ACTIVE_SEARCH_FIELD,
-                        true,
-                    );
+                    input.render(frame, row(content, 0), self.help.is_none(), true);
                 }
                 if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
+                input.render_history(frame, area, history);
             }
             Pane::Type(draft) => self.render_type(frame, area, draft),
             Pane::List => self.render_list(frame, area, scan),

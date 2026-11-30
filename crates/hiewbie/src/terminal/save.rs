@@ -50,14 +50,14 @@ pub(super) enum CompletedWrite {
 }
 
 pub(super) struct CopyPrompt {
-    pub(super) path: super::field::FileField,
+    pub(super) path: super::field::TextField,
     pub(super) error: Option<String>,
 }
 
 impl Default for CopyPrompt {
     fn default() -> Self {
         Self {
-            path: super::field::FileField::path(),
+            path: super::field::TextField::path(),
             error: None,
         }
     }

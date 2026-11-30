@@ -991,6 +991,10 @@ struct Ui<S: ByteSource> {
     block_read_histories: [History<String>; 3],
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
+    code_page_history: History<String>,
+    string_filter_history: History<String>,
+    extension_path_history: History<String>,
+    integer_value_histories: [History<String>; 2],
     assembly_history: History<String>,
     fill_assembly_history: History<String>,
     fill_history: History<BlockPattern>,
@@ -1062,6 +1066,10 @@ impl<S: ByteSource> Ui<S> {
             block_read_histories: Default::default(),
             block_write_histories: Default::default(),
             patch_export_history: History::default(),
+            code_page_history: History::default(),
+            string_filter_history: History::default(),
+            extension_path_history: History::default(),
+            integer_value_histories: Default::default(),
             assembly_history: History::default(),
             fill_assembly_history: History::default(),
             fill_history: History::default(),
@@ -1439,6 +1447,10 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
+                Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
+                Some(Dialog::Strings(browser)) => browser.paste_limit(),
+                Some(Dialog::Extensions(picker)) => picker.paste_limit(),
+                Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 _ => None,
             }
         };
@@ -1496,6 +1508,10 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
+            Some(Dialog::TextEncoding(picker)) => picker.paste(data),
+            Some(Dialog::Strings(browser)) => browser.paste(data),
+            Some(Dialog::Extensions(picker)) => picker.paste(data),
+            Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::Fill(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -1897,7 +1913,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Patches(patches)) => patches.has_caret(),
             Some(Dialog::Calculator) => self.calculator.has_caret(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
-            Some(Dialog::Integer(input)) => input.help.is_none(),
+            Some(Dialog::Integer(input)) => input.has_caret(),
+            Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
             None => {

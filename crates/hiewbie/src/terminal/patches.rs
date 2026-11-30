@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 
-use super::field::{FileField, History};
+use super::field::{History, TextField};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
@@ -22,7 +22,7 @@ pub(super) struct PatchExportRequest {
 }
 
 struct ExportPrompt {
-    path: FileField,
+    path: TextField,
     confirming: bool,
 }
 
@@ -108,7 +108,7 @@ impl<S: ByteSource> Ui<S> {
             }
             browser.message = None;
             browser.export = Some(ExportPrompt {
-                path: FileField::path(),
+                path: TextField::path(),
                 confirming: false,
             });
         }

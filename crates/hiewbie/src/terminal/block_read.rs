@@ -7,7 +7,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::field::{FileField, History};
+use super::field::{History, TextField};
 use super::render::{PANEL, dialog_surface, row};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
 
@@ -20,7 +20,7 @@ pub(super) struct ImportRequest {
 }
 
 pub(super) struct BlockRead {
-    fields: [FileField; 3],
+    fields: [TextField; 3],
     focus: usize,
     placement: BlockPlacement,
     destination: FileOffset,
@@ -31,7 +31,7 @@ pub(super) struct BlockRead {
 impl BlockRead {
     pub(super) fn new(destination: FileOffset, insert: bool) -> Self {
         Self {
-            fields: [FileField::path(), FileField::number(), FileField::number()],
+            fields: [TextField::path(), TextField::number(), TextField::number()],
             focus: 0,
             placement: if insert {
                 BlockPlacement::Insert

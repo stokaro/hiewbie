@@ -74,6 +74,32 @@ fn strings_filter_and_type_are_transactional_and_have_safe_resize() {
     assert!(!result.contains("00000001"));
     assert!(!result.contains("CP437  word!"));
     assert!(!ui.has_input_caret());
+
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::PageUp);
+    ui.paste("word*");
+    ui.paste("\x1b[21~\r");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    ui.paste("ignored");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("word*"));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.strings_scanning());
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("Caf?"));
+    key(&mut ui, KeyCode::PageUp);
+    ui.paste("word*");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("CP437  word!"));
+    assert!(!result.contains("CP437  Café"));
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

@@ -310,7 +310,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
-            browser.render(frame, area, self.editor.strings());
+            browser.render(
+                frame,
+                area,
+                self.editor.strings(),
+                &self.string_filter_history,
+            );
         } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             self.render_logical_section(frame, area, section);
         } else {
@@ -579,7 +584,12 @@ impl<S: ByteSource> Ui<S> {
             render_processing(frame, area);
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
-            browser.render(frame, area, self.editor.strings());
+            browser.render(
+                frame,
+                area,
+                self.editor.strings(),
+                &self.string_filter_history,
+            );
             return;
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
@@ -610,7 +620,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
-            picker.render(frame, area, &self.extensions);
+            picker.render(frame, area, &self.extensions, &self.extension_path_history);
             return;
         }
         match self.dialog.as_ref() {
@@ -687,7 +697,9 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
-            Some(Dialog::Integer(input)) => input.render(frame, area),
+            Some(Dialog::Integer(input)) => {
+                input.render(frame, area, &self.integer_value_histories)
+            }
             Some(Dialog::IntegerChoice(index)) => {
                 super::integer_edit::render_choices(frame, area, *index)
             }
@@ -1721,29 +1733,6 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
 
     if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {
         frame.render_widget(Paragraph::new(error).style(panel), row(content, 1));
-    }
-}
-
-pub(super) fn render_patterned_field(
-    frame: &mut Frame<'_>,
-    field: Rect,
-    input: &str,
-    style: Style,
-    active: bool,
-) {
-    if field.width == 0 {
-        return;
-    }
-    let entry = escaped_text(input);
-    let tail = visible_tail(&entry, field.width.saturating_sub(u16::from(active)));
-    let width = Span::raw(tail).width() as u16;
-    let fill = "░".repeat(usize::from(field.width - width));
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![Span::raw(tail), Span::raw(fill)])).style(style),
-        field,
-    );
-    if active {
-        frame.set_cursor_position((field.x + width, field.y));
     }
 }
 

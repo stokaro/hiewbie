@@ -1461,6 +1461,49 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
 }
 
 #[test]
+fn typed_integer_field_pastes_safely_and_recalls_only_the_same_width() {
+    let original = [0xa5; 10];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('F'));
+    let dword = KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT);
+    ui.key(dword);
+    ui.paste("1A");
+    ui.paste("2\r\x1b[21~");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("FFFF");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    assert_eq!(bytes(&mut ui), original);
+    assert_eq!(ui.pending_nibble, Some(0xf));
+    key(&mut ui, KeyCode::Enter);
+    let mut updated = original;
+    updated[..4].copy_from_slice(&0x1a_u32.to_le_bytes());
+    assert_eq!(bytes(&mut ui), updated);
+
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+
+    ui.key(dword);
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("1A"));
+    assert_eq!(bytes(&mut ui), updated);
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn goto_field_preserves_accepted_history_and_nested_caret() {
     let raw = [0x90; 64];
     let mut ui = ui(&raw);
@@ -2480,7 +2523,31 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
 
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(4));
-    type_text(&mut ui, "65001");
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    assert!(!ui.has_input_caret());
+    ui.paste("65001");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("codepage:1251░"));
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Right);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((47, 12));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((47, 12));
+    ui.paste("1\r");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("codepage:1251░"));
+    key(&mut ui, KeyCode::PageUp);
+    ui.paste("65001");
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((51, 12));
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Enter);
     let view = screen(&mut ui, 80, 25);
@@ -6343,7 +6410,7 @@ fn text_utf8_replaces_directional_controls_and_keeps_malformed_bytes_visible() {
 fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_context() {
     let mut ui = ui(&[0x10, 0x20, 0x30]);
     let directory = tempfile::tempdir().unwrap();
-    let manifest = directory.path().join("example.hxe");
+    let manifest = directory.path().join("café.hxe");
     std::fs::write(
         &manifest,
         "hiewbie-extension 1\nid=example\nname=Test complement\noperation=invert-block\n",
@@ -6364,9 +6431,26 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     }
     let _ = screen(&mut ui, 2, 3);
     key(&mut ui, KeyCode::F(2));
-    type_text(&mut ui, manifest.to_str().unwrap());
+    let path = manifest.to_str().unwrap();
+    ui.paste(&format!("{path}\n"));
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    ui.paste(path);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("bad.hxe");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("café.hxe"));
+    assert!(!screen(&mut ui, 80, 25).contains("Test complement"));
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Test complement"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("café.hxe"));
+    key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), [0x10, 0x20, 0x30]);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), [0xef, 0xdf, 0xcf]);

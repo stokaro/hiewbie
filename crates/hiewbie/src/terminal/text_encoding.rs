@@ -1,3 +1,4 @@
+use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
@@ -232,55 +233,27 @@ pub(super) struct EncodingPicker {
     help: Option<Help>,
     chart: Option<ByteChart>,
     code_page: Option<CodePageInput>,
+    entered_page: bool,
 }
 
 struct CodePageInput {
-    digits: String,
-    replace: bool,
-    invalid: bool,
+    field: TextField,
+    error: Option<&'static str>,
 }
 
 impl CodePageInput {
     fn new(number: u16) -> Self {
         Self {
-            digits: number.to_string(),
-            replace: true,
-            invalid: false,
+            field: TextField::code_page(number),
+            error: None,
         }
     }
 
-    fn update(&mut self, key: KeyEvent) -> bool {
-        if self.invalid {
-            if matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
-                self.invalid = false;
-            }
-            return true;
-        }
-        match key.code {
-            KeyCode::Esc => return false,
-            KeyCode::Char(digit) if key.modifiers.is_empty() && digit.is_ascii_digit() => {
-                if self.replace {
-                    self.digits.clear();
-                }
-                self.replace = false;
-                if self.digits.len() < CODE_PAGE_DIGITS {
-                    self.digits.push(digit);
-                }
-            }
-            KeyCode::Backspace => {
-                self.replace = false;
-                self.digits.pop();
-            }
-            _ => {}
-        }
-        true
-    }
-
-    fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+    fn render(&self, frame: &mut Frame<'_>, area: Rect, history: &History<String>) {
         let display = dialog_surface_with_tinted_shadow(frame, area, 31, 5, "", PANEL).content;
         let label = "  Unicode codepage:";
         if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
-            let content = format!("{:░<5}", self.digits);
+            let content = format!("{:░<CODE_PAGE_DIGITS$}", self.field.text());
             frame.render_widget(
                 Paragraph::new(Line::from(vec![
                     Span::raw(label),
@@ -289,15 +262,15 @@ impl CodePageInput {
                 .style(PANEL),
                 row(display, 0),
             );
-            if !self.invalid {
-                frame.set_cursor_position((
-                    display.x + (label.len() + self.digits.len()) as u16,
-                    display.y,
-                ));
+            if self.error.is_none()
+                && let Some(caret) = self.field.active_caret()
+            {
+                frame.set_cursor_position((display.x + (label.len() + caret) as u16, display.y));
             }
         }
-        if self.invalid {
-            render_search_notice(frame, area, "Invalid codepage");
+        self.field.render_history(frame, area, history);
+        if let Some(error) = self.error {
+            render_search_notice(frame, area, error);
         }
     }
 }
@@ -316,7 +289,26 @@ impl EncodingPicker {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        self.code_page.as_ref().is_some_and(|input| !input.invalid)
+        self.help.is_none()
+            && self
+                .code_page
+                .as_ref()
+                .is_some_and(|input| input.error.is_none() && !input.field.browsing_history())
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.code_page
+            .as_ref()
+            .filter(|_| self.has_caret())
+            .map(|input| input.field.limit())
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret()
+            && let Some(input) = &mut self.code_page
+        {
+            input.error = input.field.paste(data).err();
+        }
     }
 
     pub(super) fn help(&mut self) -> Option<&mut Help> {
@@ -371,6 +363,7 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             chart: None,
             code_page: None,
+            entered_page: false,
         }));
     }
 
@@ -385,21 +378,33 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(input) = &mut picker.code_page {
-            if key.modifiers.is_empty() && key.code == KeyCode::Enter && !input.invalid {
+            if input.error.is_some() {
+                if cancel || key.code == KeyCode::Enter {
+                    input.error = None;
+                }
+            } else if input.field.history_key(key, &self.code_page_history) {
+                // The history panel owns Enter and Esc until it closes.
+            } else if cancel {
+                picker.code_page = None;
+            } else if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+                picker.help = Some(Help::new(HelpTopic::StringInput));
+            } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 match input
-                    .digits
+                    .field
+                    .text()
                     .parse::<u16>()
                     .ok()
                     .filter(|&number| code_page(number).is_some())
                 {
                     Some(number) => {
                         picker.selected.page = number;
+                        picker.entered_page = true;
                         picker.code_page = None;
                     }
-                    None => input.invalid = true,
+                    None => input.error = Some("Invalid codepage"),
                 }
-            } else if is_control_char(key, 'c') || !input.update(key) {
-                picker.code_page = None;
+            } else if let Err(error) = input.field.edit(key) {
+                input.error = Some(error);
             }
             self.dialog = Some(Dialog::TextEncoding(picker));
             return;
@@ -465,7 +470,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Ok(PickerFunction::Alignment)) => picker.selected.odd = !picker.selected.odd,
                 Some(Ok(PickerFunction::Next)) => {
                     picker.selected.index = picker.choices[(picker.initial + 1) % (last + 1)];
-                    self.apply_text_encoding(picker.selected);
+                    self.apply_text_encoding(&picker);
                     return;
                 }
                 Some(Ok(PickerFunction::Table)) => {
@@ -481,7 +486,7 @@ impl<S: ByteSource> Ui<S> {
                     KeyCode::PageUp | KeyCode::Home => highlighted = 0,
                     KeyCode::PageDown | KeyCode::End => highlighted = last,
                     KeyCode::Enter => {
-                        self.apply_text_encoding(picker.selected);
+                        self.apply_text_encoding(&picker);
                         return;
                     }
                     _ => {}
@@ -492,7 +497,11 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::TextEncoding(picker));
     }
 
-    fn apply_text_encoding(&mut self, selected: EncodingSelection) {
+    fn apply_text_encoding(&mut self, picker: &EncodingPicker) {
+        let selected = picker.selected;
+        if picker.entered_page && selected.index == LEGACY_UNICODE {
+            self.code_page_history.remember(selected.page.to_string());
+        }
         self.text.encoding.select(selected);
         if selected.index == LEGACY_UNICODE {
             let offset = self.editor.cursor().get();
@@ -676,7 +685,7 @@ impl<S: ByteSource> Ui<S> {
             );
         }
         if let Some(input) = &picker.code_page {
-            input.render(frame, area);
+            input.render(frame, area, &self.code_page_history);
         }
     }
 }

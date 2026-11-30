@@ -876,6 +876,25 @@ establishes selected export transitions. Recovery copies and patch exports
 are hiewbie workflows. HIEW import field editing and file-field history
 remain unmeasured.
 
+CodePg, the extracted-strings filter, the extension manifest path, and typed
+integer values also use the shared native field editor. These are hiewbie
+results. Original editing, history, and clipboard behavior in these four
+prompts still need matched captures.
+
+| Field | Input and initial edit mode | When history records a value |
+| --- | --- | --- |
+| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | After the selected Unicode table is applied |
+| String filter | Unicode scalar values up to the filter limit. The caret starts at the end and inserts by default. | After a valid filter starts a collection |
+| Manifest path | UTF-8, up to 4096 bytes. The field starts empty in overwrite mode. | After the local manifest is loaded and accepted |
+| Dword or Qword value | ASCII, up to 32 bytes. The first edit by typing or paste replaces the preset. | After a checked integer is accepted, with separate histories by width |
+
+These fields support caret motion, clear, trim to end, Insert, and Page Down
+history. Histories hold up to 32 accepted entries per field for the session.
+Enter in history recalls an entry without confirming it. Esc closes nested
+Help, history, or the CodePg error notice before canceling the field. Paste is
+bounded field data and validates before it changes the draft. F1 opens field
+Help while the prompt is active.
+
 H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
