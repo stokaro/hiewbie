@@ -54,6 +54,7 @@ pub(super) enum HelpTopic {
     IntegerValue,
     Strings,
     Patches,
+    PatchReplace,
     Calculator,
 }
 
@@ -81,6 +82,7 @@ impl HelpTopic {
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::Patches => "[Patches]",
+            Self::PatchReplace => "[Replace patch file]",
             Self::Calculator => "[Calculator]",
         }
     }
@@ -108,6 +110,7 @@ impl HelpTopic {
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
+            Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
     }
@@ -829,7 +832,7 @@ const PATCH_REVIEW: &[Entry] = &[
     key("Home / End", "Select the first or last range"),
     key("Enter / G", "Visit the changed range in the document"),
     key("Ctrl-U", "Return from the document to this review"),
-    key("F2 / E", "Export a versioned SHA-256 checked patch"),
+    key("E", "Export a versioned SHA-256 checked patch"),
     key("Escape", "Cancel the active prompt or close the review"),
     key("Export", "Source bytes and pending edits remain unchanged"),
     key(
@@ -837,6 +840,12 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const PATCH_REPLACE: &[Entry] = &[
+    key("Y", "Replace the existing patch file"),
+    key("N", "Return to the destination field"),
+    key("Escape", "Cancel export and return to the patch review"),
 ];
 
 const ASSEMBLY: &[Entry] = &[

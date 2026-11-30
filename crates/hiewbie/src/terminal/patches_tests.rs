@@ -117,7 +117,7 @@ fn help_export_cancel_and_paste_keep_the_active_transaction() {
     key(&mut ui, KeyCode::F(2));
     type_text(&mut ui, "review.patch");
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Patches]"));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
     assert!(!ui.has_input_caret());
     key(&mut ui, KeyCode::Esc);
     let prompt = screen(&mut ui, 80, 25);
@@ -142,7 +142,24 @@ fn export_confirmation_and_progress_are_modal_and_do_not_save_the_document() {
     ui.pending_nibble = Some(3);
     let generation = ui.editor.document().generation();
     open(&mut ui);
-    key(&mut ui, KeyCode::F(2));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("2Export")
+    );
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Export a versioned SHA-256 checked patch"));
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
+    assert!(
+        !screen(&mut ui, 80, 25)
+            .lines()
+            .last()
+            .unwrap()
+            .contains("2Export")
+    );
     type_text(&mut ui, "first.patch");
     control(&mut ui, KeyCode::Char('u'));
     type_text(&mut ui, "next.patch");
@@ -157,6 +174,11 @@ fn export_confirmation_and_progress_are_modal_and_do_not_save_the_document() {
     ui.confirm_patch_output();
     assert!(screen(&mut ui, 80, 25).contains("File exists"));
     assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Replace the existing patch file"));
+    assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::Continue);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("File exists"));
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert_eq!(
         key(&mut ui, KeyCode::Char('y')),

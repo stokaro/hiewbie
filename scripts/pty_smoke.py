@@ -2785,8 +2785,7 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(F4 + F2 + RIGHT * 2 + F3 + b"58A", "Stage X at byte two and leave a pending A nibble")
         session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Pending patches")
         session.send(b"\x1bOP", "Open patch Help", expect_output=b"[Patches]")
-        session.send(ESC, "Return to review without losing the pending nibble")
-        session.send(F2, "Open patch export", expect_output=b"precondition;")
+        session.send(b" ", "Open patch export from Help", expect_output=b"precondition;")
         session.send(b"cancel.hbp", "Enter a disposable destination")
         session.send(ESC, "Cancel the export prompt")
         if (directory / "cancel.hbp").exists():

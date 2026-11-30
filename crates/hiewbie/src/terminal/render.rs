@@ -982,13 +982,8 @@ impl<S: ByteSource> Ui<S> {
             browser.render_functions(frame, area);
             return;
         }
-        if matches!(self.dialog, Some(Dialog::Patches(_))) {
-            let mut labels = [""; 12];
-            if !self.patch_export_in_progress {
-                labels[0] = "Help";
-                labels[1] = "Export";
-            }
-            render_full_function_bar(frame, area, &labels, &[]);
+        if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
+            browser.render_functions(frame, area, self.patch_export_in_progress);
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
