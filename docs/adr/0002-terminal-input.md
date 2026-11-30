@@ -246,6 +246,13 @@ explicitly forwards these two combinations. The editor keeps its full Kitty
 key reporting for standalone modifier hints on supporting terminals.
 [iTerm2 keyboard mapper](https://github.com/gnachman/iTerm2/blob/v3.7.9/sources/Keyboard/iTermModernKeyMapper.swift)
 
+A separate iTerm2 3.7.9 trial confirmed physical Cmd-arrow navigation after the user
+approved a session-local `Keyboard Map` override with **Allow Once**. The
+normal startup path leaves the terminal's key bindings alone. A user can
+install the optional profile once for future sessions without an approval
+prompt on every launch.
+[iTerm2 session profile properties](https://iterm2.com/3.7/documentation-escape-codes.html)
+
 The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
 OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose
 Shift+F1 from the menu. Each session opened Decoder and raw addressing and
