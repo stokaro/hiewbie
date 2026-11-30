@@ -45,6 +45,10 @@ impl Input {
         }
     }
 
+    pub(super) fn is_windows_console(&self) -> bool {
+        self.console.is_some()
+    }
+
     pub(super) fn next(&self, timeout: Duration) -> io::Result<Option<InputEvent>> {
         if let Some(console) = &self.console {
             let start = std::time::Instant::now();

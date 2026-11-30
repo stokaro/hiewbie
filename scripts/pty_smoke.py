@@ -191,6 +191,7 @@ class PtySession:
         additional_files: tuple[str, ...] = (),
         editor_options: tuple[str, ...] = (),
         kitty_keyboard: bool = False,
+        answer_keyboard_query: bool = True,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -201,6 +202,7 @@ class PtySession:
         self.additional_files = additional_files
         self.editor_options = editor_options
         self.kitty_keyboard = kitty_keyboard
+        self.answer_keyboard_query = answer_keyboard_query
         self.keyboard_query_answered = False
         self.master: int | None = None
         self.slave: int | None = None
@@ -330,7 +332,11 @@ class PtySession:
                 self.fail(f"terminal output exceeded {MAX_OUTPUT_BYTES} bytes")
             self.output.extend(chunk)
             self.event("o", self.decoder.decode(chunk))
-            if not self.keyboard_query_answered and b"\x1b[?u\x1b[c" in self.output:
+            if (
+                self.answer_keyboard_query
+                and not self.keyboard_query_answered
+                and b"\x1b[?u\x1b[c" in self.output
+            ):
                 self.keyboard_query_answered = True
                 reply = b"\x1b[?62;52;c"
                 if self.kitty_keyboard:
@@ -1844,6 +1850,49 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def terminal_key_report(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    for kitty in (True, False):
+        with PtySession(
+            binary,
+            path,
+            "terminal key diagnostic",
+            start_in_picker=True,
+            editor_options=("--key-report",),
+            kitty_keyboard=kitty,
+            answer_keyboard_query=kitty,
+        ) as session:
+            expected_transport = b"Kitty (CSI-u)" if kitty else b"legacy VT"
+            if expected_transport not in session.output:
+                session.settle(require_output=True, output_marker=(0, expected_transport))
+            if kitty:
+                session.send(b"\x1b[57441u", "Press Left Shift", expect_output=b"LeftShift")
+                session.send(b"\x1b[57441;2:3u", "Release Left Shift", expect_output=b"Release")
+                session.send(b"\x1b[", "Send the first fragment of CSI-u", require_output=False)
+                session.send(b"97;3:2u", "Complete a repeat of Alt+A", expect_output=b"Repeat")
+            else:
+                session.send(b"\x1ba", "Legacy Alt+A", expect_output=b"ALT")
+                session.send(SHIFT_F7, "Legacy Shift+F7", expect_output=b"F(7)")
+            secret = b"paste-must-not-appear"
+            session.send(
+                b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
+                "Report bracketed paste without its bytes",
+                expect_output=b"bracketed",
+            )
+            escape = b"\x1b[27u" if kitty else ESC
+            session.send(escape, "Report Esc alone", expect_output=b"code=Esc")
+            session.send(escape, "Print the report to the restored terminal", expect_exit=True)
+            session.finish()
+            restored = session.output.rfind(b"\x1b[?1049l")
+            report = session.output[restored:]
+            for text in (b"terminal key report", expected_transport, b"code=Esc", b"content omitted"):
+                if text not in report:
+                    session.fail(f"missing report entry {text!r} after terminal restoration")
+            if secret in session.output or path.name.encode() in session.output:
+                session.fail("the diagnostic exposed paste or file data")
+            session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def unix_job_control(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
@@ -2833,6 +2882,8 @@ def main() -> int:
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            terminal_key_report(binary, root / "key-report")
+            print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_job_control(binary, root / "job-control")
             print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)

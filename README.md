@@ -137,8 +137,12 @@ retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
 Unicode document. A single pending hex digit never changes a byte. Bracketed
 paste is recognized and rejected. macOS function keys may require Fn; the Ctrl
-alternatives avoid changing system keyboard settings. Detailed behavior and
-terminal gaps are in [the input decision](docs/adr/0002-terminal-input.md).
+alternatives avoid changing system keyboard settings. Run
+`hiewbie --key-report` in the affected terminal, press the keys you want to
+test, then press Esc twice to print the negotiated protocol and decoded
+events. The report omits bracketed paste contents. See
+[the input decision](docs/adr/0002-terminal-input.md) for terminal behavior and
+remaining gaps.
 In Code edit mode, digits write bytes, Backspace cancels a pending digit or
 restores the previous byte and moves there, and vertical movement uses the byte
 grid rather than instruction rows. Backspace in Code view returns from a branch.

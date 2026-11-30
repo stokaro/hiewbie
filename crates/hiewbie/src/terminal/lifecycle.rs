@@ -27,7 +27,7 @@ use super::{input::Input, windows_cursor};
 #[cfg(unix)]
 mod signals;
 
-pub(super) fn finish(result: io::Result<()>) -> io::Result<()> {
+pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
     #[cfg(unix)]
     {
         signals::finish(result)
@@ -196,6 +196,18 @@ impl TerminalGuard {
         }
         #[cfg(windows)]
         self.input.next(timeout)
+    }
+
+    pub(super) fn keyboard_transport(&self) -> &'static str {
+        #[cfg(unix)]
+        if self.acquired.contains(&Mode::KeyboardEnhancement) {
+            return "Kitty (CSI-u)";
+        }
+        #[cfg(windows)]
+        if self.input.is_windows_console() {
+            return "Windows console input";
+        }
+        "legacy VT"
     }
 
     pub(super) fn wait_for_input(&mut self) -> io::Result<InputEvent> {

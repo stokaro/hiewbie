@@ -671,13 +671,26 @@ reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
 No macro file was supplied, and its serialization format is not documented.
-Record the first macro through Hiew itself before using startup playback; do not
-invent a macro encoding. Screen-export format also needs an initial capture.
-The native hiewbie command explicitly labels its output UTF-8 with LF line
-endings. Its [terminal replay](../evidence/native-screen.cast) records hiewbie.
-On Windows, a future runner can use console input/output APIs to deliver keys,
-capture cells, and verify file changes. That runner and native reference results
-remain open work, not delivered automation in this change.
+Record the first macro through Hiew itself before using startup playback.
+
+A Windows Server Core ConPTY run observed Alt-P in HIEW 8.63 using a generated
+file with an ASCII prefix and repeated runs of every byte value. Alt-P opened
+a filename prompt with an explicit clipboard destination. Enter on an empty
+path dismissed the prompt. A typed filename saved the captured body from before
+the prompt, omitting the title, function-key row, and left gutter. This produced
+23 rows of 79 bytes in Text and Hex at 80×25, and 27 rows of 99 bytes in Decode
+at 100×29. Every row, including the last, ended in CRLF. The rows retained
+trailing spaces. They used a single byte per cell. The observed high bytes
+matched the CP437 glyphs, the house glyph used byte 0x7f, and DOS glyphs for
+bytes 0x01–0x1f became spaces. Applying these rules to the captured viewport
+reproduced all three output files byte for byte. Other Windows OEM settings,
+clipboard output, overwrite confirmation, and capture from a nested dialog
+remain unmeasured.
+
+The native hiewbie command currently labels its full-frame output UTF-8 and
+uses LF line endings. Its [terminal replay](../evidence/native-screen.cast)
+records hiewbie. The reference body format and exact expected bytes on
+generated fixtures are tracked by [#35](https://github.com/stokaro/hiewbie/issues/35).
 
 Keep the original program and full screen captures local. Public test fixtures
 should be generated; publish independently written expectations and sanitized

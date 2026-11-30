@@ -40,6 +40,7 @@ Options:
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
+      --key-report    Inspect terminal key delivery without opening a file
       --capabilities  Report compiled features, backends, and limitations
       --json          Emit capability schema v1 JSON (with --capabilities)
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
@@ -147,6 +148,7 @@ enum RecoveryAction {
 enum Invocation {
     Help,
     Version,
+    KeyReport,
     Capabilities {
         json: bool,
     },
@@ -162,7 +164,18 @@ enum Invocation {
 }
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
+    if args
+        .peek()
+        .is_some_and(|argument| argument == "--key-report")
+    {
+        args.next();
+        return if args.next().is_none() {
+            Ok(Invocation::KeyReport)
+        } else {
+            Err("--key-report must be used by itself".into())
+        };
+    }
     let mut paths = Vec::new();
     let mut read_only = false;
     let mut output = None;
@@ -190,6 +203,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--help" | "-h") => return Ok(Invocation::Help),
                 Some("--version" | "-V") => return Ok(Invocation::Version),
+                Some("--key-report") => return Err("--key-report must be used by itself".into()),
                 Some("--capabilities") => {
                     if capabilities {
                         return Err("--capabilities may be supplied only once".into());
@@ -1053,6 +1067,13 @@ fn main() -> ExitCode {
         Ok(Invocation::Version) => {
             println!("hiewbie {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
+        }
+        Ok(Invocation::KeyReport) => {
+            if io::stdin().is_terminal() && io::stdout().is_terminal() {
+                terminal::key_report().map_err(|error| format!("terminal key report: {error}"))
+            } else {
+                Err("--key-report requires terminal input and output".into())
+            }
         }
         Ok(Invocation::Capabilities { json }) => {
             match capability_output::write(json, &mut io::stdout().lock()) {

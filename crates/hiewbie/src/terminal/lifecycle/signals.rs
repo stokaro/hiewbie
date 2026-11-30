@@ -74,7 +74,7 @@ impl fmt::Display for Terminate {
 
 impl std::error::Error for Terminate {}
 
-pub(super) fn finish(result: io::Result<()>) -> io::Result<()> {
+pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
     if let Err(error) = &result
         && let Some(Terminate(signal)) = error.get_ref().and_then(|error| error.downcast_ref())
     {

@@ -154,10 +154,29 @@ open.
 [windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
 
+## Terminal key report
+
+Run `hiewbie --key-report` in the affected terminal, press the keys you want
+to test, then press Esc twice. The diagnostic takes no document path. It
+uses the editor's terminal guard, negotiation and input reader. The final
+report is printed after restoring the screen and modes. It includes the
+negotiated protocol, target OS and architecture, initial dimensions, known
+terminal family, SSH and tmux presence, and up to 64 recent decoded events.
+Environment variable values and bracketed paste contents are omitted. The
+first Esc appears in the report so that an ambiguous Esc can be diagnosed.
+
+The locked event decoder retains an incomplete CSI sequence starting with
+Esc plus `[` until it can finish decoding it. A bare Esc may already have
+been delivered if its bytes arrive before a later character on legacy VT.
+A received Kitty event preserves its reported press, repeat or release.
+Absent responses to keyboard negotiation time out in the locked decoder's
+two-second window and fall back to legacy VT. The report shows the events the
+editor receives. Exact VT bytes and untranslated Win32 records remain open.
+
 ## Unresolved terminal work
 
-Enhanced keyboard negotiation (Kitty/CSI-u), configurable bindings, a command
-menu/key diagnostic report, Option/Alt and modified F-key coverage, SSH/tmux,
+Configurable bindings, complete command-menu access, input bytes for
+diagnostics, broader Option/Alt and modified F-key coverage, SSH/tmux,
 Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
 remain required. macOS Fn/media keys and OS shortcuts may intercept function
 keys; users can use the documented Ctrl alternatives without changing settings.
