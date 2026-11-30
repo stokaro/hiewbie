@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::io;
 use std::rc::Rc;
+use std::time::Instant;
 
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
@@ -46,7 +47,7 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     }
 }
 
-fn bytes(ui: &mut Ui<MemorySource>) -> Vec<u8> {
+fn bytes<S: ByteSource>(ui: &mut Ui<S>) -> Vec<u8> {
     let mut output = vec![0; ui.editor.document().len() as usize];
     for (index, chunk) in output.chunks_mut(hiewbie_core::MAX_READ_BYTES).enumerate() {
         let at = FileOffset::new((index * hiewbie_core::MAX_READ_BYTES) as u64);
@@ -243,8 +244,28 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Exit);
 }
 
+fn begin_test_save(ui: &mut Ui<FileSource>) -> Option<hiewbie::file::SaveJob> {
+    let destination = SaveDestination::Original;
+    let started = destination.prepare(ui.editor.document(), false);
+    ui.complete_save_preparation(destination, started)
+}
+
+fn stage_save(ui: &mut Ui<FileSource>, save: &mut Option<hiewbie::file::SaveJob>) {
+    let mut job = staging::Job::Save(save.as_mut().unwrap());
+    let result = staging::with_events(
+        job.progress(),
+        || job.step(&mut ui.editor),
+        |_| Ok(None),
+        |_, _| Ok(()),
+    )
+    .unwrap();
+    ui.complete_save_staging(save, result);
+}
+
 #[test]
 fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
+    use hiewbie::file::PublicationPhase;
+
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("slow-save.bin");
     std::fs::write(&path, b"old bytes").unwrap();
@@ -252,40 +273,53 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     let mut ui = Ui::new(Editor::new(document, false), "slow-save.bin".into());
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "4E");
-    let mut save = ui.begin_save(SaveDestination::Original, false);
+    let mut save = begin_test_save(&mut ui);
     assert!(matches!(
-        ui.progress_save(&mut save),
-        SaveAdvance::ChangedPhase
+        ui.save_display,
+        Some(SaveDisplay::Checkpoint { copied: 0, .. })
     ));
+    assert!(screen(&mut ui, 80, 25).contains("Recording recovery checkpoint"));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
+    stage_save(&mut ui, &mut save);
+    assert!(matches!(
+        ui.save_display,
+        Some(SaveDisplay::SyncingCheckpoint)
+    ));
+    let synced = save.as_mut().unwrap().sync_checkpoint(ui.editor.document());
+    ui.complete_checkpoint_sync(&mut save, synced);
     assert!(matches!(ui.save_display, Some(SaveDisplay::Staging { .. })));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::CancelSave);
-    assert!(matches!(
-        ui.progress_save(&mut save),
-        SaveAdvance::ChangedPhase
-    ));
+    stage_save(&mut ui, &mut save);
     assert!(matches!(
         ui.save_display,
         Some(SaveDisplay::Finishing(FileWrite::Replace))
     ));
-    assert!(screen(&mut ui, 80, 25).contains("Esc cannot cancel this phase"));
+    assert!(screen(&mut ui, 80, 25).contains("Esc cancels"));
 
     let job = save.take().unwrap();
     let document = ui.editor.document();
     let (release, stalled) = std::sync::mpsc::channel();
     let mut release = Some(release);
+    let (verify, awaiting_verification) = std::sync::mpsc::channel();
+    let mut verify = Some(verify);
     let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-    let mut events = [
-        Event::Resize(62, 14),
-        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
-        Event::Key(goto),
+    let mut events = [Event::Resize(62, 14), Event::Key(goto)].into_iter();
+    let published_frame = Cell::new(false);
+    let mut late_keys = [
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
     ]
     .into_iter();
-    let mut resized = false;
+    let mut displayed = Vec::new();
     let mut deferred = VecDeque::new();
     let result = save::commit_with_events(
-        move || {
+        move |publication| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
-            job.commit(document)
+            job.commit_with_publication(document, publication, || {
+                awaiting_verification
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            })
         },
         |timeout| {
             if let Some(event) = events.next() {
@@ -296,13 +330,21 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
             if let Some(release) = release.take() {
                 release.send(()).unwrap();
             }
+            if published_frame.get() {
+                if let Some(key) = late_keys.next() {
+                    return Ok(Some(Event::Key(key)));
+                }
+                if let Some(verify) = verify.take() {
+                    verify.send(()).unwrap();
+                }
+            }
             std::thread::sleep(timeout);
             Ok(None)
         },
-        |width, height| {
-            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        |phase| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace))
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -311,15 +353,30 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
                 .iter()
                 .map(|cell| cell.symbol())
                 .collect();
-            assert!(text.contains("Finishing file replacement"));
-            assert!(text.contains("Esc cannot cancel this phase"));
-            resized = true;
+            if phase == PublicationPhase::Published {
+                assert!(text.contains("Published replacement"));
+                assert!(text.contains("Verifying saved file"));
+                assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+                assert!(hiewbie::file::recovery_pending(&path).unwrap());
+                assert!(document.is_dirty());
+                published_frame.set(true);
+            } else if phase == PublicationPhase::Preparing {
+                assert!(text.contains("Finishing file replacement"));
+                assert!(text.contains("Esc cancels"));
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+            } else {
+                assert_eq!(phase, PublicationPhase::Publishing);
+                assert!(text.contains("Esc cannot cancel this phase"));
+            }
+            displayed.push(phase);
             Ok(())
         },
         &mut deferred,
     )
     .unwrap();
-    assert!(resized);
+    assert_eq!(displayed.first(), Some(&PublicationPhase::Preparing));
+    assert_eq!(displayed.last(), Some(&PublicationPhase::Published));
+    assert_eq!(late_keys.len(), 0);
     assert!(result.is_ok());
     ui.finish_save(result);
     assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
@@ -332,13 +389,441 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
 }
 
 #[test]
+fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
+    use hiewbie::file::{PublicationPhase, SaveStart};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("old.bin");
+    std::fs::write(&path, b"AB").unwrap();
+    let original_mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "old.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let SaveStart::Staging(mut job) = SaveJob::begin(ui.editor.document(), false).unwrap() else {
+        panic!("expected a dirty document");
+    };
+    while !job.is_staged() {
+        job.step(ui.editor.document_mut()).unwrap();
+    }
+
+    let (release, paused) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let mut events = [Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))].into_iter();
+    let mut deferred = VecDeque::new();
+    let mut displayed = Vec::new();
+    let document = ui.editor.document();
+    let result = save::commit_with_events(
+        move |publication| {
+            paused.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.commit_with_publication(document, publication, || panic!("unexpected publication"))
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |phase| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
+            terminal
+                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains("Canceling save"));
+            displayed.push(phase);
+            Ok(())
+        },
+        &mut deferred,
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(displayed, [PublicationPhase::Canceled]);
+    assert!(deferred.is_empty());
+    ui.finish_write(FileWrite::Replace, result.map(CompletedWrite::Save));
+    assert!(screen(&mut ui, 80, 25).contains("Pending edits retained"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"AB");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        original_mtime
+    );
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"XB");
+}
+
+#[test]
+fn escape_during_save_preparation_discards_the_result_of_pending_io() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("save-preflight.bin");
+    std::fs::write(&path, b"AB").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "save-preflight.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let revision = ui.editor.document().revision().unwrap();
+
+    let document = ui.editor.document();
+    let (resume, blocked) = std::sync::mpsc::channel();
+    let mut resume = Some(resume);
+    let mut events = [
+        Event::Resize(66, 18),
+        Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        )),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Resize(52, 11),
+    ]
+    .into_iter();
+    let mut frames = Vec::new();
+    let result = save::prepare_with_events(
+        move || {
+            blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+            SaveDestination::Original.prepare(document, false)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(resume) = resume.take() {
+                resume.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |canceled| {
+            assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+            let mut terminal = Terminal::new(TestBackend::new(66, 18)).unwrap();
+            terminal
+                .draw(|frame| {
+                    render::render_file_preparation(frame, FilePreparation::Save, canceled)
+                })
+                .unwrap();
+            let cells: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(cells.contains(if canceled {
+                "Waiting for pending file I/O"
+            } else {
+                "Checking the save path and metadata"
+            }));
+            frames.push(canceled);
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(frames, [false, true, true]);
+    assert!(
+        ui.complete_save_preparation(SaveDestination::Original, result)
+            .is_none()
+    );
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), b"AB");
+    assert!(revision.matches(ui.editor.document()));
+    assert_eq!(bytes(&mut ui), b"XB");
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(path).unwrap(), b"XB");
+}
+
+#[test]
+fn save_staging_acknowledges_escape_while_io_is_blocked() {
+    use hiewbie::file::{SaveError, recovery_pending};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("staging.bin");
+    let original = vec![b'A'; hiewbie_core::MAX_READ_BYTES + 1];
+    std::fs::write(&path, &original).unwrap();
+    let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "staging.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let mut pending = begin_test_save(&mut ui);
+    stage_save(&mut ui, &mut pending);
+    let synced = pending
+        .as_mut()
+        .unwrap()
+        .sync_checkpoint(ui.editor.document());
+    ui.complete_checkpoint_sync(&mut pending, synced);
+    assert!(recovery_pending(&path).unwrap());
+
+    let (resume, stall) = mpsc::channel();
+    let (enter, entered) = mpsc::channel();
+    let steps = AtomicUsize::new(0);
+    let job = pending.as_mut().unwrap();
+    let mut job = staging::Job::Save(job);
+    let initial = job.progress();
+    let mut events = [
+        Event::Resize(62, 14),
+        Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        )),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Resize(50, 10),
+    ]
+    .into_iter();
+    let mut first = true;
+    let mut resume = Some(resume);
+    let mut frames = Vec::new();
+    let editor = &mut ui.editor;
+    let steps = &steps;
+    let result = staging::with_events(
+        initial,
+        move || {
+            assert_eq!(steps.fetch_add(1, Ordering::Relaxed), 0);
+            enter.send(()).unwrap();
+            stall.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.step(editor)
+        },
+        |timeout| {
+            if first {
+                first = false;
+                entered.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            if let Some(event) = events.next() {
+                return Ok(Some(event));
+            }
+            if let Some(resume) = resume.take() {
+                resume.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |progress, canceled| {
+            assert_eq!(progress, initial);
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
+            terminal
+                .draw(|frame| render::render_staging(frame, progress, canceled))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains(if canceled {
+                "Waiting for pending file I/O"
+            } else {
+                "Esc cancels"
+            }));
+            frames.push(canceled);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(steps.load(Ordering::Relaxed), 1);
+    assert_eq!(frames, [false, true, true]);
+    ui.complete_save_staging(&mut pending, result);
+    assert!(pending.is_none());
+    assert!(ui.editor.document().is_dirty());
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+
+    let mut expected = original;
+    expected[0] = b'X';
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+}
+
+#[test]
+fn escape_after_import_stages_all_bytes_prevents_applying_the_snapshot() {
+    use hiewbie::file::{BlockImport, ImportBudget, SaveError};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("destination.bin");
+    let input = directory.path().join("import.bin");
+    std::fs::write(&path, b"AB").unwrap();
+    std::fs::write(&input, b"CD").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "destination.bin".into());
+    key(&mut ui, KeyCode::Right);
+    let cursor = ui.editor.cursor();
+    let revision = ui.editor.document().revision().unwrap();
+    let mut operation = BlockImport::prepare(
+        &ui.editor,
+        &input,
+        FileOffset::new(0),
+        None,
+        BlockPlacement::Insert,
+    )
+    .unwrap();
+    operation.start(&ImportBudget::default()).unwrap();
+    ui.import_in_progress = true;
+    let mut job = staging::Job::Import(&mut operation);
+    let mut escape = Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+    let result = staging::with_events(
+        job.progress(),
+        || job.step(&mut ui.editor),
+        |timeout| {
+            if timeout.is_zero() {
+                return Ok(escape.take());
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |_, _| Ok(()),
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert!(operation.is_staged());
+    assert!(revision.matches(ui.editor.document()));
+    ui.complete_block_import(result.and_then(|()| operation.prepare_apply(&ui.editor)));
+    assert!(!ui.import_in_progress);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(bytes(&mut ui), b"AB");
+    assert!(!ui.editor.is_editing());
+    assert!(!ui.editor.document_mut().undo().unwrap());
+    assert_eq!(std::fs::read(path).unwrap(), b"AB");
+    assert_eq!(std::fs::read(input).unwrap(), b"CD");
+}
+
+#[test]
+fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("checkpoint.bin");
+    std::fs::write(&path, b"old bytes").unwrap();
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "checkpoint.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "4E");
+    let mut pending = begin_test_save(&mut ui);
+    stage_save(&mut ui, &mut pending);
+    assert_eq!(pending.as_ref().unwrap().progress(), (0, 9));
+    assert!(screen(&mut ui, 80, 25).contains("Syncing recovery checkpoint"));
+
+    let (release, parked) = std::sync::mpsc::channel();
+    let mut release = Some(release);
+    let mut events = [
+        Event::Resize(62, 14),
+        Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        )),
+        Event::Key(KeyEvent::new(KeyCode::Char('B'), KeyModifiers::NONE)),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Event::Resize(53, 12),
+    ]
+    .into_iter();
+    let mut redraws = Vec::new();
+    let job = pending.as_mut().unwrap();
+    let document = ui.editor.document();
+    let outcome = save::prepare_with_events(
+        move || {
+            parked.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.sync_checkpoint(document)
+        },
+        |timeout| {
+            if let Some(event) = events.next() {
+                assert!(!timeout.is_zero());
+                assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+                assert!(!hiewbie::file::recovery_pending(&path).unwrap());
+                return Ok(Some(event));
+            }
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+            std::thread::sleep(timeout);
+            Ok(None)
+        },
+        |canceled| {
+            let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
+            terminal
+                .draw(|frame| render::render_syncing_checkpoint(frame, canceled))
+                .unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains(if canceled {
+                "Waiting for checkpoint I/O"
+            } else {
+                "Syncing recovery checkpoint"
+            }));
+            redraws.push(canceled);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(redraws, [false, true, true]);
+    assert!(matches!(outcome, Err(SaveError::Canceled)));
+    assert!(hiewbie::file::recovery_pending(&path).unwrap());
+    ui.complete_checkpoint_sync(&mut pending, outcome);
+    assert!(pending.is_none());
+    assert!(ui.save_display.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert!(!hiewbie::file::recovery_pending(&path).unwrap());
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        modified
+    );
+
+    let read_byte = |ui: &mut Ui<FileSource>| {
+        let mut byte = [0];
+        ui.editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut byte)
+            .unwrap();
+        byte[0]
+    };
+    assert_eq!(read_byte(&mut ui), b'N');
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(read_byte(&mut ui), b'o');
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(read_byte(&mut ui), b'N');
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"Nld bytes");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn terminal_io_failure_joins_the_finishing_save() {
     let (release, stalled) = std::sync::mpsc::channel();
     let finished = std::sync::atomic::AtomicBool::new(false);
     let finished_on_worker = &finished;
     let mut deferred = VecDeque::from([KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)]);
     let error = save::commit_with_events(
-        move || {
+        move |_| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
             finished_on_worker.store(true, std::sync::atomic::Ordering::Relaxed);
             Err::<(), _>(SaveError::Unsupported("injected commit failure"))
@@ -347,7 +832,7 @@ fn terminal_io_failure_joins_the_finishing_save() {
             release.send(()).unwrap();
             Err(io::Error::other("terminal disconnected"))
         },
-        |_, _| unreachable!("no resize arrived"),
+        |_| unreachable!("no resize arrived"),
         &mut deferred,
     )
     .err()
@@ -975,6 +1460,23 @@ fn literal_search_repeats_and_long_scan_can_be_canceled() {
     assert!(screen(&mut long, 80, 25).contains("Aborted by hacker"));
     key(&mut long, KeyCode::Enter);
     assert!(long.dialog.is_none());
+}
+
+#[test]
+fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
+    let mut ui = ui(b"first\0second");
+    ui.editor
+        .start_search(SearchRequest::bytes(b"second".to_vec()).unwrap());
+    ui.report_search_progress(
+        false,
+        ViewMode::Hex,
+        Err(io::Error::other("could not start worker").into()),
+    );
+    assert!(!ui.editor.is_searching());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("Search stopped: could not start worker"));
+    assert_eq!(key(&mut ui, KeyCode::F(7)), UiAction::Continue);
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
 }
 
 #[test]
@@ -3003,6 +3505,8 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
 
     shifted(&mut ui, 5);
     key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.is_editing());
     assert_eq!(ui.editor.cursor().get(), 3);
     assert!(ui.editor.block_selection().is_none());
@@ -3038,6 +3542,8 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
         "║          Move and insert block           ║"
     );
     key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.is_inserting());
     assert_eq!(ui.editor.cursor().get(), 8);
     assert_eq!(bytes(&mut ui), b"ABFGHCDEIJKL");
@@ -3949,6 +4455,7 @@ fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
     };
 
     copy(&mut ui);
+    assert!(!ui.editor.check_block_transfer().unwrap());
     assert_eq!(
         ui.editor.block_transfer_position(),
         Some((chunk as u64, total as u64))
@@ -3963,7 +4470,9 @@ fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
     assert!(!ui.editor.document().is_dirty());
 
     copy(&mut ui);
-    ui.advance_transfer();
+    assert!(!ui.editor.check_block_transfer().unwrap());
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.block_transfer_position().is_none());
     assert!(ui.editor.is_editing());
     let tail = FileOffset::new((destination + chunk - 1) as u64);
@@ -4019,7 +4528,8 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
 
     key(&mut ui, KeyCode::Enter);
     assert!(!ui.has_input_caret());
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), [0xAB, 0x10, 0xAB, 0x10, 0xAB, 0x10]);
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
     key(&mut ui, KeyCode::Esc);
@@ -4038,7 +4548,8 @@ fn block_fill_tab_leaves_an_unfinished_hex_byte_under_the_ascii_caret() {
     assert_eq!(terminal.get_cursor_position().unwrap(), (13, 11).into());
     type_text(&mut ui, "A");
     key(&mut ui, KeyCode::Enter);
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), b"AAAAA");
 }
 
@@ -4071,7 +4582,8 @@ fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
     key(&mut ui, KeyCode::Tab);
     type_text(&mut ui, "é1");
     key(&mut ui, KeyCode::Enter);
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
 }
 
@@ -4635,9 +5147,8 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('c'));
     assert!(ui.checksum_scanning());
-    ui.advance_checksum();
     let progress = screen(&mut ui, 80, 25);
-    assert!(progress.contains("Scanned 65536 / 131073 bytes"));
+    assert!(progress.contains("Scanned 0 / 131073 bytes"));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.checksum_scanning());
     key(&mut ui, KeyCode::Esc);
@@ -4646,12 +5157,11 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     assert!(!ui.editor.is_editing());
 
     key(&mut ui, KeyCode::Char('c'));
-    while ui.checksum_scanning() {
-        ui.advance_checksum();
-    }
+    let result = pe_checksum::calculate(&mut ui.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
+    ui.complete_checksum(result);
     let ready = screen(&mut ui, 80, 25);
     assert!(ready.contains("FO 0xD8  12000000 ->"));
-    assert!(ready.contains("PE certificate table declared"));
+    assert!(ready.contains("Certificate present."));
     assert_eq!(bytes(&mut ui), original);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
@@ -4666,4 +5176,74 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     key(&mut ui, KeyCode::Esc);
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn escape_is_acknowledged_while_a_checksum_read_is_blocked() {
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::sync::mpsc;
+
+    struct SlowRead {
+        source: MemorySource,
+        started: mpsc::Sender<()>,
+        resume: mpsc::Receiver<()>,
+    }
+
+    impl ByteSource for SlowRead {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            if output.len() == MAX_READ_BYTES {
+                self.started.send(()).map_err(io::Error::other)?;
+                self.resume
+                    .recv_timeout(Duration::from_secs(3))
+                    .map_err(io::Error::other)?;
+            }
+            self.source.read_at(offset, output)
+        }
+    }
+
+    let mut bytes = pe_checksum_fixture::runtime_sample(0x8664);
+    bytes.resize(MAX_READ_BYTES * 2, 0);
+    let total = bytes.len() as u64;
+    let (started, reading) = mpsc::channel();
+    let (resume, waiting) = mpsc::channel();
+    let source = SlowRead {
+        source: MemorySource::new(bytes),
+        started,
+        resume: waiting,
+    };
+    let mut editor = Editor::new(Document::new(source), false);
+    let before = editor.document().generation();
+    let mut escape_sent = false;
+    let mut acknowledged = false;
+    let result = pe_checksum::calculate(
+        &mut editor,
+        |timeout| {
+            if !escape_sent && reading.recv_timeout(timeout).is_ok() {
+                escape_sent = true;
+                return Ok(Some(Event::Key(KeyEvent::new(
+                    KeyCode::Esc,
+                    KeyModifiers::NONE,
+                ))));
+            }
+            Ok(None)
+        },
+        |progress, canceled| {
+            assert!(canceled);
+            assert_eq!(progress, (0, total));
+            acknowledged = true;
+            resume.send(()).unwrap();
+            Ok(())
+        },
+    )
+    .unwrap();
+
+    assert!(matches!(result, Err(hiewbie::file::SaveError::Canceled)));
+    assert!(escape_sent && acknowledged);
+    assert_eq!(editor.document().generation(), before);
+    assert!(!editor.document().is_dirty());
+    assert!(!editor.is_editing());
 }

@@ -1,8 +1,6 @@
 use hiewbie_core::codepage::{cp437, pc_glyph};
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::{
-    BlockFillProgress, BlockPattern, ByteSource, MAX_BLOCK_PATTERN_BYTES, ViewMode,
-};
+use hiewbie_core::{BlockPattern, ByteSource, MAX_BLOCK_PATTERN_BYTES, ViewMode};
 use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
@@ -190,11 +188,7 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             match BlockPattern::new(&input.bytes) {
-                Ok(pattern) => {
-                    self.editor.refresh_analysis();
-                    self.edit_format = self.editor.executable().map(|image| image.format);
-                    return self.dispatch(Command::FillBlock(pattern));
-                }
+                Ok(pattern) => return self.dispatch(Command::FillBlock(pattern)),
                 Err(error) => self.notice(error.to_string()),
             }
         } else if (key.code, key.modifiers) == (KeyCode::F(7), KeyModifiers::NONE) {
@@ -215,10 +209,19 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
-    pub(super) fn advance_fill(&mut self) {
-        match self.editor.advance_block_fill() {
-            Ok(BlockFillProgress::Checking { .. }) => {}
-            Ok(BlockFillProgress::Complete { changed: true }) => {
+    pub(super) fn cancel_fill(&mut self) {
+        self.editor.cancel_block_fill();
+        self.notice("Block fill canceled");
+    }
+
+    pub(super) fn publish_fill(&mut self) {
+        let starting_format =
+            (!self.editor.is_editing()).then(|| self.editor.executable().map(|image| image.format));
+        match self.editor.publish_block_fill() {
+            Ok(true) => {
+                if let Some(format) = starting_format {
+                    self.edit_format = format;
+                }
                 self.file_access = FileAccess::Write;
                 self.clear_hex_entry();
                 self.entry_column = EntryColumn::Hex;
@@ -227,7 +230,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 self.notice("Block fill staged | F9 saves | Esc discards");
             }
-            Ok(BlockFillProgress::Complete { changed: false }) => {
+            Ok(false) => {
                 self.notice("Selected bytes already match the pattern");
             }
             Err(error) => self.notice(error.to_string()),

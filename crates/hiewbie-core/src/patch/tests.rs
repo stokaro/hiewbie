@@ -19,8 +19,17 @@ fn range(offset: u64, len: u64) -> FileRange {
 fn encode<S: ByteSource>(document: &mut Document<S>) -> Vec<u8> {
     let mut encoder = PatchEncoder::new(PatchPlan::new(document).unwrap());
     let mut output = Vec::new();
+    let (mut previous, total) = encoder.work_progress();
+    assert_eq!(previous, 0);
     loop {
-        if encoder.step(document, &mut output).unwrap() == PatchProgress::Complete {
+        let result = encoder.step(document, &mut output).unwrap();
+        let (processed, current_total) = encoder.work_progress();
+        assert_eq!(current_total, total);
+        assert!(processed >= previous && processed <= total);
+        assert!(processed - previous <= MAX_READ_BYTES as u128);
+        previous = processed;
+        if result == PatchProgress::Complete {
+            assert_eq!(processed, total);
             break;
         }
     }
@@ -412,6 +421,17 @@ fn planning_near_u64_limit_does_not_overflow_intermediate_address_sums() {
             },
         ]
     );
+    let mut encoder = PatchEncoder::new(plan);
+    let total = 2 * u128::from(u64::MAX) + 2;
+    assert_eq!(encoder.work_progress(), (0, total));
+    assert!(matches!(
+        encoder.step(&mut doc, &mut io::sink()).unwrap(),
+        PatchProgress::Progress {
+            stage: PatchStage::SourceHash,
+            ..
+        }
+    ));
+    assert_eq!(encoder.work_progress(), (MAX_READ_BYTES as u128, total));
 }
 
 #[test]

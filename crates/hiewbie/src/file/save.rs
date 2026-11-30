@@ -5,13 +5,15 @@ use super::save_faults::{Fault, fail_at};
 
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
-use super::recovery::{PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, require_new_record};
+use super::recovery::{
+    PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, checkpoint, require_new_record,
+};
 #[cfg(windows)]
 use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
-    FileSource, Fingerprint, SaveError, check_temporary_identity, checked_file_read_len,
-    read_file_at, resolved_entry, save_io,
+    FileSource, Fingerprint, Publication, SaveError, check_temporary_identity,
+    checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
 use sha2::{Digest, Sha256};
@@ -94,12 +96,18 @@ impl ByteSource for RecoveryBaseline {
     }
 }
 
+enum SaveCheckpoint {
+    Writing(Box<checkpoint::Writer>),
+    Sealed(checkpoint::ActiveCheckpoint),
+}
+
 /// A sibling temporary file owned until the edit is canceled or committed.
 pub struct SaveJob {
     revision: DocumentRevision,
     path: PathBuf,
     temporary: tempfile::NamedTempFile,
     target: SaveTarget,
+    checkpoint: Option<SaveCheckpoint>,
     sparse: bool,
     buffer: Vec<u8>,
     copied: u64,
@@ -216,11 +224,19 @@ impl SaveJob {
                 dense_bytes: document.len(),
             });
         }
+        let checkpoint = if matches!(target, SaveTarget::Replacement { .. }) {
+            Some(SaveCheckpoint::Writing(Box::new(
+                checkpoint::Writer::begin(document, &temporary, sparse)?,
+            )))
+        } else {
+            None
+        };
         Ok(Self {
             revision,
             path,
             temporary,
             target,
+            checkpoint,
             sparse,
             buffer: vec![0; MAX_READ_BYTES],
             copied: 0,
@@ -236,8 +252,16 @@ impl SaveJob {
         (self.copied, self.total)
     }
 
+    pub fn checkpoint_progress(&self) -> Option<(u64, u64)> {
+        let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.as_ref() else {
+            return None;
+        };
+        Some(writer.progress())
+    }
+
     pub const fn is_staged(&self) -> bool {
         self.copied == self.total
+            && (self.is_copy() || matches!(self.checkpoint, Some(SaveCheckpoint::Sealed(_))))
     }
 
     fn validate(&self, document: &Document<FileSource>) -> Result<(), SaveError> {
@@ -249,9 +273,53 @@ impl SaveJob {
         Ok(())
     }
 
-    /// Copy one bounded chunk. This method never replaces the original.
-    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+    pub fn checkpoint_needs_sync(&self) -> bool {
+        matches!(&self.checkpoint, Some(SaveCheckpoint::Writing(writer)) if writer.is_written())
+    }
+
+    /// Flush and publish the completed checkpoint before full-image staging.
+    /// The caller can run this on a worker with a shared document reference.
+    pub fn sync_checkpoint(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
+        let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.take_if(
+            |state| matches!(state, SaveCheckpoint::Writing(writer) if writer.is_written()),
+        ) else {
+            return Err(SaveError::Unsupported(
+                "no complete edit checkpoint to sync",
+            ));
+        };
+        self.checkpoint = Some(SaveCheckpoint::Sealed(writer.seal(document.source())?));
+        #[cfg(test)]
+        save_io(
+            "starting complete save staging",
+            fail_at(Fault::CheckpointSealed),
+        )?;
+        Ok(())
+    }
+
+    /// Advance a blocking save. Terminal callers split staging and syncing so
+    /// the checkpoint flush can run while the terminal continues polling input.
+    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.stage_step(document)?;
+        if self.checkpoint_needs_sync() {
+            self.sync_checkpoint(document)?;
+            self.stage_step(document)?;
+        }
+        Ok(())
+    }
+
+    /// Copy at most one buffer. A completed checkpoint needs a separate sync
+    /// before copying any bytes to the complete staging file.
+    pub fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.validate(document)?;
+        if let Some(SaveCheckpoint::Writing(writer)) = &mut self.checkpoint {
+            return writer.step(document, &mut self.buffer);
+        }
+        if self.checkpoint.is_none() && !self.is_copy() {
+            return Err(SaveError::Unsupported(
+                "the edit checkpoint must be restarted",
+            ));
+        }
         if self.is_staged() {
             return Ok(());
         }
@@ -270,6 +338,16 @@ impl SaveJob {
             .into());
         }
         let bytes = &self.buffer[..count];
+        #[cfg(test)]
+        if let Err(error) = fail_at(Fault::PartialWrite) {
+            write_chunk(
+                self.temporary.as_file_mut(),
+                false,
+                offset.get(),
+                &bytes[..bytes.len().min(3)],
+            )?;
+            return save_io("writing the temporary save file", Err(error));
+        }
         write_chunk(
             self.temporary.as_file_mut(),
             self.sparse,
@@ -280,11 +358,25 @@ impl SaveJob {
             digest.update(bytes);
         }
         self.copied += count as u64;
+        #[cfg(test)]
+        fail_at(Fault::StageChunkWritten)?;
         Ok(())
     }
 
     /// Finalize staging and verify the newly published file entry.
     pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
+        self.commit_with_publication(document, &Publication::default(), || {})
+    }
+
+    /// Notify the caller once the destination entry is published, before any
+    /// post-publication sync or verification. The result still governs adoption.
+    pub fn commit_with_publication(
+        self,
+        document: &Document<FileSource>,
+        publication: &Publication,
+        published: impl FnOnce(),
+    ) -> Result<SaveCommit, SaveError> {
+        publication.check_canceled()?;
         self.validate(document)?;
         if !self.is_staged() {
             return Err(SaveError::Unsupported(
@@ -295,6 +387,7 @@ impl SaveJob {
             path,
             temporary,
             target,
+            checkpoint,
             sparse,
             total,
             ..
@@ -310,23 +403,51 @@ impl SaveJob {
             "syncing the temporary save file",
             temporary.as_file().sync_all(),
         )?;
+        publication.check_canceled()?;
         match target {
             SaveTarget::Replacement {
                 digest,
                 metadata,
                 opening_modified,
             } => {
-                let pending =
-                    PendingReplacement::arm(temporary, document, digest.finalize().into())?;
-                pending
-                    .apply_metadata(&metadata, sparse)
+                let Some(SaveCheckpoint::Sealed(checkpoint)) = checkpoint.as_ref() else {
+                    return Err(SaveError::Unsupported(
+                        "the recovery checkpoint was not sealed",
+                    ));
+                };
+                let pending = PendingReplacement::arm(
+                    temporary,
+                    document,
+                    digest.finalize().into(),
+                    Some(checkpoint),
+                )?;
+                let result = publication
+                    .check_canceled()
+                    .and_then(|()| pending.apply_metadata(&metadata, sparse))
+                    .and_then(|()| publication.check_canceled())
                     .and_then(|()| metadata.verify_source(document.source()))
                     .and_then(|()| {
                         pending.replace(document.source(), |file, from, to| {
-                            metadata.rename(file, from, to)
+                            metadata.rename(file, || {
+                                #[cfg(test)]
+                                if fail_at(Fault::CancelBeforeRename).is_err() {
+                                    assert!(publication.cancel());
+                                }
+                                publication.begin_rename()?;
+                                fs::rename(from, to)
+                            })
                         })
-                    })
-                    .map_err(|error| SaveError::RecoveryRetained(Box::new(error)))?;
+                    });
+                match result {
+                    Ok(()) => {}
+                    Err(SaveError::Canceled) => {
+                        pending.discard()?;
+                        return Err(SaveError::Canceled);
+                    }
+                    Err(error) => return Err(SaveError::RecoveryRetained(Box::new(error))),
+                }
+                publication.mark_published();
+                published();
                 let mut saved = pending.finish(path)?;
                 saved.restore_modified = Some(opening_modified);
                 Ok(SaveCommit::Replacement(saved))
@@ -340,12 +461,15 @@ impl SaveJob {
                     "checking temporary file identity",
                     check_temporary_identity(&temporary),
                 )?;
-                let persisted = save_io(
-                    "creating the recovery copy without replacing an existing file",
-                    temporary
-                        .persist_noclobber(&path)
-                        .map_err(|error| error.error),
-                )?;
+                let persisted = publication.perform(|| {
+                    save_io(
+                        "creating the recovery copy without replacing an existing file",
+                        temporary
+                            .persist_noclobber(&path)
+                            .map_err(|error| error.error),
+                    )
+                })?;
+                published();
                 let verified = FileSource::from_file(path, persisted)
                     .map_err(SaveError::CopyPublishedButRefreshFailed)?;
                 Ok(SaveCommit::Copy(verified.path))
@@ -441,10 +565,5 @@ pub(super) fn write_chunk(
         "seeking to the staged data",
         output.seek(SeekFrom::Start(offset)),
     )?;
-    #[cfg(test)]
-    if let Err(error) = fail_at(Fault::PartialWrite) {
-        output.write_all(&bytes[..bytes.len().min(3)])?;
-        return save_io("writing the temporary save file", Err(error));
-    }
     save_io("writing the temporary save file", output.write_all(bytes))
 }

@@ -1292,6 +1292,65 @@ fn search_resume_survives_canceled_replacement_and_resets_after_edit() {
 }
 
 #[test]
+fn discarding_a_ready_byte_search_preserves_the_prior_repeat_and_cursor() {
+    let mut editor = Editor::new(memory(b"x--y--x"), false);
+    editor.start_search(SearchRequest::bytes(b"x".to_vec()).unwrap());
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    assert_eq!(editor.last_search_hit(), Some(offset(0)));
+    assert_eq!(editor.cursor(), offset(0));
+    editor.cancel_search();
+    assert_eq!(editor.accept_search_result().unwrap(), None);
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(6)))
+    );
+}
+
+#[test]
+fn accepting_a_ready_byte_search_rejects_a_changed_generation() {
+    let mut editor = Editor::new(memory(b"x--y"), false);
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    editor.document_mut().overwrite(offset(3), b"z").unwrap();
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::StaleSearch { .. })
+    ));
+    assert_eq!(editor.cursor(), offset(0));
+    assert_eq!(editor.last_search_hit(), None);
+    assert_eq!(editor.repeat_search(), SearchRepeat::NoQuery);
+}
+
+#[test]
+fn accepting_a_ready_search_rejects_a_different_document_with_the_same_generation() {
+    let mut editor = Editor::new(memory(b"x--y"), false);
+    editor.start_search(SearchRequest::bytes(b"y".to_vec()).unwrap());
+    assert_eq!(
+        editor.scan_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    *editor.document_mut() = memory(b"x--z");
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::Analysis(_))
+    ));
+    assert_eq!(editor.cursor(), offset(0));
+    assert_eq!(editor.last_search_hit(), None);
+}
+
+#[test]
 fn block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries() {
     let mut editor = Editor::new(memory(b"0123456789"), true);
     editor.dispatch(Command::Goto(offset(5))).unwrap();
@@ -1466,6 +1525,51 @@ fn block_fill_is_one_reversible_edit_with_original_byte_provenance() {
     assert_eq!(logical(editor.document_mut()), b"01\xAB\xCD\xAB\xCD\xAB789");
     editor.dispatch(Command::DiscardEdit).unwrap();
     assert_eq!(logical(editor.document_mut()), b"0123456789");
+}
+
+#[test]
+fn checked_block_edits_reject_stale_interpretation_before_publication() {
+    for transfer in [None, Some(BlockTransfer::Copy), Some(BlockTransfer::Move)] {
+        let original = b"ABCDEFGHIJKL";
+        let mut editor = Editor::new(memory(original), false);
+        editor.dispatch(Command::Goto(offset(2))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(4))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(8))).unwrap();
+        let revision = editor.document().revision().unwrap();
+        if let Some(transfer) = transfer {
+            editor
+                .start_block_transfer(transfer, BlockPlacement::Overwrite)
+                .unwrap();
+            assert!(editor.publish_block_transfer().is_err());
+            assert!(editor.check_block_transfer().unwrap());
+        } else {
+            editor
+                .dispatch(Command::FillBlock(BlockPattern::new(&[0xfa]).unwrap()))
+                .unwrap();
+            assert!(editor.publish_block_fill().is_err());
+            assert!(editor.check_block_fill().unwrap());
+        }
+        assert!(revision.matches(editor.document()));
+        let selection = editor.block_selection();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(
+                crate::instructions::DecodeMode::X86_16,
+            )))
+            .unwrap();
+        let publication = if transfer.is_some() {
+            editor.publish_block_transfer()
+        } else {
+            editor.publish_block_fill()
+        };
+        assert!(publication.is_err());
+        assert!(revision.matches(editor.document()));
+        assert_eq!(editor.block_selection(), selection);
+        assert_eq!(editor.cursor(), offset(8));
+        assert!(!editor.is_editing());
+        assert_eq!(logical(editor.document_mut()), original);
+    }
 }
 
 #[test]

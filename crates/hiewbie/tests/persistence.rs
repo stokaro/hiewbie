@@ -671,6 +671,96 @@ mod windows {
     }
 
     #[test]
+    fn a_windows_source_sharing_violation_preserves_recovery_and_allows_an_exact_retry() {
+        use hiewbie::file::{Publication, PublicationPhase};
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const SHARE_READ_AND_WRITE: u32 = 3;
+        const DELETE_ACCESS: u32 = 0x0001_0000;
+        const ERROR_ACCESS_DENIED: i32 = 5;
+        const ERROR_SHARING_VIOLATION: i32 = 32;
+        const ORIGINAL: &[u8] = b"header--tail";
+        const TARGET: &[u8] = b"header!!!Tail";
+        let (directory, path, mut document) = fixture(ORIGINAL);
+        let identity = same_file::Handle::from_path(&path).unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        document.insert_fill(FileOffset::new(6), 3, b'!').unwrap();
+        document.delete(FileOffset::new(9), 2).unwrap();
+        document.overwrite(FileOffset::new(9), b"T").unwrap();
+        let mut job = start_save(&document);
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        let open_for_delete = || {
+            fs::OpenOptions::new()
+                .access_mode(DELETE_ACCESS)
+                .open(&path)
+        };
+        drop(open_for_delete().unwrap());
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(&path)
+            .unwrap();
+        assert_eq!(
+            open_for_delete().unwrap_err().raw_os_error(),
+            Some(ERROR_SHARING_VIOLATION),
+        );
+        let publication = Publication::default();
+        let Err(error) = job.commit_with_publication(&document, &publication, || {
+            panic!("the locked destination was reported as published");
+        }) else {
+            panic!("replacement bypassed the original file's deny-delete sharing mode");
+        };
+        let SaveError::RecoveryRetained(inner) = &error else {
+            panic!("sharing violation should retain recovery: {error}");
+        };
+        let SaveError::Io(io_error) = inner.as_ref() else {
+            panic!("expected a native replacement error: {inner}");
+        };
+        let native = io_error.get_ref().unwrap().source().unwrap();
+        // NTFS may report access denied from replacement with an open target.
+        assert!(
+            matches!(
+                native
+                    .downcast_ref::<std::io::Error>()
+                    .unwrap()
+                    .raw_os_error(),
+                Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+            ),
+            "{error}",
+        );
+        assert_eq!(publication.phase(), PublicationPhase::Publishing);
+        assert_eq!(same_file::Handle::from_path(&path).unwrap(), identity);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+        assert_eq!(fs::read(&path).unwrap(), ORIGINAL);
+        drop(identity);
+        drop(reader);
+
+        assert!(SaveJob::begin(&document, false).is_err());
+        let recovery = Recovery::open(&path).unwrap();
+        assert_eq!(recovery.state().unwrap(), RecoveryState::Prepared);
+        let output = directory.path().join("recovered.bin");
+        assert_eq!(recovery.copy(&output).unwrap(), RecoveryState::Prepared);
+        assert_eq!(fs::read(&output).unwrap(), TARGET);
+        assert_eq!(recovery.clear().unwrap(), RecoveryState::Prepared);
+        assert_eq!(fs::read(&path).unwrap(), ORIGINAL);
+        assert!(document.is_dirty());
+        assert!(document.undo().unwrap());
+        assert!(document.redo().unwrap());
+
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert_eq!(fs::read(&path).unwrap(), TARGET);
+        assert_eq!(fs::read(&output).unwrap(), TARGET);
+        assert_eq!(document.len(), TARGET.len() as u64);
+        assert!(!document.is_dirty());
+        assert!(!document.undo().unwrap());
+        assert!(Recovery::open(&path).is_err());
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    #[test]
     fn windows_refuses_an_integrity_label_the_stage_cannot_preserve() {
         let (directory, path, document) = fixture(b"original");
         drop(document);
@@ -1313,6 +1403,7 @@ mod unix {
         const MIB: u64 = 1024 * 1024;
         const INSERT: u64 = (1 << 32) + 17;
         const RUN: u64 = 16 * MIB;
+        const SOURCE_LEN: u64 = INSERT + RUN + MIB;
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sparse.bin");
         {
@@ -1322,7 +1413,7 @@ mod unix {
             file.write_all(b"tail").unwrap();
             // Settle data extents before creating the trailing sparse region.
             file.sync_all().unwrap();
-            file.set_len(INSERT + MIB).unwrap();
+            file.set_len(SOURCE_LEN).unwrap();
             file.sync_all().unwrap();
         }
         let original_allocation = allocated_bytes(&path);
@@ -1331,14 +1422,58 @@ mod unix {
             "fixture allocated {original_allocation} bytes"
         );
         let mut document = Document::new(FileSource::open(&path).unwrap());
-        document
-            .insert_fill(FileOffset::new(INSERT), RUN, 0x5a)
-            .unwrap();
+        let apply = |document: &mut Document<FileSource>| {
+            document
+                .insert_fill(FileOffset::new(INSERT), RUN, 0x5a)
+                .unwrap();
+            document
+                .overwrite(FileOffset::new(INSERT + RUN), b"TAIL")
+                .unwrap();
+            document
+                .delete(FileOffset::new(INSERT + RUN + MIB), RUN)
+                .unwrap();
+        };
+        let sample = |document: &mut Document<FileSource>, offset| {
+            let mut edge = [0; 4];
+            assert_eq!(
+                document
+                    .read_at(FileOffset::new(offset), &mut edge)
+                    .unwrap(),
+                4
+            );
+            edge
+        };
+        apply(&mut document);
+        assert_eq!(document.len(), SOURCE_LEN);
+        assert_eq!(sample(&mut document, INSERT), [0x5a; 4]);
+        assert_eq!(sample(&mut document, INSERT + RUN), *b"TAIL");
+        assert!(document.undo().unwrap());
+        assert_eq!(document.len(), SOURCE_LEN + RUN);
+        assert!(document.undo().unwrap());
+        assert_eq!(sample(&mut document, INSERT + RUN), *b"tail");
+        assert!(document.undo().unwrap());
+        assert_eq!(sample(&mut document, INSERT), *b"tail");
+        assert!(!document.undo().unwrap());
+        for _ in 0..3 {
+            assert!(document.redo().unwrap());
+        }
+        assert!(!document.redo().unwrap());
+        assert_eq!(document.len(), SOURCE_LEN);
+        assert_eq!(sample(&mut document, INSERT + RUN), *b"TAIL");
+        document.discard();
+        assert!(!document.is_dirty());
+        assert!(!document.undo().unwrap());
+        assert!(!document.redo().unwrap());
+        assert_eq!(document.len(), SOURCE_LEN);
+        assert_eq!(sample(&mut document, INSERT), *b"tail");
+        assert_eq!(allocated_bytes(&path), original_allocation);
+
+        apply(&mut document);
         let replacement = save_document(&mut document).unwrap();
         assert!(document.is_dirty());
         document.rebase(replacement);
         assert!(!document.is_dirty());
-        assert_eq!(document.len(), INSERT + RUN + MIB);
+        assert_eq!(document.len(), SOURCE_LEN);
         let saved_allocation = allocated_bytes(&path);
         assert!(
             saved_allocation <= RUN + MIB,
@@ -1361,7 +1496,7 @@ mod unix {
             assert!(buffer.iter().all(|&byte| byte == 0x5a));
         }
         saved.read_exact(&mut edge).unwrap();
-        assert_eq!(&edge, b"tail");
+        assert_eq!(&edge, b"TAIL");
         saved.seek(SeekFrom::Start(document.len() - 4)).unwrap();
         saved.read_exact(&mut edge).unwrap();
         assert_eq!(edge, [0; 4]);

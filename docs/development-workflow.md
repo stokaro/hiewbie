@@ -31,6 +31,15 @@ The x64 Linux native CI job also runs this test. The fixture stores less than
 an independent expected checksum, cancellation, and rejection of a preview
 after the document changes.
 
+The x64 Linux job also exercises structural history and exact replacement on a
+sparse source beyond 4 GiB. It inserts and deletes 16 MiB ranges, overwrites
+shifted source bytes, checks undo, redo, and discard, and verifies the final
+file's allocated size. Run it on a Unix filesystem that supports sparse files:
+
+```sh
+cargo test --release --locked -p hiewbie --test persistence -- --ignored --exact unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib
+```
+
 The x64 Windows job also saves a sparse file beyond 4 GiB and checks its bytes
 and physical allocation. Run this fixture on an NTFS volume with:
 
@@ -95,6 +104,35 @@ cargo build --locked --package hiewbie
 python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
+
+The sparse save scenario waits for checkpoint-sync feedback and partial
+full-image staging, then requires Escape to report completed cancellation
+within one second, including PTY settling. It verifies the source entry,
+bytes, length, and mtime, and retries the retained edit. The stalled checkpoint
+worker test separately checks that the terminal acknowledges cancellation and
+redraws before the filesystem call returns. The staged save tests also cancel
+during final checks and immediately before rename. They check the original
+entry, pending transaction, journal cleanup, and exact retry. A separate test
+asserts that a cancellation request after publication waits for verification.
+The staging worker test stalls a chunk and checks cancellation and resize
+before releasing it. It verifies that no later chunk starts and that retry
+produces exact bytes. The import test sends Escape after the worker stages
+all bytes and checks that the undo history is preserved. The save preparation
+test applies Escape while the worker is waiting and verifies that its eventual
+temporary output is discarded. The import test rejects a verified snapshot
+applied to another open document with the same generation.
+Sparse block fill, copy, and move use the same one-second cancellation
+budget. They check that the original entry, length, allocation, timestamp,
+and sampled bytes remain intact. A blocked-read test verifies resize and
+Escape before the last validation read returns. It also checks that a ready
+operation can be canceled without losing its prior redo history.
+The interrupted-save scenario
+kills only the editor that it launched and requires a SIGKILL exit status.
+The ordinary session checks still require exact terminal restoration.
+The recovery replay uses a generated sparse file and the shipped CLI, then
+reopens the verified copy in a fresh PTY. The harness waits for the settled
+frame after finishing and any interim publication notice before sending another
+command to a completed file write.
 
 Patch export also has an independent, standard-library format verifier. Its
 malformed-input, source-precondition and publication regressions run in every

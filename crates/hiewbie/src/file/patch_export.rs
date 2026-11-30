@@ -104,7 +104,7 @@ impl PatchExport {
             ));
         }
         if self.is_staged() {
-            self.commit(document)?;
+            self.commit(document, &Publication::default())?;
             return Ok(PatchProgress::Complete);
         }
         self.encoder.plan().validate(document)?;
@@ -127,20 +127,37 @@ impl PatchExport {
         Ok(progress)
     }
 
+    pub const fn work_progress(&self) -> (u128, u128) {
+        self.encoder.work_progress()
+    }
+
     /// The temporary contains the complete patch and has not been published.
     pub fn is_staged(&self) -> bool {
         self.staged && self.temporary.is_some()
     }
 
     /// Publish a completed stage against the same logical document revision.
-    pub fn publish(mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    pub fn publish(self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        self.publish_with_publication(document, &Publication::default())
+    }
+
+    /// Notify the caller after publishing the output entry.
+    pub fn publish_with_publication(
+        mut self,
+        document: &Document<FileSource>,
+        publication: &Publication,
+    ) -> Result<(), SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("patch export is not fully staged"));
         }
-        self.commit(document)
+        self.commit(document, publication)
     }
 
-    fn commit(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    fn commit(
+        &mut self,
+        document: &Document<FileSource>,
+        publication: &Publication,
+    ) -> Result<(), SaveError> {
         self.encoder.plan().validate(document)?;
         save_io(
             "checking the patch source during export",
@@ -149,6 +166,7 @@ impl PatchExport {
         let temporary = self.temporary.take().ok_or(SaveError::Unsupported(
             "patch export has no temporary output",
         ))?;
+        publication.check_canceled()?;
         if let Some(previous) = &self.previous {
             let metadata = previous.check_save_policy()?;
             save_io(
@@ -172,14 +190,16 @@ impl PatchExport {
         )?;
         if let Some(previous) = &self.previous {
             previous.check_save_policy()?;
-            commit_temporary(temporary, &self.destination)?;
+            publication.perform(|| commit_temporary(temporary, &self.destination))?;
         } else {
-            save_io(
-                "creating the patch output without replacing another file",
-                temporary
-                    .persist_noclobber(&self.destination)
-                    .map_err(|error| error.error),
-            )?;
+            publication.perform(|| {
+                save_io(
+                    "creating the patch output without replacing another file",
+                    temporary
+                        .persist_noclobber(&self.destination)
+                        .map_err(|error| error.error),
+                )
+            })?;
         }
         Ok(())
     }
@@ -215,7 +235,12 @@ mod tests {
     fn a_fully_staged_patch_can_be_canceled_before_publication() {
         let (directory, mut document, export) = staged_export();
         let generation = document.generation();
-        drop(export);
+        let publication = Publication::default();
+        assert!(publication.cancel());
+        assert!(matches!(
+            export.publish_with_publication(&document, &publication),
+            Err(SaveError::Canceled)
+        ));
         assert_eq!(
             fs::read(directory.path().join("patch.jsonl")).unwrap(),
             b"previous patch"

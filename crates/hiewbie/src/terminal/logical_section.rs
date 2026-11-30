@@ -27,6 +27,15 @@ pub(super) struct LogicalSectionDialog {
     top: usize,
 }
 
+impl LogicalSectionDialog {
+    pub(super) fn decode_job(&mut self) -> Option<&mut DecodeSection> {
+        match &mut self.state {
+            State::Decoding(job) => Some(job),
+            _ => None,
+        }
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_logical_section(&mut self, origin: AnalysisDialog, source: bool) {
         let Some((reference, offset)) = self.editor.executable().and_then(|image| {
@@ -69,6 +78,7 @@ impl<S: ByteSource> Ui<S> {
         matches!(&self.dialog, Some(Dialog::LogicalSection(section)) if matches!(section.state, State::Decoding(_)))
     }
 
+    #[cfg(test)]
     pub(super) fn advance_logical_section(&mut self) {
         let Some(Dialog::LogicalSection(section)) = &mut self.dialog else {
             return;
@@ -80,6 +90,22 @@ impl<S: ByteSource> Ui<S> {
             Ok(None) => {}
             Ok(Some(decoded)) => section.state = State::Ready(decoded),
             Err(error) => section.state = State::Failed(error.to_string()),
+        }
+    }
+
+    pub(super) fn cancel_logical_section(&mut self) {
+        self.dialog = match self.dialog.take() {
+            Some(Dialog::LogicalSection(section)) => Some(Dialog::Analysis(section.origin)),
+            other => other,
+        };
+    }
+
+    pub(super) fn report_logical_section(&mut self, result: Result<DecodedSection, String>) {
+        if let Some(Dialog::LogicalSection(section)) = &mut self.dialog {
+            section.state = match result {
+                Ok(decoded) => State::Ready(decoded),
+                Err(error) => State::Failed(error),
+            };
         }
     }
 

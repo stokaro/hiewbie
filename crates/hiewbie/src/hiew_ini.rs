@@ -12,6 +12,7 @@ const INI_NAME: &str = "hiew8.ini";
 pub(crate) struct Settings {
     pub(crate) jump_table: JumpTable,
     pub(crate) mouse: bool,
+    pub(crate) restore_mtime_on_exit: bool,
 }
 
 impl Default for Settings {
@@ -19,6 +20,7 @@ impl Default for Settings {
         Self {
             jump_table: JumpTable::default(),
             mouse: true,
+            restore_mtime_on_exit: true,
         }
     }
 }
@@ -77,6 +79,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
 
     let mut table = None;
     let mut mouse = None;
+    let mut restore_mtime_on_exit = None;
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
         let (name, value) = entry
@@ -95,19 +98,31 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             if mouse.is_some() {
                 return Err("Mouse may be specified only once");
             }
-            mouse = Some(if value.eq_ignore_ascii_case("On") {
-                true
-            } else if value.eq_ignore_ascii_case("Off") {
-                false
-            } else {
-                return Err("Mouse requires On or Off");
-            });
+            mouse = Some(parse_toggle(value).ok_or("Mouse requires On or Off")?);
+        } else if name.eq_ignore_ascii_case("RestoreMtime") {
+            if restore_mtime_on_exit.is_some() {
+                return Err("RestoreMtime may be specified only once");
+            }
+            restore_mtime_on_exit =
+                Some(parse_toggle(value).ok_or("RestoreMtime requires On or Off")?);
         }
     }
     Ok(Settings {
         jump_table: table.unwrap_or_default(),
         mouse: mouse.unwrap_or_else(|| Settings::default().mouse),
+        restore_mtime_on_exit: restore_mtime_on_exit
+            .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
     })
+}
+
+fn parse_toggle(value: &str) -> Option<bool> {
+    if value.eq_ignore_ascii_case("On") {
+        Some(true)
+    } else if value.eq_ignore_ascii_case("Off") {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -156,6 +171,31 @@ mod tests {
         for ini in [
             "[HiewIni 5.03]\nMouse = no",
             "[HiewIni 5.03]\nMouse = On\nMouse = Off",
+        ] {
+            assert!(parse_settings(ini.as_bytes()).is_err(), "{ini}");
+        }
+    }
+
+    #[test]
+    fn restores_mtime_by_default_and_accepts_an_explicit_choice() {
+        for (ini, enabled) in [
+            ("[HiewIni 5.03]\n", true),
+            ("[HiewIni 5.03]\nRestoreMtime = On\n", true),
+            (
+                "[HiewIni 5.03]\r\n restoremTIME = off ; keep saved mtime\r\n",
+                false,
+            ),
+        ] {
+            assert_eq!(
+                parse_settings(ini.as_bytes())
+                    .unwrap()
+                    .restore_mtime_on_exit,
+                enabled
+            );
+        }
+        for ini in [
+            "[HiewIni 5.03]\nRestoreMtime = yes",
+            "[HiewIni 5.03]\nRestoreMtime = On\nRestoreMtime = Off",
         ] {
             assert!(parse_settings(ini.as_bytes()).is_err(), "{ini}");
         }

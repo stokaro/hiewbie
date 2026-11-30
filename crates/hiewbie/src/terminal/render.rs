@@ -1,3 +1,4 @@
+use hiewbie::file::PublicationPhase;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{
     ByteSource, FileOffset, MAX_CODE_ROWS, MAX_READ_BYTES, SearchDirection, ViewMode,
@@ -31,32 +32,216 @@ pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(C
 const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
-/// Redraw after a resize without reading from the active document.
-pub(super) fn render_finishing_write(frame: &mut Frame<'_>, write: FileWrite) {
+/// Redraw the write phase without reading from the active document.
+pub(super) fn render_finishing_write(
+    frame: &mut Frame<'_>,
+    write: FileWrite,
+    phase: PublicationPhase,
+) {
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
-    render_finishing_dialog(frame, area, write);
+    render_finishing_dialog(frame, area, write, phase);
 }
 
-fn render_finishing_dialog(frame: &mut Frame<'_>, area: Rect, write: FileWrite) {
-    let (title, message) = match write {
-        FileWrite::Replace => (" Save ", "Finishing file replacement"),
-        FileWrite::Copy => (" Save ", "Finishing recovery copy"),
-        FileWrite::Block => (" Export ", "Finishing block export"),
-        FileWrite::Patch => (" Export ", "Finishing patch export"),
+pub(super) fn render_staging(
+    frame: &mut Frame<'_>,
+    progress: super::staging::Progress,
+    canceled: bool,
+) {
+    use super::staging::Progress;
+
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    let (title, cancel_status) = match progress {
+        Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
+        Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
+        Progress::Import(..) => (" Import ", "Canceling block import"),
+    };
+    let mut lines = if canceled {
+        vec![
+            Line::raw(cancel_status),
+            Line::raw("Waiting for pending file I/O"),
+        ]
+    } else {
+        match progress {
+            Progress::Checkpoint(copied, total) => vec![
+                Line::raw("Recording recovery checkpoint"),
+                Line::raw(format!("{copied} / {total} bytes")),
+            ],
+            Progress::Save(copied, total) => vec![
+                Line::raw(format!("Staged: {copied} bytes")),
+                Line::raw(format!("Total: {total} bytes")),
+            ],
+            Progress::Block(copied, total) => vec![
+                Line::raw("Staging block output"),
+                Line::raw(format!("{copied}/{total} bytes")),
+            ],
+            Progress::Patch(stage, processed, total) => vec![
+                Line::raw(stage.map_or("Preparing patch", super::patches::stage_name)),
+                Line::raw(format!("{processed}/{total} bytes")),
+            ],
+            Progress::Import(copied, total) => vec![
+                Line::raw("Staging block import"),
+                Line::raw(format!("{copied}/{total} bytes")),
+            ],
+        }
+    };
+    if !canceled {
+        lines.push(Line::raw("Esc cancels"));
+    }
+    render_write_notice(frame, area, title, lines);
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum FilePreparation {
+    Save,
+    BlockExport,
+    PatchExport,
+    ScreenExport,
+    ImportReview,
+    ImportStart,
+    ImportVerify,
+}
+
+pub(super) fn render_file_preparation(
+    frame: &mut Frame<'_>,
+    preparation: FilePreparation,
+    canceled: bool,
+) {
+    use FilePreparation::*;
+
+    let (title, work, cancel) = match preparation {
+        Save => (
+            " Save ",
+            "Checking the save path and metadata",
+            "Canceling save",
+        ),
+        BlockExport => (
+            " Export ",
+            "Checking the block export path",
+            "Canceling block export",
+        ),
+        PatchExport => (
+            " Export ",
+            "Checking the patch export path",
+            "Canceling patch export",
+        ),
+        ScreenExport => (
+            " Export ",
+            "Checking the screen export path",
+            "Canceling screen export",
+        ),
+        ImportReview => (
+            " Import ",
+            "Checking the block import source",
+            "Canceling block import",
+        ),
+        ImportStart => (
+            " Import ",
+            "Opening the private import snapshot",
+            "Canceling block import",
+        ),
+        ImportVerify => (
+            " Import ",
+            "Verifying the block import snapshot",
+            "Canceling block import",
+        ),
+    };
+    let lines = if canceled {
+        [cancel, "Waiting for pending file I/O"]
+    } else {
+        [work, "Esc cancels"]
+    };
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_notice(
+        frame,
+        area,
+        title,
+        lines.into_iter().map(Line::raw).collect(),
+    );
+}
+
+pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
+    let area = frame.area();
+    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_checkpoint_sync_dialog(frame, area, canceled);
+}
+
+fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bool) {
+    let status = if canceled {
+        ["Canceling save", "Waiting for checkpoint I/O"]
+    } else {
+        ["Syncing recovery checkpoint", "Esc cancels"]
+    };
+    render_write_notice(
+        frame,
+        area,
+        " Save ",
+        status.into_iter().map(Line::raw).collect(),
+    );
+}
+
+fn render_finishing_dialog(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    write: FileWrite,
+    phase: PublicationPhase,
+) {
+    let (title, finishing, after_publish) = match write {
+        FileWrite::Replace => (
+            " Save ",
+            "Finishing file replacement",
+            "Published replacement",
+        ),
+        FileWrite::Copy => (
+            " Save ",
+            "Finishing recovery copy",
+            "Published recovery copy",
+        ),
+        FileWrite::Block => (
+            " Export ",
+            "Finishing block export",
+            "Published block export",
+        ),
+        FileWrite::Patch => (
+            " Export ",
+            "Finishing patch export",
+            "Published patch export",
+        ),
+        FileWrite::Screen => (
+            " Export ",
+            "Finishing screen export",
+            "Published screen export",
+        ),
+    };
+    let lines = match phase {
+        PublicationPhase::Preparing => [finishing, "Esc cancels"],
+        PublicationPhase::Canceled => [
+            match write {
+                FileWrite::Replace | FileWrite::Copy => "Canceling save",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Canceling export",
+            },
+            "Waiting for pending file I/O",
+        ],
+        PublicationPhase::Publishing => [finishing, "Esc cannot cancel this phase"],
+        PublicationPhase::Published => [
+            after_publish,
+            match write {
+                FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Completing export",
+            },
+        ],
     };
     render_write_notice(
         frame,
         area,
         title,
-        vec![
-            Line::raw(message),
-            Line::raw("Esc cannot cancel this phase"),
-        ],
+        lines.into_iter().map(Line::raw).collect(),
     );
 }
 
-fn render_write_notice(
+pub(super) fn render_write_notice(
     frame: &mut Frame<'_>,
     area: Rect,
     title: &'static str,
@@ -74,6 +259,25 @@ fn render_write_notice(
     frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
 }
 
+fn render_processing(frame: &mut Frame<'_>, area: Rect) {
+    let content = draw_dialog(
+        frame,
+        Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
+        29,
+        5,
+        Line::default(),
+        PANEL,
+        DialogFrame::WithoutClose,
+    )
+    .content;
+    if content.height != 0 {
+        frame.render_widget(
+            Paragraph::new("Processing...").centered().style(PANEL),
+            content,
+        );
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
@@ -83,32 +287,66 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn render_document(&mut self, frame: &mut Frame<'_>) {
+    pub(super) fn render_scan_frame(
+        &mut self,
+        frame: &mut Frame<'_>,
+        background: &ratatui::buffer::Buffer,
+    ) {
         let area = frame.area();
-        if area.width < 23 || area.height < 5 {
-            self.clear_dialog_pointer();
+        if area == background.area {
+            frame.buffer_mut().clone_from(background);
+        } else {
+            frame.render_widget(Block::default().style(BYTE_BODY), area);
         }
-        if area.width == 0 || area.height == 0 {
+        if area.is_empty() {
             return;
         }
-        let hex = self.editor.mode() == ViewMode::Hex;
-        let code = self.editor.mode() == ViewMode::Code;
-        let text = self.text_navigation();
-        if self.editor.mode() == ViewMode::Code
-            || (hex && !self.editor.is_editing())
-            || matches!(self.dialog, Some(Dialog::Analysis(_)))
-        {
-            self.editor.refresh_analysis();
+        self.render_document_title(frame, area);
+        if area.width < 23 || area.height < 5 {
+            return;
         }
-        if text {
-            self.prepare_text(area);
+        self.render_function_bar(frame, row(area, area.height - 1));
+        if self.render_block_validation(frame, area) {
+            return;
+        }
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.render(frame, area, self.editor.strings());
+        } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
+            self.render_logical_section(frame, area, section);
         } else {
-            self.update_viewport(area);
+            render_processing(frame, area);
         }
-        frame.render_widget(
-            Block::default().style(if hex || text || code { BYTE_BODY } else { BASE }),
+    }
+
+    fn render_block_validation(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
+        let progress = self
+            .editor
+            .block_fill_position()
+            .map(|position| (" Block fill ", position))
+            .or_else(|| {
+                self.editor
+                    .block_transfer_position()
+                    .map(|position| (" Block transfer ", position))
+            });
+        let Some((title, (checked, total))) = progress else {
+            return false;
+        };
+        render_write_notice(
+            frame,
             area,
+            title,
+            vec![
+                Line::raw(format!("Checked {checked}/{total} bytes")),
+                Line::raw("Esc cancels"),
+            ],
         );
+        true
+    }
+
+    fn render_document_title(&self, frame: &mut Frame<'_>, area: Rect) {
+        let hex = self.editor.mode() == ViewMode::Hex;
+        let text = self.text_navigation();
+        let code = self.editor.mode() == ViewMode::Code;
         let header = format!(" hiewbie {} | {}", env!("CARGO_PKG_VERSION"), self.label);
         let title = row(area, 0);
         let reference_miss = matches!(self.dialog, Some(Dialog::ReferenceMiss));
@@ -161,6 +399,35 @@ impl<S: ByteSource> Ui<S> {
         } else if !hex && !text {
             frame.render_widget(Paragraph::new(header).style(HEADER), title);
         }
+    }
+
+    fn render_document(&mut self, frame: &mut Frame<'_>) {
+        let area = frame.area();
+        if area.width < 23 || area.height < 5 {
+            self.clear_dialog_pointer();
+        }
+        if area.width == 0 || area.height == 0 {
+            return;
+        }
+        let hex = self.editor.mode() == ViewMode::Hex;
+        let code = self.editor.mode() == ViewMode::Code;
+        let text = self.text_navigation();
+        if self.editor.mode() == ViewMode::Code
+            || (hex && !self.editor.is_editing())
+            || matches!(self.dialog, Some(Dialog::Analysis(_)))
+        {
+            self.editor.refresh_analysis();
+        }
+        if text {
+            self.prepare_text(area);
+        } else {
+            self.update_viewport(area);
+        }
+        frame.render_widget(
+            Block::default().style(if hex || text || code { BYTE_BODY } else { BASE }),
+            area,
+        );
+        self.render_document_title(frame, area);
 
         if area.width < 23 || area.height < 5 {
             if area.height > 1 {
@@ -252,13 +519,22 @@ impl<S: ByteSource> Ui<S> {
                     }
                     return;
                 }
+                SaveDisplay::Checkpoint { copied, total } => vec![
+                    Line::raw("Recording recovery checkpoint"),
+                    Line::raw(format!("{copied} / {total} bytes")),
+                    Line::raw("Esc cancels"),
+                ],
                 SaveDisplay::Staging { copied, total } => vec![
                     Line::raw(format!("Staged: {copied} bytes")),
                     Line::raw(format!("Total: {total} bytes")),
                     Line::raw("Esc cancels"),
                 ],
+                SaveDisplay::SyncingCheckpoint => {
+                    render_checkpoint_sync_dialog(frame, area, false);
+                    return;
+                }
                 SaveDisplay::Finishing(write) => {
-                    render_finishing_dialog(frame, area, *write);
+                    render_finishing_dialog(frame, area, *write, PublicationPhase::Preparing);
                     return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
@@ -270,42 +546,23 @@ impl<S: ByteSource> Ui<S> {
             render_write_notice(frame, area, " Save ", lines);
             return;
         }
-        if let Some((checked, total)) = self.editor.block_transfer_position() {
-            render_write_notice(
-                frame,
-                area,
-                " Block transfer ",
-                vec![
-                    Line::raw(format!("Checked {checked}/{total} bytes")),
-                    Line::raw("Esc cancels"),
-                ],
-            );
+        if self.render_block_validation(frame, area) {
             return;
         }
-        if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
-            let content = draw_dialog(
-                frame,
-                Rect::new(area.x, area.y, area.width, area.height.saturating_sub(6)),
-                29,
-                5,
-                Line::default(),
-                PANEL,
-                DialogFrame::WithoutClose,
-            )
-            .content;
-            if content.height != 0 {
-                frame.render_widget(
-                    Paragraph::new("Processing...").centered().style(PANEL),
-                    content,
-                );
-            }
+        if self.editor.is_searching() {
+            render_processing(frame, area);
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(frame, area, self.editor.strings());
             return;
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
-            dialog.render(frame, area, self.editor.is_read_only());
+            dialog.render(
+                frame,
+                area,
+                self.editor.is_read_only(),
+                self.editor.document().len(),
+            );
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {

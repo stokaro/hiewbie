@@ -21,22 +21,25 @@ pub(crate) struct BlockTransferJob {
     compare: Option<Vec<u8>>,
 }
 
-pub(crate) enum TransferAdvance {
-    Checking,
-    Complete(Option<FileOffset>),
-}
-
 impl BlockTransferJob {
     pub(crate) const fn progress(&self) -> (u64, u64) {
         (self.checked, self.source.len)
     }
 
-    pub(crate) fn step<S: ByteSource>(
-        &mut self,
-        document: &mut Document<S>,
-    ) -> Result<TransferAdvance, Error> {
+    fn validate<S: ByteSource>(&self, document: &Document<S>) -> Result<(), Error> {
         if !self.revision.matches(document) {
             return Err(Error::Block("The document changed during block transfer"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_chunk<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<bool, Error> {
+        self.validate(document)?;
+        if self.checked == self.source.len {
+            return Ok(true);
         }
         let count = (self.source.len - self.checked).min(self.input.len() as u64) as usize;
         let source = FileOffset::new(self.source.offset.get() + self.checked);
@@ -47,20 +50,23 @@ impl BlockTransferJob {
             self.changed |= self.input[..count] != compare[..count];
         }
         self.checked += count as u64;
-        if self.checked < self.source.len {
-            return Ok(TransferAdvance::Checking);
+        Ok(self.checked == self.source.len)
+    }
+
+    pub(crate) fn apply<S: ByteSource>(
+        self,
+        document: &mut Document<S>,
+    ) -> Result<Option<FileOffset>, Error> {
+        self.validate(document)?;
+        if self.checked != self.source.len {
+            return Err(Error::Block("Block transfer validation is incomplete"));
         }
-        let result = if self.changed {
-            Some(document.publish_transfer(
-                self.source,
-                self.destination,
-                self.transfer,
-                self.placement,
-            )?)
-        } else {
-            None
-        };
-        Ok(TransferAdvance::Complete(result))
+        if !self.changed {
+            return Ok(None);
+        }
+        document
+            .publish_transfer(self.source, self.destination, self.transfer, self.placement)
+            .map(Some)
     }
 }
 
@@ -81,11 +87,8 @@ impl<S: ByteSource> Document<S> {
         let Some(mut job) = self.prepare_transfer(source, destination, transfer, placement)? else {
             return Ok(None);
         };
-        loop {
-            if let TransferAdvance::Complete(result) = job.step(self)? {
-                return Ok(result);
-            }
-        }
+        while !job.check_chunk(self)? {}
+        job.apply(self)
     }
 
     pub(crate) fn prepare_transfer(

@@ -4,8 +4,10 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use hiewbie::file::{FileSource, SaveCommit, SaveError, SaveJob, SaveStart};
-use hiewbie_core::{ByteSource, DocumentRevision};
+use hiewbie::file::{
+    FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
+};
+use hiewbie_core::{ByteSource, Document, DocumentRevision};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::{FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char};
@@ -16,18 +18,35 @@ pub(super) enum SaveDestination {
     Copy(PathBuf),
 }
 
+impl SaveDestination {
+    pub(super) fn prepare(
+        &self,
+        document: &Document<FileSource>,
+        allow_dense: bool,
+    ) -> Result<SaveStart, SaveError> {
+        match self {
+            Self::Original => SaveJob::begin(document, allow_dense),
+            Self::Copy(path) => {
+                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum FileWrite {
     Replace,
     Copy,
     Block,
     Patch,
+    Screen,
 }
 
 pub(super) enum CompletedWrite {
     Save(SaveCommit),
     Block(u64),
     Patch,
+    Screen,
 }
 
 pub(super) enum SaveDisplay {
@@ -37,10 +56,15 @@ pub(super) enum SaveDisplay {
         revision: DocumentRevision,
         destination: SaveDestination,
     },
+    Checkpoint {
+        copied: u64,
+        total: u64,
+    },
     Staging {
         copied: u64,
         total: u64,
     },
+    SyncingCheckpoint,
     Finishing(FileWrite),
 }
 
@@ -71,7 +95,10 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match self.save_display.as_ref() {
-            Some(SaveDisplay::Staging { .. }) if cancel => UiAction::CancelSave,
+            Some(SaveDisplay::Checkpoint { .. } | SaveDisplay::Staging { .. }) if cancel => {
+                UiAction::CancelSave
+            }
+
             Some(SaveDisplay::DenseChoice { .. })
                 if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) =>
             {
@@ -110,18 +137,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl Ui<FileSource> {
-    pub(super) fn begin_save(
+    pub(super) fn complete_save_preparation(
         &mut self,
         destination: SaveDestination,
-        allow_dense: bool,
+        started: Result<SaveStart, SaveError>,
     ) -> Option<SaveJob> {
-        let document = self.editor.document();
-        let started = match &destination {
-            SaveDestination::Original => SaveJob::begin(document, allow_dense),
-            SaveDestination::Copy(path) => {
-                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
-            }
-        };
         match started {
             Ok(SaveStart::Unchanged(source)) => {
                 self.finish_save(Ok(SaveCommit::Replacement(source)));
@@ -130,49 +150,87 @@ impl Ui<FileSource> {
                 self.show_save_progress(&job);
                 return Some(job);
             }
-            Err(SaveError::SparseUnavailable { dense_bytes }) => match document.revision() {
-                Ok(revision) => {
-                    self.save_display = Some(SaveDisplay::DenseChoice {
-                        bytes: dense_bytes,
-                        revision,
-                        destination,
-                    });
+            Err(SaveError::SparseUnavailable { dense_bytes }) => {
+                match self.editor.document().revision() {
+                    Ok(revision) => {
+                        self.save_display = Some(SaveDisplay::DenseChoice {
+                            bytes: dense_bytes,
+                            revision,
+                            destination,
+                        });
+                    }
+                    Err(error) => self.save_failed(error.into()),
                 }
-                Err(error) => self.save_failed(error.into()),
-            },
+            }
+            Err(SaveError::Canceled) => {
+                self.save_display = None;
+                self.notice("Save canceled. Pending edits retained.");
+            }
             Err(error) => self.save_failed(error),
         }
         None
     }
 
-    pub(super) fn progress_save(&mut self, save: &mut Option<SaveJob>) -> SaveAdvance {
-        let Some(job) = save.as_mut() else {
-            return SaveAdvance::Idle;
-        };
-        if job.is_staged() {
-            self.save_display = Some(SaveDisplay::Finishing(if job.is_copy() {
-                FileWrite::Copy
-            } else {
-                FileWrite::Replace
-            }));
-            return SaveAdvance::ChangedPhase;
-        }
-        if let Err(error) = job.step(self.editor.document_mut()) {
-            *save = None;
-            self.finish_save(Err(error));
-            return SaveAdvance::ChangedPhase;
-        }
-        self.show_save_progress(job);
-        if job.is_staged() {
-            SaveAdvance::ChangedPhase
-        } else {
-            SaveAdvance::Copied
+    pub(super) fn complete_save_staging(
+        &mut self,
+        save: &mut Option<SaveJob>,
+        result: Result<(), SaveError>,
+    ) {
+        match result {
+            Ok(()) => {
+                let job = save.as_ref().expect("staged save");
+                self.save_display = Some(if job.checkpoint_needs_sync() {
+                    SaveDisplay::SyncingCheckpoint
+                } else {
+                    SaveDisplay::Finishing(if job.is_copy() {
+                        FileWrite::Copy
+                    } else {
+                        FileWrite::Replace
+                    })
+                });
+            }
+            Err(SaveError::Canceled) => self.cancel_save(save),
+            Err(error) => {
+                *save = None;
+                self.finish_save(Err(error));
+            }
         }
     }
 
     fn show_save_progress(&mut self, job: &SaveJob) {
-        let (copied, total) = job.progress();
-        self.save_display = Some(SaveDisplay::Staging { copied, total });
+        self.save_display = Some(if job.checkpoint_needs_sync() {
+            SaveDisplay::SyncingCheckpoint
+        } else if let Some((copied, total)) = job.checkpoint_progress() {
+            SaveDisplay::Checkpoint { copied, total }
+        } else {
+            let (copied, total) = job.progress();
+            SaveDisplay::Staging { copied, total }
+        });
+    }
+
+    pub(super) fn complete_checkpoint_sync(
+        &mut self,
+        save: &mut Option<SaveJob>,
+        result: Result<(), SaveError>,
+    ) {
+        match result {
+            Ok(()) => {
+                if let Some(job) = save {
+                    self.show_save_progress(job);
+                }
+            }
+            Err(SaveError::Canceled) => self.cancel_save(save),
+            Err(error) => {
+                *save = None;
+                self.finish_save(Err(error));
+            }
+        }
+    }
+
+    pub(super) fn cancel_save(&mut self, save: &mut Option<SaveJob>) {
+        *save = None;
+        self.save_display = None;
+        self.notice("Save canceled. Pending edits retained.");
     }
 
     pub(super) fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {
@@ -206,10 +264,27 @@ impl Ui<FileSource> {
             Ok(CompletedWrite::Patch) => {
                 self.report_patch_export("Patch exported; source unchanged")
             }
+            Ok(CompletedWrite::Screen) => self.screen_export = None,
+            Err(SaveError::Canceled) => match write {
+                FileWrite::Replace | FileWrite::Copy => {
+                    self.notice("Save canceled. Pending edits retained.");
+                }
+                FileWrite::Block => self.report_export_failure("Block export canceled."),
+                FileWrite::Patch => self.report_patch_export("Patch export canceled."),
+                FileWrite::Screen => {
+                    self.screen_export = None;
+                    self.notice("Screen export canceled");
+                }
+            },
             Err(error) => match write {
                 FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
                 FileWrite::Patch => self.report_patch_export(error.to_string()),
+                FileWrite::Screen => {
+                    if let Some(prompt) = &mut self.screen_export {
+                        prompt.report_failure(error);
+                    }
+                }
             },
         }
     }
@@ -219,60 +294,101 @@ impl Ui<FileSource> {
 /// the document borrowed until reconciliation finishes, including on UI I/O
 /// failure, so no worker can outlive its session or adopt a different file.
 pub(super) fn commit_with_events<T: Send>(
-    commit: impl FnOnce() -> Result<T, SaveError> + Send,
-    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut redraw: impl FnMut(u16, u16) -> io::Result<()>,
+    commit: impl FnOnce(&Publication) -> Result<T, SaveError> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(PublicationPhase) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<Result<T, SaveError>> {
-    const CHECK_INTERVAL: Duration = Duration::from_millis(16);
-    const INPUT_LIMIT: usize = 32;
-
-    let result = thread::scope(|scope| {
-        let worker = match thread::Builder::new()
-            .name("hiewbie-file-write".into())
-            .spawn_scoped(scope, commit)
-        {
-            Ok(worker) => worker,
-            Err(error) => return Ok(Err(error.into())),
-        };
-        let mut handle_event = |event| match event {
-            Event::Resize(width, height) => redraw(width, height),
-            Event::Key(key)
-                if key.kind != KeyEventKind::Release
-                    && key.code != KeyCode::Esc
-                    && !is_control_char(key, 'c')
-                    && deferred_keys.len() < INPUT_LIMIT =>
+    let publication = Publication::default();
+    let mut displayed = PublicationPhase::Preparing;
+    let result = file_write_with_events(
+        || commit(&publication),
+        next_event,
+        |event, active| {
+            let resized = matches!(event, Some(Event::Resize(_, _)));
+            if let Some(Event::Key(key)) = event
+                && key.kind != KeyEventKind::Release
             {
-                deferred_keys.push_back(key);
-                Ok(())
+                if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                    if active {
+                        publication.cancel();
+                    }
+                } else if deferred_keys.len() < FINISHING_INPUT_LIMIT {
+                    deferred_keys.push_back(key);
+                }
             }
-            _ => Ok(()),
-        };
-        while !worker.is_finished() {
-            if let Some(event) = next_event(CHECK_INTERVAL)? {
-                handle_event(event)?;
+            let current = publication.phase();
+            if resized || current != displayed {
+                displayed = current;
+                redraw(current)?;
             }
-        }
-        // Collect pending events before handing control back. A continuous
-        // input stream cannot postpone that handoff indefinitely.
-        for _ in 0..INPUT_LIMIT {
-            let Some(event) = next_event(Duration::ZERO)? else {
-                break;
-            };
-            handle_event(event)?;
-        }
-        Ok(worker
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-    });
+            Ok(())
+        },
+    );
     if !matches!(result, Ok(Ok(_))) {
         deferred_keys.clear();
     }
     result
 }
 
-pub(super) enum SaveAdvance {
-    Idle,
-    Copied,
-    ChangedPhase,
+/// Keep polling input while the worker prepares a private file or validates
+/// a source. The result is adopted only if cancellation was not requested.
+pub(super) fn prepare_with_events<T: Send>(
+    prepare: impl FnOnce() -> Result<T, SaveError> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut redraw: impl FnMut(bool) -> io::Result<()>,
+) -> io::Result<Result<T, SaveError>> {
+    let mut canceled = false;
+    let result = file_write_with_events(prepare, next_event, |event, _| match event {
+        Some(Event::Resize(_, _)) => redraw(canceled),
+        Some(Event::Key(key))
+            if !canceled
+                && key.kind != KeyEventKind::Release
+                && (key.code == KeyCode::Esc || is_control_char(key, 'c')) =>
+        {
+            canceled = true;
+            redraw(true)
+        }
+        _ => Ok(()),
+    })?;
+    if canceled {
+        Ok(Err(SaveError::Canceled))
+    } else {
+        Ok(result)
+    }
+}
+
+const FINISHING_INPUT_LIMIT: usize = 32;
+
+pub(super) fn file_write_with_events<T: Send>(
+    write: impl FnOnce() -> Result<T, SaveError> + Send,
+    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    mut update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
+) -> io::Result<Result<T, SaveError>> {
+    const CHECK_INTERVAL: Duration = Duration::from_millis(16);
+
+    thread::scope(|scope| {
+        let worker = match thread::Builder::new()
+            .name("hiewbie-file-write".into())
+            .spawn_scoped(scope, write)
+        {
+            Ok(worker) => worker,
+            Err(error) => return Ok(Err(error.into())),
+        };
+        while !worker.is_finished() {
+            let event = next_event(CHECK_INTERVAL)?;
+            update(event, !worker.is_finished())?;
+        }
+        // Collect pending events before handing control back. A continuous
+        // input stream cannot postpone that handoff indefinitely.
+        for _ in 0..FINISHING_INPUT_LIMIT {
+            let Some(event) = next_event(Duration::ZERO)? else {
+                break;
+            };
+            update(Some(event), false)?;
+        }
+        Ok(worker
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    })
 }

@@ -101,6 +101,9 @@ jobs:
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored
+      - name: Replay structural history and save on a sparse Linux file beyond 4 GiB
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: cargo test --release --locked -p hiewbie --test persistence -- --ignored --exact unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib
       - name: Save a sparse Windows file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
         run: cargo test --locked -p hiewbie --test persistence -- --ignored --exact windows::windows_sparse_save_keeps_holes_beyond_four_gib

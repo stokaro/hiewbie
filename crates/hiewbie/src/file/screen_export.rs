@@ -52,6 +52,16 @@ impl ScreenDestination {
     /// Save through a sibling temporary file. A file created after preparation
     /// remains untouched. Existing outputs must still be the confirmed file.
     pub fn write(self, text: &str, confirmed: bool) -> Result<(), SaveError> {
+        self.write_with_publication(text, confirmed, &Publication::default())
+    }
+
+    pub fn write_with_publication(
+        self,
+        text: &str,
+        confirmed: bool,
+        publication: &Publication,
+    ) -> Result<(), SaveError> {
+        publication.check_canceled()?;
         if text.is_empty() || text.len() > MAX_SCREEN_BYTES {
             return Err(SaveError::Unsupported(
                 "screen output is empty or too large",
@@ -93,14 +103,16 @@ impl ScreenDestination {
         )?;
         if let Some(previous) = &self.previous {
             previous.check_save_policy()?;
-            commit_temporary(temporary, &self.path)?;
+            publication.perform(|| commit_temporary(temporary, &self.path))?;
         } else {
-            save_io(
-                "creating the screen output without replacing another file",
-                temporary
-                    .persist_noclobber(&self.path)
-                    .map_err(|error| error.error),
-            )?;
+            publication.perform(|| {
+                save_io(
+                    "creating the screen output without replacing another file",
+                    temporary
+                        .persist_noclobber(&self.path)
+                        .map_err(|error| error.error),
+                )
+            })?;
         }
         Ok(())
     }
