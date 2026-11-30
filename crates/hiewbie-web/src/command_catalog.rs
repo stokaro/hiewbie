@@ -38,7 +38,12 @@ pub(crate) fn support(id: &str) -> Support {
         | "patch.export"
         | "tools.calculator"
         | "edit.open-integer"
-        | "view.open-display-base" => Unsupported("This command needs a native dialog."),
+        | "view.open-display-base"
+        | "navigate.offset-table"
+        | "navigate.offset-absolute"
+        | "navigate.offset-relative" => Unsupported("This command needs a native dialog."),
+        "navigate.hex-eof" => Unsupported("The browser Hex view has no end-of-file caret."),
+        "view.toggle-file-offsets" => Unsupported("The browser has no address display toggle."),
         "file.history"
         | "file.next-recent"
         | "file.arguments"
@@ -68,6 +73,8 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.goto"
         | "navigate.virtual"
         | "navigate.dotted"
+        | "navigate.pe-section-offset"
+        | "navigate.follow-offset"
         | "navigate.dos"
         | "navigate.entry"
         | "navigate.region"
