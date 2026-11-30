@@ -1,6 +1,8 @@
 //! Keyboard fallback for the versioned application command schema.
 
-use hiewbie_core::{ByteSource, COMMANDS, Command, CommandInfo, ViewMode, resolve_command};
+use hiewbie_core::{
+    ByteSource, COMMANDS, Command, CommandInfo, ViewMode, command_info, resolve_command,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -72,9 +74,11 @@ impl CommandIndex {
 
     fn entries(&self) -> impl Iterator<Item = &'static CommandInfo> + Clone + use<> {
         let filter = self.filter.text().to_ascii_lowercase();
-        COMMANDS
-            .iter()
-            .filter(move |info| info.id.contains(&filter))
+        command_info(&filter).into_iter().chain(
+            COMMANDS
+                .iter()
+                .filter(move |info| info.id != filter && info.id.contains(&filter)),
+        )
     }
 
     fn active_field(&self) -> &TextField {

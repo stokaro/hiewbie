@@ -164,7 +164,7 @@ Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
 stable ID, named argument types and choices, and whether the editor or a
 frontend completes the operation. In the native editor, open F1 Help and press
 `/` to search the same IDs. Type any part of the ID, use Up or Down to choose
-an entry, and press Enter. For commands with arguments, the next panel shows
+an entry, and press Enter. An exact ID is shown first. For commands with arguments, the next panel shows
 the schema and accepts a JSON object. F1 opens Help for the selected field.
 Page Down recalls a previously accepted filter or the JSON for the selected
 command. Enter recalls a value from history. A separate Enter opens the

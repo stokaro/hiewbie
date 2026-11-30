@@ -7065,6 +7065,22 @@ fn command_index_validates_arguments_and_matches_keyboard_editing() {
 }
 
 #[test]
+fn command_index_prefers_the_exact_id_over_a_longer_match() {
+    let mut ui = ui(b"ABCD");
+    index_command(&mut ui, "navigate.file-target");
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste(r#"{"offset":2}"#);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+
+    index_command(&mut ui, "navigate.return");
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
 fn command_index_history_recalls_without_running_and_keeps_argument_context() {
     let mut ui = ui(b"ABCD");
     let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
