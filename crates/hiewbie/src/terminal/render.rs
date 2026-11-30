@@ -838,113 +838,7 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(text).style(HEADER), area);
             return;
         }
-        let is_code = self.editor.mode() == ViewMode::Code;
-        if is_code || self.editor.mode() == ViewMode::Hex {
-            let (labels, disabled): ([_; 12], &[_]) = if self.editor.is_editing() {
-                (
-                    [
-                        "Help",
-                        if is_code { "Asm" } else { "" },
-                        "Undo",
-                        "Byte",
-                        "Word",
-                        "Dword",
-                        "Crypt",
-                        "Xor",
-                        "Update",
-                        "Trunc",
-                        "",
-                        "",
-                    ],
-                    if is_code
-                        && self.editor.decode_context().endian
-                            == hiewbie_core::formats::Endian::Little
-                        && self.editor.decode_context().mode.is_some_and(|mode| {
-                            mode.is_x86() || mode == hiewbie_core::instructions::DecodeMode::Aarch64
-                        })
-                    {
-                        &[4, 5, 6, 7, 8]
-                    } else {
-                        &[2, 4, 5, 6, 7, 8]
-                    },
-                )
-            } else {
-                (
-                    [
-                        "Help",
-                        "PutBlk",
-                        "Edit",
-                        "Mode",
-                        "Goto",
-                        if is_code { "Refer" } else { "DatRef" },
-                        "Search",
-                        "Header",
-                        "Files",
-                        "Quit",
-                        "Hem",
-                        "Names",
-                    ],
-                    if self
-                        .editor
-                        .decode_context()
-                        .mode
-                        .is_some_and(|mode| mode.is_x86())
-                        && !self.editor.document().is_empty()
-                    {
-                        &[11, 12]
-                    } else {
-                        &[6, 11, 12]
-                    },
-                )
-            };
-            if self.editor.is_editing() && !is_code {
-                let disabled: Vec<_> = disabled
-                    .iter()
-                    .copied()
-                    .filter(|slot| !(4..=6).contains(slot))
-                    .collect();
-                render_full_function_bar(frame, area, &labels, &disabled);
-            } else {
-                render_full_function_bar(frame, area, &labels, disabled);
-            }
-            return;
-        }
-        if self.text_navigation() {
-            let labels = [
-                "Help",
-                self.text_wrap_label(),
-                "",
-                "Mode",
-                "Goto",
-                "LnFeed",
-                "Search",
-                "Table",
-                "Files",
-                "Quit",
-            ];
-            render_function_slots(frame, area, &labels, &[]);
-            return;
-        }
-        let labels = if self.editor.is_editing() {
-            [
-                "Help", "Asm-", "Rest", "--", "--", "--", "--", "--", "Save", "Trunc-",
-            ]
-        } else {
-            let put = if self.editor.mode() != ViewMode::Text
-                && self
-                    .editor
-                    .block_selection()
-                    .is_some_and(|block| !block.is_marking)
-            {
-                "PutBlk"
-            } else {
-                "--"
-            };
-            [
-                "Help", put, "Edit", "Mode", "Goto", "Refs-", "Search", "Header", "Files", "--",
-            ]
-        };
-        render_function_slots(frame, area, &labels, &[]);
+        self.render_document_functions(frame, area);
     }
 }
 
@@ -986,7 +880,12 @@ fn render_wide_function_bar(
     }
 }
 
-fn render_function_slots(frame: &mut Frame<'_>, area: Rect, labels: &[&str], disabled: &[usize]) {
+pub(super) fn render_function_slots(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str],
+    disabled: &[usize],
+) {
     render_function_slot_colors(frame, area, labels, disabled, false);
 }
 

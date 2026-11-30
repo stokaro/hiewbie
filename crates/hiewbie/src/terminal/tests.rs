@@ -4817,6 +4817,97 @@ fn modifier_layers_run_contextual_keys_and_explain_missing_block() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+fn plain_command_menu<S: ByteSource>(ui: &mut Ui<S>) {
+    key(ui, KeyCode::F(1));
+    key(ui, KeyCode::Tab);
+    key(ui, KeyCode::Left);
+}
+
+#[test]
+fn plain_commands_share_edit_effects_with_shortcuts_and_the_core() {
+    let mut shortcut = ui(b"ABCD");
+    let mut menu = ui(b"ABCD");
+    for ui in [&mut shortcut, &mut menu] {
+        key(ui, KeyCode::F(3));
+        type_text(ui, "FE");
+        key(ui, KeyCode::Left);
+        assert_eq!(bytes(ui), b"\xfeBCD");
+    }
+
+    assert_eq!(key(&mut shortcut, KeyCode::F(3)), UiAction::Continue);
+    plain_command_menu(&mut menu);
+    let view = screen(&mut menu, 100, 29);
+    assert!(view.contains("Plain function keys"));
+    assert!(view.contains("Restore the source byte at the cursor"));
+    assert!(view.lines().last().unwrap().contains("3Undo"));
+    key(&mut menu, KeyCode::Down);
+    assert_eq!(key(&mut menu, KeyCode::Enter), UiAction::Continue);
+
+    let mut core = Editor::new(Document::new(MemorySource::new(b"ABCD".to_vec())), false);
+    for command in [
+        Command::BeginEdit,
+        Command::WriteByte(0xfe),
+        Command::Move(-1),
+        Command::RestoreByte,
+    ] {
+        assert!(matches!(core.dispatch(command), Ok(Effect::None)));
+    }
+    for ui in [&mut shortcut, &mut menu] {
+        assert_eq!(bytes(ui), b"ABCD");
+        assert_eq!(ui.editor.cursor(), core.cursor());
+        assert_eq!(
+            ui.editor.document().generation(),
+            core.document().generation()
+        );
+        assert_eq!(ui.editor.document().is_dirty(), core.document().is_dirty());
+        assert!(ui.dialog.is_none());
+        control(ui, KeyCode::Char('z'));
+        assert_eq!(bytes(ui), b"\xfeBCD");
+    }
+}
+
+#[test]
+fn plain_commands_route_context_collisions_and_keep_unavailable_rows_visible() {
+    let mut shortcut = ui(b"ABCD");
+    let mut menu = ui(b"ABCD");
+    let width = 100;
+    let height = 29;
+    let bar = screen(&mut shortcut, width, height);
+    assert!(bar.lines().last().unwrap().contains("11Hem"));
+    assert_eq!(key(&mut shortcut, KeyCode::F(2)), UiAction::Continue);
+    assert!(shortcut.message.contains("Finish marking a block"));
+
+    plain_command_menu(&mut menu);
+    assert!(screen(&mut menu, width, height).contains("Finish marking a block"));
+    key(&mut menu, KeyCode::Down);
+    key(&mut menu, KeyCode::Enter);
+    assert!(matches!(menu.dialog, Some(Dialog::KeyHints(_))));
+    key(&mut menu, KeyCode::Esc);
+    key(&mut menu, KeyCode::Esc);
+
+    assert_eq!(key(&mut shortcut, KeyCode::F(11)), UiAction::Continue);
+    assert!(matches!(shortcut.dialog, Some(Dialog::Extensions(_))));
+    plain_command_menu(&mut menu);
+    for _ in 0..10 {
+        key(&mut menu, KeyCode::Down);
+    }
+    assert_eq!(key(&mut menu, KeyCode::Enter), UiAction::Continue);
+    assert!(matches!(menu.dialog, Some(Dialog::Extensions(_))));
+
+    let mut text = ui(b"ABCD");
+    text.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(key(&mut text, KeyCode::F(8)), UiAction::Continue);
+    assert!(matches!(text.dialog, Some(Dialog::TextEncoding(_))));
+    key(&mut text, KeyCode::Esc);
+    plain_command_menu(&mut text);
+    // Text viewing has no F3 command.
+    for _ in 0..6 {
+        key(&mut text, KeyCode::Down);
+    }
+    assert_eq!(key(&mut text, KeyCode::Enter), UiAction::Continue);
+    assert!(matches!(text.dialog, Some(Dialog::TextEncoding(_))));
+}
+
 #[test]
 fn license_and_modifier_menu_restore_pending_hex_input() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
@@ -4834,6 +4925,7 @@ fn license_and_modifier_menu_restore_pending_hex_input() {
     assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));
     assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
     key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::Left);
     let alt_edit = screen(&mut ui, 80, 25);
     assert!(alt_edit.lines().last().unwrap().contains("3Dword"));

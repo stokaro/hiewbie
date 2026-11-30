@@ -6,10 +6,14 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_full_function_bar, row};
-use super::{AnalysisPage, Dialog, Help, PromptKind, Ui, UiAction, is_control_char};
+use super::{
+    AnalysisPage, Dialog, Help, HelpTopic, ModeChoice, ModePicker, PromptKind, Ui, UiAction,
+    is_control_char,
+};
 
 #[derive(Clone, Copy, Debug)]
 enum Layer {
+    Plain,
     Shift,
     Control,
     Alt,
@@ -27,14 +31,16 @@ impl Layer {
 
     fn adjacent(self, forward: bool) -> Self {
         match (self, forward) {
+            (Self::Plain, true) | (Self::Control, false) => Self::Shift,
+            (Self::Alt, true) | (Self::Shift, false) => Self::Plain,
             (Self::Shift, true) | (Self::Alt, false) => Self::Control,
-            (Self::Control, true) | (Self::Shift, false) => Self::Alt,
-            (Self::Alt, true) | (Self::Control, false) => Self::Shift,
+            (Self::Control, true) | (Self::Plain, false) => Self::Alt,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
+            Self::Plain => "Plain",
             Self::Shift => "Shift",
             Self::Control => "Ctrl",
             Self::Alt => "Alt",
@@ -45,6 +51,20 @@ impl Layer {
 #[derive(Clone, Copy)]
 enum Action {
     Dispatch(Command),
+    Help,
+    Modes,
+    Prompt(PromptKind),
+    BeginEdit,
+    RestoreByte,
+    OpenSearch,
+    OpenHeader,
+    Update,
+    Truncate,
+    Quit,
+    TextWrap,
+    TextLineFeed,
+    TextTables,
+    Unavailable,
     Profiles,
     Bitness,
     Insert,
@@ -65,13 +85,22 @@ struct Binding {
 }
 
 impl Binding {
-    fn new(label: &'static str, description: &'static str, action: Action) -> Self {
+    const fn new(label: &'static str, description: &'static str, action: Action) -> Self {
         Self {
             label,
             description,
             action,
             unavailable: None,
         }
+    }
+
+    const fn disabled(mut self, reason: &'static str) -> Self {
+        self.unavailable = Some(reason);
+        self
+    }
+
+    const fn unavailable(label: &'static str, reason: &'static str) -> Self {
+        Self::new(label, reason, Action::Unavailable).disabled(reason)
     }
 }
 
@@ -132,24 +161,200 @@ impl<S: ByteSource> Ui<S> {
         if let Some(layer) = Layer::from_modifiers(self.held_modifiers)
             && self.editor_modifiers_available()
         {
-            self.render_modifier_layer(frame, area, layer);
+            self.render_layer(frame, area, layer);
             return true;
         }
         false
     }
 
-    fn render_modifier_layer(&self, frame: &mut Frame<'_>, area: Rect, layer: Layer) {
+    pub(super) fn render_document_functions(&self, frame: &mut Frame<'_>, area: Rect) {
+        self.render_layer(frame, area, Layer::Plain);
+    }
+
+    fn render_layer(&self, frame: &mut Frame<'_>, area: Rect, layer: Layer) {
         let mut labels = [""; 12];
         let mut disabled = [0; 12];
         let mut disabled_count = 0;
         for (slot, binding) in self.layer_bindings(layer) {
+            if matches!(layer, Layer::Plain) && slot > 10 && self.editor.is_editing() {
+                continue;
+            }
             labels[usize::from(slot - 1)] = binding.label;
             if binding.unavailable.is_some() {
                 disabled[disabled_count] = usize::from(slot);
                 disabled_count += 1;
             }
         }
-        render_full_function_bar(frame, area, &labels, &disabled[..disabled_count]);
+        let disabled = &disabled[..disabled_count];
+        if matches!(layer, Layer::Plain) && self.editor.mode() == ViewMode::Text {
+            super::render::render_function_slots(frame, area, &labels[..10], disabled);
+        } else {
+            render_full_function_bar(frame, area, &labels, disabled);
+        }
+    }
+
+    fn document_binding(&self, slot: u8) -> Option<Binding> {
+        use Action::*;
+
+        let mode = self.editor.mode();
+        if slot == 1 {
+            return Some(Binding::new("Help", "Open contextual Help", Help));
+        }
+        if slot == 11 {
+            return Some(Binding::new(
+                "Hem",
+                "Open the extensions manager",
+                Dispatch(Command::OpenExtensions),
+            ));
+        }
+        if self.editor.is_editing() {
+            return self.edit_binding(slot, mode);
+        }
+
+        let text = mode == ViewMode::Text;
+        Some(match slot {
+            2 if text => Binding::new(self.text_wrap_label(), "Toggle line wrapping", TextWrap),
+            2 => {
+                let binding = Binding::new(
+                    "PutBlk",
+                    "Write the marked block to a file",
+                    Dispatch(Command::ExportBlock),
+                );
+                if self
+                    .editor
+                    .block_selection()
+                    .is_some_and(|block| !block.is_marking)
+                {
+                    binding
+                } else {
+                    binding.disabled("Finish marking a block with * before exporting")
+                }
+            }
+            3 if !text => {
+                let binding = Binding::new("Edit", "Start editing bytes", BeginEdit);
+                if self.editor.is_read_only() {
+                    binding.disabled("the document is open read-only")
+                } else {
+                    binding
+                }
+            }
+            4 => Binding::new("Mode", "Choose Text, Hex, or Decode", Modes),
+            5 => Binding::new("Goto", "Open the address prompt", Prompt(PromptKind::Goto)),
+            6 if text => Binding::new("LnFeed", "Choose the line delimiter", TextLineFeed),
+            6 => {
+                let label = if mode == ViewMode::Code {
+                    "Refer"
+                } else {
+                    "DatRef"
+                };
+                let binding = Binding::new(
+                    label,
+                    "Find references to the current address",
+                    Dispatch(Command::FindReferences),
+                );
+                if self.editor.document().is_empty() {
+                    binding.disabled("The document is empty")
+                } else if !self
+                    .editor
+                    .decode_context()
+                    .mode
+                    .is_some_and(|profile| profile.is_x86())
+                {
+                    binding.disabled("Reference search requires an x86 profile")
+                } else {
+                    binding
+                }
+            }
+            7 => Binding::new("Search", "Open the pattern prompt", OpenSearch),
+            8 if text => Binding::new("Table", "Choose a display translation table", TextTables),
+            8 => Binding::new("Header", "Inspect the executable", OpenHeader),
+            9 => Binding::new(
+                "Files",
+                "Open the file browser",
+                Dispatch(Command::BrowseFiles),
+            ),
+            10 => Binding::new("Quit", "Exit while keeping the modification time", Quit),
+            12 if !text => Binding::unavailable("Names", "The names manager is not implemented"),
+            _ => return None,
+        })
+    }
+
+    fn edit_binding(&self, slot: u8, mode: ViewMode) -> Option<Binding> {
+        use Action::*;
+
+        let assembly = Binding::new(
+            "Asm",
+            "Assemble an instruction",
+            Dispatch(Command::OpenAssembly),
+        );
+        Some(match slot {
+            2 if mode == ViewMode::Code => {
+                let context = self.editor.decode_context();
+                if context.endian == hiewbie_core::formats::Endian::Little
+                    && context.mode.is_some_and(|profile| {
+                        profile.is_x86()
+                            || profile == hiewbie_core::instructions::DecodeMode::Aarch64
+                    })
+                {
+                    assembly
+                } else {
+                    assembly.disabled("Assembly requires little-endian x86 or AArch64")
+                }
+            }
+            3 => Binding::new(
+                if mode == ViewMode::Text {
+                    "Rest"
+                } else {
+                    "Undo"
+                },
+                "Restore the source byte at the cursor",
+                RestoreByte,
+            ),
+            4..=6 if mode != ViewMode::Text => {
+                let (label, editor) = match slot {
+                    4 => ("Byte", IntegerEditor::ByteBits),
+                    5 => ("Word", IntegerEditor::WordBits),
+                    _ => ("Dword", IntegerEditor::DwordBits),
+                };
+                let binding = Binding::new(
+                    label,
+                    "Edit a fixed-width integer by bits",
+                    Dispatch(Command::OpenIntegerEdit(editor)),
+                );
+                if mode == ViewMode::Hex {
+                    binding
+                } else {
+                    binding.disabled("Available in Hex edit mode")
+                }
+            }
+            7 if mode != ViewMode::Text => {
+                Binding::unavailable("Crypt", "Block encryption is not implemented here")
+            }
+            8 if mode != ViewMode::Text => {
+                Binding::unavailable("Xor", "Block XOR is not implemented here")
+            }
+            9 => Binding::new(
+                if mode == ViewMode::Text {
+                    "Save"
+                } else {
+                    "Update"
+                },
+                "Save the current edit transaction",
+                Update,
+            ),
+            10 if mode != ViewMode::Text => {
+                Binding::new("Trunc", "Review truncation at the cursor", Truncate)
+            }
+            _ => return None,
+        })
+    }
+
+    pub(super) fn plain_function(&mut self, code: KeyCode) -> Option<UiAction> {
+        let KeyCode::F(slot) = code else {
+            return None;
+        };
+        self.document_binding(slot)
+            .map(|binding| self.run_binding(binding))
     }
 
     fn modifier_binding(&self, layer: Layer, slot: u8) -> Option<Binding> {
@@ -289,12 +494,67 @@ impl<S: ByteSource> Ui<S> {
             return None;
         };
         let binding = self.modifier_binding(Layer::from_modifiers(modifiers)?, slot)?;
-        Some(self.run_modifier_binding(binding))
+        Some(self.run_binding(binding))
     }
 
-    fn run_modifier_binding(&mut self, binding: Binding) -> UiAction {
+    fn run_binding(&mut self, binding: Binding) -> UiAction {
+        if let Some(reason) = binding.unavailable {
+            self.notice(reason);
+            return UiAction::Continue;
+        }
         match binding.action {
             Action::Dispatch(command) => self.dispatch(command),
+            Action::Help => {
+                let topic = if self.editor.is_editing() {
+                    HelpTopic::Edit(self.editor.mode())
+                } else {
+                    HelpTopic::View(self.editor.mode())
+                };
+                self.dialog = Some(Dialog::Help(
+                    Help::new(topic).with_jump_table(self.editor.jump_table()),
+                ));
+                UiAction::Continue
+            }
+            Action::Modes => {
+                let selected = match self.editor.mode() {
+                    ViewMode::Text => ModeChoice::Text,
+                    ViewMode::Hex => ModeChoice::Hex,
+                    ViewMode::Code => ModeChoice::Code,
+                };
+                self.dialog = Some(Dialog::Mode(ModePicker {
+                    selected,
+                    pointer: super::mouse::ListPointer::default(),
+                }));
+                UiAction::Continue
+            }
+            Action::Prompt(kind) => {
+                self.open_prompt(kind);
+                UiAction::Continue
+            }
+            Action::BeginEdit => self.begin_edit(),
+            Action::RestoreByte => {
+                self.clear_hex_entry();
+                self.hint("Original byte restored; F9 saves; Esc discards");
+                self.dispatch(Command::RestoreByte)
+            }
+            Action::OpenSearch => {
+                self.open_search_prompt();
+                UiAction::Continue
+            }
+            Action::OpenHeader => {
+                self.open_analysis(AnalysisPage::Overview);
+                UiAction::Continue
+            }
+            Action::Update => self.save(),
+            Action::Truncate => self.confirm_truncate(),
+            Action::Quit => self.request_exit(UiAction::ExitKeepTimestamp),
+            Action::TextWrap => self.toggle_text_wrap(),
+            Action::TextLineFeed => self.open_text_line_feed(),
+            Action::TextTables => {
+                self.open_text_encoding(false);
+                UiAction::Continue
+            }
+            Action::Unavailable => UiAction::Continue,
             Action::Profiles => {
                 self.open_analysis(AnalysisPage::Profiles);
                 UiAction::Continue
@@ -332,7 +592,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn layer_bindings(&self, layer: Layer) -> impl Iterator<Item = (u8, Binding)> + Clone {
-        (1..=12).filter_map(move |slot| self.modifier_binding(layer, slot).map(|item| (slot, item)))
+        (1..=12).filter_map(move |slot| {
+            let binding = match layer {
+                Layer::Plain => self.document_binding(slot),
+                _ => self.modifier_binding(layer, slot),
+            };
+            binding.map(|binding| (slot, binding))
+        })
     }
 
     pub(super) fn key_hints_key(&mut self, mut hints: KeyHints, key: KeyEvent) -> UiAction {
@@ -360,7 +626,7 @@ impl<S: ByteSource> Ui<S> {
                     .nth(hints.selected)
                     .map(|(_, binding)| binding);
                 if let Some(binding) = binding.filter(|binding| binding.unavailable.is_none()) {
-                    return self.run_modifier_binding(binding);
+                    return self.run_binding(binding);
                 }
             }
             KeyCode::Char('i' | 'I') => {
@@ -383,7 +649,7 @@ impl<S: ByteSource> Ui<S> {
         let surface = dialog_surface_layout(frame, area, 64, 17, title, PANEL);
         let body = surface.content;
         let entries = self.layer_bindings(hints.layer);
-        self.render_modifier_layer(frame, row(area, area.height - 1), hints.layer);
+        self.render_layer(frame, row(area, area.height - 1), hints.layer);
         let rows = usize::from(body.height.saturating_sub(1));
         let first = (hints.selected + 1).saturating_sub(rows);
         if rows > 0 && entries.clone().next().is_none() {

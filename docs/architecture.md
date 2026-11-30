@@ -343,6 +343,12 @@ JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 
+The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
+against the active document state. The modifier bar and the executable
+index use that resolver. The regular document bar uses the plain layer.
+The terminal keeps the modal input boundary ahead of document dispatch so
+a dialog can consume its local function keys, Enter, and Escape.
+
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. On Unix, the adapter

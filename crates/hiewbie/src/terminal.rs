@@ -52,7 +52,7 @@ use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::patch::PatchProgress;
 use hiewbie_core::{
     BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
-    Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
+    Command, Document, Editor, Effect, FileNavigation, FileOffset, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -1388,9 +1388,12 @@ impl<S: ByteSource> Ui<S> {
         if self.dialog.is_some() {
             return self.dialog_key(key);
         }
-        if (key.code, key.modifiers) == (KeyCode::F(11), KeyModifiers::NONE)
-            || (key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n'))
+        if key.modifiers.is_empty()
+            && let Some(action) = self.plain_function(key.code)
         {
+            return action;
+        }
+        if key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n') {
             return self.dispatch(Command::OpenExtensions);
         }
         if matches!(
@@ -1423,20 +1426,12 @@ impl<S: ByteSource> Ui<S> {
         {
             return UiAction::Continue;
         }
-        if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
-            let kind = match (key.code, key.modifiers) {
-                (KeyCode::F(4), KeyModifiers::NONE) => Some(IntegerEditor::ByteBits),
-                (KeyCode::F(5), KeyModifiers::NONE) => Some(IntegerEditor::WordBits),
-                (KeyCode::F(6), KeyModifiers::NONE) => Some(IntegerEditor::DwordBits),
-                _ => None,
-            };
-            if let Some(kind) = kind {
-                return self.dispatch(Command::OpenIntegerEdit(kind));
-            }
-            if is_control_char(key, 't') {
-                self.dialog = Some(Dialog::IntegerChoice(0));
-                return UiAction::Continue;
-            }
+        if self.editor.is_editing()
+            && self.editor.mode() == ViewMode::Hex
+            && is_control_char(key, 't')
+        {
+            self.dialog = Some(Dialog::IntegerChoice(0));
+            return UiAction::Continue;
         }
         if matches!(
             (key.code, key.modifiers),
@@ -1542,17 +1537,6 @@ impl<S: ByteSource> Ui<S> {
 
         match key.code {
             KeyCode::Esc => self.cancel_or_exit(),
-            KeyCode::F(1) => {
-                let topic = if self.editor.is_editing() {
-                    HelpTopic::Edit(self.editor.mode())
-                } else {
-                    HelpTopic::View(self.editor.mode())
-                };
-                self.dialog = Some(Dialog::Help(
-                    Help::new(topic).with_jump_table(self.editor.jump_table()),
-                ));
-                UiAction::Continue
-            }
             KeyCode::Left => self.dispatch(Command::Move(-1)),
             KeyCode::Right => self.dispatch(Command::Move(1)),
             KeyCode::Up if self.code_navigation() => self.dispatch(Command::MoveCode(-1)),
@@ -1735,40 +1719,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn view_key(&mut self, code: KeyCode) -> UiAction {
         match code {
-            KeyCode::F(2) if self.editor.mode() != ViewMode::Text => {
-                self.dispatch(Command::ExportBlock)
-            }
             KeyCode::Enter => {
                 self.hint("Mode changed; Shift+F1/Ctrl+A selects the Code architecture");
                 self.dispatch(Command::CycleMode)
-            }
-            KeyCode::F(4) => {
-                let selected = match self.editor.mode() {
-                    ViewMode::Text => ModeChoice::Text,
-                    ViewMode::Hex => ModeChoice::Hex,
-                    ViewMode::Code => ModeChoice::Code,
-                };
-                self.dialog = Some(Dialog::Mode(ModePicker {
-                    selected,
-                    pointer: mouse::ListPointer::default(),
-                }));
-                UiAction::Continue
-            }
-            KeyCode::F(3) => self.begin_edit(),
-            KeyCode::F(5) => {
-                self.open_prompt(PromptKind::Goto);
-                UiAction::Continue
-            }
-            KeyCode::F(6) if self.editor.mode() != ViewMode::Text => {
-                self.dispatch(Command::FindReferences)
-            }
-            KeyCode::F(7) => {
-                self.open_search_prompt();
-                UiAction::Continue
-            }
-            KeyCode::F(8) => {
-                self.open_analysis(AnalysisPage::Overview);
-                UiAction::Continue
             }
             KeyCode::Backspace => self.dispatch(Command::ReturnNavigation),
             KeyCode::Char('/') if self.code_navigation() => self.dispatch(Command::ResyncCode),
@@ -1785,8 +1738,6 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Insert if self.editor.mode() != ViewMode::Text => {
                 self.dispatch(Command::ToggleInsert)
             }
-            KeyCode::F(9) => self.dispatch(Command::BrowseFiles),
-            KeyCode::F(10) => self.request_exit(UiAction::ExitKeepTimestamp),
             KeyCode::Tab => self.dispatch(Command::FileNavigation(FileNavigation::NextRecent)),
             KeyCode::F(_) | KeyCode::Insert | KeyCode::Delete => {
                 self.notice(
@@ -1800,8 +1751,6 @@ impl<S: ByteSource> Ui<S> {
 
     fn edit_key(&mut self, code: KeyCode) -> UiAction {
         match code {
-            KeyCode::F(9) => self.save(),
-            KeyCode::F(10) if self.editor.mode() != ViewMode::Text => self.confirm_truncate(),
             KeyCode::Insert if self.editor.mode() == ViewMode::Hex => {
                 self.dispatch(Command::ToggleInsert)
             }
@@ -1811,7 +1760,7 @@ impl<S: ByteSource> Ui<S> {
             {
                 self.dispatch(Command::DeleteBytes(1))
             }
-            KeyCode::Enter | KeyCode::F(2) if self.editor.mode() == ViewMode::Code => {
+            KeyCode::Enter if self.editor.mode() == ViewMode::Code => {
                 self.dispatch(Command::OpenAssembly)
             }
             KeyCode::Tab => {
@@ -1844,11 +1793,6 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::RestorePreviousByte)
             }
             KeyCode::Char(character) => self.enter_character(character),
-            KeyCode::F(3) => {
-                self.clear_hex_entry();
-                self.hint("Original byte restored; F9 saves; Esc discards");
-                self.dispatch(Command::RestoreByte)
-            }
             _ => {
                 self.clear_hex_entry();
                 self.notice(

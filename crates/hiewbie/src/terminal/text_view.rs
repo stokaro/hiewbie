@@ -619,21 +619,26 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
-    pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
+    pub(super) fn toggle_text_wrap(&mut self) -> UiAction {
         let mut options = self.text_options();
+        options.wrap = !options.wrap;
+        self.text.horizontal = 0;
+        self.text.options = Some(options);
+        UiAction::Continue
+    }
+
+    pub(super) fn open_text_line_feed(&mut self) -> UiAction {
+        let options = self.text_options();
+        let decoder = self.text.encoding.decoder(options.detected);
+        self.dialog = Some(Dialog::LineFeed(options.line_feed_for(decoder)));
+        UiAction::Continue
+    }
+
+    pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
+        let options = self.text_options();
         let column = &mut self.text.horizontal;
         match code {
-            KeyCode::F(2) => {
-                options.wrap = !options.wrap;
-                *column = 0;
-                self.text.options = Some(options);
-            }
             KeyCode::F(3) => {}
-            KeyCode::F(6) => {
-                let decoder = self.text.encoding.decoder(options.detected);
-                self.dialog = Some(Dialog::LineFeed(options.line_feed_for(decoder)));
-            }
-            KeyCode::F(8) => self.open_text_encoding(false),
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
             KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
             KeyCode::Home if !options.wrap => *column = 0,

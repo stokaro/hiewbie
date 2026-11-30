@@ -106,12 +106,15 @@ holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
 Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
 Close it with Enter or Esc.
 
-In the editor's F1 Help, Tab opens the contextual Shift, Ctrl, and Alt
-function-key layers. Left and Right select a layer, Up and Down select a
-binding, and Enter runs it. Unavailable bindings give their reason. Press I
-from Help or the modifier list to see the installed hiewbie version and MIT
-license. Escape returns to the previous screen. These keys also work with
-terminals that send chords but omit individual modifier transitions.
+In the editor's F1 Help, Tab opens the contextual function-key index on
+the Shift layer. Left opens the plain keys. Right cycles from Shift through
+Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
+bindings give their reason. The plain index, bar, and physical F-keys share
+the same Text, Hex, and Decode view and edit bindings. The index also lists
+F11 on terminals too narrow to display its slot. Press I from Help or the
+index to see the installed hiewbie version and MIT license. Escape returns
+to the previous screen. The index also works on terminals that omit
+individual modifier transitions.
 
 Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
