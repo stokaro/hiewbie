@@ -592,7 +592,16 @@ impl<S: ByteSource> Editor<S> {
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        self.assemble_at_offset(source, self.cursor, false)
+        self.assemble_at_offset(source, self.cursor, false, None)
+    }
+
+    /// Assemble a search pattern at the current address with a local instruction mode.
+    pub fn assemble_search_instruction(
+        &mut self,
+        source: &str,
+        mode: DecodeMode,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        self.assemble_at_offset(source, self.cursor, false, Some(mode))
     }
 
     fn assemble_at_offset(
@@ -600,15 +609,19 @@ impl<S: ByteSource> Editor<S> {
         source: &str,
         offset: FileOffset,
         block_pattern: bool,
+        mode_override: Option<DecodeMode>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
-        let mode = if block_pattern {
-            self.block_assembly_mode()
-        } else {
-            context.mode
-        }
-        .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
+        let mode = mode_override
+            .or_else(|| {
+                if block_pattern {
+                    self.block_assembly_mode()
+                } else {
+                    context.mode
+                }
+            })
+            .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         let (address, mapped) = self.analysis.address_at(offset)?;
         if !mapped || (offset.get() >= self.document.len() && !(block_pattern && context.raw)) {
             return Err(analysis_error(
@@ -731,7 +744,7 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, dotted, and segmented navigation.
+    /// Resolve raw, dotted, or segmented navigation without changing search continuation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
@@ -769,7 +782,6 @@ impl<S: ByteSource> Editor<S> {
             let offset = parse_goto(expression, self.cursor, self.document.len())?;
             self.dispatch(Command::GotoFileTarget(offset))?;
         }
-        self.reset_search_origin();
         Ok(Effect::None)
     }
 
@@ -843,6 +855,11 @@ impl<S: ByteSource> Editor<S> {
 
     pub fn reset_search_origin(&mut self) {
         self.search.reset(self.cursor, self.document.generation());
+    }
+
+    /// Restart the saved search at the first possible position in its direction.
+    pub fn restart_search_at_boundary(&mut self) {
+        self.search.restart_at_boundary(self.document.generation());
     }
 
     pub fn cancel_search(&mut self) {

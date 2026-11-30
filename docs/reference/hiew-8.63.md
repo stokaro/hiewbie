@@ -158,33 +158,22 @@ field uses the active Text encoding when opened from Text and UTF-8 in other
 views. CP437 and CP866 fold representable case pairs. UTF-8 and UTF-16 fold
 ASCII letters. XLT input and case maps apply when a user table is selected.
 F3 toggles exact comparison in the character field and F6 switches even or odd
-alignment for UTF-16. The Hex field compares specified nibbles exactly. F2 changes direction and F5 follows the last hit. Continuing a search
-uses a saved continuation point
-independent of movement. Ctrl+Home/End and
-successful Goto restart the retained request from the destination. Cancel
-preserves the prior completed search. These implementation rules and the
-no-wrap boundary policy have hiewbie regressions. The supplied 8.63 Hex Help
-capture identifies Alt+F7 as Direct and Ctrl+F7 as Other. Hiewbie reverses
-retained pattern continuation with Alt+F7. Ctrl+F7 uses the cursor byte as the
-comparison value, observes the current direction and block range, and keeps
-the prior pattern query. Original execution of these two shortcuts remains
-unobserved. Original execution and
-continuation behavior beyond the observed search dialog still requires
-H07/H08 comparison, including failed or canceled queries, field conversion,
-Unicode alignment, translation tables, and original boundary behavior. A
-separate controlled observation confirmed F4 area selection and the first
-exact byte hit within a marked block. The captured result is an offset.
-Original match colors and their lifetime are open. Hiewbie highlights the
-matched byte range in all three views. In a separate 80×25 Windows capture
-of a generated PE32+ before a block or search existed, HIEW displayed Area
-in the normal foreground and GoLast in a muted foreground. Hiewbie dims
-both in that state because its area command requires a completed block
-and its last-hit command requires an existing match. What HIEW does when
-Area is pressed in that unmarked state still requires observation. Hiewbie
-accepts `??` for a byte wildcard and `?` for a nibble mask in the Hex field.
-Alt+? types the two wildcard digits. Original wildcard entry, display,
-and matching still require the H09 observation. Instruction search
-remains open.
+alignment for UTF-16. The Hex field compares specified nibbles exactly. F2 changes direction and
+F5 follows the last hit. Shift+F7 uses saved continuation independent of
+cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
+in the saved direction.
+Cancel preserves the last accepted query. Native and core tests exercise
+these rules and the no-wrap boundary policy. Alt+F7 reverses direction.
+Ctrl+F7 uses the cursor byte as the comparison value, follows the current
+direction and block bounds, and preserves the previous pattern.
+
+F4 selects File or Block even before a mark exists. Confirming a Block
+search without a completed mark opens the `Block not marked` alert. GoLast
+requires a recorded match. The [marked block capture](../evidence/hiew-8.63-windows-blocks.json)
+records the first exact byte hit within a completed block. Hiewbie
+highlights the matched byte range in all three views. It accepts `??` for a
+byte wildcard and `?` for a nibble mask in the Hex field. Alt+? inserts a
+whole-byte wildcard.
 
 #### Supplemental Windows demo search replay
 
@@ -194,9 +183,9 @@ found hits at hexadecimal offsets `3`, `6`, and `9` for byte `41` in
 `A--A--A--A---ABABA`, even after the cursor moved from `6` past the next hit to
 `B`. Alt+F7 moved subsequent repeats from `6` back to `3` and then `0`. In a
 separate run, F5 Goto from `9` to `2` was followed by a repeat hit at `D`.
-Hiewbie's documented Goto reset would select `3`. Ctrl+F7 from `3` selected
-`4` even when the Search dialog showed Backward. Hiewbie's direction-aware
-Other would select `2`.
+Ctrl+F7 from `3` selected `4` while the Search dialog showed Backward.
+The licensed build followed the selected direction in the controlled replay
+below.
 
 On `!AQA--AAAB--AZA`, Alt+? between two `41` bytes produced Hex `41 ?? 41`
 and the character preview `A?A`. Tab retained the wildcard in the character
@@ -205,8 +194,65 @@ in Hex left the field unchanged. After the three-byte match at `1`, the
 settled Hex frame used the ordinary selected-byte attributes on the single
 byte at `1` in each column. Hiewbie highlights all three matched bytes and
 preserves a whole-byte wildcard when converting between Hex and a compatible
-character encoding. The demo supplies supplemental behavior only.
-Matching observations in HIEW 8.63 remain open.
+character encoding. The registered replay confirmed the wildcard result
+offsets. A successful four-byte Hex search in the registered run also
+highlighted only the selected byte, with DOS attribute 71h. Hiewbie shows
+the full matched range.
+
+A separate public demo replay used generated CRLF Text at 80 by 25. An
+on-screen match on body row 7 kept the first row in place. Repeats beyond
+the viewport placed the match on row 12 with 11 preceding lines, and the
+six matching cells had DOS color attribute 71h. This agrees with the
+supplied HIEW Text screenshot. The Text Search footer showed F6 Even and
+F7 Asm. F6 was muted for single-byte Text. F7 opened a registered-version
+notice in the public demo. The full assembler panel was unavailable there.
+
+
+#### Registered Windows Search replay
+
+A registered HIEW 8.63 replay at 80 by 25 used generated Hex fixtures and
+direct Windows console input. In `A--A--A--A---ABABA`, searching for `41`
+and repeating reached `09`. F5 Goto to `02` left continuation unchanged,
+and Shift+F7 selected `0D`. After exhaustion, Goto to `00` and Shift+F7
+still reported `Target not found`. Ctrl+Home and Ctrl+End both restarted
+forward repeat at `00` and backward repeat at `11`, regardless of where
+the navigation chord placed the cursor.
+
+With a completed block from `03` through `06`, backward repeat after either
+chord found `06`. The forward run found `00` outside the mark after a reset
+while the title still indicated Block. Hiewbie keeps the captured block
+scope in both directions as required by
+[#50](https://github.com/stokaro/hiewbie/issues/50).
+
+
+Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
+moved from `03` to `04`, after which the saved `41` pattern still repeated to
+`06`. F4 switched to Block before any mark existed and confirmation produced
+`Block not marked`. A canceled replacement query left the previous pattern
+and continuation active. HIEW reopened Search with prior Hex input, and Page
+Up cleared the draft. Hiewbie opens a new draft and offers accepted queries
+through Page Down.
+
+The registered HIEW 8.63 console ran at 80 by 25 and 140 by 35 with generated
+CRLF and UTF-16 samples. A visible Text hit kept the first row in place.
+An offscreen hit at 140 by 35 appeared on row 17 with 16 preceding lines.
+The match cells used DOS attribute 71h. Reopening Search left the match
+highlighted behind the dialog. The initial dialog was centered at 140
+columns. The supplied registered screenshots also show it at an offset,
+but the path that positions it there has not been measured.
+
+The Search bar shows F6 Even muted for single-byte Text. With Unicode OEM
+selected, F6 changes the title alignment and labels the next action. F7 Asm
+opens a 72-by-5 gray panel below Search with an inset double border and
+`CodeSize` and `CommandSelect` on its lower rule. F2 cycles x86 bitness and
+F4 toggles encoding selection. Enter appends an instruction's bytes to the
+Hex draft, clears the assembler field, and leaves it open. Escape returns
+to Search with the appended bytes. The generated examples confirmed
+`nop` as `90` and appending it to an existing `58` query. With selection
+enabled in 64-bit mode, both Windows builds opened the encoding list and
+appended `90` when the first row was confirmed. The paired Text run also
+matched the first visible line and match color and row before and after a
+repeat at 140 by 35. Other instruction families still need paired checks.
 
 ### Search progress, mode chooser, and cursor
 
@@ -306,6 +352,16 @@ each digit. The new Hiewbie save regression verifies that overwrite stops at
 EOF and an explicit save preserves file length. The original's EOF input
 and post-save transitions are still unverified. Remaining viewport cases
 are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
+
+#### Incomplete Hex bytes
+
+In the registered 8.63 Windows run, entering only the high digit `F` over
+`00` moved the caret to the low nibble. F9 saved `F0`. Right followed by
+F9 also saved `F0`. Opening and closing Help kept the low-nibble caret,
+and typing `1` before saving produced `F1`. At file offset zero Backspace
+left the low-nibble caret active. Hiewbie keeps a high digit as a draft
+until a full byte is entered. F9 prompts for the second digit, and
+Backspace cancels the draft. Help keeps the draft intact.
 
 ### Block marking, scoped search, and export
 
@@ -696,11 +752,26 @@ displayed addresses and jumps. The current-position form takes a target after
 for presenting a COM file at 0100h. The contextual `[Base]` help describes
 confirming and canceling the input.
 
-Hiewbie uses a document-scoped signed displacement and keeps physical navigation
-and decoder addresses independent. Candidate terminal tests cover positive and
-negative display values, cancel, zero anchoring, and x86 branch navigation.
-Original Base panel cells and its persistence across sessions still require
-paired Windows evidence.
+At 80 by 25, Ctrl+F5 opened an 18-by-12 cyan panel with an inset double
+black frame, eight preset rows, and F5 This in the function bar. The
+registered HIEW 8.63 panel included `[x]` in its top-right corner. Enter
+applied the selected value. Typing replaced the selected preset, and
+accepting it moved the next selection down one row. Escape first discarded
+the draft and then closed the list. At raw offset 10h, typing `*95` shifted
+the first row to 85h and kept the cursor on the same byte. In the registered
+run the displacement survived Hex and Decode transitions. Switching to
+another argument and returning reset the displacement and all eight presets.
+
+The registered and demo builds interpreted Goto in displayed addresses
+with Base active. At displacement 85h, Goto 85h selected raw offset zero
+and Goto 95h selected raw offset 10h. Hiewbie retains the checked physical
+or mapped Goto domain specified by
+[#32](https://github.com/stokaro/hiewbie/issues/32). Preset recall reapplies the
+resolved displacement at any cursor position. Candidate tests assert compact
+panel cells, draft and selection transitions, and unchanged Goto and branch
+targets. The [native PTY replay](../evidence/native-display-base.cast) checks
+the keyboard workflow and unchanged input bytes and modification time.
+A paired native Windows rendering still needs verification.
 
 ### Navigation state is richer than a single cursor
 

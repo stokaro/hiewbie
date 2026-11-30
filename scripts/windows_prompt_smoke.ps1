@@ -366,12 +366,15 @@ try {
         Expect-Screen '[FindEdit]'
         Send-Key DownArrow
         Send-Key Spacebar 32
+        Expect-Screen 'Block' '[FindEdit]'
+        Send-Key F1
         Expect-Screen '[FindEdit]'
-        Send-Key UpArrow
         Send-Key Spacebar 32
         Expect-Screen 'Backward' '[FindEdit]'
+        Send-Key Enter 13
+        Expect-Screen 'Block not marked'
         Assert-Unchanged
-        Send-Key Escape 27
+        Send-Key Enter 13
     }
 
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {

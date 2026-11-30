@@ -2,6 +2,7 @@
 
 mod analysis;
 mod assembly;
+mod base;
 mod block;
 mod block_read;
 mod calculator;
@@ -926,7 +927,6 @@ enum PromptKind {
     Goto,
     RawBase,
     Insert,
-    DisplayBase,
 }
 
 const PROMPT_LIMIT: usize = 64;
@@ -1003,6 +1003,7 @@ impl BlockTransferConfirmation {
 
 enum Dialog {
     Input(InputDialog),
+    Base(base::BaseDialog),
     Resize(ResizeConfirmation),
     Search(SearchDialog),
     Fill(fill::FillInput),
@@ -1073,8 +1074,10 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
-    prompt_histories: [History<String>; 4],
+    prompt_histories: [History<String>; 3],
+    base_presets: base::BasePresets,
     search_history: History<search::SearchHistoryEntry>,
+    search_assembly_history: History<String>,
     pending_search_history: Option<search::SearchHistoryEntry>,
     screen_history: History<String>,
     save_copy_history: History<String>,
@@ -1152,7 +1155,9 @@ impl<S: ByteSource> Ui<S> {
             edit_format: None,
             calculator: Calculator::default(),
             prompt_histories: Default::default(),
+            base_presets: Default::default(),
             search_history: History::default(),
+            search_assembly_history: History::default(),
             pending_search_history: None,
             screen_history: History::default(),
             save_copy_history: History::default(),
@@ -1313,6 +1318,7 @@ impl<S: ByteSource> Ui<S> {
                 self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
+                    self.text.place(self.editor.cursor().get(), self.top);
                     self.text.restore_horizontal(viewport.column);
                 }
                 UiAction::Continue
@@ -1365,7 +1371,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::OpenDisplayBase => {
-                self.open_prompt(PromptKind::DisplayBase);
+                self.dialog = Some(Dialog::Base(self.base_presets.open()));
                 UiAction::Continue
             }
             Effect::ViewControl(control) => self.run_view_control(control),
@@ -1562,6 +1568,7 @@ impl<S: ByteSource> Ui<S> {
                 {
                     Some(PROMPT_LIMIT)
                 }
+                Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::Calculator) if self.calculator.has_caret() => {
                     Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
@@ -1628,6 +1635,7 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
+            Some(Dialog::Base(base)) => base.paste(data),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),
             Some(Dialog::Assembly(input)) => input.paste(data),
@@ -1696,7 +1704,7 @@ impl<S: ByteSource> Ui<S> {
     fn capture_navigation_viewport(&mut self) {
         self.editor.set_navigation_viewport(BookmarkViewport {
             top: if self.editor.mode() == ViewMode::Text {
-                self.editor.cursor()
+                FileOffset::new(self.text.top(self.editor.cursor().get()))
             } else {
                 FileOffset::new(self.top.min(self.editor.cursor().get()))
             },
@@ -1712,11 +1720,12 @@ impl<S: ByteSource> Ui<S> {
             }
             return UiAction::Continue;
         }
-        // Some terminals report the Shift edge separately and omit it from the
-        // function key, or send the corresponding extended function number.
+        // A terminal can report Shift separately or encode a shifted function
+        // key with an extended number, such as F19 for Shift+F7.
+        let explicit_shift = key.modifiers == KeyModifiers::SHIFT;
+        let held_shift = key.modifiers.is_empty() && self.held_modifiers == KeyModifiers::SHIFT;
         if let KeyCode::F(slot @ 1..=24) = key.code
-            && self.held_modifiers.contains(KeyModifiers::SHIFT)
-            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && (explicit_shift || held_shift)
         {
             if slot > 12 {
                 key.code = KeyCode::F(slot - 12);
@@ -1822,6 +1831,18 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 self.dialog_key(key)
             };
+        }
+        // Command-arrow is the macOS alias for document navigation. Keep
+        // dialog input ahead of this mapping because Ctrl-End can trim a field.
+        if cfg!(target_os = "macos")
+            && (key.modifiers == KeyModifiers::SUPER
+                || key.modifiers.is_empty() && self.held_modifiers == KeyModifiers::SUPER)
+        {
+            match key.code {
+                KeyCode::Up => key = KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL),
+                KeyCode::Down => key = KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL),
+                _ => {}
+            }
         }
         if is_control_char(key, '.') {
             self.toggle_recording();
@@ -2036,6 +2057,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Fill(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
+            Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
@@ -2444,7 +2466,7 @@ impl<S: ByteSource> Ui<S> {
                     self.hex_unaligned = false;
                 }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
-                self.editor.reset_search_origin();
+                self.editor.restart_search_at_boundary();
                 action
             }
             KeyCode::Char('e' | 'E') => self.begin_edit(),
@@ -2529,6 +2551,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Input(input) => self.prompt_key(input, key),
+            Dialog::Base(base) => self.base_key(base, key),
             Dialog::Analysis(dialog) => {
                 self.analysis_key(dialog, key);
                 UiAction::Continue
@@ -2721,13 +2744,6 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         } else {
             match (key.code, key.modifiers) {
-                (KeyCode::F(5) | KeyCode::Char('x' | 'X'), KeyModifiers::CONTROL)
-                    if input.kind == PromptKind::DisplayBase =>
-                {
-                    return self.dispatch(Command::SetDisplayBase(
-                        hiewbie_core::DisplayBaseRequest::CurrentAt(0),
-                    ));
-                }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let value = input.input.text();
                     match self.apply_prompt(input.kind, &value) {
@@ -2807,19 +2823,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
-            }
-            PromptKind::DisplayBase => {
-                let request =
-                    hiewbie_core::DisplayBaseRequest::parse(value).map_err(
-                        |error| match error {
-                            hiewbie_core::Error::InvalidGoto(reason) => reason.to_owned(),
-                            error => error.to_string(),
-                        },
-                    )?;
-                self.editor
-                    .dispatch(Command::SetDisplayBase(request))
-                    .map(|_| ())
-                    .map_err(|error| error.to_string())
             }
             PromptKind::RawBase => {
                 let base = analysis::parse_base(value)?;

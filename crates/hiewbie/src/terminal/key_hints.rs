@@ -9,12 +9,31 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::render::{
-    FOCUSED_ROW, FunctionSlots, PANEL, dialog_surface_layout, render_function_slots, row,
+    FOCUSED_ROW, FunctionSlots, PANEL, dialog_surface_layout, render_function_slots_with_key, row,
 };
 use super::{
     AnalysisPage, Dialog, Help, HelpTopic, ModeChoice, ModePicker, PromptKind, Ui, UiAction,
     is_control_char,
 };
+
+const HEM_SLOT: u8 = 11;
+
+fn macos_hem_caption(slot: u8, modifiers: KeyModifiers) -> Option<&'static str> {
+    (cfg!(target_os = "macos") && slot == HEM_SLOT && modifiers.is_empty()).then_some("C-n")
+}
+
+pub(super) fn function_key_label(slot: u8, modifiers: KeyModifiers) -> String {
+    if let Some(caption) = macos_hem_caption(slot, modifiers) {
+        return caption.into();
+    }
+    let prefix = match modifiers {
+        KeyModifiers::CONTROL => "Ctrl-",
+        KeyModifiers::ALT => "Alt-",
+        KeyModifiers::SHIFT => "Shift-",
+        _ => "",
+    };
+    format!("{prefix}F{slot}")
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Layer {
@@ -229,7 +248,10 @@ impl<S: ByteSource> Ui<S> {
         } else {
             labels.len()
         };
-        render_function_slots(frame, area, &labels[..count], disabled);
+        let caption = macos_hem_caption(HEM_SLOT, layer.modifiers())
+            .filter(|_| !labels[usize::from(HEM_SLOT - 1)].is_empty())
+            .map(|caption| (usize::from(HEM_SLOT), caption));
+        render_function_slots_with_key(frame, area, &labels[..count], disabled, caption);
         (
             FunctionSlots::new(area.width, count),
             labels.map(|label| !label.is_empty()),
@@ -261,7 +283,7 @@ impl<S: ByteSource> Ui<S> {
         if slot == 1 {
             return Some(self.view_binding("Help", ViewControl::Help));
         }
-        if slot == 11 {
+        if slot == HEM_SLOT {
             return Some(Binding::new(
                 "Hem",
                 "Open portable extensions (Ctrl+N)",
@@ -673,7 +695,12 @@ impl<S: ByteSource> Ui<S> {
             let selected = first + visible == hints.selected;
             let style = if selected { FOCUSED_ROW } else { PANEL };
             let description = binding.description();
-            let text = format!("F{slot:<2} {:<7}  {description}", binding.label);
+            let key = if matches!(hints.layer, Layer::Plain) {
+                function_key_label(slot, KeyModifiers::NONE)
+            } else {
+                format!("F{slot}")
+            };
+            let text = format!("{key:<3} {:<7}  {description}", binding.label);
             frame.render_widget(Paragraph::new(text).style(style), row(body, visible as u16));
         }
         if body.height > 1

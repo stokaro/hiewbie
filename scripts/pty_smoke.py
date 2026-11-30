@@ -1698,7 +1698,8 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F7, "F7: open the two-field search dialog")
         session.send(F2, "F2: change search direction to backward")
         session.send(b"00\r", "Find a zero byte at offset 300")
-        session.send(PAGE_UP, "Move the cursor below the next match")
+        session.send(PAGE_UP, "Move the cursor before the next match")
+        session.send(F5 + b"100\r", "Goto 100 without resetting the search continuation")
         session.send(SHIFT_F7, "Shift+F7: resume the backward search from the last hit")
         session.send(F3, "F3: edit the repeated search result")
         session.send(b"9D", "Replace only the match at offset 200")
@@ -1752,22 +1753,76 @@ def search_masks(binary: Path, directory: Path, *, record: bool = False) -> list
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+
+def text_search_placement(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
+    directory.mkdir()
+    path = directory / "search-lines.txt"
+    original = "".join(
+        f"line {line:02d} {'xyzNEEDLEtail' if line in (6, 35, 65) else 'plain text'}\r\n"
+        for line in range(70)
+    ).encode()
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Text search results in context", record=record) as session:
+        session.send(F4 + F1, "Select Text")
+        session.send(F7, "Open Search with Even and Asm visible", expect_output=b"Asm")
+        session.send(b"NEEDLE\r", "Highlight the already visible result", expect_output=b"38;5;4;48;5;7mNEEDLE")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 00 plain text" not in session.output[phase:]:
+            session.fail("an already visible hit displaced the first line")
+        session.send(SHIFT_F7, "Repeat to an offscreen result", expect_output=b"NEEDLE")
+        phase = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"line 24 plain text" not in session.output[phase:]:
+            session.fail("the offscreen hit did not retain the preceding lines")
+        session.send(BACKSPACE, "Return to the first result and its viewport")
+        session.send(F10, "Exit the viewer", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+
+def search_assembly_workflow(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "assembled-search.bin"
+    original = bytes([0x90, 0x8B, 0xC3, 0xCC, 0xC3])
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Search assembler", record=False) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F7 + b"CC", "Draft a one-byte search prefix")
+        session.send(F7, "Open the nested assembler", expect_output=b"CodeSize: 32, CommandSelect: Off")
+        session.send(F2 + F4, "Switch to 64-bit and enable encoding selection")
+        session.send(b"ret\r", "Append RET and keep the assembler open")
+        session.send(ESC, "Return to Search and keep the two-byte pattern")
+        session.send(b"\r", "Find the assembled pattern at offset 3")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(F3 + b"77", "Stage a byte at the hit")
+        session.send(F9, "Save the byte at the hit", commit_path=path)
+        session.send(F10, "Exit the viewer", expect_exit=True)
+        session.finish()
+        session.expect_file(original[:3] + b"\x77" + original[4:])
+
+
 def held_shift_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "repeat search using held Shift", kitty_keyboard=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F7, "Open the Hex search field")
-        session.send(b"414243\r", "Highlight the first three-byte match", expect_output=b"48;5;11m41")
+        session.send(b"414243\r", "Highlight the first three-byte match", expect_output=b"38;5;4;48;5;7m41")
+        session.send(b"\x1b[57382;2u", "Repeat via F19 with the Shift flag and no Shift edge")
         session.send(b"\x1b[57441u", "Press Shift independently", expect_output=b"xtSr")
         session.send(F7, "Repeat with a bare F7 while Shift is held")
         session.send(b"\x1b[57382u", "Repeat with the extended F19")
         session.send(b"\x1b[57441;2:3u", "Release Shift", expect_output=b"Mode")
-        session.send(F3 + b"77", "Change the byte at the third match")
+        session.send(F3 + b"77", "Change the byte at the fourth match")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Save the result byte explicitly", commit_path=path)
         session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
-        offset = 2 * 256 + 0x41
+        offset = 3 * 256 + 0x41
         session.expect_file(FIXTURE_BYTES[:offset] + b"\x77" + FIXTURE_BYTES[offset + 1:])
         return sanitized_events(session.events, str(path.parent.resolve()))
 
@@ -1956,7 +2011,12 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(F11, "Open the catalog with F11",
                      expect_output=b"Original Windows HEM loader unavailable")
         session.send(ESC, "Close the catalog")
+        before = len(session.output)
         session.resize(95, HEIGHT)
+        footer = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", session.output[before:])
+        caption = b"C-n Hem" if sys.platform == "darwin" else b"11Hem"
+        if caption not in footer:
+            session.fail(f"the wide extension slot did not display {caption!r}")
         session.send(mouse_click(94, HEIGHT - 1), "Open Hem at the far right of a 95-column window",
                      expect_output=b"Original Windows HEM loader unavailable")
         session.send(ESC, "Close the catalog at 95 columns")
@@ -2654,7 +2714,11 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
         session.send(b"\x1b[57447;2:3u", "Release right Shift", expect_output=b"Mode")
         if b"Insert" in session.output[before:]:
             session.fail("releasing both Shift keys did not restore the regular bar")
+        if sys.platform == "darwin":
+            session.send(b"\x1b[1;9B", "Cmd+Down goes to the last file byte", expect_output=b"3FF")
         session.send(b"\x1b[57444;9u", "Press Cmd", require_output=False)
+        if sys.platform == "darwin":
+            session.send(UP, "A held Cmd plus Up returns to the first file byte", expect_output=b"000")
         session.send(b"\x1b[57444;9:3u", "Release Cmd", require_output=False)
         session.send(b"\x1b[57443u", "Press Option", expect_output=b"String")
         session.send(b"\x1b[57442;7u", "Press Ctrl with Option held", expect_output=b"MIT")
@@ -3463,8 +3527,13 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "presentation base and unchanged navigation", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base")
-        session.send(b"100\r", "Show headerless bytes starting at 0100h")
+        opening = len(session.output)
+        session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base", expect_output=b"+00000000")
+        if b"[x]" not in session.output[opening:]:
+            session.fail("Base did not show its close control")
+        session.send(b"100\r", "Store a displacement of 0100h")
+        session.send(b"\x1b[15;5~", "Reopen Base on the next preset", expect_output=b"+00000100")
+        session.send(UP + b"\r", "Recall the stored displacement")
         session.send(b"\r", "Switch to Decode with the display base")
         session.send(b"1", "Follow the original near branch")
         session.send(BACKSPACE, "Return from the original branch target")
@@ -3472,7 +3541,8 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(b"\x18", "Open Base with Ctrl+X fallback")
         session.send(b"\x18", "Anchor the current address to zero")
         session.send(b"\x18-10", "Edit a trial negative base")
-        session.send(ESC, "Cancel the draft")
+        session.send(ESC, "Cancel the draft while keeping Base open")
+        session.send(ESC, "Close Base")
         session.send(b"\x18" + b"0\r", "Reset the presentation base")
         session.send(ESC, "Exit the read-only view", expect_exit=True)
         session.finish()
@@ -4381,11 +4451,15 @@ def main() -> int:
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
-            print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
+            print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")
             print("PASS: Hex wildcard entry and repeat find the expected byte for an explicit save")
+            text_search_placement(binary, root / "text-search-placement")
+            print("PASS: Text search keeps visible context and centers offscreen results")
+            search_assembly_workflow(binary, root / "search-assembly")
+            print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
             held_shift_search(binary, root / "held-shift-search")
-            print("PASS: standalone Shift plus bare F7 or extended F19 repeats the exact search")
+            print("PASS: Shift flags and standalone Shift edges each repeat the exact search")
             encoded_text_search(binary, root / "encoded-search")
             print("PASS: UTF-16 source encoding, odd alignment, field conversion, and retained repeat")
             reverse_and_other_search(binary, root / "search-direction-other")

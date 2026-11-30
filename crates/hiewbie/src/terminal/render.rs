@@ -23,7 +23,7 @@ pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
 pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
-pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Black).bg(Color::LightYellow);
+pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
@@ -624,6 +624,10 @@ impl<S: ByteSource> Ui<S> {
             picker.render(frame, area, &self.extensions, &self.extension_path_history);
             return;
         }
+        if let Some(Dialog::Base(base)) = &mut self.dialog {
+            base.render(frame, area, &self.base_presets);
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Input(input)) => {
                 let history = &self.prompt_histories[input.kind as usize];
@@ -671,7 +675,7 @@ impl<S: ByteSource> Ui<S> {
                 &self.assembly_history,
             ),
             Some(Dialog::Search(search)) => {
-                render_search(frame, area, search);
+                render_search(frame, area, search, &self.search_assembly_history);
                 if let Some(history) = &search.history {
                     self.search_history.render(
                         history,
@@ -723,6 +727,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Mode(_)
                 | Dialog::CursorOffsets(_)
                 | Dialog::BlockWrite(_)
+                | Dialog::Base(_)
                 | Dialog::TextEncoding(_)
                 | Dialog::Extensions(_),
             )
@@ -996,6 +1001,10 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
         }
+        if let Some(Dialog::Base(base)) = &self.dialog {
+            base.render_functions(frame, area);
+            return;
+        }
         if self.render_held_modifiers(frame, area) {
             return;
         }
@@ -1066,15 +1075,13 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Search(search)) => {
                 if search.has_caret() {
-                    let has_block = self
-                        .editor
-                        .block_selection()
-                        .is_some_and(|block| !block.is_marking);
-                    let bindings =
-                        search.functions(has_block, self.editor.last_search_hit().is_some());
-                    modal_keys::render(frame, area, &bindings, Bar::Compact);
+                    let bindings = search.functions(
+                        self.editor.last_search_hit().is_some(),
+                        self.search_assembly_available(),
+                    );
+                    modal_keys::render(frame, area, &bindings, Bar::TwelveSlots);
                 } else {
-                    render_function_slots(frame, area, &[""; 10], &[]);
+                    render_function_slots(frame, area, &[""; 12], &[]);
                 }
                 return;
             }
@@ -1118,9 +1125,6 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Analysis(_)) => {
                     Some(" F5 entry | F6 regions | F7 imports | F9 exports | N symbols | Esc ")
                 }
-                Some(Dialog::Input(input)) if input.kind == PromptKind::DisplayBase => {
-                    Some(" Enter apply | Ctrl+F5 zero here | Ctrl+U clear | Esc cancel ")
-                }
                 Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
                     Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
                 }
@@ -1151,7 +1155,7 @@ pub(super) fn render_wide_function_bar(
     disabled: &[usize],
     gray_inactive: bool,
 ) {
-    render_function_slot_colors(frame, area, labels, disabled, gray_inactive);
+    render_function_slot_colors(frame, area, labels, disabled, gray_inactive, None);
 }
 
 pub(super) fn render_function_slots(
@@ -1160,7 +1164,17 @@ pub(super) fn render_function_slots(
     labels: &[&str],
     disabled: &[usize],
 ) {
-    render_function_slot_colors(frame, area, labels, disabled, false);
+    render_function_slots_with_key(frame, area, labels, disabled, None);
+}
+
+pub(super) fn render_function_slots_with_key(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str],
+    disabled: &[usize],
+    caption: Option<(usize, &str)>,
+) {
+    render_function_slot_colors(frame, area, labels, disabled, false, caption);
 }
 
 #[derive(Clone, Copy)]
@@ -1208,12 +1222,22 @@ fn render_function_slot_colors(
     labels: &[&str],
     disabled: &[usize],
     gray_inactive: bool,
+    caption: Option<(usize, &str)>,
 ) {
     let slots = FunctionSlots::new(area.width, labels.len());
     let mut spans = Vec::with_capacity(slots.count * 2);
     for (index, label) in labels.iter().take(slots.count).enumerate() {
+        let (key, separator) =
+            if let Some((_, caption)) = caption.filter(|(slot, _)| *slot == index + 1) {
+                (caption.to_owned(), " ")
+            } else {
+                (format!("{:>2}", index + 1), "")
+            };
+        let width = slots
+            .width(index)
+            .saturating_sub(key.len() + separator.len());
         spans.push(Span::styled(
-            format!("{:>2}", index + 1),
+            key,
             Style::new().fg(Color::Gray).bg(Color::Black),
         ));
         let disabled = disabled.contains(&(index + 1));
@@ -1224,11 +1248,10 @@ fn render_function_slot_colors(
         } else {
             HEADER
         };
-        let width = slots.width(index) - 2;
         let text = if area.width > 80 {
-            format!("{label:<width$.width$}")
+            format!("{separator}{label:<width$.width$}")
         } else {
-            format!("{label:<width$}")
+            format!("{separator}{label:<width$}")
         };
         spans.push(Span::styled(text, style));
     }
@@ -1397,6 +1420,7 @@ pub(super) fn text_table_surface<'a>(
 enum DialogFrame<'a> {
     Default,
     LowerCenter,
+    Base,
     BottomTitle,
     WithoutClose,
     TintedShadow,
@@ -1423,6 +1447,18 @@ pub(super) fn centered_offset_menu(
     .content
 }
 
+pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        12,
+        Line::from(" Base ").centered(),
+        HEADER,
+        DialogFrame::Base,
+    )
+}
+
 fn draw_dialog<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1435,12 +1471,23 @@ fn draw_dialog<'a>(
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let mut surface = popup(area, width, height.min(available.height));
     // The mode and Search frames use the middle screen row as their anchor.
-    if matches!(frame_style, DialogFrame::LowerCenter)
+    if matches!(frame_style, DialogFrame::LowerCenter | DialogFrame::Base)
         && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
         surface.y += 1;
     }
+    draw_dialog_at(frame, available, surface, title, style, frame_style)
+}
+
+fn draw_dialog_at<'a>(
+    frame: &mut Frame<'_>,
+    available: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    style: Style,
+    frame_style: DialogFrame<'a>,
+) -> DialogSurface {
     let shadow = Rect::new(
         surface.x.saturating_add(2),
         surface.y.saturating_add(1),
@@ -1455,7 +1502,7 @@ fn draw_dialog<'a>(
         frame.render_widget(Clear, shadow);
     }
     let shadow_style = Style::new().bg(Color::Black);
-    let shadow_style = if matches!(frame_style, DialogFrame::TextTable) {
+    let shadow_style = if matches!(frame_style, DialogFrame::TextTable | DialogFrame::Base) {
         shadow_style.fg(Color::Cyan)
     } else {
         shadow_style
@@ -1482,7 +1529,10 @@ fn draw_dialog<'a>(
             || (surface.width >= 6
                 && matches!(
                     frame_style,
-                    DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::LowerCenter
+                    DialogFrame::TintedShadow
+                        | DialogFrame::TextTable
+                        | DialogFrame::LowerCenter
+                        | DialogFrame::Base
                 ))
         {
             2
@@ -1591,7 +1641,6 @@ fn render_prompt_field(
             " Count ",
             "Hex count and optional fill byte (00).",
         ),
-        PromptKind::DisplayBase => (50, " Base ", " Base ", "Signed hex or *address at cursor"),
         PromptKind::RawBase => (
             66,
             " Raw virtual base ",
@@ -1612,11 +1661,7 @@ fn render_prompt_field(
         content.width - label_width,
         1,
     );
-    if input.kind == PromptKind::DisplayBase {
-        render_edit_field(frame, field, text, caret, ACTIVE_SEARCH_FIELD, true);
-    } else {
-        render_edit_field(frame, field, text, caret, SELECTED, false);
-    }
+    render_edit_field(frame, field, text, caret, SELECTED, false);
     if content.height > 1 {
         frame.render_widget(
             Paragraph::new(input.error.as_deref().unwrap_or(hint)).style(PANEL),
@@ -1669,21 +1714,22 @@ pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &
     );
 }
 
-fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
+fn render_search(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    search: &SearchDialog,
+    assembly_history: &super::field::History<String>,
+) {
     let direction = match search.direction {
         SearchDirection::Forward => "Forward",
         SearchDirection::Backward => "Backward",
     };
     let panel = PANEL;
     let title = {
-        let scope = if search.scope.is_some() {
-            "Block"
-        } else {
-            "File"
-        };
+        let scope = if search.block_area { "Block" } else { "File" };
         let case = search.case_label();
         let alignment = search.alignment_label();
-        format!("══[{direction} •{scope} •{case}•{alignment}]")
+        format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
     };
     let content = draw_dialog(
         frame,
@@ -1733,10 +1779,51 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
             frame,
             field,
             input,
-            (active && search.has_caret()).then_some(search.caret()),
+            (active && search.has_caret() && search.assembly.is_none()).then_some(search.caret()),
             style,
             true,
         );
+    }
+
+    if let Some(input) = &search.assembly {
+        if let Some(error) = search.error.as_deref() {
+            render_search_notice(frame, area, error);
+            return;
+        }
+        let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+        let width = available.width.min(72);
+        let height = available.height.min(5);
+        let surface = Rect::new(
+            content
+                .x
+                .saturating_sub(1)
+                .clamp(available.x, available.right() - width),
+            content.y.saturating_add(3).min(available.bottom() - height),
+            width,
+            height,
+        );
+        let selection = if input.select { "On " } else { "Off" };
+        let title = format!(
+            " CodeSize: {}, CommandSelect: {selection} ",
+            input.mode.bitness()
+        );
+        let body = draw_dialog_at(
+            frame,
+            available,
+            surface,
+            Line::from(title).centered(),
+            PANEL,
+            DialogFrame::BottomTitle,
+        )
+        .content;
+        if let Some(choices) = &input.choices {
+            super::assembly::render_choices(frame, area, choices);
+        } else {
+            input
+                .source
+                .render(frame, body.inner(Margin::new(1, 0)), area, assembly_history);
+        }
+        return;
     }
 
     if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {

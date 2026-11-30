@@ -166,6 +166,8 @@ pub(super) struct TextView {
     options: Option<TextOptions>,
     columns: usize,
     horizontal: usize,
+    placed: Option<(u64, u64)>,
+    rendered: std::ops::Range<u64>,
 }
 
 impl Default for TextView {
@@ -175,6 +177,8 @@ impl Default for TextView {
             options: None,
             columns: 79,
             horizontal: 0,
+            placed: None,
+            rendered: 0..0,
         }
     }
 }
@@ -207,6 +211,17 @@ impl TextView {
             wrap: options.wrap,
             tabs: options.tabs,
         })
+    }
+
+    pub(super) fn top(&self, cursor: u64) -> u64 {
+        match self.placed {
+            Some((at, top)) if at == cursor => top,
+            _ => cursor,
+        }
+    }
+
+    pub(super) fn place(&mut self, cursor: u64, top: u64) {
+        self.placed = Some((cursor, top));
     }
 
     fn last_column(&self) -> usize {
@@ -970,7 +985,7 @@ impl<S: ByteSource> Ui<S> {
         let found = offset.is_ok();
         let action = self.apply_text_position(offset);
         if found {
-            self.editor.reset_search_origin();
+            self.editor.restart_search_at_boundary();
         }
         action
     }
@@ -1000,6 +1015,32 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {
+        let cursor = hit.get();
+        let top = if self.text.rendered.contains(&cursor) {
+            self.text.rendered.start
+        } else {
+            let options = self.text_options();
+            let layout = self.text.layout(options);
+            let document = self.editor.document_mut();
+            let rows = self.visible_rows / 2 + 1;
+            let top = layout
+                .move_backward(document, cursor, rows)
+                .unwrap_or(cursor);
+            // Backward movement from inside a line counts that line's start.
+            // From an exact line start it counts only preceding lines.
+            if layout
+                .move_forward(document, top, rows)
+                .is_ok_and(|at| at == cursor)
+            {
+                layout.move_forward(document, top, 1).unwrap_or(top)
+            } else {
+                top
+            }
+        };
+        self.text.place(cursor, top);
+    }
+
     pub(super) fn render_text(&mut self, frame: &mut Frame<'_>, body: Rect) {
         self.mouse_map.begin(body);
         let cursor = self.editor.cursor().get();
@@ -1012,6 +1053,11 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        let top = self.text.top(cursor);
+        // Keep the search placement only while the result owns the cursor.
+        if self.text.placed.is_some_and(|(at, _)| at != cursor) {
+            self.text.placed = None;
+        }
         let options = self.text_options();
         let layout = self.text.layout(options);
         let scroll = self.text.horizontal().unwrap_or(0);
@@ -1019,9 +1065,9 @@ impl<S: ByteSource> Ui<S> {
         let marked = self.editor.block_selection().map(|block| block.range);
         let search_match = self.editor.last_search_match();
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
-        let mut offset = cursor;
-        let mut last_row_start = cursor;
-        let mut last_row_content_end = cursor;
+        let mut offset = top;
+        let mut last_row_start = top;
+        let mut last_row_content_end = top;
         let mut saw_soft_wrap = false;
         for row in 0..self.visible_rows {
             let data = match window.row(self.editor.document_mut(), offset) {
@@ -1092,6 +1138,7 @@ impl<S: ByteSource> Ui<S> {
             offset += extent.bytes() as u64;
             saw_soft_wrap |= options.wrap && extent.delimiter_bytes == 0 && offset < length;
         }
+        self.text.rendered = top..offset;
         let track = scrollbar_track(body).height;
         let filled = if length == 0 {
             0

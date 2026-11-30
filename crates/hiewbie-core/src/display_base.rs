@@ -44,6 +44,18 @@ impl DisplayBase {
         self.0
     }
 
+    /// Reapply the resolved displacement independently of the current cursor.
+    #[must_use]
+    pub const fn absolute_request(self) -> DisplayBaseRequest {
+        // Resolving a request can only produce a difference of two u64 values.
+        let magnitude = self.0.unsigned_abs() as u64;
+        if self.0 < 0 {
+            DisplayBaseRequest::Subtract(magnitude)
+        } else {
+            DisplayBaseRequest::Add(magnitude)
+        }
+    }
+
     /// Return a signed presentation coordinate without truncating the file address.
     #[must_use]
     pub const fn apply(self, address: u64) -> i128 {
@@ -86,6 +98,13 @@ mod tests {
                 DisplayBaseRequest::parse(expression).is_err(),
                 "{expression}"
             );
+        }
+        for (request, cursor) in [
+            (DisplayBaseRequest::CurrentAt(0), u64::MAX),
+            (DisplayBaseRequest::CurrentAt(u64::MAX), 0),
+        ] {
+            let base = request.resolve(cursor);
+            assert_eq!(base.absolute_request().resolve(0x200), base);
         }
         assert_eq!(
             DisplayBaseRequest::CurrentAt(0x95)

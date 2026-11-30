@@ -51,7 +51,7 @@ impl<S: ByteSource> Editor<S> {
             .filter(|block| !block.is_marking)
             .and_then(|block| block.range.offset.get().checked_add(position as u64))
             .ok_or(Error::Block("No valid block assembly position"))?;
-        self.assemble_at_offset(source, FileOffset::new(offset), true)?
+        self.assemble_at_offset(source, FileOffset::new(offset), true, None)?
             .into_iter()
             .next()
             .ok_or(Error::Block("The instruction has no encoding"))

@@ -33,6 +33,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
             Dialog::IntegerChoice(choice) => choice.help.as_mut(),
             Dialog::Input(input) => input.help.as_mut(),
+            Dialog::Base(base) => base.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
@@ -68,6 +69,7 @@ pub(super) enum HelpTopic {
     Assembly,
     Fill,
     FillAssembly,
+    SearchAssembly,
     PeHeader,
     PeSections,
     PeChecksum,
@@ -121,6 +123,7 @@ impl HelpTopic {
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
+            Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
             Self::PeChecksum => "[PE checksum review]",
@@ -175,6 +178,7 @@ impl HelpTopic {
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
+            Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
@@ -520,13 +524,7 @@ impl Entry {
                 let KeyCode::F(slot) = binding.key.code else {
                     unreachable!("Modal help rows describe function keys");
                 };
-                let modifier = match binding.key.modifiers {
-                    KeyModifiers::CONTROL => "Ctrl-",
-                    KeyModifiers::ALT => "Alt-",
-                    KeyModifiers::SHIFT => "Shift-",
-                    _ => "",
-                };
-                let key = format!("{modifier}F{slot}");
+                let key = super::key_hints::function_key_label(slot, binding.key.modifiers);
                 format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
@@ -675,8 +673,18 @@ const FOLLOWING_FILE: Entry = function(
     "Open the following argument (planned)",
 );
 const NEXT_SEARCH: Entry = function("Shift-F7", "NextSr", "Repeat in the same direction");
-const FIRST_BYTE: Entry = key("Ctrl-Home", "Go to the first file byte");
-const LAST_BYTE: Entry = key("Ctrl-End", "Go to the last file byte");
+const FIRST_FILE_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd-Up"
+} else {
+    "Ctrl-Home"
+};
+const LAST_FILE_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd-Down"
+} else {
+    "Ctrl-End"
+};
+const FIRST_BYTE: Entry = key(FIRST_FILE_KEY, "Go to the first file byte");
+const LAST_BYTE: Entry = key(LAST_FILE_KEY, "Go to the last file byte");
 const BITNESS: Entry = function("Ctrl-F1", "OpSize", "Cycle x86 decoding width");
 
 const HEX: &[Entry] = &[
@@ -813,7 +821,7 @@ const TEXT_MORE: &[Entry] = &[
     key("Ctrl-Left", "Scroll 20 columns to the left"),
     key("", "Move the wrapped origin one byte forward"),
     FIRST_BYTE,
-    key("Ctrl-End", "Show the last full page"),
+    key(LAST_FILE_KEY, "Show the last full page"),
     key("Ctrl-PgDn", "Scroll forward by one row"),
     key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),
@@ -1170,6 +1178,12 @@ const FILL_PATTERN: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
+];
+
+const SEARCH_ASSEMBLY: &[Entry] = &[
+    key("Enter", "Append the instruction bytes to the Hex query"),
+    key("Escape", "Return to Search without changing the query"),
+    key("PageDown", "Recall a search instruction"),
 ];
 
 const FILL_ASSEMBLY: &[Entry] = &[

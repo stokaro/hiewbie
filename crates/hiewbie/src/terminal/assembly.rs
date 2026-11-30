@@ -36,9 +36,22 @@ enum Stage {
     Review(Review),
 }
 
-struct Choices {
-    bytes: Vec<Vec<u8>>,
-    selected: usize,
+pub(super) struct Choices {
+    pub(super) bytes: Vec<Vec<u8>>,
+    pub(super) selected: usize,
+}
+
+impl Choices {
+    pub(super) fn navigate(&mut self, code: KeyCode) {
+        let last = self.bytes.len() - 1;
+        self.selected = match code {
+            KeyCode::Up => self.selected.saturating_sub(1),
+            KeyCode::Down => (self.selected + 1).min(last),
+            KeyCode::Home => 0,
+            KeyCode::End => last,
+            _ => self.selected,
+        };
+    }
 }
 
 struct Review {
@@ -311,14 +324,7 @@ impl<S: ByteSource> Ui<S> {
                     self.review_assembly(&mut input, candidate, bytes);
                 }
                 Stage::Choice(choices) if key.modifiers.is_empty() => {
-                    let last = choices.bytes.len() - 1;
-                    choices.selected = match key.code {
-                        KeyCode::Up => choices.selected.saturating_sub(1),
-                        KeyCode::Down => (choices.selected + 1).min(last),
-                        KeyCode::Home => 0,
-                        KeyCode::End => last,
-                        _ => choices.selected,
-                    };
+                    choices.navigate(key.code);
                 }
                 Stage::Review(_) if cancel => input.stage = Stage::Input,
                 Stage::Review(review) if enter && review.patch.is_ok() => {
@@ -460,7 +466,7 @@ fn render_input(
         .render(frame, content.inner(Margin::new(1, 0)), area, history);
 }
 
-fn render_choices(frame: &mut Frame<'_>, area: Rect, choices: &Choices) {
+pub(super) fn render_choices(frame: &mut Frame<'_>, area: Rect, choices: &Choices) {
     let content = dialog_surface(
         frame,
         area,

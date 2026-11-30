@@ -138,7 +138,7 @@ the Shift layer. Left opens the plain keys. Right cycles from Shift through
 Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
 bindings give their reason. The plain index, bar, and physical F-keys share
 the same Text, Hex, and Decode view and edit bindings. The index also lists
-F11 on terminals too narrow to display its slot. Press I from Help or the
+Hem on terminals too narrow to display its slot. Press I from Help or the
 index to see the installed hiewbie version and MIT license. Escape returns
 to the previous screen. The index also works on terminals that omit
 individual modifier transitions.
@@ -146,12 +146,19 @@ individual modifier transitions.
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
 
+On macOS, Cmd+Up and Cmd+Down use Ctrl+Home and Ctrl+End document navigation.
+They go to the first or last file byte in Hex and Decode. In Text, Cmd+Down
+shows the last full page. The terminal must pass the chords to hiewbie.
+If it uses them to scroll terminal history, configure those shortcuts to send
+Ctrl+Home and Ctrl+End to the app.
+
 Above 80 columns, the function-key bar distributes its visible slots across
 the terminal width. The 80-column layout retains the eight-column slots.
 Click a labeled slot in the regular editor bar to run its key binding.
 
-In Search, Area requires a completed marked range and GoLast requires
-a match against the current document bytes. Opening query history hides
+In Search, Area switches between File and Block. Starting a Block search
+requires a completed mark. GoLast requires a match against the current
+document bytes. Opening query history hides
 the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
@@ -481,12 +488,21 @@ See the [terminal recording](evidence/native-assembly.cast).
 
 ### Display base
 
-Press Ctrl+F5 in Hex or Decode to open Base. Ctrl+X is the terminal fallback.
-Enter a signed hexadecimal displacement or use the decimal suffix `t`.
-For example, `100` shows a file that starts at offset zero at address 0100h.
-Use `*95` to show the current position at address 95h. Press Ctrl+F5 or Ctrl+X
-again inside the prompt to show the current position at zero. Enter `0` to
-clear the displacement. Escape leaves the current display base in place.
+Press Ctrl+F5 in Hex or Decode to open the eight Base presets. Ctrl+X is
+the terminal fallback. Use Up and Down to choose a preset and Enter to apply
+it. Type a signed hexadecimal displacement or use the decimal suffix `t` to
+replace the selected preset. Enter applies the replacement and advances the
+next selection. Escape discards the draft and keeps the list open. Escape
+again closes the list and keeps the active displacement. The `[x]` control
+follows the same two steps. Click or scroll to select a preset, and double-click
+to apply it. Finish or cancel an open draft before using the pointer to select
+another preset.
+
+For example, `100` shows file offset zero at display address 0100h. Use
+`*95` to show the current position at address 95h. F5 This, Ctrl+F5, and
+Ctrl+X inside Base anchor the current position at zero and store the resolved
+displacement. A saved anchor can be recalled at another cursor position.
+Enter `0` to clear the active displacement.
 
 The title marks a nonzero display base with B. Hex and Decode apply it to row
 addresses, the Text title applies it to its file position, and x86 Decode
@@ -494,7 +510,8 @@ also adjusts the displayed direct branch target. Negative addresses keep a
 leading minus sign. Labels beyond the 64-bit display range show `!?` instead
 of wrapping. Goto, bookmarks, branch following, and the decoder use their
 original addresses. The displacement lasts for the open document, including
-view changes and saves. Each newly opened document starts with zero.
+view changes and saves. Each newly opened document starts with zero and an
+empty set of presets.
 
 For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
 `100` in Base. This reproduces the documented display convention. The byte at
@@ -1010,7 +1027,13 @@ encoding when opened from Text. Hex and Decode use UTF-8 for character input.
 F3 toggles exact comparison in the ASCII field. By default, UTF-8 and UTF-16
 fold ASCII letters and compare other characters exactly. CP437 and CP866 fold
 case pairs representable in the selected page. F6 toggles even and odd absolute
-offsets for UTF-16, starting with the active Text alignment.
+offsets for UTF-16, starting with the active Text alignment. The label shows
+the other alignment for UTF-16 and is muted for non-UTF-16 or Hex queries.
+F7 Asm opens a nested source field when the current decode profile has an
+assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
+encoding chooser. Enter appends the selected or default encoding at the
+current checked address to the Hex query and clears the instruction field.
+Escape returns to Search and keeps any bytes already appended.
 Hex compares raw bytes, with `?`
 matching any value in one nibble. For example, `A? ?? ?F` matches three
 bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
@@ -1048,23 +1071,24 @@ A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume one byte beyond the last pattern hit in the current scan direction, allowing
-overlapping matches. Cursor movement preserves that point. Ctrl+Home/End and
-a successful view Goto reset the resume point to the destination. Cancellation
-preserves the previous completed query and resume point. Searches stop at the
+overlapping matches. Cursor movement and F5 Goto preserve that point.
+Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
+the saved direction and scope. Cancellation preserves the previous completed
+query and resume point. Searches stop at the
 boundary without wrapping. Search shows an offset and a processing panel while
 pending. A miss opens an alert and leaves the query exhausted until reset.
 Enter or Esc dismisses the alert. Esc during a scan cancels it and opens an
 acknowledgment. Dismissing it leaves the original cursor and selection intact.
 Following an edit, repeat keeps the request and starts from the current cursor.
-The last accepted match uses a yellow background in Text, in both Hex columns,
-and in the Decode byte column. It covers the matched byte range, including
-wildcards. A new result moves the highlight. Editing hides it. Changing bytes
-or reopening a file resets it.
+The last accepted match uses blue text on a gray background in Text, both Hex
+columns, and the Decode byte column. It covers the matched byte range,
+including wildcards. Text keeps the visible lines in place when a match is
+already on screen and shows surrounding lines near the middle for an offscreen
+hit. Editing hides the highlight. Changing bytes or reopening a file resets it.
 
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. Repeat uses the range captured at confirmation even
-if the visible mark later changes. Instruction search and comparison with the
-original remain tracked in the
+if the visible mark later changes. The full HIEW 8.63 comparison remains in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 
 ### Blocks
@@ -1359,9 +1383,10 @@ and Enter, or select and double-click an entry. **F2** loads a local manifest
 selected by path. Escape closes the load form or catalog. The browser opens
 the same catalog with the Hem button or F11 when the browser forwards it.
 The browser load control reads the selected manifest locally.
-On macOS, use Ctrl+N when the system or terminal intercepts F11. In a view
-wide enough to show 11 Hem, click anywhere in that slot. For a keyboard-only
-route from Help, use F1 → Tab → Left, select Hem, and press Enter.
+On macOS, the native bar shows `C-n Hem` and Help lists `C-n`. Press Ctrl+N
+even if the terminal is too narrow to display the slot. On any platform,
+click the Hem slot when it is visible. From Help, use F1 → Tab → Left,
+select Hem, and press Enter.
 
 Mark a fixed block with **`*`** at both endpoints in Hex or Decode. The
 bundled **First block byte** action jumps to the block start and records a
