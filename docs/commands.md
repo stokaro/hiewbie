@@ -175,6 +175,12 @@ resize or save a file use the usual native confirmation or save path. Running
 `view.export-screen` from the catalog captures the document after the catalog
 closes. Alt-P still captures the currently displayed frame, including a dialog.
 
+Use `view.choose-mode`, `navigate.open-goto`, or `search.open` to open the
+same native dialogs as F4, F5, and F7. `search.repeat` repeats the current
+query. The `text.` entries cover wrapping, line delimiters, display tables,
+encoding, and tab expansion. The catalog shows the same mode, edit-state,
+read-only, and decoder restrictions as the corresponding function keys.
+
 F1 Help shows the current labels and explains why a function key is unavailable
 in the current view or selection. Press Tab in Help to run a plain or modifier
 function key with the arrow keys and Enter. The index also links to the

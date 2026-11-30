@@ -7106,6 +7106,90 @@ fn index_command(ui: &mut Ui<MemorySource>, command: &str) -> UiAction {
 }
 
 #[test]
+fn command_index_runs_the_same_document_controls_as_function_keys() {
+    use ViewMode::{Code, Hex, Text};
+    let plain = KeyModifiers::NONE;
+    let ctrl = KeyModifiers::CONTROL;
+    let shift = KeyModifiers::SHIFT;
+    let fixture = b"first\tline\nsecond line\nlast line\n";
+    for (id, mode, key_code, modifiers) in [
+        ("view.help", Hex, KeyCode::F(1), plain),
+        ("view.choose-mode", Hex, KeyCode::F(4), plain),
+        ("navigate.open-goto", Hex, KeyCode::F(5), plain),
+        ("search.open", Hex, KeyCode::F(7), plain),
+        ("search.repeat", Hex, KeyCode::F(7), shift),
+        ("analysis.open-header", Hex, KeyCode::F(8), plain),
+        ("analysis.choose-profile", Code, KeyCode::F(1), shift),
+        ("analysis.cycle-x86-width", Code, KeyCode::F(1), ctrl),
+        ("edit.open-insert", Hex, KeyCode::F(3), shift),
+        ("view.quit", Hex, KeyCode::F(10), plain),
+        ("text.toggle-wrap", Text, KeyCode::F(2), plain),
+        ("text.choose-line-feed", Text, KeyCode::F(6), plain),
+        ("text.choose-table", Text, KeyCode::F(8), plain),
+        ("text.choose-encoding", Text, KeyCode::F(8), ctrl),
+        ("text.toggle-tabs", Text, KeyCode::F(6), ctrl),
+    ] {
+        let mut physical = ui(fixture);
+        let mut catalog = ui(fixture);
+        for editor in [&mut physical, &mut catalog] {
+            editor.dispatch(Command::SetMode(mode));
+            editor.dispatch(Command::SetDecodeMode(Some(
+                hiewbie_core::instructions::DecodeMode::X86_64,
+            )));
+            screen(editor, 80, 25);
+        }
+        assert_eq!(
+            index_command(&mut catalog, id),
+            physical.key(KeyEvent::new(key_code, modifiers)),
+            "{id}"
+        );
+        assert_eq!(
+            screen(&mut catalog, 80, 25),
+            screen(&mut physical, 80, 25),
+            "{id}"
+        );
+        assert_eq!(catalog.editor.cursor(), physical.editor.cursor(), "{id}");
+        assert_eq!(catalog.editor.document().generation(), 0, "{id}");
+        assert!(!catalog.editor.document().is_dirty(), "{id}");
+        assert_eq!(bytes(&mut catalog), fixture, "{id}");
+    }
+}
+
+#[test]
+fn command_index_view_controls_report_context_and_keep_pending_input() {
+    let mut ui = ui(b"ABCD");
+    index_command(&mut ui, "text.choose-encoding");
+    assert!(screen(&mut ui, 100, 25).contains("Available in Text view"));
+    for _ in 0..2 {
+        key(&mut ui, KeyCode::Esc);
+    }
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    index_command(&mut ui, "view.choose-mode");
+    assert!(screen(&mut ui, 100, 25).contains("Finish the edit transaction first"));
+    for _ in 0..2 {
+        key(&mut ui, KeyCode::Esc);
+    }
+    index_command(&mut ui, "view.help");
+    assert!(screen(&mut ui, 80, 25).contains("[HexEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(0xA));
+    index_command(&mut ui, "edit.open-insert");
+    assert!(matches!(
+        ui.dialog,
+        Some(Dialog::Input(InputDialog {
+            kind: PromptKind::Insert,
+            ..
+        }))
+    ));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(0xA));
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
 fn command_index_validates_arguments_and_matches_keyboard_editing() {
     let mut menu = ui(b"ABCD");
     let mut shortcut = ui(b"ABCD");

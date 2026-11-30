@@ -26,6 +26,8 @@ pub enum Error {
     UnsupportedAddress,
     /// An interpretation or navigation operation is unavailable or invalid.
     Analysis(String),
+    /// An interactive command is unavailable in the current editor state.
+    Unavailable(&'static str),
     /// A textual instruction could not be assembled.
     Assembly(AssemblyError),
     /// A block command is unavailable in the current state.
@@ -71,6 +73,7 @@ impl fmt::Display for Error {
                 "dotted virtual addresses require an address-mapping backend"
             ),
             Self::Analysis(reason) => formatter.write_str(reason),
+            Self::Unavailable(reason) => formatter.write_str(reason),
             Self::Assembly(error) => error.fmt(formatter),
             Self::Block(reason) => formatter.write_str(reason),
             Self::ReadOnly => formatter.write_str("the document is open read-only"),

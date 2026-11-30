@@ -367,6 +367,10 @@ in the established function-key rows. The regular document bar uses the plain
 layer.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
+The catalog and function-key resolver use the same frontend commands for
+Help, mode selection, interactive Goto and Search, headers and decoder
+controls, the insert prompt, Quit, and Text presentation controls. Editor
+state determines availability before the terminal performs the interaction.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and

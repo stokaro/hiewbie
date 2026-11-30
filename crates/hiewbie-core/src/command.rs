@@ -156,10 +156,31 @@ pub enum Command {
     ResyncCode,
     SetMode(ViewMode),
     CycleMode,
+    ViewControl(ViewControl),
     BrowseFiles,
     FileNavigation(FileNavigation),
     Save,
     SaveCopy,
+}
+
+/// Interactive view controls whose presentation is owned by the frontend.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ViewControl {
+    Help,
+    Mode,
+    Goto,
+    Search,
+    RepeatSearch,
+    Header,
+    Profiles,
+    Bitness,
+    Insert,
+    Quit,
+    TextWrap,
+    TextLineFeed,
+    TextTables,
+    TextEncoding,
+    TextTabs,
 }
 
 /// View-mode actions for documents retained by a frontend session.
@@ -200,6 +221,7 @@ pub enum Effect {
     OpenStrings,
     OpenExtensions,
     OpenDisplayBase,
+    ViewControl(ViewControl),
 }
 
 /// Shared view, cursor, and edit-state semantics around a document.
@@ -397,6 +419,32 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
         self.analysis.context_at(self.document.generation())
+    }
+
+    /// Reason an interactive control is unavailable in the current editor state.
+    #[must_use]
+    pub fn view_control_unavailable(&self, control: ViewControl) -> Option<&'static str> {
+        use ViewControl::*;
+
+        match control {
+            Insert if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
+            Insert if self.is_read_only() => Some("The document is read-only"),
+            TextWrap | TextLineFeed | TextTables | TextEncoding | TextTabs
+                if self.mode != ViewMode::Text || self.is_editing() =>
+            {
+                Some("Available in Text view")
+            }
+            Mode | Goto | Search | RepeatSearch | Header | Profiles | Bitness | Quit
+                if self.is_editing() =>
+            {
+                Some("Finish the edit transaction first")
+            }
+            Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
+            Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {
+                Some("Available for x86")
+            }
+            _ => None,
+        }
     }
 
     #[must_use]
@@ -1449,6 +1497,15 @@ impl<S: ByteSource> Editor<S> {
                 ViewMode::Hex => ViewMode::Code,
                 ViewMode::Code => ViewMode::Text,
             }),
+            Command::ViewControl(control) => {
+                if control == ViewControl::Bitness {
+                    self.refresh_analysis();
+                }
+                if let Some(reason) = self.view_control_unavailable(control) {
+                    return Err(Error::Unavailable(reason));
+                }
+                return Ok(Effect::ViewControl(control));
+            }
             Command::BrowseFiles => {
                 if self.is_editing() {
                     return Err(Error::EditingInProgress);

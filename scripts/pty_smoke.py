@@ -2021,7 +2021,13 @@ def modifier_help(binary: Path, directory: Path) -> None:
 def named_command_index(binary: Path, directory: Path) -> None:
     path, _ = fixture(directory)
     with PtySession(binary, path, "native named command index") as session:
-        session.send(F4 + F2, "Select Hex")
+        session.send(F1 + b"/view.choose-mode\r", "Open the mode picker without F4",
+                     expect_output=b"Select mode")
+        session.send(F2, "Select Hex from the mode picker")
+        session.send(F1 + b"/search.open\r", "Open Search without F7", expect_output=b"Forward")
+        session.send(F1, "Open contextual Search Help", expect_output=b"[FindEdit]")
+        session.send(ESC, "Return to the named Search prompt")
+        session.send(ESC, "Cancel the search prompt")
         direct_export = directory / "shortcut.txt"
         named_export = directory / "catalog.txt"
         session.send(b"\x1bp", "Capture Hex through the shortcut")

@@ -1,7 +1,8 @@
 //! Keyboard fallback for the versioned application command schema.
 
 use hiewbie_core::{
-    ByteSource, COMMANDS, Command, CommandInfo, ViewMode, command_info, resolve_command,
+    ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, command_info,
+    resolve_command,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -142,6 +143,9 @@ impl CommandIndex {
 
 impl<S: ByteSource> Ui<S> {
     fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
+        if let Ok(Command::ViewControl(control)) = resolve_command(id, &Map::new()) {
+            return self.editor.view_control_unavailable(control);
+        }
         let editing = self.editor.is_editing();
         let current_view = self.editor.mode();
         let fixed_block = self
@@ -298,6 +302,7 @@ impl<S: ByteSource> Ui<S> {
                     | Command::RestorePreviousByte
                     | Command::ExportScreen
                     | Command::OpenCalculator
+                    | Command::ViewControl(ViewControl::Help | ViewControl::Insert)
             )
         {
             return Err("Complete the pending Hex byte or use Backspace in the editor".into());

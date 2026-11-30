@@ -64,7 +64,7 @@ use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetTarget, Document, Editor, Effect, FileNavigation, FileOffset,
-    ViewMode,
+    ViewControl, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -1180,6 +1180,7 @@ impl<S: ByteSource> Ui<S> {
         if !matches!(
             command,
             Command::OpenCalculator
+                | Command::ViewControl(_)
                 | Command::OpenAssembly
                 | Command::OpenIntegerEdit(_)
                 | Command::NopInstruction
@@ -1288,6 +1289,7 @@ impl<S: ByteSource> Ui<S> {
                 self.open_prompt(PromptKind::DisplayBase);
                 UiAction::Continue
             }
+            Effect::ViewControl(control) => self.run_view_control(control),
             Effect::OpenExtensions => {
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
@@ -2320,17 +2322,17 @@ impl<S: ByteSource> Ui<S> {
             {
                 self.dispatch(Command::FindReferences)
             }
-            KeyCode::Char('b' | 'B') if !self.editor.is_editing() => self.cycle_bitness(),
+            KeyCode::Char('b' | 'B') if !self.editor.is_editing() => {
+                self.dispatch(Command::ViewControl(ViewControl::Bitness))
+            }
             KeyCode::Char('b' | 'B') if self.editor.mode() == ViewMode::Hex => {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::Char('a' | 'A') if !self.editor.is_editing() => {
-                self.open_analysis(AnalysisPage::Profiles);
-                UiAction::Continue
+                self.dispatch(Command::ViewControl(ViewControl::Profiles))
             }
             KeyCode::Char('o' | 'O') if !self.editor.is_editing() => {
-                self.open_analysis(AnalysisPage::Overview);
-                UiAction::Continue
+                self.dispatch(Command::ViewControl(ViewControl::Header))
             }
             KeyCode::End if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
                 self.text_end()
@@ -2361,16 +2363,13 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('z' | 'Z') => self.dispatch(Command::Undo),
             KeyCode::Char('y' | 'Y') => self.dispatch(Command::Redo),
             KeyCode::Char('g' | 'G') if !self.editor.is_editing() => {
-                self.open_prompt(PromptKind::Goto);
-                UiAction::Continue
+                self.dispatch(Command::ViewControl(ViewControl::Goto))
             }
             KeyCode::Char('f' | 'F') if !self.editor.is_editing() => {
-                self.open_search_prompt();
-                UiAction::Continue
+                self.dispatch(Command::ViewControl(ViewControl::Search))
             }
             KeyCode::Enter | KeyCode::Char('r' | 'R') if !self.editor.is_editing() => {
-                self.repeat_search();
-                UiAction::Continue
+                self.dispatch(Command::ViewControl(ViewControl::RepeatSearch))
             }
             KeyCode::Char('c' | 'C') if !self.editor.is_editing() => self.cancel_or_exit(),
             _ => {

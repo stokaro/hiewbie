@@ -43,6 +43,21 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.offset-absolute"
         | "navigate.offset-relative" => Unsupported("This command needs a native dialog."),
         "navigate.hex-eof" => Unsupported("The browser Hex view has no end-of-file caret."),
+        "view.help" => Unsupported("Use the browser Help control."),
+        "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
+        "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
+        "search.open" => Unsupported("Use the browser Search control."),
+        "search.repeat" => Unsupported("Run a new search from the browser Search control."),
+        "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => {
+            Unsupported("This command needs the native analysis controls.")
+        }
+        "edit.open-insert" => Unsupported("Browser editing supports fixed-length overwrites only."),
+        "view.quit" => Unsupported("Close the browser tab to leave this session."),
+        "text.toggle-wrap"
+        | "text.choose-line-feed"
+        | "text.choose-table"
+        | "text.choose-encoding"
+        | "text.toggle-tabs" => Unsupported("The browser uses its own Text presentation."),
         "view.toggle-file-offsets" => Unsupported("The browser has no address display toggle."),
         "file.history"
         | "file.next-recent"
