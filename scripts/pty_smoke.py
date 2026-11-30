@@ -2010,7 +2010,12 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(F11, "Open the catalog with F11",
                      expect_output=b"Original Windows HEM loader unavailable")
         session.send(ESC, "Close the catalog")
+        before = len(session.output)
         session.resize(95, HEIGHT)
+        footer = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", session.output[before:])
+        caption = b"C-n Hem" if sys.platform == "darwin" else b"11Hem"
+        if caption not in footer:
+            session.fail(f"the wide extension slot did not display {caption!r}")
         session.send(mouse_click(94, HEIGHT - 1), "Open Hem at the far right of a 95-column window",
                      expect_output=b"Original Windows HEM loader unavailable")
         session.send(ESC, "Close the catalog at 95 columns")

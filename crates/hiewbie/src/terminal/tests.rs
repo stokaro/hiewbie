@@ -48,6 +48,12 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     }
 }
 
+const HEM_BAR_LABEL: &str = if cfg!(target_os = "macos") {
+    "C-n Hem"
+} else {
+    "11Hem"
+};
+
 #[test]
 fn text_replaces_and_inserts_utf8_characters_atomically() {
     let mut ui = ui("éX".as_bytes());
@@ -4185,7 +4191,13 @@ fn hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit() {
             .unwrap()
             .starts_with("↑.40000000:")
     );
-    assert!(last_compact.lines().last().unwrap().ends_with("11Hem"));
+    assert!(
+        last_compact
+            .lines()
+            .last()
+            .unwrap()
+            .ends_with(HEM_BAR_LABEL)
+    );
     let first_wide = screen(&mut ui, 89, 25);
     assert!(
         first_wide
@@ -4194,7 +4206,7 @@ fn hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit() {
             .unwrap()
             .starts_with("↑.00000001`40000000:")
     );
-    assert!(first_wide.lines().last().unwrap().ends_with("11Hem"));
+    assert!(first_wide.lines().last().unwrap().ends_with(HEM_BAR_LABEL));
 
     let wide = screen(&mut ui, 100, 32);
     assert!(
@@ -4896,13 +4908,25 @@ fn wide_text_bar_shows_the_module_slot_and_the_twelfth_key() {
     let mut ui = ui(b"hello");
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let wide = screen(&mut ui, 100, 25);
-    assert!(wide.lines().last().unwrap().ends_with("11Hem   12"));
+    let expected = if cfg!(target_os = "macos") {
+        "C-n Hem 12"
+    } else {
+        "11Hem   12"
+    };
+    assert!(wide.lines().last().unwrap().ends_with(expected));
     let compact = screen(&mut ui, 80, 25);
     assert!(compact.lines().last().unwrap().ends_with("10Quit"));
     key(&mut ui, KeyCode::F(1));
+    let chord = if cfg!(target_os = "macos") {
+        "C-n"
+    } else {
+        "F11"
+    };
+    let help = screen(&mut ui, 100, 50);
+    assert!(help.contains(&format!("{chord:<8} - Hem")));
     key(&mut ui, KeyCode::Tab);
     key(&mut ui, KeyCode::Left);
-    assert!(screen(&mut ui, 80, 25).contains("Open portable extensions (Ctrl+N)"));
+    assert!(screen(&mut ui, 100, 35).contains(&format!("{chord} Hem")));
     for _ in 0..9 {
         key(&mut ui, KeyCode::Down);
     }
@@ -5403,13 +5427,15 @@ fn wide_document_bar_clicks_match_the_rendered_slot_and_respect_dialog_focus() {
                 .lines()
                 .last()
                 .unwrap()
-                .contains("11Hem")
+                .contains(HEM_BAR_LABEL)
         );
         assert!(ui.dialog.is_none());
 
         for (width, hem_start, hem_last) in [(88, 80_u16, 87), (96, 80, 87), (127, 107, 116)] {
             let view = screen(&mut ui, width, 25);
-            assert!(view.lines().last().unwrap()[usize::from(hem_start)..].starts_with("11Hem"));
+            assert!(
+                view.lines().last().unwrap()[usize::from(hem_start)..].starts_with(HEM_BAR_LABEL)
+            );
             assert_eq!(
                 pointer(&mut ui, Down(Left), hem_last, footer),
                 Some(UiAction::Continue)
@@ -8411,7 +8437,7 @@ fn plain_commands_route_context_collisions_and_keep_unavailable_rows_visible() {
     let width = 100;
     let height = 29;
     let bar = screen(&mut shortcut, width, height);
-    assert!(bar.lines().last().unwrap().contains("11Hem"));
+    assert!(bar.lines().last().unwrap().contains(HEM_BAR_LABEL));
     assert_eq!(key(&mut shortcut, KeyCode::F(2)), UiAction::Continue);
     assert!(shortcut.message.contains("Finish marking a block"));
 

@@ -381,7 +381,8 @@ in the established function-key rows. Space on an available row calls the
 document's function-key dispatch after closing Help. The regular document bar
 uses the plain layer. It records the rendered slot bounds for pointer
 activation and sends clicks through the same dispatch as physical function
-keys.
+keys. On macOS, the native bar and Help display the Ctrl+N shortcut as
+`C-n` for the plain Hem action.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
 The catalog and function-key resolver use the same frontend commands for

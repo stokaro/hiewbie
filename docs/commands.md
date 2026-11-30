@@ -138,7 +138,7 @@ the Shift layer. Left opens the plain keys. Right cycles from Shift through
 Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
 bindings give their reason. The plain index, bar, and physical F-keys share
 the same Text, Hex, and Decode view and edit bindings. The index also lists
-F11 on terminals too narrow to display its slot. Press I from Help or the
+Hem on terminals too narrow to display its slot. Press I from Help or the
 index to see the installed hiewbie version and MIT license. Escape returns
 to the previous screen. The index also works on terminals that omit
 individual modifier transitions.
@@ -1372,9 +1372,10 @@ and Enter, or select and double-click an entry. **F2** loads a local manifest
 selected by path. Escape closes the load form or catalog. The browser opens
 the same catalog with the Hem button or F11 when the browser forwards it.
 The browser load control reads the selected manifest locally.
-On macOS, use Ctrl+N when the system or terminal intercepts F11. In a view
-wide enough to show 11 Hem, click anywhere in that slot. For a keyboard-only
-route from Help, use F1 → Tab → Left, select Hem, and press Enter.
+On macOS, the native bar shows `C-n Hem` and Help lists `C-n`. Press Ctrl+N
+even if the terminal is too narrow to display the slot. On any platform,
+click the Hem slot when it is visible. From Help, use F1 → Tab → Left,
+select Hem, and press Enter.
 
 Mark a fixed block with **`*`** at both endpoints in Hex or Decode. The
 bundled **First block byte** action jumps to the block start and records a

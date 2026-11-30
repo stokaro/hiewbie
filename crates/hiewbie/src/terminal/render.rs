@@ -1156,7 +1156,7 @@ pub(super) fn render_wide_function_bar(
     disabled: &[usize],
     gray_inactive: bool,
 ) {
-    render_function_slot_colors(frame, area, labels, disabled, gray_inactive);
+    render_function_slot_colors(frame, area, labels, disabled, gray_inactive, None);
 }
 
 pub(super) fn render_function_slots(
@@ -1165,7 +1165,17 @@ pub(super) fn render_function_slots(
     labels: &[&str],
     disabled: &[usize],
 ) {
-    render_function_slot_colors(frame, area, labels, disabled, false);
+    render_function_slots_with_key(frame, area, labels, disabled, None);
+}
+
+pub(super) fn render_function_slots_with_key(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str],
+    disabled: &[usize],
+    caption: Option<(usize, &str)>,
+) {
+    render_function_slot_colors(frame, area, labels, disabled, false, caption);
 }
 
 #[derive(Clone, Copy)]
@@ -1213,12 +1223,22 @@ fn render_function_slot_colors(
     labels: &[&str],
     disabled: &[usize],
     gray_inactive: bool,
+    caption: Option<(usize, &str)>,
 ) {
     let slots = FunctionSlots::new(area.width, labels.len());
     let mut spans = Vec::with_capacity(slots.count * 2);
     for (index, label) in labels.iter().take(slots.count).enumerate() {
+        let (key, separator) =
+            if let Some((_, caption)) = caption.filter(|(slot, _)| *slot == index + 1) {
+                (caption.to_owned(), " ")
+            } else {
+                (format!("{:>2}", index + 1), "")
+            };
+        let width = slots
+            .width(index)
+            .saturating_sub(key.len() + separator.len());
         spans.push(Span::styled(
-            format!("{:>2}", index + 1),
+            key,
             Style::new().fg(Color::Gray).bg(Color::Black),
         ));
         let disabled = disabled.contains(&(index + 1));
@@ -1229,11 +1249,10 @@ fn render_function_slot_colors(
         } else {
             HEADER
         };
-        let width = slots.width(index) - 2;
         let text = if area.width > 80 {
-            format!("{label:<width$.width$}")
+            format!("{separator}{label:<width$.width$}")
         } else {
-            format!("{label:<width$}")
+            format!("{separator}{label:<width$}")
         };
         spans.push(Span::styled(text, style));
     }

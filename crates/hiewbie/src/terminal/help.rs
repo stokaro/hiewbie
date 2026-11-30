@@ -524,13 +524,7 @@ impl Entry {
                 let KeyCode::F(slot) = binding.key.code else {
                     unreachable!("Modal help rows describe function keys");
                 };
-                let modifier = match binding.key.modifiers {
-                    KeyModifiers::CONTROL => "Ctrl-",
-                    KeyModifiers::ALT => "Alt-",
-                    KeyModifiers::SHIFT => "Shift-",
-                    _ => "",
-                };
-                let key = format!("{modifier}F{slot}");
+                let key = super::key_hints::function_key_label(slot, binding.key.modifiers);
                 format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
