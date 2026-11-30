@@ -198,7 +198,10 @@ place, and operation-specific I/O errors identify the failed save stage.
   DACL and integrity label separately. A combined query on hosted NTFS returned
   a different inheritance flag even when the raw descriptors matched. It
   verifies the descriptor before rename. A failed rename restores private
-  access to the retained stage.
+  access to the retained stage. A native NTFS test holds the original without
+  delete sharing, verifies that publication fails, copies the exact logical
+  edit from recovery, and retries the same transaction after clearing the
+  checked record. The retry applies its structural changes once.
 - FreeBSD replacement checks system-namespace names when the process has
   permission to list them. An attribute other than the active file ACL's
   backing attribute refuses replacement before staging. The adapter checks the
@@ -440,9 +443,10 @@ and fake sources above 4 GiB. [Native persistence tests](../../crates/hiewbie/te
 cover exact saved bytes, untouched ranges across block boundaries, discard and
 clean-save timestamps, external changes, replacement, truncation, missing files,
 readonly/link policies, Unix executable mode, and actual sparse-file reads and
-pending edits beyond 4 GiB. The focused sparse-save regression stages a 16 MiB
-insertion beyond 4 GiB, verifies its bytes after replacement, and bounds the
-resulting allocation. Run it on a sparse filesystem with
+pending edits beyond 4 GiB. The focused sparse-save regression inserts and
+deletes 16 MiB ranges beyond 4 GiB and overwrites a shifted source range. It
+checks undo, redo, and discard, then saves the reapplied transaction. The test
+verifies the saved bytes and bounds physical allocation. Run it on a sparse filesystem with
 `cargo test --locked -p hiewbie --test persistence sparse_save_streams -- --ignored`.
 The Windows persistence tests create generated sparse sources with the native
 file control. They check the saved markers, logical length, trailing zero range,

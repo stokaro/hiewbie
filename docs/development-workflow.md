@@ -31,6 +31,15 @@ The x64 Linux native CI job also runs this test. The fixture stores less than
 an independent expected checksum, cancellation, and rejection of a preview
 after the document changes.
 
+The x64 Linux job also exercises structural history and exact replacement on a
+sparse source beyond 4 GiB. It inserts and deletes 16 MiB ranges, overwrites
+shifted source bytes, checks undo, redo, and discard, and verifies the final
+file's allocated size. Run it on a Unix filesystem that supports sparse files:
+
+```sh
+cargo test --release --locked -p hiewbie --test persistence -- --ignored --exact unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib
+```
+
 The x64 Windows job also saves a sparse file beyond 4 GiB and checks its bytes
 and physical allocation. Run this fixture on an NTFS volume with:
 
