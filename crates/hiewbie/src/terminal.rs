@@ -2812,7 +2812,7 @@ impl<S: ByteSource> Ui<S> {
             }
             PromptKind::Goto => {
                 self.editor
-                    .goto_expression(value)
+                    .goto_display_expression(value)
                     .map_err(|error| error.to_string())?;
                 if self.editor.mode() == ViewMode::Hex {
                     let stride = self.bytes_per_row as u64;

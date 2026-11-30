@@ -58,9 +58,10 @@ impl<S: ByteSource> Ui<S> {
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
         let base = self.editor.display_base();
+        let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
         let position = |row: &CodeRow| {
-            if editing || file_offsets {
+            if editing || file_offsets || based {
                 row.offset.get()
             } else {
                 row.instruction.address.get()
@@ -74,18 +75,20 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 None
             };
-        let offsets = if file_offsets {
+        let offsets = if based && context.raw {
+            CodeOffsets::Raw(context.base)
+        } else if file_offsets || based {
             image.map_or(CodeOffsets::Virtual, CodeOffsets::File)
         } else {
             edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
         };
-        let compact_pe64 = pe64 && !context.raw && base.delta() == 0 && body.width < 89;
+        let compact_pe64 = pe64 && !context.raw && body.width < 89;
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
-            || (!compact_pe64
-                && (pe64
-                    || rows
-                        .iter()
-                        .any(|row| wide_display_address(base.apply(position(row))))));
+            || (pe64 && !compact_pe64)
+            || ((!compact_pe64 || based)
+                && rows
+                    .iter()
+                    .any(|row| wide_display_address(base.apply(position(row)))));
         let op_column = if wide { 21 } else { 12 };
         let block = self
             .editor
@@ -100,6 +103,7 @@ impl<S: ByteSource> Ui<S> {
             let mapped = row.mapped
                 && !editing
                 && !file_offsets
+                && !based
                 && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
             let address = display_address(base.apply(position(row)), marker, wide);
@@ -231,6 +235,7 @@ enum CodeOffsets<'a> {
     Virtual,
     File(&'a Executable),
     Edit(&'a Executable),
+    Raw(VirtualAddress),
 }
 
 impl CodeOffsets<'_> {
@@ -240,6 +245,7 @@ impl CodeOffsets<'_> {
             Self::File(image) if row.mapped => image.file_view_offset(address).ok(),
             Self::Edit(image) if row.mapped => image.va_to_file(address).ok(),
             Self::File(_) | Self::Edit(_) => Some(FileOffset::new(address.get())),
+            Self::Raw(base) => address.get().checked_sub(base.get()).map(FileOffset::new),
         }
     }
 }
@@ -368,7 +374,9 @@ fn instruction_spans(
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
-        let value = base.apply(file_target.map_or(target.address.get(), FileOffset::get));
+        let value = file_target.map_or(i128::from(target.address.get()), |offset| {
+            base.apply(offset.get())
+        });
         let address = display_address(
             value,
             if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {

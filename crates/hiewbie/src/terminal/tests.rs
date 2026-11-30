@@ -6913,7 +6913,7 @@ mod strings_tests;
 mod patches_tests;
 
 #[test]
-fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
+fn display_base_shifts_hex_decode_and_interactive_goto() {
     let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
     let mut ui = ui(&original);
     control(&mut ui, KeyCode::F(5));
@@ -6927,7 +6927,7 @@ fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     let hex = screen(&mut ui, 80, 25);
-    assert!(hex.lines().next().unwrap().contains("B"));
+    assert!(hex.lines().next().unwrap().contains("+00000100"));
     assert!(hex.contains("00000100:  EB 04"));
     key(&mut ui, KeyCode::Enter);
     let code = screen(&mut ui, 80, 25);
@@ -6939,7 +6939,7 @@ fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     assert_eq!(ui.editor.cursor().get(), 0);
 
     key(&mut ui, KeyCode::F(5));
-    type_text(&mut ui, "6");
+    type_text(&mut ui, "106");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 6);
     control(&mut ui, KeyCode::Char('x'));
@@ -6956,6 +6956,36 @@ fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     assert!(text.lines().next().unwrap().contains("00000000"));
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn display_base_uses_file_offsets_for_pe_rows_and_preserves_dotted_goto() {
+    let mut ui = code_at_entry();
+    let original = bytes(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0x200);
+    control(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    let decode = screen(&mut ui, 80, 25);
+    assert!(
+        decode
+            .lines()
+            .next()
+            .unwrap()
+            .contains("PE++00000000`00000300")
+    );
+    assert!(decode.contains("00000300: EB04"), "{decode}");
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".140001006");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x206);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "300");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x200);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x206);
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]

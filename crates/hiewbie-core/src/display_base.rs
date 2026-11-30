@@ -1,6 +1,6 @@
 //! Signed presentation displacement over an unchanged document address.
 
-use crate::{Error, offset::parse_number};
+use crate::{Error, FileOffset, offset::parse_number};
 
 /// The value typed into the Base prompt before resolving against the view.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -61,6 +61,12 @@ impl DisplayBase {
     pub const fn apply(self, address: u64) -> i128 {
         // The adjustment and address are each at most u64::MAX in magnitude.
         self.0 + address as i128
+    }
+
+    pub(super) fn file_offset(self, address: u64) -> Result<FileOffset, Error> {
+        u64::try_from(i128::from(address) - self.0)
+            .map(FileOffset::new)
+            .map_err(|_| Error::InvalidGoto("display address is outside the file offset range"))
     }
 }
 
@@ -123,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn display_base_remains_separate_from_pe_goto_decoder_and_branch_targets() {
+    fn display_base_projects_physical_pe_offsets_and_preserves_mapped_navigation() {
         let original = crate::symbol_fixtures::pe64();
         let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), true);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
@@ -148,7 +154,7 @@ mod tests {
                 0x100,
             )))
             .unwrap();
-        assert_eq!(editor.display_base().apply(address), 0x100);
+        assert_eq!(editor.presentation_address(offset), (0x100, false));
         assert_eq!(editor.cursor(), offset);
         assert_eq!(editor.decode_context(), context);
         assert_eq!(editor.view_address(offset), (address, true));
@@ -162,13 +168,23 @@ mod tests {
         assert_eq!(editor.cursor().get(), offset.get() + 6);
         editor.goto_expression("200").unwrap();
         assert_eq!(editor.cursor(), offset);
+        editor.goto_display_expression("106").unwrap();
+        assert_eq!(editor.cursor().get(), offset.get() + 6);
+        editor.goto_display_expression("-6").unwrap();
+        assert_eq!(editor.cursor(), offset);
+        editor.goto_display_expression(".140001006").unwrap();
+        assert_eq!(editor.cursor().get(), offset.get() + 6);
+        for invalid in ["FFFFFFFFFFFFFFFF", "FFFFFFFFFFFFFFFFF", "not an offset"] {
+            assert!(editor.goto_display_expression(invalid).is_err());
+            assert_eq!(editor.cursor().get(), offset.get() + 6);
+        }
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         assert_eq!(editor.view_address(offset), (address, true));
-        assert_eq!(editor.display_base().apply(address), 0x100);
+        assert_eq!(editor.presentation_address(offset), (0x100, false));
         editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
         assert_eq!(editor.view_address(offset), (offset.get(), false));
         assert!(editor.dispatch(Command::OpenDisplayBase).is_err());
-        assert_eq!(editor.display_base().apply(address), 0x100);
+        assert_eq!(editor.presentation_address(offset), (0x100, false));
         assert_eq!(editor.document().generation(), generation);
         assert!(!editor.document().is_dirty());
         let mut unchanged = vec![0; original.len()];
@@ -180,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn display_base_recomputes_current_anchor_in_the_raw_decoder_domain() {
+    fn display_base_keeps_the_raw_decoder_base_independent() {
         let mut editor = Editor::new(Document::new(MemorySource::new(vec![0x90; 16])), false);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor
@@ -192,12 +208,14 @@ mod tests {
             .dispatch(Command::SetDisplayBase(DisplayBaseRequest::CurrentAt(0)))
             .unwrap();
         assert_eq!(editor.view_address(offset), (0x4008, true));
-        assert_eq!(editor.display_base().apply(0x4008), 0);
-        assert_eq!(editor.display_base().apply(0x4000), -8);
+        assert_eq!(editor.presentation_address(offset), (0, false));
+        assert_eq!(editor.presentation_address(FileOffset::new(0)), (-8, false));
+        editor.goto_display_expression("0").unwrap();
+        assert_eq!(editor.cursor(), offset);
         editor
             .dispatch(Command::SetDisplayBase(DisplayBaseRequest::CurrentAt(0x10)))
             .unwrap();
-        assert_eq!(editor.display_base().apply(0x4008), 0x10);
+        assert_eq!(editor.presentation_address(offset), (0x10, false));
         assert_eq!(editor.cursor(), offset);
         assert_eq!(editor.decode_context().base.get(), 0x4000);
         editor.dispatch(Command::BeginEdit).unwrap();
@@ -207,6 +225,8 @@ mod tests {
                 .is_err()
         );
         editor.dispatch(Command::DiscardEdit).unwrap();
-        assert_eq!(editor.display_base().apply(0x4008), 0x10);
+        assert_eq!(editor.presentation_address(offset), (0x10, false));
+        assert!(editor.goto_display_expression("0").is_err());
+        assert_eq!(editor.cursor(), offset);
     }
 }

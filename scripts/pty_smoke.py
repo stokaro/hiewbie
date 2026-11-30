@@ -3539,7 +3539,7 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
     data = b"\xEB\x04\x90\x90\x90\x90\xC3" + b"\x90" * 64
     path.write_bytes(data)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "presentation base and unchanged navigation", read_only=True, record=record) as session:
+    with PtySession(binary, path, "presentation base and displayed Goto", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
         opening = len(session.output)
         session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base", expect_output=b"+00000000")
@@ -3551,7 +3551,7 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(b"\r", "Switch to Decode with the display base")
         session.send(b"1", "Follow the original near branch")
         session.send(BACKSPACE, "Return from the original branch target")
-        session.send(F5 + b"6\r", "Goto still accepts the raw file offset 6")
+        session.send(F5 + b"106\r", "Goto displayed address 106h at physical offset 6")
         session.send(b"\x18", "Open Base with Ctrl+X fallback")
         session.send(b"\x18", "Anchor the current address to zero")
         session.send(b"\x18-10", "Edit a trial negative base")
@@ -4421,7 +4421,7 @@ def main() -> int:
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
-    parser.add_argument("--record-display-base", type=Path, help="record Base and preserved raw navigation")
+    parser.add_argument("--record-display-base", type=Path, help="record Base and displayed Goto")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
     if os.name != "posix":
@@ -4532,7 +4532,7 @@ def main() -> int:
             aarch64_instruction_patch(binary, root / "arm-assembly")
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
             display_base_events = display_base_workflow(binary, root / "display-base", record=options.record_display_base is not None)
-            print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
+            print("PASS: Ctrl+F5 Base, anchored reset, displayed Goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
             encoded_text_strings(binary, root / "encoded-strings")
@@ -4817,7 +4817,7 @@ def main() -> int:
             write_recording(
                 options.record_display_base,
                 display_base_events,
-                title="hiewbie Base: presentation, anchor, and raw navigation",
+                title="hiewbie Base: presentation, anchor, and displayed Goto",
                 filename="com-layout.bin",
             )
             print(f"Display base recording: {options.record_display_base}")

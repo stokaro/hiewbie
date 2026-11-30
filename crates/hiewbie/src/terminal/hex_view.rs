@@ -211,9 +211,9 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn hex_layout(&self, width: u16) -> HexLayout {
         let length = self.editor.document().len();
         let base = self.editor.display_base();
-        let cursor = self.editor.view_address(self.editor.cursor()).0;
+        let cursor = self.editor.presentation_address(self.editor.cursor()).0;
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
-            || wide_display_address(base.apply(cursor))
+            || wide_display_address(cursor)
             || (base.delta() != 0
                 && [0, length.saturating_sub(1)]
                     .into_iter()
@@ -227,15 +227,14 @@ impl<S: ByteSource> Ui<S> {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
         let (address, mapped) = if scan.is_some() {
-            (cursor.get(), false)
+            (self.editor.display_base().apply(cursor.get()), false)
         } else {
-            self.editor.view_address(cursor)
+            self.editor.presentation_address(cursor)
         };
-        let address = self.editor.display_base().apply(address);
         let wide = format == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
-        let address = display_address(address, if mapped { '.' } else { ' ' }, wide);
+        let address = display_address(address, self.title_address_marker(mapped), wide);
         let mode = match format {
             Some(BinaryFormat::Mz) => "MZ",
             Some(BinaryFormat::Ne) => "NE",
@@ -275,12 +274,12 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 "PE"
             };
-            let va = (!self.editor.shows_file_offsets())
+            let va = (base.delta() == 0 && !self.editor.shows_file_offsets())
                 .then(|| image.file_view_va(offset).ok())
                 .flatten();
             let based = base.apply(va.map_or_else(|| offset.get(), |value| value.get()));
             let wide = image.format == BinaryFormat::Pe64 || wide_display_address(based);
-            let address = display_address(based, if va.is_some() { '.' } else { ' ' }, wide);
+            let address = display_address(based, self.title_address_marker(va.is_some()), wide);
             let detail = if image.format == BinaryFormat::Pe32 {
                 pe32_title_detail(&column, &address)
             } else {
@@ -292,7 +291,7 @@ impl<S: ByteSource> Ui<S> {
         let based = base.apply(offset.get());
         let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(based);
-        let label = display_address(based, ' ', wide);
+        let label = display_address(based, self.title_address_marker(false), wide);
         let address = label.trim_start();
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
@@ -303,12 +302,11 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let cursor = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let profile = self.editor.decode_context();
-        let (address, mapped) = self.editor.view_address(cursor);
-        let address = self.editor.display_base().apply(address);
+        let (address, mapped) = self.editor.presentation_address(cursor);
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
-        let address = display_address(address, if mapped { '.' } else { ' ' }, wide);
+        let address = display_address(address, self.title_address_marker(mapped), wide);
         let automatic = self.editor.decode_mode_override().is_none();
         let context = match (profile.mode, automatic) {
             (Some(DecodeMode::X86_16), true) => "a16",
@@ -378,10 +376,8 @@ impl<S: ByteSource> Ui<S> {
                 .collect();
             &bookmarks
         };
-        let based = self.editor.display_base().delta() != 0;
         if area.width < 63 {
-            let marker = if based { " B" } else { "" };
-            let title = format!(" {address} {access} {state} {context}{marker}");
+            let title = format!(" {address} {access} {state} {context}");
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;
@@ -391,12 +387,7 @@ impl<S: ByteSource> Ui<S> {
                 hiewbie_core::SearchDirection::Forward => '↓',
                 hiewbie_core::SearchDirection::Backward => '↑',
             };
-            let status = if based {
-                let rest = detail.strip_prefix(' ').unwrap_or(detail);
-                format!("{direction}{access} {state}B{rest}│{caption:<18}")
-            } else {
-                format!("{direction}{access} {state}{detail}│{caption:<18}")
-            };
+            let status = format!("{direction}{access} {state}{detail}│{caption:<18}");
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
                 Paragraph::new(status).style(render::PANEL),
@@ -492,9 +483,9 @@ impl<S: ByteSource> Ui<S> {
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
         let editing = self.editor.is_editing();
-        let (address, mapped) = self.editor.view_address(FileOffset::new(offset));
+        let (address, mapped) = self.editor.presentation_address(FileOffset::new(offset));
         let address = display_address(
-            self.editor.display_base().apply(address),
+            address,
             if mapped { '.' } else { ' ' },
             layout.address_width == 17,
         );
@@ -547,6 +538,16 @@ impl<S: ByteSource> Ui<S> {
         spans.push(Span::raw(" "));
         spans.extend(characters);
         Line::from(spans)
+    }
+
+    fn title_address_marker(&self, mapped: bool) -> char {
+        if mapped {
+            '.'
+        } else if self.editor.display_base().delta() != 0 {
+            '+'
+        } else {
+            ' '
+        }
     }
 }
 

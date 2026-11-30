@@ -504,14 +504,19 @@ Ctrl+X inside Base anchor the current position at zero and store the resolved
 displacement. A saved anchor can be recalled at another cursor position.
 Enter `0` to clear the active displacement.
 
-The title marks a nonzero display base with B. Hex and Decode apply it to row
-addresses, the Text title applies it to its file position, and x86 Decode
-also adjusts the displayed direct branch target. Negative addresses keep a
-leading minus sign. Labels beyond the 64-bit display range show `!?` instead
-of wrapping. Goto, bookmarks, branch following, and the decoder use their
-original addresses. The displacement lasts for the open document, including
-view changes and saves. Each newly opened document starts with zero and an
-empty set of presets.
+With a nonzero Base, the title uses a signed address and Hex and Decode row
+labels show the displaced physical file offsets. The Text title uses the same
+coordinate for its file position. Decode applies the displacement to displayed
+direct branch targets with known file offsets. Labels beyond the 64-bit display
+range show `!?` instead of wrapping.
+
+While Base is active, F5 Goto interprets an unsigned number in the displayed
+domain. With Base `100`, Goto `106` selects file offset `6`. Dotted and
+segmented Goto keep their mapping rules, and `+` or `-` still moves relative
+to the cursor. Bookmarks, branch following, the decoder, and explicit raw-file
+commands retain their underlying addresses. The displacement lasts for the
+open document, including view changes and saves. Each newly opened document
+starts with zero and an empty set of presets.
 
 For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
 `100` in Base. This reproduces the documented display convention. The byte at

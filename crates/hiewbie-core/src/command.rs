@@ -568,6 +568,18 @@ impl<S: ByteSource> Editor<S> {
         (offset.get(), false)
     }
 
+    /// Return the visible address and whether it is mapped. An active Base
+    /// projects physical positions into a signed display coordinate.
+    #[must_use]
+    pub fn presentation_address(&self, offset: FileOffset) -> (i128, bool) {
+        if self.display_base.delta() != 0 {
+            (self.display_base.apply(offset.get()), false)
+        } else {
+            let (address, mapped) = self.view_address(offset);
+            (i128::from(address), mapped)
+        }
+    }
+
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
         self.refresh_analysis();
         self.check_flat_assembly()
@@ -783,6 +795,21 @@ impl<S: ByteSource> Editor<S> {
             self.dispatch(Command::GotoFileTarget(offset))?;
         }
         Ok(Effect::None)
+    }
+
+    /// Resolve a Goto prompt entry in the displayed domain. Dotted, segmented,
+    /// and relative expressions retain their explicit navigation domains.
+    pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
+        let expression = expression.trim();
+        if self.display_base.delta() == 0
+            || expression.starts_with(['.', '+', '-'])
+            || expression.contains(':')
+        {
+            return self.goto_expression(expression);
+        }
+        let address = crate::offset::parse_number(expression)?;
+        let offset = self.display_base.file_offset(address)?;
+        self.dispatch(Command::GotoFileTarget(offset))
     }
 
     #[must_use]
@@ -1624,13 +1651,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::OpenDisplayBase => return Ok(Effect::OpenDisplayBase),
             Command::SetDisplayBase(request) => {
-                let current = if matches!(request, DisplayBaseRequest::CurrentAt(_)) {
-                    self.refresh_analysis();
-                    self.view_address(self.cursor).0
-                } else {
-                    0
-                };
-                self.display_base = request.resolve(current);
+                self.display_base = request.resolve(self.cursor.get());
             }
             Command::ToggleFileOffsets => {
                 if self.is_editing() || self.mode == ViewMode::Text {

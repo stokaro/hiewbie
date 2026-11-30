@@ -768,14 +768,21 @@ another argument and returning reset the displacement and all eight presets.
 
 The registered and demo builds interpreted Goto in displayed addresses
 with Base active. At displacement 85h, Goto 85h selected raw offset zero
-and Goto 95h selected raw offset 10h. Hiewbie retains the checked physical
-or mapped Goto domain specified by
-[#32](https://github.com/stokaro/hiewbie/issues/32). Preset recall reapplies the
-resolved displacement at any cursor position. Candidate tests assert compact
-panel cells, draft and selection transitions, and unchanged Goto and branch
-targets. The [native PTY replay](../evidence/native-display-base.cast) checks
-the keyboard workflow and unchanged input bytes and modification time.
-A paired native Windows rendering still needs verification.
+and Goto 95h selected raw offset 10h. `+5` and `-5` moved relative to the
+cursor. A negative displacement of 8h made Goto `0` select file offset 8h.
+In a generated PE32+ image, `*95` at physical offset 200h showed address 95h,
+and Goto `A5` selected physical offset 210h. With displacement `100`, Goto
+`310` selected the same offset, while dotted `.140001110` still selected
+physical offset 310h through the PE mapping. The title marked Base with a
+signed address and the Hex rows switched from dotted VAs to displaced file
+offsets.
+
+Candidate tests exercise the interactive projection in raw files and PE,
+including rejection before moving the cursor and preservation of the decoder
+and actual branch targets. Preset recall reapplies the resolved displacement
+at any cursor position. The [native Base recording](../evidence/native-display-base.cast)
+shows the earlier preset and anchoring workflow. A paired Windows candidate
+comparison remains open under [#32](https://github.com/stokaro/hiewbie/issues/32).
 
 ### Navigation state is richer than a single cursor
 

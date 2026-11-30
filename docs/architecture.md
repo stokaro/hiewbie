@@ -94,6 +94,9 @@ one overwrite or piece-table change per character.
   header's `SectionAlignment`. A smaller value uses the current backed
   section and checks both directions for ambiguous mappings before moving.
   Larger or equal values use absolute address translation.
+- The interactive Goto prompt inverts the active display-base displacement for
+  unsigned input and validates the resulting physical offset. Relative and
+  explicit mapped expressions use the shared address handlers.
 - Expose bounded random access through a storage abstraction. A file does not
   need to fit in memory or the host address space.
 - Keep pending changes separate from persisted bytes. Text, hex, disassembly,
