@@ -34,6 +34,8 @@ mod text_encoding;
 mod text_view;
 #[cfg(windows)]
 mod windows_cursor;
+#[cfg(all(test, windows))]
+mod windows_session_tests;
 
 mod clipboard;
 mod command_index;
@@ -44,7 +46,7 @@ mod modal_keys;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::io::{self, Stdout};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -119,10 +121,19 @@ pub(crate) fn run(
         settings,
         text_tables,
         startup_macro,
+        SessionIo {
+            writer: io::stdout(),
+            poll: TerminalGuard::poll_input,
+        },
     ))
 }
 
-fn redraw_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
+struct SessionIo<Writer, Poll> {
+    writer: Writer,
+    poll: Poll,
+}
+
+fn redraw_terminal(terminal: &mut Terminal<CrosstermBackend<impl Write>>) -> io::Result<()> {
     // Reset both the physical viewport and Ratatui's back buffer without
     // querying the cursor position. The next frame sets its own cursor.
     terminal.resize(terminal.size()?.into())
@@ -135,10 +146,14 @@ fn run_session(
     settings: crate::hiew_ini::Settings,
     text_tables: crate::hiew_xlt::TextTables,
     startup_macro: Option<hiewbie_core::CommandScript>,
+    transport: SessionIo<
+        impl Write,
+        impl FnMut(&mut TerminalGuard, Duration) -> io::Result<Option<InputEvent>>,
+    >,
 ) -> io::Result<()> {
+    let SessionIo { writer, mut poll } = transport;
     let mut guard = TerminalGuard::enter(settings.mouse)?;
-    let backend = CrosstermBackend::new(io::stdout());
-    let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
+    let mut terminal = Terminal::new(CrosstermBackend::new(writer))?;
     // Both buffers are empty. Clear the alternate screen without querying
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
@@ -245,7 +260,7 @@ fn run_session(
             } else if let Some(key) = deferred_keys.pop_front() {
                 Some(InputEvent::Terminal(Event::Key(key)))
             } else {
-                guard.poll_input(timeout)?
+                poll(&mut guard, timeout)?
             };
             let event = match next {
                 Some(InputEvent::Terminal(event)) => Some(event),
@@ -663,7 +678,7 @@ fn advance_session(
 }
 
 fn choose_file(
-    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
     guard: &mut TerminalGuard,
     picker: &mut Option<file_picker::FilePicker>,
     ui: &mut Ui<FileSource>,

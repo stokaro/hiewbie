@@ -3,8 +3,9 @@ use std::io;
 use windows_sys::Win32::{
     Foundation::HANDLE,
     System::Console::{
-        CONSOLE_CURSOR_INFO, GetConsoleCursorInfo, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE,
-        STD_OUTPUT_HANDLE, SetConsoleCursorInfo, SetConsoleMode,
+        CONSOLE_CURSOR_INFO, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        GetConsoleCursorInfo, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        SetConsoleCursorInfo, SetConsoleMode,
     },
 };
 
@@ -30,6 +31,18 @@ impl ConsoleState {
             input: console_mode(input).map(|flags| (input, flags)),
             output: console_mode(output).map(|flags| (output, flags)),
             cursor: cursor_info(output).map(|info| (output, info)),
+        }
+    }
+
+    /// Enable ANSI output again after a previous session restored the caller's modes.
+    pub fn enable_vt_output(&self) {
+        if let Some((handle, flags)) = self.output {
+            let vt_flags = flags | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+            if vt_flags != flags {
+                // SAFETY: The handle and mode came from GetConsoleMode. Crossterm still
+                // selects its native Win32 fallback if VT output is unavailable.
+                unsafe { SetConsoleMode(handle, vt_flags) };
+            }
         }
     }
 
@@ -70,9 +83,7 @@ pub(super) fn status(result: i32) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Console::{
-        ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
-    };
+    use windows_sys::Win32::System::Console::{ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT};
 
     struct RestoreOnDrop(Option<ConsoleState>);
 

@@ -99,11 +99,20 @@ and teardown path used by the editor.
 Mouse input is optional. On Unix the guard owns normal button and wheel
 tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
 On Windows the guard captures the inherited input and output mode bits and the
-primary cursor before changing the console. After releasing its modes and
-leaving the alternate screen, it restores the captured bits and cursor size
-and visibility independently. Windows x64 ConPTY checks with echo and VT
-output initially disabled validated normal exit and startup macro failure.
-The macro failure retained its diagnostic and discarded a staged edit.
+primary cursor before changing the console. It enables processed and VT output
+on each entry to a capable console. After releasing its modes and leaving the
+alternate screen, it restores the captured bits and cursor size and visibility
+independently. Windows x64 ConPTY checks with echo and VT output initially
+disabled validated normal exit and startup macro failure. The macro failure
+retained its diagnostic and discarded a staged edit.
+
+The attached Windows editor tests exercise a failed frame flush, an input
+error with Search open, and a real file replacement refusal from a competing
+open handle. These sessions use the same render loop and mode guard as the
+editor. The test checks the frame and input errors, the failure phase and
+retained recovery record for the refused replacement, the primary screen and
+inherited console modes, and a subsequent shell command. The original bytes
+and last-write time match across all three failure scenarios.
 
 On Unix, externally delivered SIGTSTP returns the terminal to the shell before
 stopping the process. SIGCONT resumes the current view and dialog, including

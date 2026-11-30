@@ -4,7 +4,7 @@ mod timestamp;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
-use std::io::{self, Stdout};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
@@ -30,7 +30,7 @@ const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
 pub(super) fn browse(
-    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
     mut editor: Option<&mut Ui<FileSource>>,

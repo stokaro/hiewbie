@@ -122,7 +122,10 @@ impl TerminalGuard {
         #[cfg(windows)]
         {
             guard.control = Some(hiewbie_windows_input::ConsoleControl::register()?);
-            guard.console_state = Some(hiewbie_windows_input::ConsoleState::capture());
+            guard
+                .console_state
+                .insert(hiewbie_windows_input::ConsoleState::capture())
+                .enable_vt_output();
         }
         guard.activate(mouse, || {
             #[cfg(unix)]

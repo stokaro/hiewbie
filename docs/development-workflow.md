@@ -203,6 +203,13 @@ diagnostic after the editor releases its modes.
 cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::lifecycle::tests::an_error_restores_the_inherited_windows_console
 ```
 
+Run the end-to-end fault regression in a disposable Windows console or
+ConPTY session. It uses the active screen and a generated temporary file.
+
+```powershell
+cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures
+```
+
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that

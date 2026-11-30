@@ -1,4 +1,4 @@
-use std::io::{self, Stdout};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -239,7 +239,7 @@ impl FileSession {
 
     pub(super) fn pick(
         &mut self,
-        terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+        terminal: &mut Terminal<CrosstermBackend<impl Write>>,
         guard: &mut TerminalGuard,
         ui: &mut Ui<FileSource>,
         kind: ListKind,
