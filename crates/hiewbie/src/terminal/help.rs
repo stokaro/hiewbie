@@ -673,8 +673,18 @@ const FOLLOWING_FILE: Entry = function(
     "Open the following argument (planned)",
 );
 const NEXT_SEARCH: Entry = function("Shift-F7", "NextSr", "Repeat in the same direction");
-const FIRST_BYTE: Entry = key("Ctrl-Home", "Go to the first file byte");
-const LAST_BYTE: Entry = key("Ctrl-End", "Go to the last file byte");
+const FIRST_FILE_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd-Up"
+} else {
+    "Ctrl-Home"
+};
+const LAST_FILE_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd-Down"
+} else {
+    "Ctrl-End"
+};
+const FIRST_BYTE: Entry = key(FIRST_FILE_KEY, "Go to the first file byte");
+const LAST_BYTE: Entry = key(LAST_FILE_KEY, "Go to the last file byte");
 const BITNESS: Entry = function("Ctrl-F1", "OpSize", "Cycle x86 decoding width");
 
 const HEX: &[Entry] = &[
@@ -811,7 +821,7 @@ const TEXT_MORE: &[Entry] = &[
     key("Ctrl-Left", "Scroll 20 columns to the left"),
     key("", "Move the wrapped origin one byte forward"),
     FIRST_BYTE,
-    key("Ctrl-End", "Show the last full page"),
+    key(LAST_FILE_KEY, "Show the last full page"),
     key("Ctrl-PgDn", "Scroll forward by one row"),
     key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),

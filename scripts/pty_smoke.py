@@ -2714,7 +2714,11 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
         session.send(b"\x1b[57447;2:3u", "Release right Shift", expect_output=b"Mode")
         if b"Insert" in session.output[before:]:
             session.fail("releasing both Shift keys did not restore the regular bar")
+        if sys.platform == "darwin":
+            session.send(b"\x1b[1;9B", "Cmd+Down goes to the last file byte", expect_output=b"3FF")
         session.send(b"\x1b[57444;9u", "Press Cmd", require_output=False)
+        if sys.platform == "darwin":
+            session.send(UP, "A held Cmd plus Up returns to the first file byte", expect_output=b"000")
         session.send(b"\x1b[57444;9:3u", "Release Cmd", require_output=False)
         session.send(b"\x1b[57443u", "Press Option", expect_output=b"String")
         session.send(b"\x1b[57442;7u", "Press Ctrl with Option held", expect_output=b"MIT")

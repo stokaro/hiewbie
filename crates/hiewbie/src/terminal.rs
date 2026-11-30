@@ -1832,6 +1832,18 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog_key(key)
             };
         }
+        // Command-arrow is the macOS alias for document navigation. Keep
+        // dialog input ahead of this mapping because Ctrl-End can trim a field.
+        if cfg!(target_os = "macos")
+            && (key.modifiers == KeyModifiers::SUPER
+                || key.modifiers.is_empty() && self.held_modifiers == KeyModifiers::SUPER)
+        {
+            match key.code {
+                KeyCode::Up => key = KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL),
+                KeyCode::Down => key = KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL),
+                _ => {}
+            }
+        }
         if is_control_char(key, '.') {
             self.toggle_recording();
             return UiAction::Continue;

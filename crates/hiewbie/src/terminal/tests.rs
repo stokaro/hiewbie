@@ -2228,6 +2228,57 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     assert!(!ui.editor.document().is_dirty());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn command_arrows_share_document_navigation_and_preserve_modal_input() {
+    use ratatui::crossterm::event::ModifierKeyCode;
+
+    let fixture = b"one two three four five\n".repeat(90);
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut physical = ui(&fixture);
+        let mut shortcut = ui(&fixture);
+        for editor in [&mut physical, &mut shortcut] {
+            editor.dispatch(Command::SetMode(mode));
+            editor.dispatch(Command::Goto(FileOffset::new(0x20)));
+            screen(editor, 80, 25);
+        }
+
+        control(&mut physical, KeyCode::End);
+        shortcut.key(KeyEvent::new(KeyCode::Down, KeyModifiers::SUPER));
+        assert_eq!(shortcut.editor.cursor(), physical.editor.cursor());
+        assert_eq!(screen(&mut shortcut, 80, 25), screen(&mut physical, 80, 25));
+
+        control(&mut physical, KeyCode::Home);
+        let command = KeyCode::Modifier(ModifierKeyCode::LeftSuper);
+        shortcut.key(KeyEvent::new(command, KeyModifiers::SUPER));
+        key(&mut shortcut, KeyCode::Up);
+        shortcut.key(KeyEvent::new_with_kind(
+            command,
+            KeyModifiers::SUPER,
+            KeyEventKind::Release,
+        ));
+        assert_eq!(shortcut.editor.cursor(), FileOffset::new(0));
+        assert_eq!(screen(&mut shortcut, 80, 25), screen(&mut physical, 80, 25));
+
+        key(&mut shortcut, KeyCode::Down);
+        assert!(shortcut.editor.cursor().get() < fixture.len() as u64 / 2);
+        key(&mut shortcut, KeyCode::F(1));
+        let help = screen(&mut shortcut, 88, 110);
+        assert!(help.contains("Cmd-Up") && help.contains("Cmd-Down"));
+        key(&mut shortcut, KeyCode::Esc);
+
+        key(&mut shortcut, KeyCode::F(7));
+        type_text(&mut shortcut, "1234");
+        key(&mut shortcut, KeyCode::Left);
+        shortcut.key(KeyEvent::new(KeyCode::Down, KeyModifiers::SUPER));
+        assert!(
+            matches!(&shortcut.dialog, Some(Dialog::Search(search)) if search.input() == "1234")
+        );
+        assert_eq!(bytes(&mut shortcut), fixture);
+        assert!(!shortcut.editor.document().is_dirty());
+    }
+}
+
 #[test]
 fn held_shift_recovers_repeat_search_from_unmodified_function_events() {
     let mut ui = ui(b"a--a--a");

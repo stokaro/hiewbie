@@ -146,6 +146,12 @@ individual modifier transitions.
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
 
+On macOS, Cmd+Up and Cmd+Down use Ctrl+Home and Ctrl+End document navigation.
+They go to the first or last file byte in Hex and Decode. In Text, Cmd+Down
+shows the last full page. The terminal must pass the chords to hiewbie.
+If it uses them to scroll terminal history, configure those shortcuts to send
+Ctrl+Home and Ctrl+End to the app.
+
 Above 80 columns, the function-key bar distributes its visible slots across
 the terminal width. The 80-column layout retains the eight-column slots.
 Click a labeled slot in the regular editor bar to run its key binding.
