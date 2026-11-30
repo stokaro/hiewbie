@@ -203,7 +203,8 @@ impl Parser {
 
             match parse_event(&self.buffer, more) {
                 Ok(Some(ie)) => {
-                    self.internal_events.push_back(ie);
+                    self.internal_events
+                        .push_back(crate::event::key_wire::capture(ie, &self.buffer));
                     self.buffer.clear();
                 }
                 Ok(None) => {

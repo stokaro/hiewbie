@@ -119,6 +119,8 @@
 //! them (`event-*`).
 
 pub(crate) mod filter;
+#[cfg(unix)]
+mod key_wire;
 pub(crate) mod read;
 pub(crate) mod source;
 #[cfg(feature = "event-stream")]
@@ -130,6 +132,8 @@ pub(crate) mod timeout;
 use derive_more::derive::IsVariant;
 #[cfg(feature = "event-stream")]
 pub use stream::EventStream;
+#[cfg(unix)]
+pub use key_wire::{read_with_key_wire, track_key_wire};
 
 use crate::event::{
     filter::{EventFilter, Filter},
@@ -249,6 +253,8 @@ pub fn poll(timeout: Duration) -> std::io::Result<bool> {
 pub fn read() -> std::io::Result<Event> {
     match read_internal(&EventFilter)? {
         InternalEvent::Event(event) => Ok(event),
+        #[cfg(unix)]
+        InternalEvent::KeyWithWire(key, _) => Ok(Event::Key(key)),
         #[cfg(unix)]
         _ => unreachable!(),
     }
@@ -1475,6 +1481,8 @@ impl Display for KeyCode {
 pub(crate) enum InternalEvent {
     /// An event.
     Event(Event),
+    #[cfg(unix)]
+    KeyWithWire(KeyEvent, Box<[u8]>),
     /// A cursor position (`col`, `row`).
     #[cfg(unix)]
     CursorPosition(u16, u16),

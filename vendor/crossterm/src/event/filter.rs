@@ -52,7 +52,7 @@ pub(crate) struct EventFilter;
 impl Filter for EventFilter {
     #[cfg(unix)]
     fn eval(&self, event: &InternalEvent) -> bool {
-        matches!(*event, InternalEvent::Event(_))
+        matches!(*event, InternalEvent::Event(_) | InternalEvent::KeyWithWire(..))
     }
 
     #[cfg(windows)]

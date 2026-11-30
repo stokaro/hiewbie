@@ -176,26 +176,43 @@ impl TerminalGuard {
     }
 
     pub(super) fn poll_input(&mut self, timeout: Duration) -> io::Result<Option<InputEvent>> {
+        Ok(self
+            .poll_report_input(timeout, false)?
+            .and_then(|input| input.event))
+    }
+
+    fn poll_report_input(
+        &mut self,
+        timeout: Duration,
+        report: bool,
+    ) -> io::Result<Option<ReportedInput>> {
         #[cfg(unix)]
         {
             if self.check_signals()? {
-                return Ok(Some(InputEvent::Resumed));
+                return Ok(Some(InputEvent::Resumed.into()));
             }
             let readiness = event::poll(timeout);
             // Crossterm still owns any ready event. Resume can redraw the frame
             // without dropping a key it would otherwise have already consumed.
             if self.check_signals()? {
-                return Ok(Some(InputEvent::Resumed));
+                return Ok(Some(InputEvent::Resumed.into()));
             }
             match readiness {
-                Ok(true) => event::read().map(InputEvent::Terminal).map(Some),
+                Ok(true) if report => {
+                    let (event, wire) = event::read_with_key_wire()?;
+                    Ok(Some(ReportedInput {
+                        event: Some(InputEvent::Terminal(event)),
+                        wire,
+                    }))
+                }
+                Ok(true) => Ok(Some(InputEvent::Terminal(event::read()?).into())),
                 Ok(false) => Ok(None),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(None),
                 Err(error) => Err(error),
             }
         }
         #[cfg(windows)]
-        self.input.next(timeout)
+        self.input.poll(timeout, report)
     }
 
     pub(super) fn keyboard_transport(&self) -> &'static str {
@@ -219,13 +236,8 @@ impl TerminalGuard {
     }
 
     pub(super) fn wait_for_input_report(&mut self) -> io::Result<ReportedInput> {
-        #[cfg(unix)]
-        {
-            self.wait_for_input().map(ReportedInput::from)
-        }
-        #[cfg(windows)]
         loop {
-            if let Some(input) = self.input.poll(Duration::from_millis(100), true)? {
+            if let Some(input) = self.poll_report_input(Duration::from_millis(100), true)? {
                 return Ok(input);
             }
         }

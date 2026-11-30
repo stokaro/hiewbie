@@ -4,15 +4,15 @@ hiewbie's original application code and documentation remain MIT-licensed.
 
 ## Application and workspace dependencies
 
-The native application and portable analysis core use the locked registry
-packages below. These licenses apply to the dependencies themselves. Exact source revisions, purposes,
+The native application and portable analysis core use the locked packages
+below. These licenses apply to the dependencies themselves. Exact source revisions, purposes,
 inspected license files, and the native/core boundary are recorded in the
 [dependency inventory](docs/dependencies.md).
 
 | Component | Locked version | Published license options |
 | --- | --- | --- |
 | Ratatui | `0.30.2` | MIT |
-| Crossterm, through Ratatui | `0.29.0` | MIT |
+| [Crossterm, through Ratatui](vendor/crossterm/UPSTREAM.md) | `0.29.0` | MIT |
 | tempfile | `3.23.0` | MIT OR Apache-2.0 |
 | same-file | `1.0.6` | Unlicense OR MIT; the older manifest spells this `Unlicense/MIT`, and `COPYING` confirms the choice |
 | time and its date conversion dependencies | `0.3.55` | MIT OR Apache-2.0 |
@@ -55,6 +55,30 @@ The web archive includes the resolved WebAssembly dependency inventory and its
 redistributed notices. The pinned upstream [iced-x86 notice](web/notices/iced-x86-1.22.0-LICENSE.txt)
 matches [the license in the reported source revision](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/LICENSE.txt).
 Native release packaging and complete target-specific notice aggregation remain open.
+
+### Crossterm license
+
+MIT License
+
+Copyright (c) 2019 Timon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Optional agent-development material
 

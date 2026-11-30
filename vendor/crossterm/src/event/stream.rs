@@ -105,6 +105,8 @@ impl Stream for EventStream {
         let result = match poll_internal(Some(Duration::from_secs(0)), &EventFilter) {
             Ok(true) => match read_internal(&EventFilter) {
                 Ok(InternalEvent::Event(event)) => Poll::Ready(Some(Ok(event))),
+                #[cfg(unix)]
+                Ok(InternalEvent::KeyWithWire(key, _)) => Poll::Ready(Some(Ok(Event::Key(key)))),
                 Err(e) => Poll::Ready(Some(Err(e))),
                 #[cfg(unix)]
                 _ => unreachable!(),

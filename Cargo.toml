@@ -12,6 +12,10 @@ members = [
     "xtask",
 ]
 resolver = "3"
+exclude = ["vendor/crossterm"]
+
+[patch.crates-io]
+crossterm = { path = "vendor/crossterm" }
 
 [workspace.package]
 version = "0.1.0"

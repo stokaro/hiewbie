@@ -7,10 +7,10 @@ files, and their `.cargo_vcs_info.json` provenance records. Registry checksums i
 the lockfile identify the package archives; upstream revisions below are the
 revisions reported by those archives.
 
-This is a bounded dependency review, not a complete audit of every transitive
-source file or a finished distribution notice bundle. No application dependency
-source is vendored in this repository. Cargo retrieves these packages from the
-registry. The separately retained agent skills have their own provenance and
+The review covers the examined package sources and notices. Cargo retrieves
+the packages from the registry except for the pinned
+[Crossterm source and key-report extension](../vendor/crossterm/UPSTREAM.md).
+The separately retained agent skills have their own provenance and
 notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Dependency boundaries
@@ -24,9 +24,9 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 The native editor enables only Ratatui's `crossterm` feature and disables
 Ratatui's default features. It uses `ratatui::crossterm`, so terminal input and
-the Ratatui backend share the same resolved Crossterm 0.29.0 instance. This selection
-does not establish runtime support for every required platform; the complete
-target and verification requirements remain in [build and release](build-and-release.md).
+the Ratatui backend share the same resolved Crossterm 0.29.0 instance. The
+complete target and verification requirements are in
+[build and release](build-and-release.md).
 
 ## Direct native dependencies
 

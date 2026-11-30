@@ -24,7 +24,11 @@ const EVENT_LIMIT: usize = 64;
 const INSTRUCTIONS: &str = "Press a test key. Press Esc twice to finish and print the report.";
 
 pub(crate) fn run() -> io::Result<()> {
-    let report = lifecycle::finish(collect())?;
+    #[cfg(unix)]
+    let result = ratatui::crossterm::event::track_key_wire(collect);
+    #[cfg(windows)]
+    let result = collect();
+    let report = lifecycle::finish(result)?;
     report.write(&mut io::stdout().lock())
 }
 
@@ -106,9 +110,24 @@ fn collect() -> io::Result<KeyReport> {
         if let Some(entry) = entry {
             #[cfg(windows)]
             let entry = add_console_key(entry, input.key);
+            #[cfg(unix)]
+            let entry = add_wire_bytes(entry, input.wire.as_deref());
             report.record(entry);
         }
     }
+}
+
+#[cfg(unix)]
+fn add_wire_bytes(mut entry: String, wire: Option<&[u8]>) -> String {
+    use std::fmt::Write as _;
+
+    if let Some(bytes) = wire {
+        entry.push_str(" | VT bytes");
+        for byte in bytes {
+            let _ = write!(entry, " {byte:02X}");
+        }
+    }
+    entry
 }
 
 fn decoded_key(key: KeyEvent, omit_text: bool) -> String {
@@ -194,7 +213,7 @@ impl KeyReport {
             writeln!(output, "Decoded events (console records unavailable)")?;
         }
         #[cfg(unix)]
-        writeln!(output, "Decoded events (VT wire bytes unavailable)")?;
+        writeln!(output, "Decoded events and VT shortcut bytes")?;
         if self.discarded > 0 {
             writeln!(output, "Earlier events omitted: {}", self.discarded)?;
         }

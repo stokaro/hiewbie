@@ -33,6 +33,8 @@ pub(super) enum InputEvent {
 
 pub(super) struct ReportedInput {
     pub(super) event: Option<InputEvent>,
+    #[cfg(unix)]
+    pub(super) wire: Option<Box<[u8]>>,
     #[cfg(windows)]
     pub(super) key: Option<DiagnosticKey>,
 }
@@ -41,6 +43,8 @@ impl From<InputEvent> for ReportedInput {
     fn from(event: InputEvent) -> Self {
         Self {
             event: Some(event),
+            #[cfg(unix)]
+            wire: None,
             #[cfg(windows)]
             key: None,
         }
@@ -63,10 +67,6 @@ impl Input {
 
     pub(super) fn is_windows_console(&self) -> bool {
         self.console.is_some()
-    }
-
-    pub(super) fn next(&self, timeout: Duration) -> io::Result<Option<InputEvent>> {
-        Ok(self.poll(timeout, false)?.and_then(|input| input.event))
     }
 
     pub(super) fn poll(

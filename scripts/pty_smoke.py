@@ -1985,6 +1985,10 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
 def terminal_key_report(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
+
+    def wire(sequence: bytes) -> bytes:
+        return b"VT bytes " + sequence.hex(" ").upper().encode("ascii")
+
     for kitty in (True, False):
         with PtySession(
             binary,
@@ -2003,9 +2007,17 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
                 session.send(b"\x1b[57441;2:3u", "Release Left Shift", expect_output=b"Release")
                 session.send(b"\x1b[", "Send the first fragment of CSI-u", require_output=False)
                 session.send(b"97;3:2u", "Complete a repeat of Alt+A", expect_output=b"Repeat")
+                expected_wire = (b"\x1b[57441;2:3u", b"\x1b[97;3:2u")
+                associated = b"\x1b[120;5;113:122u"
+                session.send(associated, "Decode a shortcut carrying associated text", expect_output=b"CONTROL")
+                long_wire = b"\x1b[" + b"0" * 64 + b"57447u"
+                session.send(long_wire, "Decode a shortcut over the capture limit", expect_output=b"RightShift")
             else:
                 session.send(b"\x1ba", "Legacy Alt+A", expect_output=b"ALT")
                 session.send(SHIFT_F7, "Legacy Shift+F7", expect_output=b"F(7)")
+                expected_wire = (b"\x1ba", SHIFT_F7)
+                associated = None
+                long_wire = None
             plain_text = b"\x1b[122u" if kitty else b"z"
             session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
             secret = b"paste-must-not-appear"
@@ -2023,6 +2035,16 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             for text in (b"terminal key report", expected_transport, b"code=Esc", b"text key", b"content omitted"):
                 if text not in report:
                     session.fail(f"missing report entry {text!r} after terminal restoration")
+            for sequence in (*expected_wire, escape):
+                if wire(sequence) not in report:
+                    session.fail(f"missing exact shortcut sequence {wire(sequence)!r}")
+            if wire(plain_text) in report or (associated is not None and wire(associated) in report):
+                session.fail("the diagnostic recorded ordinary or associated text bytes")
+            if long_wire is not None and wire(long_wire[:5]) in report:
+                session.fail("the diagnostic exceeded the wire capture limit")
+            for line in report.splitlines():
+                if b"content omitted" in line and b"VT bytes" in line:
+                    session.fail("the diagnostic attached wire bytes to a redacted entry")
             if secret in session.output or path.name.encode() in session.output or b"Char('z')" in session.output:
                 session.fail("the diagnostic exposed typed, pasted, or file data")
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)

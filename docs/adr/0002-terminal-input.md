@@ -186,18 +186,25 @@ The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
 Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
 input stay redacted and that the original console input mode is restored.
 
+On Unix, the vendored Crossterm reader attaches up to 64 original bytes to
+each reportable shortcut when the parser completes it. Split reads therefore
+produce one sequence paired with its decoded event. Plain text, paste data,
+and Kitty associated-text fields are excluded. Unrecognized sequences and
+terminal negotiation replies are handled by the existing input decoder.
+[Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
+
 The locked event decoder retains an incomplete CSI sequence starting with
 Esc plus `[` until it can finish decoding it. A bare Esc may already have
 been delivered if its bytes arrive before a later character on legacy VT.
 A received Kitty event preserves its reported press, repeat or release.
 Absent responses to keyboard negotiation time out in the locked decoder's
 two-second window and fall back to legacy VT. The report shows the events the
-editor receives. Exact Unix VT bytes remain open.
+editor receives, plus the original bytes of reportable Unix shortcuts.
 
 ## Unresolved terminal work
 
-Configurable bindings, complete command-menu access, Unix VT input bytes for
-diagnostics, broader Option/Alt and modified F-key coverage, SSH/tmux,
+Configurable bindings, complete command-menu access, broader Option/Alt and
+modified F-key coverage, SSH/tmux,
 Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
 remain required. macOS Fn/media keys and OS shortcuts may intercept function
 keys; users can use the documented Ctrl alternatives without changing settings.
