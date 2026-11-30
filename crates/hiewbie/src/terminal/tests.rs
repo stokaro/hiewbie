@@ -4192,7 +4192,7 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     let mut ui = ui(&original);
     let start = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(5));
-    type_text(&mut ui, ".20");
+    type_text(&mut ui, "..20");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.has_input_caret());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
@@ -4205,7 +4205,7 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x201);
     key(&mut ui, KeyCode::F(5));
-    type_text(&mut ui, ".20");
+    type_text(&mut ui, "..20");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x220);
     assert!(ui.dialog.is_none());
@@ -4220,7 +4220,7 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     assert!(screen(&mut ui, 80, 25).contains("EB04"));
     control(&mut ui, KeyCode::Char('g'));
-    type_text(&mut ui, ".200");
+    type_text(&mut ui, "..200");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x220);
     assert!(screen(&mut ui, 80, 25).contains("zero-fill memory"));
@@ -4229,7 +4229,7 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x410);
     key(&mut ui, KeyCode::F(5));
-    type_text(&mut ui, ".20");
+    type_text(&mut ui, "..20");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x420);
     assert!(ui.dialog.is_none());
@@ -4998,6 +4998,16 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
             .unwrap()
             .contains("00000040: 54534554")
     );
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor().get(), 0x20);
+    shift_f(&mut ui, 9);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x24);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x20);
+    shift_f(&mut ui, 9);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x40);
     key(&mut ui, KeyCode::Backspace);
@@ -5029,7 +5039,15 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
         .into_iter()
         .enumerate()
     {
-        assert!(jump.lines().nth(10 + index).unwrap().contains(digits));
+        let row: String = jump
+            .lines()
+            .nth(10 + index)
+            .unwrap()
+            .chars()
+            .skip(35)
+            .take(10)
+            .collect();
+        assert_eq!(row, format!("{digits:>9} "));
     }
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
@@ -5040,4 +5058,64 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x170);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn alt_f1_shows_raw_pe_coordinates_and_preserves_dotted_goto() {
+    let original = pe_fixture();
+    let mut ui = ui(&original);
+    let alt_f1 = |ui: &mut Ui<MemorySource>| {
+        ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    };
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+    let title = |ui: &mut Ui<MemorySource>| screen(ui, 80, 25).lines().next().unwrap().to_owned();
+    assert!(title(&mut ui).contains("PE+.00000001`40001000"));
+    alt_f1(&mut ui);
+    assert!(title(&mut ui).contains("PE+ 00000000`00000200"));
+    assert_eq!(ui.editor.cursor().get(), 0x200);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.lines().nth(1).unwrap().starts_with("↑ 00000200: EB04"));
+    assert!(code.contains("000000206 --↓1"));
+    key(&mut ui, KeyCode::Char('1'));
+    assert_eq!(ui.editor.cursor().get(), 0x206);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x200);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(title(&mut ui).contains("PE+ 00000000`00000200"));
+    alt_f1(&mut ui);
+    assert!(title(&mut ui).contains("PE+ 00000000`00000200"));
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".1040");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x240);
+    assert!(title(&mut ui).contains("PE+ 00000000`00000240"));
+    alt_f1(&mut ui);
+    assert!(title(&mut ui).contains("PE+.00000001`40001040"));
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    alt_f1(&mut ui);
+    assert_eq!(ui.pending_nibble, Some(0xa));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn pe32_title_keeps_format_and_address_together_in_each_view() {
+    let mut ui = ui(&pe_navigation::pe32());
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+    for mode in [ViewMode::Hex, ViewMode::Code, ViewMode::Text] {
+        ui.dispatch(Command::SetMode(mode));
+        let frame = screen(&mut ui, 80, 25);
+        let title = frame.lines().next().unwrap();
+        let expected = if mode == ViewMode::Code {
+            "a32 PE .00401000│"
+        } else {
+            "PE .00401000│"
+        };
+        assert!(title.contains(expected), "{title}");
+    }
 }

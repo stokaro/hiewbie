@@ -99,7 +99,11 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::TeUnknown) => "TE?",
             None => "",
         };
-        let detail = format!("     {mode:>3}{address:>18}");
+        let detail = if format == Some(BinaryFormat::Pe32) {
+            pe32_title_detail("", &address)
+        } else {
+            format!("     {mode:>3}{address:>18}")
+        };
         self.render_byte_title(frame, area, &address, &detail, mode);
     }
 
@@ -113,17 +117,23 @@ impl<S: ByteSource> Ui<S> {
         if scan.is_none()
             && let Some(image) = self.editor.executable()
             && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
-            && let Ok(va) = image.file_view_va(offset)
         {
             let format = if image.format == BinaryFormat::Pe64 {
                 "PE+"
             } else {
                 "PE"
             };
-            let based = base.apply(va.get());
+            let va = (!self.editor.shows_file_offsets())
+                .then(|| image.file_view_va(offset).ok())
+                .flatten();
+            let based = base.apply(va.map_or_else(|| offset.get(), |value| value.get()));
             let wide = image.format == BinaryFormat::Pe64 || wide_display_address(based);
-            let address = display_address(based, '.', wide);
-            let detail = format!("{column:>5}{format:>3}{address:>18}");
+            let address = display_address(based, if va.is_some() { '.' } else { ' ' }, wide);
+            let detail = if image.format == BinaryFormat::Pe32 {
+                pe32_title_detail(&column, &address)
+            } else {
+                format!("{column:>5}{format:>3}{address:>18}")
+            };
             self.render_byte_title(frame, area, &address, &detail, format);
             return;
         }
@@ -169,7 +179,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
-            Some(BinaryFormat::Pe32) => format!("{context:>4}{:>4}{address:>18}", "PE"),
+            Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
             _ => format!("{context:>context_width$}{address:>address_width$}"),
         };
@@ -394,6 +404,12 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 }
 
 /// Preserve the row width and caret even for negative or unrepresentable labels.
+fn pe32_title_detail(context: &str, address: &str) -> String {
+    let separator = if context.is_empty() { "" } else { " " };
+    let detail = format!("{context}{separator}PE {address}");
+    format!("{detail:>26}")
+}
+
 pub(super) fn display_address(value: i128, marker: char, wide: bool) -> String {
     let Ok(magnitude) = u64::try_from(value.unsigned_abs()) else {
         return if wide {

@@ -29,14 +29,16 @@ fn pe_section_goto_accepts_raw_absolute_and_current_section_coordinates() {
     for mode in [ViewMode::Hex, ViewMode::Code, ViewMode::Text] {
         editor.dispatch(Command::SetMode(mode)).unwrap();
         goto(&mut editor, "220", 0x220);
+        goto(&mut editor, ".20", 0x20);
+        goto(&mut editor, ".1040", 0x240);
         goto(&mut editor, "201", 0x201);
-        goto(&mut editor, ".20", 0x220);
+        goto(&mut editor, "..20", 0x220);
         goto(&mut editor, ".401020", 0x220);
         goto(&mut editor, ".402014", 0x414);
-        goto(&mut editor, ".20", 0x420);
-        goto(&mut editor, ".32t", 0x420);
+        goto(&mut editor, "..20", 0x420);
+        goto(&mut editor, "..32t", 0x420);
     }
-    editor.dispatch(Command::GotoDotted(0x20)).unwrap();
+    editor.dispatch(Command::GotoPeSectionOffset(0x20)).unwrap();
     assert_eq!(editor.cursor().get(), 0x420);
     let alignment = editor
         .executable()
@@ -64,8 +66,11 @@ fn pe_section_goto_accepts_raw_absolute_and_current_section_coordinates() {
 fn pe_section_goto_retains_pe32_plus_full_width_virtual_addresses() {
     let mut editor = editor(crate::symbol_fixtures::pe64());
     goto(&mut editor, ".140001001", 0x201);
-    goto(&mut editor, ".20", 0x220);
+    goto(&mut editor, "..20", 0x220);
+    goto(&mut editor, ".20", 0x20);
+    goto(&mut editor, ".1030", 0x230);
     goto(&mut editor, ".140001030", 0x230);
+    reject(&mut editor, ".40001030", "no file-backed mapping");
 }
 
 #[test]
@@ -77,14 +82,14 @@ fn pe_section_goto_does_not_cross_zero_fill_padding_or_the_overlay() {
             outside,
             u64::from_str_radix(outside, 16).unwrap(),
         );
-        reject(&mut editor, ".20", "cursor is outside a backed PE section");
+        reject(&mut editor, "..20", "cursor is outside a backed PE section");
     }
     goto(&mut editor, "201", 0x201);
-    goto(&mut editor, ".1ff", 0x3ff);
-    reject(&mut editor, ".200", "zero-fill");
-    reject(&mut editor, ".280", "outside the current PE section");
+    goto(&mut editor, "..1ff", 0x3ff);
+    reject(&mut editor, "..200", "zero-fill");
+    reject(&mut editor, "..280", "outside the current PE section");
     goto(&mut editor, "420", 0x420);
-    reject(&mut editor, ".100", "outside the current PE section");
+    reject(&mut editor, "..100", "outside the current PE section");
     reject(&mut editor, ".FFFFFFFFFFFFFFFFF", "does not fit");
 }
 
@@ -164,14 +169,14 @@ fn pe_section_goto_uses_a_strict_alignment_boundary_without_absolute_fallback() 
     // The first section name is independent of the header mapping.
     bytes[TEXT_HEADER..TEXT_HEADER + 8].copy_from_slice(b"headers\0");
     let mut editor = editor(bytes);
-    reject(&mut editor, ".20", "cursor is outside a backed PE section");
+    reject(&mut editor, "..20", "cursor is outside a backed PE section");
     goto(&mut editor, "420", 0x420);
-    goto(&mut editor, ".20", 0x420);
+    goto(&mut editor, "..20", 0x420);
     goto(&mut editor, ".1000", 0x200);
-    goto(&mut editor, ".20", 0x220);
+    goto(&mut editor, "..20", 0x220);
     // The header really maps VA 0x100. A local error must not fall back to it.
     goto(&mut editor, "420", 0x420);
-    reject(&mut editor, ".100", "outside the current PE section");
+    reject(&mut editor, "..100", "outside the current PE section");
     editor
         .dispatch(Command::GotoVirtual(VirtualAddress::new(0x100)))
         .unwrap();
@@ -190,7 +195,7 @@ fn pe_section_goto_refuses_aliases_in_either_direction() {
         put32(&mut bytes, DATA_HEADER + field, value);
         let mut editor = editor(bytes);
         goto(&mut editor, origin, 0x201);
-        reject(&mut editor, ".20", "overlapping mappings");
+        reject(&mut editor, "..20", "overlapping mappings");
     }
 }
 
@@ -203,10 +208,10 @@ fn pe_section_goto_uses_the_current_logical_alignment_after_edit_and_undo() {
         .document_mut()
         .overwrite(FileOffset::new((OPTIONAL + 32) as u64), &[0; 4])
         .unwrap();
-    reject(&mut editor, ".20", "no file-backed mapping");
+    reject(&mut editor, "..20", "outside the current PE section");
     goto(&mut editor, ".401020", 0x220);
     editor.dispatch(Command::Undo).unwrap();
-    goto(&mut editor, ".21", 0x221);
+    goto(&mut editor, "..21", 0x221);
     editor.dispatch(Command::DiscardEdit).unwrap();
     assert!(!editor.document().is_dirty());
 }
@@ -221,5 +226,46 @@ fn pe_section_goto_leaves_explicit_raw_addressing_available() {
     assert!(editor.executable().is_none());
     editor.dispatch(Command::SetRaw(false)).unwrap();
     goto(&mut editor, ".401001", 0x201);
-    goto(&mut editor, ".20", 0x220);
+    goto(&mut editor, "..20", 0x220);
+}
+
+#[test]
+fn file_offset_presentation_preserves_navigation_domain_and_decoding() {
+    use crate::{BookmarkCommand, BookmarkViewport};
+    let mut editor = editor(fixture::pe32());
+    goto(&mut editor, ".401020", 0x220);
+    let selected = editor.cursor();
+    assert_eq!(editor.view_address(selected), (0x401020, true));
+    editor.dispatch(Command::ToggleFileOffsets).unwrap();
+    assert_eq!(editor.view_address(selected), (0x220, false));
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Store(
+            BookmarkViewport::default(),
+        )))
+        .unwrap();
+    goto(&mut editor, ".1040", 0x240);
+    editor.dispatch(Command::ToggleFileOffsets).unwrap();
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), selected);
+    assert!(editor.shows_file_offsets());
+    editor.dispatch(Command::ToggleFileOffsets).unwrap();
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Recall))
+        .unwrap();
+    assert!(editor.shows_file_offsets());
+
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_viewport(selected, 8).unwrap();
+    assert_eq!(rows[0].instruction.address.get(), 0x401020);
+    assert_eq!(
+        rows[0].instruction.direct_branch.unwrap().address.get(),
+        0x401026
+    );
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x226);
+    editor.dispatch(Command::ToggleFileOffsets).unwrap();
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), selected);
+    assert!(editor.shows_file_offsets());
+    assert_eq!(editor.document().generation(), 0);
 }

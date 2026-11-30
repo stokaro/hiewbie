@@ -546,24 +546,28 @@ fixture. In Hex, Jump showed five choices in a 14-column double frame. Its
 unsigned byte F0h at file offset 80h reached 170h. Choosing the wider FFF0h
 left the cursor at 80h and showed an out-of-file message.
 
-The native Windows replay matched the border, row text, and cell attributes
-for the raw OffTbl, raw and PE32+ GoCurs, and raw Jump. Hiewbie routes all
-successful selections through its bounded return history. It rejects partial
-reads and keeps table selections local until Enter. Pointer widths for additional formats and the original table's Help,
-Backspace, and mouse interactions remain unverified.
+The Windows replay checks the candidate process identity before capturing
+the raw OffTbl, raw and PE32+ GoCurs, and raw Jump frames. The paired cells
+cover borders, row text, and color attributes. In OffTbl, Backspace
+at a different row moved to that row's source offset, while Escape kept the
+original cursor. Hiewbie uses its bounded return history for successful
+selections and rejects partial reads. Pointer widths for additional formats
+and the original table's Help and mouse interactions remain unverified.
 
-For H16, the original manual describes using an offset below PE object
-alignment relative to the current section and gives an absolute VA example
-(`hiew_en.txt`, Local and Global offsets, lines 345–379). Hiewbie reads the
-declared `SectionAlignment` and applies this rule independently of display
-base. The generated PE32 fixture maps raw `220`, absolute `.401020` and local
-`.20` to the same byte from the current code section. Paired original runtime
-evidence is still needed for the exact boundary, invalid inputs, and dialog
-diagnostics. In a Windows Hex replay with the supplied profile, `.20` at file
-offset 20Fh on the generated PE32+ set the cursor to image-base plus 20h in
-the headers. The Hiewbie section-relative interpretation still follows the
-documented rule. The settings and key state that distinguish these behaviors
-need paired observation.
+The Windows PE32 and PE32+ replays resolved `.20` to header byte 20h,
+even with the cursor in a section, and `.1040` to section byte 240h.
+The full dotted VA reached the same byte. PE32+ rejected the low 32 bits
+of its full VA. Alt+F1 switched the Hex and Decode addresses to file
+offsets, including the checked direct branch destination in Decode.
+It kept that presentation when entering Text, where pressing Alt+F1
+had no effect. Both dotted Goto forms worked in file-offset display.
+GoCurs in file-offset display followed the word 0240h directly as an offset.
+
+The manual also describes a current-section interpretation based on object
+alignment. Hiewbie keeps the explicit `..20` form for that operation.
+The generated PE32 fixture maps raw `220`, RVA `.1020`, absolute
+`.401020`, and section offset `..20` to the same byte from the code
+section.
 
 [Native PE Goto recording](../evidence/native-pe-goto.cast)
 

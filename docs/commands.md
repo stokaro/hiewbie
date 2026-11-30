@@ -40,7 +40,9 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
-| `navigate.dotted` | Unsigned numeric value | Apply the PE section-alignment rule before checked address translation |
+| `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
+| `navigate.pe-section-offset` | Unsigned numeric value | Resolve an explicit offset within the current PE section |
+| `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
@@ -81,19 +83,21 @@ The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
 continuation, cancellation, and hit navigation use the shared `Editor` API. Goto
 uses `Editor::goto_expression`: hexadecimal default, optional `0x`, decimal suffix
-`t`, and relative `+`/`-` apply to file positions. For a PE image, a dotted
-value below its declared nonzero `SectionAlignment` is relative to the
-current section. At or above the alignment, the value is an absolute VA.
-For example, in a section whose file start is 200h and VA is 401000h, `220`,
-`.20`, and `.401020` all reach the same byte. The section-local form requires
-a uniquely backed source and destination. A header, overlay, zero-fill,
-padding, or overlapping mapping can leave the input open with a diagnostic.
-The full dotted VA can also address raw PE section padding shown in the
-file viewer. Overlays, zero-fill and ambiguous ranges remain unavailable in
-that address domain. The separate `navigate.virtual` command uses load mappings.
-At CLI startup the cursor is at the beginning of the file, so the local
-form requires subsequent navigation into a section. Explicit raw addressing
-uses absolute dotted values.
+`t`, and relative `+`/`-` apply to file positions. In PE, a single dot selects
+a full VA or a checked RVA within the image. On a PE32 image based at 400000h
+with a section at file offset 200h and RVA 1000h, `220`, `.1020`, and
+`.401020` reach the same byte. `.20` reaches the headers. The explicit
+section-relative form `..20` reaches file offset 220h from the current
+section. It requires a uniquely backed source and destination below the
+declared section alignment. The single-dot form can address backed raw
+section padding. Use file positions for overlay bytes. Zero-fill memory
+has no file target. The separate `navigate.virtual` command
+uses load mappings. Explicit raw addressing uses absolute dotted values.
+
+In Hex or Decode view, Alt+F1 (Global) toggles virtual addresses and file
+offsets. The setting is shared with the Text title and preserved in the
+document's navigation returns and bookmarks. Dotted Goto keeps the same
+address semantics in either display state.
 
 The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
@@ -101,9 +105,12 @@ See the [PE Goto recording](evidence/native-pe-goto.cast).
 
 In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
 at the cursor stride. Enter follows the selected value in the current view.
+Backspace goes to the source byte of the selected row. Escape keeps the
+position from before the table opened.
 Shift+F10 (GoCurs) lists word and dword values, plus qword where available,
 with separate Hex and Code destinations. On PE, an absolute destination
-uses a checked VA or image-relative RVA. In Hex view, Shift+F11 (Jump) adds
+uses a checked VA or image-relative RVA in virtual display and a file
+offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
 Backspace after a successful jump uses the general navigation history.

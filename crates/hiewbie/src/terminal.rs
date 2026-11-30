@@ -1444,6 +1444,12 @@ impl<S: ByteSource> Ui<S> {
         {
             return self.dispatch(Command::OpenCalculator);
         }
+        if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::ALT) {
+            if !self.editor.is_editing() && self.editor.mode() != ViewMode::Text {
+                return self.dispatch(Command::ToggleFileOffsets);
+            }
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::F(1)
             && key.modifiers == KeyModifiers::SHIFT
             && !self.editor.is_editing()

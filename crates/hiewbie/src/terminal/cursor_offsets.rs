@@ -168,7 +168,7 @@ impl OffsetDialog {
                     };
                     format!("{value:>17} │ {mode:<5}")
                 }
-                CursorOffsetMenu::Relative => format!("{value:>8}  "),
+                CursorOffsetMenu::Relative => format!("{value:>9} "),
             };
             let style = if index == self.selected {
                 Style::new().fg(Color::White).bg(Color::Black)
@@ -218,6 +218,12 @@ impl<S: ByteSource> Ui<S> {
                 }
                 KeyCode::Home => dialog.selected = 0,
                 KeyCode::End => dialog.selected = dialog.rows.saturating_sub(1),
+                KeyCode::Backspace
+                    if dialog.menu == CursorOffsetMenu::Table && dialog.rows != 0 =>
+                {
+                    let (source, _) = dialog.choice(dialog.selected);
+                    return self.dispatch(Command::GotoFileTarget(source));
+                }
                 KeyCode::Enter if dialog.rows != 0 => {
                     let (source, target) = dialog.choice(dialog.selected);
                     return self.dispatch(Command::FollowCursorOffset { source, target });

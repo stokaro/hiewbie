@@ -374,7 +374,11 @@ const FILES: Entry = function("F9", "Files", "Browse files");
 const QUIT: Entry = function("F10", "Quit", "Quit with the current modification time");
 const MODULES: Entry = function("F11", "Hem", "Open portable extensions (also Ctrl-N)");
 const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
-const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");
+const GLOBAL: Entry = function(
+    "Alt-F1",
+    "Global",
+    "Toggle virtual addresses and file offsets",
+);
 const FILL: Entry = function(
     "Alt-F2",
     "FilBlk",

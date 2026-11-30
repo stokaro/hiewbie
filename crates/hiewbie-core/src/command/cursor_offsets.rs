@@ -1,7 +1,7 @@
 //! Bounded reads and navigation for values stored under the cursor.
 
 use super::{Editor, IntegerTarget, IntegerWidth, ViewMode};
-use crate::formats::{AddressError, BinaryFormat, Endian, VirtualAddress};
+use crate::formats::{AddressError, BinaryFormat, Endian};
 use crate::{ByteSource, Effect, Error, FileOffset, analysis::analysis_error};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -105,13 +105,10 @@ impl<S: ByteSource> Editor<S> {
         else {
             return Ok(FileOffset::new(value));
         };
-        match image.file_view_offset(VirtualAddress::new(value)) {
-            Err(AddressError::Unmapped) => image
-                .rva_to_va(crate::formats::Rva::new(value))
-                .and_then(|address| image.file_view_offset(address)),
-            result => result,
+        if self.shows_file_offsets() {
+            return Ok(FileOffset::new(value));
         }
-        .map_err(analysis_error)
+        image.file_view_offset_or_rva(value).map_err(analysis_error)
     }
 }
 
@@ -193,6 +190,21 @@ mod tests {
             assert_eq!(result.is_ok(), target.is_some(), "{source:X}: {width:?}");
             assert_eq!(editor.cursor().get(), target.unwrap_or(source));
         }
+
+        editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x210)))
+            .unwrap();
+        editor
+            .dispatch(Command::FollowCursorOffset {
+                source: editor.cursor(),
+                target: CursorOffsetTarget::Absolute {
+                    width: IntegerWidth::Word,
+                    mode: ViewMode::Hex,
+                },
+            })
+            .unwrap();
+        assert_eq!(editor.cursor().get(), 0x240);
     }
 
     #[test]

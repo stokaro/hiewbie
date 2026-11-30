@@ -115,6 +115,7 @@ pub enum Command {
     Goto(FileOffset),
     GotoVirtual(VirtualAddress),
     GotoDotted(u64),
+    GotoPeSectionOffset(u64),
     GotoDos(DosAddress),
     GotoEntry,
     GotoRegion(usize),
@@ -135,6 +136,7 @@ pub enum Command {
     SetRawBase(VirtualAddress),
     OpenDisplayBase,
     SetDisplayBase(DisplayBaseRequest),
+    ToggleFileOffsets,
     SetRaw(bool),
     FollowBranch(usize),
     ReturnBranch,
@@ -218,6 +220,7 @@ impl Command {
             Self::Goto(_) => "navigate.goto",
             Self::GotoVirtual(_) => "navigate.virtual",
             Self::GotoDotted(_) => "navigate.dotted",
+            Self::GotoPeSectionOffset(_) => "navigate.pe-section-offset",
             Self::GotoDos(_) => "navigate.dos",
             Self::GotoEntry => "navigate.entry",
             Self::GotoRegion(_) => "navigate.region",
@@ -237,6 +240,7 @@ impl Command {
             Self::SetRawBase(_) => "analysis.set-raw-base",
             Self::OpenDisplayBase => "view.open-display-base",
             Self::SetDisplayBase(_) => "view.set-display-base",
+            Self::ToggleFileOffsets => "view.toggle-file-offsets",
             Self::SetRaw(_) => "analysis.set-raw",
             Self::FollowBranch(_) => "navigate.follow-branch",
             Self::ReturnBranch => "navigate.return-branch",
@@ -450,7 +454,11 @@ pub const COMMANDS: &[CommandInfo] = &[
     },
     CommandInfo {
         id: "navigate.dotted",
-        description: "Resolve a PE section-local value or an absolute mapped address",
+        description: "Follow a dotted virtual address or PE RVA",
+    },
+    CommandInfo {
+        id: "navigate.pe-section-offset",
+        description: "Follow an offset within the current PE section",
     },
     CommandInfo {
         id: "navigate.dos",
@@ -515,6 +523,10 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo {
         id: "view.open-display-base",
         description: "Open the presentation base prompt in Hex or Code view",
+    },
+    CommandInfo {
+        id: "view.toggle-file-offsets",
+        description: "Toggle between virtual addresses and file offsets",
     },
     CommandInfo {
         id: "view.set-display-base",
@@ -651,6 +663,7 @@ pub struct Editor<S: ByteSource> {
     bookmarks: Bookmarks,
     navigation: NavigationHistory,
     display_base: DisplayBase,
+    show_file_offsets: bool,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -673,6 +686,7 @@ impl<S: ByteSource> Editor<S> {
             bookmarks: Bookmarks::default(),
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
+            show_file_offsets: false,
         }
     }
 
@@ -829,11 +843,17 @@ impl<S: ByteSource> Editor<S> {
         self.display_base
     }
 
+    /// Whether the viewer is presenting file offsets for the interpreted image.
+    #[must_use]
+    pub fn shows_file_offsets(&self) -> bool {
+        self.show_file_offsets && self.executable().is_some()
+    }
+
     /// Return the underlying coordinate and whether the active viewport uses
     /// mapped addressing. Call `refresh_analysis` before rendering parsed data.
     #[must_use]
     pub fn view_address(&self, offset: FileOffset) -> (u64, bool) {
-        if self.is_editing() || self.mode == ViewMode::Text {
+        if self.is_editing() || self.mode == ViewMode::Text || self.shows_file_offsets() {
             return (offset.get(), false);
         }
         if let Some(image) = self.executable().filter(|image| {
@@ -1013,7 +1033,11 @@ impl<S: ByteSource> Editor<S> {
 
     /// All adapters share raw, dotted, and segmented navigation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
-        if expression.trim().starts_with('.') {
+        if let Some(relative) = expression.trim().strip_prefix("..") {
+            self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
+                relative,
+            )?))?;
+        } else if expression.trim().starts_with('.') {
             let mut address = parse_virtual_address(expression)?;
             self.refresh_analysis();
             if let Some(image) = self.executable().filter(|image| image.ne.is_some())
@@ -1241,6 +1265,7 @@ impl<S: ByteSource> Editor<S> {
             command,
             Command::GotoVirtual(_)
                 | Command::GotoDotted(_)
+                | Command::GotoPeSectionOffset(_)
                 | Command::GotoDos(_)
                 | Command::GotoEntry
                 | Command::GotoRegion(_)
@@ -1547,9 +1572,14 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoDotted(value) => {
                 self.refresh_analysis();
+                let offset = self.analysis.dotted_offset(value, self.document.len())?;
+                return self.dispatch(Command::Goto(offset));
+            }
+            Command::GotoPeSectionOffset(value) => {
+                self.refresh_analysis();
                 let offset =
                     self.analysis
-                        .dotted_offset(self.cursor, value, self.document.len())?;
+                        .section_offset(self.cursor, value, self.document.len())?;
                 return self.dispatch(Command::Goto(offset));
             }
             Command::GotoDos(address) => {
@@ -1714,6 +1744,17 @@ impl<S: ByteSource> Editor<S> {
                 };
                 self.display_base = request.resolve(current);
             }
+            Command::ToggleFileOffsets => {
+                if self.is_editing() || self.mode == ViewMode::Text {
+                    return Err(analysis_error(
+                        "Address display can change in Hex and Code view",
+                    ));
+                }
+                self.refresh_analysis();
+                if self.executable().is_some() {
+                    self.show_file_offsets = !self.show_file_offsets;
+                }
+            }
             Command::SetRawBase(base) => {
                 self.analysis.interpretation.base = Some(base);
                 self.analysis.interpretation.raw = true;
@@ -1831,6 +1872,7 @@ impl<S: ByteSource> Editor<S> {
                     offset: self.cursor,
                     viewport,
                     decode_mode,
+                    show_file_offsets: self.show_file_offsets,
                 });
                 None
             }
@@ -1849,6 +1891,7 @@ impl<S: ByteSource> Editor<S> {
             return Ok(Effect::None);
         };
         self.cursor = self.clamp(bookmark.offset.get());
+        self.show_file_offsets = bookmark.show_file_offsets;
         if self.mode == ViewMode::Code {
             self.analysis.interpretation.mode = bookmark.decode_mode;
             self.analysis.symbol_mode = None;
@@ -2007,6 +2050,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
+            show_file_offsets: self.show_file_offsets,
             symbol_mode: self.analysis.symbol_mode,
             generation: self.document.generation(),
             order,
@@ -2038,6 +2082,7 @@ impl<S: ByteSource> Editor<S> {
             mode: self.mode,
             viewport,
             interpretation: self.analysis.interpretation,
+            show_file_offsets: self.show_file_offsets,
             symbol_mode: self
                 .analysis
                 .symbol_mode
@@ -2095,6 +2140,7 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         self.analysis.symbol_mode = origin.symbol_mode;
+        self.show_file_offsets = origin.show_file_offsets;
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
@@ -2114,6 +2160,7 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         self.analysis.interpretation = location.interpretation;
+        self.show_file_offsets = location.show_file_offsets;
         self.analysis.invalidate();
         self.refresh_analysis();
         if location.generation == self.document.generation()

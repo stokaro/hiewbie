@@ -360,7 +360,8 @@ for raw section padding. Those addresses round-trip through a unique file
 range within the declared image end. Loader metadata, data operands, and
 assembly use the load mappings. The cursor-offset dialogs use shared
 bounded integer reads and resolve the selected target before changing the
-mode or recording a return position.
+mode or recording a return position. The file-offset display setting is
+independent of decoder addresses and is captured with navigation origins.
 
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,

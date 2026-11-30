@@ -823,6 +823,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::Goto(offset(0)),
         Command::GotoVirtual(crate::formats::VirtualAddress::new(0)),
         Command::GotoDotted(0),
+        Command::GotoPeSectionOffset(0),
         Command::GotoDos(crate::formats::DosAddress {
             segment: 0,
             offset: 0,
@@ -850,6 +851,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::SetEndian(None),
         Command::SetRawBase(crate::formats::VirtualAddress::new(0)),
         Command::OpenDisplayBase,
+        Command::ToggleFileOffsets,
         Command::SetDisplayBase(crate::DisplayBaseRequest::Add(0)),
         Command::SetRaw(false),
         Command::FindReferences,

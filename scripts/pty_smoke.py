@@ -2176,17 +2176,17 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "checked PE section-relative goto", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(F5 + b".20\r", "A header byte supplies no current PE section")
+        session.send(F5 + b"..20\r", "A header byte supplies no current PE section")
         if b"outside a backed PE section" not in session.output:
             session.fail("Goto did not report the missing current section")
         session.send(ESC, "Cancel the rejected jump without moving")
         session.send(F5 + b"201\r", "Select an existing .text byte by file offset")
-        session.send(F5 + b".20\r", "Use a current-section offset to reach file offset 220")
+        session.send(F5 + b"..20\r", "Use a current-section offset to reach file offset 220")
         before = len(session.output)
         session.send(F4 + F3 + b"/", "Resync Decode at the known target branch")
         if b"jmps" not in session.output[before:]:
             session.fail("Decode did not reach the fixture's only short branch")
-        session.send(F5 + b".200\r", "Reject the section's first zero-fill address")
+        session.send(F5 + b"..200\r", "Reject the section's first zero-fill address")
         if b"zero-fill memory" not in session.output:
             session.fail("Goto did not report the unbacked destination")
         session.send(ESC, "Close the rejected Goto")

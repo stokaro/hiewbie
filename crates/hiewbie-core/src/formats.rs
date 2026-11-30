@@ -486,8 +486,7 @@ impl Executable {
         })
     }
 
-    /// Resolve a documented PE section-local dotted address. Other dotted
-    /// values use the caller's ordinary absolute virtual-address mapping.
+    /// Resolve an explicitly requested PE section-relative offset.
     pub(crate) fn pe_local_offset(
         &self,
         cursor: FileOffset,
@@ -513,10 +512,8 @@ impl Executable {
         Ok(address)
     }
 
-    pub(crate) fn file_view_offset(
-        &self,
-        address: VirtualAddress,
-    ) -> Result<FileOffset, AddressError> {
+    /// Resolve a displayed VA to its uniquely backed file offset.
+    pub fn file_view_offset(&self, address: VirtualAddress) -> Result<FileOffset, AddressError> {
         if self.pe_image_end.is_none() {
             return self.va_to_file(address);
         }
@@ -525,6 +522,19 @@ impl Executable {
             return Err(AddressError::Ambiguous);
         }
         Ok(offset)
+    }
+
+    pub(crate) fn file_view_offset_or_rva(&self, value: u64) -> Result<FileOffset, AddressError> {
+        let is_rva = self
+            .pe_image_end
+            .zip(self.image_base)
+            .is_some_and(|(end, base)| value < end.get().saturating_sub(base.get()));
+        match self.file_view_offset(VirtualAddress::new(value)) {
+            Err(AddressError::Unmapped) if is_rva => self
+                .rva_to_va(Rva::new(value))
+                .and_then(|address| self.file_view_offset(address)),
+            result => result,
+        }
     }
 
     fn file_view_size(&self, region: &Region) -> u64 {

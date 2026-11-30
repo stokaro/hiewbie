@@ -30,6 +30,7 @@ pub(crate) struct Bookmark {
     pub offset: FileOffset,
     pub viewport: BookmarkViewport,
     pub decode_mode: Option<DecodeMode>,
+    pub show_file_offsets: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -64,6 +64,7 @@ pub(crate) struct Interpretation {
 pub(crate) struct Location {
     pub offset: FileOffset,
     pub interpretation: Interpretation,
+    pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
     pub order: u64,
@@ -279,23 +280,32 @@ impl Analysis {
         check_target_offset(offset, len)
     }
 
-    pub fn dotted_offset(
+    pub fn dotted_offset(&self, value: u64, len: u64) -> Result<FileOffset, Error> {
+        let Some(image) = &self.executable else {
+            return self.virtual_offset(VirtualAddress::new(value), len);
+        };
+        check_target_offset(
+            image
+                .file_view_offset_or_rva(value)
+                .map_err(analysis_error)?,
+            len,
+        )
+    }
+
+    pub fn section_offset(
         &self,
         cursor: FileOffset,
         value: u64,
         len: u64,
     ) -> Result<FileOffset, Error> {
-        let address = VirtualAddress::new(value);
-        let Some(image) = &self.executable else {
-            return self.virtual_offset(address, len);
-        };
-        let offset = match image
+        let image = self
+            .executable
+            .as_ref()
+            .ok_or_else(|| analysis_error("No interpreted PE image"))?;
+        let offset = image
             .pe_local_offset(cursor, value)
             .map_err(analysis_error)?
-        {
-            Some(offset) => offset,
-            None => image.file_view_offset(address).map_err(analysis_error)?,
-        };
+            .ok_or_else(|| analysis_error(formats::AddressError::OutsideSection))?;
         check_target_offset(offset, len)
     }
 
