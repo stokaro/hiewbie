@@ -432,7 +432,11 @@ Windows x64, macOS ARM64, and Linux x64 builds produced the same PE32+ body
 glyphs and visible glyph colors as HIEW 8.63 in Text, Hex, Hex edit, Decode,
 and Decode edit. These counts cover 23 and 33 body rows respectively. The
 Hex-edit, Decode-edit, and Search caret coordinates agreed. The counts
-exclude title, footer, and scrollbar cells. On the generated PE32+ fixture,
+exclude title, footer, and scrollbar cells. The seven-row Select mode and
+Search surfaces center their middle row at integer half the screen height.
+Their upper borders sit at row 10 of a 24- or 25-row screen, row 11 of a
+26-row screen, row 15 of a 34- or 35-row screen, and row 23 of a 50-row
+screen. The Search caret moves with the field. On the generated PE32+ fixture,
 the Windows overview border measured 70x17 in HIEW and 71x16 in hiewbie.
 Removing the fixture's overlay reduced HIEW's border to 70x16. The PTY
 captures do not establish font rendering or caret shape.

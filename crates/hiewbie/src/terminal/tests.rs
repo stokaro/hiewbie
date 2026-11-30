@@ -510,6 +510,30 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
 }
 
 #[test]
+fn mode_and_search_dialogs_center_on_the_middle_row() {
+    let mut ui = ui(b"0123456789");
+    let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
+    for (key_code, columns) in [
+        (KeyCode::F(4), [27, 27, 28, 37, 67]),
+        (KeyCode::F(7), [4, 4, 5, 14, 44]),
+    ] {
+        key(&mut ui, key_code);
+        for ((width, height), column) in sizes.into_iter().zip(columns) {
+            let frame = screen(&mut ui, width, height);
+            let top = usize::from(height / 2 - 2);
+            for (row, corner) in [(top, '╔'), (top + 4, '╚')] {
+                assert_eq!(
+                    frame.lines().nth(row).unwrap().chars().nth(column),
+                    Some(corner),
+                    "{key_code:?} at {width}x{height}, row {row}",
+                );
+            }
+        }
+        key(&mut ui, KeyCode::Esc);
+    }
+}
+
+#[test]
 fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
     let mut ui = ui(b"0123456789");
     key(&mut ui, KeyCode::Right);

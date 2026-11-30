@@ -1152,6 +1152,7 @@ pub(super) fn text_table_surface<'a>(
 
 enum DialogFrame<'a> {
     Default,
+    LowerCenter,
     BottomTitle,
     WithoutClose,
     TintedShadow,
@@ -1169,7 +1170,14 @@ fn draw_dialog<'a>(
     frame_style: DialogFrame<'a>,
 ) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
-    let surface = popup(area, width, height.min(available.height));
+    let mut surface = popup(area, width, height.min(available.height));
+    // The mode and Search frames use the middle screen row as their anchor.
+    if matches!(frame_style, DialogFrame::LowerCenter)
+        && !(area.height - surface.height).is_multiple_of(2)
+        && surface.bottom() < available.bottom()
+    {
+        surface.y += 1;
+    }
     let shadow = Rect::new(
         surface.x.saturating_add(2),
         surface.y.saturating_add(1),
@@ -1235,13 +1243,14 @@ fn draw_dialog<'a>(
 }
 
 fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker) {
-    let surface = dialog_surface_layout(
+    let surface = draw_dialog(
         frame,
         area,
         29,
         7,
         Line::from(" Select mode ").centered(),
         HEADER,
+        DialogFrame::LowerCenter,
     );
     let content = surface.content.inner(Margin::new(1, 0));
     let selected: usize = match picker.selected {
@@ -1379,7 +1388,16 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
         };
         format!("══[{direction} •{scope} •{case}•Even]")
     };
-    let content = dialog_surface(frame, area, 75, 7, title, panel);
+    let content = draw_dialog(
+        frame,
+        area,
+        75,
+        7,
+        title.into(),
+        panel,
+        DialogFrame::LowerCenter,
+    )
+    .content;
 
     let alternate = search
         .alternate_input()
