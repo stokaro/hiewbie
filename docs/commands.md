@@ -223,6 +223,8 @@ use the arrow keys to select a step, U or D to move it, and X or Delete to
 remove it. At least one step must remain. These operations modify the recording
 in memory. Canceling the name prompt keeps the previous name. A name is
 optional and may use up to 128 UTF-8 bytes.
+F1 opens Help in the manager or step list. Closing Help keeps the recording
+and selected step intact.
 
 S saves the current recording to a new JSON file, L loads an existing
 recording, and D in the manager clears the loaded recording. The source JSON
@@ -918,7 +920,9 @@ Shift+F5 CpyBlk and Shift+F6 MovBlk use the fixed block and the current file
 position in Hex or Decode view. Insert toggles placement before opening the
 confirmation. Insert or Ctrl+B also switches placement inside the confirmation.
 Y stages one edit. N or Esc preserves the mark and bytes. Undo and redo apply
-to the whole transfer. F9 writes the result.
+to the whole transfer. F9 writes the result. F1 opens Help from the transfer
+and length-change confirmations. Close Help before choosing the confirmation
+key. Closing Help restores the same placement or pending length change.
 
 An overwrite copies the starting bytes and must fit inside the file. For an
 overwrite move, delete only the portion of the original block outside the

@@ -377,6 +377,9 @@ that can also run from Help. Space on an
 available Help row submits that binding to the parent dialog. Enter and Esc
 close Help. A nested Help or history panel controls its own keys and hides the
 underlying bar when those commands are unavailable.
+Native structural confirmations and macro management use informational Help.
+Closing it keeps the original confirmation or step selection so the parent
+dialog still receives the explicit confirmation or modification key.
 
 The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed

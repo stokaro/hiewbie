@@ -1066,6 +1066,8 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(b"58", "Insert X before C")
         session.expect_file(source, mtime_ns=mtime)
         expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
+        session.send(F1, "Open resize Help", expect_output=b"[Resize confirmation]")
+        session.send(F9 + b"\r", "Dismiss Help without shortening or saving", expect_output=b"Shorten to 3h bytes?")
         session.send(ESC, "Cancel truncation")
         session.send(F10 + b"\r", "Confirm truncation at offset 3")
         session.send(b"\x1a\x19", "Undo and redo truncation")
@@ -1647,6 +1649,8 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(F4 + F2, "Select Hex")
         session.send(RIGHT * 2 + b"*" + RIGHT * 2 + b"*" + LEFT, "Mark bytes 2 through 4, then position at 3")
         session.send(copy_key, "Confirm overlapping copy", expect_output=b"Copy and overwrite block")
+        session.send(F1, "Open block transfer Help", expect_output=b"[Block transfer]")
+        session.send(b"y\x02\r", "Dismiss Help without changing placement or staging", expect_output=b"Copy and overwrite block")
         session.send(b"n", "Cancel the first confirmation")
         session.expect_file(original)
         session.send(copy_key, "Open copy again with the same mark", expect_output=b"Copy and overwrite block")
@@ -2067,7 +2071,11 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(F3 + b"FE", "Record the accepted byte")
         session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
         session.send(F1 + b"-", "Open Macros", expect_output=b"Macros")
+        session.send(F1, "Open macro manager Help", expect_output=b"[Macro manager]")
+        session.send(b"d\r", "Dismiss Help without clearing the recording", expect_output=b"commands ready")
         session.send(b"i", "Inspect the first command without replaying it", expect_output=b"navigate.file-target")
+        session.send(F1, "Open macro step Help", expect_output=b"[Macro steps]")
+        session.send(b"x" + ESC, "Dismiss Help without deleting the selected step", expect_output=b"navigate.file-target")
         session.send(b"x", "Delete the superseded Goto from the recording")
         session.send(DOWN + b"u", "Move Begin Edit before the retained Goto")
         session.expect_file(original)
@@ -2712,6 +2720,21 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         if output.read_bytes() != captured_modal:
             session.fail("confirmed replacement differs from the captured mode chooser")
         session.send(ESC, "Close the restored mode chooser")
+
+        session.send(F7 + b"\t", "Open the ASCII search field", expect_output=b"Forward")
+        session.send(b"\x1b[200~PROBE\x1b[201~", "Draft an ASCII search", expect_output=b"PROBE")
+        session.send(F1, "Open Search Help", expect_output=b"[FindEdit]")
+        session.send(b"\x1b[F", "Find the screen export fallback in Search Help",
+                     expect_output=b"Save the current screen to a file")
+        session.send(ESC, "Return to the search draft", expect_output=b"PROBE")
+        session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"Enter saves / F2 format")
+        search_snapshot = directory / "search.txt"
+        session.send(b"search.txt\r", "Write the visible Search overlay", commit_path=search_snapshot)
+        search_bytes = search_snapshot.read_bytes()
+        if (len(search_bytes) != (99 + 2) * 28 or b"PROBE" not in search_bytes
+                or b"Forward" not in search_bytes or b"Save screen" in search_bytes):
+            session.fail("screen export did not preserve the Search overlay before opening the destination")
+        session.send(ESC, "Close the restored Search prompt")
         session.send(ESC, "Exit Hex view", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)

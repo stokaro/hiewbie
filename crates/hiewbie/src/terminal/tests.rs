@@ -4812,6 +4812,15 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
     key(&mut ui, KeyCode::Char('8'));
     assert_eq!(bytes(&mut ui), b"ABXCDE");
     key(&mut ui, KeyCode::F(10));
+    let confirmation = screen(&mut ui, 80, 25);
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Resize confirmation]"));
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), confirmation);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), b"ABXCDE");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), b"ABX");
     control(&mut ui, KeyCode::Char('z'));
@@ -4884,6 +4893,18 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
             .contains("Copy and overwrite block")
     );
     assert!(text.lines().nth(13).unwrap().contains("(Y)es or (N)o ?"));
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Block transfer]"));
+    key(&mut ui, KeyCode::Char('y'));
+    control(&mut ui, KeyCode::Char('b'));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), text);
+    assert!(ui.editor.block_transfer_position().is_none());
+    assert_eq!(ui.editor.document().generation(), generation);
+    control(&mut ui, KeyCode::Char('b'));
+    assert!(screen(&mut ui, 80, 25).contains("Copy and insert block"));
+    control(&mut ui, KeyCode::Char('b'));
     key(&mut ui, KeyCode::Enter);
     assert!(matches!(ui.dialog, Some(Dialog::BlockTransfer(_))));
     key(&mut ui, KeyCode::Char('n'));
@@ -7201,7 +7222,14 @@ fn macro_management_preserves_pending_bytes_and_input() {
     let cursor = ui.editor.cursor();
 
     key(&mut ui, KeyCode::F(1));
-    type_text(&mut ui, "-n");
+    type_text(&mut ui, "-");
+    let manager = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Macro manager]"));
+    type_text(&mut ui, "d");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), manager);
+    type_text(&mut ui, "n");
     control(&mut ui, KeyCode::Char('u'));
     ui.paste("bad\nname");
     assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
@@ -7244,6 +7272,12 @@ fn macro_management_preserves_pending_bytes_and_input() {
     type_text(&mut ui, "i");
     assert!(screen(&mut ui, 80, 25).contains("edit.write-byte"));
     key(&mut ui, KeyCode::Down);
+    let steps = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Macro steps]"));
+    key(&mut ui, KeyCode::Delete);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), steps);
     type_text(&mut ui, "u");
     assert!(screen(&mut ui, 80, 25).contains("1 edit.write-byte"));
     key(&mut ui, KeyCode::Esc);

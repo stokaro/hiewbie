@@ -930,11 +930,13 @@ struct ResizeConfirmation {
     command: Command,
     title: &'static str,
     detail: String,
+    help: Option<Help>,
 }
 
 struct BlockTransferConfirmation {
     transfer: BlockTransfer,
     placement: BlockPlacement,
+    help: Option<Help>,
 }
 
 impl BlockTransferConfirmation {
@@ -977,6 +979,18 @@ enum Dialog {
     TextEncoding(text_encoding::EncodingPicker),
     Analysis(AnalysisDialog),
     LogicalSection(Box<logical_section::LogicalSectionDialog>),
+}
+
+impl Dialog {
+    fn confirmation_help(&mut self) -> Option<(HelpTopic, &mut Option<Help>)> {
+        match self {
+            Self::Resize(confirmation) => Some((HelpTopic::Resize, &mut confirmation.help)),
+            Self::BlockTransfer(confirmation) => {
+                Some((HelpTopic::BlockTransfer, &mut confirmation.help))
+            }
+            _ => None,
+        }
+    }
 }
 
 struct Ui<S: ByteSource> {
@@ -1381,6 +1395,7 @@ impl<S: ByteSource> Ui<S> {
             command: Command::Truncate,
             title: " Trunc ",
             detail: format!("Shorten to {:X}h bytes?", self.editor.cursor().get()),
+            help: None,
         }));
         UiAction::Continue
     }
@@ -1401,6 +1416,7 @@ impl<S: ByteSource> Ui<S> {
                     block.range.len,
                     block.range.offset.get()
                 ),
+                help: None,
             }));
         } else {
             self.notice("Finish marking a block before deleting it");
@@ -1432,6 +1448,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockTransfer(BlockTransferConfirmation {
                 transfer,
                 placement,
+                help: None,
             }));
         } else {
             self.notice("Finish marking a block before transferring it");
@@ -1721,7 +1738,7 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if is_control_char(key, '-') {
-            self.dialog = Some(Dialog::Macro(macros::MacroPanel::Manage));
+            self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
             return UiAction::Continue;
         }
         if key.modifiers.is_empty()
@@ -2390,9 +2407,20 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dialog_key(&mut self, key: KeyEvent) -> UiAction {
-        let Some(dialog) = self.dialog.take() else {
+        let Some(mut dialog) = self.dialog.take() else {
             return UiAction::Continue;
         };
+        if let Some((topic, help)) = dialog.confirmation_help() {
+            if Help::route_key(help, key).is_none() {
+                self.dialog = Some(dialog);
+                return UiAction::Continue;
+            }
+            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+                *help = Some(Help::new(topic));
+                self.dialog = Some(dialog);
+                return UiAction::Continue;
+            }
+        }
         match dialog {
             Dialog::Calculator => {
                 self.calculator_key(key);
@@ -2512,7 +2540,7 @@ impl<S: ByteSource> Ui<S> {
                     (KeyCode::Tab, KeyModifiers::NONE) => self.open_key_hints(help),
                     (KeyCode::Char('.'), KeyModifiers::NONE) => self.toggle_recording(),
                     (KeyCode::Char('-'), KeyModifiers::NONE) => {
-                        self.dialog = Some(Dialog::Macro(macros::MacroPanel::Manage));
+                        self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
                     }
                     (KeyCode::Char('/'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::CommandIndex(Box::new(

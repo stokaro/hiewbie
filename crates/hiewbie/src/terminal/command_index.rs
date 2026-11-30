@@ -325,6 +325,7 @@ impl<S: ByteSource> Ui<S> {
                         "{verb} {length:X}h bytes at {:X}h?",
                         self.editor.cursor().get()
                     ),
+                    help: None,
                 }));
                 UiAction::Continue
             }

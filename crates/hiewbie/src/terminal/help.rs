@@ -36,9 +36,11 @@ impl<S: ByteSource> Ui<S> {
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Resize(confirmation) => confirmation.help.as_mut(),
+            Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
-            Dialog::Macro(super::macros::MacroPanel::Input(input)) => input.help.as_mut(),
+            Dialog::Macro(panel) => panel.help().as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
@@ -82,6 +84,8 @@ pub(super) enum HelpTopic {
     Strings,
     Patches,
     PatchReplace,
+    Resize,
+    BlockTransfer,
     BlockRead,
     BlockReadReview,
     BlockWrite,
@@ -91,6 +95,8 @@ pub(super) enum HelpTopic {
     ScreenExport,
     ScreenReplace,
     Calculator,
+    MacroManager,
+    MacroSteps,
 }
 
 impl HelpTopic {
@@ -131,6 +137,8 @@ impl HelpTopic {
             Self::Strings => "[Strings]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::Resize => "[Resize confirmation]",
+            Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
             Self::BlockWrite => "[Write block]",
@@ -140,6 +148,8 @@ impl HelpTopic {
             Self::ScreenExport => "[Save screen]",
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
+            Self::MacroManager => "[Macro manager]",
+            Self::MacroSteps => "[Macro steps]",
         }
     }
 
@@ -178,6 +188,8 @@ impl HelpTopic {
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
+            Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
             Self::BlockWrite => [BLOCK_WRITE, &[], &[]],
@@ -187,6 +199,8 @@ impl HelpTopic {
             Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
+            Self::MacroManager => [MACRO_MANAGER, &[], &[]],
+            Self::MacroSteps => [MACRO_STEPS, &[], &[]],
         }
     }
 }
@@ -1176,6 +1190,37 @@ const FIND: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
+    SCREEN,
+];
+
+const RESIZE_CONFIRMATION: &[Entry] = &[
+    key("Enter", "Stage the displayed length change"),
+    key("Escape", "Cancel the length change"),
+];
+
+const BLOCK_TRANSFER: &[Entry] = &[
+    key("Insert / Ctrl-B", "Switch between insert and overwrite"),
+    key("Y", "Stage the displayed copy or move"),
+    key("N / Escape", "Cancel the transfer"),
+];
+
+const MACRO_MANAGER: &[Entry] = &[
+    key("R", "Start or stop recording accepted editor commands"),
+    key("P", "Play the loaded macro when the editor is ready"),
+    key("I", "Inspect the loaded macro's steps"),
+    key("N", "Rename the loaded macro"),
+    key("S", "Write the loaded macro to a new file"),
+    key("L", "Load a portable macro file"),
+    key("D", "Clear the loaded macro"),
+    key("Escape", "Return to the editor"),
+];
+
+const MACRO_STEPS: &[Entry] = &[
+    key("Up / Down", "Select the previous or next step"),
+    key("Home / End", "Select the first or last step"),
+    key("U / D", "Move the selected step up or down"),
+    key("X / Delete", "Remove the selected step if others remain"),
+    key("Escape", "Return to the macro manager"),
 ];
 
 const PE_HEADER: &[Entry] = &[
