@@ -2948,6 +2948,23 @@ def pe_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def pe_header_commands(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "header.bin"
+    original = pe_fixture_bytes()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "execute PE header commands from Help") as session:
+        session.send(F8, "Open PE summary", expect_output=b"Count of sections")
+        session.send(F1, "Open PE summary Help", expect_output=b"Toggle UTC timestamp display")
+        session.send(DOWN * 4 + b" ", "Open sections from Help", expect_output=b"Object table")
+        session.send(F1, "Open section Help", expect_output=b"[PE Object]")
+        session.send(ESC, "Return from section Help", expect_output=b"Object table")
+        session.send(ESC * 3, "Close the section, summary, and document", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "directories.exe"
@@ -3792,6 +3809,8 @@ def main() -> int:
             print("PASS: checked PE section-local goto, raw and mapped destinations, zero-fill and header rejection")
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
+            pe_header_commands(binary, root / "pe-header-commands")
+            print("PASS: ordinary keys run PE header Help actions and Escape restores the section table")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)

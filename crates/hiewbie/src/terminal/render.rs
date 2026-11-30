@@ -12,7 +12,6 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Bar};
-use super::pe_header;
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
@@ -971,21 +970,9 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.editor.executable().is_some_and(pe_header::is_pe)
+            && self.render_pe_functions(frame, area, dialog.page)
         {
-            let slots: Option<(&[&str], &[usize])> = match dialog.page {
-                super::AnalysisPage::Overview => {
-                    Some((&pe_header::SUMMARY_LABELS, pe_header::SUMMARY_UNAVAILABLE))
-                }
-                super::AnalysisPage::Regions => {
-                    Some((&pe_header::SECTION_LABELS, pe_header::SECTION_UNAVAILABLE))
-                }
-                _ => None,
-            };
-            if let Some((labels, disabled)) = slots {
-                render_function_slots(frame, area, labels, disabled);
-                return;
-            }
+            return;
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             modal_keys::render(frame, area, self.calculator.functions(), Bar::Wide);

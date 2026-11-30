@@ -935,17 +935,7 @@ const FIND: &[Entry] = &[
 const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
-    key("Alt-F9", "Toggle UTC timestamp display"),
     key("C / Alt-K", "Preview and stage a PE checksum repair"),
-    FUNCTIONS,
-    function("F4", "GoHdr", "Go to the PE signature"),
-    function("F5", "Entry", "Follow the file-backed entry point"),
-    function("F6", "ObjTbl", "Inspect sections"),
-    function("F7", "Import", "Inspect import records"),
-    function("F9", "Export", "Inspect export records"),
-    function("F10", "Dir", "Inspect PE data directories"),
-    function("F11", "Tls", "Go to the first stored TLS callback"),
-    function("F12", "Resour", "Inspect resource payload records"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[

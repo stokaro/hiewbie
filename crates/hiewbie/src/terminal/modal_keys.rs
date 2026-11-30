@@ -74,6 +74,7 @@ pub(super) fn action<Action: Copy>(
 
 pub(super) enum Bar {
     Compact,
+    TwelveSlots,
     Wide,
     Encoding,
 }
@@ -101,6 +102,7 @@ pub(super) fn render<Action>(
     let disabled = &disabled[..count];
     match style {
         Bar::Compact => render_function_slots(frame, area, &labels[..10], disabled),
+        Bar::TwelveSlots => render_function_slots(frame, area, &labels, disabled),
         Bar::Wide => render_full_function_bar(frame, area, &labels, disabled),
         Bar::Encoding => render_wide_function_bar(frame, area, &labels, disabled, true),
     }

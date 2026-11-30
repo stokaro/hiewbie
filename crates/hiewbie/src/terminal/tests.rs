@@ -3658,6 +3658,40 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
 }
 
 #[test]
+fn pe_help_executes_header_actions_and_keeps_unavailable_rows_inert() {
+    let fixture = pe_fixture();
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("Toggle UTC timestamp display"));
+    assert!(help.contains("No stored TLS callback is available"));
+    assert!(help.contains("PE header flag editing is unavailable"));
+
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("[HeaderPE]"));
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Changing the section RVA is unavailable"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Object table"));
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x80);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
 fn pe_header_snapshot_preserves_two_columns_frame_and_shadow() {
     use ratatui::style::Color;
 

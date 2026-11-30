@@ -1,8 +1,6 @@
 //! Native controls for the shared executable/decoder model.
 
-use hiewbie_core::formats::{
-    BinaryFormat, Endian, Executable, StructureKind, StructureRecord, StructureRef,
-};
+use hiewbie_core::formats::{Endian, Executable, StructureKind, StructureRecord, StructureRef};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
 use ratatui::Frame;
@@ -11,6 +9,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::modal_keys::{self, Bar, Binding};
 use super::{
     ByteSource, Command, Dialog, Effect, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers,
     PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
@@ -80,6 +79,72 @@ impl AnalysisPage {
             _ => None,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum PeAction {
+    Help,
+    Header,
+    Entry,
+    Page(AnalysisPage),
+    Tls,
+    Timestamp,
+    Unavailable,
+}
+
+const fn unavailable(slot: u8, label: &'static str, reason: &'static str) -> Binding<PeAction> {
+    Binding::new(slot, label, PeAction::Unavailable)
+        .documented(reason)
+        .disabled_if(true, reason)
+}
+
+fn pe_summary_bindings(has_tls: bool) -> [Binding<PeAction>; 13] {
+    use AnalysisPage::{Exports, Imports, PeDirectories, PeResources, Regions};
+    use PeAction::{Entry, Header, Help, Page, Timestamp, Tls};
+    [
+        Binding::new(1, "Help", Help),
+        unavailable(2, "Flags", "PE header flag editing is unavailable"),
+        unavailable(3, "Edit", "General PE header editing is unavailable"),
+        Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
+        Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
+        Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
+        Binding::new(7, "Import", Page(Imports)).documented("Inspect import records"),
+        unavailable(8, "OldHdr", "The old header view is unavailable"),
+        Binding::new(9, "Export", Page(Exports)).documented("Inspect export records"),
+        Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
+        Binding::new(11, "Tls", Tls)
+            .documented("Go to the first stored TLS callback")
+            .disabled_if(!has_tls, "No stored TLS callback is available"),
+        Binding::new(12, "Resour", Page(PeResources))
+            .documented("Inspect resource payload records"),
+        Binding::new(9, "UTC", Timestamp)
+            .modified(KeyModifiers::ALT)
+            .documented("Toggle UTC timestamp display"),
+    ]
+}
+
+const PE_SECTION_BINDINGS: [Binding<PeAction>; 9] = [
+    Binding::new(1, "Help", PeAction::Help),
+    unavailable(2, "Flags", "Section flag editing is unavailable"),
+    unavailable(3, "Edit", "Section editing is unavailable"),
+    unavailable(4, "Add", "Adding sections is unavailable"),
+    unavailable(5, "RVA", "Changing the section RVA is unavailable"),
+    unavailable(
+        6,
+        "Offset",
+        "Changing the section file offset is unavailable",
+    ),
+    unavailable(7, "Clear", "Clearing sections is unavailable"),
+    unavailable(8, "Delete", "Deleting sections is unavailable"),
+    unavailable(9, "Update", "Saving section edits is unavailable"),
+];
+
+fn pe_tls_callback(image: &Executable) -> Option<StructureRef> {
+    let index = image
+        .records
+        .iter()
+        .position(|record| record.kind == StructureKind::TlsCallback)?;
+    image.structure_ref(index)
 }
 
 pub(super) struct AnalysisDialog {
@@ -172,24 +237,92 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
-        self.editor.refresh_analysis();
-        if let Some(help) = &mut dialog.help {
-            if help.closes(key) {
-                dialog.help = None;
-            }
-            self.dialog = Some(Dialog::Analysis(dialog));
-            return;
-        }
-        let pe = self
+    fn with_pe_bindings<T>(
+        &self,
+        page: AnalysisPage,
+        use_bindings: impl FnOnce(&[Binding<PeAction>], Bar) -> T,
+    ) -> Option<T> {
+        let image = self
             .editor
             .executable()
-            .filter(|image| pe_header::is_pe(image));
-        let is_pe = pe.is_some();
+            .filter(|image| pe_header::is_pe(image))?;
+        match page {
+            AnalysisPage::Overview => Some(use_bindings(
+                &pe_summary_bindings(pe_tls_callback(image).is_some()),
+                Bar::TwelveSlots,
+            )),
+            AnalysisPage::Regions => Some(use_bindings(&PE_SECTION_BINDINGS, Bar::Compact)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn render_pe_functions(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        page: AnalysisPage,
+    ) -> bool {
+        self.with_pe_bindings(page, |bindings, bar| {
+            modal_keys::render(frame, area, bindings, bar)
+        })
+        .is_some()
+    }
+
+    fn pe_command(&mut self, dialog: &mut AnalysisDialog, command: PeAction) -> bool {
+        match command {
+            PeAction::Help => {
+                let topic = if dialog.page == AnalysisPage::Overview {
+                    HelpTopic::PeHeader
+                } else {
+                    HelpTopic::PeSections
+                };
+                dialog.help = self.with_pe_bindings(dialog.page, |bindings, _| {
+                    Help::new(topic).with_bindings(bindings)
+                });
+            }
+            PeAction::Header => {
+                if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
+                    return self.analysis_dispatch(
+                        Command::Goto(super::FileOffset::new(offset)),
+                        "Moved to the PE signature",
+                    );
+                }
+            }
+            PeAction::Entry => {
+                return self
+                    .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+            }
+            PeAction::Page(page) => {
+                dialog.page = page;
+                dialog.selected = 0;
+                dialog.detail_scroll = 0;
+                if page.is_symbols() {
+                    self.editor.refresh_symbols();
+                }
+            }
+            PeAction::Tls => {
+                if let Some(selection) = self.editor.executable().and_then(pe_tls_callback) {
+                    return self.analysis_dispatch(
+                        Command::GotoStructure(selection),
+                        "Moved to the first stored TLS callback",
+                    );
+                }
+            }
+            PeAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
+            PeAction::Unavailable => {}
+        }
+        false
+    }
+
+    pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
+        self.editor.refresh_analysis();
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        };
+        let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if pe.is_some()
-                && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles)
-            {
+            if is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles) {
                 dialog.page = AnalysisPage::Overview;
                 dialog.selected = 0;
                 dialog.detail_scroll = 0;
@@ -217,72 +350,21 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        if let Some(image) = pe {
-            let overview = dialog.page == AnalysisPage::Overview;
-            if overview && (key.code, key.modifiers) == (KeyCode::F(9), KeyModifiers::ALT) {
-                dialog.timestamp_utc = !dialog.timestamp_utc;
-                self.dialog = Some(Dialog::Analysis(dialog));
-                return;
-            }
-            if key.modifiers.is_empty()
-                && matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Regions)
-            {
-                let key_handled = match key.code {
-                    KeyCode::F(1) => {
-                        dialog.help = Some(Help::new(if overview {
-                            HelpTopic::PeHeader
-                        } else {
-                            HelpTopic::PeSections
-                        }));
-                        true
-                    }
-                    KeyCode::F(4) if overview => {
-                        if let Some(offset) = pe_header::header_address(image)
-                            && self.analysis_dispatch(
-                                Command::Goto(super::FileOffset::new(offset)),
-                                "Moved to the PE signature",
-                            )
-                        {
-                            return;
-                        }
-                        true
-                    }
-                    KeyCode::F(11) if overview => {
-                        let callback = image
-                            .records
-                            .iter()
-                            .position(|record| record.kind == StructureKind::TlsCallback);
-                        if let Some(selection) =
-                            callback.and_then(|index| image.structure_ref(index))
-                        {
-                            if self.analysis_dispatch(
-                                Command::GotoStructure(selection),
-                                "Moved to the first stored TLS callback",
-                            ) {
-                                return;
-                            }
-                        } else {
-                            self.notice("No stored TLS callback is available");
-                        }
-                        true
-                    }
-                    KeyCode::F(number)
-                        if (overview
-                            && pe_header::SUMMARY_UNAVAILABLE.contains(&usize::from(number)))
-                            || (!overview
-                                && pe_header::SECTION_UNAVAILABLE
-                                    .contains(&usize::from(number))) =>
-                    {
-                        self.notice("This PE dialog command is unavailable");
-                        true
-                    }
-                    _ => false,
-                };
-                if key_handled {
-                    self.dialog = Some(Dialog::Analysis(dialog));
-                    return;
+        if let Some(command) = self
+            .with_pe_bindings(dialog.page, |bindings, _| modal_keys::action(bindings, key))
+            .flatten()
+        {
+            let close = match command {
+                Ok(command) => self.pe_command(&mut dialog, command),
+                Err(reason) => {
+                    self.notice(reason);
+                    false
                 }
+            };
+            if !close {
+                self.dialog = Some(Dialog::Analysis(dialog));
             }
+            return;
         }
         if dialog.page.is_symbols() {
             self.editor.refresh_symbols();
@@ -504,19 +586,6 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Char('n' | 'N') if dialog.page != AnalysisPage::Profiles => {
                 dialog.page = AnalysisPage::Symbols;
-                dialog.selected = 0;
-            }
-            KeyCode::F(10) | KeyCode::F(12)
-                if dialog.page == AnalysisPage::Overview
-                    && self.editor.executable().is_some_and(|image| {
-                        matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
-                    }) =>
-            {
-                dialog.page = if key.code == KeyCode::F(10) {
-                    AnalysisPage::PeDirectories
-                } else {
-                    AnalysisPage::PeResources
-                };
                 dialog.selected = 0;
             }
             KeyCode::Char('t' | 'T') if dialog.page != AnalysisPage::Profiles => {
@@ -812,8 +881,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                     match dialog.page {
                         AnalysisPage::Overview => {
-                            if matches!(executable.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
-                            {
+                            if pe_header::is_pe(executable) {
                                 lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
                             }
                             let summary = [
