@@ -1,7 +1,8 @@
 use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
+use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblySpan, BRANCH_LABELS, ByteSource, Command, Document, Editor,
+    AssemblyPadding, AssemblySpan, BRANCH_LABELS, ByteSource, Command, Document, Editor, Effect,
     FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRequest,
     ViewMode,
 };
@@ -95,7 +96,18 @@ pub(crate) struct Frame {
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
+    columns: usize,
     lines: Vec<Vec<Cell>>,
+}
+
+impl Frame {
+    pub(crate) fn export_screen(&self) -> Result<Vec<u8>, &'static str> {
+        let rows = self
+            .lines
+            .iter()
+            .map(|cells| cells.iter().skip(1).flat_map(|cell| cell.text.chars()));
+        encode_body(self.columns - 1, rows)
+    }
 }
 
 pub(crate) struct Session<S: ByteSource> {
@@ -129,6 +141,13 @@ impl<S: ByteSource> Session<S> {
 
     pub(crate) fn dirty(&self) -> bool {
         self.editor.document().is_dirty()
+    }
+
+    pub(crate) fn request_screen(&mut self) -> bool {
+        matches!(
+            self.editor.dispatch(Command::ExportScreen),
+            Ok(Effect::ExportScreen)
+        )
     }
 
     /// A packed list of the shared document's sorted overwrite ranges.
@@ -387,6 +406,7 @@ impl<S: ByteSource> Session<S> {
                 .editor
                 .block_selection()
                 .is_some_and(|block| !block.is_marking),
+            columns: self.columns,
             lines,
         };
         frame.lines.resize_with(self.rows, Vec::new);
@@ -577,6 +597,28 @@ mod tests {
 
     fn request(session: &mut Session<MemorySource>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    #[test]
+    fn screen_download_encodes_the_saved_frame_without_touching_the_editor() {
+        let source = [0x90, 0x03, 0x7f, b'A'];
+        let mut session = Session::new(MemorySource::new(source.to_vec()));
+        request(&mut session, r#"{"action":"resize","columns":28,"rows":2}"#);
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let before = session.frame();
+        let generation = session.editor.document().generation();
+        assert!(session.request_screen());
+        request(&mut session, r#"{"action":"resize","columns":80,"rows":8}"#);
+
+        let mut expected = b"\x90 \x7fA".to_vec();
+        expected.extend([b' '; 23]);
+        expected.extend_from_slice(b"\r\n");
+        expected.extend([b' '; 27]);
+        expected.extend_from_slice(b"\r\n");
+        assert_eq!(before.export_screen().unwrap(), expected);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
     }
 
     #[test]

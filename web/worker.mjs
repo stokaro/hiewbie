@@ -9,6 +9,7 @@ let wasm;
 let reader;
 let searchTimer;
 let exportTask;
+let frameId = 0;
 
 function readLocalFile(offset, destination, length) {
     try {
@@ -72,7 +73,7 @@ function request(command) {
 function publish() {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
-    postMessage({ kind: "frame", frame, name: source.name });
+    postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId });
     if (frame.searching && searchTimer === undefined) {
         searchTimer = setTimeout(() => {
             searchTimer = undefined;
@@ -176,6 +177,18 @@ self.onmessage = async ({ data: message }) => {
             break;
         case "export":
             await prepareDownload();
+            break;
+        case "screen":
+            if (message.frameId !== frameId || !wasm.hx_screen()) {
+                postMessage({ kind: "screen_unavailable", version: message.version });
+                break;
+            }
+            postMessage({
+                kind: "screen_download",
+                blob: new Blob([output()], { type: "application/octet-stream" }),
+                name: source.name,
+                version: message.version,
+            });
             break;
         case "cancel":
             if (searchTimer !== undefined) {

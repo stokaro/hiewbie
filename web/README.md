@@ -13,6 +13,9 @@ Hex accepts two digits per byte or ASCII after Tab. Decode accepts an
 instruction through Enter or F2. F9 prepares a patched download. The browser
 writes the copy through its download flow. The selected input and the edit
 transaction stay available, and Esc discards the edit.
+Alt+P or Help's **Save screen** offers a separate `.screen.txt` download of
+the visible viewport in padded CP437 rows with CRLF. It leaves the selected
+file and edit transaction intact.
 
 The browser baseline is Chromium. The terminal geometry, key alternatives,
 text encodings, and remaining dialogs are still under parity work. The browser

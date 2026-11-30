@@ -13,11 +13,13 @@ const dialogForm = document.querySelector("#dialog-form");
 const worker = new Worker("./worker.mjs", { type: "module" });
 const textMeter = document.createElement("canvas").getContext("2d");
 let frame;
+let frameId;
 let ready = false;
 let exporting = false;
 let exportCanceled = false;
 let modes = [];
 let downloadUrl;
+let downloadKind;
 let documentVersion = 0;
 
 function size() {
@@ -32,6 +34,7 @@ function size() {
 function invalidateDownload() {
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl = undefined;
+    downloadKind = undefined;
     download.removeAttribute("href");
     download.hidden = true;
 }
@@ -60,8 +63,9 @@ function chooseFile() {
     if (ready && !exporting) fileInput.click();
 }
 
-function renderFrame(next, name) {
+function renderFrame(next, name, id) {
     frame = next;
+    frameId = id;
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
     const access = editing ? (asciiInput && mode === "Hex" ? "ASCII" : "EDITMODE") : "--------";
@@ -78,7 +82,7 @@ function renderFrame(next, name) {
         return row;
     });
     viewport.replaceChildren(...rows);
-    if (!exporting && download.hidden) status.textContent = frame.status;
+    if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
 
@@ -95,7 +99,7 @@ worker.addEventListener("message", ({ data }) => {
         invalidateDownload();
         break;
     case "frame":
-        renderFrame(data.frame, data.name);
+        renderFrame(data.frame, data.name, data.frameId);
         break;
     case "confirm_open":
         openPanel("Discard pending edits?", [button("Discard and open", () => {
@@ -126,12 +130,19 @@ worker.addEventListener("message", ({ data }) => {
             updateKeys();
             break;
         }
-        downloadUrl = URL.createObjectURL(data.blob);
-        download.href = downloadUrl;
-        download.download = `${data.name}.patched`;
-        download.hidden = false;
-        status.textContent = "Patched copy ready to download";
+        offerDownload(data.blob, `${data.name}.patched`, "patch");
         updateKeys();
+        break;
+    case "screen_download":
+        if (data.version === documentVersion && !exporting) {
+            invalidateDownload();
+            offerDownload(data.blob, `${data.name}.screen.txt`, "screen");
+        }
+        break;
+    case "screen_unavailable":
+        if (data.version === documentVersion && !exporting) {
+            status.textContent = "The screen changed. Press Alt+P again.";
+        }
         break;
     case "error":
         exporting = false;
@@ -288,6 +299,22 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
+function offerDownload(blob, name, kind) {
+    downloadKind = kind;
+    downloadUrl = URL.createObjectURL(blob);
+    download.href = downloadUrl;
+    download.download = name;
+    download.hidden = false;
+    download.textContent = kind === "screen" ? "Download screen" : "Download patched copy";
+    status.textContent = kind === "screen" ? "Screen ready to download" : "Patched copy ready to download";
+}
+
+function saveScreen() {
+    if (frame && !exporting) {
+        worker.postMessage({ kind: "screen", frameId, version: documentVersion });
+    }
+}
+
 function showHelp() {
     const descriptions = [
         "F9 Files · Open a local file",
@@ -298,7 +325,8 @@ function showHelp() {
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
-        "Ctrl+O opens a file. Ctrl+S prepares a download.",
+        "Ctrl+O opens a file. Ctrl+S prepares a patched copy.",
+        "Alt+P prepares a screen download.",
         "The function bar also works with Tab and Enter.",
         "Downloads create a separate copy. The input stays local.",
     ];
@@ -308,7 +336,12 @@ function showHelp() {
         line.textContent = description;
         list.append(line);
     }
-    openPanel("Help", [list, button("Esc", closePanel)]);
+    const capture = button("Save screen", () => {
+        closePanel();
+        saveScreen();
+    });
+    capture.disabled = !frame || exporting;
+    openPanel("Help", [list, capture, button("Esc", closePanel)]);
 }
 
 function startExport() {
@@ -375,8 +408,16 @@ for (let index = 0; index < 10; index++) {
 extensionMenu.addEventListener("click", showExtensions);
 
 terminal.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.metaKey || event.altKey) return;
+    if (event.isComposing || event.metaKey) return;
     const { key } = event;
+    if (event.altKey) {
+        if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "p"
+            && frame && !exporting && popup.hidden) {
+            event.preventDefault();
+            saveScreen();
+        }
+        return;
+    }
     let action;
     if (!popup.hidden) {
         if (key === "Escape") action = closePanel;
@@ -425,7 +466,9 @@ terminal.addEventListener("keydown", (event) => {
 });
 
 download.addEventListener("click", () => {
-    status.textContent = "Handed the patched copy to your browser";
+    status.textContent = downloadKind === "screen"
+        ? "Handed the screen to your browser"
+        : "Handed the patched copy to your browser";
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });

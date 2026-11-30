@@ -1514,6 +1514,7 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         def check_match(name: str, offset: int) -> None:
             snapshot = directory / name
             session.send(b"\x1bp", "Capture the match position")
+            session.send(F2, "Include the title in a full UTF-8 export")
             session.send(name.encode() + b"\r", "Export the match frame", commit_path=snapshot)
             if f"{offset:08X}".encode() not in snapshot.read_bytes().split(b"\n", 1)[0]:
                 session.fail(f"Text search did not reach raw byte {offset}")
@@ -1572,6 +1573,7 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())
         snapshot = directory / "frame.txt"
         session.send(b"\x1bp", "Capture the Text frame")
+        session.send(F2, "Include the title in a full UTF-8 export")
         session.send(b"frame.txt\r", "Write the captured frame", commit_path=snapshot)
         if b"0000000F" not in snapshot.read_bytes().split(b"\n", 1)[0]:
             session.fail("the converted row did not start at original UTF-16 byte 15")
@@ -1996,23 +1998,61 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path = directory / "screen.bin"
     output = directory / "screen.txt"
     modal = directory / "dialog.txt"
-    original = b"\x90\xc3\x80Hi" * 10
+    original = b"\x90"
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "UTF-8 screen export", record=record) as session:
+
+    def body(first: bytes, width: int, height: int) -> bytes:
+        return first.ljust(width - 1) + b"\r\n" + (b" " * (width - 1) + b"\r\n") * (height - 3)
+
+    with PtySession(binary, path, "HIEW and UTF-8 screen export", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(b"\x1bp", "Capture the Hex frame with Alt+P")
         session.resize(100, 30)
         session.send(b"screen.txt\r", "Write the frame captured before resize", commit_path=output)
         captured = output.read_bytes()
-        rows = captured.decode("utf-8").split("\n")
-        if (len(rows) != HEIGHT + 1 or rows[-1] or any(len(row) != WIDTH for row in rows[:-1])
-                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
-                or "90 C3 80 48-69" not in rows[1] or "ÇHi" not in rows[1]
-                or b"\x1b" in captured or b"Save screen" in captured):
-            session.fail("saved text differs from the visible Hex frame before resize")
+        hex_row = b" 00000000:  90         -           -           -             " + original
+        if captured != body(hex_row, WIDTH, HEIGHT):
+            session.fail("Hex output differs from the padded HIEW body before resize")
 
+        utf8 = directory / "full.txt"
         session.send(b"\x10", "Capture again with Ctrl+P")
+        session.send(F2, "Choose the full UTF-8 frame explicitly", expect_output=b"(UTF-8)")
+        session.send(b"full.txt\r", "Save the full frame", commit_path=utf8)
+        rows = utf8.read_text(encoding="utf-8").split("\n")
+        if (len(rows) != 31 or rows[-1] or any(len(row) != 100 for row in rows[:-1])
+                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
+                or "90" not in rows[1] or "É" not in rows[1]):
+            session.fail("explicit UTF-8 output does not contain the full resized frame")
+
+        for choice, name, row in (
+            (b"\x1bOP", "text.txt", original),
+            (F3, "code.txt", b" 00000000: 90" + b" " * 29 + b"nop"),
+        ):
+            session.send(F4 + choice, f"Select the view for {name}")
+            session.send(b"\x1bp", "Capture its body")
+            destination = directory / name
+            session.send(name.encode() + b"\r", "Save the reference-format viewport", commit_path=destination)
+            if destination.read_bytes() != body(row, 100, 30):
+                session.fail(f"{name} differs from the padded HIEW body")
+
+        session.send(F4 + F2, "Return to Hex")
+        session.send(b"\x10", "Capture and test invalid destinations")
+        session.send(b"screen.bin\r", "Reject the open file as a destination", expect_output=b"distinct")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Close the rejected destination")
+        session.send(b"\x10", "Capture again to test a missing output parent")
+        session.send(b"missing/output.txt\r", "Report the missing parent", expect_output=b"directory")
+        if (directory / "missing").exists():
+            session.fail("failed export created the missing directory")
+        session.send(ESC, "Return from the failed export")
+        session.send(b"\x10", "Capture again to check the reserved clipboard entry")
+        session.send(b"*\r", "Report unavailable clipboard output", expect_output=b"Clipboard export")
+        if (directory / "*").exists():
+            session.fail("the clipboard entry was used as a file name")
+        session.send(ESC, "Return from the clipboard diagnostic")
+
+        session.send(b"\x10", "Capture again to test replacement")
         session.send(b"screen.txt\r", "Request replacement of the first snapshot")
         session.send(b"\r", "Enter cannot confirm replacement", require_output=False)
         session.send(ESC, "Cancel replacement")
@@ -2023,7 +2063,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\x10", "Capture the visible mode chooser")
         session.send(b"dialog.txt\r", "Write the mode chooser snapshot", commit_path=modal)
         captured_modal = modal.read_bytes()
-        if (len(captured_modal.splitlines()) != 30 or b"Select mode" not in captured_modal
+        if (len(captured_modal) != (99 + 2) * 28 or b"Select mode" not in captured_modal
                 or b"Save screen" in captured_modal):
             session.fail("saving the mode chooser did not capture its visible cells")
 
@@ -2911,7 +2951,7 @@ def main() -> int:
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
-            print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
             print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
             unicode_text_lines(binary, root / "unicode-text")

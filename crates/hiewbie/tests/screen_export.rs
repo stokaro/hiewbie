@@ -36,6 +36,13 @@ fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
     assert_eq!(fs::read(&output).unwrap(), text.as_bytes());
     assert_eq!(fs::read(&source_path).unwrap(), b"source");
     assert_eq!(fs::read(&alias).unwrap(), b"source");
+
+    let legacy = b"\x82\x7f    \r\n";
+    ScreenDestination::prepare(&source, &output)
+        .unwrap()
+        .write(legacy, true)
+        .unwrap();
+    assert_eq!(fs::read(&output).unwrap(), legacy);
 }
 
 #[test]

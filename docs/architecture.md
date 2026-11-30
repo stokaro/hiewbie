@@ -366,8 +366,11 @@ selection, dirty bytes, errors, and the function-key bar.
 
 The screen-export command returns a frontend effect. The native frontend takes
 the character cells from its last completed terminal frame before opening the
-output prompt. The frontend owns encoding and destination handling. The core
-keeps the document and command state independent of the displayed frame.
+output prompt. Both frontends apply the shared fixed-width CP437 body encoder
+to a single displayed frame. The browser rejects an outdated frame identifier
+and offers a local download. The native prompt owns file confirmation and offers
+a separate full-frame UTF-8 export. The core keeps document and command state
+independent of the displayed frame.
 
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated
 Web Worker. The browser keeps the user-selected `File` and supplies bounded

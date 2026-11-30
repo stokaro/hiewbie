@@ -459,20 +459,29 @@ separate repository work.
 
 ### Screen export
 
-Alt+P or Ctrl+P captures the visible native terminal frame, including the
-title, function keys, and any open editor dialog. In the assembler, Alt+P
-captures the screen and Ctrl+P opens the patch preview. Type a destination
-and press Enter. For an existing output, press Y to replace it or N to edit
-the path. Esc cancels. The source file and its aliases are refused as destinations.
+Alt+P or Ctrl+P captures the last displayed frame before showing the native
+destination prompt. In the assembler, Alt+P captures the screen and Ctrl+P
+opens the patch preview. Enter with an empty path closes the prompt. Type a
+destination and press Enter to save. For an existing output, press Y to
+replace it or N to edit the path. Esc cancels. The source file and its aliases
+are refused as destinations.
 
-The snapshot contains UTF-8 text with LF line endings and spaces through the
-last column of each row. It includes characters rendered by the editor and
-omits colors and the terminal cursor. Resizing the window while the prompt is
-open leaves the captured frame at its original dimensions. Export preserves
-the open document, its pending edits, and the dialog underneath the prompt.
+The default HIEW format writes only the body, including visible dialog cells.
+It omits the title, function-key row, scrollbar, and native cursor. It preserves
+row widths and trailing spaces, writes CP437 bytes with CRLF, and replaces
+unrepresentable cells and DOS control graphics (except the house glyph) with
+spaces. F2 in the prompt explicitly selects the full-frame UTF-8 option with
+LF endings, which includes the title, function keys, and scrollbar.
 
-The file format produced by HIEW 8.63 and browser download support remain
-tracked in [#35](https://github.com/stokaro/hiewbie/issues/35).
+Resize, format selection, and overwrite confirmation leave the captured
+dimensions and content intact. Export preserves the open document, pending
+edits, and any underlying dialog. The reserved `*` entry reports that
+clipboard export is unavailable. Other Windows OEM configurations remain unmeasured in the
+[HIEW reference run](reference/hiew-8.63.md#differential-scenario-inventory).
+
+The browser's Alt+P or Help's **Save screen** action offers a separate
+`.screen.txt` download containing the displayed document body. It leaves
+the selected file and the edit transaction untouched.
 
 ### Terminal focus
 

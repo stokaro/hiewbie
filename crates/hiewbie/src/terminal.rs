@@ -287,7 +287,7 @@ fn run_session(
                 };
                 if action == UiAction::CaptureScreen {
                     match screen_export::snapshot(completed.buffer) {
-                        Ok(text) => ui.screen_export = Some(ScreenPrompt::new(text)),
+                        Ok(snapshot) => ui.screen_export = Some(ScreenPrompt::new(snapshot)),
                         Err(error) => ui.notice(error),
                     }
                 }

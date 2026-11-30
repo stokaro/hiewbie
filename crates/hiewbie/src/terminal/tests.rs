@@ -707,6 +707,8 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
 
 #[test]
 fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
+    use super::screen_export::{Format, snapshot};
+
     let raw = [0x90, 0xc3, 0x80, b'H', b'i'];
     for (view, label) in [
         (ViewMode::Hex, "90 C3 80 48"),
@@ -717,7 +719,20 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
         ui.dispatch(Command::SetMode(view));
         let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
         let completed = terminal.draw(|frame| ui.render(frame)).unwrap();
-        let text = super::screen_export::snapshot(completed.buffer).unwrap();
+        let captured = snapshot(completed.buffer).unwrap();
+        let text = std::str::from_utf8(captured.bytes(Format::Utf8).unwrap()).unwrap();
+        let body = captured.bytes(Format::Hiew).unwrap();
+        assert_eq!(body.len(), 23 * (79 + 2));
+        assert!(body.chunks_exact(81).all(|row| row.ends_with(b"\r\n")));
+        assert!(
+            !body
+                .windows(b"fixture.bin".len())
+                .any(|chars| chars == b"fixture.bin")
+        );
+        assert!(
+            body.windows(label.len())
+                .any(|chars| chars == label.as_bytes())
+        );
         assert_eq!(text.lines().count(), 25);
         assert!(text.lines().next().unwrap().contains("fixture.bin"));
         assert!(text.contains(label), "{text}");
@@ -738,14 +753,24 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     let top = ui.top;
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     let frame = terminal.draw(|frame| ui.render(frame)).unwrap();
-    let text = super::screen_export::snapshot(frame.buffer).unwrap();
-    assert!(text.contains("E0 C3"));
+    let captured = snapshot(frame.buffer).unwrap();
+    assert!(
+        captured
+            .bytes(Format::Hiew)
+            .unwrap()
+            .windows(5)
+            .any(|bytes| bytes == b"E0 C3")
+    );
     assert_eq!(
         ui.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT)),
         UiAction::CaptureScreen
     );
-    ui.screen_export = Some(ScreenPrompt::new(text));
-    assert!(screen(&mut ui, 80, 25).contains("Save screen (UTF-8)"));
+    ui.screen_export = Some(ScreenPrompt::new(captured));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("Save screen (HIEW)"));
+    assert!(prompt.lines().last().unwrap().contains("2Format"));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Save full screen (UTF-8)"));
     ui.reject_paste();
     assert!(screen(&mut ui, 80, 25).contains("Paste rejected"));
     key(&mut ui, KeyCode::Esc);
@@ -769,9 +794,15 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
         UiAction::CaptureScreen
     );
     let frame = terminal.draw(|frame| viewing.render(frame)).unwrap();
-    let text = super::screen_export::snapshot(frame.buffer).unwrap();
-    assert!(text.contains("Select mode"));
-    viewing.screen_export = Some(ScreenPrompt::new(text));
+    let captured = snapshot(frame.buffer).unwrap();
+    assert!(
+        captured
+            .bytes(Format::Hiew)
+            .unwrap()
+            .windows(11)
+            .any(|bytes| bytes == b"Select mode")
+    );
+    viewing.screen_export = Some(ScreenPrompt::new(captured));
     key(&mut viewing, KeyCode::Esc);
     assert!(matches!(viewing.dialog, Some(Dialog::Mode(_))));
 }

@@ -693,10 +693,14 @@ opened an overwrite dialog, and Esc left the existing bytes intact. Other
 Windows OEM settings, clipboard output, accepting overwrite, and saving the
 Search overlay remain unmeasured.
 
-The native hiewbie command currently labels its full-frame output UTF-8 and
-uses LF line endings. Its [terminal replay](../evidence/native-screen.cast)
-records hiewbie. The reference body format and exact expected bytes on
-generated fixtures are tracked by [#35](https://github.com/stokaro/hiewbie/issues/35).
+Hiewbie defaults to the measured body format. A paired Windows ConPTY run
+with a generated single-byte x86 NOP file produced identical output bytes
+in Hex and Text at 80×25 and Decode at 100×29. Its explicit native full-frame
+UTF-8 option retains the former output. Generated Hex, Text, and Decode
+exports are also checked by the Unix PTY suite. The browser uses the same
+single-byte body encoder and offers a local download. The
+[earlier terminal replay](../evidence/native-screen.cast) records the former
+UTF-8 default.
 
 Keep the original program and full screen captures local. Public test fixtures
 should be generated; publish independently written expectations and sanitized

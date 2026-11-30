@@ -129,9 +129,9 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
-    const key = (key, ctrlKey = false) => evaluate(
+    const key = (key, ctrlKey = false, altKey = false) => evaluate(
         `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
-            key, ctrlKey, bubbles: true, cancelable: true,
+            key, ctrlKey, altKey, bubbles: true, cancelable: true,
         })}))`,
     );
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -183,6 +183,32 @@ try {
     await goto("0000000000000000");
     await mode("Text");
     assert((await text("#viewport")).includes("AB"));
+    const screenDimensions = await evaluate(`
+        (() => {
+            const viewport = document.querySelector("#viewport");
+            const style = getComputedStyle(viewport);
+            const meter = document.createElement("canvas").getContext("2d");
+            meter.font = style.fontSize + " " + style.fontFamily;
+            return {
+                columns: Math.min(180, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
+                rows: viewport.querySelectorAll(".row").length,
+            };
+        })()
+    `);
+    await key("p", false, true);
+    await waitStatus("Screen ready");
+    await click("#download");
+    const snapshot = await poll("downloaded screen body", () =>
+        readFile(join(downloads, "tiny.bin.screen.txt")).catch(() => null));
+    const stride = screenDimensions.columns + 1;
+    const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
+    Buffer.from([0xeb, 0x20, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0x20, 0x80]).copy(body);
+    for (let y = 0; y < screenDimensions.rows; y++) {
+        body.write("\r\n", (y + 1) * stride - 2, "ascii");
+    }
+    assert.deepEqual(snapshot, body);
+    assert.deepEqual(await readFile(fixture), original);
+    assert(!(await text("#position")).includes("EDITMODE"));
     await mode("Hex");
 
     await clickLabel("F7 Search");
@@ -215,6 +241,14 @@ try {
     }
 
     const localRequestsBeforeExport = requests.length;
+    await key("F1");
+    await evaluate(`
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Save screen").click()
+    `);
+    await waitStatus("Screen ready");
+    assert((await text("#position")).includes("EDITMODE *"));
+    assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
     await evaluate(`
         for (const key of ["F9", "Escape"]) {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -340,7 +374,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, ran a local extension with exact output, and staged an edit above 4 GiB.");
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and staged an edit above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;

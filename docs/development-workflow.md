@@ -130,8 +130,9 @@ shapes, restoration of pending Hex and Search input after Help, and the mode cho
 `--record-calculator PATH` records wrapping and checked expression evaluation,
 explicit and mixed LE/BE reads, Help, invalid-order and arithmetic diagnostics,
 logical overlay reads, and restoration of a pending Hex digit.
-`--record-screen PATH` records screen export before resize, mode chooser
-capture, cancellation, and confirmed replacement.
+`--record-screen PATH` records exact HIEW screen body exports before resize
+and in the three views, explicit full-frame UTF-8, mode chooser capture,
+cancellation, and confirmed replacement.
 `--record-patches PATH` records byte and structural patch review/export, nested
 Help, pending Hex input, cancellation, resize and navigation return. The scenario
 reproduces both exported files with the independent verifier before separately

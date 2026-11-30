@@ -23,6 +23,7 @@ mod jump_table;
 mod navigation;
 mod offset;
 mod references;
+pub mod screen;
 mod search;
 pub mod strings;
 pub mod symbols;
