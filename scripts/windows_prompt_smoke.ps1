@@ -354,6 +354,8 @@ try {
     }
 
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
+        # Include the border so the catalog's PgDn History hint cannot match.
+        $historyCaption = ' History ' + [char]0x2550
         Send-Key F4; Send-Key F2
         Send-Key F1; Send-Key Oem2 47
         Expect-Screen 'Commands'
@@ -371,7 +373,7 @@ try {
         Expect-Screen '00000001'
         Send-Key F1; Send-Key Oem2 47
         Send-Key PageDown
-        Expect-Screen ' History '
+        Expect-Screen $historyCaption
         Send-Key Enter 13
         Expect-Screen 'navigate.goto' 'offset (required)'
         Send-Key Enter 13
@@ -383,9 +385,9 @@ try {
         Send-Key Enter 13
         Expect-Screen 'offset (required)' '[Command arguments]'
         Send-Key PageDown
-        Expect-Screen ' History '
+        Expect-Screen $historyCaption
         Send-Key Enter 13
-        Expect-Screen '{"offset":"0x2"}' ' History '
+        Expect-Screen '{"offset":"0x2"}' $historyCaption
         Expect-Screen '00000001'
         Assert-Unchanged
         Send-Key Enter 13
