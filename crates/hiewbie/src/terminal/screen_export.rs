@@ -213,10 +213,36 @@ impl ScreenPrompt {
         if path.is_empty() {
             return Err(SaveError::Unsupported("enter an output file path"));
         }
-        if path == "*" {
-            return Err(SaveError::Unsupported("Clipboard export is unavailable"));
-        }
         ScreenDestination::prepare(source, Path::new(&path))
+    }
+
+    pub(super) fn clipboard_destination(&self) -> bool {
+        self.path.values() == ['*']
+    }
+
+    #[cfg(windows)]
+    pub(super) fn copy_snapshot(&self) -> Result<(), SaveError> {
+        use hiewbie_windows_input::{write_oem_clipboard_text, write_unicode_clipboard_text};
+
+        match self.format {
+            Format::Hiew => write_oem_clipboard_text(self.bytes()?)?,
+            Format::Utf8 => {
+                let text = self
+                    .snapshot
+                    .utf8
+                    .as_deref()
+                    .map_err(|&message| SaveError::Unsupported(message))?;
+                write_unicode_clipboard_text(&text.replace('\n', "\r\n"))?;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn copy_snapshot(&self) -> Result<(), SaveError> {
+        Err(SaveError::Unsupported(
+            "Clipboard export is unavailable in this terminal",
+        ))
     }
 
     pub(super) fn confirm_destination(&mut self, destination: ScreenDestination) {
@@ -262,9 +288,12 @@ impl ScreenPrompt {
             let message = if self.overwrite.is_some() {
                 "File exists. Y replaces it / N edits the path / Esc cancels"
             } else {
-                self.error
-                    .as_deref()
-                    .unwrap_or("Enter saves / F2 format / PgDn history / Esc cancels")
+                let instructions = if cfg!(windows) {
+                    "* copies / F2 format / PgDn history / Esc cancels"
+                } else {
+                    "Enter saves / F2 format / PgDn history / Esc cancels"
+                };
+                self.error.as_deref().unwrap_or(instructions)
             };
             frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 1));
         }

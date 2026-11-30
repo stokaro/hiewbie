@@ -989,8 +989,16 @@ the high nibble A over byte 0x41 and saving the screen produced A1 in the
 snapshot. Discarding the edit left the source file unchanged. Esc from the
 save prompt over Search restored the Search dialog. Choosing an existing file
 opened an overwrite dialog, and Esc left the existing bytes intact. Other
-Windows OEM settings, clipboard output, accepting overwrite, and saving the
-Search overlay remain unmeasured.
+Windows OEM settings, accepting overwrite, and saving the Search overlay
+remain unmeasured.
+
+A second Windows Server Core ConPTY observation submitted `*` with Enter
+on a generated 80×25 Text frame. The first announced format was
+`CF_OEMTEXT`. Its 1,863-byte payload matched the file export from the same
+frame, followed by a NUL terminator. Win32 also supplied the converted ANSI
+and Unicode formats. The converted first row retained 79 characters and
+the final CRLF. The reference left the generated file and its modification
+time intact.
 
 Hiewbie defaults to the measured body format. A paired Windows ConPTY run
 with a generated single-byte x86 NOP file produced identical output bytes

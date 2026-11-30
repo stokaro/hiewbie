@@ -66,8 +66,10 @@ The same replay checks Unicode paths, caret edits, explicit replace
 confirmation, and rejection of pasted terminal controls. The native command
 catalog produces the same dirty Hex frame as Alt+P, including a pending digit. [Web test] verifies a local
 screen download and Help fallback. The [older screen replay][Screen replay]
-records the former UTF-8 default. Clipboard behavior and non-CP437 OEM output
-remain outside the measured parity scope in [#35](https://github.com/stokaro/hiewbie/issues/35).
+records the former UTF-8 default. The Windows ConPTY replay compares the
+OEM clipboard payload against the file export of the same frozen frame.
+It also checks Unicode full-frame copy and exact subsequent Hex save.
+Other Windows OEM settings remain unmeasured.
 
 ## KEY
 

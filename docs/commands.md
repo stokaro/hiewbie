@@ -620,9 +620,12 @@ LF endings, which includes the title, function keys, and scrollbar.
 
 Resize, format selection, and overwrite confirmation leave the captured
 dimensions and content intact. Export preserves the open document, pending
-edits, and any underlying dialog. The reserved `*` entry reports that
-clipboard export is unavailable. Other Windows OEM configurations remain unmeasured in the
-[HIEW reference run](reference/hiew-8.63.md#differential-scenario-inventory).
+edits, and any underlying dialog. On Windows, enter `*` and press Enter
+to copy the captured screen. HIEW format puts the same body bytes as a file
+export on the clipboard as OEM text. Full-frame format publishes Unicode
+text. Copying leaves path history intact. On Unix, enter a file destination.
+Other Windows OEM configurations remain unmeasured in the
+[HIEW reference run](reference/hiew-8.63.md#h24-screen-export).
 
 The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the displayed document body. It leaves

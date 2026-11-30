@@ -669,6 +669,16 @@ fn run_session(
             }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
+                    if prompt.clipboard_destination() {
+                        match prompt.copy_snapshot() {
+                            Ok(()) => {
+                                ui.screen_export = None;
+                                ui.notice("Screen copied to the clipboard");
+                            }
+                            Err(error) => prompt.report_failure(error),
+                        }
+                        continue;
+                    }
                     let confirmed = prompt.take_confirmed_destination();
                     let already_confirmed = confirmed.is_some();
                     let prepared = match confirmed {

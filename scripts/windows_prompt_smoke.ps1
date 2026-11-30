@@ -57,11 +57,14 @@ public static class PromptConsole {
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll", SetLastError = true)] static extern uint EnumClipboardFormats(uint previous);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint format);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalLock(IntPtr memory);
     [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
     [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern UIntPtr GlobalSize(IntPtr memory);
 
     static Exception LastError() { return new Win32Exception(Marshal.GetLastWin32Error()); }
 
@@ -151,6 +154,30 @@ public static class PromptConsole {
             DestroyWindow(owner);
         }
     }
+    public static uint FirstClipboardFormat() {
+        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
+        try { return EnumClipboardFormats(0); }
+        finally { CloseClipboard(); }
+    }
+
+    public static byte[] ClipboardBytes(uint format) {
+        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
+        try {
+            var memory = GetClipboardData(format);
+            if (memory == IntPtr.Zero) throw LastError();
+            ulong size = GlobalSize(memory).ToUInt64();
+            if (size < 1 || size > 65536)
+                throw new InvalidOperationException("Unexpected clipboard size.");
+            var data = GlobalLock(memory);
+            if (data == IntPtr.Zero) throw LastError();
+            try {
+                var bytes = new byte[(int)size];
+                Marshal.Copy(data, bytes, 0, bytes.Length);
+                return bytes;
+            } finally { GlobalUnlock(memory); }
+        } finally { CloseClipboard(); }
+    }
+
 }
 '@
 
@@ -321,6 +348,71 @@ try {
         } until ($saved -or $deadline.Elapsed.TotalSeconds -ge 5)
         Assert-Bytes $savedInteger
     } $savedInteger
+
+    $savedScreenBytes = [byte[]](68,165,67)
+    Exercise 'screen.bin' ([byte[]](65,66,67)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F3; Send-Key D4 52; Send-Key D4 52; Send-Key A 65
+        Send-Key P 112 $alt
+        Expect-Screen 'Save screen (HIEW)'
+        [PromptConsole]::Clipboard('capture.txt')
+        Send-Key V 22 $control; Send-Key Enter 13
+        $capture = Join-Path $root 'capture.txt'
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 40
+        } until ([IO.File]::Exists($capture) -or $deadline.Elapsed.TotalSeconds -ge 5)
+        $expected = [IO.File]::ReadAllBytes($capture)
+        if ($expected.Length -ne 1863 -or
+                ![Text.Encoding]::ASCII.GetString($expected).Contains('44 A2 43')) {
+            throw 'The disk snapshot did not capture the pending nibble.'
+        }
+
+        Send-Key P 112 $alt
+        Expect-Screen 'Save screen (HIEW)'
+        [PromptConsole]::Clipboard('*')
+        Send-Key V 22 $control
+        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
+            throw 'Pasting the reserved destination published the screen.'
+        }
+        Send-Key Enter 13
+        Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
+        if ([PromptConsole]::FirstClipboardFormat() -ne 7) {
+            throw 'The default export must publish CF_OEMTEXT first.'
+        }
+        $clipboard = [PromptConsole]::ClipboardBytes(7)
+        if ($clipboard.Length -le $expected.Length -or $clipboard[$expected.Length] -ne 0 -or
+            [Convert]::ToBase64String([byte[]]$clipboard[0..($expected.Length - 1)]) -ne
+            [Convert]::ToBase64String($expected)) {
+            throw 'The OEM clipboard text differs from the HIEW file export.'
+        }
+        Assert-Unchanged
+
+        Send-Key P 112 $alt
+        Expect-Screen 'Save screen (HIEW)'
+        Send-Key F2
+        Expect-Screen 'Save full screen (UTF-8)'
+        Send-Key D8 42 $shift; Send-Key Enter 13
+        Expect-Screen 'Screen copied to the clipboard' 'Save full screen (UTF-8)'
+        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
+            throw 'The full-frame clipboard must publish CF_UNICODETEXT.'
+        }
+        $unicode = [Text.Encoding]::Unicode.GetString([PromptConsole]::ClipboardBytes(13))
+        $rows = $unicode.Split([char]0)[0] -split "\r\n"
+        if ($rows.Length -ne 26 -or !$rows[0].Contains('screen.bin') -or
+            !$rows[1].Contains('44 A2 43') -or $rows[25] -ne '') {
+            throw 'The Unicode clipboard text did not retain the complete frame.'
+        }
+        Assert-Unchanged
+        Send-Key D5 53
+        Send-Key F9
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 40
+            $saved = [IO.File]::ReadAllBytes($file)[1] -eq 165
+        } until ($saved -or $deadline.Elapsed.TotalSeconds -ge 5)
+        Assert-Bytes $savedScreenBytes
+    } $savedScreenBytes
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
