@@ -222,7 +222,7 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| MACRO-001 | Partial | [Commands], [P]: native record, inspect, save/load, clear, startup playback, and browser playback use portable JSON. Management rename/reorder, HIEW format observation, and unsupported recorded actions remain open. |
+| MACRO-001 | Partial | [Commands], [P]: native record, inspect, rename, reorder or delete steps, save/load, clear, startup playback, and browser playback use portable JSON. The native PTY checks a renamed and reordered recording through save, load, and exact-byte replay. The observed HIEW signature gets a format-specific rejection. Legacy playback and unsupported recorded actions remain open. |
 | MACRO-002 | Partial | [C], [ACLI], [P]: schema and sampled-source checks run before playback. Completed edits stay in the ordinary transaction and require an explicit save. Native PTY and browser playback verify committed or downloaded bytes after an explicit save action. Complete target/context preconditions and the platform matrix remain open. |
 
 ## TERM

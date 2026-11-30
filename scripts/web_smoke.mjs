@@ -26,6 +26,14 @@ async function poll(label, predicate, timeout = 15_000) {
 
 const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
 const downloads = join(directory, "downloads");
+
+function downloadBytes(name, length) {
+    return poll(`downloaded ${name}`, async () => {
+        const bytes = await readFile(join(downloads, name)).catch(() => null);
+        return bytes?.length >= length ? bytes : null;
+    });
+}
+
 const site = join(directory, "site");
 const profile = join(directory, "profile");
 const requests = [];
@@ -200,8 +208,16 @@ try {
     await writeFile(macroFixture, macroInput);
     await selectFile("#file", macroFixture);
     await poll("the macro target", async () => (await text("#filename")) === "macro.bin");
+    const legacyMacro = join(directory, "legacy.mac");
+    await writeFile(legacyMacro, Buffer.from("HiewMacro\0"));
+    await playMacro(legacyMacro);
+    await waitStatus("This is a legacy HIEW macro");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE"));
+
     const portable = {
         schema_version: 1,
+        name: "Fixture patch",
         commands: [
             { id: "navigate.goto", arguments: { offset: "1" } },
             { id: "edit.begin" },
@@ -233,8 +249,7 @@ try {
     await clickLabel("F9 Update");
     await waitStatus("Patched copy ready");
     await click("#download");
-    const macroOutput = await poll("the macro's patched copy", () =>
-        readFile(join(downloads, "macro.bin.patched")).catch(() => null));
+    const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
     await key("Escape");
     await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"));
@@ -291,14 +306,13 @@ try {
     await key("p", false, true);
     await waitStatus("Screen ready");
     await click("#download");
-    const snapshot = await poll("downloaded screen body", () =>
-        readFile(join(downloads, "tiny.bin.screen.txt")).catch(() => null));
     const stride = screenDimensions.columns + 1;
     const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
     Buffer.from([0xeb, 0x20, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0x20, 0x80]).copy(body);
     for (let y = 0; y < screenDimensions.rows; y++) {
         body.write("\r\n", (y + 1) * stride - 2, "ascii");
     }
+    const snapshot = await downloadBytes("tiny.bin.screen.txt", body.length);
     assert.deepEqual(snapshot, body);
     assert.deepEqual(await readFile(fixture), original);
     assert(!(await text("#position")).includes("EDITMODE"));
@@ -370,8 +384,7 @@ try {
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
-    const saved = join(downloads, "tiny.bin.patched");
-    const patched = await poll("downloaded patched bytes", () => readFile(saved).catch(() => null));
+    const patched = await downloadBytes("tiny.bin.patched", original.length);
     const expected = Buffer.from(original);
     expected[7] = 0x5a;
     assert.deepEqual(patched, expected);

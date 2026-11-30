@@ -5115,6 +5115,49 @@ fn command_index_preserves_pending_input_and_native_confirmations() {
 }
 
 #[test]
+fn macro_management_preserves_pending_bytes_and_input() {
+    let mut ui = ui(b"ABCD");
+    ui.recorded_macro = Some(
+        hiewbie_core::CommandScript::decode(
+            br#"{"schema_version":1,"name":"Original","commands":[
+                {"id":"edit.begin"},
+                {"id":"edit.write-byte","arguments":{"byte":"255"}}
+            ]}"#,
+        )
+        .unwrap(),
+    );
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "FEA");
+    let generation = ui.editor.document().generation();
+    let cursor = ui.editor.cursor();
+
+    key(&mut ui, KeyCode::F(1));
+    type_text(&mut ui, "-n");
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste("bad\nname");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    type_text(&mut ui, "Discarded");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Original (2 commands)"));
+
+    type_text(&mut ui, "i");
+    assert!(screen(&mut ui, 80, 25).contains("edit.write-byte"));
+    key(&mut ui, KeyCode::Down);
+    type_text(&mut ui, "u");
+    assert!(screen(&mut ui, 80, 25).contains("1 edit.write-byte"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+
+    assert!(ui.dialog.is_none());
+    assert!(ui.macro_replay.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), b"\xfeBCD");
+}
+
+#[test]
 fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
     let script = serde_json::json!({
         "schema_version": 1,

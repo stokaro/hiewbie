@@ -18,6 +18,8 @@ const SAMPLE_BYTES: usize = 64;
 #[serde(deny_unknown_fields)]
 pub struct CommandScript {
     pub schema_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub read_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -122,6 +124,30 @@ fn fingerprint<S: ByteSource>(
 }
 
 impl CommandScript {
+    pub const MAX_NAME_BYTES: usize = 128;
+
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// Set a display name. An empty name clears the optional label.
+    pub fn rename(&mut self, name: &str) -> Result<(), String> {
+        Self::validate_name(name)?;
+        let name = name.trim();
+        self.name = (!name.is_empty()).then(|| name.to_owned());
+        Ok(())
+    }
+
+    fn validate_name(name: &str) -> Result<(), String> {
+        if name.len() > Self::MAX_NAME_BYTES || name.chars().any(char::is_control) {
+            return Err(
+                "Macro names must fit in 128 UTF-8 bytes without control characters".into(),
+            );
+        }
+        Ok(())
+    }
+
     /// Validate command count, version, IDs and arguments before execution.
     pub fn prepare(&self) -> Result<Vec<Command>, String> {
         if self.schema_version != COMMAND_SCHEMA_VERSION {
@@ -132,6 +158,9 @@ impl CommandScript {
         }
         if self.commands.len() > MAX_STEPS {
             return Err("command script exceeds 256 commands".into());
+        }
+        if let Some(name) = self.name() {
+            Self::validate_name(name)?;
         }
         if self
             .inspect
@@ -160,6 +189,11 @@ impl CommandScript {
     pub fn decode(input: &[u8]) -> Result<Self, String> {
         if input.len() > MAX_SCRIPT_BYTES {
             return Err("command script exceeds 512 KiB".into());
+        }
+        if input.starts_with(b"HiewMacro\0") {
+            return Err(
+                "This is a legacy HIEW macro. Use a portable hiewbie JSON recording.".into(),
+            );
         }
         serde_json::from_slice(input).map_err(|error| format!("invalid command script: {error}"))
     }
@@ -296,6 +330,7 @@ impl<S: ByteSource> Editor<S> {
         self.recording = Some(Recording {
             script: CommandScript {
                 schema_version: COMMAND_SCHEMA_VERSION,
+                name: None,
                 read_only: self.is_read_only(),
                 initial: Some(InitialState::capture(self)?),
                 commands: Vec::new(),
@@ -397,6 +432,33 @@ mod tests {
         assert_eq!(
             replay.document().generation(),
             writer.document().generation()
+        );
+    }
+
+    #[test]
+    fn validates_optional_script_names_without_changing_commands() {
+        let unnamed = br#"{"schema_version":1,"commands":[]}"#;
+        let mut script = CommandScript::decode(unnamed).unwrap();
+        assert_eq!(script.name(), None);
+        script.rename("  Example patch  ").unwrap();
+        assert!(script.rename("bad\nname").is_err());
+        assert!(script.rename(&"é".repeat(65)).is_err());
+        assert_eq!(script.name(), Some("Example patch"));
+        let mut decoded = CommandScript::decode(&serde_json::to_vec(&script).unwrap()).unwrap();
+        assert_eq!(decoded.name(), script.name());
+        assert!(decoded.prepare().unwrap().is_empty());
+        decoded.rename("").unwrap();
+        assert_eq!(serde_json::to_vec(&decoded).unwrap(), unnamed);
+
+        let invalid = br#"{"schema_version":1,"name":"bad\u001b","commands":[]}"#;
+        assert!(CommandScript::decode(invalid).unwrap().prepare().is_err());
+    }
+
+    #[test]
+    fn identifies_legacy_hiew_files_before_json_decoding() {
+        assert_eq!(
+            CommandScript::decode(b"HiewMacro\0").unwrap_err(),
+            "This is a legacy HIEW macro. Use a portable hiewbie JSON recording."
         );
     }
 

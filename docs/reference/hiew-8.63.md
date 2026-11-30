@@ -692,8 +692,28 @@ The supplied profile has `KbdFlush=On`, which discards buffered typeahead before
 reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
-No macro file was supplied, and its serialization format is not documented.
-Record the first macro through Hiew itself before using startup playback.
+### H24 macro files
+
+In Windows ConPTY at 80×25, HIEW 8.63 recorded cursor moves with Ctrl+Period.
+Ctrl+Minus opened a slot list with the recorded key count and a delay column.
+Exiting with an unsaved recording prompted for confirmation and then for an
+output filename. A generated 1,024-byte fixture was used for four recordings
+containing Right, Down, Right then Down, and Down then Right.
+
+The saved files started with the ASCII signature `HiewMacro` followed by
+NUL. The single-key samples were 74 bytes and the two-key samples were 79 bytes.
+In these samples byte 16 matched the key count, and the bytes `90 01 00 00`
+at offset 18 represented the displayed delay of 400 ms. The NUL-terminated
+filename started at byte 32. The key records started at byte 69. Right used
+`00 4D FF 00 00` and Down used `00 50 FF 00 00`. Reversing the input reversed
+the two records.
+Other header fields and key encodings remain unmapped.
+
+Launching HIEW with `/MACRO0=` pointing to the saved Right-then-Down file
+selected Hex offset `11` before any injected input. The same fixture and
+configuration without that option opened at offset zero.
+
+### H24 screen export
 
 A Windows Server Core ConPTY run observed Alt-P in HIEW 8.63 using a generated
 file with an ASCII prefix and repeated runs of every byte value. Alt-P opened

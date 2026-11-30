@@ -1692,19 +1692,29 @@ def macro_recording(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "semantic macro round trip") as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F1 + b".", "Start recording", expect_output=b"Recording commands")
+        session.send(F5 + b"2\r", "Capture an address prompt that will be removed")
         session.send(F5 + b"1\r", "Capture a completed address prompt")
         session.send(F3 + b"FE", "Record the accepted byte")
         session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
         session.send(F1 + b"-", "Open Macros", expect_output=b"Macros")
         session.send(b"i", "Inspect the first command without replaying it", expect_output=b"navigate.file-target")
+        session.send(b"x", "Delete the superseded Goto from the recording")
+        session.send(DOWN + b"u", "Move Begin Edit before the retained Goto")
+        session.expect_file(original)
         session.send(ESC, "Return to Macros")
+        session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
+        session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
         session.send(b"srecording.json\r", "Save the recording to a new path")
         if not destination.is_file():
             session.fail("the recording was not saved")
         session.send(ESC, "Close the macro manager")
         session.send(ESC, "Discard the original staged edit")
         session.expect_file(original)
-        session.send(F1 + b"-dlrecording.json\r", "Clear memory and reload the saved recording")
+        session.send(
+            F1 + b"-dlrecording.json\r",
+            "Clear memory and reload the named recording",
+            expect_output=b"Fixture patch",
+        )
         session.send(b"p", "Replay the loaded macro into an ordinary edit", expect_output=b"3 commands")
         session.expect_file(original)
         session.send(F9, "Save the replayed edit explicitly", commit_path=path)
@@ -1714,8 +1724,10 @@ def macro_recording(binary: Path, directory: Path) -> None:
 
     script = json.loads(destination.read_text())
     ids = [step["id"] for step in script["commands"]]
-    if ids != ["navigate.file-target", "edit.begin", "edit.write-byte"]:
+    if ids != ["edit.begin", "navigate.file-target", "edit.write-byte"]:
         raise SmokeFailure(f"unexpected recorded commands: {ids!r}")
+    if script.get("name") != "Fixture patch":
+        raise SmokeFailure("the saved macro lost its name")
     script["inspect"] = {"offset": 0, "length": len(original)}
     destination.write_text(json.dumps(script))
     identical = directory / "independent.bin"
@@ -1732,9 +1744,9 @@ def macro_recording(binary: Path, directory: Path) -> None:
     # Start at a different explicit offset. The saved initial state takes
     # precedence and the first interactive F9 is still the only disk write.
     startup = directory / "startup.json"
-    # Remove the leading Goto so only the recorded initial offset can
+    # Remove the Goto so only the recorded initial offset can
     # override --offset and choose the byte written below.
-    startup.write_text(json.dumps({**script, "commands": script["commands"][1:]}))
+    startup.write_text(json.dumps({**script, "commands": [script["commands"][0], script["commands"][2]]}))
     with PtySession(
         binary, identical, "startup macro",
         editor_options=("--offset", "3", "--macro", startup.name),

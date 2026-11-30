@@ -191,11 +191,17 @@ Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 
 Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
-inspect commands and arguments, S to save a new JSON file, L to load it, P to
-play it, or D to clear the in-memory recording. Saving a recording requires a
-new destination. Loading validates the schema and command arguments before
-replacing the in-memory recording. Recorded files use the same schema as
-`--replay-commands`.
+inspect commands and arguments, N to rename, or P to play. In the step list,
+use the arrow keys to select a step, U or D to move it, and X or Delete to
+remove it. At least one step must remain. These operations modify the recording
+in memory. Canceling the name prompt keeps the previous name. A name is
+optional and may use up to 128 UTF-8 bytes.
+
+S saves the current recording to a new JSON file, L loads an existing
+recording, and D in the manager clears the loaded recording. The source JSON
+file is left intact. Loading validates the schema, optional name, and command
+arguments before replacing the in-memory recording. Recorded files use the
+same schema as `--replay-commands`.
 
 A recording carries the starting mode, file offset, file length, and a SHA-256
 sample of the first 64 bytes and up to 64 bytes around the starting offset.
@@ -224,10 +230,10 @@ the same JSON file and press Play. The browser checks every step against its
 local capabilities before playback and keeps the source unchanged. F9 prepares
 a separate patched download. Escape stops after the completed steps.
 
-Portable recordings use hiewbie JSON. Legacy HIEW macro serialization
-and `/MACRO0` remain unverified. Renaming and reordering in the manager,
-and recording committed assembly, checksum repair, file import, and byte
-searches remain open.
+Portable recordings use hiewbie JSON. Loading a file with the observed
+[legacy HIEW macro signature](reference/hiew-8.63.md#h24-macro-files)
+reports a format error before playback. Recording committed assembly, checksum
+repair, file import, and byte searches remains open.
 
 ### Modification time on exit
 
