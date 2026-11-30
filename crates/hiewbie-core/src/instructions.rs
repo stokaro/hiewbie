@@ -167,6 +167,8 @@ pub struct DecodedInstruction {
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
+    /// Width in file bytes of the first encoded x86 immediate, if any.
+    pub x86_immediate_bytes: usize,
 }
 
 impl DecodedInstruction {
@@ -241,6 +243,7 @@ fn instruction(
         direct_branch,
         address_operand: None,
         x86_displacement_bytes: 0,
+        x86_immediate_bytes: 0,
     }
 }
 

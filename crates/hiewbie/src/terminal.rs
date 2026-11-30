@@ -216,8 +216,14 @@ pub(crate) fn run(
     let mut picker = None;
     let first_argument = start.as_ref().map(|(_, path, _)| *path);
     let mut ui = match start {
-        Some((editor, path, recovery_pending)) => {
-            let mut ui = Ui::new(editor, path.to_string_lossy().into_owned());
+        Some((editor, _, recovery_pending)) => {
+            let label = editor
+                .document()
+                .source()
+                .path()
+                .to_string_lossy()
+                .into_owned();
+            let mut ui = Ui::new(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             ui
         }

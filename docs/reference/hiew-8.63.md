@@ -389,14 +389,23 @@ jump opcode and F6 found the jump at file offset 3 in both modes.
 
 [32/64-bit Windows observations](../evidence/hiew-8.63-windows-x86-32-64.json)
 
-A user-provided Windows screen shows an x86-64 Decode row consuming
-both `FF FF` bytes before resuming at the next instruction. It displays
-`#UD(64)` for `1F`, spells the short carry branch `jc`, and leaves
-the implicit operands of unprefixed `insd` off the row. A generated
-candidate regression checks these rows. The screenshots show green
-memory operands and magenta numbers. Earlier paired captures recorded
-the reverse palette. Hiewbie supports the two INI color settings to
-render both configurations.
+The Windows console reference uses eight-digit PE32+ row addresses at 80 and
+88 columns, and split addresses at 89 and 100 columns. The compact Code viewport
+keeps the complete virtual address in the title and on mapped branch targets.
+In edit, the opcode and input caret start at column 12 or 21, respectively
+(zero-based). On a generated PE32+ file, the reference showed `FF FF` on one
+`#UD` row, `#UD(64)` for `1F` and `62`, `jc` for a short carry branch, and no
+implicit operands for any of `insb` through `outsd` or for `rep outsb`. A
+32-bit MOV immediate kept all eight hex digits after the leading `0`.
+Both applications were given the same Decode colors: `ColorCodeMemory = 0x1A`
+and `ColorCodeNumber = 0x1D`. Earlier captures used the reverse colors.
+
+On the same generated file, Text used the resolved path when it fit and added
+`11Hem` and a blank F12 slot at 100 columns. The Search border and Hex-field
+caret agreed at 80 and 100 columns. The remaining comparison gaps include the
+Search footer commands, the PE overview's position and field spacing, and the
+held-Shift Decode footer. The Windows reference was exercised in a Windows
+console. The candidate was also run in native macOS and Linux PTYs.
 
 ### x86 reference search
 

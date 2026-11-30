@@ -81,7 +81,9 @@ pub(super) fn decode(
         direct_branch,
     );
     result.address_operand = address_operand(&decoded);
-    result.x86_displacement_bytes = decoder.get_constant_offsets(&decoded).displacement_size();
+    let constants = decoder.get_constant_offsets(&decoded);
+    result.x86_displacement_bytes = constants.displacement_size();
+    result.x86_immediate_bytes = constants.immediate_size();
     result
 }
 

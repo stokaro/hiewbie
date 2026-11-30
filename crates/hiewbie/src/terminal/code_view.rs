@@ -65,14 +65,17 @@ impl<S: ByteSource> Ui<S> {
                 row.instruction.address.get()
             }
         };
-        let wide = self
+        let pe64 = self
             .editor
             .executable()
-            .is_some_and(|image| image.format == BinaryFormat::Pe64)
-            || length.saturating_sub(1) > u64::from(u32::MAX)
-            || rows
-                .iter()
-                .any(|row| wide_display_address(base.apply(position(row))));
+            .is_some_and(|image| image.format == BinaryFormat::Pe64);
+        let compact_pe64 = pe64 && !context.raw && base.delta() == 0 && body.width < 89;
+        let wide = length.saturating_sub(1) > u64::from(u32::MAX)
+            || (!compact_pe64
+                && (pe64
+                    || rows
+                        .iter()
+                        .any(|row| wide_display_address(base.apply(position(row))))));
         let op_column = if wide { 21 } else { 12 };
         let block = self
             .editor
@@ -233,23 +236,25 @@ fn instruction_spans(
     let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
     let lock = if mnemonic == text { "" } else { "lock " };
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
+    let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
         && let Some((operation, _)) = operands.split_once(' ')
-        && matches!(
-            operation,
-            "movsb"
-                | "movsw"
-                | "movsd"
-                | "movsq"
-                | "cmpsb"
-                | "cmpsw"
-                | "cmpsd"
-                | "cmpsq"
-                | "scasb"
-                | "scasw"
-                | "scasd"
-                | "scasq"
-        )
+        && (long_mode && string_io(operation)
+            || matches!(
+                operation,
+                "movsb"
+                    | "movsw"
+                    | "movsd"
+                    | "movsq"
+                    | "cmpsb"
+                    | "cmpsw"
+                    | "cmpsd"
+                    | "cmpsq"
+                    | "scasb"
+                    | "scasw"
+                    | "scasd"
+                    | "scasq"
+            ))
     {
         let prefix = if name == "repne" { name } else { "rep" };
         return vec![Span::raw(format!("{prefix} {operation}"))];
@@ -289,8 +294,8 @@ fn instruction_spans(
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
         "je" => ("jz", operands),
-        "jb" if mode == Some(DecodeMode::X86_64) => ("jc", operands),
-        "insd" if mode == Some(DecodeMode::X86_64) && instruction.bytes() == [0x6d] => (name, ""),
+        "jb" if long_mode => ("jc", operands),
+        name if long_mode && string_io(name) => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
@@ -321,7 +326,7 @@ fn instruction_spans(
         let address = display_address(
             value,
             if mapped { '.' } else { '0' },
-            wide || (base.delta() != 0 && wide_display_address(value)),
+            wide || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
     } else {
@@ -331,17 +336,24 @@ fn instruction_spans(
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0, colors));
+            spans.extend(operand_spans(register, mode, 0, 0, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
                 dos_style(colors.number),
             ));
         } else {
+            let immediate_digits =
+                if long_mode && name == "mov" && instruction.x86_immediate_bytes == 4 {
+                    8
+                } else {
+                    0
+                };
             spans.extend(operand_spans(
                 operands,
                 mode,
                 instruction.x86_displacement_bytes,
+                immediate_digits,
                 colors,
             ));
         }
@@ -373,6 +385,10 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         spans.push(Span::raw(format!(" --{arrow}")));
         spans.push(Span::styled(label.to_string(), BRANCH));
     }
+}
+
+fn string_io(name: &str) -> bool {
+    matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
 }
 
 fn hex_literal(digits: &str) -> String {
@@ -436,6 +452,7 @@ fn operand_spans(
     operands: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
+    immediate_digits: usize,
     colors: CodeColors,
 ) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
@@ -465,7 +482,12 @@ fn operand_spans(
                 .find(|value: char| !value.is_ascii_hexdigit())
                 .unwrap_or(remaining.len());
             let number = &remaining[..end];
-            spans.push(Span::styled(hex_literal(number), dos_style(colors.number)));
+            let literal = if immediate_digits > 0 && end == remaining.len() {
+                format!("0{:0>immediate_digits$}", number.to_ascii_uppercase())
+            } else {
+                hex_literal(number)
+            };
+            spans.push(Span::styled(literal, dos_style(colors.number)));
             if end == remaining.len()
                 && let Ok(value) = u64::from_str_radix(number, 16)
                 && value >= 0x20

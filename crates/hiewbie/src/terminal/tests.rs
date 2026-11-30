@@ -2420,6 +2420,97 @@ fn x64_code_preserves_observed_invalid_row_boundaries() {
 }
 
 #[test]
+fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
+    let mut image = pe_fixture();
+    let instructions = [
+        0xff, 0xff, 0x1f, 0x62, 0x6c, 0x66, 0x6d, 0x6d, 0x6e, 0x66, 0x6f, 0x6f, 0xf3, 0x6e, 0xb8,
+        0x78, 0x56, 0x34, 0x01, 0x72, 0x00, 0x8b, 0x43, 0x57, 0xcd, 0x21, 0x90,
+    ];
+    let start = 0x1c;
+    image[start..start + instructions.len()].copy_from_slice(&instructions);
+    for (width, opcode_column) in [(80, 12), (88, 12), (89, 21), (100, 21)] {
+        let mut ui = ui(&image);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::Goto(FileOffset::new(start as u64)));
+        ui.top = start as u64;
+        let output = screen(&mut ui, width, 25);
+        assert!(
+            output
+                .lines()
+                .next()
+                .unwrap()
+                .contains("PE+.00000001`4000001C")
+        );
+        let mnemonic_column = opcode_column + 31;
+        for (row, (offset, opcode, instruction)) in output.lines().skip(1).zip([
+            (0x1c, "FFFF", "#UD"),
+            (0x1e, "1F", "#UD(64)"),
+            (0x1f, "62", "#UD(64)"),
+            (0x20, "6C", "insb"),
+            (0x21, "666D", "insw"),
+            (0x23, "6D", "insd"),
+            (0x24, "6E", "outsb"),
+            (0x25, "666F", "outsw"),
+            (0x27, "6F", "outsd"),
+            (0x28, "F36E", "rep outsb"),
+            (0x2a, "B878563401", "mov          eax,001345678 ;'☺4Vx'"),
+            (0x2f, "7200", "jc          .00000001`40000031 --↓1"),
+            (0x31, "8B4357", "mov          eax,[rbx][057]"),
+            (0x34, "CD21", "int          021 ;'!'"),
+        ]) {
+            let address = if opcode_column == 12 {
+                format!(".400000{offset:02X}:")
+            } else {
+                format!(".00000001`400000{offset:02X}:")
+            };
+            assert!(
+                row.chars()
+                    .skip(1)
+                    .collect::<String>()
+                    .starts_with(&address),
+                "{row}"
+            );
+            assert_eq!(
+                row.chars()
+                    .skip(opcode_column)
+                    .take(opcode.len())
+                    .collect::<String>(),
+                opcode
+            );
+            assert_eq!(
+                row.chars()
+                    .skip(mnemonic_column)
+                    .collect::<String>()
+                    .trim_end(),
+                instruction,
+                "{row}"
+            );
+        }
+        key(&mut ui, KeyCode::F(3));
+        let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal
+            .backend_mut()
+            .assert_cursor_position((opcode_column as u16, 1));
+    }
+}
+
+#[test]
+fn wide_text_bar_shows_the_module_slot_and_the_twelfth_key() {
+    let mut ui = ui(b"hello");
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let wide = screen(&mut ui, 100, 25);
+    assert!(
+        wide.lines()
+            .last()
+            .unwrap()
+            .ends_with("11Hem   12      ▒▒▒▒")
+    );
+    let compact = screen(&mut ui, 80, 25);
+    assert!(compact.lines().last().unwrap().ends_with("10Quit"));
+}
+
+#[test]
 fn text_pe_title_displays_a_mapped_address_without_moving_the_raw_cursor() {
     let mut ui = ui(&pe_fixture());
     ui.editor

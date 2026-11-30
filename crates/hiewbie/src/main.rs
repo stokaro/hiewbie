@@ -49,7 +49,7 @@ Options:
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
-      --ini PATH      Read JumpTable and Mouse from a HIEW INI (/INI=PATH also accepted)
+      --ini PATH      Read key, mouse, and Decode color settings from a HIEW INI
   -h, --help           Print this help
   -V, --version        Print the version
       --              Treat remaining arguments as filenames

@@ -894,8 +894,10 @@ impl<S: ByteSource> Ui<S> {
                 "Table",
                 "Files",
                 "Quit",
+                "Hem",
+                "",
             ];
-            render_function_slots(frame, area, &labels, &[]);
+            render_full_function_bar(frame, area, &labels, &[]);
             return;
         }
         let labels = if self.editor.is_editing() {
