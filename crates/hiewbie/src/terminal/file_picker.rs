@@ -10,9 +10,7 @@ use std::time::{Instant, SystemTime};
 
 use hiewbie::file::FileSource;
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent,
-};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
@@ -20,6 +18,7 @@ use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
 use super::help::{Help, HelpTopic};
+use super::input::InputEvent;
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
 use super::{TerminalGuard, Ui, escaped_text, is_control_char};
@@ -66,14 +65,20 @@ pub(super) fn browse(
             picker.render(frame);
         })?;
         let action = loop {
-            match event::read()? {
-                Event::Key(key) => break picker.key(key),
-                Event::Mouse(event) if guard.mouse_enabled => {
+            match guard.wait_for_input()? {
+                InputEvent::Terminal(Event::Key(key)) => break picker.key(key),
+                InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                     if let Some(action) = picker.mouse(event, Instant::now()) {
                         break action;
                     }
                 }
-                Event::Resize(_, _) => {
+                InputEvent::Terminal(Event::Resize(_, _)) => {
+                    picker.pointer.reset();
+                    break Action::Continue;
+                }
+                #[cfg(unix)]
+                InputEvent::Resumed => {
+                    super::redraw_terminal(terminal)?;
                     picker.pointer.reset();
                     break Action::Continue;
                 }

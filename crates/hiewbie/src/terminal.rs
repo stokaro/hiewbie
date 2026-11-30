@@ -36,6 +36,7 @@ mod windows_cursor;
 mod file_history;
 mod file_picker;
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ use hiewbie_core::{
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use block::{BlockExportRequest, BlockWrite};
@@ -62,7 +63,7 @@ use calculator::Calculator;
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
-use input::{Input, InputEvent};
+use input::InputEvent;
 use lifecycle::TerminalGuard;
 use patches::PatchExportRequest;
 use save::{CompletedWrite, FileWrite, SaveAdvance, SaveDestination, SaveDisplay};
@@ -102,6 +103,28 @@ pub(crate) fn run(
     settings: crate::hiew_ini::Settings,
     text_tables: crate::hiew_xlt::TextTables,
 ) -> io::Result<()> {
+    lifecycle::finish(run_session(
+        start,
+        read_only,
+        additional_paths,
+        settings,
+        text_tables,
+    ))
+}
+
+fn redraw_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
+    // Reset both the physical viewport and Ratatui's back buffer without
+    // querying the cursor position. The next frame sets its own cursor.
+    terminal.resize(terminal.size()?.into())
+}
+
+fn run_session(
+    start: Option<(Editor<FileSource>, &Path, bool)>,
+    read_only: bool,
+    additional_paths: Vec<PathBuf>,
+    settings: crate::hiew_ini::Settings,
+    text_tables: crate::hiew_xlt::TextTables,
+) -> io::Result<()> {
     let mut guard = TerminalGuard::enter(settings.mouse)?;
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
@@ -131,7 +154,6 @@ pub(crate) fn run(
     let mut save: Option<SaveJob> = None;
     let mut deferred_keys = VecDeque::new();
     let mut last_background_frame = Instant::now();
-    let input = Input::open();
 
     'draw: loop {
         guard.set_input_caret(ui.has_input_caret())?;
@@ -139,6 +161,7 @@ pub(crate) fn run(
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             ui.clear_held_modifiers();
             let document = ui.editor.document();
+            let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
                 || match write {
                     FileWrite::Replace | FileWrite::Copy => save
@@ -157,13 +180,19 @@ pub(crate) fn run(
                         .publish(document)
                         .map(|()| CompletedWrite::Patch),
                 },
-                |timeout| event::poll(timeout)?.then(event::read).transpose(),
+                |timeout| guard.poll_worker_event(timeout, &redraw_after_resume),
                 |_, _| {
+                    if redraw_after_resume.replace(false) {
+                        redraw_terminal(&mut terminal)?;
+                    }
                     terminal.draw(|frame| render::render_finishing_write(frame, write))?;
                     Ok(())
                 },
                 &mut deferred_keys,
             )?;
+            if redraw_after_resume.replace(false) {
+                redraw_terminal(&mut terminal)?;
+            }
             ui.clear_dialog_pointer();
             ui.finish_write(write, result);
             continue 'draw;
@@ -186,13 +215,29 @@ pub(crate) fn run(
             } else {
                 Duration::from_millis(100)
             };
-            let next = if let Some(key) = deferred_keys.pop_front() {
+            #[cfg(unix)]
+            let resumed = !deferred_keys.is_empty() && guard.check_signals()?;
+            #[cfg(unix)]
+            let resume_event = resumed.then_some(InputEvent::Resumed);
+            #[cfg(windows)]
+            let resume_event = None;
+            let next = if let Some(event) = resume_event {
+                Some(event)
+            } else if let Some(key) = deferred_keys.pop_front() {
                 Some(InputEvent::Terminal(Event::Key(key)))
             } else {
-                input.next(timeout)?
+                guard.poll_input(timeout)?
             };
             let event = match next {
                 Some(InputEvent::Terminal(event)) => Some(event),
+                #[cfg(unix)]
+                Some(InputEvent::Resumed) => {
+                    redraw_terminal(&mut terminal)?;
+                    ui.clear_held_modifiers();
+                    ui.clear_dialog_pointer();
+                    ui.mouse_map.reset_block_clicks();
+                    continue 'draw;
+                }
                 #[cfg(windows)]
                 Some(InputEvent::Modifier { held, pressed }) => {
                     ui.update_held_modifiers(held, pressed);

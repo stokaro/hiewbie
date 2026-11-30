@@ -82,6 +82,14 @@ TERMINAL_MODES = (
     (b"\x1b[?2004h", b"\x1b[?2004l", "bracketed paste"),
     (b"\x1b[?25l", b"\x1b[?25h", "cursor visibility"),
 )
+EDITOR_STOPPED = 0x10000
+EDITOR_SIGNALS = {
+    b"S": signal.SIGTSTP,
+    b"C": signal.SIGCONT,
+    b"T": signal.SIGTERM,
+    b"I": signal.SIGINT,
+    b"H": signal.SIGHUP,
+}
 CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
 
 
@@ -125,8 +133,8 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
 
     Darwin revokes a controlling terminal when its session leader exits. The
     editor therefore inherits this supervisor's session and foreground group.
-    Only the supervisor inherits these pipes; it sends the editor's exact signed
-    returncode, then waits for validation acknowledgement. EOF cancels the run.
+    Only the supervisor inherits these pipes. It reports stops and the exact
+    signed exit status, relays test signals, and waits for validation. EOF cancels.
     """
     editor: subprocess.Popen[bytes] | None = None
     deadline = time.monotonic() + SESSION_SECONDS + 5.0
@@ -134,17 +142,26 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
     try:
         editor = subprocess.Popen(arguments, close_fds=True)
         while time.monotonic() < deadline:
-            returncode = editor.poll()
-            if returncode is not None and not reported:
-                # Four bytes fit atomically in the otherwise empty status pipe.
-                os.write(status_fd, struct.pack("!i", returncode))
+            if editor.returncode is None:
+                pid, wait_status = os.waitpid(editor.pid, os.WNOHANG | os.WUNTRACED)
+                if pid and os.WIFSTOPPED(wait_status):
+                    os.write(status_fd, struct.pack("!i", EDITOR_STOPPED))
+                elif pid:
+                    editor.returncode = os.waitstatus_to_exitcode(wait_status)
+            if editor.returncode is not None and not reported:
+                # Four bytes fit atomically in the status pipe.
+                os.write(status_fd, struct.pack("!i", editor.returncode))
                 os.close(status_fd)
                 status_fd = -1
                 reported = True
             ready, _, _ = select.select([release_fd], [], [], 0.025)
             if ready:
-                acknowledgement = os.read(release_fd, 1)
-                return 0 if reported and acknowledgement == b"V" else 1
+                command = os.read(release_fd, 1)
+                if command in EDITOR_SIGNALS and not reported:
+                    with contextlib.suppress(ProcessLookupError):
+                        editor.send_signal(EDITOR_SIGNALS[command])
+                    continue
+                return 0 if reported and command == b"V" else 1
         return 1
     finally:
         # Parent cancellation closes release_fd's writer. Reap the editor before
@@ -192,6 +209,7 @@ class PtySession:
         self.release_writer: int | None = None
         self.status_bytes = bytearray()
         self.editor_returncode: int | None = None
+        self.editor_stopped = False
         self.original_termios: list | None = None
         self.output = bytearray()
         self.events: list[list] = []
@@ -275,9 +293,14 @@ class PtySession:
                     self.fail("PTY supervisor closed its pipe without an editor exit status")
                 self.status_bytes.extend(chunk)
             if len(self.status_bytes) == 4:
-                self.editor_returncode = struct.unpack("!i", self.status_bytes)[0]
-                os.close(self.status_reader)
-                self.status_reader = None
+                status = struct.unpack("!i", self.status_bytes)[0]
+                self.status_bytes.clear()
+                if status == EDITOR_STOPPED:
+                    self.editor_stopped = True
+                else:
+                    self.editor_returncode = status
+                    os.close(self.status_reader)
+                    self.status_reader = None
         if self.process is None or self.process.poll() is not None:
             self.fail("PTY supervisor exited before terminal restoration was validated")
         return self.editor_returncode
@@ -427,6 +450,23 @@ class PtySession:
             output_marker=output_marker,
         )
 
+    def send_signal(self, command: bytes) -> None:
+        if self.poll_editor() is not None or self.release_writer is None:
+            self.fail("cannot signal an exited application")
+        self.steps.append(EDITOR_SIGNALS[command].name)
+        os.write(self.release_writer, command)
+
+    def wait_stopped(self) -> None:
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        self.editor_stopped = False
+        while not self.editor_stopped:
+            if self.poll_editor() is not None:
+                self.fail("editor exited while waiting for suspension")
+            if time.monotonic() >= deadline:
+                self.fail("editor did not suspend before the action deadline")
+            self.read_available(0.025)
+        self.read_available()
+
     def set_size(self, width: int, height: int) -> None:
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
 
@@ -507,15 +547,15 @@ class PtySession:
             if returncode is not None:
                 return returncode
 
-    def finish(self) -> None:
+    def finish(self, expected_status: int = 0) -> None:
         deadline = min(self.deadline, time.monotonic() + 5.0)
         while self.poll_editor() is None:
             if time.monotonic() >= deadline:
                 self.fail("exit deadline expired")
             self.read_available(0.05)
         self.read_available()
-        if self.editor_returncode != 0:
-            self.fail(f"expected successful editor exit, received {self.editor_returncode}")
+        if self.editor_returncode != expected_status:
+            self.fail(f"expected editor exit {expected_status}, received {self.editor_returncode}")
         # Keep the controlling session leader alive through this exact assertion.
         # Skipping ENOTTY would hide both harness errors and failed restoration.
         self.verify_termios_restored()
@@ -1804,6 +1844,56 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def unix_job_control(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
+        active_modes = TERMINAL_MODES + (
+            (b"\x1b[?1000h", b"\x1b[?1000l", "mouse reporting"),
+            (b"\x1b[?1006h", b"\x1b[?1006l", "mouse coordinates"),
+            (b"\x1b[>15u", b"\x1b[<1u", "Kitty keyboard"),
+            (b"\x1b[?1004h", b"\x1b[?1004l", "focus reporting"),
+        )
+        session.send(F3, "Begin a Hex edit")
+        session.send(b"A", "Type one nibble", expect_output=b"\x1b[2;15H")
+        session.send(b"\x1bOP", "Open Help above the pending edit", expect_output=b"[HexEdit]")
+        before = len(session.output)
+        session.send_signal(b"S")
+        session.wait_stopped()
+        session.verify_termios_restored()
+        for entered, restored, name in active_modes:
+            if entered not in session.output[:before] or restored not in session.output[before:]:
+                session.fail(f"editor did not restore {name} before the process stopped")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+        session.set_size(100, 29)
+        before = len(session.output)
+        session.send_signal(b"C")
+        session.settle(require_output=True, output_marker=(before, b"[HexEdit]"))
+        for entered, _, name in active_modes:
+            if entered not in session.output[before:]:
+                session.fail(f"editor did not reactivate {name} after resuming")
+        session.send(ESC, "Return to the pending Hex digit", expect_output=b"\x1b[2;15H")
+        session.send(b"B", "Complete the same pending byte")
+        session.send(F9, "Save the edit", commit_path=path)
+        session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+        session.send(F7, "Open Search", expect_output=b"Forward")
+        before = len(session.output)
+        session.send_signal(b"T")
+        session.finish(-signal.SIGTERM)
+        for _, restored, name in active_modes:
+            if restored not in session.output[before:]:
+                session.fail(f"editor did not restore {name} after SIGTERM")
+        session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+    for command in (b"I", b"H"):
+        with PtySession(binary, path, "Unix signal in the startup file browser", start_in_picker=True) as session:
+            session.send_signal(command)
+            session.finish(-EDITOR_SIGNALS[command])
+            session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+
+
 def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "calculator preserves pending Hex input", record=record) as session:
@@ -2743,6 +2833,8 @@ def main() -> int:
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            unix_job_control(binary, root / "job-control")
+            print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             structural_restore(binary, root / "structural-restore")

@@ -1,6 +1,10 @@
-use std::{io, time::Duration};
+use std::io;
+#[cfg(windows)]
+use std::time::Duration;
 
-use ratatui::crossterm::event::{self, Event};
+#[cfg(windows)]
+use ratatui::crossterm::event;
+use ratatui::crossterm::event::Event;
 
 #[cfg(unix)]
 use ratatui::crossterm::{
@@ -18,6 +22,8 @@ use ratatui::crossterm::event::KeyModifiers;
 
 pub(super) enum InputEvent {
     Terminal(Event),
+    #[cfg(unix)]
+    Resumed,
     #[cfg(windows)]
     Modifier {
         held: KeyModifiers,
@@ -25,22 +31,21 @@ pub(super) enum InputEvent {
     },
 }
 
+#[cfg(windows)]
 #[derive(Default)]
 pub(super) struct Input {
-    #[cfg(windows)]
     console: Option<ConsoleInput>,
 }
 
+#[cfg(windows)]
 impl Input {
     pub(super) fn open() -> Self {
         Self {
-            #[cfg(windows)]
             console: ConsoleInput::open().ok(),
         }
     }
 
     pub(super) fn next(&self, timeout: Duration) -> io::Result<Option<InputEvent>> {
-        #[cfg(windows)]
         if let Some(console) = &self.console {
             let start = std::time::Instant::now();
             loop {
@@ -73,6 +78,7 @@ impl Input {
     }
 }
 
+#[cfg(windows)]
 fn terminal_event(timeout: Duration) -> io::Result<Option<InputEvent>> {
     if event::poll(timeout)? {
         return event::read().map(InputEvent::Terminal).map(Some);

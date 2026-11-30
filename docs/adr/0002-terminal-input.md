@@ -89,9 +89,17 @@ and teardown path used by the editor.
 
 Mouse input is optional. On Unix the guard owns normal button and wheel
 tracking and SGR coordinates separately. On Windows the console input mode is
-restored before leaving raw mode. `Mouse = Off` bypasses acquisition. Abort,
-SIGKILL, a dead terminal connection, and process-level job-control signals
-remain outside this cleanup guarantee.
+restored before leaving raw mode. `Mouse = Off` bypasses acquisition.
+
+On Unix, externally delivered SIGTSTP returns the terminal to the shell before
+stopping the process. SIGCONT resumes the current view and dialog, including
+uncommitted input, and redraws at the current terminal size. Use `fg` to resume
+interactively. Ctrl-Z in the editor is still the Undo key. SIGHUP, SIGINT, and
+SIGTERM unwind the terminal session before terminating with the signal's usual
+exit status. Signal handling does not request a new save. A write already in
+its final publication step completes before exit. Abort, SIGKILL, direct
+SIGSTOP, and terminal disconnection cannot provide the same restoration
+guarantee.
 
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs

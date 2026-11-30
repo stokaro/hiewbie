@@ -345,8 +345,10 @@ reads the selected INI once and supplies the table to each opened document.
 
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
-mode on normal exit and recoverable error/unwind paths. Never require global
-keyboard monitoring to make an SSH session usable. The Windows input adapter
+mode on normal exit and recoverable error/unwind paths. On Unix, the adapter
+also releases modes before job-control suspension and reenters them on resume.
+Termination signals let the session unwind before exiting. Never require
+global keyboard monitoring to make an SSH session usable. The Windows input adapter
 reads standalone modifier transitions from the attached console's input queue.
 VT transports can open the same command layers through contextual Help.
 Mouse hit targets come from the byte and instruction cells of the last rendered

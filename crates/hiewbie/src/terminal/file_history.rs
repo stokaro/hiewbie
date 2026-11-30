@@ -5,9 +5,7 @@ use std::time::Instant;
 use hiewbie::file::FileSource;
 use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent,
-};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
@@ -15,6 +13,7 @@ use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
 use super::help::{Help, HelpTopic};
+use super::input::InputEvent;
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
@@ -256,14 +255,20 @@ impl FileSession {
                 dialog.render(frame, self);
             })?;
             let action = loop {
-                match event::read()? {
-                    Event::Key(key) => break dialog.key(self, &current, key),
-                    Event::Mouse(event) if guard.mouse_enabled => {
+                match guard.wait_for_input()? {
+                    InputEvent::Terminal(Event::Key(key)) => break dialog.key(self, &current, key),
+                    InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                         if let Some(action) = dialog.mouse(self, &current, event, Instant::now()) {
                             break action;
                         }
                     }
-                    Event::Resize(_, _) => {
+                    InputEvent::Terminal(Event::Resize(_, _)) => {
+                        dialog.pointer.reset();
+                        break ListAction::Continue;
+                    }
+                    #[cfg(unix)]
+                    InputEvent::Resumed => {
+                        super::redraw_terminal(terminal)?;
                         dialog.pointer.reset();
                         break ListAction::Continue;
                     }
