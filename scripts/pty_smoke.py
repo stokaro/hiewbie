@@ -72,6 +72,7 @@ DOWN = b"\x1b[B"
 LEFT = b"\x1b[D"
 RIGHT = b"\x1b[C"
 PAGE_UP = b"\x1b[5~"
+PAGE_DOWN = b"\x1b[6~"
 BACKSPACE = b"\x7f"
 CTRL_E = b"\x05"
 CTRL_G = b"\x07"
@@ -93,6 +94,10 @@ EDITOR_SIGNALS = {
     b"H": signal.SIGHUP,
 }
 CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
+
+
+def bracketed_paste(data: bytes) -> bytes:
+    return b"\x1b[200~" + data + b"\x1b[201~"
 
 
 class SmokeFailure(RuntimeError):
@@ -1268,12 +1273,25 @@ def recovery_copy(binary: Path, directory: Path) -> None:
         if output.exists():
             session.fail("canceling the copy prompt created an output")
         session.send(b"\x1bs", "Reopen Save Copy As", expect_output=b"Save Copy As")
+        existing = directory / "existing.bin"
+        existing.write_bytes(b"keep")
+        session.send(bracketed_paste(os.fsencode(existing)) + b"\r", "Refuse a preexisting copy path", expect_output=b"save refused")
+        if existing.read_bytes() != b"keep":
+            session.fail("the copy changed the existing output")
+        session.send(CTRL_U, "Clear the restored copy draft")
+        session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands", expect_output=b"control characters")
+        session.send(bracketed_paste(os.fsencode(output)[:-1] + b"x"), "Paste the copy path as data")
+        if output.exists():
+            session.fail("pasting a filename published a copy")
         session.send(
-            os.fsencode(output) + b"\r",
-            "Publish the copy",
+            LEFT + b"n\r",
+            "Correct the path at the caret and publish the copy",
             commit_path=output,
             expect_output=b"copy saved",
         )
+        session.send(b"\x1bs" + PAGE_DOWN, "View the successful copy in history", expect_output=b"History")
+        session.send(ESC, "Cancel history")
+        session.send(ESC, "Cancel the new copy prompt")
         if output.read_bytes() != b"XB":
             session.fail("the recovery copy lost pending byte changes")
         session.expect_file(b"external")
@@ -1467,7 +1485,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         if (directory / "canceled.bin").exists():
             session.fail("canceling the block form created a destination")
 
-        session.send(F2 + b"extract.bin\r", "Enter a new output file")
+        session.send(F2 + bracketed_paste(b"extract.bix") + LEFT + b"n\r", "Paste and correct the output file")
         session.send(b"\r", "Confirm the default output offset zero")
         output = directory / "extract.bin"
         session.send(b"\r", "Select raw bytes and write the block", commit_path=output)
@@ -1475,9 +1493,11 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         if output.read_bytes() != block:
             session.fail("new output does not contain exactly the selected block")
 
-        session.send(F2 + b"extract.bin\r", "Choose the same existing output file")
+        session.send(F2 + PAGE_DOWN, "Open the export path history", expect_output=b"History")
+        session.send(b"\r\r", "Recall and choose the same existing output file")
         session.send(b"*\r", "Select append at the output offset")
         session.send(b"\r", "Stage confirmation for the existing output")
+        session.send(bracketed_paste(b"\rY"), "Try to paste through export confirmation", require_output=False)
         if output.read_bytes() != block:
             session.fail("the output changed before explicit confirmation")
         session.send(b"\r", "Confirm append and commit", commit_path=output)
@@ -1671,7 +1691,11 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(ESC, "Cancel the reviewed import")
         session.expect_file(b"abcd", mtime_ns=original_time)
 
-        session.send(get_block + b"source.bin\r1\r2\r", "Review the overwrite again", expect_output=b"00000002")
+        session.send(get_block + bracketed_paste(b"source.bix") + LEFT + b"n\r", "Correct the import path at the caret")
+        session.send(bracketed_paste("界".encode()), "Reject non-ASCII numeric paste", expect_output=b"ASCII")
+        session.send(bracketed_paste(b"1") + b"\r" + bracketed_paste(b"2") + b"\r", "Review the pasted offset and length", expect_output=b"00000002")
+        session.send(bracketed_paste(b"\r"), "Keep the reviewed import unconfirmed", require_output=False)
+        session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\r", "Stage the overwrite", expect_output=b"2 imported bytes")
         session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\x1a", "Undo the whole import")
@@ -1681,7 +1705,12 @@ def block_import(binary: Path, directory: Path) -> None:
 
         session.send(get_block, "Open GetBlk for insertion", expect_output=b"Read block")
         session.send(b"\x1b[2~", "Select insertion placement", expect_output=b"Insert")
-        session.send(b"source.bin\r1\r2\r", "Review the insertion", expect_output=b"00000002")
+        for label in ("path", "offset", "length"):
+            session.send(PAGE_DOWN, f"Open the import {label} history", expect_output=b"History")
+            session.send(b"\r", f"Recall the import {label}")
+            if label != "length":
+                session.send(b"\r", f"Accept the import {label} and advance")
+        session.send(b"\r", "Review the recalled range and insertion placement", expect_output=b"00000002")
         session.send(b"\r", "Stage the insertion", expect_output=b"2 imported bytes")
         session.expect_file(b"aXYd")
         session.send(F9, "Save the reviewed insertion", commit_path=destination)
@@ -2638,7 +2667,8 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(ESC, "Cancel the export prompt")
         if (directory / "cancel.hbp").exists():
             session.fail("canceling patch export created a destination")
-        session.send(F2 + b"one.hbp\r", "Export one byte without saving the source", commit_path=one)
+        session.send(F2 + bracketed_paste(b"ignored\r" + F9), "Reject pasted commands in patch export", expect_output=b"contains cont")
+        session.send(bracketed_paste(b"one.hbx") + LEFT + b"p\r", "Correct the patch path and export one byte", commit_path=one)
         session.expect_file(original, mtime_ns=mtime_ns)
         reproduced = directory / "one.bin"
         reproduce_patch(path, one, reproduced)
@@ -2648,7 +2678,9 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         if reproduced.read_bytes() != b"ABXDE" or data != b"X":
             session.fail("one-byte patch did not reproduce exactly one changed byte")
 
-        session.send(F2 + b"one.hbp\r", "Ask before replacing an existing patch")
+        session.send(F2 + PAGE_DOWN, "Open the patch path history", expect_output=b"History")
+        session.send(b"\r\r", "Recall the destination and ask before replacement", expect_output=b"File exists")
+        session.send(bracketed_paste(b"Y"), "Reject pasted replacement confirmation", require_output=False)
         session.send(ESC, "Cancel replacement and keep the exported patch")
         if one.read_bytes() != exported_bytes:
             session.fail("canceling replacement changed the patch bytes")

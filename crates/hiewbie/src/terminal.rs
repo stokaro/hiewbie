@@ -341,10 +341,7 @@ fn run_session(
                     Ok(()) => ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Patch)),
                     Err(error) => {
                         patch_export = None;
-                        ui.report_patch_export(staging::failure(
-                            error,
-                            "Patch export canceled; source unchanged",
-                        ));
+                        ui.patch_export_failed(error);
                     }
                 },
                 Progress::Import(..) => {
@@ -653,10 +650,7 @@ fn run_session(
                             ui.patch_export_progress("Preparing patch | Esc cancels");
                         }
                         Ok(None) => ui.confirm_patch_output(),
-                        Err(error) => ui.report_patch_export(staging::failure(
-                            error,
-                            "Patch export canceled; source unchanged",
-                        )),
+                        Err(error) => ui.patch_export_failed(error),
                     }
                 }
             }
@@ -979,6 +973,11 @@ struct Ui<S: ByteSource> {
     prompt_histories: [History<String>; 4],
     search_history: History<search::SearchQuery>,
     screen_history: History<String>,
+    save_copy_history: History<String>,
+    pending_copy_prompt: Option<save::CopyPrompt>,
+    block_read_histories: [History<String>; 3],
+    block_write_histories: [History<String>; 2],
+    patch_export_history: History<String>,
     assembly_history: History<String>,
     fill_assembly_history: History<String>,
     fill_history: History<BlockPattern>,
@@ -1042,6 +1041,11 @@ impl<S: ByteSource> Ui<S> {
             prompt_histories: Default::default(),
             search_history: History::default(),
             screen_history: History::default(),
+            save_copy_history: History::default(),
+            pending_copy_prompt: None,
+            block_read_histories: Default::default(),
+            block_write_histories: Default::default(),
+            patch_export_history: History::default(),
             assembly_history: History::default(),
             fill_assembly_history: History::default(),
             fill_history: History::default(),
@@ -1106,6 +1110,9 @@ impl<S: ByteSource> Ui<S> {
                 | Command::ReviewPatches
                 | Command::PreviewPeChecksum
                 | Command::ExportPatch
+                | Command::SaveCopy
+                | Command::ExportBlock
+                | Command::OpenBlockImport
         ) {
             self.pointed_low_nibble = false;
             if self.pending_nibble.take().is_some() {
@@ -1159,7 +1166,7 @@ impl<S: ByteSource> Ui<S> {
             Effect::Save => UiAction::Save,
             Effect::SaveCopy => {
                 self.clear_dialog_pointer();
-                self.save_display = Some(SaveDisplay::CopyPath(String::new()));
+                self.save_display = Some(SaveDisplay::CopyPath(save::CopyPrompt::default()));
                 UiAction::Continue
             }
             Effect::ExportBlock(range) => {
@@ -1363,10 +1370,18 @@ impl<S: ByteSource> Ui<S> {
         key: KeyEvent,
         read: impl FnOnce(usize) -> Result<String, &'static str>,
     ) -> bool {
-        if self.save_display.is_some() || self.reopen_required {
+        if self.reopen_required
+            || self.export_in_progress
+            || self.import_in_progress
+            || self.patch_export_in_progress
+        {
             return false;
         }
-        let limit = if let Some(prompt) = &self.screen_export {
+        let limit = if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
+            (!prompt.path.browsing_history()).then(|| prompt.path.limit())
+        } else if self.save_display.is_some() {
+            None
+        } else if let Some(prompt) = &self.screen_export {
             prompt.paste_limit()
         } else {
             match &self.dialog {
@@ -1383,6 +1398,9 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
                 Some(Dialog::Assembly(input)) => input.paste_limit(),
                 Some(Dialog::Fill(input)) => input.paste_limit(),
+                Some(Dialog::BlockRead(form)) => form.paste_limit(),
+                Some(Dialog::BlockWrite(form)) => form.paste_limit(),
+                Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 _ => None,
             }
         };
@@ -1402,6 +1420,17 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.mouse_map.reset_block_clicks();
+        if self.export_in_progress || self.import_in_progress || self.patch_export_in_progress {
+            return;
+        }
+        if let Some(SaveDisplay::CopyPath(prompt)) = &mut self.save_display
+            && !self.reopen_required
+        {
+            if !prompt.path.browsing_history() {
+                prompt.error = prompt.path.paste(data).err().map(str::to_owned);
+            }
+            return;
+        }
         if self.save_display.is_some() || self.reopen_required {
             self.reject_paste();
             return;
@@ -1426,6 +1455,9 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),
             Some(Dialog::Assembly(input)) => input.paste(data),
+            Some(Dialog::BlockRead(form)) => form.paste(data),
+            Some(Dialog::BlockWrite(form)) => form.paste(data),
+            Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::Fill(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -1446,10 +1478,6 @@ impl<S: ByteSource> Ui<S> {
         if matches!(self.dialog, Some(Dialog::PeChecksum(_))) {
             return;
         }
-        if matches!(self.dialog, Some(Dialog::Patches(_))) {
-            self.reject_patch_paste();
-            return;
-        }
         if !matches!(self.dialog, Some(Dialog::Calculator | Dialog::Assembly(_))) {
             self.clear_hex_entry();
         }
@@ -1462,6 +1490,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn save_failed(&mut self, error: SaveError) {
+        if self.pending_copy_prompt.is_some() {
+            self.report_copy_error(&error.to_string());
+            return;
+        }
         match error {
             SaveError::RecoveryRetained(error) => self.notice(format!(
                 "Save needs review. Run hiewbie --recovery FILE. {error}"
@@ -1523,8 +1555,13 @@ impl<S: ByteSource> Ui<S> {
             }
             return UiAction::Continue;
         }
-        if self.save_display.is_some() {
-            return self.save_key(key);
+        if self.save_display.is_some() || self.screen_export.is_some() {
+            if self.clipboard_key(key, clipboard::read) {
+                return UiAction::Continue;
+            }
+            if self.save_display.is_some() {
+                return self.save_key(key);
+            }
         }
         if let Some(prompt) = &mut self.screen_export {
             return match prompt.key(key, &self.screen_history) {
@@ -1787,10 +1824,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
-        if self.screen_export.is_some()
-            || matches!(self.save_display, Some(SaveDisplay::CopyPath(_)))
-        {
-            return true;
+        if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
+            return !prompt.path.browsing_history();
+        }
+        if let Some(prompt) = &self.screen_export {
+            return prompt.paste_limit().is_some();
         }
         if self.reopen_required
             || self.save_display.is_some()
@@ -1813,8 +1851,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Calculator) => self.calculator.has_caret(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::Integer(input)) => input.help.is_none(),
-            Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
-            Some(Dialog::BlockRead(form)) => !form.reviewing(),
+            Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
+            Some(Dialog::BlockRead(form)) => form.has_caret(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())

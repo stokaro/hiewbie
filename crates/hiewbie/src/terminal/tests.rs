@@ -147,6 +147,62 @@ fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
 }
 
 #[test]
+fn copy_path_failure_restores_the_caret_and_recall_never_submits() {
+    let mut ui = ui(b"AB");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let shortcut = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT);
+    ui.key(shortcut);
+    let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    assert!(ui.clipboard_key(paste, |_| Ok("café.bix".into())));
+    key(&mut ui, KeyCode::Left);
+    ui.paste("n\r\u{1b}[20~");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let before = terminal.get_cursor_position().unwrap();
+
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::SaveCopy("café.bix".into())
+    );
+    ui.save_failed(SaveError::Unsupported("This output already exists"));
+    assert!(ui.save_copy_history.latest().is_none());
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), before);
+    assert!(screen(&mut ui, 80, 25).contains("This output already exists"));
+    key(&mut ui, KeyCode::Char('n'));
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::SaveCopy("café.bin".into())
+    );
+    ui.save_copy_history.remember("previous.bin".into());
+    ui.pending_copy_prompt = None;
+    ui.key(shortcut);
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("previous.bin"));
+    assert_eq!(bytes(&mut ui), b"XB");
+    assert!(ui.editor.document().is_dirty());
+}
+
+#[test]
+fn unavailable_block_forms_do_not_discard_the_pending_hex_digit() {
+    let mut ui = ui(b"AB");
+    ui.dispatch(Command::SelectWholeBlock);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('5'));
+    for command in [Command::ExportBlock, Command::OpenBlockImport] {
+        assert_eq!(ui.dispatch(command), UiAction::Continue);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.pending_nibble, Some(5));
+        assert_eq!(bytes(&mut ui), b"AB");
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn hex_view_has_stable_dense_cells_at_eighty_columns() {
     let mut ui = ui(b"Hello\0world!\n\xffXYZ");
     let output = screen(&mut ui, 80, 8);

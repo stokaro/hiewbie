@@ -644,6 +644,12 @@ block-fill observations establish their initial fields and confirmation
 workflow. Original history, trim, and paste behavior in those fields
 remains unmeasured.
 
+The native Save Copy As, Read block, Write block, and Export patch fields
+also use hiewbie's field editing and history. The HIEW block observation
+establishes selected export transitions. Recovery copies and patch exports
+are hiewbie workflows. HIEW import field editing and file-field history
+remain unmeasured.
+
 H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,

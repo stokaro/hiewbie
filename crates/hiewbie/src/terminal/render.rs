@@ -521,19 +521,28 @@ impl<S: ByteSource> Ui<S> {
         if let Some(save) = &self.save_display {
             use super::SaveDisplay;
             let lines = match save {
-                SaveDisplay::CopyPath(path) => {
+                SaveDisplay::CopyPath(prompt) => {
                     let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
                     if body.height > 0 && body.width > 6 {
                         frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
                         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
-                        render_input_field(frame, field, path, true);
+                        prompt.path.render(frame, field, true, false);
                     }
                     if body.height > 1 {
                         frame.render_widget(
-                            Paragraph::new("Enter creates a new file | Esc cancels").style(PANEL),
+                            Paragraph::new(
+                                prompt
+                                    .error
+                                    .as_deref()
+                                    .unwrap_or("Enter creates a new file | Esc cancels"),
+                            )
+                            .style(PANEL),
                             row(body, 1),
                         );
                     }
+                    prompt
+                        .path
+                        .render_history(frame, area, &self.save_copy_history);
                     return;
                 }
                 SaveDisplay::Checkpoint { copied, total } => vec![
@@ -583,7 +592,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
-            browser.render(frame, area);
+            browser.render(frame, area, &self.patch_export_history);
             return;
         }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
@@ -592,7 +601,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             if !self.export_in_progress {
-                dialog.render(frame, area);
+                dialog.render(frame, area, &self.block_write_histories);
             }
             return;
         }
@@ -662,6 +671,7 @@ impl<S: ByteSource> Ui<S> {
                     frame,
                     area,
                     self.import_in_progress.then_some(&self.message),
+                    &self.block_read_histories,
                 );
             }
             Some(Dialog::Fill(input)) => super::fill::render_fill(
@@ -1588,19 +1598,6 @@ pub(super) fn render_edit_field(
     frame.render_widget(Paragraph::new(Line::from(spans)).style(style), field);
     if let Some(column) = caret_column {
         frame.set_cursor_position((field.x + column, field.y));
-    }
-}
-
-pub(super) fn render_input_field(frame: &mut Frame<'_>, field: Rect, input: &str, active: bool) {
-    if field.width == 0 {
-        return;
-    }
-    let entry = escaped_text(input);
-    let tail = visible_tail(&entry, field.width.saturating_sub(u16::from(active)));
-    let style = if active { SELECTED } else { PANEL };
-    frame.render_widget(Paragraph::new(tail).style(style), field);
-    if active {
-        frame.set_cursor_position((field.x + Span::raw(tail).width() as u16, field.y));
     }
 }
 

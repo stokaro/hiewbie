@@ -622,6 +622,9 @@ usual validation.
 | Screen export path | History records only completed exports. Paste accepts Unicode paths up to 4,096 UTF-8 bytes. The overwrite confirmation accepts explicit key presses. |
 | Code assembler and fill assembler | Separate histories for successfully staged Code instructions and instructions appended to a fill draft. Both fields start in insertion mode and accept printable ASCII source up to 256 bytes. Opening the Code assembler still seeds the current instruction. |
 | Block fill pattern | History records completed fills as bytes. Tab preserves those bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. |
+| Save Copy As | History records successfully published copies. A failed write restores the path and caret for correction. |
+| Read block | Separate histories for the source path, offset, and length of completed imports. Insert changes the destination placement. Ctrl+Insert changes typing mode in the focused field. Enter still advances to review or explicitly stages the reviewed range. |
+| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. Confirmations do not accept paste. |
 
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.

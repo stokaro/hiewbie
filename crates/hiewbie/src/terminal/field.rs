@@ -136,6 +136,126 @@ impl Field<char> {
     }
 }
 
+const FILE_PATH_LIMIT: usize = 4096;
+const FILE_NUMBER_LIMIT: usize = 64;
+
+/// One path or numeric field within a native file dialog.
+pub(super) struct FileField {
+    input: Field<char>,
+    history: Option<HistoryMenu>,
+    numeric: bool,
+}
+
+impl FileField {
+    pub(super) fn path() -> Self {
+        Self {
+            input: Field::default(),
+            history: None,
+            numeric: false,
+        }
+    }
+
+    pub(super) fn number() -> Self {
+        Self {
+            numeric: true,
+            ..Self::path()
+        }
+    }
+
+    pub(super) fn limit(&self) -> usize {
+        if self.numeric {
+            FILE_NUMBER_LIMIT
+        } else {
+            FILE_PATH_LIMIT
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.input.values().is_empty()
+    }
+
+    pub(super) fn text(&self) -> String {
+        self.input.text()
+    }
+
+    pub(super) fn browsing_history(&self) -> bool {
+        self.history.is_some()
+    }
+
+    pub(super) fn history_key(&mut self, key: KeyEvent, history: &History<String>) -> bool {
+        if self.browsing_history() {
+            if let Some(value) = history.pick(&mut self.history, key) {
+                self.input.set(value.chars().collect());
+            }
+        } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
+            self.history = history.menu();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn edit(&mut self, key: KeyEvent) -> Result<bool, &'static str> {
+        if self.input.edits(key) {
+            return Ok(true);
+        }
+        if let KeyCode::Char(ch) = key.code
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && !unsafe_terminal_character(ch)
+        {
+            if self.numeric && !ch.is_ascii() {
+                return Err("Use ASCII for offsets and lengths");
+            }
+            self.input.type_char(ch, self.limit())?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
+        let text = data?;
+        check_paste(text, self.limit())?;
+        if self.numeric && !text.is_ascii() {
+            return Err("Use ASCII for offsets and lengths");
+        }
+        self.input.put_text(text, self.limit())
+    }
+
+    pub(super) fn remember(&self, history: &mut History<String>) {
+        if !self.is_empty() {
+            history.remember(self.text());
+        }
+    }
+
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, active: bool, patterned: bool) {
+        use super::render::{ACTIVE_SEARCH_FIELD, PANEL, SELECTED, render_edit_field};
+        let style = match (active, patterned) {
+            (true, true) => ACTIVE_SEARCH_FIELD,
+            (true, false) => SELECTED,
+            (false, _) => PANEL,
+        };
+        render_edit_field(
+            frame,
+            area,
+            &self.text(),
+            (active && !self.browsing_history()).then_some(self.input.caret()),
+            style,
+            patterned,
+        );
+    }
+
+    pub(super) fn render_history(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        history: &History<String>,
+    ) {
+        if let Some(menu) = &self.history {
+            history.render(menu, frame, area, String::clone);
+        }
+    }
+}
+
 pub(super) fn check_paste(input: &str, limit: usize) -> Result<(), &'static str> {
     if input.len() > limit {
         Err("Paste exceeds the field limit")

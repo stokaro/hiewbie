@@ -12,10 +12,10 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::field::{FileField, History};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow,
-    render_patterned_field, row, text_table_surface,
+    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
 };
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
 use crate::hiew_xlt::TextTables;
@@ -38,8 +38,8 @@ pub(super) enum BlockField {
 
 pub(super) struct BlockWrite {
     range: FileRange,
-    file: String,
-    offset: String,
+    file: FileField,
+    offset: FileField,
     pub(super) focus: BlockField,
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
@@ -56,7 +56,7 @@ const OUTPUT_KEYS: &[super::modal_keys::Binding<()>] =
 
 impl BlockWrite {
     pub(super) fn functions(&self) -> &'static [super::modal_keys::Binding<()>] {
-        if self.focus == BlockField::File {
+        if self.focus == BlockField::File && self.has_caret() {
             OUTPUT_KEYS
         } else {
             &[]
@@ -70,8 +70,8 @@ impl BlockWrite {
         };
         Self {
             range,
-            file: String::new(),
-            offset: String::new(),
+            file: FileField::path(),
+            offset: FileField::number(),
             focus: BlockField::File,
             message,
             tables,
@@ -99,7 +99,33 @@ impl BlockWrite {
             .map(|_| "This XLT can map distinct source bytes to the same byte.")
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
+    pub(super) fn has_caret(&self) -> bool {
+        !self.confirming
+            && self
+                .focused_input()
+                .is_some_and(|(input, _)| !input.browsing_history())
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.focused_input()
+            .filter(|_| self.has_caret())
+            .map(|(input, _)| input.limit())
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret()
+            && let Some((input, _)) = self.input()
+        {
+            self.message = input.paste(data).err().map(str::to_owned);
+        }
+    }
+
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        histories: &[History<String>; 2],
+    ) {
         let surface = dialog_surface_with_tinted_shadow(
             frame,
             area,
@@ -138,10 +164,10 @@ impl BlockWrite {
             );
         }
         for (index, input, field, width) in [
-            (2, self.file.as_str(), BlockField::File, 54),
-            (3, self.offset.as_str(), BlockField::Offset, 21),
+            (2, &self.file, BlockField::File, 54),
+            (3, &self.offset, BlockField::Offset, 21),
         ] {
-            let active = self.focus == field;
+            let active = self.focus == field && !self.confirming;
             if index < content.height
                 && (index == 2 || self.focus != BlockField::File || !input.is_empty())
             {
@@ -151,14 +177,16 @@ impl BlockWrite {
                     content.width.saturating_sub(10).min(width),
                     1,
                 );
-                let style = if active { ACTIVE_SEARCH_FIELD } else { PANEL };
-                render_patterned_field(frame, field, input, style, active);
+                input.render(frame, field, active, true);
             }
         }
         if self.choosing_table() {
             self.render_tables(frame, area);
         } else {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
+        }
+        if let Some((input, index)) = self.focused_input() {
+            input.render_history(frame, area, &histories[index]);
         }
         if let Some(message) = self.message.as_deref().or_else(|| self.loss_warning()) {
             frame.render_widget(
@@ -204,7 +232,7 @@ impl BlockWrite {
     }
 
     fn parse_offset(&self) -> Result<ExportOffset, String> {
-        match self.offset.trim() {
+        match self.offset.text().trim() {
             "" => Ok(ExportOffset::Absolute(FileOffset::new(0))),
             "*" => Ok(ExportOffset::Append),
             value if value.starts_with(['+', '-', '.']) => {
@@ -222,7 +250,7 @@ impl BlockWrite {
         }
         Ok(BlockExportRequest {
             range: self.range,
-            path: PathBuf::from(&self.file),
+            path: PathBuf::from(self.file.text()),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
             format: self.selected_table().map_or(ExportFormat::Raw, |table| {
@@ -231,10 +259,18 @@ impl BlockWrite {
         })
     }
 
-    fn input(&mut self) -> Option<(&mut String, usize)> {
+    fn focused_input(&self) -> Option<(&FileField, usize)> {
         match self.focus {
-            BlockField::File => Some((&mut self.file, 4096)),
-            BlockField::Offset => Some((&mut self.offset, 64)),
+            BlockField::File => Some((&self.file, 0)),
+            BlockField::Offset => Some((&self.offset, 1)),
+            BlockField::Format => None,
+        }
+    }
+
+    fn input(&mut self) -> Option<(&mut FileField, usize)> {
+        match self.focus {
+            BlockField::File => Some((&mut self.file, 0)),
+            BlockField::Offset => Some((&mut self.offset, 1)),
             BlockField::Format => None,
         }
     }
@@ -273,6 +309,13 @@ impl BlockWrite {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn block_write_key(&mut self, mut dialog: BlockWrite, key: KeyEvent) -> UiAction {
         dialog.pointer.reset();
+        if !dialog.confirming
+            && let Some((input, index)) = dialog.input()
+            && input.history_key(key, &self.block_write_histories[index])
+        {
+            self.dialog = Some(Dialog::BlockWrite(dialog));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc && dialog.choosing_table() {
             dialog.focus = BlockField::Offset;
             dialog.selected = 0;
@@ -324,28 +367,13 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
                     dialog.change_field(true);
                 }
-                (KeyCode::Backspace, KeyModifiers::NONE) => {
-                    if let Some((input, _)) = dialog.input() {
-                        input.pop();
+                _ => {
+                    if let Some((input, _)) = dialog.input()
+                        && let Err(error) = input.edit(key)
+                    {
+                        dialog.message = Some(error.into());
                     }
                 }
-                _ if is_control_char(key, 'u') => {
-                    if let Some((input, _)) = dialog.input() {
-                        input.clear();
-                    }
-                }
-                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                    if !character.is_control() =>
-                {
-                    if let Some((input, limit)) = dialog.input() {
-                        if input.len() + character.len_utf8() <= limit {
-                            input.push(character);
-                        } else {
-                            dialog.message = Some("Input limit reached".into());
-                        }
-                    }
-                }
-                _ => {}
             }
         }
         self.dialog = Some(Dialog::BlockWrite(dialog));
@@ -385,7 +413,10 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn report_export_success(&mut self, bytes: u64) {
         self.export_in_progress = false;
-        self.dialog = None;
+        if let Some(Dialog::BlockWrite(dialog)) = self.dialog.take() {
+            dialog.file.remember(&mut self.block_write_histories[0]);
+            dialog.offset.remember(&mut self.block_write_histories[1]);
+        }
         self.notice(format!("Exported {bytes} block bytes"));
     }
 

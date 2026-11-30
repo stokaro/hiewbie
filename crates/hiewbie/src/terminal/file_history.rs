@@ -142,6 +142,10 @@ impl FileSession {
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);
         next.screen_history = std::mem::take(&mut ui.screen_history);
+        next.save_copy_history = std::mem::take(&mut ui.save_copy_history);
+        next.block_read_histories = std::mem::take(&mut ui.block_read_histories);
+        next.block_write_histories = std::mem::take(&mut ui.block_write_histories);
+        next.patch_export_history = std::mem::take(&mut ui.patch_export_history);
         next.assembly_history = std::mem::take(&mut ui.assembly_history);
         next.fill_assembly_history = std::mem::take(&mut ui.fill_assembly_history);
         next.fill_history = std::mem::take(&mut ui.fill_history);

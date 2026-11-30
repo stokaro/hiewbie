@@ -7,7 +7,8 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, render_patterned_field, row};
+use super::field::{FileField, History};
+use super::render::{PANEL, dialog_surface, row};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
 
 #[derive(Debug, Eq, PartialEq)]
@@ -19,7 +20,7 @@ pub(super) struct ImportRequest {
 }
 
 pub(super) struct BlockRead {
-    fields: [String; 3],
+    fields: [FileField; 3],
     focus: usize,
     placement: BlockPlacement,
     destination: FileOffset,
@@ -30,7 +31,7 @@ pub(super) struct BlockRead {
 impl BlockRead {
     pub(super) fn new(destination: FileOffset, insert: bool) -> Self {
         Self {
-            fields: Default::default(),
+            fields: [FileField::path(), FileField::number(), FileField::number()],
             focus: 0,
             placement: if insert {
                 BlockPlacement::Insert
@@ -53,14 +54,34 @@ impl BlockRead {
             return Err("Enter the input file path".into());
         }
         Ok(ImportRequest {
-            path: PathBuf::from(path),
-            start: number(offset)?.map_or(FileOffset::new(0), FileOffset::new),
-            len: number(len)?,
+            path: PathBuf::from(path.text()),
+            start: number(&offset.text())?.map_or(FileOffset::new(0), FileOffset::new),
+            len: number(&len.text())?,
             placement: self.placement,
         })
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, progress: Option<&str>) {
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then(|| self.fields[self.focus].limit())
+    }
+
+    pub(super) fn has_caret(&self) -> bool {
+        !self.reviewing() && !self.fields[self.focus].browsing_history()
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret() {
+            self.error = self.fields[self.focus].paste(data).err().map(str::to_owned);
+        }
+    }
+
+    pub(super) fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        progress: Option<&str>,
+        histories: &[History<String>; 3],
+    ) {
         let content = dialog_surface(
             frame,
             area,
@@ -90,7 +111,7 @@ impl BlockRead {
         } else {
             (
                 "  Hex offset and length | Blank length reads to EOF".into(),
-                "  Insert switches placement | Tab changes field",
+                "  Insert placement | Ctrl+Insert typing mode | Tab field",
             )
         };
         for (index, label) in [
@@ -116,7 +137,7 @@ impl BlockRead {
                 continue;
             }
             let active = !self.reviewing() && index == self.focus;
-            render_patterned_field(
+            input.render(
                 frame,
                 Rect::new(
                     content.x + 14,
@@ -124,11 +145,11 @@ impl BlockRead {
                     content.width - 14,
                     1,
                 ),
-                input,
-                if active { ACTIVE_SEARCH_FIELD } else { PANEL },
                 active,
+                true,
             );
         }
+        self.fields[self.focus].render_history(frame, area, &histories[self.focus]);
     }
 }
 
@@ -147,6 +168,12 @@ fn number(input: &str) -> Result<Option<u64>, String> {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn block_read_key(&mut self, mut form: BlockRead, key: KeyEvent) -> UiAction {
+        if !form.reviewing()
+            && form.fields[form.focus].history_key(key, &self.block_read_histories[form.focus])
+        {
+            self.dialog = Some(Dialog::BlockRead(form));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::CancelBlockImport;
         }
@@ -178,20 +205,17 @@ impl<S: ByteSource> Ui<S> {
                         BlockPlacement::Insert => BlockPlacement::Overwrite,
                     };
                 }
-                (KeyCode::Backspace, KeyModifiers::NONE) => {
-                    form.fields[form.focus].pop();
-                }
-                _ if is_control_char(key, 'u') => form.fields[form.focus].clear(),
-                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                    if !character.is_control() =>
-                {
-                    let field = &mut form.fields[form.focus];
-                    let limit = if form.focus == 0 { 4096 } else { 64 };
-                    if field.len() + character.len_utf8() <= limit {
-                        field.push(character);
+                _ => {
+                    let field_key =
+                        if (key.code, key.modifiers) == (KeyCode::Insert, KeyModifiers::CONTROL) {
+                            KeyEvent::new(KeyCode::Insert, KeyModifiers::NONE)
+                        } else {
+                            key
+                        };
+                    if let Err(error) = form.fields[form.focus].edit(field_key) {
+                        form.error = Some(error.into());
                     }
                 }
-                _ => {}
             }
             UiAction::Continue
         };
@@ -246,7 +270,11 @@ impl Ui<hiewbie::file::FileSource> {
             return;
         }
         self.import_in_progress = false;
-        self.dialog = None;
+        if let Some(Dialog::BlockRead(form)) = self.dialog.take() {
+            for (field, history) in form.fields.iter().zip(&mut self.block_read_histories) {
+                field.remember(history);
+            }
+        }
         if old_len != self.editor.document().len() {
             self.reset_structural_view();
         }
