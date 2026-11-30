@@ -315,6 +315,23 @@ one byte. Ctrl+Page Up and Ctrl+Page Down move by one displayed row in both
 layouts. Starting at byte 2 in the first wrapped line, the forward and backward
 chords moved to offset `51h` and back to 2.
 
+Ordinary Page Down at 80×25 advanced 23 displayed rows only when the
+destination still existed. In the 24-line fixture, it moved from offset
+zero to the start of line 24 and then stayed there. Ctrl+End showed the last
+page starting at line 2. Page Up from line 24 returned to zero. In the
+90-line fixture with wrapping on, Ctrl+End counted back 23 rows from EOF
+and placed the origin one byte into a physical line at 3393h. Up then moved
+to the start of that line at 3392h. An empty file started with wrapping on,
+and all the observed paging keys kept the offset at zero.
+
+A separate paging replay compared 55 frames per build across the three
+platforms described below. The 80×25 cases used empty, 24-line, and
+90-line files. The 100×35 case used 90 CR/LF lines with variable lengths.
+The replays matched Text body cells, body colors, and displayed offsets
+through single-row movements, ordinary paging, wrapping changes, and
+Ctrl+Home/End. The scrollbar and modifier function-key bar remain
+outside that comparison.
+
 The paired replay used HIEW 8.63 and hiewbie's `x86_64-pc-windows-gnu`
 build in an 80×25 Windows Server Core console. The same hiewbie source was
 built for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` and replayed

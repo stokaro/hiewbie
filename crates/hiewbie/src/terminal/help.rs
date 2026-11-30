@@ -550,7 +550,7 @@ const TEXT_MORE: &[Entry] = &[
     key("Ctrl-Left", "Scroll 20 columns to the left"),
     key("", "Move the wrapped origin one byte forward"),
     FIRST_BYTE,
-    LAST_BYTE,
+    key("Ctrl-End", "Show the last full page"),
     key("Ctrl-PgDn", "Scroll forward by one row"),
     key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),

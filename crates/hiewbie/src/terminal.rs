@@ -2063,6 +2063,9 @@ impl<S: ByteSource> Ui<S> {
                 self.open_analysis(AnalysisPage::Overview);
                 UiAction::Continue
             }
+            KeyCode::End if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
+                self.text_end()
+            }
             KeyCode::Home | KeyCode::End => {
                 let offset = if key.code == KeyCode::Home {
                     0

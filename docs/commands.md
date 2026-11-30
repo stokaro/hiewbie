@@ -570,9 +570,11 @@ keep the CP437 view and CR/LF default. The display hides a UTF-8 BOM and renders
 malformed bytes as PC glyphs. Raw navigation and edits continue to use byte
 offsets.
 
-Up and Down move the first visible row. Page Up and Page Down move one
-viewport. Ctrl+Page Up and Ctrl+Page Down move one displayed row. F2
-toggles wrapping. With wrapping off, Left and Right scroll horizontally,
+Up and Down move the first visible row. Page Up moves back one viewport,
+stopping at the beginning of the file. Page Down advances only when a full
+viewport step reaches another row. Ctrl+Page Up and Ctrl+Page Down move
+one displayed row. Ctrl+End starts the last page by counting displayed
+rows back from EOF at the current width. F2 toggles wrapping. With wrapping off, Left and Right scroll horizontally,
 Ctrl+Left and Ctrl+Right move in 20-column steps, and Home resets the column.
 Horizontal scrolling leaves the file offset unchanged. With wrapping on,
 Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.

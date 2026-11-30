@@ -109,7 +109,7 @@ impl TextOptions {
         Self {
             line_feed,
             line_feed_override: None,
-            wrap: !printable_text,
+            wrap: bytes.is_empty() || !printable_text,
             tabs: printable_text,
             detected: if utf8_text {
                 DetectedEncoding::Utf8
@@ -515,15 +515,16 @@ impl TextLayout<'_> {
     fn move_forward<S: ByteSource>(
         &self,
         document: &mut Document<S>,
-        mut offset: u64,
+        origin: u64,
         count: usize,
     ) -> Result<u64, Error> {
+        let mut offset = origin;
         let mut window = TextReadWindow::new(count, self.row_bytes());
         let length = document.len();
         for _ in 0..count {
             let next = offset + self.next(window.row(document, offset)?, offset) as u64;
             if next == offset || next >= length {
-                break;
+                return Ok(origin);
             }
             offset = next;
         }
@@ -552,25 +553,40 @@ impl TextLayout<'_> {
         Ok(offset)
     }
 
-    fn previous(&self, bytes: &[u8], at: usize, count: usize, start: u64) -> usize {
-        if count == 1 && self.options.wrap && !matches!(self.decoder, TextDecoder::Utf16(_)) {
-            let from = at.saturating_sub(self.columns);
-            let tail = &bytes[from..at];
-            if (!self.decoder.is_unicode() || tail.is_ascii())
-                && (!self.options.tabs || !tail.contains(&b'\t'))
-            {
-                // In a single-cell row, retain a mid-line anchor when reversing
-                // a wrap step. A physical line boundary can shorten that row.
-                let ending = (from.saturating_sub(1)..at).rev().find_map(|index| {
-                    let ending = self.line_ending(&bytes[index..at], start + index as u64);
-                    (ending != 0).then_some(index + ending)
-                });
-                match ending {
-                    None => return from,
-                    Some(row) if row < at => return row.max(from),
-                    _ => {}
-                }
+    fn previous_narrow(&self, bytes: &[u8], mut at: usize, count: usize) -> Option<usize> {
+        if matches!(self.decoder, TextDecoder::Utf16(_)) {
+            return None;
+        }
+        for _ in 0..count {
+            if at == 0 {
+                break;
             }
+            // Skip the preceding row's delimiter before measuring its content.
+            // Check two bytes first so Auto treats CRLF as one delimiter.
+            let end = (at.saturating_sub(2)..at)
+                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
+                .unwrap_or(at);
+            let from = end.saturating_sub(self.columns);
+            let tail = &bytes[from..end];
+            if (self.decoder.is_unicode() && !tail.is_ascii())
+                || (self.options.tabs && tail.contains(&b'\t'))
+            {
+                return None;
+            }
+            at = (from.saturating_sub(1)..end)
+                .rev()
+                .find_map(|index| {
+                    let ending = self.line_ending(&bytes[index..end], 0);
+                    (ending != 0).then_some(index + ending)
+                })
+                .map_or(from, |row| row.max(from));
+        }
+        Some(at)
+    }
+
+    fn previous(&self, bytes: &[u8], at: usize, count: usize, start: u64) -> usize {
+        if let Some(row) = self.previous_narrow(bytes, at, count) {
+            return row;
         }
         // If the read starts in an unfinished physical line, skip to the first
         // known boundary. With no boundary in range, align from the current row.
@@ -724,6 +740,20 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::LineFeed(selected));
     }
 
+    pub(super) fn text_end(&mut self) -> UiAction {
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let document = self.editor.document_mut();
+        let eof = document.len();
+        let offset = layout.move_backward(document, eof, self.visible_rows);
+        let found = offset.is_ok();
+        let action = self.apply_text_position(offset);
+        if found {
+            self.editor.reset_search_origin();
+        }
+        action
+    }
+
     fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
         let layout = self.text.layout(options);
         let cursor = self.editor.cursor().get();
@@ -733,7 +763,11 @@ impl<S: ByteSource> Ui<S> {
         } else {
             layout.move_forward(document, cursor, count)
         };
-        match next {
+        self.apply_text_position(next)
+    }
+
+    fn apply_text_position(&mut self, offset: Result<u64, Error>) -> UiAction {
+        match offset {
             Ok(next) => self.dispatch(Command::Goto(FileOffset::new(next))),
             Err(error) => {
                 self.notice(format!("Read failed: {error}"));

@@ -2089,6 +2089,57 @@ fn text_page_navigation_respects_display_height_and_the_unwrapped_line_limit() {
     assert_eq!(long.editor.cursor(), FileOffset::new(0));
 }
 
+#[test]
+fn text_page_down_requires_a_full_step_and_ctrl_end_shows_the_final_page() {
+    let mut empty = ui(b"");
+    empty.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut empty, 80, 25);
+    assert_eq!(empty.text.horizontal(), None);
+    key(&mut empty, KeyCode::PageDown);
+    control(&mut empty, KeyCode::End);
+    assert_eq!(empty.editor.cursor(), FileOffset::new(0));
+
+    let fixture = b"Short 000 characters\r\n".repeat(24);
+    let mut short = ui(&fixture);
+    short.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut short, 80, 25);
+    key(&mut short, KeyCode::PageDown);
+    assert_eq!(short.editor.cursor(), FileOffset::new(23 * 22));
+    key(&mut short, KeyCode::PageDown);
+    assert_eq!(short.editor.cursor(), FileOffset::new(23 * 22));
+    control(&mut short, KeyCode::End);
+    assert_eq!(short.editor.cursor(), FileOffset::new(22));
+    key(&mut short, KeyCode::PageDown);
+    assert_eq!(short.editor.cursor(), FileOffset::new(22));
+    key(&mut short, KeyCode::PageUp);
+    assert_eq!(short.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut short), fixture);
+}
+
+#[test]
+fn text_ctrl_end_counts_wrapped_rows_back_from_eof_at_the_current_width() {
+    let line = format!("{}\r\n", "A".repeat(159));
+    let fixture = line.repeat(90);
+    let mut ui = ui(fixture.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::End);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(67 * 161));
+
+    key(&mut ui, KeyCode::F(2));
+    control(&mut ui, KeyCode::End);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x3393));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x3392));
+
+    screen(&mut ui, 100, 35);
+    control(&mut ui, KeyCode::End);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(73 * 161 + 60));
+    key(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(73 * 161 + 60));
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
+}
+
 /// Independently generated PE32+ headers and bytes; no executable is distributed.
 fn pe_fixture() -> Vec<u8> {
     let mut bytes = vec![0; 0x400];
@@ -3310,9 +3361,12 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
 
 #[test]
 fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
-    let mut ui = ui(b"ABC\nabc\nAbC");
+    let mut fixture = b"ABC\nabc\nAbC\n".to_vec();
+    fixture.extend(b"Padding\n".repeat(22));
+    let mut ui = ui(&fixture);
     key(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::F(1));
+    screen(&mut ui, 80, 25);
     control(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "aBc");
@@ -3345,7 +3399,7 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
-    assert_eq!(bytes(&mut ui), b"ABC\nabc\nAbC");
+    assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
 
