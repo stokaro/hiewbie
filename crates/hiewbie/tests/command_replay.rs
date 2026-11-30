@@ -1,0 +1,130 @@
+use std::fs;
+use std::process::{Command, Output};
+
+use serde_json::{Value, json};
+
+fn hiewbie() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+}
+
+#[test]
+fn command_catalog_exposes_arguments_and_frontend_effects() {
+    let output = hiewbie().args(["--commands", "--json"]).output().unwrap();
+    assert!(output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["schema_version"], 1);
+    let commands = report["commands"].as_array().unwrap();
+    let find = |id: &str| commands.iter().find(|command| command["id"] == id).unwrap();
+    assert_eq!(find("file.save")["execution"], "frontend");
+    assert_eq!(
+        find("navigate.goto")["arguments"],
+        json!([{"name": "offset", "kind": "file-offset", "required": true}])
+    );
+    assert_eq!(
+        find("view.set-mode")["arguments"][0]["choices"],
+        json!(["text", "hex", "code"])
+    );
+    assert!(
+        !hiewbie()
+            .args(["--commands", "--dump"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn replay_applies_shared_commands_in_memory_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let script = directory.path().join("script.json");
+    fs::write(&source, b"ABCD").unwrap();
+    let source_mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let replay = |steps: Value, read_only: bool| -> Output {
+        fs::write(
+            &script,
+            json!({
+                "schema_version": 1,
+                "read_only": read_only,
+                "commands": steps,
+                "inspect": {"offset": 0, "length": 4}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap()
+    };
+    let result = replay(
+        json!([
+            {"id":"view.set-mode","arguments":{"mode":"hex"}},
+            {"id":"edit.begin"},
+            {"id":"navigate.goto","arguments":{"offset":"0x1"}},
+            {"id":"edit.write-byte","arguments":{"byte":254}},
+            {"id":"edit.undo"},
+            {"id":"edit.redo"}
+        ]),
+        false,
+    );
+    assert!(
+        result.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["commands_run"], 6);
+    assert_eq!(report["cursor"], "2");
+    assert_eq!(report["bytes"], json!([65, 254, 67, 68]));
+    assert_eq!(report["dirty"], true);
+
+    let filled = replay(
+        json!([
+            {"id":"view.set-mode","arguments":{"mode":"hex"}},
+            {"id":"block.select-all"},
+            {"id":"block.fill","arguments":{"pattern":[127, 1]}}
+        ]),
+        false,
+    );
+    assert!(
+        filled.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&filled.stderr)
+    );
+    let report: Value = serde_json::from_slice(&filled.stdout).unwrap();
+    assert_eq!(report["bytes"], json!([127, 1, 127, 1]));
+    assert_eq!(report["dirty"], true);
+
+    for (steps, read_only, diagnostic) in [
+        (
+            json!([{"id":"edit.begin"},{"id":"file.save"}]),
+            false,
+            "requires a frontend",
+        ),
+        (json!([{"id":"edit.begin"}]), true, "read-only"),
+        (
+            json!([{"id":"edit.write-byte","arguments":{"byte":256}}]),
+            false,
+            "expected u8",
+        ),
+        (
+            Value::Array(vec![json!({"id":"view.cycle-mode"}); 257]),
+            false,
+            "exceeds 256 commands",
+        ),
+    ] {
+        let result = replay(steps, read_only);
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr).contains(diagnostic));
+    }
+    assert_eq!(fs::read(&source).unwrap(), b"ABCD");
+    assert_eq!(
+        fs::metadata(&source).unwrap().modified().unwrap(),
+        source_mtime
+    );
+}

@@ -1,6 +1,7 @@
 //! Native command-line entry point. File bytes and commands live in the shared core.
 
 mod capability_output;
+mod command_output;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
@@ -40,8 +41,12 @@ Options:
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
+      --key-report    Inspect terminal key delivery without opening a file
       --capabilities  Report compiled features, backends, and limitations
-      --json          Emit capability schema v1 JSON (with --capabilities)
+      --commands      List semantic command IDs and argument schemas
+      --json          Emit a schema v1 report (with --capabilities or --commands)
+      --replay-commands SCRIPT FILE  Replay semantic commands in memory
+      --macro SCRIPT  Replay a portable JSON macro when opening a file
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
       --entry         Start at the parsed entry point; conflicts with --offset
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
@@ -61,6 +66,8 @@ Capability reporting accepts no files or inspection options.
 Examples:
   hiewbie program.bin
   hiewbie --capabilities --json
+  hiewbie --commands --json
+  hiewbie --replay-commands scenario.json program.bin
   hiewbie --read-only program.bin
   hiewbie --dump --offset 0x100 program.bin
   hiewbie --dump --offset 256t program.bin
@@ -92,7 +99,7 @@ Edit: F9/Ctrl+S saves; Esc discards; Tab switches hex/ASCII entry;
       Backspace cancels an incomplete hex digit first.
 View Esc quits and restores the opening modification time after a save.
 View F10 quits with the current modification time.
-F1 opens help. Bracketed paste is rejected.
+F1 opens help. Supported prompts accept bracketed paste as data.
 
 PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
@@ -134,6 +141,7 @@ struct Options {
     structure_page: usize,
     section_page: usize,
     ini: Option<PathBuf>,
+    startup_macro: Option<PathBuf>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -147,8 +155,16 @@ enum RecoveryAction {
 enum Invocation {
     Help,
     Version,
+    KeyReport,
     Capabilities {
         json: bool,
+    },
+    Commands {
+        json: bool,
+    },
+    ReplayCommands {
+        script: PathBuf,
+        source: PathBuf,
     },
     Browse {
         read_only: bool,
@@ -161,8 +177,38 @@ enum Invocation {
     },
 }
 
+#[derive(Clone, Copy)]
+enum Report {
+    Capabilities,
+    Commands,
+}
+
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
+    if args
+        .peek()
+        .is_some_and(|argument| argument == "--key-report")
+    {
+        args.next();
+        return if args.next().is_none() {
+            Ok(Invocation::KeyReport)
+        } else {
+            Err("--key-report must be used by itself".into())
+        };
+    }
+    if args
+        .peek()
+        .is_some_and(|argument| argument == "--replay-commands")
+    {
+        args.next();
+        let (Some(script), Some(source), None) = (args.next(), args.next(), args.next()) else {
+            return Err("--replay-commands requires exactly SCRIPT and FILE".into());
+        };
+        return Ok(Invocation::ReplayCommands {
+            script: script.into(),
+            source: source.into(),
+        });
+    }
     let mut paths = Vec::new();
     let mut read_only = false;
     let mut output = None;
@@ -177,8 +223,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut structure_page = None;
     let mut section_page = None;
     let mut ini = None;
+    let mut startup_macro = None;
     let mut positional_only = false;
-    let mut capabilities = false;
+    let mut report = None;
     let mut json = false;
 
     while let Some(arg) = args.next() {
@@ -190,12 +237,22 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--help" | "-h") => return Ok(Invocation::Help),
                 Some("--version" | "-V") => return Ok(Invocation::Version),
-                Some("--capabilities") => {
-                    if capabilities {
-                        return Err("--capabilities may be supplied only once".into());
+                Some("--key-report") => return Err("--key-report must be used by itself".into()),
+                Some("--capabilities" | "--commands") => {
+                    let selected = if arg == "--commands" {
+                        Report::Commands
+                    } else {
+                        Report::Capabilities
+                    };
+                    if report.replace(selected).is_some() {
+                        return Err("select one of --capabilities and --commands once".into());
                     }
-                    capabilities = true;
                     continue;
+                }
+                Some("--replay-commands") => {
+                    return Err(
+                        "--replay-commands must be followed by SCRIPT and FILE alone".into(),
+                    );
                 }
                 Some("--json") => {
                     if json {
@@ -249,6 +306,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     set_once(&mut recovery, RecoveryAction::Clear, "recovery action")?;
                     continue;
                 }
+                Some("--macro") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--macro requires a script path")?;
+                    set_once(&mut startup_macro, PathBuf::from(path), "--macro")?;
+                    continue;
+                }
                 Some("--ini") => {
                     let path = args
                         .next()
@@ -271,6 +336,19 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 let (flag, inline) = argument
                     .split_once('=')
                     .map_or((argument, None), |(flag, value)| (flag, Some(value)));
+                if flag.eq_ignore_ascii_case("/macro0") && inline.is_some() {
+                    return Err(
+                        "Legacy /MACRO0 scripts are unavailable; use --macro with hiewbie JSON"
+                            .into(),
+                    );
+                }
+                if flag == "--macro" {
+                    let path = inline
+                        .filter(|value| !value.is_empty())
+                        .ok_or("--macro requires a script path")?;
+                    set_once(&mut startup_macro, PathBuf::from(path), "--macro")?;
+                    continue;
+                }
                 if flag == "--ini" || inline.is_some() && flag.eq_ignore_ascii_case("/ini") {
                     let path = inline
                         .filter(|value| !value.is_empty())
@@ -389,7 +467,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || structure_page.is_some()
             || section_page.is_some()
             || ini.is_some()
-            || capabilities
+            || startup_macro.is_some()
+            || report.is_some()
             || json
         {
             return Err("a recovery action cannot be combined with other options".into());
@@ -400,7 +479,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Ok(Invocation::Recovery { action, source });
     }
 
-    if capabilities {
+    if let Some(report) = report {
         if !paths.is_empty()
             || read_only
             || output.is_some()
@@ -414,16 +493,32 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || structure_page.is_some()
             || section_page.is_some()
             || ini.is_some()
+            || startup_macro.is_some()
         {
-            return Err("--capabilities does not accept files or inspection options".into());
+            let flag = match report {
+                Report::Capabilities => "--capabilities",
+                Report::Commands => "--commands",
+            };
+            return Err(format!(
+                "{flag} does not accept files or inspection options"
+            ));
         }
-        return Ok(Invocation::Capabilities { json });
+        return Ok(match report {
+            Report::Capabilities => Invocation::Capabilities { json },
+            Report::Commands => Invocation::Commands { json },
+        });
     }
     if json {
-        return Err("--json requires --capabilities".into());
+        return Err("--json requires --capabilities or --commands".into());
     }
     if ini.is_some() && output.is_some() {
         return Err("--ini applies to interactive viewing".into());
+    }
+    if startup_macro.is_some() && output.is_some() {
+        return Err("--macro applies to interactive viewing".into());
+    }
+    if startup_macro.is_some() && paths.is_empty() {
+        return Err("--macro requires an explicit input file".into());
     }
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
@@ -475,6 +570,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         structure_page: structure_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
         ini,
+        startup_macro,
     }))
 }
 
@@ -552,6 +648,16 @@ fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), 
 }
 
 fn run(options: Options) -> Result<(), String> {
+    let startup_macro = options
+        .startup_macro
+        .as_deref()
+        .map(command_output::read_script)
+        .transpose()?;
+    if let Some(script) = &startup_macro {
+        script
+            .prepare()
+            .map_err(|error| format!("startup macro: {error}"))?;
+    }
     let source = FileSource::open(&options.path).map_err(|error| {
         format!(
             "cannot open {}: {error}",
@@ -633,6 +739,7 @@ fn run(options: Options) -> Result<(), String> {
         options.read_only,
         options.additional_paths,
         options.ini.as_deref(),
+        startup_macro,
     )
 }
 
@@ -641,6 +748,7 @@ fn run_terminal(
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     ini: Option<&std::path::Path>,
+    startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --symbols, --imports, or --exports for noninteractive inspection".into());
@@ -652,6 +760,7 @@ fn run_terminal(
         additional_paths,
         settings,
         hiew_xlt::load(ini),
+        startup_macro,
     )
     .map_err(|error| format!("terminal error: {error}"))
 }
@@ -1072,6 +1181,13 @@ fn main() -> ExitCode {
             println!("hiewbie {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
+        Ok(Invocation::KeyReport) => {
+            if io::stdin().is_terminal() && io::stdout().is_terminal() {
+                terminal::key_report().map_err(|error| format!("terminal key report: {error}"))
+            } else {
+                Err("--key-report requires terminal input and output".into())
+            }
+        }
         Ok(Invocation::Capabilities { json }) => {
             match capability_output::write(json, &mut io::stdout().lock()) {
                 Ok(()) => Ok(()),
@@ -1079,8 +1195,18 @@ fn main() -> ExitCode {
                 Err(error) => Err(format!("cannot print capabilities: {error}")),
             }
         }
+        Ok(Invocation::Commands { json }) => {
+            match command_output::write_catalog(json, &mut io::stdout().lock()) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                Err(error) => Err(format!("cannot print commands: {error}")),
+            }
+        }
+        Ok(Invocation::ReplayCommands { script, source }) => {
+            command_output::replay(&script, &source, &mut io::stdout().lock())
+        }
         Ok(Invocation::Browse { read_only, ini }) => {
-            run_terminal(None, read_only, Vec::new(), ini.as_deref())
+            run_terminal(None, read_only, Vec::new(), ini.as_deref(), None)
         }
         Ok(Invocation::Run(options)) => run(options),
         Ok(Invocation::Recovery { action, source }) => run_recovery(action, &source),
@@ -1136,6 +1262,25 @@ mod tests {
     }
 
     #[test]
+    fn startup_macro_requires_an_explicit_interactive_target() {
+        for command in [
+            &["--macro", "script.json"][..],
+            &["--macro", "script.json", "--dump", "input.bin"],
+            &["--macro", "script.json", "--macro=b.json", "input.bin"],
+            &["/MACRO0=reference.macro", "input.bin"],
+        ] {
+            assert!(args(command).is_err(), "accepted {command:?}");
+        }
+        let Invocation::Run(options) =
+            args(&["--macro=script.json", "--offset", "10", "input.bin"]).unwrap()
+        else {
+            panic!("expected interactive options");
+        };
+        assert_eq!(options.startup_macro, Some(PathBuf::from("script.json")));
+        assert_eq!(options.offset.as_deref(), Some("10"));
+    }
+
+    #[test]
     fn cli_preserves_filenames_and_offset_expression() {
         assert_eq!(
             args(&["--dump", "--offset=256t", "-r", "--", "-a b.bin"]).unwrap(),
@@ -1154,6 +1299,7 @@ mod tests {
                 structure_page: 0,
                 section_page: 0,
                 ini: None,
+                startup_macro: None,
             })
         );
     }

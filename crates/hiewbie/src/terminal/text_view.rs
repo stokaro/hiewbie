@@ -14,6 +14,7 @@ use ratatui::widgets::Paragraph;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
+use super::modal_keys::{self, Binding};
 use super::render::{FOCUSED_ROW, HEADER, MARK, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
@@ -32,6 +33,28 @@ pub(super) enum LineFeed {
     Lf,
     Null,
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum LineFeedAction {
+    Select(LineFeed),
+    Next,
+}
+
+pub(super) const LINE_FEED_KEYS: &[Binding<LineFeedAction>] = &[
+    Binding::new(
+        1,
+        LineFeed::LABELS[0],
+        LineFeedAction::Select(LineFeed::CrLf),
+    ),
+    Binding::new(2, LineFeed::LABELS[1], LineFeedAction::Select(LineFeed::Cr)),
+    Binding::new(3, LineFeed::LABELS[2], LineFeedAction::Select(LineFeed::Lf)),
+    Binding::new(
+        4,
+        LineFeed::LABELS[3],
+        LineFeedAction::Select(LineFeed::Null),
+    ),
+    Binding::new(6, "Next", LineFeedAction::Next),
+];
 
 impl LineFeed {
     const ALL: [Self; 4] = [Self::CrLf, Self::Cr, Self::Lf, Self::Null];
@@ -619,21 +642,26 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
-    pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
+    pub(super) fn toggle_text_wrap(&mut self) -> UiAction {
         let mut options = self.text_options();
+        options.wrap = !options.wrap;
+        self.text.horizontal = 0;
+        self.text.options = Some(options);
+        UiAction::Continue
+    }
+
+    pub(super) fn open_text_line_feed(&mut self) -> UiAction {
+        let options = self.text_options();
+        let decoder = self.text.encoding.decoder(options.detected);
+        self.dialog = Some(Dialog::LineFeed(options.line_feed_for(decoder)));
+        UiAction::Continue
+    }
+
+    pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
+        let options = self.text_options();
         let column = &mut self.text.horizontal;
         match code {
-            KeyCode::F(2) => {
-                options.wrap = !options.wrap;
-                *column = 0;
-                self.text.options = Some(options);
-            }
             KeyCode::F(3) => {}
-            KeyCode::F(6) => {
-                let decoder = self.text.encoding.decoder(options.detected);
-                self.dialog = Some(Dialog::LineFeed(options.line_feed_for(decoder)));
-            }
-            KeyCode::F(8) => self.open_text_encoding(false),
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
             KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
             KeyCode::Home if !options.wrap => *column = 0,
@@ -654,9 +682,7 @@ impl<S: ByteSource> Ui<S> {
         let index = selected.index();
         if key.modifiers.is_empty() {
             let choice = match key.code {
-                KeyCode::F(number @ 1..=4) => Some(usize::from(number - 1)),
-                KeyCode::Enter => Some(index),
-                KeyCode::F(6) => Some((index + 1) % LineFeed::ALL.len()),
+                KeyCode::Enter => Some(LineFeed::ALL[index]),
                 KeyCode::Up => {
                     selected = LineFeed::ALL[index.saturating_sub(1)];
                     None
@@ -665,11 +691,16 @@ impl<S: ByteSource> Ui<S> {
                     selected = LineFeed::ALL[(index + 1).min(LineFeed::ALL.len() - 1)];
                     None
                 }
-                _ => None,
+                _ => modal_keys::action(LINE_FEED_KEYS, key)
+                    .and_then(Result::ok)
+                    .map(|action| match action {
+                        LineFeedAction::Select(mode) => mode,
+                        LineFeedAction::Next => LineFeed::ALL[(index + 1) % LineFeed::ALL.len()],
+                    }),
             };
-            if let Some(index) = choice {
+            if let Some(mode) = choice {
                 let mut options = self.text_options();
-                options.line_feed_override = Some(LineFeed::ALL[index]);
+                options.line_feed_override = Some(mode);
                 self.text.options = Some(options);
                 return;
             }

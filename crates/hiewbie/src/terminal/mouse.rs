@@ -1,6 +1,5 @@
 //! Hit targets derived from the byte and instruction cells in the last frame.
 
-use std::io;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -11,37 +10,6 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Position, Rect};
 
 use super::{Command, Dialog, EntryColumn, ModeChoice, Ui, UiAction};
-
-pub(super) fn capture(enable: bool) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        use ratatui::crossterm::{
-            event::{DisableMouseCapture, EnableMouseCapture},
-            execute,
-        };
-
-        if enable {
-            execute!(io::stdout(), EnableMouseCapture)
-        } else {
-            execute!(io::stdout(), DisableMouseCapture)
-        }
-    }
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-
-        // Normal tracking sends button and wheel reports without idle motion.
-        // SGR coordinates also work in wide terminals.
-        let modes: &[u8] = if enable {
-            b"\x1b[?1000h\x1b[?1006h"
-        } else {
-            b"\x1b[?1006l\x1b[?1000l"
-        };
-        let mut output = io::stdout().lock();
-        output.write_all(modes)?;
-        output.flush()
-    }
-}
 
 #[derive(Default)]
 pub(super) struct MouseMap {
@@ -232,6 +200,9 @@ impl MouseMap {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn mouse(&mut self, event: MouseEvent) -> Option<UiAction> {
+        if self.macro_replay.is_some() {
+            return None;
+        }
         self.mouse_at(event, Instant::now())
     }
 
@@ -265,7 +236,10 @@ impl<S: ByteSource> Ui<S> {
         if self.dialog.is_some() {
             return self.dialog_mouse(event, std::time::Instant::now());
         }
-        if !event.modifiers.is_empty() || !self.mouse_map.accepts(position) {
+        if !event.modifiers.is_empty()
+            || !self.held_modifiers.is_empty()
+            || !self.mouse_map.accepts(position)
+        {
             return None;
         }
 
@@ -299,6 +273,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn clear_dialog_pointer(&mut self) {
+        self.shortcut_pointer = ListPointer::default();
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
             dialog.pointer.reset();
         }
@@ -326,6 +301,21 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             });
+        }
+        if matches!(
+            self.dialog,
+            Some(
+                Dialog::KeyHints(_)
+                    | Dialog::CommandIndex(_)
+                    | Dialog::Macro(_)
+                    | Dialog::License(_)
+            )
+        ) {
+            return matches!(
+                self.shortcut_pointer.gesture(event, now),
+                Some(ListGesture::Close)
+            )
+            .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
             return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))

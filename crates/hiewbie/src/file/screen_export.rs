@@ -1,7 +1,6 @@
 use super::*;
 
-/// Maximum encoded size of a single screen snapshot.
-pub const MAX_SCREEN_BYTES: usize = 1024 * 1024;
+pub use hiewbie_core::screen::MAX_SCREEN_BYTES;
 
 /// A resolved destination bound to the file seen when the user submitted it.
 #[derive(Debug)]
@@ -51,18 +50,19 @@ impl ScreenDestination {
 
     /// Save through a sibling temporary file. A file created after preparation
     /// remains untouched. Existing outputs must still be the confirmed file.
-    pub fn write(self, text: &str, confirmed: bool) -> Result<(), SaveError> {
-        self.write_with_publication(text, confirmed, &Publication::default())
+    pub fn write(self, output: impl AsRef<[u8]>, confirmed: bool) -> Result<(), SaveError> {
+        self.write_with_publication(output, confirmed, &Publication::default())
     }
 
     pub fn write_with_publication(
         self,
-        text: &str,
+        output: impl AsRef<[u8]>,
         confirmed: bool,
         publication: &Publication,
     ) -> Result<(), SaveError> {
         publication.check_canceled()?;
-        if text.is_empty() || text.len() > MAX_SCREEN_BYTES {
+        let output = output.as_ref();
+        if output.is_empty() || output.len() > MAX_SCREEN_BYTES {
             return Err(SaveError::Unsupported(
                 "screen output is empty or too large",
             ));
@@ -82,10 +82,7 @@ impl ScreenDestination {
                 .prefix(".hiewbie-screen-")
                 .tempfile_in(parent),
         )?;
-        save_io(
-            "writing the screen output",
-            temporary.write_all(text.as_bytes()),
-        )?;
+        save_io("writing the screen output", temporary.write_all(output))?;
         if let Some(previous) = &self.previous {
             let metadata = previous.check_save_policy()?;
             check_replacement_owner(&temporary, &metadata)?;

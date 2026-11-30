@@ -219,3 +219,60 @@ fn assembler_reseeds_observed_far_forms_without_reencoding_different_bytes() {
         assert!(!ui.editor.document().is_dirty());
     }
 }
+
+#[test]
+fn assembler_keeps_pasted_source_caret_and_history_inside_the_prompt() {
+    let original = [0x90; 4];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::PageUp);
+    let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert_eq!(limit, hiewbie_core::assembly::MAX_SOURCE_BYTES);
+        Ok("in3".into())
+    }));
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::End);
+    type_text(&mut ui, "bad");
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Left);
+    }
+    ui.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
+    assert!(screen(&mut ui, 80, 25).contains("int3░"));
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let caret = terminal.get_cursor_position().unwrap();
+    key(&mut ui, KeyCode::F(1));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, |_| panic!("Help must not inspect the clipboard")));
+    key(&mut ui, KeyCode::Esc);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+
+    ui.paste("bad\r\u{1b}[20~");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("int3░"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0xcc, 0x90, 0x90, 0x90]);
+
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains(" History "));
+    assert!(!ui.has_input_caret());
+    ui.paste("int3");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("nop░"));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0xcc, 0x90, 0x90, 0x90]);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0xcc, 0xcc, 0x90, 0x90]);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+}

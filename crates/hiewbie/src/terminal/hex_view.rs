@@ -178,6 +178,8 @@ impl<S: ByteSource> Ui<S> {
         let bookmarks: String;
         let state = if self.reopen_required {
             "REOPEN  "
+        } else if self.editor.is_recording() {
+            "RECORD  "
         } else if self.editor.is_editing() && self.editor.is_inserting() {
             "INSERT  "
         } else if self.editor.is_editing() {

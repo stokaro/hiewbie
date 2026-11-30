@@ -5,73 +5,89 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use crate::terminal::render::{PANEL, dialog_surface_layout};
+use crate::terminal::field::{Field, History, HistoryMenu, check_paste};
+use crate::terminal::render::{PANEL, dialog_surface_layout, render_edit_field};
 
 const MAX_PATTERN: usize = 40;
 const FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 
 pub(super) struct FilterInput {
-    pattern: String,
-    cursor: usize,
-    insert: bool,
+    pattern: Field<char>,
+    menu: Option<HistoryMenu>,
+    error: Option<&'static str>,
 }
 
 impl FilterInput {
     pub(super) fn new(pattern: &str) -> Self {
         Self {
-            pattern: pattern.to_owned(),
-            cursor: pattern.len(),
-            insert: false,
+            pattern: Field::new(pattern.chars().collect()),
+            menu: None,
+            error: None,
         }
     }
 
     pub(super) fn finish(self) -> String {
-        if self.pattern.is_empty() {
+        if self.pattern.values().is_empty() {
             "*".into()
         } else {
-            self.pattern
+            self.pattern.text()
         }
     }
 
-    pub(super) fn edit(&mut self, key: KeyEvent) {
+    pub(super) fn has_caret(&self) -> bool {
+        self.menu.is_none()
+    }
+
+    pub(super) fn edit(&mut self, key: KeyEvent, history: &History<String>) {
+        if self.menu.is_some() {
+            if let Some(value) = history.pick(&mut self.menu, key) {
+                self.pattern.set(value.chars().collect());
+                self.error = None;
+            }
+            return;
+        }
         match (key.code, key.modifiers) {
-            (KeyCode::End, KeyModifiers::CONTROL) | (KeyCode::Char('x'), KeyModifiers::ALT) => {
-                self.pattern.truncate(self.cursor)
-            }
-            (KeyCode::Home, KeyModifiers::NONE) => self.cursor = 0,
-            (KeyCode::End, KeyModifiers::NONE) => self.cursor = self.pattern.len(),
-            (KeyCode::Left, KeyModifiers::NONE) => self.cursor = self.cursor.saturating_sub(1),
-            (KeyCode::Right, KeyModifiers::NONE) => {
-                self.cursor = (self.cursor + 1).min(self.pattern.len());
-            }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
-            (KeyCode::Backspace, KeyModifiers::NONE) if self.cursor > 0 => {
-                self.cursor -= 1;
-                self.pattern.remove(self.cursor);
-            }
-            (KeyCode::Delete, KeyModifiers::NONE) if self.cursor < self.pattern.len() => {
-                self.pattern.remove(self.cursor);
-            }
-            (KeyCode::PageUp, KeyModifiers::NONE) => {
-                self.pattern.clear();
-                self.cursor = 0;
-            }
+            (KeyCode::PageDown, KeyModifiers::NONE) => self.menu = history.menu(),
             (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                if character.is_ascii_graphic() || character == ' ' =>
+                if mask_character(character) =>
             {
-                if !self.insert && self.cursor < self.pattern.len() {
-                    self.pattern.remove(self.cursor);
-                } else if self.pattern.len() == MAX_PATTERN {
-                    return;
-                }
-                self.pattern.insert(self.cursor, character);
-                self.cursor += 1;
+                self.error = self.pattern.type_char(character, MAX_PATTERN).err();
             }
+            _ if self.pattern.edits(key) => self.error = None,
             _ => {}
         }
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, show_caret: bool) -> Rect {
+    pub(super) fn clipboard_key(&mut self, key: KeyEvent) -> bool {
+        use crate::terminal::clipboard;
+
+        let limit = self.has_caret().then_some(MAX_PATTERN);
+        let Some(result) = clipboard::request(key, limit, clipboard::read) else {
+            return false;
+        };
+        self.paste(result.as_deref().map_err(|&error| error));
+        true
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        self.error = data
+            .and_then(|text| {
+                check_paste(text, MAX_PATTERN)?;
+                if !text.chars().all(mask_character) {
+                    return Err("Paste requires an ASCII filename mask");
+                }
+                self.pattern.put_text(text, MAX_PATTERN)
+            })
+            .err();
+    }
+
+    pub(super) fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        show_caret: bool,
+        history: &History<String>,
+    ) -> Rect {
         let center = Rect::new(
             area.x,
             area.y.saturating_add(1),
@@ -82,7 +98,7 @@ impl FilterInput {
             frame,
             center,
             48,
-            5,
+            5 + u16::from(self.error.is_some()),
             Line::raw("Enter filter").centered(),
             PANEL,
         );
@@ -90,20 +106,25 @@ impl FilterInput {
         if body.is_empty() {
             return surface.close;
         }
-        let width = usize::from(body.width);
-        let first = self.cursor.saturating_sub(width - 1);
-        let last = self.pattern.len().min(first + width);
-        let input = &self.pattern[first..last];
-        let shaded = "░".repeat(width - input.len());
-        frame.render_widget(
-            Paragraph::new(format!("{input}{shaded}")).style(FIELD),
-            body,
-        );
-        if show_caret {
-            frame.set_cursor_position((body.x + (self.cursor - first) as u16, body.y));
+        let text = self.pattern.text();
+        let caret = (show_caret && self.has_caret()).then_some(self.pattern.caret());
+        let field = Rect::new(body.x, body.y, body.width, 1);
+        render_edit_field(frame, field, &text, caret, FIELD, true);
+        if let Some(error) = self.error {
+            let row = Rect::new(body.x, body.y + 1, body.width, 1);
+            if row.bottom() <= body.bottom() {
+                frame.render_widget(Paragraph::new(error).style(PANEL), row);
+            }
+        }
+        if let Some(menu) = &self.menu {
+            history.render(menu, frame, area, Clone::clone);
         }
         surface.close
     }
+}
+
+fn mask_character(character: char) -> bool {
+    character.is_ascii_graphic() || character == ' '
 }
 
 pub(super) fn matches(pattern: &str, name: &str) -> bool {

@@ -1,0 +1,25 @@
+# Crossterm source
+
+Source is the published Crossterm 0.29.0 archive at
+[revision 36d95b26](https://github.com/crossterm-rs/crossterm/tree/36d95b26a26e64b0f8c12edfe11f410a6d56a812).
+The registry archive SHA-256 is
+`d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b`.
+The source retains the published [MIT license](LICENSE). Native packages carry
+the same notice through `THIRD_PARTY_NOTICES.md`.
+
+The vendored package keeps the library sources, readme, and runtime manifest.
+Upstream examples and development-only dependencies are omitted. Text line
+endings use LF, and trailing whitespace in the readme was removed.
+
+The local extension in `src/event/key_wire.rs` attaches bounded shortcut bytes
+to the decoded event from the existing Unix reader. Both upstream readers call
+the same hook. The normal event API continues to return the same events. Only
+the synchronous key report enables capture, and paste and ordinary typing are
+excluded before capture. The native editor and the Ratatui backend share this
+single package through the workspace patch.
+
+The Unix descriptor helper also removes redundant parentheses from an
+otherwise identical closure to keep path-dependency builds warning-free.
+
+The default Unix Mio reader propagates terminal read errors and EOF. It
+continues to retry `Interrupted` and return to the poll loop on `WouldBlock`.

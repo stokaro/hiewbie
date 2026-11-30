@@ -13,6 +13,21 @@ Hex accepts two digits per byte or ASCII after Tab. Decode accepts an
 instruction through Enter or F2. F9 prepares a patched download. The browser
 writes the copy through its download flow. The selected input and the edit
 transaction stay available, and Esc discards the edit.
+Alt+P or Help's **Save screen** offers a separate `.screen.txt` download of
+the visible viewport in padded CP437 rows with CRLF. It leaves the selected
+file and edit transaction intact.
+
+Open **F1 Help → Commands** to list the shared command IDs and argument
+types. Supply named arguments as a JSON object. Use decimal or hexadecimal
+strings for large integers. Browser-supported editor operations use the
+same validation and dispatch as the native editor. The browser picker,
+assembler, and download commands open their existing local controls.
+The catalog gives a reason for unavailable operations.
+
+An integration with the dedicated worker can use its `ready` message's
+`catalog` and submit an editor command as
+`{ kind: "command", command: { action: "named", id, arguments } }` after
+opening a file. Browser dialogs and downloads use their dedicated controls.
 
 The browser baseline is Chromium. The terminal geometry, key alternatives,
 text encodings, and remaining dialogs are still under parity work. The browser
@@ -26,3 +41,9 @@ first byte or stage the bitwise complement of up to 64 KiB. The manifest
 picker loads local descriptors into the current document session. A
 transformation shares the worker's edit transaction and patched-copy export.
 [Manifest format and limits](../docs/commands.md#portable-extensions)
+
+To replay a portable hiewbie macro, open the local target and choose **F1 →
+Play macro**. The worker reads the JSON file locally and validates each step
+against the shared schema and the browser's supported commands. Use Esc to
+stop playback. Completed edits stay pending until you discard them or prepare
+a separate patched download with F9.

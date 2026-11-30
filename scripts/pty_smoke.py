@@ -54,6 +54,7 @@ FIXTURE_BYTES = bytes(range(256)) * 4
 FIXTURE_NAME = "данные-é.bin"
 
 ESC = b"\x1b"
+F1 = b"\x1bOP"
 F2 = b"\x1bOQ"
 F3 = b"\x1bOR"
 F4 = b"\x1bOS"
@@ -71,10 +72,12 @@ DOWN = b"\x1b[B"
 LEFT = b"\x1b[D"
 RIGHT = b"\x1b[C"
 PAGE_UP = b"\x1b[5~"
+PAGE_DOWN = b"\x1b[6~"
 BACKSPACE = b"\x7f"
 CTRL_E = b"\x05"
 CTRL_G = b"\x07"
 CTRL_S = b"\x13"
+CTRL_U = b"\x15"
 PASTE = b"\x1b[200~AA\x13\x1b[20~\x1bZZ\x1b[201~"
 
 TERMINAL_MODES = (
@@ -82,7 +85,19 @@ TERMINAL_MODES = (
     (b"\x1b[?2004h", b"\x1b[?2004l", "bracketed paste"),
     (b"\x1b[?25l", b"\x1b[?25h", "cursor visibility"),
 )
+EDITOR_STOPPED = 0x10000
+EDITOR_SIGNALS = {
+    b"S": signal.SIGTSTP,
+    b"C": signal.SIGCONT,
+    b"T": signal.SIGTERM,
+    b"I": signal.SIGINT,
+    b"H": signal.SIGHUP,
+}
 CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
+
+
+def bracketed_paste(data: bytes) -> bytes:
+    return b"\x1b[200~" + data + b"\x1b[201~"
 
 
 class SmokeFailure(RuntimeError):
@@ -128,9 +143,8 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
 
     Darwin revokes a controlling terminal when its session leader exits. The
     editor therefore inherits this supervisor's session and foreground group.
-    Only the supervisor inherits these pipes; it sends the editor's exact signed
-    returncode, then waits for validation acknowledgement. A crash test may
-    request SIGKILL for the editor through the control pipe. EOF cancels the run.
+    Only the supervisor inherits these pipes. It reports stops and the exact
+    signed exit status, relays test signals, and waits for validation. EOF cancels.
     """
     editor: subprocess.Popen[bytes] | None = None
     deadline = time.monotonic() + SESSION_SECONDS + 5.0
@@ -138,20 +152,35 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
     try:
         editor = subprocess.Popen(arguments, close_fds=True)
         while time.monotonic() < deadline:
-            returncode = editor.poll()
-            if returncode is not None and not reported:
-                # Four bytes fit atomically in the otherwise empty status pipe.
-                os.write(status_fd, struct.pack("!i", returncode))
+            if editor.returncode is None:
+                pid, wait_status = os.waitpid(editor.pid, os.WNOHANG | os.WUNTRACED)
+                if pid and os.WIFSTOPPED(wait_status):
+                    os.write(status_fd, struct.pack("!i", EDITOR_STOPPED))
+                elif pid:
+                    editor.returncode = os.waitstatus_to_exitcode(wait_status)
+            if editor.returncode is not None and not reported:
+                # Four bytes fit atomically in the status pipe.
+                os.write(status_fd, struct.pack("!i", editor.returncode))
                 os.close(status_fd)
                 status_fd = -1
                 reported = True
             ready, _, _ = select.select([release_fd], [], [], 0.025)
             if ready:
-                request = os.read(release_fd, 1)
-                if request == b"K" and not reported:
+                command = os.read(release_fd, 1)
+                if command == b"K" and not reported:
                     editor.kill()
                     continue
-                return 0 if reported and request == b"V" else 1
+                if command in EDITOR_SIGNALS and not reported:
+                    with contextlib.suppress(ProcessLookupError):
+                        editor.send_signal(EDITOR_SIGNALS[command])
+                    continue
+                if reported and command == b"Q":
+                    return subprocess.run(
+                        ["/bin/sh", "-c", 'IFS= read -r line && [ "$line" = lifecycle ] && printf "shell-ready\\n"'],
+                        timeout=1.0,
+                        check=False,
+                    ).returncode
+                return 0 if reported and command == b"V" else 1
         return 1
     finally:
         # Parent cancellation closes release_fd's writer. Reap the editor before
@@ -180,6 +209,10 @@ class PtySession:
         start_in_picker: bool = False,
         additional_files: tuple[str, ...] = (),
         editor_options: tuple[str, ...] = (),
+        kitty_keyboard: bool = False,
+        answer_keyboard_query: bool = True,
+        wait_for_startup: bool = True,
+        editor_environment: dict[str, str] | None = None,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -189,6 +222,11 @@ class PtySession:
         self.start_in_picker = start_in_picker
         self.additional_files = additional_files
         self.editor_options = editor_options
+        self.kitty_keyboard = kitty_keyboard
+        self.answer_keyboard_query = answer_keyboard_query
+        self.wait_for_startup = wait_for_startup
+        self.editor_environment = editor_environment
+        self.keyboard_query_answered = False
         self.master: int | None = None
         self.slave: int | None = None
         self.process: subprocess.Popen[bytes] | None = None
@@ -196,6 +234,7 @@ class PtySession:
         self.release_writer: int | None = None
         self.status_bytes = bytearray()
         self.editor_returncode: int | None = None
+        self.editor_stopped = False
         self.original_termios: list | None = None
         self.output = bytearray()
         self.events: list[list] = []
@@ -215,6 +254,9 @@ class PtySession:
                 arguments.append("--read-only")
             if not self.start_in_picker:
                 arguments.extend(["--", self.fixture.name, *self.additional_files])
+            if self.editor_environment:
+                overrides = [f"{key}={value}" for key, value in self.editor_environment.items()]
+                arguments = ["/usr/bin/env", *overrides, *arguments]
             environment = dict(os.environ, TERM="xterm-256color")
             # The controlled terminal/recording has a stable color capability.
             environment.pop("NO_COLOR", None)
@@ -243,7 +285,8 @@ class PtySession:
             finally:
                 os.close(status_writer)
                 os.close(release_reader)
-            self.wait_started()
+            if self.wait_for_startup:
+                self.wait_started()
             return self
         except BaseException:
             self.close()
@@ -279,9 +322,14 @@ class PtySession:
                     self.fail("PTY supervisor closed its pipe without an editor exit status")
                 self.status_bytes.extend(chunk)
             if len(self.status_bytes) == 4:
-                self.editor_returncode = struct.unpack("!i", self.status_bytes)[0]
-                os.close(self.status_reader)
-                self.status_reader = None
+                status = struct.unpack("!i", self.status_bytes)[0]
+                self.status_bytes.clear()
+                if status == EDITOR_STOPPED:
+                    self.editor_stopped = True
+                else:
+                    self.editor_returncode = status
+                    os.close(self.status_reader)
+                    self.status_reader = None
         if self.process is None or self.process.poll() is not None:
             self.fail("PTY supervisor exited before terminal restoration was validated")
         return self.editor_returncode
@@ -311,6 +359,16 @@ class PtySession:
                 self.fail(f"terminal output exceeded {MAX_OUTPUT_BYTES} bytes")
             self.output.extend(chunk)
             self.event("o", self.decoder.decode(chunk))
+            if (
+                self.answer_keyboard_query
+                and not self.keyboard_query_answered
+                and b"\x1b[?u\x1b[c" in self.output
+            ):
+                self.keyboard_query_answered = True
+                reply = b"\x1b[?62;52;c"
+                if self.kitty_keyboard:
+                    reply = b"\x1b[?0u" + reply
+                os.write(self.master, reply)
         return read
 
     def wait_started(self) -> None:
@@ -425,6 +483,23 @@ class PtySession:
             output_marker=output_marker,
         )
 
+    def send_signal(self, command: bytes) -> None:
+        if self.poll_editor() is not None or self.release_writer is None:
+            self.fail("cannot signal an exited application")
+        self.steps.append(EDITOR_SIGNALS[command].name)
+        os.write(self.release_writer, command)
+
+    def wait_stopped(self) -> None:
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        self.editor_stopped = False
+        while not self.editor_stopped:
+            if self.poll_editor() is not None:
+                self.fail("editor exited while waiting for suspension")
+            if time.monotonic() >= deadline:
+                self.fail("editor did not suspend before the action deadline")
+            self.read_available(0.025)
+        self.read_available()
+
     def set_size(self, width: int, height: int) -> None:
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
 
@@ -514,16 +589,17 @@ class PtySession:
         self.read_available()
         return returncode
 
-    def finish(self) -> None:
-        if self.wait_for_editor_exit() != 0:
-            self.fail(f"expected successful editor exit, received {self.editor_returncode}")
+    def finish(self, expected_status: int = 0, *, check_shell: bool = False) -> None:
+        returncode = self.wait_for_editor_exit()
+        if returncode != expected_status:
+            self.fail(f"expected editor exit {expected_status}, received {returncode}")
         # Keep the controlling session leader alive through this exact assertion.
         # Skipping ENOTTY would hide both harness errors and failed restoration.
         self.verify_termios_restored()
         for entered, restored, name in TERMINAL_MODES:
             if self.output.rfind(restored) <= self.output.rfind(entered):
                 self.fail(f"missing final {name} restoration sequence")
-        self.finish_supervisor()
+        self.finish_supervisor(check_shell=check_shell)
 
     def crash_editor(self) -> None:
         """Crash the owned editor and require its exact signal exit status."""
@@ -536,8 +612,10 @@ class PtySession:
             self.fail(f"expected editor SIGKILL, received {returncode}")
         self.finish_supervisor()
 
-    def finish_supervisor(self) -> None:
-        os.write(self.release_writer, b"V")
+    def finish_supervisor(self, *, check_shell: bool = False) -> None:
+        os.write(self.release_writer, b"Q" if check_shell else b"V")
+        if check_shell:
+            os.write(self.master, b"lifecycle\n")
         os.close(self.release_writer)
         self.release_writer = None
         try:
@@ -546,6 +624,8 @@ class PtySession:
             self.fail("PTY supervisor did not exit after terminal validation")
         if supervisor_code != 0:
             self.fail(f"PTY supervisor exited with {supervisor_code} after validation")
+        if check_shell and b"shell-ready\r\n" not in self.output:
+            self.fail("the shell did not read and answer input after editor cleanup")
         self.event("o", self.decoder.decode(b"", final=True))
 
     def close(self) -> None:
@@ -1193,12 +1273,25 @@ def recovery_copy(binary: Path, directory: Path) -> None:
         if output.exists():
             session.fail("canceling the copy prompt created an output")
         session.send(b"\x1bs", "Reopen Save Copy As", expect_output=b"Save Copy As")
+        existing = directory / "existing.bin"
+        existing.write_bytes(b"keep")
+        session.send(bracketed_paste(os.fsencode(existing)) + b"\r", "Refuse a preexisting copy path", expect_output=b"save refused")
+        if existing.read_bytes() != b"keep":
+            session.fail("the copy changed the existing output")
+        session.send(CTRL_U, "Clear the restored copy draft")
+        session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands", expect_output=b"control characters")
+        session.send(bracketed_paste(os.fsencode(output)[:-1] + b"x"), "Paste the copy path as data")
+        if output.exists():
+            session.fail("pasting a filename published a copy")
         session.send(
-            os.fsencode(output) + b"\r",
-            "Publish the copy",
+            LEFT + b"n\r",
+            "Correct the path at the caret and publish the copy",
             commit_path=output,
             expect_output=b"copy saved",
         )
+        session.send(b"\x1bs" + PAGE_DOWN, "View the successful copy in history", expect_output=b"History")
+        session.send(ESC, "Cancel history")
+        session.send(ESC, "Cancel the new copy prompt")
         if output.read_bytes() != b"XB":
             session.fail("the recovery copy lost pending byte changes")
         session.expect_file(b"external")
@@ -1392,7 +1485,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         if (directory / "canceled.bin").exists():
             session.fail("canceling the block form created a destination")
 
-        session.send(F2 + b"extract.bin\r", "Enter a new output file")
+        session.send(F2 + bracketed_paste(b"extract.bix") + LEFT + b"n\r", "Paste and correct the output file")
         session.send(b"\r", "Confirm the default output offset zero")
         output = directory / "extract.bin"
         session.send(b"\r", "Select raw bytes and write the block", commit_path=output)
@@ -1400,9 +1493,11 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         if output.read_bytes() != block:
             session.fail("new output does not contain exactly the selected block")
 
-        session.send(F2 + b"extract.bin\r", "Choose the same existing output file")
+        session.send(F2 + PAGE_DOWN, "Open the export path history", expect_output=b"History")
+        session.send(b"\r\r", "Recall and choose the same existing output file")
         session.send(b"*\r", "Select append at the output offset")
         session.send(b"\r", "Stage confirmation for the existing output")
+        session.send(bracketed_paste(b"\rY"), "Try to paste through export confirmation", require_output=False)
         if output.read_bytes() != block:
             session.fail("the output changed before explicit confirmation")
         session.send(b"\r", "Confirm append and commit", commit_path=output)
@@ -1452,9 +1547,12 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         session.send(alt_f2, "Open FilBlk again", expect_output=b"Hex:")
         session.send(F7, "Open the pattern assembler", expect_output=b"CodeSize: 16")
-        session.send(b"NOP\r", "Append one NOP to the pattern")
-        session.send(ESC, "Return to the fill form")
-        session.send(b"AB", "Append byte AB")
+        session.send(b"\x1b[200~NP\x1b[201~", "Paste the nested assembly draft")
+        session.send(LEFT + b"O\r", "Insert the missing letter and append one NOP")
+        session.send(b"draft" + b"\x1b[6~", "Open nested assembly history", expect_output=b"History")
+        session.send(ESC, "Cancel history and keep the assembly draft")
+        session.send(ESC, "Return from assembly to the fill form")
+        session.send(b"\x1b[200~AB\x1b[201~", "Paste byte AB into the Hex pattern")
         session.send(b"\r", "Stage the repeated pattern")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Commit the marked block", commit_path=path)
@@ -1593,7 +1691,11 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(ESC, "Cancel the reviewed import")
         session.expect_file(b"abcd", mtime_ns=original_time)
 
-        session.send(get_block + b"source.bin\r1\r2\r", "Review the overwrite again", expect_output=b"00000002")
+        session.send(get_block + bracketed_paste(b"source.bix") + LEFT + b"n\r", "Correct the import path at the caret")
+        session.send(bracketed_paste("界".encode()), "Reject non-ASCII numeric paste", expect_output=b"ASCII")
+        session.send(bracketed_paste(b"1") + b"\r" + bracketed_paste(b"2") + b"\r", "Review the pasted offset and length", expect_output=b"00000002")
+        session.send(bracketed_paste(b"\r"), "Keep the reviewed import unconfirmed", require_output=False)
+        session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\r", "Stage the overwrite", expect_output=b"2 imported bytes")
         session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\x1a", "Undo the whole import")
@@ -1603,7 +1705,12 @@ def block_import(binary: Path, directory: Path) -> None:
 
         session.send(get_block, "Open GetBlk for insertion", expect_output=b"Read block")
         session.send(b"\x1b[2~", "Select insertion placement", expect_output=b"Insert")
-        session.send(b"source.bin\r1\r2\r", "Review the insertion", expect_output=b"00000002")
+        for label in ("path", "offset", "length"):
+            session.send(PAGE_DOWN, f"Open the import {label} history", expect_output=b"History")
+            session.send(b"\r", f"Recall the import {label}")
+            if label != "length":
+                session.send(b"\r", f"Accept the import {label} and advance")
+        session.send(b"\r", "Review the recalled range and insertion placement", expect_output=b"00000002")
         session.send(b"\r", "Stage the insertion", expect_output=b"2 imported bytes")
         session.expect_file(b"aXYd")
         session.send(F9, "Save the reviewed insertion", commit_path=destination)
@@ -1682,6 +1789,7 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         def check_match(name: str, offset: int) -> None:
             snapshot = directory / name
             session.send(b"\x1bp", "Capture the match position")
+            session.send(F2, "Include the title in a full UTF-8 export")
             session.send(name.encode() + b"\r", "Export the match frame", commit_path=snapshot)
             if f"{offset:08X}".encode() not in snapshot.read_bytes().split(b"\n", 1)[0]:
                 session.fail(f"Text search did not reach raw byte {offset}")
@@ -1740,6 +1848,7 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())
         snapshot = directory / "frame.txt"
         session.send(b"\x1bp", "Capture the Text frame")
+        session.send(F2, "Include the title in a full UTF-8 export")
         session.send(b"frame.txt\r", "Write the captured frame", commit_path=snapshot)
         if b"0000000F" not in snapshot.read_bytes().split(b"\n", 1)[0]:
             session.fail("the converted row did not start at original UTF-16 byte 15")
@@ -1787,6 +1896,183 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
             session.send(ESC, "Exit the unmodified file", expect_exit=True)
             session.finish()
             session.expect_file(original, mtime_ns=mtime)
+
+
+def modifier_help(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "legacy input modifier layers and license") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F1, "Open editor Help", expect_output=b"Tab lists modifier keys")
+        session.send(b"\t", "Show Shift functions", expect_output=b"Shift function keys")
+        session.send(RIGHT, "Show Ctrl functions", expect_output=b"Ctrl")
+        session.send(RIGHT, "Show Alt functions", expect_output=b"Alt")
+        session.send(b"i", "Show the hiewbie license", expect_output=b"MIT")
+        session.send(ESC, "Return from License")
+        session.send(LEFT, "Return to the Ctrl layer")
+        session.send(LEFT, "Return to the Shift layer")
+        session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        session.send(ESC, "Close decoder profiles")
+        session.send(F1 + b"\t" + LEFT, "Open the plain command index", expect_output=b"Plain")
+        session.send(DOWN * 4, "Select Goto in the plain command index")
+        session.send(b"\r", "Run plain F5 without pressing F5", expect_output=b"\x1b[?25h")
+        session.send(ESC, "Close the Goto field")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
+def named_command_index(binary: Path, directory: Path) -> None:
+    path, _ = fixture(directory)
+    with PtySession(binary, path, "native named command index") as session:
+        session.send(F4 + F2, "Select Hex")
+        direct_export = directory / "shortcut.txt"
+        named_export = directory / "catalog.txt"
+        session.send(b"\x1bp", "Capture Hex through the shortcut")
+        session.send(b"shortcut.txt\r", "Write the shortcut snapshot", commit_path=direct_export)
+        session.send(F1 + b"/view.export-screen\r", "Capture Hex through the catalog")
+        session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=named_export)
+        if named_export.read_bytes() != direct_export.read_bytes():
+            session.fail("the catalog exported its overlay instead of the same Hex viewport")
+        session.send(F1 + b"\t/", "Open the catalog through the modifier menu", expect_output=b"Commands")
+        session.send(b"edit.begin\r", "Start an edit through the catalog", expect_output=b"EDITMODE")
+        session.send(F1 + b"/navigate.goto\r", "Open named Goto", expect_output=b"(required)")
+        session.send(b"\r", "Reject a missing offset", expect_output=b"missing")
+        session.send(
+            b'\x15\x1b[200~{"offset":"0x3"}\x1b[201~\r',
+            "Run named Goto after an explicit submit",
+        )
+        session.send(
+            F1 + b'/edit.write-byte\r\x15\x1b[200~{"byte":254}\x1b[201~\r',
+            "Stage a byte through the common editor",
+        )
+        session.expect_file(FIXTURE_BYTES)
+        session.send(F1 + b"/file.save\r", "Save via the native persistence path", commit_path=path)
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
+        expected = bytearray(FIXTURE_BYTES)
+        expected[3] = 0xFE
+        session.expect_file(bytes(expected))
+
+
+def macro_recording(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "macro-input.bin"
+    original = b"ABCD"
+    path.write_bytes(original)
+    destination = directory / "recording.json"
+    with PtySession(binary, path, "semantic macro round trip") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F1 + b".", "Start recording", expect_output=b"Recording commands")
+        session.send(F5 + b"2\r", "Capture an address prompt that will be removed")
+        session.send(F5 + b"1\r", "Capture a completed address prompt")
+        session.send(F3 + b"FE", "Record the accepted byte")
+        session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
+        session.send(F1 + b"-", "Open Macros", expect_output=b"Macros")
+        session.send(b"i", "Inspect the first command without replaying it", expect_output=b"navigate.file-target")
+        session.send(b"x", "Delete the superseded Goto from the recording")
+        session.send(DOWN + b"u", "Move Begin Edit before the retained Goto")
+        session.expect_file(original)
+        session.send(ESC, "Return to Macros")
+        session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
+        session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
+        session.send(b"srecording.json\r", "Save the recording to a new path")
+        if not destination.is_file():
+            session.fail("the recording was not saved")
+        session.send(ESC, "Close the macro manager")
+        session.send(ESC, "Discard the original staged edit")
+        session.expect_file(original)
+        session.send(
+            F1 + b"-dlrecording.json\r",
+            "Clear memory and reload the named recording",
+            expect_output=b"Fixture patch",
+        )
+        session.send(b"p", "Replay the loaded macro into an ordinary edit", expect_output=b"3 commands")
+        session.expect_file(original)
+        session.send(F9, "Save the replayed edit explicitly", commit_path=path)
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"A\xfeCD")
+
+    script = json.loads(destination.read_text())
+    ids = [step["id"] for step in script["commands"]]
+    if ids != ["edit.begin", "navigate.file-target", "edit.write-byte"]:
+        raise SmokeFailure(f"unexpected recorded commands: {ids!r}")
+    if script.get("name") != "Fixture patch":
+        raise SmokeFailure("the saved macro lost its name")
+    script["inspect"] = {"offset": 0, "length": len(original)}
+    destination.write_text(json.dumps(script))
+    identical = directory / "independent.bin"
+    identical.write_bytes(original)
+    result = subprocess.run(
+        [binary, "--replay-commands", destination, identical],
+        capture_output=True, check=True, timeout=10,
+    )
+    replay = json.loads(result.stdout)
+    if replay["bytes"] != list(b"A\xfeCD") or identical.read_bytes() != original:
+        raise SmokeFailure("headless replay differs from the terminal recording")
+
+
+    # Start at a different explicit offset. The saved initial state takes
+    # precedence and the first interactive F9 is still the only disk write.
+    startup = directory / "startup.json"
+    # Remove the Goto so only the recorded initial offset can
+    # override --offset and choose the byte written below.
+    startup.write_text(json.dumps({**script, "commands": [script["commands"][0], script["commands"][2]]}))
+    with PtySession(
+        binary, identical, "startup macro",
+        editor_options=("--offset", "3", "--macro", startup.name),
+    ) as session:
+        if b"2 commands" not in session.output:
+            session.fail("the explicit startup macro did not run")
+        session.expect_file(original)
+        session.send(F9, "Save the startup macro edit explicitly", commit_path=identical)
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(b"\xfeBCD")
+
+    failed = directory / "startup-fail.bin"
+    failed.write_bytes(original)
+    script["commands"].append({"id": "edit.delete-bytes", "arguments": {"length": 100}})
+    destination.write_text(json.dumps(script))
+    with PtySession(
+        binary, failed, "failed startup macro",
+        editor_options=("--macro", destination.name), wait_for_startup=False,
+    ) as session:
+        session.finish(expected_status=1)
+        if b"startup macro: command 4 (edit.delete-bytes)" not in session.output:
+            session.fail("startup macro error did not identify the failed step")
+        session.expect_file(original)
+
+
+def kitty_modifier_help(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[57441u", "Press left Shift", expect_output=b"Insert")
+        session.send(b"\x1b[57447u", "Press right Shift", require_output=False)
+        session.send(b"\x1b[57441;2:3u", "Release left Shift", require_output=False)
+        before = len(session.output)
+        session.send(b"\x1b[57447;2:3u", "Release right Shift", expect_output=b"Mode")
+        if b"Insert" in session.output[before:]:
+            session.fail("releasing both Shift keys did not restore the regular bar")
+        session.send(b"\x1b[57444;9u", "Press Cmd", require_output=False)
+        session.send(b"\x1b[57444;9:3u", "Release Cmd", require_output=False)
+        session.send(b"\x1b[57443u", "Press Option", expect_output=b"String")
+        session.send(b"\x1b[57442;7u", "Press Ctrl with Option held", expect_output=b"MIT")
+        session.send(b"\x1b[57443;7:3u", "Release Option", require_output=False)
+        session.send(b"\x1b[57442;5:3u", "Release Ctrl", require_output=False)
+        session.send(b"\x1b[27u", "Close license")
+        session.send(b"\x1b[57442u", "Press Ctrl", expect_output=b"Base")
+        session.send(b"\x1b[O", "Lose focus while Ctrl is held", expect_output=b"Mode")
+        session.send(b"\x1b[27u", "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        push = session.output.find(b"\x1b[>15u")
+        pop = session.output.find(b"\x1b[<1u")
+        if not 0 <= push < pop < session.output.find(b"\x1b[?1049l"):
+            session.fail("keyboard mode was not pushed and popped inside the alternate screen")
+        if session.output.count(b"\x1b[?1004h") != 1 or session.output.count(b"\x1b[?1004l") != 1:
+            session.fail("focus reporting was not acquired and released exactly once")
 
 
 def tall_text_viewport(binary: Path, directory: Path) -> None:
@@ -1968,6 +2254,123 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def terminal_key_report(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+
+    def wire(sequence: bytes) -> bytes:
+        return b"VT bytes " + sequence.hex(" ").upper().encode("ascii")
+
+    for kitty in (True, False):
+        with PtySession(
+            binary,
+            path,
+            "terminal key diagnostic",
+            start_in_picker=True,
+            editor_options=("--key-report",),
+            kitty_keyboard=kitty,
+            answer_keyboard_query=kitty,
+        ) as session:
+            expected_transport = b"Kitty (CSI-u)" if kitty else b"legacy VT"
+            if expected_transport not in session.output:
+                session.settle(require_output=True, output_marker=(0, expected_transport))
+            if kitty:
+                session.send(b"\x1b[57441u", "Press Left Shift", expect_output=b"LeftShift")
+                session.send(b"\x1b[57441;2:3u", "Release Left Shift", expect_output=b"Release")
+                session.send(b"\x1b[", "Send the first fragment of CSI-u", require_output=False)
+                session.send(b"97;3:2u", "Complete a repeat of Alt+A", expect_output=b"Repeat")
+                expected_wire = (b"\x1b[57441;2:3u", b"\x1b[97;3:2u")
+                associated = b"\x1b[120;5;113:122u"
+                session.send(associated, "Decode a shortcut carrying associated text", expect_output=b"CONTROL")
+                long_wire = b"\x1b[" + b"0" * 64 + b"57447u"
+                session.send(long_wire, "Decode a shortcut over the capture limit", expect_output=b"RightShift")
+            else:
+                session.send(b"\x1ba", "Legacy Alt+A", expect_output=b"ALT")
+                session.send(SHIFT_F7, "Legacy Shift+F7", expect_output=b"F(7)")
+                expected_wire = (b"\x1ba", SHIFT_F7)
+                associated = None
+                long_wire = None
+            plain_text = b"\x1b[122u" if kitty else b"z"
+            session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
+            secret = b"paste-must-not-appear"
+            session.send(
+                b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
+                "Report bracketed paste without its bytes",
+                expect_output=b"bracketed",
+            )
+            escape = b"\x1b[27u" if kitty else ESC
+            session.send(escape, "Report Esc alone", expect_output=b"code=Esc")
+            session.send(escape, "Print the report to the restored terminal", expect_exit=True)
+            session.finish()
+            restored = session.output.rfind(b"\x1b[?1049l")
+            report = session.output[restored:]
+            for text in (b"terminal key report", expected_transport, b"code=Esc", b"text key", b"content omitted"):
+                if text not in report:
+                    session.fail(f"missing report entry {text!r} after terminal restoration")
+            for sequence in (*expected_wire, escape):
+                if wire(sequence) not in report:
+                    session.fail(f"missing exact shortcut sequence {wire(sequence)!r}")
+            if wire(plain_text) in report or (associated is not None and wire(associated) in report):
+                session.fail("the diagnostic recorded ordinary or associated text bytes")
+            if long_wire is not None and wire(long_wire[:5]) in report:
+                session.fail("the diagnostic exceeded the wire capture limit")
+            for line in report.splitlines():
+                if b"content omitted" in line and b"VT bytes" in line:
+                    session.fail("the diagnostic attached wire bytes to a redacted entry")
+            if secret in session.output or path.name.encode() in session.output or b"Char('z')" in session.output:
+                session.fail("the diagnostic exposed typed, pasted, or file data")
+            session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
+def unix_job_control(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
+        active_modes = TERMINAL_MODES + (
+            (b"\x1b[?1000h", b"\x1b[?1000l", "mouse reporting"),
+            (b"\x1b[?1006h", b"\x1b[?1006l", "mouse coordinates"),
+            (b"\x1b[>15u", b"\x1b[<1u", "Kitty keyboard"),
+            (b"\x1b[?1004h", b"\x1b[?1004l", "focus reporting"),
+        )
+        session.send(F3, "Begin a Hex edit")
+        session.send(b"A", "Type one nibble", expect_output=b"\x1b[2;15H")
+        session.send(b"\x1bOP", "Open Help above the pending edit", expect_output=b"[HexEdit]")
+        before = len(session.output)
+        session.send_signal(b"S")
+        session.wait_stopped()
+        session.verify_termios_restored()
+        for entered, restored, name in active_modes:
+            if entered not in session.output[:before] or restored not in session.output[before:]:
+                session.fail(f"editor did not restore {name} before the process stopped")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+        session.set_size(100, 29)
+        before = len(session.output)
+        session.send_signal(b"C")
+        session.settle(require_output=True, output_marker=(before, b"[HexEdit]"))
+        for entered, _, name in active_modes:
+            if entered not in session.output[before:]:
+                session.fail(f"editor did not reactivate {name} after resuming")
+        session.send(ESC, "Return to the pending Hex digit", expect_output=b"\x1b[2;15H")
+        session.send(b"B", "Complete the same pending byte")
+        session.send(F9, "Save the edit", commit_path=path)
+        session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+        session.send(F7, "Open Search", expect_output=b"Forward")
+        before = len(session.output)
+        session.send_signal(b"T")
+        session.finish(-signal.SIGTERM)
+        for _, restored, name in active_modes:
+            if restored not in session.output[before:]:
+                session.fail(f"editor did not restore {name} after SIGTERM")
+        session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+    for command in (b"I", b"H"):
+        with PtySession(binary, path, "Unix signal in the startup file browser", start_in_picker=True) as session:
+            session.send_signal(command)
+            session.finish(-EDITOR_SIGNALS[command])
+            session.expect_file(b"\xab" + FIXTURE_BYTES[1:])
+
+
+
 def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "calculator preserves pending Hex input", record=record) as session:
@@ -1996,7 +2399,8 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(PAGE_UP + b"@W:le\r", "Read the same two bytes in little-endian order", b"256")
         expect_input(PAGE_UP + b"@W:be\r", "Read the same two bytes in big-endian order", b"\x1b[13;11H1  ")
         expect_input(PAGE_UP + b"@W:be+@W:le" + CTRL_E, "Combine explicit orders in checked arithmetic", b"[checked i64]", b"257")
-        expect_input(b"\x1bOP\x1b[F", "Read endian and checked-mode Help", b"@W:le / @W:be", b"Ctrl-E", b"checks", b"overflow")
+        # A partial ANSI redraw can retain cells already on screen within "checks".
+        expect_input(b"\x1bOP\x1b[F", "Read endian and checked-mode Help", b"@W:le / @W:be", b"Ctrl-E", b"overflow")
         expect_input(ESC, "Restore the mixed-order expression caret after Help", b"\x1b[4 q", b"\x1b[11;18H")
         expect_input(PAGE_UP + b"@W:middle\r", "Reject an unsupported byte order", b"Error:", b":le", b":be", b"tag")
         expect_input(b"\x1b[5~1/0\r", "Page Up clears the expression before testing division by zero", b"Division")
@@ -2016,28 +2420,132 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def prompt_fields(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "prompt.bin"
+    original = b"--ABCDZ---" + b"\0" * 55
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    completed = directory / "field.txt"
+    page_down = b"\x1b[6~"
+    insert = b"\x1b[2~"
+
+    def paste(data: bytes) -> bytes:
+        return b"\x1b[200~" + data + b"\x1b[201~"
+
+    with PtySession(binary, path, "prompt editing, history and safe paste") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b"8\r", "Remember an accepted Goto")
+        session.send(F5 + b"1234", "First typing replaces the remembered value")
+        session.send(LEFT * 2 + insert + b"A", "Insert at the middle of Goto")
+        session.send(b"\x1b[1;5F", "Trim the Goto suffix")
+        session.send(page_down, "Open Goto History", expect_output=b"History")
+        session.send(ESC, "Cancel History and keep the draft")
+        session.send(b"\x1bOP", "Open field Help", expect_output=b"[StringEdit]")
+        session.send(ESC, "Return to the same draft")
+        session.send(paste(b"\r\x1b[21~"), "Reject control bytes in the Goto field", expect_output=b"control")
+        session.send(paste(b"1" * 65), "Reject an oversized Goto paste", expect_output=b"exceeds")
+        session.send(b"\x1bp", "Capture the unchanged draft and caret row")
+        session.send(b"field.txt\r", "Export the Goto field", commit_path=completed)
+        if not completed.read_bytes().startswith(b"12A"):
+            session.fail("opening and canceling nested operations changed the Goto draft")
+        session.send(ESC, "Cancel Goto")
+        session.send(F5 + paste(b"0"), "Paste a valid address without submitting")
+        session.send(b"\r", "Explicitly navigate to the start")
+
+        session.send(F7 + b"\t", "Open the ASCII search field")
+        session.send(paste(b"ABCDEF"), "Paste a valid search draft")
+        session.send(LEFT * 2 + insert + b"Z", "Insert in the middle of the query")
+        session.send(b"\x1bx", "Trim both query representations")
+        session.send(paste(b"\r\x1b[21~"), "Reject commands in Search paste", expect_output=b"control")
+        session.send(b"\t\r", "Run the exact byte query explicitly")
+        matched = directory / "match.txt"
+        session.send(b"\x1bp" + F2, "Capture the result with its title")
+        session.send(b"match.txt\r", "Export the selected address", commit_path=matched)
+        if b"00000002" not in matched.read_bytes().split(b"\n", 1)[0]:
+            session.fail("the submitted draft did not find the expected match")
+        session.send(F7 + page_down, "Open Search History", expect_output=b"History")
+        session.send(b"\r", "Recall the query without running it")
+        session.send(ESC, "Cancel Search")
+
+        session.send(b"\x1b=", "Open Calculator")
+        session.send(paste(b"1+2"), "Paste the expression as data", expect_output=b"1+2")
+        session.send(b"\r", "Evaluate explicitly")
+        session.send(page_down, "Recall a successful expression", expect_output=b"History")
+        session.send(ESC, "Cancel Calculator History")
+        session.send(ESC, "Return to Hex")
+        session.send(F9 + F10, "Open the filename mask")
+        session.send(CTRL_U + paste(b"*.bin"), "Paste a valid mask", expect_output=b"*.bin")
+        session.send(b"\r", "Apply the pasted mask explicitly")
+        session.send(F10 + page_down, "Recall an accepted mask", expect_output=b"History")
+        session.send(ESC, "Cancel mask history")
+        session.send(ESC, "Cancel mask editing")
+        session.send(ESC, "Cancel Files")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "screen.bin"
     output = directory / "screen.txt"
     modal = directory / "dialog.txt"
-    original = b"\x90\xc3\x80Hi" * 10
+    original = b"\x90"
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "UTF-8 screen export", record=record) as session:
+
+    def body(first: bytes, width: int, height: int) -> bytes:
+        return first.ljust(width - 1) + b"\r\n" + (b" " * (width - 1) + b"\r\n") * (height - 3)
+
+    with PtySession(binary, path, "HIEW and UTF-8 screen export", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(b"\x1bp", "Capture the Hex frame with Alt+P")
         session.resize(100, 30)
         session.send(b"screen.txt\r", "Write the frame captured before resize", commit_path=output)
         captured = output.read_bytes()
-        rows = captured.decode("utf-8").split("\n")
-        if (len(rows) != HEIGHT + 1 or rows[-1] or any(len(row) != WIDTH for row in rows[:-1])
-                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
-                or "90 C3 80 48-69" not in rows[1] or "ÇHi" not in rows[1]
-                or b"\x1b" in captured or b"Save screen" in captured):
-            session.fail("saved text differs from the visible Hex frame before resize")
+        hex_row = b" 00000000:  90         -           -           -             " + original
+        if captured != body(hex_row, WIDTH, HEIGHT):
+            session.fail("Hex output differs from the padded HIEW body before resize")
 
+        utf8 = directory / "full.txt"
         session.send(b"\x10", "Capture again with Ctrl+P")
+        session.send(F2, "Choose the full UTF-8 frame explicitly", expect_output=b"(UTF-8)")
+        session.send(b"full.txt\r", "Save the full frame", commit_path=utf8)
+        rows = utf8.read_text(encoding="utf-8").split("\n")
+        if (len(rows) != 31 or rows[-1] or any(len(row) != 100 for row in rows[:-1])
+                or "screen.bin" not in rows[0] or "Help" not in rows[-2]
+                or "90" not in rows[1] or "É" not in rows[1]):
+            session.fail("explicit UTF-8 output does not contain the full resized frame")
+
+        for choice, name, row in (
+            (b"\x1bOP", "text.txt", original),
+            (F3, "code.txt", b" 00000000: 90" + b" " * 29 + b"nop"),
+        ):
+            session.send(F4 + choice, f"Select the view for {name}")
+            session.send(b"\x1bp", "Capture its body")
+            destination = directory / name
+            session.send(name.encode() + b"\r", "Save the reference-format viewport", commit_path=destination)
+            if destination.read_bytes() != body(row, 100, 30):
+                session.fail(f"{name} differs from the padded HIEW body")
+
+        session.send(F4 + F2, "Return to Hex")
+        session.send(b"\x10", "Capture and test invalid destinations")
+        session.send(b"screen.bin\r", "Reject the open file as a destination", expect_output=b"distinct")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Close the rejected destination")
+        session.send(b"\x10", "Capture again to test a missing output parent")
+        session.send(b"missing/output.txt\r", "Report the missing parent", expect_output=b"directory")
+        if (directory / "missing").exists():
+            session.fail("failed export created the missing directory")
+        session.send(ESC, "Return from the failed export")
+        session.send(b"\x10", "Capture again to check the reserved clipboard entry")
+        session.send(b"*\r", "Report unavailable clipboard output", expect_output=b"Clipboard")
+        if (directory / "*").exists():
+            session.fail("the clipboard entry was used as a file name")
+        session.send(ESC, "Return from the clipboard diagnostic")
+
+        session.send(b"\x10", "Capture again to test replacement")
         session.send(b"screen.txt\r", "Request replacement of the first snapshot")
         session.send(b"\r", "Enter cannot confirm replacement", require_output=False)
         session.send(ESC, "Cancel replacement")
@@ -2048,7 +2556,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\x10", "Capture the visible mode chooser")
         session.send(b"dialog.txt\r", "Write the mode chooser snapshot", commit_path=modal)
         captured_modal = modal.read_bytes()
-        if (len(captured_modal.splitlines()) != 30 or b"Select mode" not in captured_modal
+        if (len(captured_modal) != (99 + 2) * 28 or b"Select mode" not in captured_modal
                 or b"Save screen" in captured_modal):
             session.fail("saving the mode chooser did not capture its visible cells")
 
@@ -2062,6 +2570,81 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def screen_export_edit_state(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = directory / "source.bin"
+    snapshot = directory / "снимок.txt"
+    read_only = directory / "readonly.txt"
+    original = b"ABC"
+    source.write_bytes(original)
+    mtime = source.stat().st_mtime_ns
+    read_only.write_bytes(b"keep this output")
+    read_only.chmod(0o444)
+    with PtySession(binary, source, "screen export during a pending Hex edit") as session:
+        def paste(data: bytes) -> bytes:
+            return b"\x1b[200~" + data + b"\x1b[201~"
+
+        session.send(F4 + F2 + F3 + b"44A", "Stage one byte and the next high nibble")
+        session.send(b"\x1bp", "Capture the dirty frame and pending nibble with Alt+P")
+        session.send(paste(b"ignored\r" + ESC + F9), "Reject pasted control characters",
+                     expect_output=b"contains cont")
+        session.expect_file(original, mtime_ns=mtime)
+        if (directory / "ignored").exists():
+            session.fail("pasted Enter submitted the path")
+
+        session.send(paste("снимок.txz".encode()), "Paste a Unicode path as field data")
+        if snapshot.exists():
+            session.fail("pasting a path wrote output")
+        session.send(LEFT + b"t\r", "Correct the extension at the caret and write the snapshot",
+                     commit_path=snapshot)
+        saved = snapshot.read_bytes()
+        if len(saved) != 23 * 81 or b"44 A2 43" not in saved.split(b"\r\n")[0]:
+            session.fail("the frozen frame omitted the staged byte or pending high nibble")
+        session.expect_file(original, mtime_ns=mtime)
+
+        session.send(b"\x10", "Capture again through Ctrl+P")
+        session.send(b"readonly.txt\r", "Refuse a read-only destination", expect_output=b"read-only")
+        session.send(ESC, "Return to the pending edit after refusal")
+        if read_only.read_bytes() != b"keep this output":
+            session.fail("the refused export changed the read-only destination")
+        session.expect_file(original, mtime_ns=mtime)
+
+        session.send(b"\x10draft.txt" + b"\x1b[6~", "Look up the prior successful path", expect_output=b"History")
+        session.send(ESC, "Cancel history without closing the export")
+        draft = directory / "draft.txt"
+        session.send(b"\r", "Save the preserved draft path", commit_path=draft)
+        if draft.read_bytes() != saved:
+            session.fail("history cancellation changed the captured frame")
+
+        session.send(b"\x10\x1b[6~" + DOWN + b"\r", "Recall the earlier Unicode path",
+                     expect_output="снимок.txt".encode())
+        session.send(b"\r", "Ask before replacing the recalled snapshot", expect_output=b"Y replaces")
+        session.send(paste(b"Y"), "Pasting Y does not confirm replacement", require_output=False)
+        session.send(ESC, "Cancel replacement without completing the nibble")
+        if snapshot.read_bytes() != saved:
+            session.fail("canceling replacement changed the snapshot")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(b"5", "Complete the pending byte with its low nibble")
+        session.send(b"\x1a", "Undo exactly the completed byte")
+        session.send(b"\x19", "Redo that byte before saving")
+        session.send(F9, "Save the document explicitly", commit_path=source)
+        session.expect_file(b"D\xa5C")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+    alias = directory / "source-alias.bin"
+    os.link(source, alias)
+    aliased_mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "screen export refuses a source alias") as session:
+        session.send(b"\x10source-alias.bin\r", "Refuse a hard link to the source", expect_output=b"distinct")
+        session.send(ESC, "Return from the refused destination")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"D\xa5C", mtime_ns=aliased_mtime)
+        if not os.path.samefile(alias, source):
+            session.fail("screen export replaced the source hard link")
 
 
 def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -2084,7 +2667,8 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(ESC, "Cancel the export prompt")
         if (directory / "cancel.hbp").exists():
             session.fail("canceling patch export created a destination")
-        session.send(F2 + b"one.hbp\r", "Export one byte without saving the source", commit_path=one)
+        session.send(F2 + bracketed_paste(b"ignored\r" + F9), "Reject pasted commands in patch export", expect_output=b"contains cont")
+        session.send(bracketed_paste(b"one.hbx") + LEFT + b"p\r", "Correct the patch path and export one byte", commit_path=one)
         session.expect_file(original, mtime_ns=mtime_ns)
         reproduced = directory / "one.bin"
         reproduce_patch(path, one, reproduced)
@@ -2094,7 +2678,9 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         if reproduced.read_bytes() != b"ABXDE" or data != b"X":
             session.fail("one-byte patch did not reproduce exactly one changed byte")
 
-        session.send(F2 + b"one.hbp\r", "Ask before replacing an existing patch")
+        session.send(F2 + PAGE_DOWN, "Open the patch path history", expect_output=b"History")
+        session.send(b"\r\r", "Recall the destination and ask before replacement", expect_output=b"File exists")
+        session.send(bracketed_paste(b"Y"), "Reject pasted replacement confirmation", require_output=False)
         session.send(ESC, "Cancel replacement and keep the exported patch")
         if one.read_bytes() != exported_bytes:
             session.fail("canceling replacement changed the patch bytes")
@@ -2952,6 +3538,18 @@ def main() -> int:
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
             quit_with_saved_timestamp(binary, root / "quit-timestamp")
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
+            modifier_help(binary, root / "modifier-help")
+            named_command_index(binary, root / "named-command-index")
+            macro_recording(binary, root / "macro-recording")
+            print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
+            print("PASS: native command catalog validates arguments and saves exact editor bytes")
+            print("PASS: legacy PTY modifier layers, command activation, and license information")
+            kitty_modifier_help(binary, root / "kitty-modifiers")
+            print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            terminal_key_report(binary, root / "key-report")
+            print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
+            unix_job_control(binary, root / "job-control")
+            print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             configured_mtime_on_close(binary, root / "timestamp-setting")
             print("PASS: RestoreMtime On and Off preserve exact bytes and choose the Escape timestamp policy")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
@@ -2980,7 +3578,11 @@ def main() -> int:
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
-            print("PASS: Alt+P/Ctrl+P export of a frozen frame, modal capture, cancellation, and confirmed replacement")
+            print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
+            screen_export_edit_state(binary, root / "screen-edit-state")
+            print("PASS: screen export preserves a pending Hex edit and refuses read-only or aliased destinations")
+            prompt_fields(binary, root / "prompt-fields")
+            print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
             print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
             unicode_text_lines(binary, root / "unicode-text")

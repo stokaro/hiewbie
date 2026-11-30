@@ -20,6 +20,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::Input(input) => input.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
@@ -36,6 +37,7 @@ pub(super) enum HelpTopic {
     Files,
     HistoryFiles,
     FileFilter,
+    StringInput,
     View(ViewMode),
     Edit(ViewMode),
     Search,
@@ -58,6 +60,7 @@ impl HelpTopic {
             Self::Files => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
+            Self::StringInput => "[StringEdit]",
             Self::View(ViewMode::Text) => "[Text]",
             Self::View(ViewMode::Hex) => "[Hex]",
             Self::View(ViewMode::Code) => "[Code]",
@@ -84,12 +87,13 @@ impl HelpTopic {
             Self::Files => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
+            Self::StringInput => [FIELD_KEYS, &[], &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
-            Self::Edit(ViewMode::Text) => [TEXT_EDIT, &[], &[]],
-            Self::Edit(ViewMode::Hex) => [HEX_EDIT, &[], &[]],
-            Self::Edit(ViewMode::Code) => [CODE_EDIT, &[], &[]],
+            Self::Edit(ViewMode::Text) => [TEXT_EDIT, MODIFIER_FALLBACKS, &[]],
+            Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
+            Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Search => [FIND, &[], &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -357,9 +361,13 @@ const TEXT_CHART: &[Entry] = &[
 const ESCAPE: Entry = key("Escape", "Quit and restore the original modification time");
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
-const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen as UTF-8");
+const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen to a file");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
-const INFORMATION: Entry = key("Ctrl-Alt", "Show file information (planned)");
+const INFORMATION: Entry = key("Ctrl-Alt", "I License; Tab lists modifier keys; / Commands");
+const MODIFIER_FALLBACKS: &[Entry] = &[
+    key("Tab", "Browse the Shift, Ctrl, and Alt function keys"),
+    key("I", "Show license information"),
+];
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
 const COMMENT: Entry = key("Semicolon", "Annotate this offset (planned)");
 const FUNCTIONS: Entry = section(20, "Functions keys");
@@ -610,6 +618,8 @@ const CODE_MORE: &[Entry] = &[
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[
+    key("Ctrl-., . in Help", "Start or stop macro recording"),
+    key("Ctrl--, - in Help", "Manage recorded macros"),
     section(20, "Bookmarks"),
     key("+", "Save the current screen"),
     key("-", "Restore the active bookmark"),
@@ -799,14 +809,31 @@ const FILE_PICKER: &[Entry] = &[
     key("Home / End", "Select the first or last row"),
 ];
 
+#[cfg(windows)]
+const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");
+#[cfg(not(windows))]
+const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text without submitting.");
+
+const FIELD_KEYS: &[Entry] = &[
+    key("Enter", "Apply the field"),
+    key("Escape", "Cancel the field"),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+    key("PgDn", "Recall a previous input"),
+    key("Insert", "Toggle overwrite or insert"),
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
 const FILE_FILTER: &[Entry] = &[
     key("Enter", "Apply the filename mask"),
     key("Escape", "Cancel the mask change"),
     key("PgUp", "Clear the field"),
-    key("PgDn", "Recall mask history (planned)"),
+    key("PgDn", "Recall an accepted filename mask"),
     key("Insert", "Toggle overwrite or insert"),
     key("Ctrl-End, Alt-X", "Erase from the caret to the end"),
-    key("Shift-Insert", "Paste from the clipboard (planned)"),
+    CLIPBOARD_HELP,
     section(14, "Wildcard symbols"),
     key("?", "Match one character"),
     key("*", "Match any number of characters"),
@@ -835,10 +862,10 @@ const FIND: &[Entry] = &[
     ),
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
-    key("PgDn", "Browse recent patterns (planned)"),
-    key("Insert", "Toggle insertion in the field (planned)"),
-    key("Ctrl-End, Alt-X", "Trim the rest of the field (planned)"),
-    key("Shift-Insert", "Clipboard paste is unavailable"),
+    key("PgDn", "Browse recent patterns"),
+    key("Insert", "Toggle overwrite or insert in the field"),
+    key("Ctrl-End, Alt-X", "Trim the rest of the field"),
+    CLIPBOARD_HELP,
 ];
 
 const PE_HEADER: &[Entry] = &[
@@ -916,5 +943,7 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Comparisons/division are signed; right shift fills with zero."),
     Entry::Text("Logical operators evaluate both operands, including reads."),
     Entry::Text("Insert toggles replacement and insertion."),
-    Entry::Text("Page Up clears the input. Escape returns to the editor."),
+    Entry::Text("Page Up clears input. Page Down recalls a calculation."),
+    Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
+    CLIPBOARD_HELP,
 ];

@@ -53,7 +53,10 @@ The bottom row consists of ten fixed-width slots. Each slot starts with its
 function-key number and a label of up to six characters. Empty or unavailable
 commands retain their slots. This stable geometry makes contextual changes easy
 to scan. Modifier keys may temporarily replace the entire bar with a second
-command layer.
+command layer. The user confirmed that HIEW on Windows switches to the contextual
+Shift, Ctrl, or Alt function row while that key is held. Ctrl+Alt opens HIEW's
+license information. Timing, all layer captions, and the license dialog's
+geometry still require paired captures.
 
 The left scrollbar shows top and bottom arrows, a proportional solid thumb, and
 shaded track. It stays present in Text, Hex, and Code. Cursor movement updates
@@ -254,7 +257,7 @@ tracked in [acceptance-matrix.md](acceptance-matrix.md).
 - Exact semantics of `FRO`, `FWO`, and `FUO` beyond the observed transitions.
 - Wide and narrow terminal reflow, resize while a dialog is active, and Unicode
   console behavior outside CP437-style glyphs.
-- Shift/Ctrl/Alt function-key layers beyond the briefly observed Alt layer.
+- Exact Shift/Ctrl/Alt layer cells, release and focus behavior, and Ctrl+Alt license geometry.
 - Goto validation, search execution and continuation, error and empty-result UI.
 - Text edit availability, Code assembly, references, names/comments, macros,
   timestamp behavior across file switches, and read-only failure paths.

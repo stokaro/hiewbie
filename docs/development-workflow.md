@@ -168,8 +168,9 @@ shapes, restoration of pending Hex and Search input after Help, and the mode cho
 `--record-calculator PATH` records wrapping and checked expression evaluation,
 explicit and mixed LE/BE reads, Help, invalid-order and arithmetic diagnostics,
 logical overlay reads, and restoration of a pending Hex digit.
-`--record-screen PATH` records screen export before resize, mode chooser
-capture, cancellation, and confirmed replacement.
+`--record-screen PATH` records exact HIEW screen body exports before resize
+and in the three views, explicit full-frame UTF-8, mode chooser capture,
+cancellation, and confirmed replacement.
 `--record-patches PATH` records byte and structural patch review/export, nested
 Help, pending Hex input, cancellation, resize and navigation return. The scenario
 reproduces both exported files with the independent verifier before separately
@@ -231,6 +232,22 @@ This verifies the 12% underline and restoration on the primary console
 buffer, then exercises the native or ANSI path in the alternate buffer.
 Pair it with cell comparisons to verify the focus location and emulator
 rendering.
+
+From an attached Windows console, run the lifecycle failure regression to
+check inherited echo, VT output, cursor height and visibility, and the error
+diagnostic after the editor releases its modes.
+
+```powershell
+cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::lifecycle::tests::an_error_restores_the_inherited_windows_console
+```
+
+Run the end-to-end fault regression in a disposable Windows console or
+ConPTY session. It uses the active screen and a generated temporary file.
+
+```powershell
+cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures
+```
+
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that
@@ -239,6 +256,7 @@ has gone quiet. This preserves an inspectable terminal for macOS as well as Linu
 an unavailable post-exit terminal is never treated as a successful cleanup check.
 The lifecycle rule is documented in the inspected
 [Darwin session-leader exit implementation](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/bsd/kern/kern_exit.c).
+
 That exit path also waits for terminal output to drain. The parent therefore
 keeps consuming master output while reaping the supervisor on both successful
 completion and cancellation, with bounded deadlines and cleanup escalation.
@@ -251,6 +269,17 @@ attributes; the descriptor's original file-status flags are restored afterwards.
 The harness regressions use real child processes to check supervisor lifetime,
 nonzero/signal exit status, missing raw-mode restoration, unexpected queued input,
 and timeout cleanup.
+
+On macOS and Linux, use the native compiler to build the PTY fault injector
+and run it against the built editor.
+
+```sh
+python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie
+```
+
+The injector is loaded only into the test editor. It covers render and
+publication failures, resize during a gated replacement, and a subsequent
+shell command. On macOS it also injects read failure and EOF through libc.
 
 ## Select meaningful checks
 

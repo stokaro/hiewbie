@@ -1,6 +1,6 @@
 use std::{
-    cell::RefCell,
-    io,
+    cell::{Cell, RefCell},
+    io::{self, Write},
     time::{Duration, Instant},
 };
 
@@ -10,7 +10,7 @@ use hiewbie_core::{ByteSource, Editor, PeChecksumProgress, PeChecksumProposal};
 use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
-    crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers},
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
     layout::Rect,
     text::Line,
     widgets::{Block, Paragraph, Wrap},
@@ -21,6 +21,7 @@ use super::{
     hex_view::BYTE_BODY,
     is_control_char,
     mouse::{ListGesture, ListPointer},
+    redraw_after_worker_resume,
     render::{PANEL, dialog_surface_layout},
     staging,
 };
@@ -106,7 +107,7 @@ impl<S: ByteSource> Ui<S> {
 
 pub(super) fn scan(
     ui: &mut Ui<FileSource>,
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
     guard: &mut TerminalGuard,
 ) -> io::Result<()> {
     guard.set_input_caret(false)?;
@@ -115,10 +116,11 @@ pub(super) fn scan(
         return Ok(());
     };
     let pointer = RefCell::new(std::mem::take(&mut dialog.pointer));
+    let resumed = Cell::new(false);
     let result = calculate(
         &mut ui.editor,
         |timeout| {
-            let event = event::poll(timeout)?.then(event::read).transpose()?;
+            let event = guard.poll_worker_event(timeout, &resumed)?;
             if let Some(Event::Mouse(mouse)) = event
                 && guard.mouse_enabled
                 && matches!(
@@ -137,6 +139,7 @@ pub(super) fn scan(
             Ok(event)
         },
         |(done, total), canceled| {
+            redraw_after_worker_resume(terminal, &resumed)?;
             terminal.draw(|frame| {
                 let area = frame.area();
                 if area == background.area {
@@ -150,6 +153,7 @@ pub(super) fn scan(
             Ok(())
         },
     )?;
+    redraw_after_worker_resume(terminal, &resumed)?;
     ui.complete_checksum(result);
     Ok(())
 }

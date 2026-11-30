@@ -1,3 +1,4 @@
+use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, cp866, pc_glyph};
@@ -330,6 +331,17 @@ impl EncodingPicker {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum PickerFunction {
+    Help,
+    CodePage,
+    Alignment,
+    Next,
+    Table,
+}
+
+const CHART_KEYS: &[Binding<PickerFunction>] = &[Binding::new(1, "Help", PickerFunction::Help)];
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_text_encoding(&mut self, extended: bool) {
         if let Err(error) = &self.text.encoding.tables {
@@ -411,7 +423,9 @@ impl<S: ByteSource> Ui<S> {
                 };
                 let row = chart.selected;
                 match key.code {
-                    KeyCode::F(1) => picker.help = Some(Help::new(HelpTopic::TextChart)),
+                    _ if modal_keys::action(CHART_KEYS, key).is_some() => {
+                        picker.help = Some(Help::new(HelpTopic::TextChart));
+                    }
                     KeyCode::PageUp => {
                         if let Some(index) = picker.choices[..row].iter().rposition(is_byte_table) {
                             chart.selected = index;
@@ -437,40 +451,41 @@ impl<S: ByteSource> Ui<S> {
             let row = picker.selected_row();
             let last = picker.choices.len() - 1;
             let mut highlighted = row;
-            match key.code {
-                KeyCode::Up => highlighted = row.saturating_sub(1),
-                KeyCode::Down => highlighted = (row + 1).min(last),
-                KeyCode::PageUp | KeyCode::Home => highlighted = 0,
-                KeyCode::PageDown | KeyCode::End => highlighted = last,
-                KeyCode::F(1) => {
+            match modal_keys::action(&self.text_encoding_functions(&picker), key) {
+                Some(Ok(PickerFunction::Help)) => {
                     picker.help = Some(Help::new(if picker.extended {
                         HelpTopic::TextEncoding
                     } else {
                         HelpTopic::TextTable
-                    }))
+                    }));
                 }
-                KeyCode::F(4) if picker.selected.index == LEGACY_UNICODE => {
+                Some(Ok(PickerFunction::CodePage)) => {
                     picker.code_page = Some(CodePageInput::new(picker.selected.page));
                 }
-                KeyCode::F(6) if matches!(self.picker_decoder(&picker), TextDecoder::Utf16(_)) => {
-                    picker.selected.odd = !picker.selected.odd;
-                }
-                KeyCode::F(8) => {
+                Some(Ok(PickerFunction::Alignment)) => picker.selected.odd = !picker.selected.odd,
+                Some(Ok(PickerFunction::Next)) => {
                     picker.selected.index = picker.choices[(picker.initial + 1) % (last + 1)];
                     self.apply_text_encoding(picker.selected);
                     return;
                 }
-                KeyCode::F(9) if !self.picker_decoder(&picker).is_unicode() => {
+                Some(Ok(PickerFunction::Table)) => {
                     picker.chart = Some(ByteChart {
                         close: Rect::default(),
                         selected: row,
                     });
                 }
-                KeyCode::Enter => {
-                    self.apply_text_encoding(picker.selected);
-                    return;
-                }
-                _ => {}
+                Some(Err(reason)) => self.notice(reason),
+                None => match key.code {
+                    KeyCode::Up => highlighted = row.saturating_sub(1),
+                    KeyCode::Down => highlighted = (row + 1).min(last),
+                    KeyCode::PageUp | KeyCode::Home => highlighted = 0,
+                    KeyCode::PageDown | KeyCode::End => highlighted = last,
+                    KeyCode::Enter => {
+                        self.apply_text_encoding(picker.selected);
+                        return;
+                    }
+                    _ => {}
+                },
             }
             picker.selected.index = picker.choices[highlighted];
         }
@@ -528,40 +543,62 @@ impl<S: ByteSource> Ui<S> {
             .decoder_for(picker.selected, self.text.detected_encoding())
     }
 
-    pub(super) fn text_encoding_labels(
-        &self,
-        picker: &EncodingPicker,
-    ) -> ([&'static str; 12], [usize; 3]) {
-        let mut labels = [""; 12];
-        if picker.code_page.is_some() || picker.help.is_some() {
-            return (labels, [0; 3]);
-        }
-        labels[0] = "Help";
-        if picker.chart.is_some() {
-            return (labels, [0; 3]);
-        }
-        labels[7] = "Next";
+    fn text_encoding_functions(&self, picker: &EncodingPicker) -> [Binding<PickerFunction>; 5] {
+        use PickerFunction::*;
+
         let decoder = self.picker_decoder(picker);
         let legacy = picker.selected.index == LEGACY_UNICODE;
         let utf16 = matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
+        [
+            Binding::new(1, "Help", Help),
+            Binding::new(4, if picker.extended { "" } else { "CodePg" }, CodePage)
+                .disabled_if(!legacy, "Code page is available for Unicode OEM"),
+            Binding::new(
+                6,
+                if picker.extended && !utf16 {
+                    ""
+                } else {
+                    alignment
+                },
+                Alignment,
+            )
+            .disabled_if(!utf16, "Alignment is available for UTF-16"),
+            Binding::new(8, "Next", Next),
+            Binding::new(
+                9,
+                if picker.extended && decoder.is_unicode() {
+                    ""
+                } else {
+                    "Table"
+                },
+                Table,
+            )
+            .disabled_if(
+                decoder.is_unicode(),
+                "The byte chart requires a single-byte table",
+            ),
+        ]
+    }
 
-        if !picker.extended {
-            labels[3] = "CodePg";
-            labels[5] = alignment;
-            labels[8] = "Table";
-            return (
-                labels,
-                [
-                    if legacy { 0 } else { 4 },
-                    if legacy { 0 } else { 6 },
-                    if decoder.is_unicode() { 9 } else { 0 },
-                ],
+    pub(super) fn render_text_encoding_bar(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        picker: &EncodingPicker,
+    ) {
+        if picker.code_page.is_some() || picker.help.is_some() {
+            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::Encoding);
+        } else if picker.chart.is_some() {
+            modal_keys::render(frame, area, CHART_KEYS, Bar::Encoding);
+        } else {
+            modal_keys::render(
+                frame,
+                area,
+                &self.text_encoding_functions(picker),
+                Bar::Encoding,
             );
         }
-        labels[5] = if utf16 { alignment } else { "" };
-        labels[8] = if decoder.is_unicode() { "" } else { "Table" };
-        (labels, [0; 3])
     }
 
     pub(super) fn render_text_encoding(&mut self, frame: &mut Frame<'_>, area: Rect) {

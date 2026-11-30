@@ -3,4 +3,6 @@
 #[cfg(target_arch = "wasm32")]
 mod abi;
 #[cfg(any(target_arch = "wasm32", test))]
+mod command_catalog;
+#[cfg(any(target_arch = "wasm32", test))]
 mod session;

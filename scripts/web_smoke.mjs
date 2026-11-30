@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -25,6 +26,14 @@ async function poll(label, predicate, timeout = 15_000) {
 
 const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
 const downloads = join(directory, "downloads");
+
+function downloadBytes(name, length) {
+    return poll(`downloaded ${name}`, async () => {
+        const bytes = await readFile(join(downloads, name)).catch(() => null);
+        return bytes?.length >= length ? bytes : null;
+    });
+}
+
 const site = join(directory, "site");
 const profile = join(directory, "profile");
 const requests = [];
@@ -129,9 +138,9 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
-    const key = (key, ctrlKey = false) => evaluate(
+    const key = (key, ctrlKey = false, altKey = false) => evaluate(
         `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
-            key, ctrlKey, bubbles: true, cancelable: true,
+            key, ctrlKey, altKey, bubbles: true, cancelable: true,
         })}))`,
     );
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -152,6 +161,39 @@ try {
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
     };
+    const selectCommand = async (id) => {
+        await key("F1");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Commands").click()`);
+        await poll("the command catalog", async () => (await text("#dialog-title")) === "Commands");
+        await evaluate(`(() => {
+            const selector = document.querySelector("#dialog-form select");
+            selector.value = ${JSON.stringify(id)};
+            selector.dispatchEvent(new Event("change"));
+        })()`);
+    };
+    const runNamed = async (id, argumentsText) => {
+        await selectCommand(id);
+        await evaluate(`
+            if (${JSON.stringify(argumentsText ?? null)} !== null) {
+                document.querySelector("#dialog-form input").value = ${JSON.stringify(argumentsText ?? "")};
+            }
+            document.querySelector("#dialog-form").requestSubmit();
+        `);
+    };
+    async function selectFile(selector, path) {
+        const { root } = await cdp("DOM.getDocument");
+        const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
+        await cdp("DOM.setFileInputFiles", { nodeId, files: [path] });
+    }
+    async function playMacro(path) {
+        await key("F1");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Play macro").click()`);
+        await poll("the macro picker", async () => (await text("#dialog-title")) === "Play macro");
+        await selectFile("#dialog-form input[type=file]", path);
+        await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    }
     await cdp("Page.enable");
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
@@ -160,6 +202,58 @@ try {
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
 
+    const macroInput = Buffer.from("ABCD");
+    const macroFixture = join(directory, "macro.bin");
+    const macroFile = join(directory, "portable.json");
+    await writeFile(macroFixture, macroInput);
+    await selectFile("#file", macroFixture);
+    await poll("the macro target", async () => (await text("#filename")) === "macro.bin");
+    const legacyMacro = join(directory, "legacy.mac");
+    await writeFile(legacyMacro, Buffer.from("HiewMacro\0"));
+    await playMacro(legacyMacro);
+    await waitStatus("This is a legacy HIEW macro");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE"));
+
+    const portable = {
+        schema_version: 1,
+        name: "Fixture patch",
+        commands: [
+            { id: "navigate.goto", arguments: { offset: "1" } },
+            { id: "edit.begin" },
+            { id: "edit.delete-bytes", arguments: { length: "1" } },
+        ],
+    };
+    await writeFile(macroFile, JSON.stringify(portable));
+    await playMacro(macroFile);
+    await waitStatus("command 3 (edit.delete-bytes)");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE"));
+
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64LE(BigInt(macroInput.length));
+    const zero = Buffer.alloc(8);
+    const fingerprint = [...createHash("sha256").update(length)
+        .update(zero).update(macroInput).update(zero).update(macroInput).digest()];
+    portable.initial = {
+        length: "4", offset: "0", fingerprint,
+        mode: { id: "view.set-mode", arguments: { mode: "hex" } },
+    };
+    portable.commands[2] = { id: "edit.write-byte", arguments: { byte: "254" } };
+    await writeFile(macroFile, JSON.stringify(portable));
+    await playMacro(macroFile);
+    await waitStatus("Replayed 3 commands");
+    await waitPosition("0000000000000002");
+    assert((await text("#position")).includes("EDITMODE *"));
+    assert.deepEqual(await readFile(macroFixture), macroInput);
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
+    assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
+    await key("Escape");
+    await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"));
+
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
     await writeFile(fixture, original);
@@ -167,6 +261,20 @@ try {
     const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
     await cdp("DOM.setFileInputFiles", { nodeId, files: [fixture] });
     await poll("the selected local file", async () => (await text("#filename")) === "tiny.bin");
+    await selectCommand("edit.insert-fill");
+    assert((await text('#dialog-form [role="alert"]')).includes("fixed-length"));
+    assert(await evaluate('document.querySelector("#dialog-form [type=submit]").disabled'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    assert(!await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+
+    await runNamed("navigate.goto", '{"offset":9007199254740993}');
+    assert((await text('#dialog-form [role="alert"]')).includes("safe range"));
+    assert(!await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+
     await mode("Decode");
     await poll("the shared x86 decode", async () => /jmp/i.test(await text("#viewport")));
     await key("1");
@@ -183,10 +291,52 @@ try {
     await goto("0000000000000000");
     await mode("Text");
     assert((await text("#viewport")).includes("AB"));
+    const screenDimensions = await evaluate(`
+        (() => {
+            const viewport = document.querySelector("#viewport");
+            const style = getComputedStyle(viewport);
+            const meter = document.createElement("canvas").getContext("2d");
+            meter.font = style.fontSize + " " + style.fontFamily;
+            return {
+                columns: Math.min(180, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
+                rows: viewport.querySelectorAll(".row").length,
+            };
+        })()
+    `);
+    await key("p", false, true);
+    await waitStatus("Screen ready");
+    await click("#download");
+    const stride = screenDimensions.columns + 1;
+    const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
+    Buffer.from([0xeb, 0x20, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0x20, 0x80]).copy(body);
+    for (let y = 0; y < screenDimensions.rows; y++) {
+        body.write("\r\n", (y + 1) * stride - 2, "ascii");
+    }
+    const snapshot = await downloadBytes("tiny.bin.screen.txt", body.length);
+    assert.deepEqual(snapshot, body);
+    assert.deepEqual(await readFile(fixture), original);
+    assert(!(await text("#position")).includes("EDITMODE"));
     await mode("Hex");
 
     await clickLabel("F7 Search");
-    await submit("41 42");
+    const paste = (text) => evaluate(`
+        (() => {
+            const input = document.querySelector("#dialog-form input[type=text]");
+            const data = new DataTransfer();
+            data.setData("text/plain", ${JSON.stringify(text)});
+            input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+            return input.value;
+        })()
+    `);
+    assert.equal(await paste("41\n42\u001b[21~"), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("control"));
+    assert.equal(await paste("GG"), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("syntax"));
+    assert.equal(await paste("0".repeat(4097)), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("limit"));
+    assert.equal(await paste("41 42"), "41 42");
+    assert.equal(await evaluate('document.querySelector("#popup").hidden'), false);
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     await waitStatus("Match at 0000000000000006");
     await goto("0000000000000007");
     await key("F3");
@@ -215,6 +365,14 @@ try {
     }
 
     const localRequestsBeforeExport = requests.length;
+    await key("F1");
+    await evaluate(`
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Save screen").click()
+    `);
+    await waitStatus("Screen ready");
+    assert((await text("#position")).includes("EDITMODE *"));
+    assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
     await evaluate(`
         for (const key of ["F9", "Escape"]) {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -226,8 +384,7 @@ try {
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
-    const saved = join(downloads, "tiny.bin.patched");
-    const patched = await poll("downloaded patched bytes", () => readFile(saved).catch(() => null));
+    const patched = await downloadBytes("tiny.bin.patched", original.length);
     const expected = Buffer.from(original);
     expected[7] = 0x5a;
     assert.deepEqual(patched, expected);
@@ -303,7 +460,8 @@ try {
         input.dispatchEvent(new Event("change"));
     `);
     await poll("the large local file", async () => (await text("#filename")) === "large.bin");
-    await goto("0000000100000000");
+    await runNamed("navigate.goto", '{"offset":"0x100000000"}');
+    await waitPosition("0000000100000000");
     await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));
     await evaluate(`
         (() => {
@@ -314,12 +472,11 @@ try {
             };
         })()
     `);
-    await key("F3");
+    await runNamed("edit.begin");
     await poll("large file edit", async () => (await text("#position")).includes("EDITMODE"));
-    await key("D");
-    await key("E");
+    await runNamed("edit.write-byte", '{"byte":"0xDE"}');
     await waitPosition("0000000100000001");
-    await key("F9");
+    await runNamed("file.save");
     await waitStatus("Patched copy ready");
     // Inspect a six-byte tail so we can verify high-offset export without
     // writing a sparse-like 4 GiB file to the runner's disk.
@@ -328,6 +485,10 @@ try {
             .then((buffer) => [verifiedDownload.size, ...new Uint8Array(buffer)])
     `);
     assert.deepEqual(tail, [4294967298, 0, 0, 0, 0, 0xde, 0xc3]);
+    await runNamed("edit.undo");
+    await poll("named undo invalidated the previous patched download", () =>
+        evaluate('document.querySelector("#download").hidden'));
+    await poll("named undo returned to a clean transaction", async () => !(await text("#position")).includes("*"));
     await key("Escape");
     await poll("discarded high-offset edit", async () => !(await text("#position")).includes("EDITMODE"));
     await goto("0000000000000000");
@@ -340,7 +501,8 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact bytes, ran a local extension with exact output, and staged an edit above 4 GiB.");
+    console.log("PASS: Chromium preflighted and replayed a portable macro, kept the source unchanged, and downloaded exact patched bytes.");
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;

@@ -101,6 +101,27 @@ F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.
 
+In an attached Windows console that delivers standalone modifier events,
+holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
+Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
+Close it with Enter or Esc.
+
+In the editor's F1 Help, Tab opens the contextual function-key index on
+the Shift layer. Left opens the plain keys. Right cycles from Shift through
+Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
+bindings give their reason. The plain index, bar, and physical F-keys share
+the same Text, Hex, and Decode view and edit bindings. The index also lists
+F11 on terminals too narrow to display its slot. Press I from Help or the
+index to see the installed hiewbie version and MIT license. Escape returns
+to the previous screen. The index also works on terminals that omit
+individual modifier transitions.
+
+In Search, Area requires a completed marked range and GoLast requires
+a match against the current document bytes. Opening query history hides
+the Search keys until that history closes. In Block Export, enter the
+output filename directly. The Files slot is dim because that dialog cannot
+open a destination picker.
+
 Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's
@@ -112,6 +133,107 @@ The [Windows reference observation](reference/hiew-8.63.md#insert-and-restore-a-
 records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
 source value on pending inserted bytes and retains the insertion for undo
 or discard. F3 and Backspace can restore the newly saved value after F9.
+
+### Command catalog and replay
+
+Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
+stable ID, named argument types and choices, and whether the editor or a
+frontend completes the operation. In the native editor, open F1 Help and press
+`/` to search the same IDs. Type any part of the ID, use Up or Down to choose
+an entry, and press Enter. For commands with arguments, the next panel shows
+the schema and accepts a JSON object. Enter runs the command, and Escape returns
+to the preceding panel without changing document data. The field accepts
+single-line paste and validates the arguments before dispatch. Commands that
+resize or save a file use the usual native confirmation or save path. Running
+`view.export-screen` from the catalog captures the document after the catalog
+closes. Alt-P still captures the currently displayed frame, including a dialog.
+
+F1 → Tab remains the contextual index of plain and modifier function keys.
+It also links to the searchable catalog and restores the active key layer when
+you return. Commands specific to an open dialog still use that dialog's controls.
+
+Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
+This example overwrites one logical byte and returns the first four bytes.
+
+```json
+{
+  "schema_version": 1,
+  "commands": [
+    {"id": "view.set-mode", "arguments": {"mode": "hex"}},
+    {"id": "edit.begin"},
+    {"id": "navigate.goto", "arguments": {"offset": "0x1"}},
+    {"id": "edit.write-byte", "arguments": {"byte": 254}}
+  ],
+  "inspect": {"offset": 0, "length": 4}
+}
+```
+
+Replay reports the cursor, logical length, generation, edit state, and
+optional bytes from the in-memory transaction. It leaves the source file
+untouched. Any frontend command, including `file.save`, fails validation.
+Use `"read_only": true` to exercise the editor's read-only checks. Supply
+large integer command arguments as decimal strings or with a `0x` prefix
+when the caller has limited integer precision. Optional arguments accept
+JSON null or omission. The top-level inspection offset is a JSON integer.
+
+One replay allows up to 512 KiB of input JSON, 256 commands, 4096 inspected
+bytes, and 256 combined background steps. It reports an error if a limit
+is exceeded. The browser Commands panel accepts named requests for its supported editor
+operations and uses local controls for picker and download effects.
+
+### Semantic macros
+
+Start or stop recording with Ctrl+Period. In terminals that intercept the chord,
+use F1 then `.`. Start with a clean document in view mode. A byte edit records
+the completed byte, and the address prompt records the resolved navigation
+command. Canceling a draft or typing only one Hex digit adds no command.
+Completed block fills and transfers record their accepted arguments. Finish the
+recording before saving the binary or switching files.
+
+Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
+inspect commands and arguments, N to rename, or P to play. In the step list,
+use the arrow keys to select a step, U or D to move it, and X or Delete to
+remove it. At least one step must remain. These operations modify the recording
+in memory. Canceling the name prompt keeps the previous name. A name is
+optional and may use up to 128 UTF-8 bytes.
+
+S saves the current recording to a new JSON file, L loads an existing
+recording, and D in the manager clears the loaded recording. The source JSON
+file is left intact. Loading validates the schema, optional name, and command
+arguments before replacing the in-memory recording. Recorded files use the
+same schema as `--replay-commands`.
+
+A recording carries the starting mode, file offset, file length, and a SHA-256
+sample of the first 64 bytes and up to 64 bytes around the starting offset.
+Playback checks these preconditions before moving or editing. Changes outside
+the sampled ranges may still match. Decoding overrides, prior bookmarks,
+search histories, and other open panels are session state. Workflows depending
+on them still need portable initial state or commands that establish it.
+
+Playback accepts 256 commands and caps script files at 512 KiB. Commands that
+require a frontend effect, including writing the inspected file, fail script
+validation. Escape cancels pending work. If playback fails or is canceled,
+completed steps stay pending under the normal undo and discard rules. Use F9
+explicitly to save pending edits. The headless driver never writes the binary.
+
+Launch the native editor with `hiewbie --macro recording.json input.bin`.
+The editor reads only the supplied script. It opens the file, applies the
+command-line interpretation and starting address, and loads the selected
+configuration before playback. When present, the recording's initial mode and
+offset take precedence over the startup mode and position. On a playback error
+the terminal is restored and the process exits with an error without saving
+any staged edits. Escape cancels playback and lets you inspect or discard the
+completed steps in the editor.
+
+In the browser, open the target in view mode and choose F1 → Play macro. Pick
+the same JSON file and press Play. The browser checks every step against its
+local capabilities before playback and keeps the source unchanged. F9 prepares
+a separate patched download. Escape stops after the completed steps.
+
+Portable recordings use hiewbie JSON. Loading a file with the observed
+[legacy HIEW macro signature](reference/hiew-8.63.md#h24-macro-files)
+reports a format error before playback. Recording committed assembly, checksum
+repair, file import, and byte searches remains open.
 
 ### Modification time on exit
 
@@ -453,20 +575,67 @@ separate repository work.
 
 ### Screen export
 
-Alt+P or Ctrl+P captures the visible native terminal frame, including the
-title, function keys, and any open editor dialog. In the assembler, Alt+P
-captures the screen and Ctrl+P opens the patch preview. Type a destination
-and press Enter. For an existing output, press Y to replace it or N to edit
-the path. Esc cancels. The source file and its aliases are refused as destinations.
+Alt+P or Ctrl+P captures the last displayed frame before showing the native
+destination prompt. In the assembler, Alt+P captures the screen and Ctrl+P
+opens the patch preview. Enter with an empty path closes the prompt. Type a
+destination and press Enter to save. For an existing output, press Y to
+replace it or N to edit the path. Esc cancels. The source file and its aliases
+are refused as destinations. The path field supports the shared caret and
+editing keys. Page Down recalls successfully written paths. Recall fills the
+field, and Enter submits that path for the usual checks. Validated paste
+accepts Unicode path text as data. Path validation and output publication run
+on workers. Esc cancels before publication starts, and resize keeps the
+captured frame intact. The path enters history after successful publication.
 
-The snapshot contains UTF-8 text with LF line endings and spaces through the
-last column of each row. It includes characters rendered by the editor and
-omits colors and the terminal cursor. Resizing the window while the prompt is
-open leaves the captured frame at its original dimensions. Export preserves
-the open document, its pending edits, and the dialog underneath the prompt.
+The default HIEW format writes only the body, including visible dialog cells.
+It omits the title, function-key row, scrollbar, and native cursor. It preserves
+row widths and trailing spaces, writes CP437 bytes with CRLF, and replaces
+unrepresentable cells and DOS control graphics (except the house glyph) with
+spaces. F2 in the prompt explicitly selects the full-frame UTF-8 option with
+LF endings, which includes the title, function keys, and scrollbar.
 
-The file format produced by HIEW 8.63 and browser download support remain
-tracked in [#35](https://github.com/stokaro/hiewbie/issues/35).
+Resize, format selection, and overwrite confirmation leave the captured
+dimensions and content intact. Export preserves the open document, pending
+edits, and any underlying dialog. The reserved `*` entry reports that
+clipboard export is unavailable. Other Windows OEM configurations remain unmeasured in the
+[HIEW reference run](reference/hiew-8.63.md#differential-scenario-inventory).
+
+The browser's Alt+P or Help's **Save screen** action offers a separate
+`.screen.txt` download containing the displayed document body. It leaves
+the selected file and the edit transaction untouched.
+
+### Prompt editing and history
+
+Left and Right move across the field. Home and End select an endpoint.
+Insert toggles character overwrite and insertion. Ctrl+U or Page Up clears the
+field. Ctrl+End or Alt+X truncates at the caret. Page Down opens a history
+chooser where Enter recalls a value into the draft and Esc restores the prior
+draft. A second Enter applies the recalled value using the active prompt's
+usual validation.
+
+| Prompt | History and input |
+| --- | --- |
+| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. |
+| Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. |
+| Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. |
+| Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. |
+| Screen export path | History records only completed exports. Paste accepts Unicode paths up to 4,096 UTF-8 bytes. The overwrite confirmation accepts explicit key presses. |
+| Code assembler and fill assembler | Separate histories for successfully staged Code instructions and instructions appended to a fill draft. Both fields start in insertion mode and accept printable ASCII source up to 256 bytes. Opening the Code assembler still seeds the current instruction. |
+| Block fill pattern | History records completed fills as bytes. Tab preserves those bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. |
+| Save Copy As | History records successfully published copies. A failed write restores the path and caret for correction. |
+| Read block | Separate histories for the source path, offset, and length of completed imports. Insert changes the destination placement. Ctrl+Insert changes typing mode in the focused field. Enter still advances to review or explicitly stages the reviewed range. |
+| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. Confirmations do not accept paste. |
+
+The native editor keeps at most 32 distinct accepted values per history in the
+current session. Histories follow file switches and are not persisted.
+On Windows, Ctrl+V and Shift+Insert request Unicode clipboard text from
+the active field. If the terminal intercepts those keys, use Alt+V. On
+Unix, use the Paste command of a terminal that delivers bracketed paste.
+Control characters and data exceeding the active limit leave the draft and
+caret intact. Browser Goto and Search use the browser's explicit paste event
+and validate it without submitting the form. The
+[H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
+cover selected native Goto and Search behavior.
 
 ### Terminal focus
 
