@@ -115,6 +115,13 @@ its final publication step completes before exit. Abort, SIGKILL, direct
 SIGSTOP, and terminal disconnection cannot provide the same restoration
 guarantee.
 
+The Unix Mio reader propagates failed terminal reads and reports EOF as a
+closed input stream. The editor can then restore the terminal before reporting
+the error. The native PTY fault tests verify the original read and render
+diagnostics, terminal restoration, and a subsequent shell command. They also
+exercise a disk error before publication and a render error while the scoped
+save worker is publishing. The worker finishes before the terminal unwinds.
+
 On Windows, delivered `CTRL_C_EVENT` and `CTRL_BREAK_EVENT` request exit on
 the editor thread after terminal cleanup. The process retains the Windows
 control-event exit status. Ctrl+C delivered as a raw key remains an editor key.
@@ -127,6 +134,11 @@ In a separate Windows x64 ConPTY replay, resizing from 80x25 to 100x35 and
 then to 64x20 preserved the active Search text field, caret, and typed query.
 Confirming the query found the expected bytes. The source bytes and last-write
 time stayed the same.
+
+The Unix PTY fault tests hold replacement in the save worker while resizing.
+The progress dialog redraws, late Escape leaves publication running, and a
+deferred Goto opens after the new source is adopted. A second save verifies
+the exact destination byte.
 
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs

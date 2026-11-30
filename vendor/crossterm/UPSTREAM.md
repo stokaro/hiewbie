@@ -20,3 +20,6 @@ single package through the workspace patch.
 
 The Unix descriptor helper also removes redundant parentheses from an
 otherwise identical closure to keep path-dependency builds warning-free.
+
+The default Unix Mio reader propagates terminal read errors and EOF. It
+continues to retry `Interrupted` and return to the poll loop on `WouldBlock`.

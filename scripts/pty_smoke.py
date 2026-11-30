@@ -162,6 +162,12 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
                     with contextlib.suppress(ProcessLookupError):
                         editor.send_signal(EDITOR_SIGNALS[command])
                     continue
+                if reported and command == b"Q":
+                    return subprocess.run(
+                        ["/bin/sh", "-c", 'IFS= read -r line && [ "$line" = lifecycle ] && printf "shell-ready\\n"'],
+                        timeout=1.0,
+                        check=False,
+                    ).returncode
                 return 0 if reported and command == b"V" else 1
         return 1
     finally:
@@ -194,6 +200,7 @@ class PtySession:
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
         wait_for_startup: bool = True,
+        editor_environment: dict[str, str] | None = None,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -206,6 +213,7 @@ class PtySession:
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
         self.wait_for_startup = wait_for_startup
+        self.editor_environment = editor_environment
         self.keyboard_query_answered = False
         self.master: int | None = None
         self.slave: int | None = None
@@ -234,6 +242,9 @@ class PtySession:
                 arguments.append("--read-only")
             if not self.start_in_picker:
                 arguments.extend(["--", self.fixture.name, *self.additional_files])
+            if self.editor_environment:
+                overrides = [f"{key}={value}" for key, value in self.editor_environment.items()]
+                arguments = ["/usr/bin/env", *overrides, *arguments]
             environment = dict(os.environ, TERM="xterm-256color")
             # The controlled terminal/recording has a stable color capability.
             environment.pop("NO_COLOR", None)
@@ -557,7 +568,7 @@ class PtySession:
             if returncode is not None:
                 return returncode
 
-    def finish(self, expected_status: int = 0) -> None:
+    def finish(self, expected_status: int = 0, *, check_shell: bool = False) -> None:
         deadline = min(self.deadline, time.monotonic() + 5.0)
         while self.poll_editor() is None:
             if time.monotonic() >= deadline:
@@ -572,7 +583,9 @@ class PtySession:
         for entered, restored, name in TERMINAL_MODES:
             if self.output.rfind(restored) <= self.output.rfind(entered):
                 self.fail(f"missing final {name} restoration sequence")
-        os.write(self.release_writer, b"V")
+        os.write(self.release_writer, b"Q" if check_shell else b"V")
+        if check_shell:
+            os.write(self.master, b"lifecycle\n")
         os.close(self.release_writer)
         self.release_writer = None
         try:
@@ -581,6 +594,8 @@ class PtySession:
             self.fail("PTY supervisor did not exit after terminal validation")
         if supervisor_code != 0:
             self.fail(f"PTY supervisor exited with {supervisor_code} after validation")
+        if check_shell and b"shell-ready\r\n" not in self.output:
+            self.fail("the shell did not read and answer input after editor cleanup")
         self.event("o", self.decoder.decode(b"", final=True))
 
     def close(self) -> None:
