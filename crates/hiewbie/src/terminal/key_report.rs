@@ -9,11 +9,14 @@ use std::{
 use ratatui::{
     Terminal,
     backend::{Backend, CrosstermBackend},
-    crossterm::event::{Event, KeyCode, KeyEventKind},
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     layout::{Constraint, Layout},
     text::Line,
     widgets::Paragraph,
 };
+
+#[cfg(windows)]
+use hiewbie_windows_input::DiagnosticKey;
 
 use super::{TerminalGuard, input::InputEvent, lifecycle, render::BASE};
 
@@ -56,8 +59,13 @@ fn collect() -> io::Result<KeyReport> {
             let lines: Vec<_> = report.events.iter().skip(visible).map(Line::raw).collect();
             frame.render_widget(Paragraph::new(lines).style(BASE), entries);
         })?;
-        match guard.wait_for_input()? {
-            InputEvent::Terminal(Event::Key(key)) => {
+        let input = guard.wait_for_input_report()?;
+        #[cfg(windows)]
+        let omit_text = input.key == Some(DiagnosticKey::Text);
+        #[cfg(unix)]
+        let omit_text = false;
+        let entry = match input.event {
+            Some(InputEvent::Terminal(Event::Key(key))) => {
                 if key.kind == KeyEventKind::Press {
                     let escape = key.code == KeyCode::Esc && key.modifiers.is_empty();
                     if escape && escape_pressed {
@@ -65,37 +73,79 @@ fn collect() -> io::Result<KeyReport> {
                     }
                     escape_pressed = escape;
                 }
-                report.record(super::escaped_text(&format!(
-                    "key code={:?} modifiers={:?} kind={:?} state={:?}",
-                    key.code, key.modifiers, key.kind, key.state
-                )));
+                Some(decoded_key(key, omit_text))
             }
-            InputEvent::Terminal(Event::Paste(_)) => {
+            Some(InputEvent::Terminal(Event::Paste(_))) => {
                 escape_pressed = false;
-                report.record("bracketed paste (content omitted)".into());
+                Some("bracketed paste (content omitted)".into())
             }
-            InputEvent::Terminal(Event::FocusLost) => {
+            Some(InputEvent::Terminal(Event::FocusLost)) => {
                 escape_pressed = false;
-                report.record("focus lost".into());
+                Some("focus lost".into())
             }
-            InputEvent::Terminal(Event::FocusGained) => report.record("focus gained".into()),
-            InputEvent::Terminal(Event::Resize(width, height)) => {
-                report.record(format!("resize {width}x{height}"));
+            Some(InputEvent::Terminal(Event::FocusGained)) => Some("focus gained".into()),
+            Some(InputEvent::Terminal(Event::Resize(width, height))) => {
+                Some(format!("resize {width}x{height}"))
             }
-            InputEvent::Terminal(_) => {}
+            Some(InputEvent::Terminal(_)) => None,
             #[cfg(unix)]
-            InputEvent::Resumed => {
+            Some(InputEvent::Resumed) => {
                 super::redraw_terminal(&mut terminal)?;
                 escape_pressed = false;
-                report.record("resumed".into());
+                Some("resumed".into())
             }
             #[cfg(windows)]
-            InputEvent::Modifier { held, pressed } => {
+            Some(InputEvent::Modifier { held, pressed }) => {
                 escape_pressed = false;
                 let edge = if pressed { "press" } else { "release" };
-                report.record(format!("console modifier {edge} held={held:?}"));
+                Some(format!("console modifier {edge} held={held:?}"))
             }
+            None if omit_text => Some("text key (content omitted; no decoded event)".into()),
+            None => Some("key (no decoded event)".into()),
+        };
+        if let Some(entry) = entry {
+            #[cfg(windows)]
+            let entry = add_console_key(entry, input.key);
+            report.record(entry);
         }
+    }
+}
+
+fn decoded_key(key: KeyEvent, omit_text: bool) -> String {
+    let command_modifier = key.modifiers.intersects(
+        KeyModifiers::CONTROL
+            | KeyModifiers::ALT
+            | KeyModifiers::SUPER
+            | KeyModifiers::HYPER
+            | KeyModifiers::META,
+    );
+    if omit_text || (matches!(key.code, KeyCode::Char(_)) && !command_modifier) {
+        return "text key (content omitted)".into();
+    }
+    super::escaped_text(&format!(
+        "key code={:?} modifiers={:?} kind={:?} state={:?}",
+        key.code, key.modifiers, key.kind, key.state
+    ))
+}
+
+#[cfg(windows)]
+fn add_console_key(entry: String, key: Option<DiagnosticKey>) -> String {
+    match key {
+        Some(DiagnosticKey::Physical {
+            virtual_key,
+            scan_code,
+            repeat,
+            control_flags,
+            pressed,
+            control_unit,
+        }) => {
+            let unit =
+                control_unit.map_or_else(|| "omitted".into(), |unit| format!("0x{unit:04X}"));
+            format!(
+                "{entry} | Win32 vk=0x{virtual_key:02X} scan=0x{scan_code:02X} repeat={repeat} flags=0x{control_flags:04X} down={pressed} utf16={unit}"
+            )
+        }
+        _ => entry,
     }
 }
 
@@ -137,7 +187,14 @@ impl KeyReport {
             env::var_os("TMUX").is_some()
         )?;
         writeln!(output, "Terminal family {}", terminal_family())?;
-        writeln!(output, "Events after terminal decoding (no wire bytes)")?;
+        #[cfg(windows)]
+        if self.transport == "Windows console input" {
+            writeln!(output, "Decoded events and Win32 key records")?;
+        } else {
+            writeln!(output, "Decoded events (console records unavailable)")?;
+        }
+        #[cfg(unix)]
+        writeln!(output, "Decoded events (VT wire bytes unavailable)")?;
         if self.discarded > 0 {
             writeln!(output, "Earlier events omitted: {}", self.discarded)?;
         }

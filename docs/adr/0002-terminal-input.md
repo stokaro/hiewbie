@@ -5,7 +5,7 @@ UI-001..015, KEY-001..007, TERM-001..013, TEST-001/011.
 
 ## Decision
 
-Use Ratatui 0.29.0 with its Crossterm 0.28.1 re-export. The portable core has no
+Use Ratatui 0.30.2 with its Crossterm 0.29.0 re-export. The portable core has no
 terminal dependency. The CLI preserves OS-native paths through `args_os`; file
 bytes and filename/error controls are escaped before rendering. Interactive
 operation requires terminal stdin and stdout. `--dump`, `--headers`, and
@@ -170,9 +170,21 @@ to test, then press Esc twice. The diagnostic takes no document path. It
 uses the editor's terminal guard, negotiation and input reader. The final
 report is printed after restoring the screen and modes. It includes the
 negotiated protocol, target OS and architecture, initial dimensions, known
-terminal family, SSH and tmux presence, and up to 64 recent decoded events.
-Environment variable values and bracketed paste contents are omitted. The
-first Esc appears in the report so that an ambiguous Esc can be diagnosed.
+terminal family, SSH and tmux presence, and up to 64 recent entries. Entries
+omit environment values, ordinary typing, composed Windows text, and bracketed
+paste contents. Explicit shortcut characters can appear with their modifiers.
+The first Esc appears in the report so that an ambiguous Esc can be diagnosed.
+
+On an attached Windows console, each reportable key also shows the original
+virtual key, scan code, repeat count, control flags, down/up flag, and control
+UTF-16 unit when present. A record the decoder discards still appears with
+`no decoded event`. This uses the same queue and decoder as the editor and
+does not inspect global keyboard state or clipboard contents. Windows console
+input reports Win32 records after terminal translation, so a ConPTY session
+exposes the delivered console record.
+The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
+Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
+input stay redacted and that the original console input mode is restored.
 
 The locked event decoder retains an incomplete CSI sequence starting with
 Esc plus `[` until it can finish decoding it. A bare Esc may already have
@@ -180,11 +192,11 @@ been delivered if its bytes arrive before a later character on legacy VT.
 A received Kitty event preserves its reported press, repeat or release.
 Absent responses to keyboard negotiation time out in the locked decoder's
 two-second window and fall back to legacy VT. The report shows the events the
-editor receives. Exact VT bytes and untranslated Win32 records remain open.
+editor receives. Exact Unix VT bytes remain open.
 
 ## Unresolved terminal work
 
-Configurable bindings, complete command-menu access, input bytes for
+Configurable bindings, complete command-menu access, Unix VT input bytes for
 diagnostics, broader Option/Alt and modified F-key coverage, SSH/tmux,
 Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
 remain required. macOS Fn/media keys and OS shortcuts may intercept function

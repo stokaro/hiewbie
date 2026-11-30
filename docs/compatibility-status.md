@@ -241,7 +241,7 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 | TERM-010 | Partial | [T], [CLI], [ACLI], [N]: native/Unicode paths and escaping of metadata, decoder text and errors; Native UTF-8, UTF-16 and numeric legacy output preserve byte spans. Full width corpus and host conversion parity pending. |
 | TERM-011 | Implemented | [T], [P]: tiny/narrow/large cells and real PTY resize. |
 | TERM-012 | Partial | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Unix PTY verifies mouse acquisition and opt-out, job-control suspension and redraw, and cleanup on SIGHUP, SIGINT, and SIGTERM. Native ConPTY and emulator appearance remain open. |
-| TERM-013 | Partial | [Input], [P], [CLI]: Opt-in `--key-report` shows the protocol and bounded decoded events. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, a silent legacy terminal, bare Esc, and omitted paste contents. Original wire bytes and Win32 record details remain open. |
+| TERM-013 | Partial | [Input], [P], [CLI]: Opt-in `--key-report` shows the protocol, bounded decoded events, and original Win32 shortcut records, including their repeat counts and release flags. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, a silent legacy terminal, bare Esc, and omitted regular text and paste contents. Exact Unix VT bytes remain open. |
 
 ## DEV
 

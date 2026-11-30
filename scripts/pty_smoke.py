@@ -2006,6 +2006,8 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             else:
                 session.send(b"\x1ba", "Legacy Alt+A", expect_output=b"ALT")
                 session.send(SHIFT_F7, "Legacy Shift+F7", expect_output=b"F(7)")
+            plain_text = b"\x1b[122u" if kitty else b"z"
+            session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
             secret = b"paste-must-not-appear"
             session.send(
                 b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
@@ -2018,11 +2020,11 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             session.finish()
             restored = session.output.rfind(b"\x1b[?1049l")
             report = session.output[restored:]
-            for text in (b"terminal key report", expected_transport, b"code=Esc", b"content omitted"):
+            for text in (b"terminal key report", expected_transport, b"code=Esc", b"text key", b"content omitted"):
                 if text not in report:
                     session.fail(f"missing report entry {text!r} after terminal restoration")
-            if secret in session.output or path.name.encode() in session.output:
-                session.fail("the diagnostic exposed paste or file data")
+            if secret in session.output or path.name.encode() in session.output or b"Char('z')" in session.output:
+                session.fail("the diagnostic exposed typed, pasted, or file data")
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 

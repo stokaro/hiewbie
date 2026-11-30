@@ -20,7 +20,7 @@ use ratatui::crossterm::{
 #[cfg(windows)]
 use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture};
 
-use super::input::InputEvent;
+use super::input::{InputEvent, ReportedInput};
 #[cfg(windows)]
 use super::{input::Input, windows_cursor};
 
@@ -214,6 +214,19 @@ impl TerminalGuard {
         loop {
             if let Some(event) = self.poll_input(Duration::from_millis(100))? {
                 return Ok(event);
+            }
+        }
+    }
+
+    pub(super) fn wait_for_input_report(&mut self) -> io::Result<ReportedInput> {
+        #[cfg(unix)]
+        {
+            self.wait_for_input().map(ReportedInput::from)
+        }
+        #[cfg(windows)]
+        loop {
+            if let Some(input) = self.input.poll(Duration::from_millis(100), true)? {
+                return Ok(input);
             }
         }
     }
