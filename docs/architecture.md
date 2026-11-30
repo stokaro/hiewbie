@@ -361,8 +361,10 @@ keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
-against the active document state. The modifier bar and the executable
-index use that resolver. The regular document bar uses the plain layer.
+against the active document state. The modifier bar, executable index, and
+document Help use that resolver. Help places current labels and availability
+in the established function-key rows. The regular document bar uses the plain
+layer.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
 Native-only confirmation and persistence stay in the terminal adapter.

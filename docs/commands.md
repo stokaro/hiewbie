@@ -175,9 +175,11 @@ resize or save a file use the usual native confirmation or save path. Running
 `view.export-screen` from the catalog captures the document after the catalog
 closes. Alt-P still captures the currently displayed frame, including a dialog.
 
-F1 → Tab remains the contextual index of plain and modifier function keys.
-It also links to the searchable catalog and restores the active key layer when
-you return. Commands specific to an open dialog still use that dialog's controls.
+F1 Help shows the current labels and explains why a function key is unavailable
+in the current view or selection. Press Tab in Help to run a plain or modifier
+function key with the arrow keys and Enter. The index also links to the
+searchable catalog and restores the active key layer when you return. Commands
+specific to an open dialog use that dialog's controls.
 
 Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
 This example overwrites one logical byte and returns the first four bytes.

@@ -653,6 +653,10 @@ impl<S: ByteSource> Ui<S> {
         self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
         self.text.horizontal = self.text.horizontal.min(self.text.last_column());
         self.visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
+        self.prepare_text_options();
+    }
+
+    pub(super) fn prepare_text_options(&mut self) {
         self.text_options();
     }
 

@@ -5341,6 +5341,13 @@ fn picker_keys_and_help_select_without_moving_the_file_cursor() {
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    let text_view = screen(&mut ui, 80, 25);
+    assert!(text_view.lines().last().unwrap().contains("2Wrap"));
+    key(&mut ui, KeyCode::F(2));
+    let text_view = screen(&mut ui, 80, 25);
+    assert!(text_view.lines().last().unwrap().contains("2Unwrap"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("F2       - Unwrap - Toggle line wrapping"));
 }
 
 #[test]
@@ -6894,6 +6901,67 @@ fn pe32_title_keeps_format_and_address_together_in_each_view() {
         };
         assert!(title.contains(expected), "{title}");
     }
+}
+
+#[test]
+fn document_help_and_modifier_menu_use_the_active_function_bindings() {
+    use hiewbie_core::FileNavigation;
+
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 132, 100);
+    assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
+    assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
+    assert!(help.contains("Alt-F4   - ReLoad - Load the file again (planned)"));
+    for (slot, row, description, navigation) in [
+        (
+            11,
+            4,
+            "Ctrl-F11 - PrvFil - Open the previous command-line file",
+            FileNavigation::PreviousArgument,
+        ),
+        (
+            12,
+            5,
+            "Ctrl-F12 - NxtFil - Open the next command-line file",
+            FileNavigation::NextArgument,
+        ),
+    ] {
+        assert!(help.contains(description));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(
+            control(&mut ui, KeyCode::F(slot)),
+            UiAction::NavigateFile(navigation)
+        );
+        key(&mut ui, KeyCode::F(1));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, KeyCode::Right);
+        for _ in 0..row {
+            key(&mut ui, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut ui, KeyCode::Enter),
+            UiAction::NavigateFile(navigation)
+        );
+        key(&mut ui, KeyCode::F(1));
+    }
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::F(1));
+    let marked = screen(&mut ui, 132, 100);
+    assert!(marked.contains("F2       - PutBlk - Request platform export of the fixed file range"));
+    assert!(marked.contains("Shift-F5 - CpyBlk - Copy the marked block"));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(!ui.editor.document().is_dirty());
+
+    let editor = Editor::new(Document::new(MemorySource::new(b"ABCD".to_vec())), true);
+    let mut read_only = Ui::new(editor, "read-only".into());
+    key(&mut read_only, KeyCode::F(1));
+    let help = screen(&mut read_only, 132, 100);
+    assert!(help.contains("F3       - Edit   - the document is open read-only"));
+    assert!(help.contains("Ctrl-F2  - GetBlk - The document is read-only"));
 }
 
 #[test]

@@ -209,6 +209,7 @@ impl HelpTopic {
 pub(super) struct Help {
     topic: HelpTopic,
     commands: Vec<HelpBinding>,
+    document_bindings: Vec<HelpBinding>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -227,6 +228,7 @@ impl Help {
         Self {
             topic,
             commands: Vec::new(),
+            document_bindings: Vec::new(),
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -245,12 +247,22 @@ impl Help {
         self
     }
 
+    pub(super) fn with_document_bindings(
+        mut self,
+        bindings: impl IntoIterator<Item = HelpBinding>,
+    ) -> Self {
+        self.document_bindings = bindings.into_iter().collect();
+        self
+    }
+
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
-        self.commands
-            .iter()
-            .copied()
-            .map(Entry::Binding)
-            .chain(self.topic.sections().into_iter().flatten().copied())
+        self.commands.iter().copied().map(Entry::Binding).chain(
+            self.topic
+                .sections()
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.with_document_binding(&self.document_bindings)),
+        )
     }
 
     fn len(&self) -> usize {
@@ -450,6 +462,25 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 }
 
 impl Entry {
+    fn with_document_binding(self, bindings: &[HelpBinding]) -> Self {
+        let Self::Function(chord, label, description) = self else {
+            return self;
+        };
+        if bindings.is_empty() {
+            return self;
+        }
+        let Some(key) = function_key(chord) else {
+            return self;
+        };
+        if let Some(binding) = bindings.iter().find(|binding| binding.key == key) {
+            Self::Function(chord, binding.label, binding.description)
+        } else if description.ends_with("(planned)") {
+            self
+        } else {
+            Self::Function(chord, label, "Unavailable in this context")
+        }
+    }
+
     fn text(self, jump_table: JumpTable) -> String {
         match self {
             Self::Key(binding, description) => format!("{binding:<17} - {description}"),
@@ -497,6 +528,19 @@ impl Entry {
             }
         }
     }
+}
+
+fn function_key(chord: &str) -> Option<KeyEvent> {
+    let (modifier, function) = chord.split_once('-').unwrap_or(("", chord));
+    let modifiers = match modifier {
+        "" => KeyModifiers::NONE,
+        "Shift" => KeyModifiers::SHIFT,
+        "Ctrl" => KeyModifiers::CONTROL,
+        "Alt" => KeyModifiers::ALT,
+        _ => return None,
+    };
+    let slot = function.strip_prefix('F')?.parse().ok()?;
+    Some(KeyEvent::new(KeyCode::F(slot), modifiers))
 }
 
 const OFFSET_KEYS: &[Entry] = &[

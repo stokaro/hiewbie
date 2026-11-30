@@ -22,6 +22,17 @@ enum Layer {
 }
 
 impl Layer {
+    const ALL: [Self; 4] = [Self::Plain, Self::Shift, Self::Control, Self::Alt];
+
+    const fn modifiers(self) -> KeyModifiers {
+        match self {
+            Self::Plain => KeyModifiers::NONE,
+            Self::Shift => KeyModifiers::SHIFT,
+            Self::Control => KeyModifiers::CONTROL,
+            Self::Alt => KeyModifiers::ALT,
+        }
+    }
+
     fn from_modifiers(modifiers: KeyModifiers) -> Option<Self> {
         match modifiers {
             KeyModifiers::SHIFT => Some(Self::Shift),
@@ -509,14 +520,28 @@ impl<S: ByteSource> Ui<S> {
         match binding.action {
             Action::Dispatch(command) => self.dispatch(command),
             Action::Help => {
+                if self.text_navigation() {
+                    self.prepare_text_options();
+                }
                 let topic = if self.editor.is_editing() {
                     HelpTopic::Edit(self.editor.mode())
                 } else {
                     HelpTopic::View(self.editor.mode())
                 };
-                self.dialog = Some(Dialog::Help(
-                    Help::new(topic).with_jump_table(self.editor.jump_table()),
-                ));
+                let bindings = Layer::ALL.into_iter().flat_map(|layer| {
+                    self.layer_bindings(layer).map(move |(slot, binding)| {
+                        super::modal_keys::HelpBinding {
+                            key: KeyEvent::new(KeyCode::F(slot), layer.modifiers()),
+                            label: binding.label,
+                            description: binding.description(),
+                            available: binding.unavailable.is_none(),
+                        }
+                    })
+                });
+                let help = Help::new(topic)
+                    .with_jump_table(self.editor.jump_table())
+                    .with_document_bindings(bindings);
+                self.dialog = Some(Dialog::Help(help));
                 UiAction::Continue
             }
             Action::Modes => {
