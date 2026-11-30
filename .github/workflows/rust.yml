@@ -134,6 +134,62 @@ jobs:
             exit 1
           fi
           "$artifact" --capabilities --json > target/evidence/compiled-capabilities.json
+      - name: Exercise native Windows prompts and lifecycle in ConPTY
+        id: windows_conpty
+        if: ${{ endsWith(matrix.target, '-pc-windows-msvc') }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $editor = (Resolve-Path -LiteralPath target/debug/hiewbie.exe).Path
+          $prompt = (Resolve-Path -LiteralPath scripts/windows_prompt_smoke.ps1).Path
+          $windowsPowerShell = Join-Path $PSHOME 'powershell.exe'
+          $evidence = New-Item -ItemType Directory -Force -Path target/evidence/conpty
+          $record = [ordered]@{
+            schema_version = 1
+            commit = (git rev-parse HEAD)
+            target = $env:EXPECTED_HOST
+            windows_version = [Environment]::OSVersion.Version.ToString()
+            terminal = 'ConPTY 80x25'
+            editor_sha256 = (Get-FileHash -LiteralPath $editor).Hash.ToLowerInvariant()
+            prompt = 'not_run'
+            lifecycle = 'not_run'
+          }
+          try {
+            ./scripts/test_run_conpty.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'Windows ConPTY host regression failed.' }
+
+            $record.prompt = 'failed'
+            ./scripts/run_conpty.ps1 -Executable $windowsPowerShell -Arguments @(
+              '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole'
+            ) -Trace (Join-Path $evidence.FullName 'prompt.vt') -RequireText 'WINDOWS PROMPT SMOKE PASSED'
+            if ($LASTEXITCODE -ne 0) { throw 'Windows prompt regression failed.' }
+            $record.prompt = 'passed'
+
+            $testArtifacts = cargo test --locked --package hiewbie --bin hiewbie --no-run --message-format=json
+            if ($LASTEXITCODE -ne 0) { throw 'Windows lifecycle test binary did not build.' }
+            $testBinary = @($testArtifacts | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } |
+              ForEach-Object { $_.executable })
+            if ($testBinary.Count -ne 1) { throw 'Expected exactly one Windows lifecycle test binary.' }
+
+            $record.lifecycle = 'failed'
+            ./scripts/run_conpty.ps1 -Executable ($testBinary[0]) -Arguments @(
+              '--ignored', '--exact', 'terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures',
+              '--color', 'never'
+            ) -Trace (Join-Path $evidence.FullName 'lifecycle.vt') -RequireText 'test result: ok. 1 passed'
+            if ($LASTEXITCODE -ne 0) { throw 'Windows lifecycle regression failed.' }
+            $record.lifecycle = 'passed'
+          } finally {
+            $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence.FullName 'run.json') -Encoding UTF8
+          }
+      - name: Retain Windows ConPTY test evidence
+        if: ${{ always() && (steps.windows_conpty.outcome == 'success' || steps.windows_conpty.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-conpty-${{ matrix.target }}
+          path: target/evidence/conpty/
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain artifact inspection metadata
         if: ${{ always() && (steps.inspection.outcome == 'success' || steps.inspection.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -265,6 +265,28 @@ while the test is active. The four cases passed in an 80 by 25 ConPTY on Windows
 Server Core build 20348.5499 with the x86_64 GNU build of editor commit
 `c20e82f`. The MSVC release evidence remains separate.
 
+To run the same regression from a Windows CI process with redirected streams,
+start the checked-in ConPTY host. Use a dedicated Windows test session because
+the prompt scenario replaces the clipboard.
+
+```powershell
+New-Item -ItemType Directory -Force target/evidence | Out-Null
+$argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
+    '-Binary', (Resolve-Path target/debug/hiewbie.exe).Path, '-IsolatedConsole')
+./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) -Arguments $argv -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED'
+```
+
+The host opens an 80 by 25 ConPTY, reads output continuously, and starts the test
+with the active console devices as its standard streams. See Microsoft's
+[ConPTY session setup](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session)
+and [console handle rules](https://learn.microsoft.com/en-us/windows/console/console-handles). It requires the
+explicit success marker for the smoke test, propagates nonzero exit codes, and
+closes a dedicated job to stop all descendants on timeout. The trace keeps at
+most 4 MiB. The native MSVC jobs schedule the prompt and lifecycle replays and
+retain per-target traces and run metadata. Minimum-version execution,
+Windows Terminal behavior, and the remaining shared scenarios require
+additional evidence.
+
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that
