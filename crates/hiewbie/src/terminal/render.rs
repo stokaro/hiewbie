@@ -538,7 +538,7 @@ impl<S: ByteSource> Ui<S> {
                                 prompt
                                     .error
                                     .as_deref()
-                                    .unwrap_or("Enter creates a new file | Esc cancels"),
+                                    .unwrap_or("Enter creates a new file | F1 Help | Esc cancels"),
                             )
                             .style(PANEL),
                             row(body, 1),
@@ -962,6 +962,15 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if let Some(super::SaveDisplay::CopyPath(prompt)) = self.save_display.as_ref() {
+            let bindings = if prompt.has_caret() {
+                modal_keys::HELP_KEYS
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, area, bindings, Bar::Compact);
+            return;
+        }
         if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
@@ -1012,6 +1021,19 @@ impl<S: ByteSource> Ui<S> {
             modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
             return;
         }
+        if let Some(Dialog::BlockRead(dialog)) = self.dialog.as_ref() {
+            let bindings = if self.import_in_progress {
+                &[]
+            } else {
+                dialog.functions()
+            };
+            modal_keys::render(frame, area, bindings, Bar::Compact);
+            return;
+        }
+        if let Some(Dialog::Extensions(dialog)) = self.dialog.as_ref() {
+            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
+            return;
+        }
         match self.dialog.as_ref() {
             Some(Dialog::Mode(_)) => {
                 modal_keys::render(frame, area, super::MODE_KEYS, Bar::Compact);
@@ -1044,7 +1066,6 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::Extensions(_)) => Some([""; 10]),
                 Some(Dialog::Analysis(dialog))
                     if dialog.page == super::AnalysisPage::Overview
                         && self
@@ -1090,7 +1111,6 @@ impl<S: ByteSource> Ui<S> {
                     Dialog::SearchNotice(_)
                     | Dialog::ReferenceMiss
                     | Dialog::Resize(_)
-                    | Dialog::BlockRead(_)
                     | Dialog::BlockTransfer(_),
                 ) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),

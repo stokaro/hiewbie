@@ -1327,6 +1327,8 @@ def recovery_copy(binary: Path, directory: Path) -> None:
         session.send(CTRL_U, "Clear the restored copy draft")
         session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands", expect_output=b"control characters")
         session.send(bracketed_paste(os.fsencode(output)[:-1] + b"x"), "Paste the copy path as data")
+        session.send(F1, "Open Save Copy As Help", expect_output=b"[StringEdit]")
+        session.send(b"\r", "Close Help without writing the draft")
         if output.exists():
             session.fail("pasting a filename published a copy")
         session.send(
@@ -1551,6 +1553,8 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(b"\r\r", "Recall and choose the same existing output file")
         session.send(b"*\r", "Select append at the output offset")
         session.send(b"\r", "Stage confirmation for the existing output")
+        session.send(F1, "Open the output confirmation Help", expect_output=b"[Update export file]")
+        session.send(b"\r", "Close Help without confirming the update")
         session.send(bracketed_paste(b"\rY"), "Try to paste through export confirmation", require_output=False)
         if output.read_bytes() != block:
             session.fail("the output changed before explicit confirmation")
@@ -1574,7 +1578,9 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(F11, "Open the catalog with F11",
                      expect_output=b"Original Windows HEM loader unavailable")
         session.send(ESC, "Close the catalog")
-        session.send(b"\x0e" + F2, "Open with Ctrl+N and focus the manifest path")
+        session.send(b"\x0e", "Open with Ctrl+N")
+        session.send(F1, "Open extension list Help", expect_output=b"[Extensions]")
+        session.send(b" ", "Choose Load from Help", expect_output=b"Path:")
         session.send(bracketed_paste(b"local.hxe"), "Paste the path without loading it")
         session.send(bracketed_paste(b"\r\x1b[21~"), "Reject embedded Enter and F10 in the path",
                      expect_output=b"control")
@@ -1761,6 +1767,8 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(get_block + bracketed_paste(b"source.bn") + LEFT + CTRL_T + b"i\r", "Insert into the path without changing block placement")
         session.send(bracketed_paste("界".encode()), "Reject non-ASCII numeric paste", expect_output=b"ASCII")
         session.send(bracketed_paste(b"1") + b"\r" + bracketed_paste(b"2") + b"\r", "Review the pasted offset and length", expect_output=b"00000002")
+        session.send(F1, "Open import review Help", expect_output=b"[Review block import]")
+        session.send(b"\r", "Close Help without staging bytes")
         session.send(bracketed_paste(b"\r"), "Keep the reviewed import unconfirmed", require_output=False)
         session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\r", "Stage the overwrite", expect_output=b"2 imported bytes")

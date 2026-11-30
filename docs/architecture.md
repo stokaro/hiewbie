@@ -369,8 +369,9 @@ Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
 export dialogs supply their function slots and local key actions from the
-same bindings. Files, History, Search, Strings, patch review, and the PE
-summary and section table use the current dialog's bindings for the bar, key dispatch, and executable Help rows. Space on an
+same bindings. Files, History, Search, Strings, portable extensions, block
+export, patch review, and the PE summary and section table use the current
+dialog's bindings for the bar, key dispatch, and executable Help rows. Space on an
 available Help row submits that binding to the parent dialog. Enter and Esc
 close Help. A nested Help or history panel controls its own keys and hides the
 underlying bar when those commands are unavailable.

@@ -8,8 +8,9 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
+use super::modal_keys::{Binding, HELP_KEYS};
 use super::render::{PANEL, dialog_surface, row};
-use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct ImportRequest {
@@ -26,6 +27,7 @@ pub(super) struct BlockRead {
     destination: FileOffset,
     reviewed: Option<(FileRange, u64)>,
     error: Option<String>,
+    pub(super) help: Option<Help>,
 }
 
 impl BlockRead {
@@ -41,6 +43,7 @@ impl BlockRead {
             destination,
             reviewed: None,
             error: None,
+            help: None,
         }
     }
 
@@ -61,12 +64,20 @@ impl BlockRead {
         })
     }
 
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.help.is_none() && !self.fields[self.focus].browsing_history() {
+            HELP_KEYS
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
         self.has_caret().then(|| self.fields[self.focus].limit())
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        !self.reviewing() && !self.fields[self.focus].browsing_history()
+        self.help.is_none() && !self.reviewing() && !self.fields[self.focus].browsing_history()
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
@@ -168,9 +179,23 @@ fn number(input: &str) -> Result<Option<u64>, String> {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn block_read_key(&mut self, mut form: BlockRead, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut form.help, key) else {
+            self.dialog = Some(Dialog::BlockRead(form));
+            return UiAction::Continue;
+        };
         if !form.reviewing()
             && form.fields[form.focus].history_key(key, &self.block_read_histories[form.focus])
         {
+            self.dialog = Some(Dialog::BlockRead(form));
+            return UiAction::Continue;
+        }
+        if super::modal_keys::action(form.functions(), key).is_some() {
+            let topic = if form.reviewing() {
+                HelpTopic::BlockReadReview
+            } else {
+                HelpTopic::BlockRead
+            };
+            form.help = Some(Help::new(topic));
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
         }

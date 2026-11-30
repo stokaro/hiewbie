@@ -637,8 +637,8 @@ the selected file and the edit transaction untouched.
 ### Prompt editing and history
 
 Left and Right move across the field. Home and End select an endpoint.
-Insert toggles character overwrite and insertion. Ctrl+U or Page Up clears the
-field. Ctrl+End or Alt+X truncates at the caret. Page Down opens a history
+Insert or Ctrl+T toggles character overwrite and insertion. Ctrl+U or Page Up
+clears the field. Ctrl+End or Alt+X truncates at the caret. Page Down opens a history
 chooser where Enter recalls a value into the draft and Esc restores the prior
 draft. A second Enter applies the recalled value using the active prompt's
 usual validation.
@@ -652,12 +652,12 @@ usual validation.
 | Screen export path | History records only completed exports. Paste accepts Unicode paths up to 4,096 UTF-8 bytes. The overwrite confirmation accepts explicit key presses. |
 | Code assembler and fill assembler | Separate histories for successfully staged Code instructions and instructions appended to a fill draft. Both fields start in insertion mode and accept printable ASCII source up to 256 bytes. Opening the Code assembler still seeds the current instruction. |
 | Block fill pattern | History records completed fills as bytes. Tab preserves those bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. |
-| Save Copy As | History records successfully published copies. A failed write restores the path and caret for correction. |
-| Read block | Separate histories for the source path, offset, and length of completed imports. Insert changes the destination placement. Ctrl+Insert changes typing mode in the focused field. Enter still advances to review or explicitly stages the reviewed range. |
-| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. Confirmations do not accept paste. |
+| Save Copy As | History records successfully published copies. F1 opens Help. Closing Help or correcting a failed write restores the path and caret. |
+| Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. |
+| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. While Help is open, Enter only closes Help. Confirmations do not accept paste. |
 | CodePg | History records applied output codepages. The field accepts up to five decimal digits. |
 | Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. |
-| Extension manifest path | History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. |
+| Extension manifest path | From the extension list, choose Load with F2 or from Help with Space. History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. |
 | Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. |
 | Macro load, save, and rename | Separate histories record successful loads, saves, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Saving still requires a new destination, and loading still requires a second Enter. |
 

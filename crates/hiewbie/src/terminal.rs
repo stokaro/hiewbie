@@ -1441,7 +1441,7 @@ impl<S: ByteSource> Ui<S> {
             return false;
         }
         let limit = if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
-            (!prompt.path.browsing_history()).then(|| prompt.path.limit())
+            prompt.has_caret().then(|| prompt.path.limit())
         } else if self.save_display.is_some() {
             None
         } else if let Some(prompt) = &self.screen_export {
@@ -1493,7 +1493,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(SaveDisplay::CopyPath(prompt)) = &mut self.save_display
             && !self.reopen_required
         {
-            if !prompt.path.browsing_history() {
+            if prompt.has_caret() {
                 prompt.error = prompt.path.paste(data).err().map(str::to_owned);
             }
             return;
@@ -1905,7 +1905,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn has_input_caret(&self) -> bool {
         if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
-            return !prompt.path.browsing_history();
+            return prompt.has_caret();
         }
         if let Some(prompt) = &self.screen_export {
             return prompt.paste_limit().is_some();

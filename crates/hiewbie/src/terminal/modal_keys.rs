@@ -72,6 +72,8 @@ pub(super) fn action<Action: Copy>(
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
 }
 
+pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
+
 pub(super) enum Bar {
     Compact,
     TwelveSlots,

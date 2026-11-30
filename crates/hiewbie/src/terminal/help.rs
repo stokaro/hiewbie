@@ -17,6 +17,12 @@ const SELECTED: Style = Style::new().fg(Color::White).bg(Color::Black);
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn active_help(&mut self) -> Option<&mut Help> {
+        if let Some(save) = &mut self.save_display {
+            return match save {
+                super::SaveDisplay::CopyPath(prompt) => prompt.help.as_mut(),
+                _ => None,
+            };
+        }
         match self.dialog.as_mut()? {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
@@ -25,6 +31,8 @@ impl<S: ByteSource> Ui<S> {
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::BlockRead(form) => form.help.as_mut(),
+            Dialog::BlockWrite(form) => form.help.as_mut(),
             Dialog::Macro(super::macros::MacroPanel::Input(input)) => input.help.as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
@@ -58,6 +66,12 @@ pub(super) enum HelpTopic {
     Strings,
     Patches,
     PatchReplace,
+    BlockRead,
+    BlockReadReview,
+    BlockWrite,
+    BlockWriteFormat,
+    BlockWriteReplace,
+    Extensions,
     ScreenExport,
     ScreenReplace,
     Calculator,
@@ -90,6 +104,12 @@ impl HelpTopic {
             Self::Strings => "[Strings]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::BlockRead => "[Read block]",
+            Self::BlockReadReview => "[Review block import]",
+            Self::BlockWrite => "[Write block]",
+            Self::BlockWriteFormat => "[Block output format]",
+            Self::BlockWriteReplace => "[Update export file]",
+            Self::Extensions => "[Extensions]",
             Self::ScreenExport => "[Save screen]",
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
@@ -122,6 +142,12 @@ impl HelpTopic {
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::BlockRead => [BLOCK_READ, &[], &[]],
+            Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
+            Self::BlockWrite => [BLOCK_WRITE, &[], &[]],
+            Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
+            Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
+            Self::Extensions => [EXTENSION_LIST, &[], &[]],
             Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
@@ -903,6 +929,58 @@ const FILE_PICKER: &[Entry] = &[
 const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");
 #[cfg(not(windows))]
 const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text without submitting.");
+
+const BLOCK_READ: &[Entry] = &[
+    key("Tab / Shift-Tab", "Move among the path, offset, and length"),
+    key("Enter", "Advance or review the requested source range"),
+    key("Escape", "Cancel the import"),
+    key(
+        "Insert / Ctrl-B",
+        "Change the block placement in the document",
+    ),
+    key(
+        "Ctrl-T / Ctrl-Ins",
+        "Switch insertion and overwrite in this field",
+    ),
+    key("Ctrl-U / PgUp", "Clear the active field"),
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    key("PgDn", "Recall a successful field value"),
+    CLIPBOARD_HELP,
+];
+
+const BLOCK_READ_REVIEW: &[Entry] = &[
+    key("Enter", "Stage the reviewed bytes as a pending edit"),
+    key("Escape", "Cancel the import"),
+];
+
+const BLOCK_WRITE: &[Entry] = &[
+    key("Tab / Shift-Tab", "Move among the path, offset, and format"),
+    key("Enter", "Validate the field and move to the next step"),
+    key("Escape", "Cancel the export"),
+    key("Ctrl-U / PgUp", "Clear the active field"),
+    key("PgDn", "Recall a successful field value"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const BLOCK_WRITE_FORMAT: &[Entry] = &[
+    key("Arrow keys", "Select raw bytes or a translation table"),
+    key("Enter", "Export the marked block in the selected format"),
+    key("Tab", "Return to the destination path"),
+    key("Escape", "Return to the output offset"),
+];
+
+const BLOCK_WRITE_REPLACE: &[Entry] = &[
+    key("Enter", "Confirm the update to the existing destination"),
+    key("Escape", "Cancel the block export"),
+];
+
+const EXTENSION_LIST: &[Entry] = &[
+    key("Up / Down", "Select a portable extension"),
+    key("Enter", "Run the selected extension"),
+    key("Escape", "Close the extension list"),
+];
 
 const SCREEN_EXPORT: &[Entry] = &[
     key("Enter", "Save the captured frame to the entered path"),

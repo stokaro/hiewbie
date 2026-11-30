@@ -12,9 +12,23 @@ use ratatui::{
 };
 
 use super::field::{History, TextField};
+use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+
+#[derive(Clone, Copy)]
+pub(super) enum ExtensionAction {
+    Help,
+    Load,
+}
+
+const MANIFEST_KEYS: &[Binding<ExtensionAction>] =
+    &[Binding::new(1, "Help", ExtensionAction::Help)];
+const LIST_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::new(1, "Help", ExtensionAction::Help),
+    Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+];
 
 #[derive(Default)]
 pub(super) struct ExtensionPicker {
@@ -28,6 +42,20 @@ pub(super) struct ExtensionPicker {
 impl ExtensionPicker {
     pub(super) fn clear_pointer(&mut self) {
         self.pointer = ListPointer::default();
+    }
+
+    pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
+        if self.help.is_some() {
+            &[]
+        } else if let Some(path) = &self.path {
+            if path.browsing_history() {
+                &[]
+            } else {
+                MANIFEST_KEYS
+            }
+        } else {
+            LIST_KEYS
+        }
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -119,7 +147,7 @@ impl ExtensionPicker {
         let footer = [
             detail.unwrap_or(""),
             "Original Windows HEM loader unavailable",
-            "Enter runs | F2 loads manifest | Esc closes",
+            "Enter runs | F2 loads manifest | F1 Help | Esc closes",
         ];
         for (index, label) in footer.into_iter().enumerate() {
             frame.render_widget(
@@ -132,25 +160,39 @@ impl ExtensionPicker {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn extension_key(&mut self, mut picker: ExtensionPicker, key: KeyEvent) -> UiAction {
-        if let Some(help) = &mut picker.help {
-            if help.closes(key) {
-                picker.help = None;
+        let Some(key) = Help::route_key(&mut picker.help, key) else {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        };
+        if let Some(path) = &mut picker.path
+            && path.history_key(key, &self.extension_path_history)
+        {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
+        if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
+            match action {
+                ExtensionAction::Help => {
+                    let topic = if picker.path.is_some() {
+                        HelpTopic::StringInput
+                    } else {
+                        HelpTopic::Extensions
+                    };
+                    picker.help = Some(Help::new(topic).with_bindings(picker.functions()));
+                }
+                ExtensionAction::Load => {
+                    picker.path = Some(TextField::path());
+                    picker.error = None;
+                }
             }
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         }
         if let Some(path) = &mut picker.path {
-            if path.history_key(key, &self.extension_path_history) {
-                self.dialog = Some(Dialog::Extensions(picker));
-                return UiAction::Continue;
-            }
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => {
                     picker.path = None;
                     picker.error = None;
-                }
-                (KeyCode::F(1), KeyModifiers::NONE) => {
-                    picker.help = Some(Help::new(HelpTopic::StringInput));
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match read_manifest(Path::new(&path.text())).and_then(|input| {
@@ -181,10 +223,6 @@ impl<S: ByteSource> Ui<S> {
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => return UiAction::Continue,
                 _ if is_control_char(key, 'c') => return UiAction::Continue,
-                (KeyCode::F(2), KeyModifiers::NONE) => {
-                    picker.path = Some(TextField::path());
-                    picker.error = None;
-                }
                 (KeyCode::Up, KeyModifiers::NONE) => {
                     picker.selected = picker.selected.saturating_sub(1);
                     picker.error = None;

@@ -10,7 +10,9 @@ use hiewbie::file::{
 use hiewbie_core::{ByteSource, Document, DocumentRevision};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
-use super::{FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char};
+use super::{
+    FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
+};
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum SaveDestination {
@@ -52,6 +54,7 @@ pub(super) enum CompletedWrite {
 pub(super) struct CopyPrompt {
     pub(super) path: super::field::TextField,
     pub(super) error: Option<String>,
+    pub(super) help: Option<Help>,
 }
 
 impl Default for CopyPrompt {
@@ -59,7 +62,14 @@ impl Default for CopyPrompt {
         Self {
             path: super::field::TextField::path(),
             error: None,
+            help: None,
         }
+    }
+}
+
+impl CopyPrompt {
+    pub(super) fn has_caret(&self) -> bool {
+        self.help.is_none() && !self.path.browsing_history()
     }
 }
 
@@ -86,11 +96,18 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if let Some(SaveDisplay::CopyPath(prompt)) = self.save_display.as_mut() {
+            let Some(key) = Help::route_key(&mut prompt.help, key) else {
+                return UiAction::Continue;
+            };
             if prompt.path.history_key(key, &self.save_copy_history) {
                 return UiAction::Continue;
             }
             if cancel {
                 self.save_display = None;
+                return UiAction::Continue;
+            }
+            if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some() {
+                prompt.help = Some(Help::new(HelpTopic::StringInput));
                 return UiAction::Continue;
             }
             if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)

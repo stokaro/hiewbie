@@ -131,7 +131,7 @@ fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
     let frame = screen(&mut ui, 80, 25);
     assert!(frame.contains("╔ Save Copy As ═"));
     assert!(frame.contains("File: draft.bin"), "{frame}");
-    assert!(frame.contains("Enter creates a new file | Esc cancels"));
+    assert!(frame.contains("Enter creates a new file | F1 Help | Esc cancels"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.save_display.is_none());
     assert!(ui.editor.is_editing());
@@ -161,6 +161,18 @@ fn copy_path_failure_restores_the_caret_and_recall_never_submits() {
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let before = terminal.get_cursor_position().unwrap();
+
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, |_| panic!(
+        "Save Copy Help cannot read the clipboard"
+    )));
+    ui.paste("ignored");
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(ui.has_input_caret());
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), before);
 
     assert_eq!(
         key(&mut ui, KeyCode::Enter),
@@ -4587,6 +4599,12 @@ fn block_export_reports_an_unavailable_file_chooser_without_exiting_the_prompt()
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
     assert!(matches!(ui.dialog, Some(Dialog::BlockWrite(_))));
     assert!(screen(&mut ui, 80, 25).contains("Type the output file path directly"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Type the output file path directly"));
+    assert_eq!(key(&mut ui, KeyCode::Char(' ')), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("[Write block]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
     assert_eq!(bytes(&mut ui), b"ABCD");
     assert!(!ui.editor.document().is_dirty());
 }
@@ -5020,6 +5038,11 @@ fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirm
 
     ui.confirm_block_output();
     assert!(screen(&mut ui, 80, 25).contains("Enter confirms the update"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Update export file]"));
+    ui.paste("\r");
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("Enter confirms the update"));
     let UiAction::ExportBlock(confirmed) = key(&mut ui, KeyCode::Enter) else {
         panic!("the confirmation must emit an export request");
     };
@@ -5032,6 +5055,48 @@ fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirm
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), b"abcdef");
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn block_import_help_restores_the_active_field_and_cannot_stage_a_review() {
+    use hiewbie_core::formats::FileRange;
+
+    let mut ui = ui(b"abcd");
+    ui.dispatch(Command::OpenBlockImport);
+    type_text(&mut ui, "source.bin");
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "12");
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Read block]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("FFFF");
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "2");
+    let UiAction::ReviewBlockImport(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the active field and caret should be restored");
+    };
+    assert_eq!(request.start.get(), 0x10);
+    assert_eq!(request.len, Some(2));
+
+    ui.review_block_import(
+        FileRange {
+            offset: request.start,
+            len: 2,
+        },
+        0x20,
+        FileOffset::new(0),
+    );
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Review block import]"));
+    ui.paste("\r");
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::StartBlockImport);
+    assert_eq!(bytes(&mut ui), b"abcd");
 }
 
 #[test]
@@ -6523,7 +6588,10 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
         assert!(layout.contains(expected), "{expected} missing in {layout}");
     }
     let _ = screen(&mut ui, 2, 3);
-    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("Load a local .hxe manifest"));
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
     let path = manifest.to_str().unwrap();
     ui.paste(&format!("{path}\n"));
     assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
