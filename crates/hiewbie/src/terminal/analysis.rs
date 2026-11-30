@@ -1,6 +1,9 @@
 //! Native controls for the shared executable/decoder model.
 
-use hiewbie_core::formats::{Endian, Executable, StructureKind, StructureRecord, StructureRef};
+use hiewbie_core::formats::{
+    DosHeader, Endian, Executable, NeHeader, NetWareHeader, StructureKind, StructureRecord,
+    StructureRef,
+};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
 use ratatui::Frame;
@@ -11,8 +14,8 @@ use ratatui::widgets::Paragraph;
 
 use super::modal_keys::{self, Bar, Binding};
 use super::{
-    ByteSource, Command, Dialog, Effect, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers,
-    PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
+    ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode, KeyEvent,
+    KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
     pe_header,
@@ -82,25 +85,30 @@ impl AnalysisPage {
 }
 
 #[derive(Clone, Copy)]
-enum PeAction {
+enum AnalysisAction {
     Help,
     Header,
     Entry,
     Page(AnalysisPage),
     Tls,
     Timestamp,
+    Follow(Command, &'static str),
     Unavailable,
 }
 
-const fn unavailable(slot: u8, label: &'static str, reason: &'static str) -> Binding<PeAction> {
-    Binding::new(slot, label, PeAction::Unavailable)
+const fn unavailable(
+    slot: u8,
+    label: &'static str,
+    reason: &'static str,
+) -> Binding<AnalysisAction> {
+    Binding::new(slot, label, AnalysisAction::Unavailable)
         .documented(reason)
         .disabled_if(true, reason)
 }
 
-fn pe_summary_bindings(has_tls: bool) -> [Binding<PeAction>; 13] {
+fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 13] {
+    use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{Exports, Imports, PeDirectories, PeResources, Regions};
-    use PeAction::{Entry, Header, Help, Page, Timestamp, Tls};
     [
         Binding::new(1, "Help", Help),
         unavailable(2, "Flags", "PE header flag editing is unavailable"),
@@ -123,8 +131,8 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<PeAction>; 13] {
     ]
 }
 
-const PE_SECTION_BINDINGS: [Binding<PeAction>; 9] = [
-    Binding::new(1, "Help", PeAction::Help),
+const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
+    Binding::new(1, "Help", AnalysisAction::Help),
     unavailable(2, "Flags", "Section flag editing is unavailable"),
     unavailable(3, "Edit", "Section editing is unavailable"),
     unavailable(4, "Add", "Adding sections is unavailable"),
@@ -138,6 +146,133 @@ const PE_SECTION_BINDINGS: [Binding<PeAction>; 9] = [
     unavailable(8, "Delete", "Deleting sections is unavailable"),
     unavailable(9, "Update", "Saving section edits is unavailable"),
 ];
+
+const ANALYSIS_HELP: Binding<AnalysisAction> = Binding::new(1, "Help", AnalysisAction::Help);
+const ENTRY: Binding<AnalysisAction> = Binding::new(5, "Entry", AnalysisAction::Entry)
+    .documented("Follow the file-backed entry point");
+
+fn header_jump(
+    slot: u8,
+    label: &'static str,
+    command: Option<Command>,
+    description: &'static str,
+    success: &'static str,
+    missing: &'static str,
+) -> Binding<AnalysisAction> {
+    if let Some(command) = command {
+        Binding::new(slot, label, AnalysisAction::Follow(command, success)).documented(description)
+    } else {
+        unavailable(slot, label, missing)
+    }
+}
+
+fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 5] {
+    [
+        ANALYSIS_HELP,
+        header_jump(
+            4,
+            "GoHdr",
+            Some(Command::Goto(ne.header.offset)),
+            "Go to the NE header",
+            "Moved to NE header bytes",
+            "No file-backed NE header",
+        ),
+        ENTRY,
+        Binding::new(6, "SegTbl", AnalysisAction::Page(AnalysisPage::Structures))
+            .documented("Inspect the segment table"),
+        header_jump(
+            2,
+            "SegRaw",
+            ne.segment_table.map(|range| Command::Goto(range.offset)),
+            "Go to the raw segment table bytes",
+            "Moved to NE segment table bytes",
+            "No file-backed NE segment table",
+        )
+        .modified(KeyModifiers::CONTROL),
+    ]
+}
+
+fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 6] {
+    [
+        ANALYSIS_HELP,
+        ENTRY,
+        header_jump(
+            6,
+            "Exit",
+            module.exit.map(Command::Goto),
+            "Go to the exit procedure",
+            "Moved to NetWare exit procedure",
+            "No file-backed NetWare exit procedure",
+        ),
+        header_jump(
+            2,
+            "Custom",
+            module.custom.map(|range| Command::Goto(range.offset)),
+            "Go to the custom data",
+            "Moved to NetWare custom data",
+            "No file-backed NetWare custom data",
+        )
+        .modified(KeyModifiers::CONTROL),
+        header_jump(
+            9,
+            "Code",
+            module.code.map(|range| Command::Goto(range.offset)),
+            "Go to the code start",
+            "Moved to NetWare code",
+            "No file-backed NetWare code",
+        )
+        .modified(KeyModifiers::CONTROL),
+        header_jump(
+            10,
+            "Data",
+            module.data.map(|range| Command::Goto(range.offset)),
+            "Go to the initialized data",
+            "Moved to NetWare initialized data",
+            "No file-backed NetWare initialized data",
+        )
+        .modified(KeyModifiers::CONTROL),
+    ]
+}
+
+fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 6] {
+    [
+        ANALYSIS_HELP,
+        header_jump(
+            2,
+            "GoOvr",
+            dos.overlay
+                .map(|range| Command::GotoFileTarget(range.offset)),
+            "Go to the overlay",
+            "Moved to DOS overlay bytes",
+            "No file-backed DOS overlay",
+        ),
+        header_jump(
+            4,
+            "Image",
+            (dos.load.len != 0).then_some(Command::GotoFileTarget(dos.load.offset)),
+            "Go to the load module",
+            "Moved to DOS load module bytes",
+            "No file-backed DOS load module",
+        ),
+        ENTRY,
+        header_jump(
+            6,
+            "NewExe",
+            dos.newer_header.map(Command::GotoFileTarget),
+            "Go to the newer executable header",
+            "Moved to newer executable header bytes",
+            "No file-backed newer executable header",
+        ),
+        header_jump(
+            10,
+            "GoHdr",
+            Some(Command::GotoFileTarget(image)),
+            "Go to the DOS header",
+            "Moved to DOS header bytes",
+            "No file-backed DOS header",
+        ),
+    ]
+}
 
 fn pe_tls_callback(image: &Executable) -> Option<StructureRef> {
     let index = image
@@ -237,50 +372,77 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn with_pe_bindings<T>(
+    fn with_analysis_bindings<T>(
         &self,
         page: AnalysisPage,
-        use_bindings: impl FnOnce(&[Binding<PeAction>], Bar) -> T,
+        use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
     ) -> Option<T> {
-        let image = self
-            .editor
-            .executable()
-            .filter(|image| pe_header::is_pe(image))?;
-        match page {
-            AnalysisPage::Overview => Some(use_bindings(
-                &pe_summary_bindings(pe_tls_callback(image).is_some()),
-                Bar::TwelveSlots,
-            )),
-            AnalysisPage::Regions => Some(use_bindings(&PE_SECTION_BINDINGS, Bar::Compact)),
-            _ => None,
+        let image = self.editor.executable()?;
+        if pe_header::is_pe(image) {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &pe_summary_bindings(pe_tls_callback(image).is_some()),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeHeader,
+                )),
+                AnalysisPage::Regions => Some(use_bindings(
+                    &PE_SECTION_BINDINGS,
+                    Bar::Compact,
+                    HelpTopic::PeSections,
+                )),
+                _ => None,
+            };
+        }
+        if page != AnalysisPage::Overview {
+            return None;
+        }
+        if let Some(ne) = image.ne {
+            Some(use_bindings(
+                &ne_bindings(ne),
+                Bar::Compact,
+                HelpTopic::NeHeader,
+            ))
+        } else if let Some(module) = &image.netware {
+            Some(use_bindings(
+                &netware_bindings(module),
+                Bar::Compact,
+                HelpTopic::NetwareHeader,
+            ))
+        } else {
+            image.dos.map(|dos| {
+                use_bindings(
+                    &dos_bindings(dos, image.slice.offset),
+                    Bar::Compact,
+                    HelpTopic::DosHeader,
+                )
+            })
         }
     }
 
-    pub(super) fn render_pe_functions(
+    pub(super) fn render_analysis_functions(
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
         page: AnalysisPage,
     ) -> bool {
-        self.with_pe_bindings(page, |bindings, bar| {
+        self.with_analysis_bindings(page, |bindings, bar, _| {
             modal_keys::render(frame, area, bindings, bar)
         })
         .is_some()
     }
 
-    fn pe_command(&mut self, dialog: &mut AnalysisDialog, command: PeAction) -> bool {
+    fn run_analysis_binding(
+        &mut self,
+        dialog: &mut AnalysisDialog,
+        command: AnalysisAction,
+    ) -> bool {
         match command {
-            PeAction::Help => {
-                let topic = if dialog.page == AnalysisPage::Overview {
-                    HelpTopic::PeHeader
-                } else {
-                    HelpTopic::PeSections
-                };
-                dialog.help = self.with_pe_bindings(dialog.page, |bindings, _| {
+            AnalysisAction::Help => {
+                dialog.help = self.with_analysis_bindings(dialog.page, |bindings, _, topic| {
                     Help::new(topic).with_bindings(bindings)
                 });
             }
-            PeAction::Header => {
+            AnalysisAction::Header => {
                 if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
                     return self.analysis_dispatch(
                         Command::Goto(super::FileOffset::new(offset)),
@@ -288,11 +450,11 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            PeAction::Entry => {
+            AnalysisAction::Entry => {
                 return self
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
-            PeAction::Page(page) => {
+            AnalysisAction::Page(page) => {
                 dialog.page = page;
                 dialog.selected = 0;
                 dialog.detail_scroll = 0;
@@ -300,7 +462,7 @@ impl<S: ByteSource> Ui<S> {
                     self.editor.refresh_symbols();
                 }
             }
-            PeAction::Tls => {
+            AnalysisAction::Tls => {
                 if let Some(selection) = self.editor.executable().and_then(pe_tls_callback) {
                     return self.analysis_dispatch(
                         Command::GotoStructure(selection),
@@ -308,8 +470,12 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            PeAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
-            PeAction::Unavailable => {}
+            AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
+            AnalysisAction::Follow(command, notice) => {
+                return self.analysis_dispatch(command, notice);
+            }
+
+            AnalysisAction::Unavailable => {}
         }
         false
     }
@@ -351,11 +517,13 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(command) = self
-            .with_pe_bindings(dialog.page, |bindings, _| modal_keys::action(bindings, key))
+            .with_analysis_bindings(dialog.page, |bindings, _, _| {
+                modal_keys::action(bindings, key)
+            })
             .flatten()
         {
             let close = match command {
-                Ok(command) => self.pe_command(&mut dialog, command),
+                Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
                     self.notice(reason);
                     false
@@ -370,64 +538,6 @@ impl<S: ByteSource> Ui<S> {
             self.editor.refresh_symbols();
         }
         let ne = self.editor.executable().and_then(|image| image.ne);
-        if let Some(ne) = ne.filter(|_| dialog.page == AnalysisPage::Overview) {
-            let jump = match (key.code, key.modifiers) {
-                (KeyCode::F(4), KeyModifiers::NONE) => Some((Some(ne.header.offset), "NE header")),
-                (KeyCode::F(2), KeyModifiers::CONTROL) => Some((
-                    ne.segment_table.map(|range| range.offset),
-                    "NE segment table",
-                )),
-                _ => None,
-            };
-            if let Some((target, label)) = jump {
-                if let Some(offset) = target {
-                    if self.analysis_dispatch(
-                        Command::Goto(offset),
-                        &format!("Moved to {label} bytes"),
-                    ) {
-                        return;
-                    }
-                } else {
-                    self.notice(format!("No file-backed {label}"));
-                }
-                self.dialog = Some(Dialog::Analysis(dialog));
-                return;
-            }
-        }
-        if let Some(image) = self
-            .editor
-            .executable()
-            .filter(|_| dialog.page == AnalysisPage::Overview)
-            && let Some(netware) = &image.netware
-        {
-            let jump = match (key.code, key.modifiers) {
-                (KeyCode::F(6), KeyModifiers::NONE) => Some((netware.exit, "exit procedure")),
-                (KeyCode::F(2), KeyModifiers::CONTROL) => {
-                    Some((netware.custom.map(|range| range.offset), "custom data"))
-                }
-                (KeyCode::F(9), KeyModifiers::CONTROL) => {
-                    Some((netware.code.map(|range| range.offset), "code"))
-                }
-                (KeyCode::F(10), KeyModifiers::CONTROL) => {
-                    Some((netware.data.map(|range| range.offset), "initialized data"))
-                }
-                _ => None,
-            };
-            if let Some((target, label)) = jump {
-                if let Some(offset) = target {
-                    if self.analysis_dispatch(
-                        Command::Goto(offset),
-                        &format!("Moved to NetWare {label}"),
-                    ) {
-                        return;
-                    }
-                } else {
-                    self.notice(format!("No file-backed NetWare {label}"));
-                }
-                self.dialog = Some(Dialog::Analysis(dialog));
-                return;
-            }
-        }
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT
@@ -445,35 +555,6 @@ impl<S: ByteSource> Ui<S> {
         let previous = (dialog.page, dialog.selected);
         let mut close = false;
         let dos = self.editor.executable().and_then(|image| image.dos);
-        if let Some(dos) = dos.filter(|_| dialog.page == AnalysisPage::Overview) {
-            let jump = match key.code {
-                KeyCode::F(2) => Some((dos.overlay.map(|range| range.offset), "DOS overlay")),
-                KeyCode::F(4) => Some((
-                    (dos.load.len != 0).then_some(dos.load.offset),
-                    "DOS load module",
-                )),
-                KeyCode::F(6) => Some((dos.newer_header, "newer executable header")),
-                KeyCode::F(10) => Some((
-                    self.editor.executable().map(|image| image.slice.offset),
-                    "DOS header",
-                )),
-                _ => None,
-            };
-            if let Some((target, label)) = jump {
-                if let Some(offset) = target {
-                    close = self.analysis_dispatch(
-                        Command::GotoFileTarget(offset),
-                        &format!("Moved to {label} bytes"),
-                    );
-                } else {
-                    self.notice(format!("No file-backed {label}"));
-                }
-                if !close {
-                    self.dialog = Some(Dialog::Analysis(dialog));
-                }
-                return;
-            }
-        }
         match key.code {
             KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
             KeyCode::Down => {
@@ -507,6 +588,9 @@ impl<S: ByteSource> Ui<S> {
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
             }
+            KeyCode::F(1) if dialog.page == AnalysisPage::Profiles => {
+                dialog.help = Some(Help::new(HelpTopic::Decoder));
+            }
             KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
@@ -536,7 +620,7 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
             KeyCode::Char('v' | 'V') if dialog.page == AnalysisPage::Profiles => {
-                self.open_prompt(PromptKind::RawBase);
+                self.open_prompt_from_analysis(PromptKind::RawBase, Some(dialog));
                 return;
             }
             KeyCode::Char('h' | 'H')

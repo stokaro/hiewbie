@@ -979,7 +979,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.render_pe_functions(frame, area, dialog.page)
+            && self.render_analysis_functions(frame, area, dialog.page)
         {
             return;
         }
@@ -1066,47 +1066,6 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::Analysis(dialog))
-                    if dialog.page == super::AnalysisPage::Overview
-                        && self
-                            .editor
-                            .executable()
-                            .is_some_and(|image| image.ne.is_some()) =>
-                {
-                    Some(["", "", "", "GoHdr", "Entry", "SegTbl", "", "", "", ""])
-                }
-                Some(Dialog::Analysis(dialog))
-                    if dialog.page == super::AnalysisPage::Overview
-                        && self
-                            .editor
-                            .executable()
-                            .is_some_and(|image| image.netware.is_some()) =>
-                {
-                    Some(["", "", "", "", "Entry", "Exit", "", "", "", ""])
-                }
-                Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Overview => {
-                    self.editor
-                        .executable()
-                        .and_then(|image| image.dos)
-                        .map(|dos| {
-                            [
-                                "",
-                                if dos.overlay.is_some() { "GoOvr" } else { "" },
-                                "",
-                                if dos.load.len != 0 { "Image" } else { "" },
-                                "Entry",
-                                if dos.newer_header.is_some() {
-                                    "NewExe"
-                                } else {
-                                    ""
-                                },
-                                "",
-                                "",
-                                "",
-                                "GoHdr",
-                            ]
-                        })
-                }
                 Some(
                     Dialog::SearchNotice(_)
                     | Dialog::ReferenceMiss
@@ -1129,7 +1088,7 @@ impl<S: ByteSource> Ui<S> {
             match self.dialog.as_ref() {
                 Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Profiles => {
                     Some(
-                        " 0..6 / Arrows select | Enter apply | L/B/E endian | R raw | V base | Esc ",
+                        " 0..6 select | Enter apply | L/B/E endian | R raw | V base | F1 Help | Esc ",
                     )
                 }
                 Some(Dialog::Analysis(dialog)) if dialog.page.is_symbols() => {

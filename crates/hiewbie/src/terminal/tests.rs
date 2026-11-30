@@ -3632,6 +3632,47 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
 }
 
 #[test]
+fn raw_base_prompt_returns_to_the_same_decoder_selection() {
+    use hiewbie_core::instructions::DecodeMode;
+
+    let original = [0x90, 0x90, 0x90, 0x90];
+    let mut ui = ui(&original);
+    let cursor = ui.editor.cursor();
+    let generation = ui.editor.document().generation();
+    let initial_base = ui.editor.decode_context().base;
+    control(&mut ui, KeyCode::Char('a'));
+    type_text(&mut ui, "6v3000");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("3000"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(
+        ui.dialog.as_ref(),
+        Some(Dialog::Analysis(dialog))
+            if dialog.page == AnalysisPage::Profiles && dialog.selected == 6
+    ));
+    assert_eq!(ui.editor.decode_context().base, initial_base);
+
+    type_text(&mut ui, "v4000");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 90, 27).contains("raw base 4000"));
+    assert!(matches!(
+        ui.dialog.as_ref(),
+        Some(Dialog::Analysis(dialog)) if dialog.selected == 6
+    ));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Decoder]"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Aarch64));
+    assert_eq!(ui.editor.decode_context().base.get(), 0x4000);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     let mut ui = ui(&pe_fixture());
     control(&mut ui, KeyCode::Char('o'));

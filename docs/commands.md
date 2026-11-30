@@ -1052,7 +1052,9 @@ Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
 unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
-interpretation, and V enters a raw base. A forced raw profile or invalid image
+interpretation, and V opens the raw base field. Enter applies that base and
+returns to the decoder picker with the same row selected. Esc discards the
+draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code. The current
 decoder adapters return `Unsupported` for an explicit big-endian instruction
 override. Automatic AArch64 uses little-endian instruction bytes with either

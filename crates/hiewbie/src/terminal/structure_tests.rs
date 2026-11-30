@@ -221,6 +221,16 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
             .message
             .contains("No file-backed NetWare initialized data")
     );
+    key(&mut no_data, KeyCode::F(1));
+    for _ in 0..4 {
+        key(&mut no_data, KeyCode::Down);
+    }
+    key(&mut no_data, KeyCode::Char(' '));
+    let help = screen(&mut no_data, 100, 28);
+    assert!(help.contains("[NetWare header]"));
+    assert!(help.contains("No file-backed NetWare initialized data"));
+    assert_eq!(no_data.editor.cursor().get(), 0);
+    key(&mut no_data, KeyCode::Esc);
     key(&mut no_data, KeyCode::F(6));
     assert!(
         no_data
@@ -314,6 +324,15 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     key(&mut ui, KeyCode::F(8));
     control(&mut ui, KeyCode::F(2));
     assert_eq!(ui.editor.cursor().get(), ne::SEGMENTS as u64);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 100, 28).contains("Go to the raw segment table bytes"));
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    assert_eq!(ui.editor.cursor().get(), ne::SEGMENTS as u64);
+    assert!(ui.dialog.is_none());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
     assert!(screen(&mut ui, 100, 28).contains("Segment 1"));

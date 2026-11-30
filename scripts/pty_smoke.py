@@ -65,7 +65,6 @@ F8 = b"\x1b[19~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
 F11 = b"\x1b[23~"
-CTRL_F10 = b"\x1b[21;5~"
 SHIFT_F7 = b"\x1b[18;2~"
 UP = b"\x1b[A"
 DOWN = b"\x1b[B"
@@ -1996,6 +1995,11 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.send(LEFT, "Return to the Ctrl layer")
         session.send(LEFT, "Return to the Shift layer")
         session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        session.send(b"3v3000", "Draft a raw base from the selected decoder")
+        session.send(F1, "Open Raw base field Help", expect_output=b"[StringEdit]")
+        session.send(ESC, "Return to the raw base draft", expect_output=b"3000")
+        session.send(ESC, "Cancel the draft and return to the decoder", expect_output=b"Decoder and raw addressing")
+        session.send(b"v4000\r", "Apply a raw base and return to the same decoder", expect_output=b"Decoder and raw addressing")
         session.send(ESC, "Close decoder profiles")
         session.send(F1 + b"\t" + LEFT, "Open the plain command index", expect_output=b"Plain")
         session.send(DOWN * 4, "Select Goto in the plain command index")
@@ -3597,7 +3601,8 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         session.send(b"1", "Follow the code-relative near branch")
         session.send(BACKSPACE, "Return to the NetWare entry")
         session.send(F4 + F2, "Select Hex")
-        session.send(F8 + CTRL_F10, "Follow the initialized data file offset")
+        session.send(F8 + F1, "Open NetWare header Help", expect_output=b"[NetWare header]")
+        session.send(DOWN * 4 + b" ", "Follow initialized data without using Ctrl+F10")
         session.send(F3 + b"7F" + F9, "Save one initialized data byte", commit_path=path)
         expected[0x130] = 0x7f
         session.expect_file(bytes(expected))

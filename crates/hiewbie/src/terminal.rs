@@ -874,6 +874,7 @@ const PROMPT_LIMIT: usize = 64;
 
 struct InputDialog {
     kind: PromptKind,
+    analysis_origin: Option<Box<AnalysisDialog>>,
     input: Field<char>,
     replace_prefill: bool,
     history: Option<HistoryMenu>,
@@ -2355,6 +2356,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn open_prompt(&mut self, kind: PromptKind) {
+        self.open_prompt_from_analysis(kind, None);
+    }
+
+    fn open_prompt_from_analysis(&mut self, kind: PromptKind, origin: Option<AnalysisDialog>) {
         let prefill = if kind == PromptKind::Goto {
             self.prompt_histories[kind as usize]
                 .latest()
@@ -2364,6 +2369,7 @@ impl<S: ByteSource> Ui<S> {
         };
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,
+            analysis_origin: origin.map(Box::new),
             input: Field::new(prefill.unwrap_or_default().chars().collect()),
             replace_prefill: prefill.is_some(),
             history: None,
@@ -2565,6 +2571,9 @@ impl<S: ByteSource> Ui<S> {
                 input.error = None;
             }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            self.dialog = input
+                .analysis_origin
+                .map(|dialog| Dialog::Analysis(*dialog));
             self.hint("Dialog canceled");
             return UiAction::Continue;
         } else {
@@ -2583,6 +2592,9 @@ impl<S: ByteSource> Ui<S> {
                             self.prompt_histories[index].remember(value);
                             if input.kind != PromptKind::Insert {
                                 self.clear_hex_entry();
+                            }
+                            if let Some(origin) = input.analysis_origin {
+                                self.dialog = Some(Dialog::Analysis(*origin));
                             }
                             return UiAction::Continue;
                         }

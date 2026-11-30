@@ -61,6 +61,10 @@ pub(super) enum HelpTopic {
     FillAssembly,
     PeHeader,
     PeSections,
+    DosHeader,
+    NeHeader,
+    NetwareHeader,
+    Decoder,
     BitsEdit,
     IntegerValue,
     Strings,
@@ -99,6 +103,10 @@ impl HelpTopic {
             Self::FillAssembly => "[Fill assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
+            Self::DosHeader => "[DOS header]",
+            Self::NeHeader => "[NE header]",
+            Self::NetwareHeader => "[NetWare header]",
+            Self::Decoder => "[Decoder]",
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
@@ -137,6 +145,8 @@ impl HelpTopic {
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::Decoder => [DECODER, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
@@ -1089,6 +1099,23 @@ const PE_HEADER: &[Entry] = &[
 const PE_SECTIONS: &[Entry] = &[
     key("Enter", "Follow the selected section's file bytes"),
     key("Escape", "Return to the PE summary"),
+];
+
+const LEGACY_HEADER: &[Entry] = &[
+    key("H", "Browse header fields and their backing bytes"),
+    key("T", "Browse structure records"),
+    key("F7 / F9", "Browse imports or exports"),
+    key("N", "Browse the available symbols"),
+    key("Escape", "Return to the document"),
+];
+
+const DECODER: &[Entry] = &[
+    key("0–6 / Arrows", "Select an instruction decoder"),
+    key("Enter", "Apply the decoder and open Code"),
+    key("L / B / E", "Select little, big, or inferred byte order"),
+    key("R", "Toggle raw addressing"),
+    key("V", "Edit the raw address base"),
+    key("Escape", "Close the decoder picker"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[
