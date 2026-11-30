@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use crate::{
-    BlockFillProgress, BlockPattern, ByteSource, Error, FileOffset, MAX_READ_BYTES,
-    formats::FileRange, instructions::DecodeMode,
+    BlockFillProgress, BlockPattern, ByteSource, Error, FileOffset, MAX_READ_BYTES, ViewMode,
+    analysis::Interpretation, document::DocumentRevision, formats::FileRange,
+    instructions::DecodeMode,
 };
 
 use super::Editor;
@@ -10,7 +11,9 @@ use super::Editor;
 #[derive(Debug)]
 pub(super) struct BlockFill {
     range: FileRange,
-    generation: u64,
+    revision: DocumentRevision,
+    mode: ViewMode,
+    interpretation: Interpretation,
     pattern: BlockPattern,
     checked: u64,
     changed: bool,
@@ -68,7 +71,9 @@ impl<S: ByteSource> Editor<S> {
         }
         self.block_fill = Some(BlockFill {
             range: block.range,
-            generation: self.document.generation(),
+            revision: self.document.revision()?,
+            mode: self.mode,
+            interpretation: self.analysis.interpretation,
             pattern,
             checked: 0,
             changed: false,
@@ -89,23 +94,13 @@ impl<S: ByteSource> Editor<S> {
         self.block_fill = None;
     }
 
-    /// Check at most one bounded chunk. The final step publishes a single edit.
-    /// A canceled or invalidated fill leaves the prior transaction unchanged.
-    pub fn advance_block_fill(&mut self) -> Result<BlockFillProgress, Error> {
-        let mut fill = self
-            .block_fill
-            .take()
-            .ok_or(Error::Block("No pending block fill"))?;
-        if fill.generation != self.document.generation()
-            || fill.generation == u64::MAX
-            || self.require_block_view().is_err()
-            || !self
-                .block_selection()
-                .is_some_and(|block| !block.is_marking && block.range == fill.range)
-        {
-            return Err(Error::Block("The document or selected block changed"));
+    /// Check one bounded chunk. Ready fills remain cancellable until publication.
+    pub fn check_block_fill(&mut self) -> Result<bool, Error> {
+        let mut fill = self.take_valid_fill()?;
+        if fill.checked == fill.range.len {
+            self.block_fill = Some(fill);
+            return Ok(true);
         }
-
         let remaining = fill.range.len - fill.checked;
         let count = remaining.min(fill.buffer.len() as u64) as usize;
         let offset = FileOffset::new(fill.range.offset.get() + fill.checked);
@@ -120,19 +115,57 @@ impl<S: ByteSource> Editor<S> {
         }
         fill.checked += count as u64;
 
-        if fill.checked < fill.range.len {
-            let checked = fill.checked;
-            let total = fill.range.len;
-            self.block_fill = Some(fill);
-            return Ok(BlockFillProgress::Checking { checked, total });
-        }
+        let ready = fill.checked == fill.range.len;
+        self.block_fill = Some(fill);
+        Ok(ready)
+    }
 
+    /// Publish a fully checked fill without further reads.
+    pub fn publish_block_fill(&mut self) -> Result<bool, Error> {
+        if self
+            .block_fill_position()
+            .is_some_and(|(checked, total)| checked != total)
+        {
+            return Err(Error::Block("Block fill validation is incomplete"));
+        }
+        let fill = self.take_valid_fill()?;
         if fill.changed {
             self.document.stage_pattern(fill.range, fill.pattern)?;
             self.edit_session = Some(Arc::new(()));
         }
-        Ok(BlockFillProgress::Complete {
-            changed: fill.changed,
-        })
+        Ok(fill.changed)
+    }
+
+    /// Check one chunk and apply when ready for synchronous frontends.
+    pub fn advance_block_fill(&mut self) -> Result<BlockFillProgress, Error> {
+        if self.check_block_fill()? {
+            return self
+                .publish_block_fill()
+                .map(|changed| BlockFillProgress::Complete { changed });
+        }
+        let (checked, total) = self
+            .block_fill_position()
+            .expect("an unfinished fill remains pending");
+        Ok(BlockFillProgress::Checking { checked, total })
+    }
+
+    fn take_valid_fill(&mut self) -> Result<BlockFill, Error> {
+        let fill = self
+            .block_fill
+            .take()
+            .ok_or(Error::Block("No pending block fill"))?;
+        if !fill.revision.matches(&self.document)
+            || self.mode != fill.mode
+            || self.analysis.interpretation != fill.interpretation
+            || self.require_block_view().is_err()
+            || !self
+                .block_selection()
+                .is_some_and(|block| !block.is_marking && block.range == fill.range)
+        {
+            return Err(Error::Block(
+                "The document, interpretation, or selected block changed",
+            ));
+        }
+        Ok(fill)
     }
 }

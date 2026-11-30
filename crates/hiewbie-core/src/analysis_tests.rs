@@ -147,6 +147,28 @@ fn hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries() {
 }
 
 #[test]
+fn a_ready_reference_hit_is_not_published_after_changing_decode_profile() {
+    let mut editor = editor(vec![0x90, 0xeb, 0xfd, 0xcc]);
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.scan_search(64).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(1)))
+    );
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+        .unwrap();
+    assert!(matches!(
+        editor.accept_search_result(),
+        Err(Error::Analysis(_))
+    ));
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert!(!editor.is_searching());
+}
+
+#[test]
 fn raw_reference_search_follows_instructions_and_preserves_return_history() {
     let mut bytes = vec![0xcc; 0x80];
     bytes[..2].copy_from_slice(&[0xeb, 0x3e]);

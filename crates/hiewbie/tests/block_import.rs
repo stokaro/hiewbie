@@ -204,3 +204,45 @@ fn saving_an_import_after_destination_change_preserves_both_effects() {
     assert_eq!(editor.document().generation(), generation);
     assert_eq!(logical(&mut editor, 0, 1), b"Q");
 }
+
+#[test]
+fn prepared_import_adopts_only_the_checked_document_revision() {
+    let directory = tempfile::tempdir().unwrap();
+    let destination = directory.path().join("destination.bin");
+    let other = directory.path().join("other.bin");
+    let source = directory.path().join("source.bin");
+    fs::write(&destination, b"AB").unwrap();
+    fs::write(&other, b"EF").unwrap();
+    fs::write(&source, b"CD").unwrap();
+    let mut editor = Editor::new(
+        Document::new(FileSource::open(&destination).unwrap()),
+        false,
+    );
+    let mut unrelated = Editor::new(Document::new(FileSource::open(&other).unwrap()), false);
+    assert_eq!(
+        editor.document().generation(),
+        unrelated.document().generation()
+    );
+
+    let budget = ImportBudget::default();
+    for replace_editor in [true, false] {
+        let mut operation =
+            BlockImport::prepare(&editor, &source, offset(0), None, BlockPlacement::Insert)
+                .unwrap();
+        operation.start(&budget).unwrap();
+        while !operation.is_staged() {
+            operation.stage_step(&editor).unwrap();
+        }
+        let snapshot = operation.prepare_apply(&editor).unwrap();
+        assert_eq!(snapshot.imported_bytes(), 2);
+        if replace_editor {
+            assert!(snapshot.apply(&mut unrelated).is_err());
+            assert!(!unrelated.document().is_dirty());
+            assert_eq!(logical(&mut unrelated, 0, 2), b"EF");
+        } else {
+            snapshot.apply(&mut editor).unwrap();
+        }
+    }
+    assert_eq!(logical(&mut editor, 0, 4), b"CDAB");
+    assert_eq!(fs::read(destination).unwrap(), b"AB");
+}

@@ -1,6 +1,6 @@
 use std::fs;
 
-use hiewbie::file::{FileSource, ScreenDestination};
+use hiewbie::file::{FileSource, Publication, SaveError, ScreenDestination};
 
 #[test]
 fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
@@ -25,7 +25,13 @@ fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
     assert!(attempted.requires_confirmation());
     assert!(attempted.write("changed\n", false).is_err());
     let canceled = ScreenDestination::prepare(&source, &output).unwrap();
-    drop(canceled);
+    let publication = Publication::default();
+    assert!(publication.cancel());
+    assert!(matches!(
+        canceled.write_with_publication("changed\n", true, &publication),
+        Err(SaveError::Canceled)
+    ));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
     assert_eq!(fs::read(&output).unwrap(), b"previous");
 
     let text = "╔═ café 界\n";

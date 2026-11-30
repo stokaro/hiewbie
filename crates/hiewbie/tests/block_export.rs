@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-use hiewbie::file::{BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource};
+use hiewbie::file::{
+    BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource, Publication, SaveError,
+};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
 
@@ -184,7 +186,13 @@ fn canceled_and_conflicting_block_exports_leave_outputs_and_no_temporary_files()
         .unwrap();
     canceled.step(&mut document).unwrap();
     canceled.step(&mut document).unwrap();
-    drop(canceled);
+    assert!(canceled.is_staged());
+    let publication = Publication::default();
+    assert!(publication.cancel());
+    assert!(matches!(
+        canceled.publish_with_publication(&document, &publication),
+        Err(SaveError::Canceled)
+    ));
     assert_eq!(fs::read(&output).unwrap(), b"12345");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 

@@ -9,14 +9,17 @@ use std::{
 };
 
 use super::{
-    FileSource, Recovery, RecoveryState, SaveError, SaveJob, SaveStart, recovery_pending,
-    save_document,
+    FileSource, Publication, PublicationPhase, Recovery, RecoveryState, SaveError, SaveJob,
+    SaveStart, recovery_pending, save_document,
 };
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Fault {
     StageCreate,
+    CheckpointSync,
+    CheckpointSealed,
+    StageChunkWritten,
     SparseUnsupported,
     PartialWrite,
     StageResize,
@@ -26,6 +29,7 @@ pub(super) enum Fault {
     MetadataApply,
     MetadataSync,
     Replace,
+    CancelBeforeRename,
     ReplacedSync,
     Reopen,
     Cleanup,
@@ -39,7 +43,11 @@ impl Fault {
             Self::PartialWrite => io::ErrorKind::StorageFull,
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
+            Self::CancelBeforeRename => io::ErrorKind::Interrupted,
             Self::StageSync
+            | Self::CheckpointSync
+            | Self::CheckpointSealed
+            | Self::StageChunkWritten
             | Self::RecordSync
             | Self::DirectorySync
             | Self::MetadataApply
@@ -175,9 +183,11 @@ fn sparse_fallback_requires_a_fresh_dense_confirmation() {
 }
 
 #[test]
-fn errors_before_publishing_the_record_preserve_source_and_undo() {
+fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
     for point in [
         Fault::StageCreate,
+        Fault::CheckpointSync,
+        Fault::CheckpointSealed,
         Fault::PartialWrite,
         Fault::StageResize,
         Fault::StageSync,
@@ -198,6 +208,118 @@ fn errors_before_publishing_the_record_preserve_source_and_undo() {
         assert!(document.redo().unwrap());
         assert_retry_is_exact(&path, &mut document);
     }
+}
+
+#[test]
+fn publication_notice_follows_replacement_and_precedes_verification() {
+    for (boundary, replaced) in [(Fault::Replace, false), (Fault::Reopen, true)] {
+        let (_directory, path, mut document) = fixture();
+        let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+            panic!("expected an active save");
+        };
+        while !job.is_staged() {
+            job.step(&mut document).unwrap();
+        }
+        let mut notices = 0;
+        let publication = Publication::default();
+        let result = with_fault(boundary, || {
+            job.commit_with_publication(&document, &publication, || {
+                assert_eq!(fs::read(&path).unwrap(), TARGET);
+                assert!(recovery_pending(&path).unwrap());
+                notices += 1;
+            })
+        });
+        let Err(error) = result else {
+            panic!("expected fault at {boundary:?}");
+        };
+        assert_fault(&error, boundary);
+        assert_eq!(notices, usize::from(replaced));
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            if replaced { TARGET } else { SOURCE }
+        );
+        assert_eq!(
+            Recovery::open(&path).unwrap().state().unwrap(),
+            if replaced {
+                RecoveryState::Committed
+            } else {
+                RecoveryState::Prepared
+            }
+        );
+    }
+}
+
+#[test]
+fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
+    let (directory, path, mut document) = fixture();
+    let opened = FileSource::open(&path).unwrap();
+    let old_mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    let result = with_fault(Fault::CancelBeforeRename, || {
+        job.commit_with_publication(&document, &publication, || {
+            panic!("a canceled replacement must not publish")
+        })
+    });
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    assert_eq!(publication.phase(), PublicationPhase::Canceled);
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old_mtime);
+    assert_eq!(FileSource::open(&path).unwrap().handle, opened.handle);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(!recovery_pending(&path).unwrap());
+    assert_logical(&mut document, TARGET);
+    assert!(document.undo().unwrap());
+    assert_logical(&mut document, b"head\xa5\xa5\xa5tail");
+    assert!(document.redo().unwrap());
+    assert_retry_is_exact(&path, &mut document);
+}
+
+#[test]
+fn cancel_staged_recovery_copy_keeps_the_destination_unpublished() {
+    let (directory, source, mut document) = fixture();
+    let output = directory.path().join("copy.bin");
+    let mut job = SaveJob::begin_copy(&document, &output, false).unwrap();
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    assert!(publication.cancel());
+    assert!(matches!(
+        job.commit_with_publication(&document, &publication, || panic!(
+            "copy unexpectedly published"
+        )),
+        Err(SaveError::Canceled)
+    ));
+    assert!(!output.exists());
+    assert_eq!(fs::read(&source).unwrap(), SOURCE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.is_dirty());
+    assert_logical(&mut document, TARGET);
+}
+
+#[test]
+fn stale_checkpoint_cannot_publish_after_the_transaction_changes() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    job.stage_step(&mut document).unwrap();
+    assert!(job.checkpoint_needs_sync());
+    assert_eq!(job.progress().0, 0);
+    document.overwrite(FileOffset::new(0), b"H").unwrap();
+    assert!(job.sync_checkpoint(&document).is_err());
+    assert!(job.step(&mut document).is_err());
+    drop(job);
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_logical(&mut document, b"Head\xa5\xa5\xa5Tail");
 }
 
 #[test]

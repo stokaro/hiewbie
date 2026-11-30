@@ -1,7 +1,6 @@
 use super::*;
 
-#[path = "../../../../tests/fixtures/elf_compression.rs"]
-mod fixture;
+use crate::terminal::compression_fixture as fixture;
 
 #[test]
 fn elf_logical_view_cancels_and_returns_to_the_same_raw_selection() {

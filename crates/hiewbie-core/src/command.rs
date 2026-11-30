@@ -695,7 +695,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn with_hiew_x86_decode(mut self) -> Self {
         self.analysis.hiew_x86 = true;
         self.analysis.reset_code_window();
-        self.references.pending = None;
+        self.references.cancel();
         self.references.resume = None;
         self
     }
@@ -1079,14 +1079,14 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
-        self.references.pending = None;
+        self.references.cancel();
         self.navigation.search_origin = Some(self.navigation_position());
         self.search
             .start(request, self.cursor, self.document.generation());
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {
-        self.references.pending = None;
+        self.references.cancel();
         let repeat =
             self.search
                 .repeat(self.cursor, self.document.generation(), self.document.len());
@@ -1103,7 +1103,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn cancel_search(&mut self) {
         self.navigation.search_origin = None;
         self.search.cancel();
-        self.references.pending = None;
+        self.references.cancel();
     }
 
     #[must_use]
@@ -1113,18 +1113,33 @@ impl<S: ByteSource> Editor<S> {
 
     #[must_use]
     pub fn is_searching_references(&self) -> bool {
-        self.references.pending.is_some()
+        self.references.pending.is_some() || self.references.ready.is_some()
     }
 
     /// Scan position for the progress title, including the last completed scan.
     pub fn reference_scan_position(&self) -> Option<FileOffset> {
         self.references
             .pending
+            .or(self.references.ready.as_ref().map(|(scan, ..)| *scan))
             .or(self.references.resume)
             .map(|scan| self.clamp(scan.position().get()))
     }
 
     pub fn step_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
+        match self.scan_search(budget)? {
+            Some(SearchProgress::Found(_) | SearchProgress::NotFound) => {
+                self.accept_search_result()
+            }
+            progress => Ok(progress),
+        }
+    }
+
+    /// Read one bounded chunk without publishing a match or a repeat position.
+    /// A completed scan remains cancellable until [Self::accept_search_result].
+    pub fn scan_search(&mut self, budget: usize) -> Result<Option<SearchProgress>, Error> {
+        if let Some((_, progress, _)) = &self.references.ready {
+            return Ok(Some(*progress));
+        }
         if let Some(mut scan) = self.references.pending.take() {
             self.refresh_analysis();
             if !scan.is_current(&self.analysis, self.document.generation()) {
@@ -1135,19 +1150,40 @@ impl<S: ByteSource> Editor<S> {
             let progress = scan.step(&self.analysis, &mut self.document, budget)?;
             match progress {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
-                SearchProgress::Found(offset) => {
-                    self.references.resume = Some(scan);
-                    self.set_mode(ViewMode::Code);
-                    self.analysis.walk.clear();
-                    self.cursor = offset;
-                    self.remember_code_location(LocationKind::ReferenceHit);
+                SearchProgress::Found(_) | SearchProgress::NotFound => {
+                    self.references.ready = Some((scan, progress, self.document.revision()?));
                 }
-                SearchProgress::NotFound => self.references.resume = Some(scan),
             }
             return Ok(Some(progress));
         }
-        let progress = self.search.step(&mut self.document, budget);
-        if !matches!(progress, Ok(Some(SearchProgress::Pending { .. }))) {
+        self.search
+            .scan(&mut self.document, budget)
+            .inspect_err(|_| {
+                self.navigation.search_origin = None;
+            })
+    }
+
+    /// Publish the completed scan on its unchanged document and interpretation.
+    pub fn accept_search_result(&mut self) -> Result<Option<SearchProgress>, Error> {
+        if let Some((scan, progress, revision)) = self.references.ready.take() {
+            if !revision.matches(&self.document)
+                || !scan.is_current(&self.analysis, self.document.generation())
+            {
+                return Err(analysis_error(
+                    "document or decode profile changed during reference search",
+                ));
+            }
+            self.references.resume = Some(scan);
+            if let SearchProgress::Found(offset) = progress {
+                self.set_mode(ViewMode::Code);
+                self.analysis.walk.clear();
+                self.cursor = offset;
+                self.remember_code_location(LocationKind::ReferenceHit);
+            }
+            return Ok(Some(progress));
+        }
+        let progress = self.search.accept(&self.document);
+        if !matches!(progress, Ok(None)) {
             let origin = self.navigation.search_origin.take();
             if let Ok(Some(SearchProgress::Found(offset))) = progress {
                 self.dispatch(Command::Goto(offset))?;
@@ -1292,7 +1328,7 @@ impl<S: ByteSource> Editor<S> {
                     return Err(Error::ReadOnly);
                 }
                 if !self.is_editing() {
-                    self.references.pending = None;
+                    self.references.cancel();
                     self.document.discard();
                     self.finish_block();
                     if self.mode == ViewMode::Code {
@@ -1776,7 +1812,7 @@ impl<S: ByteSource> Editor<S> {
                 if !self.is_editing() && self.mode == ViewMode::Code =>
             {
                 self.references.bytewise = !self.references.bytewise;
-                self.references.pending = None;
+                self.references.cancel();
                 self.references.resume = None;
             }
             Command::ToggleReferenceAlignment => {
@@ -2041,6 +2077,7 @@ impl<S: ByteSource> Editor<S> {
         };
         self.search.cancel();
         self.navigation.search_origin = None;
+        self.references.cancel();
         self.references.pending = Some(scan);
         Ok(())
     }
