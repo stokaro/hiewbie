@@ -351,6 +351,9 @@ reads the selected INI once and supplies the table to each opened document.
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
 against the active document state. The modifier bar and the executable
 index use that resolver. The regular document bar uses the plain layer.
+Help also opens a searchable catalog of core IDs with a bounded JSON argument
+field. Named requests pass through the shared schema and application validation.
+Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
 export dialogs supply their function slots and local key actions from the

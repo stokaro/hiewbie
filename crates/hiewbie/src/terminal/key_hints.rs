@@ -605,6 +605,14 @@ impl<S: ByteSource> Ui<S> {
                     return self.run_binding(binding);
                 }
             }
+            KeyCode::Char('/') => {
+                self.dialog = Some(Dialog::CommandIndex(Box::new(
+                    super::command_index::CommandIndex::new(
+                        super::command_index::IndexReturn::Layers(hints),
+                    ),
+                )));
+                return UiAction::Continue;
+            }
             KeyCode::Char('i' | 'I') => {
                 self.dialog = Some(Dialog::License(LicenseReturn::KeyHints(hints)));
                 return UiAction::Continue;
@@ -655,7 +663,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if body.height > 0 {
             frame.render_widget(
-                Paragraph::new("←/→ Layer  ↑/↓ Select  Enter Run  I License  Esc Close")
+                Paragraph::new("←/→ Layer  ↑/↓ Select  Enter Run  / Commands  I License")
                     .style(PANEL),
                 row(body, body.height - 1),
             );

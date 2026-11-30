@@ -138,8 +138,19 @@ or discard. F3 and Backspace can restore the newly saved value after F9.
 
 Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
 stable ID, named argument types and choices, and whether the editor or a
-frontend completes the operation. The editor's F1 → Tab command index shows
-the same ID for entries backed by a shared command.
+frontend completes the operation. In the native editor, open F1 Help and press
+`/` to search the same IDs. Type any part of the ID, use Up or Down to choose
+an entry, and press Enter. For commands with arguments, the next panel shows
+the schema and accepts a JSON object. Enter runs the command, and Escape returns
+to the preceding panel without changing document data. The field accepts
+single-line paste and validates the arguments before dispatch. Commands that
+resize or save a file use the usual native confirmation or save path. Running
+`view.export-screen` from the catalog captures the document after the catalog
+closes. Alt-P still captures the currently displayed frame, including a dialog.
+
+F1 → Tab remains the contextual index of plain and modifier function keys.
+It also links to the searchable catalog and restores the active key layer when
+you return. Commands specific to an open dialog still use that dialog's controls.
 
 Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
 This example overwrites one logical byte and returns the first four bytes.

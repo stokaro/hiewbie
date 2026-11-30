@@ -363,7 +363,7 @@ const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
 const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen to a file");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
-const INFORMATION: Entry = key("Ctrl-Alt", "License via I here; Tab lists modifier keys");
+const INFORMATION: Entry = key("Ctrl-Alt", "I License; Tab lists modifier keys; / Commands");
 const MODIFIER_FALLBACKS: &[Entry] = &[
     key("Tab", "Browse the Shift, Ctrl, and Alt function keys"),
     key("I", "Show license information"),

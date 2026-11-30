@@ -235,6 +235,10 @@ impl<S: ByteSource> Ui<S> {
         }
         let shortcut_close = match self.dialog.as_ref() {
             Some(Dialog::KeyHints(hints)) => Some(self.render_key_hints(frame, area, hints)),
+            Some(Dialog::CommandIndex(index)) => {
+                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                Some(self.render_command_index(frame, area, index))
+            }
             Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
             _ => None,
         };
@@ -413,6 +417,7 @@ impl<S: ByteSource> Ui<S> {
                 Dialog::Calculator
                 | Dialog::Help(_)
                 | Dialog::KeyHints(_)
+                | Dialog::CommandIndex(_)
                 | Dialog::License(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)

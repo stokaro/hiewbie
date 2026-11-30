@@ -35,6 +35,7 @@ mod text_view;
 mod windows_cursor;
 
 mod clipboard;
+mod command_index;
 mod field;
 mod file_history;
 mod file_picker;
@@ -289,11 +290,18 @@ fn run_session(
                     }
                     _ => UiAction::Continue,
                 };
-                if action == UiAction::CaptureScreen {
-                    match screen_export::snapshot(completed.buffer) {
-                        Ok(snapshot) => ui.screen_export = Some(ScreenPrompt::new(snapshot)),
-                        Err(error) => ui.notice(error),
+                let snapshot = match action {
+                    UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer)),
+                    UiAction::CaptureEditorScreen => {
+                        let view = terminal.draw(|frame| ui.render(frame))?;
+                        Some(screen_export::snapshot(view.buffer))
                     }
+                    _ => None,
+                };
+                match snapshot {
+                    Some(Ok(snapshot)) => ui.screen_export = Some(ScreenPrompt::new(snapshot)),
+                    Some(Err(error)) => ui.notice(error),
+                    None => {}
                 }
                 break action;
             }
@@ -461,7 +469,7 @@ fn run_session(
                     }
                 }
             }
-            UiAction::Continue | UiAction::CaptureScreen => {}
+            UiAction::Continue | UiAction::CaptureScreen | UiAction::CaptureEditorScreen => {}
         }
         advance_session(
             &mut ui,
@@ -722,6 +730,7 @@ enum UiAction {
     ExportPatch(PatchExportRequest),
     CancelPatchExport,
     CaptureScreen,
+    CaptureEditorScreen,
     SaveScreen,
     Exit,
     ExitKeepTimestamp,
@@ -830,6 +839,7 @@ enum Dialog {
     Extensions(extensions::ExtensionPicker),
     Help(Help),
     KeyHints(key_hints::KeyHints),
+    CommandIndex(Box<command_index::CommandIndex>),
     License(key_hints::LicenseReturn),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
@@ -956,6 +966,16 @@ impl<S: ByteSource> Ui<S> {
             self.notice("Review the save with hiewbie --recovery FILE, then reopen.");
             return UiAction::Continue;
         }
+        match self.dispatch_checked(command) {
+            Ok(action) => action,
+            Err(error) => {
+                self.notice(error.to_string());
+                UiAction::Continue
+            }
+        }
+    }
+
+    fn dispatch_checked(&mut self, command: Command) -> Result<UiAction, hiewbie_core::Error> {
         if !matches!(
             command,
             Command::OpenCalculator
@@ -975,8 +995,8 @@ impl<S: ByteSource> Ui<S> {
         }
         let previous_mode = self.editor.mode();
         let previous_len = self.editor.document().len();
-        match self.editor.dispatch(command) {
-            Ok(Effect::None) => {
+        Ok(match self.editor.dispatch(command)? {
+            Effect::None => {
                 if self.editor.document().len() != previous_len {
                     self.reset_structural_view();
                 }
@@ -1004,91 +1024,87 @@ impl<S: ByteSource> Ui<S> {
                 }
                 UiAction::Continue
             }
-            Ok(Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport)) => {
+            Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
                     self.text.restore_horizontal(viewport.column);
                 }
                 UiAction::Continue
             }
-            Ok(Effect::PositionViewport(offset)) => {
+            Effect::PositionViewport(offset) => {
                 self.top = offset.get().min(self.editor.cursor().get());
                 UiAction::Continue
             }
-            Ok(Effect::BrowseFiles) => UiAction::BrowseFiles,
-            Ok(Effect::FileNavigation(navigation)) => UiAction::NavigateFile(navigation),
-            Ok(Effect::Save) => UiAction::Save,
-            Ok(Effect::SaveCopy) => {
+            Effect::BrowseFiles => UiAction::BrowseFiles,
+            Effect::FileNavigation(navigation) => UiAction::NavigateFile(navigation),
+            Effect::Save => UiAction::Save,
+            Effect::SaveCopy => {
                 self.clear_dialog_pointer();
                 self.save_display = Some(SaveDisplay::CopyPath(String::new()));
                 UiAction::Continue
             }
-            Ok(Effect::ExportBlock(range)) => {
+            Effect::ExportBlock(range) => {
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
                     range,
                     self.text.encoding.loaded_tables(),
                 )));
                 UiAction::Continue
             }
-            Ok(Effect::OpenBlockImport) => {
+            Effect::OpenBlockImport => {
                 self.dialog = Some(Dialog::BlockRead(BlockRead::new(
                     self.editor.cursor(),
                     self.editor.is_inserting(),
                 )));
                 UiAction::Continue
             }
-            Ok(Effect::ExportScreen) => UiAction::CaptureScreen,
-            Ok(Effect::PreviewPeChecksum) => {
+            Effect::ExportScreen => UiAction::CaptureScreen,
+            Effect::PreviewPeChecksum => {
                 self.open_checksum(None);
                 UiAction::Continue
             }
-            Ok(Effect::ReviewPatches) => {
+            Effect::ReviewPatches => {
                 self.open_patches();
                 UiAction::Continue
             }
-            Ok(Effect::ExportPatch) => {
+            Effect::ExportPatch => {
                 self.open_patch_export();
                 UiAction::Continue
             }
-            Ok(Effect::OpenCalculator) => {
+            Effect::OpenCalculator => {
                 self.calculator.reopen();
                 self.dialog = Some(Dialog::Calculator);
                 UiAction::Continue
             }
-            Ok(Effect::OpenDisplayBase) => {
+            Effect::OpenDisplayBase => {
                 self.open_prompt(PromptKind::DisplayBase);
                 UiAction::Continue
             }
-            Ok(Effect::OpenExtensions) => {
+            Effect::OpenExtensions => {
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
             }
-            Ok(Effect::OpenStrings) => {
+            Effect::OpenStrings => {
                 self.open_strings();
                 UiAction::Continue
             }
-            Ok(Effect::OpenIntegerEdit {
+            Effect::OpenIntegerEdit {
                 kind,
                 target,
                 value,
-            }) => {
+            } => {
                 self.dialog = Some(Dialog::Integer(Box::new(integer_edit::IntegerPanel::new(
                     kind, target, value,
                 ))));
                 UiAction::Continue
             }
-            Ok(Effect::OpenAssembly) => {
+            Effect::OpenAssembly => {
                 match assembly::AssemblyInput::at(&mut self.editor) {
                     Ok(input) => self.dialog = Some(Dialog::Assembly(Box::new(input))),
                     Err(error) => self.notice(error.to_string()),
                 }
                 UiAction::Continue
             }
-            Err(error) => {
-                self.notice(error.to_string());
-                UiAction::Continue
-            }
-        }
+        })
     }
 
     fn reset_structural_view(&mut self) {
@@ -1189,6 +1205,19 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn confirm_block_transfer(&mut self, transfer: BlockTransfer) -> UiAction {
+        let placement = if self.editor.is_inserting() {
+            BlockPlacement::Insert
+        } else {
+            BlockPlacement::Overwrite
+        };
+        self.confirm_block_transfer_at(transfer, placement)
+    }
+
+    fn confirm_block_transfer_at(
+        &mut self,
+        transfer: BlockTransfer,
+        placement: BlockPlacement,
+    ) -> UiAction {
         if self.editor.is_read_only() {
             self.notice("The document is open read-only");
         } else if self
@@ -1196,11 +1225,6 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking)
         {
-            let placement = if self.editor.is_inserting() {
-                BlockPlacement::Insert
-            } else {
-                BlockPlacement::Overwrite
-            };
             self.dialog = Some(Dialog::BlockTransfer(BlockTransferConfirmation {
                 transfer,
                 placement,
@@ -1227,6 +1251,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Calculator) if self.calculator.has_caret() => {
                 Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
             }
+            Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
             _ => None,
         };
         let Some(result) = clipboard::request(key, limit, read) else {
@@ -1259,6 +1284,7 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
+            Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
@@ -2050,6 +2076,10 @@ impl<S: ByteSource> Ui<S> {
                 self.text_encoding_key(picker, key);
                 UiAction::Continue
             }
+            Dialog::CommandIndex(index) => {
+                self.shortcut_pointer.reset();
+                self.command_index_key(index, key)
+            }
             Dialog::KeyHints(hints) => {
                 self.shortcut_pointer.reset();
                 self.key_hints_key(hints, key)
@@ -2122,6 +2152,13 @@ impl<S: ByteSource> Ui<S> {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {
                     (KeyCode::Tab, KeyModifiers::NONE) => self.open_key_hints(help),
+                    (KeyCode::Char('/'), KeyModifiers::NONE) => {
+                        self.dialog = Some(Dialog::CommandIndex(Box::new(
+                            command_index::CommandIndex::new(command_index::IndexReturn::Help(
+                                help,
+                            )),
+                        )));
+                    }
                     (KeyCode::Char('i' | 'I'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::License(key_hints::LicenseReturn::Help(help)));
                     }

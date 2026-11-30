@@ -1647,6 +1647,39 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def named_command_index(binary: Path, directory: Path) -> None:
+    path, _ = fixture(directory)
+    with PtySession(binary, path, "native named command index") as session:
+        session.send(F4 + F2, "Select Hex")
+        direct_export = directory / "shortcut.txt"
+        named_export = directory / "catalog.txt"
+        session.send(b"\x1bp", "Capture Hex through the shortcut")
+        session.send(b"shortcut.txt\r", "Write the shortcut snapshot", commit_path=direct_export)
+        session.send(F1 + b"/view.export-screen\r", "Capture Hex through the catalog")
+        session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=named_export)
+        if named_export.read_bytes() != direct_export.read_bytes():
+            session.fail("the catalog exported its overlay instead of the same Hex viewport")
+        session.send(F1 + b"\t/", "Open the catalog through the modifier menu", expect_output=b"Commands")
+        session.send(b"edit.begin\r", "Start an edit through the catalog", expect_output=b"EDITMODE")
+        session.send(F1 + b"/navigate.goto\r", "Open named Goto", expect_output=b"(required)")
+        session.send(b"\r", "Reject a missing offset", expect_output=b"missing")
+        session.send(
+            b'\x15\x1b[200~{"offset":"0x3"}\x1b[201~\r',
+            "Run named Goto after an explicit submit",
+        )
+        session.send(
+            F1 + b'/edit.write-byte\r\x15\x1b[200~{"byte":254}\x1b[201~\r',
+            "Stage a byte through the common editor",
+        )
+        session.expect_file(FIXTURE_BYTES)
+        session.send(F1 + b"/file.save\r", "Save via the native persistence path", commit_path=path)
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
+        expected = bytearray(FIXTURE_BYTES)
+        expected[3] = 0xFE
+        session.expect_file(bytes(expected))
+
+
 def kitty_modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
@@ -2991,6 +3024,8 @@ def main() -> int:
             quit_with_saved_timestamp(binary, root / "quit-timestamp")
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             modifier_help(binary, root / "modifier-help")
+            named_command_index(binary, root / "named-command-index")
+            print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")

@@ -299,7 +299,10 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             });
         }
-        if matches!(self.dialog, Some(Dialog::KeyHints(_) | Dialog::License(_))) {
+        if matches!(
+            self.dialog,
+            Some(Dialog::KeyHints(_) | Dialog::CommandIndex(_) | Dialog::License(_))
+        ) {
             return matches!(
                 self.shortcut_pointer.gesture(event, now),
                 Some(ListGesture::Close)

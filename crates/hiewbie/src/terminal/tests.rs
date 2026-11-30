@@ -5024,6 +5024,96 @@ fn plain_commands_route_context_collisions_and_keep_unavailable_rows_visible() {
     assert!(matches!(text.dialog, Some(Dialog::TextEncoding(_))));
 }
 
+fn index_command(ui: &mut Ui<MemorySource>, command: &str) -> UiAction {
+    key(ui, KeyCode::F(1));
+    key(ui, KeyCode::Char('/'));
+    type_text(ui, command);
+    key(ui, KeyCode::Enter)
+}
+
+#[test]
+fn command_index_validates_arguments_and_matches_keyboard_editing() {
+    let mut menu = ui(b"ABCD");
+    let mut shortcut = ui(b"ABCD");
+    assert_eq!(index_command(&mut menu, "edit.begin"), UiAction::Continue);
+    key(&mut shortcut, KeyCode::F(3));
+
+    index_command(&mut menu, "navigate.goto");
+    let form = screen(&mut menu, 80, 25);
+    assert!(form.contains("offset (required)"));
+    let generation = menu.editor.document().generation();
+    key(&mut menu, KeyCode::Enter);
+    assert!(screen(&mut menu, 80, 25).contains("missing command argument offset"));
+    assert_eq!(menu.editor.document().generation(), generation);
+
+    control(&mut menu, KeyCode::Char('u'));
+    menu.paste("{\"offset\":\"0x1\"}");
+    assert_eq!(menu.editor.cursor(), FileOffset::new(0));
+    key(&mut menu, KeyCode::Enter);
+    key(&mut shortcut, KeyCode::Right);
+    assert_eq!(menu.editor.cursor(), shortcut.editor.cursor());
+
+    index_command(&mut menu, "edit.write-byte");
+    control(&mut menu, KeyCode::Char('u'));
+    menu.paste("{\"byte\":254}\x1bOP\n");
+    assert!(screen(&mut menu, 80, 25).contains("Paste contains control characters"));
+    assert_eq!(bytes(&mut menu), b"ABCD");
+    menu.paste("{\"byte\":254}");
+    key(&mut menu, KeyCode::Enter);
+    type_text(&mut shortcut, "FE");
+    assert_eq!(bytes(&mut menu), bytes(&mut shortcut));
+    assert_eq!(menu.editor.cursor(), shortcut.editor.cursor());
+    assert_eq!(
+        menu.editor.document().generation(),
+        shortcut.editor.document().generation()
+    );
+
+    index_command(&mut menu, "edit.undo");
+    control(&mut shortcut, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut menu), b"ABCD");
+    assert_eq!(bytes(&mut menu), bytes(&mut shortcut));
+    index_command(&mut menu, "edit.redo");
+    control(&mut shortcut, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut menu), b"A\xfeCD");
+    assert_eq!(bytes(&mut menu), bytes(&mut shortcut));
+}
+
+#[test]
+fn command_index_preserves_pending_input_and_native_confirmations() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Char('/'));
+    type_text(&mut ui, "edit.delete-bytes");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste("{\"length\":2}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Complete the pending Hex byte"));
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::CommandIndex(_))));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::KeyHints(_))));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(10));
+    type_text(&mut ui, "5");
+
+    index_command(&mut ui, "edit.delete-bytes");
+    control(&mut ui, KeyCode::Char('u'));
+    ui.paste("{\"length\":2}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::Resize(_))));
+    assert_eq!(bytes(&mut ui), b"\xa5BCD");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), b"\xa5BCD");
+    assert!(ui.editor.is_editing());
+}
+
 #[test]
 fn license_and_modifier_menu_restore_pending_hex_input() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
