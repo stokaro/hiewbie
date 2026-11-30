@@ -468,9 +468,9 @@ See the [terminal recording](evidence/native-assembly.cast).
 Press Ctrl+F5 in Hex or Decode to open Base. Ctrl+X is the terminal fallback.
 Enter a signed hexadecimal displacement or use the decimal suffix `t`.
 For example, `100` shows a file that starts at offset zero at address 0100h.
-Use `*95` to show the current position at address 95h. Press Ctrl+F5 again
-inside the prompt to show the current position at zero, or enter `0` to clear
-the displacement. Escape leaves the current display base in place.
+Use `*95` to show the current position at address 95h. Press Ctrl+F5 or Ctrl+X
+again inside the prompt to show the current position at zero. Enter `0` to
+clear the displacement. Escape leaves the current display base in place.
 
 The title marks a nonzero display base with B. Hex and Decode apply it to row
 addresses, the Text title applies it to its file position, and x86 Decode

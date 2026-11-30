@@ -279,13 +279,17 @@ $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1)
 ./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) -Arguments $argv -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED'
 ```
 
-The Windows CI step supplies five generated input files and a
-`-VtInputDirectory` for the additional Search and key-report scenarios. The child publishes
+The Windows CI step supplies six generated input files and a
+`-VtInputDirectory` for the additional Search, edit Help, and key-report
+scenarios. The child publishes
 each file when its field is ready. The host writes the bytes into the ConPTY
 input pipe, exercising actual terminal delivery. The scenario uses mouse
 capture and checks accepted text, rejection of Enter and F10 inside the
 payload, rejection above the 32,768-unit transport cap, ordinary F1, and
-restoration of the inherited console input flags. The key-report scenario checks the bytes for Alt+F3 and Alt+P, confirms
+restoration of the inherited console input flags. The edit Help scenario
+sends a paste containing Enter, F9, and Escape, then verifies the pending
+Hex digit by completing the byte and saving it explicitly. The key-report
+scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
