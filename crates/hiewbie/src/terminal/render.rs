@@ -9,9 +9,9 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
-use super::block::BlockField;
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
+use super::modal_keys::{self, Bar};
 use super::pe_header;
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
@@ -22,7 +22,7 @@ use super::{
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
-const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
+pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
@@ -283,7 +283,7 @@ impl<S: ByteSource> Ui<S> {
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
         if let Some(prompt) = &self.screen_export {
-            prompt.render(frame, frame.area());
+            prompt.render(frame, frame.area(), &self.screen_history);
         }
     }
 
@@ -500,23 +500,49 @@ impl<S: ByteSource> Ui<S> {
             help.render(frame, area);
             return;
         }
+        let shortcut_close = match self.dialog.as_ref() {
+            Some(Dialog::KeyHints(hints)) => Some(self.render_key_hints(frame, area, hints)),
+            Some(Dialog::CommandIndex(index)) => {
+                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                Some(self.render_command_index(frame, area, index))
+            }
+            Some(Dialog::Macro(panel)) => {
+                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                Some(self.render_macros(frame, area, panel))
+            }
+            Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
+            _ => None,
+        };
+        if let Some(close) = shortcut_close {
+            self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            return;
+        }
         self.render_function_bar(frame, row(area, area.height - 1));
         if let Some(save) = &self.save_display {
             use super::SaveDisplay;
             let lines = match save {
-                SaveDisplay::CopyPath(path) => {
+                SaveDisplay::CopyPath(prompt) => {
                     let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
                     if body.height > 0 && body.width > 6 {
                         frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
                         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
-                        render_input_field(frame, field, path, true);
+                        prompt.path.render(frame, field, true, false);
                     }
                     if body.height > 1 {
                         frame.render_widget(
-                            Paragraph::new("Enter creates a new file | Esc cancels").style(PANEL),
+                            Paragraph::new(
+                                prompt
+                                    .error
+                                    .as_deref()
+                                    .unwrap_or("Enter creates a new file | Esc cancels"),
+                            )
+                            .style(PANEL),
                             row(body, 1),
                         );
                     }
+                    prompt
+                        .path
+                        .render_history(frame, area, &self.save_copy_history);
                     return;
                 }
                 SaveDisplay::Checkpoint { copied, total } => vec![
@@ -566,7 +592,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
-            browser.render(frame, area);
+            browser.render(frame, area, &self.patch_export_history);
             return;
         }
         if let Some(Dialog::CursorOffsets(picker)) = &mut self.dialog {
@@ -579,7 +605,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             if !self.export_in_progress {
-                dialog.render(frame, area);
+                dialog.render(frame, area, &self.block_write_histories);
             }
             return;
         }
@@ -588,7 +614,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Input(input)) => render_prompt(frame, area, input),
+            Some(Dialog::Input(input)) => {
+                let history = &self.prompt_histories[input.kind as usize];
+                render_prompt(frame, area, input, history);
+            }
             Some(Dialog::BlockTransfer(confirmation)) => {
                 let body = dialog_surface_with_bottom_title(
                     frame,
@@ -623,18 +652,39 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            Some(Dialog::Assembly(input)) => {
-                super::assembly::render_assembly(frame, area, input, self.assembly_select)
+            Some(Dialog::Assembly(input)) => super::assembly::render_assembly(
+                frame,
+                area,
+                input,
+                self.assembly_select,
+                &self.assembly_history,
+            ),
+            Some(Dialog::Search(search)) => {
+                render_search(frame, area, search);
+                if let Some(history) = &search.history {
+                    self.search_history.render(
+                        history,
+                        frame,
+                        area,
+                        super::search::SearchQuery::display,
+                    );
+                }
             }
-            Some(Dialog::Search(search)) => render_search(frame, area, search),
             Some(Dialog::BlockRead(form)) => {
                 form.render(
                     frame,
                     area,
                     self.import_in_progress.then_some(&self.message),
+                    &self.block_read_histories,
                 );
             }
-            Some(Dialog::Fill(input)) => super::fill::render_fill(frame, area, input),
+            Some(Dialog::Fill(input)) => super::fill::render_fill(
+                frame,
+                area,
+                input,
+                &self.fill_assembly_history,
+                &self.fill_history,
+            ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => input.render(frame, area),
@@ -651,6 +701,10 @@ impl<S: ByteSource> Ui<S> {
             Some(
                 Dialog::Calculator
                 | Dialog::Help(_)
+                | Dialog::KeyHints(_)
+                | Dialog::CommandIndex(_)
+                | Dialog::Macro(_)
+                | Dialog::License(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
@@ -901,6 +955,9 @@ impl<S: ByteSource> Ui<S> {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
         }
+        if self.render_held_modifiers(frame, area) {
+            return;
+        }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
             && self.editor.executable().is_some_and(pe_header::is_pe)
         {
@@ -919,9 +976,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
-            let mut labels = [""; 12];
-            labels[0] = "Help";
-            render_full_function_bar(frame, area, &labels, &[]);
+            modal_keys::render(frame, area, self.calculator.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
@@ -943,18 +998,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
-            render_full_function_bar(frame, area, &input.function_labels(), &[]);
+            modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
-            let mut labels = [""; 12];
-            labels[0] = "Help";
-            if input.is_bits() {
-                labels[1] = "Not";
-                labels[2] = "Undo";
-            }
-            labels[8] = "Update";
-            render_full_function_bar(frame, area, &labels, &[]);
+            modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
         if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
@@ -962,19 +1010,39 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::TextEncoding(picker)) = self.dialog.as_ref() {
-            let (labels, disabled) = self.text_encoding_labels(picker);
-            render_wide_function_bar(frame, area, &labels, &disabled, true);
+            self.render_text_encoding_bar(frame, area, picker);
             return;
         }
         if let Some(Dialog::BlockWrite(dialog)) = self.dialog.as_ref()
             && !self.export_in_progress
         {
-            let mut labels = [""; 10];
-            if dialog.focus == BlockField::File {
-                labels[8] = "Files";
-            }
-            render_function_slots(frame, area, &labels, &[9]);
+            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
             return;
+        }
+        match self.dialog.as_ref() {
+            Some(Dialog::Mode(_)) => {
+                modal_keys::render(frame, area, super::MODE_KEYS, Bar::Compact);
+                return;
+            }
+            Some(Dialog::LineFeed(_)) => {
+                modal_keys::render(frame, area, super::text_view::LINE_FEED_KEYS, Bar::Compact);
+                return;
+            }
+            Some(Dialog::Search(search)) => {
+                if search.has_caret() {
+                    let has_block = self
+                        .editor
+                        .block_selection()
+                        .is_some_and(|block| !block.is_marking);
+                    let bindings =
+                        search.functions(has_block, self.editor.last_search_hit().is_some());
+                    modal_keys::render(frame, area, &bindings, Bar::Compact);
+                } else {
+                    render_function_slots(frame, area, &[""; 10], &[]);
+                }
+                return;
+            }
+            _ => {}
         }
         let labels = if self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -984,16 +1052,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match self.dialog.as_ref() {
                 Some(Dialog::Extensions(_)) => Some([""; 10]),
-                Some(Dialog::Mode(_)) => {
-                    Some(["Text", "Hex", "Decode", "Next", "", "", "", "", "", ""])
-                }
-                Some(Dialog::LineFeed(_)) => {
-                    Some(["CR/LF", "CR", "LF", "NULL", "", "Next", "", "", "", ""])
-                }
                 Some(Dialog::Fill(input)) => Some(input.function_labels()),
-                Some(Dialog::Search(_)) => {
-                    Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
-                }
                 Some(Dialog::Analysis(dialog))
                     if dialog.page == super::AnalysisPage::Overview
                         && self
@@ -1080,115 +1139,7 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(text).style(HEADER), area);
             return;
         }
-        let is_code = self.editor.mode() == ViewMode::Code;
-        if is_code || self.editor.mode() == ViewMode::Hex {
-            let (labels, disabled): ([_; 12], &[_]) = if self.editor.is_editing() {
-                (
-                    [
-                        "Help",
-                        if is_code { "Asm" } else { "" },
-                        "Undo",
-                        "Byte",
-                        "Word",
-                        "Dword",
-                        "Crypt",
-                        "Xor",
-                        "Update",
-                        "Trunc",
-                        "",
-                        "",
-                    ],
-                    if is_code
-                        && self.editor.decode_context().endian
-                            == hiewbie_core::formats::Endian::Little
-                        && self.editor.decode_context().mode.is_some_and(|mode| {
-                            mode.is_x86() || mode == hiewbie_core::instructions::DecodeMode::Aarch64
-                        })
-                    {
-                        &[4, 5, 6, 7, 8]
-                    } else {
-                        &[2, 4, 5, 6, 7, 8]
-                    },
-                )
-            } else {
-                (
-                    [
-                        "Help",
-                        "PutBlk",
-                        "Edit",
-                        "Mode",
-                        "Goto",
-                        if is_code { "Refer" } else { "DatRef" },
-                        "Search",
-                        "Header",
-                        "Files",
-                        "Quit",
-                        "Hem",
-                        "Names",
-                    ],
-                    if self
-                        .editor
-                        .decode_context()
-                        .mode
-                        .is_some_and(|mode| mode.is_x86())
-                        && !self.editor.document().is_empty()
-                    {
-                        &[11, 12]
-                    } else {
-                        &[6, 11, 12]
-                    },
-                )
-            };
-            if self.editor.is_editing() && !is_code {
-                let disabled: Vec<_> = disabled
-                    .iter()
-                    .copied()
-                    .filter(|slot| !(4..=6).contains(slot))
-                    .collect();
-                render_full_function_bar(frame, area, &labels, &disabled);
-            } else {
-                render_full_function_bar(frame, area, &labels, disabled);
-            }
-            return;
-        }
-        if self.text_navigation() {
-            let labels = [
-                "Help",
-                self.text_wrap_label(),
-                "",
-                "Mode",
-                "Goto",
-                "LnFeed",
-                "Search",
-                "Table",
-                "Files",
-                "Quit",
-                "Hem",
-                "",
-            ];
-            render_full_function_bar(frame, area, &labels, &[]);
-            return;
-        }
-        let labels = if self.editor.is_editing() {
-            [
-                "Help", "Asm-", "Rest", "--", "--", "--", "--", "--", "Save", "Trunc-",
-            ]
-        } else {
-            let put = if self.editor.mode() != ViewMode::Text
-                && self
-                    .editor
-                    .block_selection()
-                    .is_some_and(|block| !block.is_marking)
-            {
-                "PutBlk"
-            } else {
-                "--"
-            };
-            [
-                "Help", put, "Edit", "Mode", "Goto", "Refs-", "Search", "Header", "Files", "--",
-            ]
-        };
-        render_function_slots(frame, area, &labels, &[]);
+        self.render_document_functions(frame, area);
     }
 }
 
@@ -1201,7 +1152,7 @@ pub(super) fn render_full_function_bar(
     render_wide_function_bar(frame, area, labels, disabled, false);
 }
 
-fn render_wide_function_bar(
+pub(super) fn render_wide_function_bar(
     frame: &mut Frame<'_>,
     area: Rect,
     labels: &[&str; 12],
@@ -1230,7 +1181,12 @@ fn render_wide_function_bar(
     }
 }
 
-fn render_function_slots(frame: &mut Frame<'_>, area: Rect, labels: &[&str], disabled: &[usize]) {
+pub(super) fn render_function_slots(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    labels: &[&str],
+    disabled: &[usize],
+) {
     render_function_slot_colors(frame, area, labels, disabled, false);
 }
 
@@ -1575,7 +1531,27 @@ fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker
     }
 }
 
-fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
+fn render_prompt(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &InputDialog,
+    history: &super::field::History<String>,
+) {
+    let text = input.input.text();
+    let caret = (input.history.is_none() && input.help.is_none()).then_some(input.input.caret());
+    render_prompt_field(frame, area, input, &text, caret);
+    if let Some(menu) = &input.history {
+        history.render(menu, frame, area, Clone::clone);
+    }
+}
+
+fn render_prompt_field(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &InputDialog,
+    text: &str,
+    caret: Option<usize>,
+) {
     if input.kind == PromptKind::Goto {
         let field = Rect::new(
             area.x + 1,
@@ -1583,13 +1559,7 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
             area.width.saturating_sub(1).min(24),
             1,
         );
-        render_patterned_field(
-            frame,
-            field,
-            &input.input,
-            BASE.fg(Color::LightYellow),
-            true,
-        );
+        render_edit_field(frame, field, text, caret, BASE.fg(Color::LightYellow), true);
         if let Some(error) = input.error.as_deref() {
             frame.render_widget(Paragraph::new(error).style(PANEL), row(area, 2));
         }
@@ -1624,9 +1594,9 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         1,
     );
     if input.kind == PromptKind::DisplayBase {
-        render_patterned_field(frame, field, &input.input, ACTIVE_SEARCH_FIELD, true);
+        render_edit_field(frame, field, text, caret, ACTIVE_SEARCH_FIELD, true);
     } else {
-        render_input_field(frame, field, &input.input, true);
+        render_edit_field(frame, field, text, caret, SELECTED, false);
     }
     if content.height > 1 {
         frame.render_widget(
@@ -1636,16 +1606,38 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
     }
 }
 
-pub(super) fn render_input_field(frame: &mut Frame<'_>, field: Rect, input: &str, active: bool) {
+pub(super) fn render_edit_field(
+    frame: &mut Frame<'_>,
+    field: Rect,
+    input: &str,
+    caret: Option<usize>,
+    style: Style,
+    patterned: bool,
+) {
     if field.width == 0 {
         return;
     }
-    let entry = escaped_text(input);
-    let tail = visible_tail(&entry, field.width.saturating_sub(u16::from(active)));
-    let style = if active { SELECTED } else { PANEL };
-    frame.render_widget(Paragraph::new(tail).style(style), field);
-    if active {
-        frame.set_cursor_position((field.x + Span::raw(tail).width() as u16, field.y));
+    let escaped = escaped_text(input);
+    let (visible, caret_column) = if let Some(index) = caret {
+        let at = input
+            .char_indices()
+            .nth(index)
+            .map_or(input.len(), |(byte, _)| byte);
+        let prefix = escaped_text(&input[..at]);
+        let tail = visible_tail(&prefix, field.width - 1);
+        let left = prefix.len() - tail.len();
+        (&escaped[left..], Some(Span::raw(tail).width() as u16))
+    } else {
+        (visible_tail(&escaped, field.width), None)
+    };
+    let mut spans = vec![Span::raw(visible)];
+    if patterned {
+        let used = Span::raw(visible).width().min(usize::from(field.width));
+        spans.push(Span::raw("░".repeat(usize::from(field.width) - used)));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(style), field);
+    if let Some(column) = caret_column {
+        frame.set_cursor_position((field.x + column, field.y));
     }
 }
 
@@ -1701,7 +1693,7 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
         }
         let active = field == search.field;
         let input = if active {
-            active_input.as_ref()
+            active_input.as_str()
         } else {
             &alternate
         };
@@ -1717,7 +1709,14 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
             .min(preferred_width);
         let field = Rect::new(content.x + label_width, content.y + index, width, 1);
         let style = if active { ACTIVE_SEARCH_FIELD } else { PANEL };
-        render_patterned_field(frame, field, input, style, active);
+        render_edit_field(
+            frame,
+            field,
+            input,
+            (active && search.has_caret()).then_some(search.caret()),
+            style,
+            true,
+        );
     }
 
     if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {

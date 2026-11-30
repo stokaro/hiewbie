@@ -31,6 +31,19 @@ pub fn cp437(byte: u8) -> char {
     }
 }
 
+/// Encode a character using the exact IBM 437 text mapping.
+#[must_use]
+pub fn encode_cp437(character: char) -> Option<u8> {
+    if character.is_ascii() {
+        Some(character as u8)
+    } else {
+        CP437
+            .iter()
+            .position(|&mapped| mapped == character)
+            .map(|index| 0x80 + index as u8)
+    }
+}
+
 /// Decode one IBM 866 byte using the standard text mapping.
 #[must_use]
 pub fn cp866(byte: u8) -> char {

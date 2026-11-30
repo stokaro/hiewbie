@@ -23,6 +23,7 @@ mod jump_table;
 mod navigation;
 mod offset;
 mod references;
+pub mod screen;
 mod search;
 pub mod strings;
 pub mod symbols;
@@ -35,9 +36,12 @@ pub use block::{
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
-    AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan, COMMANDS, Command, CommandInfo,
-    CursorOffsetMenu, CursorOffsetTarget, Editor, Effect, FileNavigation, IntegerEditor,
-    IntegerTarget, IntegerWidth, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ViewMode,
+    ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
+    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
+    CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
+    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
+    NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
+    ScriptStep, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

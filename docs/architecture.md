@@ -62,6 +62,11 @@ depend on these harnesses or libFuzzer.
 Selected engines are pure Rust and enter only the portable core.
 The graph also guides planned consumers such as macros. Portable extension
 manifests resolve a bounded, host-defined operation to a shared command.
+Each current command declares its stable ID, argument types, and execution
+boundary in one portable catalog. The terminal index reads that metadata.
+The headless runner validates named requests and dispatches the same commands.
+It accepts editor operations and keeps frontend effects such as saving out of
+the replay path.
 The [extension boundary](adr/0007-extension-boundary.md) records the separate
 decision for original Windows HEM DLLs.
 
@@ -355,10 +360,39 @@ JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 
+The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
+against the active document state. The modifier bar and the executable
+index use that resolver. The regular document bar uses the plain layer.
+Help also opens a searchable catalog of core IDs with a bounded JSON argument
+field. Named requests pass through the shared schema and application validation.
+Native-only confirmation and persistence stay in the terminal adapter.
+The terminal keeps the modal input boundary ahead of document dispatch.
+The mode, line-feed, search, calculator, encoding, assembler, integer, and
+export dialogs supply their function slots and local key actions from the
+same bindings. A nested Help or history panel controls its own keys and
+hides the underlying bar when those commands are unavailable.
+
+The portable command schema also encodes the accepted command arguments for
+native recording. A recorder observes successful outer dispatches and completed
+background edits. Replay validates the script and its recorded source sample up
+front, dispatches commands through the editor, and retains completed steps in
+the ordinary edit transaction. Native and browser playback both use the shared
+background budget and yield to input between bounded groups of steps. Browser
+playback preflights its supported command set before applying the recorded
+position. Native startup playback uses an explicit file after the startup
+configuration and position are applied. File saving remains an explicit action
+outside the script.
+
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
-mode on normal exit and recoverable error/unwind paths. Never require global
-keyboard monitoring to make an SSH session usable.
+mode on normal exit and recoverable error/unwind paths. On Unix, the adapter
+also releases modes before job-control suspension and reenters them on resume.
+While a file or scan worker is pending, its event loop polls through the same
+guard and redraws the terminal after resume. Termination signals let the session
+unwind before exiting. Never require
+global keyboard monitoring to make an SSH session usable. The Windows input adapter
+reads standalone modifier transitions from the attached console's input queue.
+VT transports can open the same command layers through contextual Help.
 Mouse hit targets come from the byte and instruction cells of the last rendered
 viewport. The native adapter translates them to the shared navigation and
 entry behavior. Covered rows, modal overlays, active searches and background
@@ -404,8 +438,11 @@ selection, dirty bytes, errors, and the function-key bar.
 
 The screen-export command returns a frontend effect. The native frontend takes
 the character cells from its last completed terminal frame before opening the
-output prompt. The frontend owns encoding and destination handling. The core
-keeps the document and command state independent of the displayed frame.
+output prompt. Both frontends apply the shared fixed-width CP437 body encoder
+to a single displayed frame. The browser rejects an outdated frame identifier
+and offers a local download. The native prompt owns file confirmation and offers
+a separate full-frame UTF-8 export. The core keeps document and command state
+independent of the displayed frame.
 
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated
 Web Worker. The browser keeps the user-selected `File` and supplies bounded
@@ -415,6 +452,12 @@ bounded destination buffer. The JS adapter validates the requested file and
 linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
 File limits use JavaScript's exact integer range and Rust's offsets remain 64-bit.
 [File API](https://www.w3.org/TR/FileAPI/#FileReaderSync), [WebAssembly JavaScript interface](https://www.w3.org/TR/wasm-js-api-2/)
+
+The worker publishes the portable command schema with browser availability.
+Requests from the browser command index and ordinary shortcuts converge on
+the same editor dispatcher. The adapter accepts fixed-length editor
+operations and routes file pickers and downloads through their separate
+browser controls.
 
 Prompts and file selection run on the main thread. Goto, decoding, branch
 return, search, overwrite, undo, and redo run against the worker's shared

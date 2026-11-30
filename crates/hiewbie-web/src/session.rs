@@ -1,15 +1,25 @@
 use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
+use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblySpan, BRANCH_LABELS, ByteSource, Command, Document, Editor,
-    FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRequest,
-    ViewMode,
+    AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
+    CommandScript, Document, Editor, Effect, FileOffset, MAX_READ_BYTES, ScriptPlayback,
+    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest, ViewMode,
+    resolve_command,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::command_catalog::{Support, support};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(crate) enum Request {
+    Named {
+        id: String,
+        #[serde(default)]
+        arguments: Map<String, Value>,
+    },
     Resize {
         columns: u16,
         rows: u16,
@@ -50,6 +60,8 @@ pub(crate) enum Request {
     },
     SearchStep,
     SearchCancel,
+    MacroStep,
+    MacroCancel,
     MarkBlock,
     RegisterExtension {
         input: String,
@@ -90,12 +102,25 @@ pub(crate) struct Frame {
     profile: String,
     editing: bool,
     dirty: bool,
+    generation: String,
     ascii_input: bool,
     searching: bool,
+    replaying: bool,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
+    columns: usize,
     lines: Vec<Vec<Cell>>,
+}
+
+impl Frame {
+    pub(crate) fn export_screen(&self) -> Result<Vec<u8>, &'static str> {
+        let rows = self
+            .lines
+            .iter()
+            .map(|cells| cells.iter().skip(1).flat_map(|cell| cell.text.chars()));
+        encode_body(self.columns - 1, rows)
+    }
 }
 
 pub(crate) struct Session<S: ByteSource> {
@@ -107,6 +132,7 @@ pub(crate) struct Session<S: ByteSource> {
     ascii_input: bool,
     status: String,
     extensions: Catalog,
+    replay: Option<ScriptPlayback>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -120,6 +146,7 @@ impl<S: ByteSource> Session<S> {
             ascii_input: false,
             status: String::new(),
             extensions: Catalog::default(),
+            replay: None,
         }
     }
 
@@ -131,8 +158,21 @@ impl<S: ByteSource> Session<S> {
         self.editor.document().is_dirty()
     }
 
+    pub(crate) fn request_screen(&mut self) -> bool {
+        self.replay.is_none()
+            && matches!(
+                self.editor.dispatch(Command::ExportScreen),
+                Ok(Effect::ExportScreen)
+            )
+    }
+
     /// A packed list of the shared document's sorted overwrite ranges.
     pub(crate) fn export(&mut self) -> Result<Vec<u8>, hiewbie_core::Error> {
+        if self.replay.is_some() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Finish or cancel the macro first".into(),
+            ));
+        }
         if self.nibble.is_some() {
             return Err(hiewbie_core::Error::Analysis(
                 "Complete the pending hex byte or press Backspace".into(),
@@ -151,7 +191,18 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
-        if !matches!(request, Request::SearchStep | Request::Resize { .. }) {
+        if self.replay.is_some()
+            && !matches!(
+                request,
+                Request::MacroStep | Request::MacroCancel | Request::Resize { .. }
+            )
+        {
+            return;
+        }
+        if !matches!(
+            request,
+            Request::SearchStep | Request::MacroStep | Request::Resize { .. }
+        ) {
             self.status.clear();
         }
         if let Err(error) = self.apply(request) {
@@ -159,8 +210,115 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
+    pub(crate) fn start_macro(&mut self, input: &[u8]) {
+        if self.replay.is_some() {
+            return;
+        }
+        match self.prepare_macro(input) {
+            Ok(replay) => {
+                self.replay = Some(replay);
+                self.status = "Replaying macro · Esc cancels".into();
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    fn prepare_macro(&mut self, input: &[u8]) -> Result<ScriptPlayback, String> {
+        if self.editor.is_editing() || self.editor.is_searching() || self.nibble.is_some() {
+            return Err("Finish the current edit or search before replaying the macro".into());
+        }
+        let script = CommandScript::decode(input)?;
+        let commands = script.prepare()?;
+        if script.read_only && !self.editor.is_read_only() {
+            return Err("This macro requires a read-only editor".into());
+        }
+        for (index, command) in commands.iter().enumerate() {
+            if let Support::Unsupported(reason) = support(command.id()) {
+                return Err(format!(
+                    "command {} ({}): {reason}",
+                    index + 1,
+                    command.id()
+                ));
+            }
+        }
+        if let Some(initial) = &script.initial {
+            let (mode, offset) = initial.validate(&mut self.editor)?;
+            for command in [Command::SetMode(mode), Command::Goto(offset)] {
+                self.dispatch(command).map_err(|error| error.to_string())?;
+            }
+        }
+        Ok(ScriptPlayback::new(commands))
+    }
+
+    fn step_macro(&mut self) {
+        let Some(mut replay) = self.replay.take() else {
+            return;
+        };
+        let step = replay.step(&mut self.editor).and_then(|step| match step {
+            ScriptStep::Advance(command) => {
+                self.dispatch(command)
+                    .map_err(|error| replay.error(error))?;
+                Ok(false)
+            }
+            ScriptStep::Pending => Ok(false),
+            ScriptStep::Finished => Ok(true),
+        });
+        match step {
+            Ok(false) => {
+                self.replay = Some(replay);
+                self.status = "Replaying macro · Esc cancels".into();
+            }
+            Ok(true) => {
+                self.status = format!("Replayed {} commands; source unchanged", replay.executed());
+            }
+            Err(error) => {
+                replay.cancel(&mut self.editor);
+                self.status = format!("{error}; earlier edits remain pending");
+            }
+        }
+    }
+
+    fn cancel_macro(&mut self) {
+        if let Some(replay) = self.replay.take() {
+            replay.cancel(&mut self.editor);
+            self.status = "Macro canceled; earlier edits remain pending".into();
+        }
+    }
+
     fn apply(&mut self, request: Request) -> Result<(), hiewbie_core::Error> {
         let command = match request {
+            Request::MacroStep => {
+                self.step_macro();
+                return Ok(());
+            }
+            Request::MacroCancel => {
+                self.cancel_macro();
+                return Ok(());
+            }
+            Request::Named { id, arguments } => {
+                let command = resolve_command(&id, &arguments)
+                    .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+                match support(command.id()) {
+                    Support::Editor => {}
+                    Support::Unsupported(reason) => {
+                        return Err(hiewbie_core::Error::Analysis(reason.into()));
+                    }
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Run this command through the browser dialog or download control."
+                                .into(),
+                        ));
+                    }
+                }
+                if self.nibble.is_some()
+                    && !matches!(command, Command::RestorePreviousByte | Command::DiscardEdit)
+                {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "Complete the pending hex byte or press Backspace".into(),
+                    ));
+                }
+                command
+            }
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 180);
                 self.rows = usize::from(rows).clamp(1, 80);
@@ -173,21 +331,7 @@ impl<S: ByteSource> Session<S> {
                 _ => return Err(hiewbie_core::Error::Analysis("invalid view mode".into())),
             }),
             Request::Cycle => Command::CycleMode,
-            Request::MarkBlock => {
-                if self.editor.is_searching() {
-                    return Err(hiewbie_core::Error::Analysis(
-                        "Finish or cancel the active search first".into(),
-                    ));
-                }
-                self.editor.dispatch(Command::ToggleBlock)?;
-                self.status = match self.editor.block_selection() {
-                    Some(block) if block.is_marking => "Move to the last byte and press *",
-                    Some(_) => "Block marked",
-                    None => "Block cleared",
-                }
-                .into();
-                return Ok(());
-            }
+            Request::MarkBlock => Command::ToggleBlock,
             Request::RegisterExtension { input } => {
                 self.editor.dispatch(Command::OpenExtensions)?;
                 self.extensions.register(&input)?;
@@ -198,14 +342,10 @@ impl<S: ByteSource> Session<S> {
                 let (_, operation) = self.extensions.entry(index).ok_or_else(|| {
                     hiewbie_core::Error::Analysis("Extension is no longer available".into())
                 })?;
-                self.editor.dispatch(Command::RunExtension(operation))?;
-                if self.editor.is_editing() {
-                    self.ascii_input = false;
-                    self.status = "Block staged · F9 prepares a download · Esc discards".into();
-                }
-                return Ok(());
+                Command::RunExtension(operation)
             }
             Request::Goto { input } => {
+                self.capture_viewport();
                 self.editor.goto_expression(&input)?;
                 self.nibble = None;
                 return Ok(());
@@ -319,6 +459,28 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
         };
+        self.dispatch(command)
+    }
+
+    fn capture_viewport(&mut self) {
+        let cursor = self.editor.cursor().get();
+        self.editor.set_navigation_viewport(BookmarkViewport {
+            top: FileOffset::new(self.top.min(cursor)),
+            column: 0,
+        });
+    }
+
+    fn dispatch(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
+        if self.editor.is_searching() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Finish or cancel the active search first".into(),
+            ));
+        }
+        if command == Command::BeginEdit && self.editor.mode() == ViewMode::Text {
+            return Err(hiewbie_core::Error::Analysis(
+                "Switch to Hex or Decode to edit bytes".into(),
+            ));
+        }
         if matches!(command, Command::RestorePreviousByte) && self.nibble.take().is_some() {
             return Ok(());
         }
@@ -330,8 +492,33 @@ impl<S: ByteSource> Session<S> {
                 "Finish or discard the edit before switching modes".into(),
             ));
         }
-        self.editor.dispatch(command)?;
+        self.capture_viewport();
+        match self.editor.dispatch(command)? {
+            Effect::None => {}
+            Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                self.top = viewport.top.get();
+            }
+            Effect::PositionViewport(offset) => self.top = offset.get(),
+            _ => {
+                return Err(hiewbie_core::Error::Analysis(
+                    "This command returned an unsupported browser effect".into(),
+                ));
+            }
+        }
         self.nibble = None;
+        if command == Command::ToggleBlock {
+            self.status = match self.editor.block_selection() {
+                Some(block) if block.is_marking => "Move to the last byte and press *",
+                Some(_) => "Block marked",
+                None => "Block cleared",
+            }
+            .into();
+        } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
+            self.ascii_input = false;
+            self.status = "Block staged · F9 prepares a download · Esc discards".into();
+        } else if self.editor.is_searching() {
+            self.status = "Searching · Esc cancels".into();
+        }
         Ok(())
     }
 
@@ -376,8 +563,10 @@ impl<S: ByteSource> Session<S> {
                 .map_or(String::new(), |mode| mode.to_string()),
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
+            generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
-            searching: self.editor.is_searching(),
+            searching: self.editor.is_searching() && self.replay.is_none(),
+            replaying: self.replay.is_some(),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
@@ -387,6 +576,7 @@ impl<S: ByteSource> Session<S> {
                 .editor
                 .block_selection()
                 .is_some_and(|block| !block.is_marking),
+            columns: self.columns,
             lines,
         };
         frame.lines.resize_with(self.rows, Vec::new);
@@ -580,6 +770,110 @@ mod tests {
     }
 
     #[test]
+    fn plays_a_native_recording_and_checks_preconditions_before_dispatch() {
+        let source = b"ABCD";
+        let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
+        native.begin_recording().unwrap();
+        for command in [
+            Command::GotoFileTarget(FileOffset::new(1)),
+            Command::BeginEdit,
+            Command::WriteByte(0xfe),
+        ] {
+            native.dispatch(command).unwrap();
+        }
+        let macro_file = serde_json::to_vec(&native.finish_recording().unwrap()).unwrap();
+
+        let mut stale = Session::new(MemorySource::new(b"ABCE".to_vec()));
+        stale.start_macro(&macro_file);
+        assert!(stale.frame().status.contains("sampled bytes"));
+        assert_eq!(stale.editor.cursor(), FileOffset::new(0));
+        assert!(!stale.dirty());
+        assert!(!stale.frame().replaying);
+
+        let mut browser = Session::new(MemorySource::new(source.to_vec()));
+        browser.start_macro(&macro_file);
+        assert!(browser.frame().replaying);
+        assert!(browser.export().is_err());
+        request(
+            &mut browser,
+            r#"{"action":"move","direction":1,"row":true,"page":true}"#,
+        );
+        assert_eq!(browser.editor.cursor(), FileOffset::new(0));
+        for _ in 0..4 {
+            browser.request(Request::MacroStep);
+        }
+        assert!(!browser.frame().replaying);
+        assert_eq!(browser.editor.cursor(), native.cursor());
+        assert_eq!(
+            browser.editor.document().generation(),
+            native.document().generation()
+        );
+        assert!(browser.dirty());
+        assert_eq!(
+            browser.editor.document().patches(),
+            native.document().patches()
+        );
+        assert_eq!(browser.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
+    fn validates_every_browser_step_and_cancels_without_discarding_earlier_steps() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        session.start_macro(
+            br#"{
+            "schema_version":1, "commands":[
+                {"id":"navigate.goto","arguments":{"offset":1}},
+                {"id":"edit.delete-bytes","arguments":{"length":1}}
+            ]
+        }"#,
+        );
+        assert!(session.frame().status.contains("fixed-length"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.frame().replaying);
+
+        session.start_macro(
+            br#"{
+            "schema_version":1, "commands":[
+                {"id":"edit.begin"},
+                {"id":"edit.write-byte","arguments":{"byte":254}},
+                {"id":"edit.write-byte","arguments":{"byte":255}}
+            ]
+        }"#,
+        );
+        session.request(Request::MacroStep);
+        session.request(Request::MacroStep);
+        session.request(Request::MacroCancel);
+        assert!(session.frame().status.contains("Macro canceled"));
+        assert!(!session.frame().replaying);
+        assert!(session.editor.is_editing());
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+        assert_eq!(session.editor.document().patches()[0].bytes, &[254]);
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+    }
+
+    #[test]
+    fn screen_download_encodes_the_saved_frame_without_touching_the_editor() {
+        let source = [0x90, 0x03, 0x7f, b'A'];
+        let mut session = Session::new(MemorySource::new(source.to_vec()));
+        request(&mut session, r#"{"action":"resize","columns":28,"rows":2}"#);
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        let before = session.frame();
+        let generation = session.editor.document().generation();
+        assert!(session.request_screen());
+        request(&mut session, r#"{"action":"resize","columns":80,"rows":8}"#);
+
+        let mut expected = b"\x90 \x7fA".to_vec();
+        expected.extend([b' '; 23]);
+        expected.extend_from_slice(b"\r\n");
+        expected.extend([b' '; 27]);
+        expected.extend_from_slice(b"\r\n");
+        assert_eq!(before.export_screen().unwrap(), expected);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn shared_edit_snapshot_and_cancel_preserve_the_source() {
         let original = vec![0xeb, 3, 0x90, 0x90, 0x90, 0xc3, b'A', b'B', 0, 0x80];
         let mut session = Session::new(MemorySource::new(original.clone()));
@@ -625,6 +919,59 @@ mod tests {
             .read_at(FileOffset::new(0), &mut bytes)
             .unwrap();
         assert_eq!(bytes.as_slice(), original.as_slice());
+    }
+
+    #[test]
+    fn named_browser_commands_validate_before_changing_the_transaction() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        let generation = session.editor.document().generation();
+
+        for (input, expected) in [
+            (
+                r#"{"action":"named","id":"navigate.goto","arguments":{"offset":1}}"#,
+                "pending hex byte",
+            ),
+            (
+                r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":1,"byte":0}}"#,
+                "fixed-length",
+            ),
+            (r#"{"action":"named","id":"file.save"}"#, "download control"),
+            (
+                r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":256}}"#,
+                "expected u8",
+            ),
+        ] {
+            request(&mut session, input);
+            assert!(session.frame().status.contains(expected));
+            assert_eq!(session.nibble, Some(10));
+            assert_eq!(session.editor.cursor(), FileOffset::new(0));
+            assert_eq!(session.editor.document().generation(), generation);
+            assert!(!session.dirty());
+        }
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-previous-byte"}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x1"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":"0xFE"}}"#,
+        );
+        let mut patch = 1_u64.to_le_bytes().to_vec();
+        patch.extend(1_u32.to_le_bytes());
+        patch.push(0xfe);
+        assert_eq!(session.export().unwrap(), patch);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
+        assert_eq!(session.export().unwrap(), patch);
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
     }
 
     #[test]

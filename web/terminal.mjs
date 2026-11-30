@@ -13,11 +13,14 @@ const dialogForm = document.querySelector("#dialog-form");
 const worker = new Worker("./worker.mjs", { type: "module" });
 const textMeter = document.createElement("canvas").getContext("2d");
 let frame;
+let frameId;
 let ready = false;
+let commandCatalog = [];
 let exporting = false;
 let exportCanceled = false;
 let modes = [];
 let downloadUrl;
+let downloadKind;
 let documentVersion = 0;
 
 function size() {
@@ -32,12 +35,13 @@ function size() {
 function invalidateDownload() {
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl = undefined;
+    downloadKind = undefined;
     download.removeAttribute("href");
     download.hidden = true;
 }
 
 function send(action, args = {}) {
-    if (!frame || exporting) return;
+    if (!frame || exporting || (frame.replaying && action !== "resize")) return;
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin", "run_extension"].includes(action)) {
         invalidateDownload();
     }
@@ -57,11 +61,15 @@ fileInput.addEventListener("change", () => {
 });
 
 function chooseFile() {
-    if (ready && !exporting) fileInput.click();
+    if (ready && !exporting && !frame?.replaying) fileInput.click();
 }
 
-function renderFrame(next, name) {
+function renderFrame(next, name, id) {
+    if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
+        invalidateDownload();
+    }
     frame = next;
+    frameId = id;
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
     const access = editing ? (asciiInput && mode === "Hex" ? "ASCII" : "EDITMODE") : "--------";
@@ -78,13 +86,18 @@ function renderFrame(next, name) {
         return row;
     });
     viewport.replaceChildren(...rows);
-    if (!exporting && download.hidden) status.textContent = frame.status;
+    if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
 
 worker.addEventListener("message", ({ data }) => {
     switch (data.kind) {
     case "ready":
+        if (data.catalog.schema_version !== 1 || !Array.isArray(data.catalog.commands)) {
+            status.textContent = "The browser command catalog has an unsupported format.";
+            break;
+        }
+        commandCatalog = data.catalog.commands.slice().sort((left, right) => left.id.localeCompare(right.id));
         ready = true;
         status.textContent = "F9 Files · Choose a local binary";
         updateKeys();
@@ -95,7 +108,7 @@ worker.addEventListener("message", ({ data }) => {
         invalidateDownload();
         break;
     case "frame":
-        renderFrame(data.frame, data.name);
+        renderFrame(data.frame, data.name, data.frameId);
         break;
     case "confirm_open":
         openPanel("Discard pending edits?", [button("Discard and open", () => {
@@ -126,12 +139,19 @@ worker.addEventListener("message", ({ data }) => {
             updateKeys();
             break;
         }
-        downloadUrl = URL.createObjectURL(data.blob);
-        download.href = downloadUrl;
-        download.download = `${data.name}.patched`;
-        download.hidden = false;
-        status.textContent = "Patched copy ready to download";
+        offerDownload(data.blob, `${data.name}.patched`, "patch");
         updateKeys();
+        break;
+    case "screen_download":
+        if (data.version === documentVersion && !exporting) {
+            invalidateDownload();
+            offerDownload(data.blob, `${data.name}.screen.txt`, "screen");
+        }
+        break;
+    case "screen_unavailable":
+        if (data.version === documentVersion && !exporting) {
+            status.textContent = "The screen changed. Press Alt+P again.";
+        }
         break;
     case "error":
         exporting = false;
@@ -163,7 +183,7 @@ function openPanel(title, controls, mode = false) {
     extensionMenu.inert = true;
     keys.inert = true;
     download.inert = true;
-    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), button:not(:disabled)');
+    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), select, button:not(:disabled)');
     (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
 }
 
@@ -215,9 +235,39 @@ function option(text, initiallyChecked = false) {
     return { wrapper, field };
 }
 
-function inputPanel(title, label, initial, action, options = []) {
+const promptEncoder = new TextEncoder();
+const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+
+function inputPanel(title, label, initial, action, options = [], validatePaste = () => true) {
     const entry = input(label, initial);
-    openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper),
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    entry.field.addEventListener("input", () => { error.hidden = true; });
+    entry.field.addEventListener("paste", (event) => {
+        event.preventDefault();
+        const pasted = event.clipboardData?.getData("text/plain");
+        if (!pasted) return;
+        const field = entry.field;
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        let message;
+        if (pasted.length > field.maxLength) message = "Paste exceeds the field limit";
+        else if (unsafePromptInput.test(pasted)) message = "Paste contains control characters";
+        else if (!validatePaste(pasted)) message = "Paste is outside the active field syntax";
+        else {
+            const value = field.value.slice(0, start) + pasted + field.value.slice(end);
+            if (promptEncoder.encode(value).length > field.maxLength) message = "Paste exceeds the field limit";
+        }
+        if (message) {
+            error.textContent = message;
+            error.hidden = false;
+        } else {
+            field.setRangeText(pasted, start, end, "end");
+            error.hidden = true;
+        }
+    });
+    openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
         button("Enter", null, "submit"), button("Esc", closePanel)]);
     entry.field.select();
     dialogForm.onsubmit = (event) => {
@@ -229,7 +279,10 @@ function inputPanel(title, label, initial, action, options = []) {
 }
 
 function goto() {
-    if (frame && !frame.searching) inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }));
+    if (frame && !frame.searching) {
+        inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
+            [], (text) => /^[ -~]*$/.test(text));
+    }
 }
 
 function search() {
@@ -238,7 +291,7 @@ function search() {
     const backward = option("Backward");
     inputPanel("Search", "Find", "", (input) => send("search", {
         input, hex: hex.field.checked, backward: backward.field.checked,
-    }), [hex, backward]);
+    }), [hex, backward], (text) => !hex.field.checked || /^[0-9a-f ]*$/i.test(text));
 }
 
 function assemble() {
@@ -288,6 +341,156 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
+function offerDownload(blob, name, kind) {
+    downloadKind = kind;
+    downloadUrl = URL.createObjectURL(blob);
+    download.href = downloadUrl;
+    download.download = name;
+    download.hidden = false;
+    download.textContent = kind === "screen" ? "Download screen" : "Download patched copy";
+    status.textContent = kind === "screen" ? "Screen ready to download" : "Patched copy ready to download";
+}
+
+function saveScreen() {
+    if (frame && !exporting) {
+        worker.postMessage({ kind: "screen", frameId, version: documentVersion });
+    }
+}
+
+const browserActions = new Map([
+    ["open-file", chooseFile],
+    ["download-copy", startExport],
+    ["download-screen", saveScreen],
+    ["assembler", assemble],
+    ["extensions", showExtensions],
+]);
+
+function commandRestriction(command) {
+    if (command.browser === "unsupported") return command.reason;
+    if (command.browser === "download-copy" && !frame.editing) return "Enter edit mode first.";
+    if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
+        return "The assembler requires Decode edit mode.";
+    }
+    if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
+    return "";
+}
+
+function showCommands() {
+    if (!frame || frame.searching || exporting) return;
+    const selector = document.createElement("select");
+    const commandLabel = document.createElement("label");
+    commandLabel.append("Command", selector);
+    const placeholder = document.createElement("option");
+    placeholder.textContent = "Select a command";
+    placeholder.value = "";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    selector.append(placeholder);
+    for (const command of commandCatalog) {
+        const item = document.createElement("option");
+        item.value = command.id;
+        item.textContent = command.id;
+        selector.append(item);
+    }
+
+    const description = document.createElement("div");
+    const argumentInfo = document.createElement("div");
+    const argumentsInput = input("Arguments (JSON)", "{}");
+    argumentsInput.field.maxLength = 8192;
+    const note = document.createElement("div");
+    note.setAttribute("role", "alert");
+    const run = button("Run", null, "submit");
+    run.disabled = true;
+    argumentsInput.wrapper.hidden = true;
+    let selected;
+    const version = documentVersion;
+
+    selector.addEventListener("change", () => {
+        selected = commandCatalog.find((command) => command.id === selector.value);
+        const restriction = commandRestriction(selected);
+        description.textContent = selected.description;
+        argumentInfo.replaceChildren(...selected.arguments.map((argument) => {
+            const line = document.createElement("div");
+            line.textContent = [
+                argument.name,
+                argument.kind,
+                argument.required ? "" : "(optional)",
+                argument.choices?.join(", "),
+            ].filter(Boolean).join(" ");
+            return line;
+        }));
+        const acceptsArguments = selected.browser === "editor" && selected.arguments.length > 0;
+        argumentsInput.wrapper.hidden = !acceptsArguments;
+        argumentsInput.field.value = "{}";
+        note.textContent = restriction;
+        run.disabled = Boolean(restriction);
+    });
+    openPanel("Commands", [commandLabel, description, argumentInfo, argumentsInput.wrapper,
+        note, run, button("Esc", closePanel)]);
+    selector.focus();
+
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (!selected || run.disabled || version !== documentVersion || !frame || frame.searching || exporting) return;
+        const restriction = commandRestriction(selected);
+        if (restriction) {
+            note.textContent = restriction;
+            return;
+        }
+        if (selected.browser === "editor") {
+            let args = {};
+            if (!argumentsInput.wrapper.hidden) {
+                try {
+                    args = JSON.parse(argumentsInput.field.value, (_key, value) => {
+                        if (typeof value === "number" && !Number.isSafeInteger(value)) {
+                            throw new RangeError("Use strings for command integers outside JavaScript's safe range.");
+                        }
+                        return value;
+                    });
+                    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error();
+                } catch (error) {
+                    note.textContent = error instanceof RangeError
+                        ? error.message : "Enter arguments as a JSON object.";
+                    return;
+                }
+            }
+            closePanel();
+            send("named", { id: selected.id, arguments: args });
+        } else {
+            const action = browserActions.get(selected.browser);
+            if (action) {
+                closePanel();
+                action();
+            }
+        }
+    };
+}
+
+function showMacro() {
+    if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
+    const selectedFile = document.createElement("input");
+    selectedFile.type = "file";
+    selectedFile.accept = ".json,application/json";
+    const label = document.createElement("label");
+    label.append("Local macro", selectedFile);
+    const play = button("Play", null, "submit");
+    play.disabled = true;
+    selectedFile.addEventListener("change", () => {
+        play.disabled = selectedFile.files.length === 0;
+    });
+    const version = documentVersion;
+    openPanel("Play macro", [label, play, button("Esc", closePanel)]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        const file = selectedFile.files[0];
+        if (!file || version !== documentVersion || frame.editing || frame.searching ||
+            frame.replaying || exporting) return;
+        closePanel();
+        invalidateDownload();
+        worker.postMessage({ kind: "macro", file });
+    };
+}
+
 function showHelp() {
     const descriptions = [
         "F9 Files · Open a local file",
@@ -298,7 +501,8 @@ function showHelp() {
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
-        "Ctrl+O opens a file. Ctrl+S prepares a download.",
+        "Ctrl+O opens a file. Ctrl+S prepares a patched copy.",
+        "Alt+P prepares a screen download.",
         "The function bar also works with Tab and Enter.",
         "Downloads create a separate copy. The input stays local.",
     ];
@@ -308,11 +512,20 @@ function showHelp() {
         line.textContent = description;
         list.append(line);
     }
-    openPanel("Help", [list, button("Esc", closePanel)]);
+    const capture = button("Save screen", () => {
+        closePanel();
+        saveScreen();
+    });
+    capture.disabled = !frame || exporting;
+    const commands = button("Commands", showCommands);
+    commands.disabled = !frame || frame.searching || frame.replaying || exporting;
+    const macro = button("Play macro", showMacro);
+    macro.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
+    openPanel("Help", [list, capture, commands, macro, button("Esc", closePanel)]);
 }
 
 function startExport() {
-    if (!frame?.editing || exporting) return;
+    if (!frame?.editing || frame.replaying || exporting) return;
     invalidateDownload();
     exporting = true;
     exportCanceled = false;
@@ -327,7 +540,7 @@ function cancelOperation() {
 }
 
 function keySlots() {
-    if (exporting || frame?.searching) {
+    if (exporting || frame?.searching || frame?.replaying) {
         return [...Array.from({ length: 9 }, () => ["", false]),
             ["Cancel", cancelOperation]];
     }
@@ -351,7 +564,7 @@ function keySlots() {
 }
 
 function updateKeys() {
-    extensionMenu.disabled = !frame || frame.editing || frame.searching || exporting;
+    extensionMenu.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
     keySlots().forEach(([label, action], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
@@ -375,8 +588,16 @@ for (let index = 0; index < 10; index++) {
 extensionMenu.addEventListener("click", showExtensions);
 
 terminal.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.metaKey || event.altKey) return;
+    if (event.isComposing || event.metaKey) return;
     const { key } = event;
+    if (event.altKey) {
+        if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "p"
+            && frame && !frame.replaying && !exporting && popup.hidden) {
+            event.preventDefault();
+            saveScreen();
+        }
+        return;
+    }
     let action;
     if (!popup.hidden) {
         if (key === "Escape") action = closePanel;
@@ -395,7 +616,7 @@ terminal.addEventListener("keydown", (event) => {
         action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)) {
         action = keySlots()[Number(key.slice(1)) - 1][1];
-    } else if (exporting || frame?.searching) {
+    } else if (exporting || frame?.searching || frame?.replaying) {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && event.target === terminal) {
         if (key === "Escape" && frame.editing) action = () => send("discard");
@@ -425,7 +646,9 @@ terminal.addEventListener("keydown", (event) => {
 });
 
 download.addEventListener("click", () => {
-    status.textContent = "Handed the patched copy to your browser";
+    status.textContent = downloadKind === "screen"
+        ? "Handed the screen to your browser"
+        : "Handed the patched copy to your browser";
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });

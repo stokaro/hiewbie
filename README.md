@@ -69,6 +69,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | View | Enter | Cycle Text / Hex / Code, keeping the file offset |
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
+| Editor | Alt+P / Ctrl+P | Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame |
 | View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. Use a dot for a mapped VA or PE RVA, and two dots for a current-section offset |
 | Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
@@ -139,9 +140,14 @@ in headers. Give multiple paths to browse files in argument order. History
 retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
 Unicode document. A single pending hex digit never changes a byte. Bracketed
-paste is recognized and rejected. macOS function keys may require Fn; the Ctrl
-alternatives avoid changing system keyboard settings. Detailed behavior and
-terminal gaps are in [the input decision](docs/adr/0002-terminal-input.md).
+paste enters data in supported prompts and is rejected during byte editing.
+macOS function keys may require Fn. The Ctrl alternatives avoid changing
+system keyboard settings. Run
+`hiewbie --key-report` in the affected terminal, press the keys you want to
+test, then press Esc twice to print the negotiated protocol and decoded
+events. The report omits bracketed paste contents. See
+[the input decision](docs/adr/0002-terminal-input.md) for terminal behavior and
+remaining gaps.
 In Code edit mode, digits write bytes, Backspace cancels a pending digit or
 restores the previous byte and moves there, and vertical movement uses the byte
 grid rather than instruction rows. Backspace in Code view returns from a branch.

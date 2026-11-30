@@ -1,0 +1,390 @@
+//! Terminal mode ownership. Each mode is marked before its acquisition can write.
+
+#[cfg(unix)]
+use std::io::Write;
+use std::{cell::Cell, io, time::Duration};
+
+use ratatui::crossterm::{
+    cursor::{Hide, SetCursorStyle, Show},
+    event::{DisableBracketedPaste, EnableBracketedPaste, Event},
+    execute,
+    style::ResetColor,
+    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+};
+#[cfg(unix)]
+use ratatui::crossterm::{
+    event::{self, DisableFocusChange, EnableFocusChange},
+    terminal::supports_keyboard_enhancement,
+};
+
+#[cfg(windows)]
+use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+
+use super::input::{InputEvent, ReportedInput};
+#[cfg(windows)]
+use super::{input::Input, windows_cursor};
+
+#[cfg(unix)]
+mod signals;
+
+pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
+    #[cfg(unix)]
+    {
+        signals::finish(result)
+    }
+    #[cfg(windows)]
+    hiewbie_windows_input::finish_console_session(result)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Mode {
+    Raw,
+    Alternate,
+    BracketedPaste,
+    HiddenCursor,
+    Mouse,
+    #[cfg(unix)]
+    MouseCoordinates,
+    #[cfg(unix)]
+    KeyboardEnhancement,
+    #[cfg(unix)]
+    FocusEvents,
+    Colors,
+    CaretShape,
+}
+
+impl Mode {
+    fn apply(self, enable: bool) -> io::Result<()> {
+        match (self, enable) {
+            (Self::Raw, true) => enable_raw_mode(),
+            (Self::Raw, false) => disable_raw_mode(),
+            (Self::Alternate, true) => execute!(io::stdout(), EnterAlternateScreen),
+            (Self::Alternate, false) => execute!(io::stdout(), LeaveAlternateScreen),
+            (Self::BracketedPaste, true) => execute!(io::stdout(), EnableBracketedPaste),
+            (Self::BracketedPaste, false) => execute!(io::stdout(), DisableBracketedPaste),
+            (Self::HiddenCursor, true) => execute!(io::stdout(), Hide),
+            (Self::HiddenCursor, false) => execute!(io::stdout(), Show),
+            #[cfg(windows)]
+            (Self::Mouse, true) => execute!(io::stdout(), EnableMouseCapture),
+            #[cfg(windows)]
+            (Self::Mouse, false) => execute!(io::stdout(), DisableMouseCapture),
+            #[cfg(unix)]
+            (Self::Mouse, enable) => xterm_mode(1000, enable),
+            #[cfg(unix)]
+            (Self::MouseCoordinates, enable) => xterm_mode(1006, enable),
+            #[cfg(unix)]
+            (Self::KeyboardEnhancement, enable) => super::input::enhance_keyboard(enable),
+            #[cfg(unix)]
+            (Self::FocusEvents, true) => execute!(io::stdout(), EnableFocusChange),
+            #[cfg(unix)]
+            (Self::FocusEvents, false) => execute!(io::stdout(), DisableFocusChange),
+            (Self::Colors, _) => execute!(io::stdout(), ResetColor),
+            (Self::CaretShape, true) => execute!(io::stdout(), SetCursorStyle::SteadyUnderScore),
+            (Self::CaretShape, false) => execute!(io::stdout(), SetCursorStyle::DefaultUserShape),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
+    let suffix = if enable { 'h' } else { 'l' };
+    let mut output = io::stdout().lock();
+    write!(output, "\x1b[?{mode}{suffix}")?;
+    output.flush()
+}
+
+pub(super) enum ActiveCaret {
+    Ansi,
+    #[cfg(windows)]
+    Native(windows_cursor::ConsoleCursor),
+}
+
+pub(super) struct TerminalGuard {
+    acquired: Vec<Mode>,
+    apply: fn(Mode, bool) -> io::Result<()>,
+    pub(super) mouse_enabled: bool,
+    pub(super) caret: Option<ActiveCaret>,
+    #[cfg(unix)]
+    requests: signals::Requests,
+    #[cfg(windows)]
+    input: Input,
+    #[cfg(windows)]
+    console_state: Option<hiewbie_windows_input::ConsoleState>,
+    #[cfg(windows)]
+    control: Option<hiewbie_windows_input::ConsoleControl>,
+}
+
+impl TerminalGuard {
+    pub(super) fn enter(mouse: bool) -> io::Result<Self> {
+        #[cfg(unix)]
+        let requests = signals::Requests::register()?;
+        let mut guard = Self::new(Mode::apply);
+        #[cfg(windows)]
+        {
+            guard.control = Some(hiewbie_windows_input::ConsoleControl::register()?);
+            guard
+                .console_state
+                .insert(hiewbie_windows_input::ConsoleState::capture())
+                .enable_vt_output();
+        }
+        guard.activate(mouse, || {
+            #[cfg(unix)]
+            {
+                supports_keyboard_enhancement().unwrap_or(false)
+            }
+            #[cfg(not(unix))]
+            false
+        })?;
+        #[cfg(unix)]
+        {
+            guard.requests = requests;
+            guard.requests.check_termination()?;
+        }
+        #[cfg(windows)]
+        {
+            guard.input = Input::open();
+            guard.check_control()?;
+        }
+        Ok(guard)
+    }
+
+    fn new(apply: fn(Mode, bool) -> io::Result<()>) -> Self {
+        Self {
+            acquired: Vec::new(),
+            apply,
+            mouse_enabled: false,
+            caret: None,
+            #[cfg(unix)]
+            requests: signals::Requests::default(),
+            #[cfg(windows)]
+            input: Input::default(),
+            #[cfg(windows)]
+            console_state: None,
+            #[cfg(windows)]
+            control: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn enter_with(
+        mouse: bool,
+        apply: fn(Mode, bool) -> io::Result<()>,
+        probe_keyboard: impl FnOnce() -> bool,
+    ) -> io::Result<Self> {
+        let mut guard = Self::new(apply);
+        guard.activate(mouse, probe_keyboard)?;
+        Ok(guard)
+    }
+
+    fn activate(&mut self, mouse: bool, probe_keyboard: impl FnOnce() -> bool) -> io::Result<()> {
+        self.acquire(Mode::Raw)?;
+        self.acquire(Mode::Alternate)?;
+        self.acquire(Mode::BracketedPaste)?;
+        self.acquire(Mode::HiddenCursor)?;
+        #[cfg(unix)]
+        if probe_keyboard() {
+            self.acquire(Mode::KeyboardEnhancement)?;
+            self.acquire(Mode::FocusEvents)?;
+        }
+        #[cfg(not(unix))]
+        let _ = probe_keyboard;
+        if mouse {
+            self.mouse_enabled = self.acquire(Mode::Mouse).is_ok();
+            #[cfg(unix)]
+            if self.mouse_enabled {
+                self.mouse_enabled = self.acquire(Mode::MouseCoordinates).is_ok();
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn poll_input(&mut self, timeout: Duration) -> io::Result<Option<InputEvent>> {
+        Ok(self
+            .poll_report_input(timeout, false)?
+            .and_then(|input| input.event))
+    }
+
+    fn poll_report_input(
+        &mut self,
+        timeout: Duration,
+        report: bool,
+    ) -> io::Result<Option<ReportedInput>> {
+        #[cfg(unix)]
+        {
+            if self.check_signals()? {
+                return Ok(Some(InputEvent::Resumed.into()));
+            }
+            let readiness = event::poll(timeout);
+            // Crossterm still owns any ready event. Resume can redraw the frame
+            // without dropping a key it would otherwise have already consumed.
+            if self.check_signals()? {
+                return Ok(Some(InputEvent::Resumed.into()));
+            }
+            match readiness {
+                Ok(true) if report => {
+                    let (event, wire) = event::read_with_key_wire()?;
+                    Ok(Some(ReportedInput {
+                        event: Some(InputEvent::Terminal(event)),
+                        wire,
+                    }))
+                }
+                Ok(true) => Ok(Some(InputEvent::Terminal(event::read()?).into())),
+                Ok(false) => Ok(None),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(None),
+                Err(error) => Err(error),
+            }
+        }
+        #[cfg(windows)]
+        {
+            self.check_control()?;
+            let event = self.input.poll(timeout, report);
+            self.check_control()?;
+            event
+        }
+    }
+
+    #[cfg(windows)]
+    fn check_control(&self) -> io::Result<()> {
+        if let Some(control) = &self.control {
+            control.check()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn keyboard_transport(&self) -> &'static str {
+        #[cfg(unix)]
+        if self.acquired.contains(&Mode::KeyboardEnhancement) {
+            return "Kitty (CSI-u)";
+        }
+        #[cfg(windows)]
+        if self.input.is_windows_console() {
+            return "Windows console input";
+        }
+        "legacy VT"
+    }
+
+    pub(super) fn wait_for_input(&mut self) -> io::Result<InputEvent> {
+        loop {
+            if let Some(event) = self.poll_input(Duration::from_millis(100))? {
+                return Ok(event);
+            }
+        }
+    }
+
+    pub(super) fn wait_for_input_report(&mut self) -> io::Result<ReportedInput> {
+        loop {
+            if let Some(input) = self.poll_report_input(Duration::from_millis(100), true)? {
+                return Ok(input);
+            }
+        }
+    }
+
+    /// Let a scoped worker's event loop redraw after job-control suspension.
+    pub(super) fn poll_worker_event(
+        &mut self,
+        timeout: Duration,
+        redraw_after_resume: &Cell<bool>,
+    ) -> io::Result<Option<Event>> {
+        #[cfg(windows)]
+        let _ = redraw_after_resume;
+        match self.poll_input(timeout)? {
+            Some(InputEvent::Terminal(event)) => Ok(Some(event)),
+            #[cfg(unix)]
+            Some(InputEvent::Resumed) => {
+                redraw_after_resume.set(true);
+                let (width, height) = ratatui::crossterm::terminal::size()?;
+                Ok(Some(Event::Resize(width, height)))
+            }
+            #[cfg(windows)]
+            Some(InputEvent::Modifier { .. }) => Ok(None),
+            None => Ok(None),
+        }
+    }
+
+    #[cfg(unix)]
+    pub(super) fn check_signals(&mut self) -> io::Result<bool> {
+        self.requests.check_termination()?;
+        if !self.requests.take_suspend() {
+            return Ok(false);
+        }
+        let mouse = self.acquired.contains(&Mode::Mouse);
+        let keyboard = self.acquired.contains(&Mode::KeyboardEnhancement);
+        let caret = self.caret.is_some();
+        self.restore()?;
+        self.requests.check_termination()?;
+        signals::suspend()?;
+        self.requests.check_termination()?;
+        self.activate(mouse, || keyboard)?;
+        self.set_input_caret(caret)?;
+        Ok(true)
+    }
+
+    fn acquire(&mut self, mode: Mode) -> io::Result<()> {
+        // A command can take effect before stdout reports a flush failure.
+        self.acquired.push(mode);
+        (self.apply)(mode, true)
+    }
+
+    pub(super) fn set_input_caret(&mut self, visible: bool) -> io::Result<()> {
+        if self.caret.is_some() == visible {
+            return Ok(());
+        }
+        if !visible {
+            return self.restore_caret();
+        }
+        #[cfg(windows)]
+        if let Some(cursor) = windows_cursor::ConsoleCursor::underline() {
+            self.caret = Some(ActiveCaret::Native(cursor));
+            return Ok(());
+        }
+        self.set_ansi_caret()
+    }
+
+    fn set_ansi_caret(&mut self) -> io::Result<()> {
+        self.caret = Some(ActiveCaret::Ansi);
+        (self.apply)(Mode::CaretShape, true)
+    }
+
+    fn restore_caret(&mut self) -> io::Result<()> {
+        match self.caret.take() {
+            Some(ActiveCaret::Ansi) => {
+                self.caret = Some(ActiveCaret::Ansi);
+                (self.apply)(Mode::CaretShape, false)?;
+                self.caret = None;
+            }
+            #[cfg(windows)]
+            Some(ActiveCaret::Native(cursor)) => drop(cursor),
+            None => {}
+        }
+        Ok(())
+    }
+
+    fn restore(&mut self) -> io::Result<()> {
+        let colors = if self.acquired.contains(&Mode::Alternate) {
+            (self.apply)(Mode::Colors, false)
+        } else {
+            Ok(())
+        };
+        let mut first_error = colors.and(self.restore_caret());
+        // Each release is independent. A failed keyboard-stack pop may have
+        // reached the terminal, so do not repeat it after a flush error.
+        for mode in self.acquired.drain(..).rev() {
+            first_error = first_error.and((self.apply)(mode, false));
+        }
+        #[cfg(windows)]
+        if let Some(console_state) = self.console_state.take() {
+            first_error = first_error.and(console_state.restore());
+        }
+        self.mouse_enabled = false;
+        first_error
+    }
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = self.restore();
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -70,7 +70,7 @@ body { margin: 0; background: var(--blue); color: var(--cyan); }
 #popup legend { padding: 0 .7ch; }
 #popup.mode legend { margin: auto; }
 #popup label { display: flex; gap: 1ch; align-items: center; margin: .2rem 0; }
-#popup input:not([type="checkbox"]) {
+#popup input:not([type="checkbox"]), #popup select {
     min-width: 8ch;
     width: 36ch;
     max-width: 70vw;

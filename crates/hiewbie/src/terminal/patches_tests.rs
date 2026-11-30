@@ -124,8 +124,8 @@ fn help_export_cancel_and_paste_keep_the_active_transaction() {
     assert!(prompt.contains("Export patch"));
     assert!(prompt.contains("review.patch"));
     assert!(ui.has_input_caret());
-    ui.reject_paste();
-    assert!(screen(&mut ui, 80, 25).contains("Paste rejected"));
+    ui.paste("\r\u{1b}[20~");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
     assert_eq!(ui.pending_nibble, Some(0xe));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("Pending patches"));

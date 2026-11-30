@@ -1,7 +1,7 @@
 use std::{
     cell::Cell,
     collections::VecDeque,
-    io,
+    io::{self, Write},
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -17,14 +17,14 @@ use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
     buffer::Buffer,
-    crossterm::event::{self, Event, KeyCode, KeyEventKind},
+    crossterm::event::{Event, KeyCode, KeyEventKind},
     text::Line,
     widgets::Block,
 };
 
 use super::{
-    TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, render::render_write_notice,
-    save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
+    TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, redraw_after_worker_resume,
+    render::render_write_notice, save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
 };
 
 // Return often enough to expose partial rows and handle commands in the editor.
@@ -72,7 +72,7 @@ impl Scan {
     pub(super) fn advance(
         self,
         ui: &mut Ui<FileSource>,
-        terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+        terminal: &mut Terminal<CrosstermBackend<impl Write>>,
         guard: &mut TerminalGuard,
         events: &mut VecDeque<Event>,
         background: &mut Option<Buffer>,
@@ -89,16 +89,19 @@ impl Scan {
             Some(super::Dialog::LogicalSection(section)) => section.decode_job(),
             _ => None,
         };
+        let resumed = Cell::new(false);
         let result = self.read(
             &mut ui.editor,
             section_job,
             events,
-            |timeout| event::poll(timeout)?.then(event::read).transpose(),
+            |timeout| guard.poll_worker_event(timeout, &resumed),
             |canceled| {
+                redraw_after_worker_resume(terminal, &resumed)?;
                 terminal.draw(|frame| self.render_wait(frame, background, canceled))?;
                 Ok(())
             },
         )?;
+        redraw_after_worker_resume(terminal, &resumed)?;
         if events.front().is_some_and(cancel_key) {
             events.pop_front();
             match self {
@@ -139,8 +142,7 @@ impl Scan {
             Self::Fill => match result {
                 Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_fill(),
                 Err(error) => {
-                    ui.editor.cancel_block_fill();
-                    ui.notice(error.to_string());
+                    ui.fail_fill(error.to_string());
                 }
                 Ok(_) => {}
             },

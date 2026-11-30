@@ -7,10 +7,10 @@ files, and their `.cargo_vcs_info.json` provenance records. Registry checksums i
 the lockfile identify the package archives; upstream revisions below are the
 revisions reported by those archives.
 
-This is a bounded dependency review, not a complete audit of every transitive
-source file or a finished distribution notice bundle. No application dependency
-source is vendored in this repository. Cargo retrieves these packages from the
-registry. The separately retained agent skills have their own provenance and
+The review covers the examined package sources and notices. Cargo retrieves
+the packages from the registry except for the pinned
+[Crossterm source and key-report extension](../vendor/crossterm/UPSTREAM.md).
+The separately retained agent skills have their own provenance and
 notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Dependency boundaries
@@ -24,9 +24,9 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 The native editor enables only Ratatui's `crossterm` feature and disables
 Ratatui's default features. It uses `ratatui::crossterm`, so terminal input and
-the Ratatui backend share the same resolved Crossterm 0.29.0 instance. This selection
-does not establish runtime support for every required platform; the complete
-target and verification requirements remain in [build and release](build-and-release.md).
+the Ratatui backend share the same resolved Crossterm 0.29.0 instance. The
+complete target and verification requirements are in
+[build and release](build-and-release.md).
 
 ## Direct native dependencies
 
@@ -41,6 +41,7 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | [tempfile](https://docs.rs/tempfile/3.23.0/tempfile/) | `3.23.0` | Sibling temporary files, replacement persistence, and generated test fixtures | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Steven Allen |
 | [same-file](https://docs.rs/same-file/1.0.6/same_file/) | `1.0.6` | Compare opened-file identity with path identity before reads and replacement | Manifest spells the choice `Unlicense/MIT`; `COPYING` explicitly permits either license. Inspected `LICENSE-MIT` and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [time](https://docs.rs/time/0.3.55/time/) | `0.3.55` | Checked date conversion for Files timestamps. Uses `std` and enables `local-offset` on Windows. | `MIT OR Apache-2.0`. Inspected `LICENSE-MIT` and `LICENSE-Apache`. |
+| [signal-hook](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee) | `0.3.18` | Unix signal flags for terminal suspension and termination. Already locked through Crossterm. | Manifest spells the choice `Apache-2.0/MIT`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. |
 | [libc](https://docs.rs/libc/0.2.191/libc/) | `0.2.191` | `cfg(unix)` only: supplies `O_NONBLOCK` to avoid blocking while opening a path that may be a FIFO | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names The Rust Project Developers |
 | [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes and Linux access ACLs. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
 | [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |

@@ -28,7 +28,7 @@ impl Drop for ConsoleCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terminal::{ActiveCaret, TerminalGuard};
+    use crate::terminal::lifecycle::{ActiveCaret, TerminalGuard};
 
     #[test]
     #[ignore = "requires an attached Windows console"]
@@ -41,7 +41,7 @@ mod tests {
         }
         assert_eq!(get_cursor_size().unwrap(), original);
 
-        let mut terminal = TerminalGuard::enter().expect("attach to the Windows console");
+        let mut terminal = TerminalGuard::enter(false).expect("attach to the Windows console");
         let alternate_original = get_cursor_size().expect("read the alternate cursor height");
         terminal.set_input_caret(true).unwrap();
         let expected_size = match terminal.caret.as_ref().unwrap() {

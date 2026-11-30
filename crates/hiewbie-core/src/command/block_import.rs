@@ -87,6 +87,7 @@ impl<S: ByteSource> Editor<S> {
         self.document
             .stage_snapshot(plan.offset, snapshot, insert)?;
         self.edit_session = Some(Arc::new(()));
+        self.interrupt_recording("A file import has no portable command");
         self.insert_mode = insert && self.mode == ViewMode::Hex;
         if insert {
             self.structure_changed();

@@ -1,26 +1,73 @@
 use std::path::Path;
 
 use hiewbie::file::{FileSource, MAX_SCREEN_BYTES, SaveError, ScreenDestination};
+use hiewbie_core::screen::{MAX_SCREEN_CELLS, encode_body};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 
-use super::render::{PANEL, dialog_surface, render_input_field, row};
-use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text};
+use super::field::{Field, History, HistoryMenu, check_paste};
+use super::modal_keys::{self, Bar, Binding};
+use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
+use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character};
 
-const MAX_SCREEN_CELLS: usize = 256 * 1024;
 const MAX_PATH_BYTES: usize = 4096;
 
-pub(super) fn snapshot(buffer: &Buffer) -> Result<String, &'static str> {
+pub(super) struct Snapshot {
+    hiew: Result<Vec<u8>, &'static str>,
+    utf8: Result<String, &'static str>,
+}
+
+impl Snapshot {
+    pub(super) fn bytes(&self, format: Format) -> Result<&[u8], &'static str> {
+        match format {
+            Format::Hiew => self.hiew.as_deref().map_err(|message| *message),
+            Format::Utf8 => self
+                .utf8
+                .as_ref()
+                .map(|text| text.as_bytes())
+                .map_err(|message| *message),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum Format {
+    #[default]
+    Hiew,
+    Utf8,
+}
+
+pub(super) fn snapshot(buffer: &Buffer) -> Result<Snapshot, &'static str> {
     let width = usize::from(buffer.area.width);
     let cells = width * usize::from(buffer.area.height);
     if cells == 0 || cells > MAX_SCREEN_CELLS || cells != buffer.content.len() {
         return Err("The current screen is empty or too large to export");
     }
 
-    let mut output = String::with_capacity(cells + usize::from(buffer.area.height));
+    // The HIEW body excludes the top status row, bottom function keys,
+    // and left scrollbar. A continuation cell contributes a space.
+    let rows = buffer
+        .content
+        .chunks_exact(width)
+        .skip(1)
+        .take(usize::from(buffer.area.height).saturating_sub(2))
+        .map(|row| {
+            row[1..]
+                .iter()
+                .map(|cell| cell.symbol().chars().next().unwrap_or(' '))
+        });
+    Ok(Snapshot {
+        hiew: encode_body(width - 1, rows),
+        utf8: snapshot_utf8(buffer),
+    })
+}
+
+fn snapshot_utf8(buffer: &Buffer) -> Result<String, &'static str> {
+    let width = usize::from(buffer.area.width);
+    let mut output = String::with_capacity(buffer.content.len() + usize::from(buffer.area.height));
     for row in buffer.content.chunks_exact(width) {
         let mut column = 0;
         while column < width {
@@ -51,8 +98,10 @@ pub(super) fn snapshot(buffer: &Buffer) -> Result<String, &'static str> {
 }
 
 pub(super) struct ScreenPrompt {
-    text: String,
-    path: String,
+    snapshot: Snapshot,
+    format: Format,
+    path: Field<char>,
+    history: Option<HistoryMenu>,
     error: Option<String>,
     overwrite: Option<ScreenDestination>,
 }
@@ -64,24 +113,43 @@ pub(super) enum ScreenKey {
     Save,
 }
 
+const FORMAT_KEYS: &[Binding<()>] = &[Binding::new(2, "Format", ())];
+
 impl ScreenPrompt {
-    pub(super) fn new(text: String) -> Self {
+    pub(super) fn new(snapshot: Snapshot) -> Self {
         Self {
-            text,
-            path: String::new(),
+            snapshot,
+            format: Format::default(),
+            path: Field::default(),
+            history: None,
             error: None,
             overwrite: None,
         }
     }
 
-    pub(super) fn key(&mut self, key: KeyEvent) -> ScreenKey {
+    fn functions(&self) -> &'static [Binding<()>] {
+        if self.overwrite.is_none() && self.history.is_none() {
+            FORMAT_KEYS
+        } else {
+            &[]
+        }
+    }
+
+    pub(super) fn key(&mut self, key: KeyEvent, paths: &History<String>) -> ScreenKey {
+        if self.history.is_some() {
+            if let Some(path) = paths.pick(&mut self.history, key) {
+                self.path.set(path.chars().collect());
+                self.error = None;
+            }
+            return ScreenKey::Continue;
+        }
         if key.code == KeyCode::Esc || super::is_control_char(key, 'c') {
             return ScreenKey::Cancel;
         }
-        if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-            return ScreenKey::Continue;
-        }
         if self.overwrite.is_some() {
+            if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+                return ScreenKey::Continue;
+            }
             match key.code {
                 KeyCode::Char('y' | 'Y') => return ScreenKey::Save,
                 KeyCode::Char('n' | 'N') => self.overwrite = None,
@@ -89,35 +157,66 @@ impl ScreenPrompt {
             }
             return ScreenKey::Continue;
         }
+        if self.path.edits(key) {
+            self.error = None;
+            return ScreenKey::Continue;
+        }
+        if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+            return ScreenKey::Continue;
+        }
         match key.code {
+            KeyCode::Enter if self.path.values().is_empty() => return ScreenKey::Cancel,
             KeyCode::Enter => return ScreenKey::Save,
-            KeyCode::Backspace => {
-                self.path.pop();
+            KeyCode::PageDown if key.modifiers.is_empty() => {
+                self.history = paths.menu();
+            }
+            _ if modal_keys::action(self.functions(), key).is_some() => {
+                self.format = match self.format {
+                    Format::Hiew => Format::Utf8,
+                    Format::Utf8 => Format::Hiew,
+                };
                 self.error = None;
             }
-            KeyCode::Char(ch)
-                if !ch.is_control() && self.path.len() + ch.len_utf8() <= MAX_PATH_BYTES =>
-            {
-                self.path.push(ch);
-                self.error = None;
+            KeyCode::Char(ch) if !unsafe_terminal_character(ch) => {
+                self.error = self
+                    .path
+                    .type_char(ch, MAX_PATH_BYTES)
+                    .err()
+                    .map(str::to_owned);
             }
             _ => {}
         }
         ScreenKey::Continue
     }
 
-    pub(super) fn reject_paste(&mut self) {
-        self.error = Some("Paste rejected. Type the path or press Esc.".into());
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        (self.history.is_none() && self.overwrite.is_none()).then_some(MAX_PATH_BYTES)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Some(limit) = self.paste_limit() {
+            self.error = data
+                .and_then(|text| {
+                    check_paste(text, limit)?;
+                    self.path.put_text(text, limit)
+                })
+                .err()
+                .map(str::to_owned);
+        }
     }
 
     pub(super) fn prepare_destination(
         &self,
         source: &FileSource,
     ) -> Result<ScreenDestination, SaveError> {
-        if self.path.is_empty() {
+        let path = self.destination_path();
+        if path.is_empty() {
             return Err(SaveError::Unsupported("enter an output file path"));
         }
-        ScreenDestination::prepare(source, Path::new(&self.path))
+        if path == "*" {
+            return Err(SaveError::Unsupported("Clipboard export is unavailable"));
+        }
+        ScreenDestination::prepare(source, Path::new(&path))
     }
 
     pub(super) fn confirm_destination(&mut self, destination: ScreenDestination) {
@@ -128,31 +227,49 @@ impl ScreenPrompt {
         self.overwrite.take()
     }
 
-    pub(super) fn text(&self) -> &str {
-        &self.text
+    pub(super) fn destination_path(&self) -> String {
+        self.path.text()
+    }
+
+    pub(super) fn bytes(&self) -> Result<&[u8], SaveError> {
+        self.snapshot
+            .bytes(self.format)
+            .map_err(SaveError::Unsupported)
     }
 
     pub(super) fn report_failure(&mut self, error: SaveError) {
         self.error = Some(escaped_text(&error.to_string()));
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
-        let body = dialog_surface(frame, area, 68, 7, " Save screen (UTF-8) ", PANEL);
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, paths: &History<String>) {
+        let title = match self.format {
+            Format::Hiew => " Save screen (HIEW) ",
+            Format::Utf8 => " Save full screen (UTF-8) ",
+        };
+        let body = dialog_surface(frame, area, 68, 7, title, PANEL);
+        if area.height > 0 {
+            let bar = row(area, area.height - 1);
+            modal_keys::render(frame, bar, self.functions(), Bar::Wide);
+        }
         if body.height == 0 || body.width <= 6 {
             return;
         }
         frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
-        render_input_field(frame, field, &self.path, true);
+        let caret = self.paste_limit().map(|_| self.path.caret());
+        render_edit_field(frame, field, &self.path.text(), caret, SELECTED, false);
         if body.height > 1 {
             let message = if self.overwrite.is_some() {
                 "File exists. Y replaces it / N edits the path / Esc cancels"
             } else {
                 self.error
                     .as_deref()
-                    .unwrap_or("Enter saves the UTF-8 snapshot / Esc cancels")
+                    .unwrap_or("Enter saves / F2 format / PgDn history / Esc cancels")
             };
             frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 1));
+        }
+        if let Some(menu) = &self.history {
+            paths.render(menu, frame, area, Clone::clone);
         }
     }
 }
@@ -163,12 +280,35 @@ mod tests {
     use ratatui::style::Style;
 
     #[test]
+    fn snapshot_projects_only_the_fixed_hiew_body() {
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 8, 4));
+        for (row, text) in ["title", "↑⌂é♦界#", "░r═☺z", "F1 Help"]
+            .into_iter()
+            .enumerate()
+        {
+            buffer.set_string(0, row as u16, text, Style::default());
+        }
+        let snapshot = snapshot(&buffer).unwrap();
+        assert_eq!(
+            snapshot.bytes(Format::Hiew).unwrap(),
+            b"\x7f\x82   # \r\nr\xcd z   \r\n"
+        );
+        assert_eq!(
+            snapshot.bytes(Format::Utf8).unwrap(),
+            "title   \n↑⌂é♦界# \n░r═☺z   \nF1 Help \n".as_bytes()
+        );
+    }
+
+    #[test]
     fn snapshot_keeps_padding_and_wide_characters_without_terminal_controls() {
         let mut buffer = Buffer::empty(Rect::new(0, 0, 8, 2));
         buffer.set_string(0, 0, "═é界Z", Style::default());
         buffer[(0, 1)].set_symbol("\u{1b}");
         buffer[(1, 1)].set_symbol("e\u{0301}");
-        assert_eq!(snapshot(&buffer).unwrap(), "═é界Z   \n�e\u{0301}      \n");
+        assert_eq!(
+            snapshot_utf8(&buffer).unwrap(),
+            "═é界Z   \n�e\u{0301}      \n"
+        );
         assert!(snapshot(&Buffer::empty(Rect::ZERO)).is_err());
         let oversized = Buffer::empty(Rect::new(0, 0, 1024, 257));
         assert!(snapshot(&oversized).is_err());

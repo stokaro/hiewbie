@@ -10,6 +10,8 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::field::{Field, History, HistoryMenu, check_paste};
+use super::modal_keys::{self, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface,
     dialog_surface_with_bottom_title, row,
@@ -19,8 +21,7 @@ use super::{
 };
 
 pub(super) struct AssemblyInput {
-    source: String,
-    caret: usize,
+    source: AssemblyField,
     mode: DecodeMode,
     address: VirtualAddress,
     length: usize,
@@ -49,6 +50,17 @@ struct Review {
     first_byte: usize,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Function {
+    Help,
+    Select,
+}
+
+const INPUT_KEYS: &[Binding<Function>] = &[
+    Binding::new(1, "Help", Function::Help),
+    Binding::new(4, "Select", Function::Select),
+];
+
 impl AssemblyInput {
     pub(super) fn at<S: ByteSource>(editor: &mut Editor<S>) -> Result<Self, Error> {
         let (mode, instruction) = editor.assembly_site()?;
@@ -56,8 +68,7 @@ impl AssemblyInput {
         let address = instruction.address;
         let source = seed_source(mode, instruction);
         Ok(Self {
-            caret: source.len(),
-            source,
+            source: AssemblyField::new(&source),
             mode,
             address,
             length,
@@ -67,21 +78,29 @@ impl AssemblyInput {
         })
     }
 
-    pub(super) const fn has_caret(&self) -> bool {
-        self.error.is_none() && self.help.is_none() && matches!(self.stage, Stage::Input)
+    pub(super) fn has_caret(&self) -> bool {
+        self.error.is_none()
+            && self.help.is_none()
+            && !self.source.browsing_history()
+            && matches!(self.stage, Stage::Input)
     }
 
-    pub(super) fn function_labels(&self) -> [&'static str; 12] {
-        let mut labels = [""; 12];
-        if self.error.is_none() && matches!(self.stage, Stage::Input) {
-            labels[0] = "Help";
-            labels[3] = "Select";
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(MAX_SOURCE_BYTES)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret() {
+            self.error = self.source.paste(data).err().map(str::to_owned);
         }
-        labels
+    }
+
+    pub(super) fn functions(&self) -> &'static [Binding<Function>] {
+        if self.has_caret() { INPUT_KEYS } else { &[] }
     }
 
     fn input_key(&mut self, key: KeyEvent) {
-        if let Err(error) = edit_source(key, &mut self.source, &mut self.caret) {
+        if let Err(error) = self.source.edit(key) {
             self.reject(Error::Assembly(error));
         }
     }
@@ -95,39 +114,97 @@ impl AssemblyInput {
     }
 }
 
-pub(super) fn edit_source(
-    key: KeyEvent,
-    source: &mut String,
-    caret: &mut usize,
-) -> Result<(), AssemblyError> {
-    match (key.code, key.modifiers) {
-        (KeyCode::Left, KeyModifiers::NONE) => *caret = caret.saturating_sub(1),
-        (KeyCode::Right, KeyModifiers::NONE) => *caret = (*caret + 1).min(source.len()),
-        (KeyCode::Home, KeyModifiers::NONE) => *caret = 0,
-        (KeyCode::End, KeyModifiers::NONE) => *caret = source.len(),
-        (KeyCode::Backspace, KeyModifiers::NONE) if *caret > 0 => {
-            *caret -= 1;
-            source.remove(*caret);
+pub(super) struct AssemblyField {
+    text: Field<char>,
+    history: Option<HistoryMenu>,
+}
+
+impl AssemblyField {
+    pub(super) fn new(text: &str) -> Self {
+        Self {
+            text: Field::inserting(text.chars().collect()),
+            history: None,
         }
-        (KeyCode::Delete, KeyModifiers::NONE) if *caret < source.len() => {
-            source.remove(*caret);
-        }
-        _ if is_control_char(key, 'u') => {
-            source.clear();
-            *caret = 0;
-        }
-        (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-            if character.is_ascii() && !character.is_ascii_control() =>
-        {
-            if source.len() >= MAX_SOURCE_BYTES {
-                return Err(AssemblyError::SourceLimit);
-            }
-            source.insert(*caret, character);
-            *caret += 1;
-        }
-        _ => {}
     }
-    Ok(())
+
+    pub(super) fn text(&self) -> String {
+        self.text.text()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.text.set(Vec::new());
+    }
+
+    pub(super) fn browsing_history(&self) -> bool {
+        self.history.is_some()
+    }
+
+    pub(super) fn history_key(&mut self, key: KeyEvent, history: &History<String>) -> bool {
+        if self.browsing_history() {
+            if let Some(source) = history.pick(&mut self.history, key) {
+                self.text.set(source.chars().collect());
+            }
+        } else if key.code == KeyCode::PageDown && key.modifiers.is_empty() {
+            self.history = history.menu();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn edit(&mut self, key: KeyEvent) -> Result<(), AssemblyError> {
+        if !self.text.edits(key)
+            && let KeyCode::Char(character) = key.code
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && character.is_ascii()
+            && !character.is_ascii_control()
+        {
+            self.text
+                .type_char(character, MAX_SOURCE_BYTES)
+                .map_err(|_| AssemblyError::SourceLimit)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
+        let text = data?;
+        check_paste(text, MAX_SOURCE_BYTES)?;
+        if !text.is_ascii() {
+            return Err("Paste requires ASCII assembly source");
+        }
+        self.text.put_text(text, MAX_SOURCE_BYTES)
+    }
+
+    pub(super) fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        field: Rect,
+        area: Rect,
+        history: &History<String>,
+    ) {
+        if field.width > 0 && field.height > 0 {
+            // ASCII source makes a character index a terminal column.
+            let width = usize::from(field.width);
+            let caret = self.text.caret();
+            let first = caret.saturating_sub(width - 1);
+            let line: String = self.text.values()[first..]
+                .iter()
+                .copied()
+                .chain(std::iter::repeat('░'))
+                .take(width)
+                .collect();
+            frame.render_widget(
+                Paragraph::new(line).style(ACTIVE_SEARCH_FIELD),
+                row(field, 0),
+            );
+            if !self.browsing_history() {
+                frame.set_cursor_position((field.x + (caret - first) as u16, field.y));
+            }
+        }
+        if let Some(menu) = &self.history {
+            history.render(menu, frame, area, String::clone);
+        }
+    }
 }
 
 fn seed_source(mode: DecodeMode, instruction: DecodedInstruction) -> String {
@@ -171,34 +248,33 @@ impl<S: ByteSource> Ui<S> {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         let enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
         let inspect = is_control_char(key, 'p');
+        let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         let mut commit = None;
         if input.error.is_some() {
             if cancel || enter {
                 input.error = None;
             }
-        } else {
+        } else if !matches!(input.stage, Stage::Input)
+            || !input.source.history_key(key, &self.assembly_history)
+        {
             match &mut input.stage {
                 Stage::Input if cancel => return,
-                Stage::Input
-                    if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) =>
-                {
+                Stage::Input if matches!(function, Some(Function::Help)) => {
                     input.help = Some(Help::new(HelpTopic::Assembly));
                 }
-                Stage::Input
-                    if (key.code, key.modifiers) == (KeyCode::F(4), KeyModifiers::NONE) =>
-                {
+                Stage::Input if matches!(function, Some(Function::Select)) => {
                     self.assembly_select = !self.assembly_select;
                 }
                 Stage::Input if enter && !self.assembly_select => {
                     commit = Some(self.editor.preview_assembly_patch(
-                        &input.source,
+                        &input.source.text(),
                         0,
                         AssemblySpan::CurrentInstruction,
                         AssemblyPadding::Preserve,
                     ));
                 }
                 Stage::Input if enter || inspect => {
-                    match self.editor.assemble_at_cursor(&input.source) {
+                    match self.editor.assemble_at_cursor(&input.source.text()) {
                         Ok(bytes) if self.assembly_select && bytes.len() > 1 => {
                             input.stage = Stage::Choice(Choices { bytes, selected: 0 });
                         }
@@ -207,7 +283,7 @@ impl<S: ByteSource> Ui<S> {
                         }
                         Ok(_) => {
                             commit = Some(self.editor.preview_assembly_patch(
-                                &input.source,
+                                &input.source.text(),
                                 0,
                                 AssemblySpan::CurrentInstruction,
                                 AssemblyPadding::Preserve,
@@ -223,7 +299,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Stage::Choice(choices) if enter => {
                     commit = Some(self.editor.preview_assembly_patch(
-                        &input.source,
+                        &input.source.text(),
                         choices.selected,
                         AssemblySpan::CurrentInstruction,
                         AssemblyPadding::Preserve,
@@ -284,7 +360,7 @@ impl<S: ByteSource> Ui<S> {
                     if span != review.span || padding != review.padding {
                         review.first_byte = review.first_byte.min(review.span - 1);
                         review.patch = self.editor.preview_assembly_patch(
-                            &input.source,
+                            &input.source.text(),
                             review.candidate,
                             AssemblySpan::Explicit(review.span),
                             review.padding,
@@ -300,6 +376,7 @@ impl<S: ByteSource> Ui<S> {
                 Ok(patch.range().offset.get() + patch.replacement().len() as u64)
             }) {
                 Ok(next_offset) => {
+                    self.assembly_history.remember(input.source.text());
                     self.clear_hex_entry();
                     if next_offset < self.editor.document().len()
                         && let Ok(next) = AssemblyInput::at(&mut self.editor)
@@ -316,7 +393,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn review_assembly(&mut self, input: &mut AssemblyInput, candidate: usize, bytes: Vec<u8>) {
         let patch = self.editor.preview_assembly_patch(
-            &input.source,
+            &input.source.text(),
             candidate,
             AssemblySpan::CurrentInstruction,
             AssemblyPadding::Preserve,
@@ -337,6 +414,7 @@ pub(super) fn render_assembly(
     area: Rect,
     input: &AssemblyInput,
     select: bool,
+    history: &History<String>,
 ) {
     let area = Rect::new(
         area.x,
@@ -357,13 +435,19 @@ pub(super) fn render_assembly(
         return;
     }
     match &input.stage {
-        Stage::Input => render_input(frame, area, input, select),
+        Stage::Input => render_input(frame, area, input, select, history),
         Stage::Choice(choices) => render_choices(frame, area, choices),
         Stage::Review(review) => render_review(frame, area, input, review),
     }
 }
 
-fn render_input(frame: &mut Frame<'_>, area: Rect, input: &AssemblyInput, select: bool) {
+fn render_input(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &AssemblyInput,
+    select: bool,
+    history: &History<String>,
+) {
     let label = if select {
         " CommandSelect: On  "
     } else {
@@ -371,19 +455,9 @@ fn render_input(frame: &mut Frame<'_>, area: Rect, input: &AssemblyInput, select
     };
     let content =
         dialog_surface_with_bottom_title(frame, area, 72, 5, Line::from(label).centered(), PANEL);
-    let field = content.inner(Margin::new(1, 0));
-    if field.width == 0 || field.height == 0 {
-        return;
-    }
-    let width = usize::from(field.width);
-    let first = input.caret.saturating_sub(width - 1);
-    let shown = &input.source[first..(first + width).min(input.source.len())];
-    let line = format!("{shown}{}", "░".repeat(width - shown.len()));
-    frame.render_widget(
-        Paragraph::new(line).style(ACTIVE_SEARCH_FIELD),
-        row(field, 0),
-    );
-    frame.set_cursor_position((field.x + (input.caret - first) as u16, field.y));
+    input
+        .source
+        .render(frame, content.inner(Margin::new(1, 0)), area, history);
 }
 
 fn render_choices(frame: &mut Frame<'_>, area: Rect, choices: &Choices) {

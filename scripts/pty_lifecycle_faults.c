@@ -1,0 +1,88 @@
+/* Test-only faults for the editor process launched by pty_lifecycle_faults.py. */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* RTLD_NEXT in dlfcn.h */
+#endif
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/uio.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifdef __APPLE__
+#define ORIGINAL(name) name
+#define HOOK(result, name, arguments) static result fault_##name arguments
+#define INTERPOSE(name)                                                        \
+    __attribute__((used, section("__DATA,__interpose"))) static const struct {   \
+        const void *replacement;                                               \
+        const void *original;                                                  \
+    } name##_interposition = {(const void *)&fault_##name, (const void *)&name}
+#else
+#include <dlfcn.h>
+#define ORIGINAL(name) ((__typeof__(&name))dlsym(RTLD_NEXT, #name))
+#define HOOK(result, name, arguments) result name arguments
+#endif
+
+#ifdef __APPLE__
+/* On Darwin the default Rustix backend reaches libc read. Consume the trigger
+ * byte before returning the fault so it cannot leak to the next shell. */
+HOOK(ssize_t, read, (int fd, void *buffer, size_t size)) {
+    ssize_t result = ORIGINAL(read)(fd, buffer, size);
+    if (fd == STDIN_FILENO && result == 1) {
+        unsigned char received = *(unsigned char *)buffer;
+        if (received == 0x1d) {
+            errno = EIO;
+            return -1;
+        }
+        if (received == 0x1c) return 0;
+    }
+    return result;
+}
+INTERPOSE(read);
+#endif
+
+static int fail_frame(int fd) {
+    if (fd != STDOUT_FILENO || unlink(".fail-frame") != 0) return 0;
+    errno = EIO;
+    return 1;
+}
+
+HOOK(ssize_t, write, (int fd, const void *buffer, size_t size)) {
+    if (fail_frame(fd)) return -1;
+    return ORIGINAL(write)(fd, buffer, size);
+}
+
+HOOK(ssize_t, writev, (int fd, const struct iovec *iov, int count)) {
+    if (fail_frame(fd)) return -1;
+    return ORIGINAL(writev)(fd, iov, count);
+}
+
+HOOK(int, rename, (const char *from, const char *to)) {
+    const char *slash = strrchr(to, '/');
+    const char *name = slash ? slash + 1 : to;
+    if (strcmp(name, "lifecycle.bin") != 0) return ORIGINAL(rename)(from, to);
+    if (unlink(".fail-replacement") == 0) {
+        errno = ENOSPC;
+        return -1;
+    }
+    if (access(".pause-replacement", F_OK) == 0) {
+        int marker = open(".replacing", O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (marker == -1) return -1;
+        close(marker);
+        for (int attempt = 0; attempt < 500; ++attempt) {
+            if (access(".pause-replacement", F_OK) != 0) return ORIGINAL(rename)(from, to);
+            nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
+        }
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    return ORIGINAL(rename)(from, to);
+}
+
+#ifdef __APPLE__
+INTERPOSE(write);
+INTERPOSE(writev);
+INTERPOSE(rename);
+#endif

@@ -6,6 +6,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::help::{Help, HelpTopic};
+use super::modal_keys::{self, Binding};
 use super::render::{ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{Dialog, Ui, UiAction, is_control_char};
 
@@ -30,6 +31,24 @@ pub(super) struct IntegerPanel {
     error: Option<String>,
     pub help: Option<Help>,
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum Function {
+    Help,
+    Toggle,
+    Restore,
+    Update,
+}
+
+const HELP: Binding<Function> = Binding::new(1, "Help", Function::Help);
+const UPDATE: Binding<Function> = Binding::new(9, "Update", Function::Update);
+const VALUE_KEYS: &[Binding<Function>] = &[HELP, UPDATE];
+const BITS_KEYS: &[Binding<Function>] = &[
+    HELP,
+    Binding::new(2, "Not", Function::Toggle),
+    Binding::new(3, "Undo", Function::Restore),
+    UPDATE,
+];
 
 impl IntegerPanel {
     pub(super) fn new(kind: IntegerEditor, target: IntegerTarget, value: u64) -> Self {
@@ -58,25 +77,35 @@ impl IntegerPanel {
         self.kind.is_bits()
     }
 
-    fn edit(&mut self, key: KeyEvent) {
+    pub(super) fn functions(&self) -> &'static [Binding<Function>] {
+        if self.help.is_some() {
+            &[]
+        } else if self.is_bits() {
+            BITS_KEYS
+        } else {
+            VALUE_KEYS
+        }
+    }
+
+    fn edit(&mut self, key: KeyEvent, function: Option<Function>) {
         let bits = self.target.width.bits();
         let cursor = &mut self.cursor;
         match &mut self.draft {
             Draft::Bits { initial, value } if key.modifiers.is_empty() => {
                 let mask = 1_u64 << (bits - 1 - *cursor);
-                match key.code {
-                    KeyCode::Left => *cursor = cursor.saturating_sub(1),
-                    KeyCode::Right => *cursor = (*cursor + 1).min(bits - 1),
-                    KeyCode::Home => *cursor = 0,
-                    KeyCode::End => *cursor = bits - 1,
-                    KeyCode::F(2) => *value ^= mask,
-                    KeyCode::F(3) => *value = (*value & !mask) | (*initial & mask),
-                    KeyCode::Backspace if *cursor > 0 => {
+                match (key.code, function) {
+                    (KeyCode::Left, _) => *cursor = cursor.saturating_sub(1),
+                    (KeyCode::Right, _) => *cursor = (*cursor + 1).min(bits - 1),
+                    (KeyCode::Home, _) => *cursor = 0,
+                    (KeyCode::End, _) => *cursor = bits - 1,
+                    (_, Some(Function::Toggle)) => *value ^= mask,
+                    (_, Some(Function::Restore)) => *value = (*value & !mask) | (*initial & mask),
+                    (KeyCode::Backspace, _) if *cursor > 0 => {
                         let previous = mask << 1;
                         *cursor -= 1;
                         *value = (*value & !previous) | (*initial & previous);
                     }
-                    KeyCode::Char(bit @ ('0' | '1')) => {
+                    (KeyCode::Char(bit @ ('0' | '1')), _) => {
                         *value = (*value & !mask) | if bit == '1' { mask } else { 0 };
                         *cursor = (*cursor + 1).min(bits - 1);
                     }
@@ -200,19 +229,21 @@ pub(super) fn render_choices(frame: &mut Frame<'_>, area: Rect, selected: usize)
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn integer_key(&mut self, mut input: Box<IntegerPanel>, key: KeyEvent) -> UiAction {
+        let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         if let Some(help) = &mut input.help {
             if help.closes(key) {
                 input.help = None;
             }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
-        } else if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+        } else if matches!(function, Some(Function::Help)) {
             input.help = Some(Help::new(if input.is_bits() {
                 HelpTopic::BitsEdit
             } else {
                 HelpTopic::IntegerValue
             }));
-        } else if (key.modifiers.is_empty() && matches!(key.code, KeyCode::Enter | KeyCode::F(9)))
+        } else if matches!(function, Some(Function::Update))
+            || (key.modifiers.is_empty() && key.code == KeyCode::Enter)
             || is_control_char(key, 's')
         {
             let version = self.editor.document().generation();
@@ -237,7 +268,7 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => input.error = Some(error.to_string()),
             }
         } else if !input.insert_character(key) {
-            input.edit(key);
+            input.edit(key, function);
         }
         self.dialog = Some(Dialog::Integer(input));
         UiAction::Continue

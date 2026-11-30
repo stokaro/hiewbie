@@ -47,6 +47,31 @@ fn interactive_mode_refuses_nonterminal_streams_without_escape_sequences() {
 }
 
 #[test]
+fn key_report_requires_an_interactive_terminal_and_accepts_no_files() {
+    let result = invoke(&["--key-report".as_ref()]);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(!result.stderr.contains(&0x1B));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("--key-report requires terminal input and output")
+    );
+
+    for args in [
+        ["--key-report", "input.bin"],
+        ["--capabilities", "--key-report"],
+    ] {
+        let args = args.map(std::ffi::OsStr::new);
+        let result = invoke(&args);
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("--key-report must be used by itself")
+        );
+    }
+}
+
+#[test]
 fn invalid_offset_and_missing_file_return_failure() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("file.bin");

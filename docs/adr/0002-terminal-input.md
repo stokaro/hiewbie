@@ -5,7 +5,7 @@ UI-001..015, KEY-001..007, TERM-001..013, TEST-001/011.
 
 ## Decision
 
-Use Ratatui 0.29.0 with its Crossterm 0.28.1 re-export. The portable core has no
+Use Ratatui 0.30.2 with its Crossterm 0.29.0 re-export. The portable core has no
 terminal dependency. The CLI preserves OS-native paths through `args_os`; file
 bytes and filename/error controls are escaped before rendering. Interactive
 operation requires terminal stdin and stdout. `--dump`, `--headers`, and
@@ -61,10 +61,19 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - Esc cancels a search or dialog before discarding an edit, then exits from view.
   Search is forward literal bytes or explicit UTF-8 text, with repeat and no
   wrap. Wildcards, instructions, backward/selection search remain planned.
-- Bracketed paste is enabled, recognized as a paste event, and rejected without
-  running pasted text as keys. Non-bracketed legacy input cannot inherently be
-  distinguished from typing; untrusted pasted command sequences are not a
-  supported input path.
+- A recognized bracketed paste becomes field data only in Goto and related
+  address or length prompts, Search, Calculator, and the Files mask. These
+  fields reject controls, unsupported encodings, and oversized data before
+  mutation. Paste cannot submit the prompt or dispatch keys. Other native
+  contexts reject or ignore paste. Non-bracketed legacy input cannot
+  inherently be distinguished from typing.
+- Windows Ctrl+V, Shift+Insert, and Alt+V request Unicode clipboard text only
+  when an eligible field is active. The adapter copies bounded UTF-16 while the
+  clipboard-owned memory is locked and closes the clipboard before validating
+  it as field input. Help, history overlays, and byte entry never read the
+  clipboard. On Unix, use a terminal that sends bracketed paste. Clipboard
+  transport support and terminal-delivered paste are separate capabilities.
+  [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
 The contextual function bar marks unavailable commands with a dash. The initial
 help dialog lists commands and fallbacks. The
@@ -78,15 +87,67 @@ character-field case policy and independent last-match state.
 
 ## Terminal lifecycle
 
-A guard tracks each acquired mode before issuing the command, including partial
-initialization. It independently restores the visible cursor, bracketed-paste
-mode, alternate screen, and raw mode on normal return, propagated errors, and
-ordinary Rust unwinding. It does not claim recovery from abort, SIGKILL, a dead
-terminal connection, or every process-level signal. Mouse input is an optional
-terminal acquisition. Unix requests normal button and wheel tracking with SGR
-coordinates and releases both modes on teardown. Windows enables mouse events
-through the console mode API and restores the input mode before leaving raw
-mode. `Mouse = Off` bypasses acquisition.
+A guard records every attempted acquisition before the terminal command. It
+restores cursor height or shape, visibility, colors, bracketed paste, mouse,
+focus reporting, the Kitty keyboard stack, the alternate screen, and raw mode
+on normal return, propagated errors, and ordinary Rust unwinding. Cleanup
+keeps trying independent releases after an error. It does not retry a keyboard
+stack pop whose write may have reached the terminal. Failed setup returns its
+original diagnostic. Fault tests exercise each mode in the same acquisition
+and teardown path used by the editor.
+
+Mouse input is optional. On Unix the guard owns normal button and wheel
+tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
+On Windows the guard captures the inherited input and output mode bits and the
+primary cursor before changing the console. It enables processed and VT output
+on each entry to a capable console. After releasing its modes and leaving the
+alternate screen, it restores the captured bits and cursor size and visibility
+independently. Windows x64 ConPTY checks with echo and VT output initially
+disabled validated normal exit and startup macro failure. The macro failure
+retained its diagnostic and discarded a staged edit.
+
+The attached Windows editor tests exercise a failed frame flush, an input
+error with Search open, and a real file replacement refusal from a competing
+open handle. These sessions use the same render loop and mode guard as the
+editor. The test checks the frame and input errors, the failure phase and
+retained recovery record for the refused replacement, the primary screen and
+inherited console modes, and a subsequent shell command. The original bytes
+and last-write time match across all three failure scenarios.
+
+On Unix, externally delivered SIGTSTP returns the terminal to the shell before
+stopping the process. SIGCONT resumes the current view and dialog, including
+uncommitted input, and redraws at the current terminal size. Use `fg` to resume
+interactively. Ctrl-Z in the editor is still the Undo key. SIGHUP, SIGINT, and
+SIGTERM unwind the terminal session before terminating with the signal's usual
+exit status. Signal handling does not request a new save. A write already in
+its final publication step completes before exit. Abort, SIGKILL, direct
+SIGSTOP, and terminal disconnection cannot provide the same restoration
+guarantee.
+
+The Unix Mio reader propagates failed terminal reads and reports EOF as a
+closed input stream. The editor can then restore the terminal before reporting
+the error. The native PTY fault tests verify the original read and render
+diagnostics, terminal restoration, and a subsequent shell command. They also
+exercise a disk error before publication and a render error while the scoped
+save worker is publishing. The worker finishes before the terminal unwinds.
+
+On Windows, delivered `CTRL_C_EVENT` and `CTRL_BREAK_EVENT` request exit on
+the editor thread after terminal cleanup. The process retains the Windows
+control-event exit status. Ctrl+C delivered as a raw key remains an editor key.
+Windows x64 ConPTY checks delivered both events with Search open and verified
+the primary screen, inherited console flags and cursor, and unchanged source
+bytes. Console close, logoff, shutdown, and forced termination are outside
+this guarantee. [Windows console control handlers][Console control].
+
+In a separate Windows x64 ConPTY replay, resizing from 80x25 to 100x35 and
+then to 64x20 preserved the active Search text field, caret, and typed query.
+Confirming the query found the expected bytes. The source bytes and last-write
+time stayed the same.
+
+The Unix PTY fault tests hold replacement in the save worker while resizing.
+The progress dialog redraws, late Escape leaves publication running, and a
+deferred Goto opens after the new source is adopted. A second save verifies
+the exact destination byte.
 
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs
@@ -98,10 +159,93 @@ unsupported states precede instruction text so an 80-column viewport retains
 the distinction. Parser and decoder budgets are specified in
 [ADR 0004](0004-analysis-backends.md).
 
+[Console control]: https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler
+
+## Modifier input and fallback
+
+HIEW 8.63 on Windows shows a contextual function-key bar while Shift, Ctrl, or
+Alt is held. Pressing Ctrl and Alt together shows the original program's license
+information. This observation comes from a user running the original. The
+exact layer labels, release and focus behavior, and dialog geometry still need
+paired captures.
+
+hiewbie exposes the Shift, Ctrl, and Alt layers through Tab in the editor's F1
+Help. The layer menu shares resolution with the editor's modified F-key
+dispatch. I in Help or the layer menu opens hiewbie's own license information.
+The menu uses ordinary navigation keys with no modified F-key dependency.
+
+The attached Windows console reader checks the head of the [console input
+queue][windows-input] for modifier records. It reads those records directly
+and delegates all other input to the locked Crossterm 0.29 Windows reader
+with a zero timeout, which processes one native record at a time. The editor
+restores the normal bar on release or a focus-loss event. Ctrl+Alt opens the
+project's license in the idle editor. Enter or Esc closes the dialog. AltGr
+and Alt+numpad character input retain their own interpretation.
+
+The attached-console regression in `hiewbie-windows-input` checks queue order
+and leaves ordinary function keys for the existing decoder. A Windows Server
+Core console replay of the editor covered each held layer, release, focus loss,
+Alt+F6 dispatch, Ctrl+Alt license display, and normal exit. The input was
+injected as Win32 console records.
+
+On Unix, the editor queries keyboard support inside the alternate screen.
+A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the
+left and right key edges. The editor restores its keyboard stack and stops
+focus reporting before leaving that screen. Command/Super is recognized
+without a HIEW function-key layer. The macOS Kitty probe confirmed delivery
+of Shift, Ctrl, Option, and Command edges. Kitty's injected Ctrl+Option
+opened the license in the native macOS editor. The PTY regression covers
+press, release, focus loss, and keyboard-stack restoration. A user
+separately confirmed physical modifiers in their Windows console. Legacy
+VT sessions use F1
+then Tab for the layers. Broader terminal and multiplexer coverage remains
+open.
+
+[windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
+[kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
+
+## Terminal key report
+
+Run `hiewbie --key-report` in the affected terminal, press the keys you want
+to test, then press Esc twice. The diagnostic takes no document path. It
+uses the editor's terminal guard, negotiation and input reader. The final
+report is printed after restoring the screen and modes. It includes the
+negotiated protocol, target OS and architecture, initial dimensions, known
+terminal family, SSH and tmux presence, and up to 64 recent entries. Entries
+omit environment values, ordinary typing, composed Windows text, and bracketed
+paste contents. Explicit shortcut characters can appear with their modifiers.
+The first Esc appears in the report so that an ambiguous Esc can be diagnosed.
+
+On an attached Windows console, each reportable key also shows the original
+virtual key, scan code, repeat count, control flags, down/up flag, and control
+UTF-16 unit when present. A record the decoder discards still appears with
+`no decoded event`. This uses the same queue and decoder as the editor and
+does not inspect global keyboard state or clipboard contents. Windows console
+input reports Win32 records after terminal translation, so a ConPTY session
+exposes the delivered console record.
+The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
+Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
+input stay redacted and that the original console input mode is restored.
+
+On Unix, the vendored Crossterm reader attaches up to 64 original bytes to
+each reportable shortcut when the parser completes it. Split reads therefore
+produce one sequence paired with its decoded event. Plain text, paste data,
+and Kitty associated-text fields are excluded. Unrecognized sequences and
+terminal negotiation replies are handled by the existing input decoder.
+[Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
+
+The locked event decoder retains an incomplete CSI sequence starting with
+Esc plus `[` until it can finish decoding it. A bare Esc may already have
+been delivered if its bytes arrive before a later character on legacy VT.
+A received Kitty event preserves its reported press, repeat or release.
+Absent responses to keyboard negotiation time out in the locked decoder's
+two-second window and fall back to legacy VT. The report shows the events the
+editor receives, plus the original bytes of reportable Unix shortcuts.
+
 ## Unresolved terminal work
 
-Enhanced keyboard negotiation (Kitty/CSI-u), configurable bindings, a command
-menu/key diagnostic report, Option/Alt and modified F-key coverage, SSH/tmux,
+Configurable bindings, complete command-menu access, broader Option/Alt and
+modified F-key coverage, SSH/tmux,
 Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
 remain required. macOS Fn/media keys and OS shortcuts may intercept function
 keys; users can use the documented Ctrl alternatives without changing settings.

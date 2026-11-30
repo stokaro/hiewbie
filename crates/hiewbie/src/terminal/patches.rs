@@ -6,14 +6,14 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, render_input_field, row};
+use super::field::{FileField, History};
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
     escaped_text, is_control_char,
 };
 
 const PREVIEW_BYTES: usize = 16;
-const MAX_PATH_BYTES: usize = 4096;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct PatchExportRequest {
@@ -22,7 +22,7 @@ pub(super) struct PatchExportRequest {
 }
 
 struct ExportPrompt {
-    path: String,
+    path: FileField,
     confirming: bool,
 }
 
@@ -108,7 +108,7 @@ impl<S: ByteSource> Ui<S> {
             }
             browser.message = None;
             browser.export = Some(ExportPrompt {
-                path: String::new(),
+                path: FileField::path(),
                 confirming: false,
             });
         }
@@ -146,9 +146,27 @@ impl<S: ByteSource> Ui<S> {
         self.notice(text);
     }
 
-    pub(super) fn reject_patch_paste(&mut self) {
-        if let Some(Dialog::Patches(browser)) = &mut self.dialog {
-            browser.message = Some("Paste rejected. Type the path or press Esc.".into());
+    pub(super) fn complete_patch_export(&mut self) {
+        if let Some(Dialog::Patches(browser)) = &self.dialog
+            && let Some(prompt) = &browser.export
+        {
+            prompt.path.remember(&mut self.patch_export_history);
+        }
+        self.report_patch_export("Patch exported; source unchanged");
+    }
+
+    pub(super) fn patch_export_failed(&mut self, error: hiewbie::file::SaveError) {
+        if matches!(error, hiewbie::file::SaveError::Canceled) {
+            self.report_patch_export("Patch export canceled; source unchanged");
+            return;
+        }
+        self.patch_export_in_progress = false;
+        if let Some(Dialog::Patches(browser)) = &mut self.dialog
+            && let Some(prompt) = &mut browser.export
+        {
+            prompt.confirming = false;
+            browser.progress = None;
+            browser.message = Some(escaped_text(&error.to_string()));
         }
     }
 
@@ -201,6 +219,13 @@ impl<S: ByteSource> Ui<S> {
             if help.closes(key) {
                 browser.help = None;
             }
+            self.dialog = Some(Dialog::Patches(browser));
+            return UiAction::Continue;
+        }
+        if let Some(prompt) = &mut browser.export
+            && !prompt.confirming
+            && prompt.path.history_key(key, &self.patch_export_history)
+        {
             self.dialog = Some(Dialog::Patches(browser));
             return UiAction::Continue;
         }
@@ -298,7 +323,22 @@ impl PatchBrowser {
             && self
                 .export
                 .as_ref()
-                .is_some_and(|prompt| !prompt.confirming)
+                .is_some_and(|prompt| !prompt.confirming && !prompt.path.browsing_history())
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.export
+            .as_ref()
+            .filter(|_| self.has_caret())
+            .map(|prompt| prompt.path.limit())
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret()
+            && let Some(prompt) = &mut self.export
+        {
+            self.message = prompt.path.paste(data).err().map(str::to_owned);
+        }
     }
 
     fn selected_range(&self) -> Option<PatchRange> {
@@ -370,24 +410,8 @@ impl PatchBrowser {
             }
             plain && matches!(key.code, KeyCode::Char('y' | 'Y'))
         } else {
-            match key.code {
-                KeyCode::Backspace if plain => {
-                    prompt.path.pop();
-                    self.message = None;
-                }
-                _ if is_control_char(key, 'u') => {
-                    prompt.path.clear();
-                    self.message = None;
-                }
-                KeyCode::Char(character)
-                    if plain
-                        && !character.is_control()
-                        && prompt.path.len() + character.len_utf8() <= MAX_PATH_BYTES =>
-                {
-                    prompt.path.push(character);
-                    self.message = None;
-                }
-                _ => {}
+            if prompt.path.edit(key).map_err(str::to_owned)? {
+                self.message = None;
             }
             key.code == KeyCode::Enter && key.modifiers.is_empty()
         };
@@ -401,12 +425,12 @@ impl PatchBrowser {
             return Err("Enter an output file path".into());
         }
         Ok(Some(PatchExportRequest {
-            path: PathBuf::from(&prompt.path),
+            path: PathBuf::from(prompt.path.text()),
             replace_existing: prompt.confirming,
         }))
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, history: &History<String>) {
         let body = dialog_surface(
             frame,
             area,
@@ -501,11 +525,11 @@ impl PatchBrowser {
             if field.height > 0 {
                 frame.render_widget(Paragraph::new("File:").style(PANEL), row(field, 0));
                 if field.width > 6 {
-                    render_input_field(
+                    prompt.path.render(
                         frame,
                         Rect::new(field.x + 6, field.y, field.width - 6, 1),
-                        &prompt.path,
                         !prompt.confirming,
+                        false,
                     );
                 }
             }
@@ -526,6 +550,7 @@ impl PatchBrowser {
                     row(field, 2),
                 );
             }
+            prompt.path.render_history(frame, area, history);
         }
     }
 }

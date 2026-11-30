@@ -165,7 +165,7 @@ class PtyLifecycleTests(unittest.TestCase):
         with self.session(exit_code=7) as session:
             session.send(b"d", "delayed nonzero mock exit", expect_exit=True)
             self.assertEqual(session.poll_editor(), 7)
-            with self.assertRaisesRegex(pty_smoke.SmokeFailure, "editor exit, received 7"):
+            with self.assertRaisesRegex(pty_smoke.SmokeFailure, "editor exit 0, received 7"):
                 session.finish()
 
     def test_delayed_block_commit_outlives_quiet_output(self) -> None:
@@ -217,7 +217,7 @@ class PtyLifecycleTests(unittest.TestCase):
             session.send(b"!", "signal mock editor", expect_exit=True)
             self.assertEqual(session.poll_editor(), -signal.SIGTERM)
             with self.assertRaisesRegex(
-                pty_smoke.SmokeFailure, f"editor exit, received {-signal.SIGTERM}"
+                pty_smoke.SmokeFailure, f"editor exit 0, received {-signal.SIGTERM}"
             ):
                 session.finish()
 

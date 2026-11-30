@@ -50,18 +50,25 @@ mod assembly_patch;
 mod block_fill;
 mod block_import;
 mod block_transfer;
+mod catalog;
 mod cursor_offsets;
 mod integer_edit;
 mod pe_checksum;
+mod script;
 
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use block_import::BlockImportPlan;
+pub use catalog::{
+    ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, CommandRequest,
+    CommandRequestError, NamedCommandError, command_info, resolve_command,
+};
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
+pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,461 +172,6 @@ pub enum FileNavigation {
     NextArgument,
 }
 
-impl Command {
-    /// Persistent command identity, independent of a frontend's physical keys.
-    #[must_use]
-    pub const fn id(&self) -> &'static str {
-        match self {
-            Self::BeginEdit => "edit.begin",
-            Self::DiscardEdit => "edit.discard",
-            Self::WriteByte(_) => "edit.write-byte",
-            Self::ToggleInsert => "edit.toggle-insert",
-            Self::InsertFill { .. } => "edit.insert-fill",
-            Self::DeleteBytes(_) => "edit.delete-bytes",
-            Self::Truncate => "edit.truncate",
-            Self::DeleteBlock => "block.delete",
-            Self::TransferBlock {
-                transfer: BlockTransfer::Copy,
-                ..
-            } => "block.copy",
-            Self::TransferBlock {
-                transfer: BlockTransfer::Move,
-                ..
-            } => "block.move",
-            Self::RestoreByte => "edit.restore-byte",
-            Self::RestorePreviousByte => "edit.restore-previous-byte",
-            Self::Undo => "edit.undo",
-            Self::Redo => "edit.redo",
-            Self::ToggleBlock => "block.toggle",
-            Self::ClearBlock => "block.clear",
-            Self::SelectWholeBlock => "block.select-all",
-            Self::ResizeBlock => "block.resize",
-            Self::GotoBlockBoundary(_) => "block.goto-boundary",
-            Self::FillBlock(_) => "block.fill",
-            Self::ExportBlock => "block.export",
-            Self::OpenBlockImport => "block.import",
-            Self::ExportScreen => "view.export-screen",
-            Self::ReviewPatches => "patch.review",
-            Self::PreviewPeChecksum => "repair.pe-checksum",
-            Self::ExportPatch => "patch.export",
-            Self::OpenCalculator => "tools.calculator",
-            Self::OpenIntegerEdit(_) => "edit.open-integer",
-            Self::WriteInteger { .. } => "edit.write-integer",
-            Self::OpenAssembly => "edit.open-assembly",
-            Self::NopInstruction => "edit.nop-instruction",
-            Self::OpenExtensions => "extensions.open",
-            Self::RunExtension(_) => "extensions.run",
-            Self::OpenStrings => "tools.strings",
-            Self::GotoString(_) => "navigate.string",
-            Self::FindStringReferences(_) => "analysis.string-references",
-            Self::Bookmark(BookmarkCommand::Store(_)) => "bookmark.store",
-            Self::Bookmark(BookmarkCommand::Recall) => "bookmark.recall",
-            Self::Bookmark(BookmarkCommand::Select(_)) => "bookmark.select",
-            Self::Bookmark(BookmarkCommand::Delete) => "bookmark.delete",
-            Self::Bookmark(BookmarkCommand::Clear) => "bookmark.clear",
-            Self::Move(_) => "navigate.move",
-            Self::Goto(_) => "navigate.goto",
-            Self::GotoHexEof => "navigate.hex-eof",
-            Self::GotoVirtual(_) => "navigate.virtual",
-            Self::GotoDotted(_) => "navigate.dotted",
-            Self::GotoPeSectionOffset(_) => "navigate.pe-section-offset",
-            Self::GotoDos(_) => "navigate.dos",
-            Self::GotoEntry => "navigate.entry",
-            Self::GotoRegion(_) => "navigate.region",
-            Self::GotoFileTarget(_) => "navigate.file-target",
-            Self::OpenCursorOffsets(CursorOffsetMenu::Table) => "navigate.offset-table",
-            Self::OpenCursorOffsets(CursorOffsetMenu::Absolute) => "navigate.offset-absolute",
-            Self::OpenCursorOffsets(CursorOffsetMenu::Relative) => "navigate.offset-relative",
-            Self::FollowCursorOffset { .. } => "navigate.follow-offset",
-            Self::GotoLastSearchHit => "navigate.last-search-hit",
-            Self::GotoSymbol(_) => "navigate.symbol",
-            Self::GotoSymbolRecord(_) => "navigate.symbol-record",
-            Self::GotoStructure(_) => "navigate.structure-target",
-            Self::GotoStructureRecord(_) => "navigate.structure-record",
-            Self::SelectSlice(_) => "analysis.select-slice",
-            Self::SetDecodeMode(_) => "analysis.set-architecture",
-            Self::SetEndian(_) => "analysis.set-endian",
-            Self::SetRawBase(_) => "analysis.set-raw-base",
-            Self::OpenDisplayBase => "view.open-display-base",
-            Self::SetDisplayBase(_) => "view.set-display-base",
-            Self::ToggleFileOffsets => "view.toggle-file-offsets",
-            Self::SetRaw(_) => "analysis.set-raw",
-            Self::FollowBranch(_) => "navigate.follow-branch",
-            Self::ReturnBranch => "navigate.return-branch",
-            Self::ReturnNavigation => "navigate.return",
-            Self::FindReferences => "analysis.find-references",
-            Self::NextReference => "analysis.next-reference",
-            Self::ToggleReferenceAlignment => "analysis.toggle-reference-alignment",
-            Self::MoveCode(_) => "navigate.code",
-            Self::ResyncCode => "analysis.resynchronize",
-            Self::SetMode(_) => "view.set-mode",
-            Self::CycleMode => "view.cycle-mode",
-            Self::BrowseFiles => "file.browse",
-            Self::FileNavigation(FileNavigation::History) => "file.history",
-            Self::FileNavigation(FileNavigation::NextRecent) => "file.next-recent",
-            Self::FileNavigation(FileNavigation::Arguments) => "file.arguments",
-            Self::FileNavigation(FileNavigation::PreviousArgument) => "file.previous-argument",
-            Self::FileNavigation(FileNavigation::NextArgument) => "file.next-argument",
-            Self::Save => "file.save",
-            Self::SaveCopy => "file.save-copy",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CommandInfo {
-    pub id: &'static str,
-    pub description: &'static str,
-}
-
-/// Stable implemented command registry.
-pub const COMMANDS: &[CommandInfo] = &[
-    CommandInfo {
-        id: "extensions.open",
-        description: "Open the portable extension catalog",
-    },
-    CommandInfo {
-        id: "extensions.run",
-        description: "Run a validated portable extension operation",
-    },
-    CommandInfo {
-        id: "navigate.symbol",
-        description: "Follow a file-backed symbol definition or import pointer slot",
-    },
-    CommandInfo {
-        id: "navigate.symbol-record",
-        description: "Follow the backing metadata record for a symbol",
-    },
-    CommandInfo {
-        id: "edit.begin",
-        description: "Begin a pending byte edit transaction",
-    },
-    CommandInfo {
-        id: "edit.discard",
-        description: "Discard pending edits and leave edit mode",
-    },
-    CommandInfo {
-        id: "edit.write-byte",
-        description: "Write a byte using the current input mode and advance",
-    },
-    CommandInfo {
-        id: "edit.toggle-insert",
-        description: "Switch between overwrite and insertion in Hex edit or block placement",
-    },
-    CommandInfo {
-        id: "edit.insert-fill",
-        description: "Stage a run of bytes at the cursor",
-    },
-    CommandInfo {
-        id: "edit.delete-bytes",
-        description: "Stage deletion of a checked byte range at the cursor",
-    },
-    CommandInfo {
-        id: "edit.truncate",
-        description: "Stage a new file length equal to the cursor",
-    },
-    CommandInfo {
-        id: "block.delete",
-        description: "Stage deletion of the fixed block and enter edit mode",
-    },
-    CommandInfo {
-        id: "block.copy",
-        description: "Copy the fixed block to the cursor using explicit placement",
-    },
-    CommandInfo {
-        id: "block.move",
-        description: "Move the fixed block to the cursor using explicit placement",
-    },
-    CommandInfo {
-        id: "edit.open-assembly",
-        description: "Open the assembler at the current Code edit address",
-    },
-    CommandInfo {
-        id: "edit.nop-instruction",
-        description: "Replace the current instruction with architecture-appropriate NOPs",
-    },
-    CommandInfo {
-        id: "edit.open-integer",
-        description: "Read the selected numeric field and open its editor",
-    },
-    CommandInfo {
-        id: "edit.write-integer",
-        description: "Overwrite a checked fixed-width integer as one edit",
-    },
-    CommandInfo {
-        id: "edit.restore-byte",
-        description: "Restore the source byte under the cursor without moving",
-    },
-    CommandInfo {
-        id: "edit.restore-previous-byte",
-        description: "Restore the previous source byte and move back to it",
-    },
-    CommandInfo {
-        id: "edit.undo",
-        description: "Undo one pending byte edit",
-    },
-    CommandInfo {
-        id: "edit.redo",
-        description: "Redo one pending byte edit",
-    },
-    CommandInfo {
-        id: "block.toggle",
-        description: "Start, finish, or clear a block mark at the file cursor",
-    },
-    CommandInfo {
-        id: "block.clear",
-        description: "Clear the current block mark",
-    },
-    CommandInfo {
-        id: "block.select-all",
-        description: "Mark the entire nonempty file",
-    },
-    CommandInfo {
-        id: "block.resize",
-        description: "Set the active endpoint of the current block to the cursor",
-    },
-    CommandInfo {
-        id: "block.goto-boundary",
-        description: "Go to the first or last selected byte",
-    },
-    CommandInfo {
-        id: "block.fill",
-        description: "Check and stage a repeated pattern over the completed block",
-    },
-    CommandInfo {
-        id: "block.export",
-        description: "Request platform export of the fixed file range",
-    },
-    CommandInfo {
-        id: "block.import",
-        description: "Request a file range to import at the current position",
-    },
-    CommandInfo {
-        id: "tools.strings",
-        description: "Open bounded string collection in the current document",
-    },
-    CommandInfo {
-        id: "navigate.string",
-        description: "Go to a result on the current string page",
-    },
-    CommandInfo {
-        id: "analysis.string-references",
-        description: "Find references to the address of a current string result",
-    },
-    CommandInfo {
-        id: "view.export-screen",
-        description: "Request a snapshot of the rendered view",
-    },
-    CommandInfo {
-        id: "repair.pe-checksum",
-        description: "Preview a PE image checksum update",
-    },
-    CommandInfo {
-        id: "patch.review",
-        description: "Review original and current ranges of pending document changes",
-    },
-    CommandInfo {
-        id: "patch.export",
-        description: "Request a reproducible patch export without saving the source",
-    },
-    CommandInfo {
-        id: "tools.calculator",
-        description: "Open the read-only 64-bit calculator: wrapping/checked arithmetic and :le/:be value reads",
-    },
-    CommandInfo {
-        id: "bookmark.store",
-        description: "Store the current view position",
-    },
-    CommandInfo {
-        id: "bookmark.recall",
-        description: "Restore the active bookmark in the current view",
-    },
-    CommandInfo {
-        id: "bookmark.select",
-        description: "Select and restore a numbered bookmark in the current view",
-    },
-    CommandInfo {
-        id: "bookmark.delete",
-        description: "Delete the active bookmark from the current view",
-    },
-    CommandInfo {
-        id: "bookmark.clear",
-        description: "Clear bookmarks in all views of the current document",
-    },
-    CommandInfo {
-        id: "navigate.move",
-        description: "Move by a signed byte count, clamped to the document",
-    },
-    CommandInfo {
-        id: "navigate.goto",
-        description: "Move to a raw file offset, clamped to the document",
-    },
-    CommandInfo {
-        id: "navigate.hex-eof",
-        description: "Select the position immediately after the last Hex byte",
-    },
-    CommandInfo {
-        id: "navigate.dotted",
-        description: "Follow a dotted virtual address or PE RVA",
-    },
-    CommandInfo {
-        id: "navigate.pe-section-offset",
-        description: "Follow an offset within the current PE section",
-    },
-    CommandInfo {
-        id: "navigate.dos",
-        description: "Go to file-backed bytes at a DOS load-relative segment:offset",
-    },
-    CommandInfo {
-        id: "navigate.virtual",
-        description: "Translate an absolute virtual address to file bytes",
-    },
-    CommandInfo {
-        id: "navigate.entry",
-        description: "Go to the selected image's file-backed entry point",
-    },
-    CommandInfo {
-        id: "navigate.region",
-        description: "Go to a selected file-backed section or segment",
-    },
-    CommandInfo {
-        id: "navigate.offset-table",
-        description: "Browse checked pointer values near the cursor",
-    },
-    CommandInfo {
-        id: "navigate.offset-absolute",
-        description: "Choose an offset value and destination view",
-    },
-    CommandInfo {
-        id: "navigate.offset-relative",
-        description: "Choose an unsigned displacement to add to the cursor",
-    },
-    CommandInfo {
-        id: "navigate.follow-offset",
-        description: "Read and follow a value through the shared navigation history",
-    },
-    CommandInfo {
-        id: "navigate.file-target",
-        description: "Visit a checked file offset and keep the view origin",
-    },
-    CommandInfo {
-        id: "navigate.last-search-hit",
-        description: "Go to the last recorded byte search match",
-    },
-    CommandInfo {
-        id: "navigate.structure-target",
-        description: "Follow a checked metadata target in the current image generation",
-    },
-    CommandInfo {
-        id: "navigate.structure-record",
-        description: "Go to the exact backing bytes of a metadata record",
-    },
-    CommandInfo {
-        id: "analysis.select-slice",
-        description: "Select a universal Mach-O image independently of host CPU",
-    },
-    CommandInfo {
-        id: "analysis.set-architecture",
-        description: "Select an instruction architecture or restore automatic inference",
-    },
-    CommandInfo {
-        id: "analysis.set-endian",
-        description: "Override instruction byte order or restore the declared order",
-    },
-    CommandInfo {
-        id: "view.open-display-base",
-        description: "Open the presentation base prompt in Hex or Code view",
-    },
-    CommandInfo {
-        id: "view.toggle-file-offsets",
-        description: "Toggle between virtual addresses and file offsets",
-    },
-    CommandInfo {
-        id: "view.set-display-base",
-        description: "Apply a signed presentation base or anchor the current address at a target",
-    },
-    CommandInfo {
-        id: "analysis.set-raw-base",
-        description: "Select raw interpretation with an explicit virtual base",
-    },
-    CommandInfo {
-        id: "analysis.set-raw",
-        description: "Select raw interpretation or restore executable detection",
-    },
-    CommandInfo {
-        id: "analysis.find-references",
-        description: "Find the first x86 reference to the cursor address",
-    },
-    CommandInfo {
-        id: "analysis.next-reference",
-        description: "Continue the current x86 reference search",
-    },
-    CommandInfo {
-        id: "analysis.toggle-reference-alignment",
-        description: "Toggle between instruction and byte alignment for reference searches",
-    },
-    CommandInfo {
-        id: "navigate.follow-branch",
-        description: "Follow a numbered direct destination from freshly decoded bytes",
-    },
-    CommandInfo {
-        id: "navigate.return-branch",
-        description: "Restore the position before a branch or cycle through reference hits",
-    },
-    CommandInfo {
-        id: "navigate.return",
-        description: "Return from the latest available view navigation",
-    },
-    CommandInfo {
-        id: "navigate.code",
-        description: "Advance decoded instructions or retrace visited boundaries",
-    },
-    CommandInfo {
-        id: "analysis.resynchronize",
-        description: "Restart decoding at the current file offset",
-    },
-    CommandInfo {
-        id: "view.set-mode",
-        description: "Select the Hex, Text, or Code view",
-    },
-    CommandInfo {
-        id: "view.cycle-mode",
-        description: "Cycle through Text, Hex, and Code views",
-    },
-    CommandInfo {
-        id: "file.browse",
-        description: "Open the file selection dialog from view mode",
-    },
-    CommandInfo {
-        id: "file.history",
-        description: "List visited files and their last positions",
-    },
-    CommandInfo {
-        id: "file.next-recent",
-        description: "Cycle to the next visited file",
-    },
-    CommandInfo {
-        id: "file.arguments",
-        description: "List files provided on the command line",
-    },
-    CommandInfo {
-        id: "file.previous-argument",
-        description: "Open the previous command-line file",
-    },
-    CommandInfo {
-        id: "file.next-argument",
-        description: "Open the next command-line file",
-    },
-    CommandInfo {
-        id: "file.save",
-        description: "Request persistence of the active edit transaction",
-    },
-    CommandInfo {
-        id: "file.save-copy",
-        description: "Request a new file containing the current logical bytes",
-    },
-];
-
 /// Platform work requested by a command. The core never writes files itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Effect {
@@ -670,6 +222,7 @@ pub struct Editor<S: ByteSource> {
     navigation: NavigationHistory,
     display_base: DisplayBase,
     show_file_offsets: bool,
+    recording: Option<script::Recording>,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -693,6 +246,7 @@ impl<S: ByteSource> Editor<S> {
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
             show_file_offsets: false,
+            recording: None,
         }
     }
 
@@ -1086,6 +640,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
+        self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         self.navigation.search_origin = Some(self.navigation_position());
         self.search
@@ -1093,6 +648,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {
+        self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         let repeat =
             self.search
@@ -1315,6 +871,34 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn dispatch(&mut self, command: Command) -> Result<Effect, Error> {
+        if self.is_recording()
+            && matches!(
+                command,
+                Command::Save
+                    | Command::SaveCopy
+                    | Command::BrowseFiles
+                    | Command::FileNavigation(_)
+            )
+        {
+            return Err(analysis_error(
+                "Stop the recording before saving or switching files",
+            ));
+        }
+        // Internal dispatches (for example resolving a virtual address to a
+        // file offset) represent the outer command's implementation detail.
+        let mut recording = self.recording.take();
+        let result = self.dispatch_command(command);
+        if result.is_ok()
+            && !matches!(command, Command::FillBlock(_))
+            && let Some(recording) = &mut recording
+        {
+            recording.accept(command);
+        }
+        self.recording = recording;
+        result
+    }
+
+    fn dispatch_command(&mut self, command: Command) -> Result<Effect, Error> {
         let origin = matches!(
             command,
             Command::GotoVirtual(_)

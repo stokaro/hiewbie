@@ -49,8 +49,22 @@ pub(super) enum CompletedWrite {
     Screen,
 }
 
+pub(super) struct CopyPrompt {
+    pub(super) path: super::field::FileField,
+    pub(super) error: Option<String>,
+}
+
+impl Default for CopyPrompt {
+    fn default() -> Self {
+        Self {
+            path: super::field::FileField::path(),
+            error: None,
+        }
+    }
+}
+
 pub(super) enum SaveDisplay {
-    CopyPath(String),
+    CopyPath(CopyPrompt),
     DenseChoice {
         bytes: u64,
         revision: DocumentRevision,
@@ -71,26 +85,27 @@ pub(super) enum SaveDisplay {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
-        if let Some(SaveDisplay::CopyPath(path)) = self.save_display.as_mut() {
+        if let Some(SaveDisplay::CopyPath(prompt)) = self.save_display.as_mut() {
+            if prompt.path.history_key(key, &self.save_copy_history) {
+                return UiAction::Continue;
+            }
             if cancel {
                 self.save_display = None;
                 return UiAction::Continue;
             }
-            if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-                match key.code {
-                    KeyCode::Enter if !path.is_empty() => {
-                        let path = PathBuf::from(std::mem::take(path));
-                        self.save_display = None;
-                        return UiAction::SaveCopy(path);
-                    }
-                    KeyCode::Backspace => {
-                        path.pop();
-                    }
-                    KeyCode::Char(ch) if !ch.is_control() && path.len() + ch.len_utf8() <= 4096 => {
-                        path.push(ch);
-                    }
-                    _ => {}
+            if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
+                && !prompt.path.is_empty()
+            {
+                let path = PathBuf::from(prompt.path.text());
+                if let Some(SaveDisplay::CopyPath(prompt)) = self.save_display.take() {
+                    self.pending_copy_prompt = Some(prompt);
                 }
+                return UiAction::SaveCopy(path);
+            }
+            match prompt.path.edit(key) {
+                Ok(true) => prompt.error = None,
+                Ok(false) => {}
+                Err(error) => prompt.error = Some(error.into()),
             }
             return UiAction::Continue;
         }
@@ -103,6 +118,7 @@ impl<S: ByteSource> Ui<S> {
                 if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) =>
             {
                 self.save_display = None;
+                self.pending_copy_prompt = None;
                 self.notice("Save canceled. Pending edits retained.");
                 UiAction::Continue
             }
@@ -119,7 +135,7 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 };
                 if !revision.matches(self.editor.document()) {
-                    self.notice("The document changed. Review the save again.");
+                    self.report_copy_error("The document changed. Review the save again.");
                     return UiAction::Continue;
                 }
                 if destination == SaveDestination::Original {
@@ -132,6 +148,15 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             _ => UiAction::Continue,
+        }
+    }
+
+    pub(super) fn report_copy_error(&mut self, error: &str) {
+        if let Some(mut prompt) = self.pending_copy_prompt.take() {
+            prompt.error = Some(super::escaped_text(error));
+            self.save_display = Some(SaveDisplay::CopyPath(prompt));
+        } else {
+            self.notice(error);
         }
     }
 }
@@ -164,6 +189,7 @@ impl Ui<FileSource> {
             }
             Err(SaveError::Canceled) => {
                 self.save_display = None;
+                self.pending_copy_prompt = None;
                 self.notice("Save canceled. Pending edits retained.");
             }
             Err(error) => self.save_failed(error),
@@ -230,6 +256,7 @@ impl Ui<FileSource> {
     pub(super) fn cancel_save(&mut self, save: &mut Option<SaveJob>) {
         *save = None;
         self.save_display = None;
+        self.pending_copy_prompt = None;
         self.notice("Save canceled. Pending edits retained.");
     }
 
@@ -244,9 +271,13 @@ impl Ui<FileSource> {
                 self.hint("Saved; edit transaction completed");
             }
             Ok(SaveCommit::Copy(path)) => {
+                if let Some(prompt) = self.pending_copy_prompt.take() {
+                    prompt.path.remember(&mut self.save_copy_history);
+                }
                 self.notice(format!("Recovery copy saved to {}", path.display()));
             }
             Err(error @ SaveError::CopyPublishedButRefreshFailed(_)) => {
+                self.pending_copy_prompt = None;
                 self.notice(error.to_string());
             }
             Err(error) => self.save_failed(error),
@@ -262,12 +293,15 @@ impl Ui<FileSource> {
         match result {
             Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(saved)),
             Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
-            Ok(CompletedWrite::Patch) => {
-                self.report_patch_export("Patch exported; source unchanged")
+            Ok(CompletedWrite::Patch) => self.complete_patch_export(),
+            Ok(CompletedWrite::Screen) => {
+                if let Some(prompt) = self.screen_export.take() {
+                    self.screen_history.remember(prompt.destination_path());
+                }
             }
-            Ok(CompletedWrite::Screen) => self.screen_export = None,
             Err(SaveError::Canceled) => match write {
                 FileWrite::Replace | FileWrite::Copy => {
+                    self.pending_copy_prompt = None;
                     self.notice("Save canceled. Pending edits retained.");
                 }
                 FileWrite::Block => self.report_export_failure("Block export canceled."),
@@ -280,7 +314,7 @@ impl Ui<FileSource> {
             Err(error) => match write {
                 FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
-                FileWrite::Patch => self.report_patch_export(error.to_string()),
+                FileWrite::Patch => self.patch_export_failed(error),
                 FileWrite::Screen => {
                     if let Some(prompt) = &mut self.screen_export {
                         prompt.report_failure(error);
