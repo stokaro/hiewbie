@@ -83,6 +83,11 @@ fn collect() -> io::Result<KeyReport> {
                 escape_pressed = false;
                 Some("bracketed paste (content omitted)".into())
             }
+            #[cfg(windows)]
+            Some(InputEvent::PasteRejected(_)) => {
+                escape_pressed = false;
+                Some("bracketed paste rejected (content omitted)".into())
+            }
             Some(InputEvent::Terminal(Event::FocusLost)) => {
                 escape_pressed = false;
                 Some("focus lost".into())
@@ -207,7 +212,7 @@ impl KeyReport {
         )?;
         writeln!(output, "Terminal family {}", terminal_family())?;
         #[cfg(windows)]
-        if self.transport == "Windows console input" {
+        if self.transport.starts_with("Windows console input") {
             writeln!(output, "Decoded events and Win32 key records")?;
         } else {
             writeln!(output, "Decoded events (console records unavailable)")?;

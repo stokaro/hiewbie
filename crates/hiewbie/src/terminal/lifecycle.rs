@@ -122,12 +122,18 @@ impl TerminalGuard {
         #[cfg(windows)]
         {
             guard.control = Some(hiewbie_windows_input::ConsoleControl::register()?);
-            guard
+            let console = guard
                 .console_state
-                .insert(hiewbie_windows_input::ConsoleState::capture())
-                .enable_vt_output();
+                .insert(hiewbie_windows_input::ConsoleState::capture());
+            console.enable_vt_output();
+            guard.input = Input::open();
+            guard.input.vt_enabled = guard.input.is_windows_console() && console.enable_vt_input();
         }
-        guard.activate(mouse, || {
+        #[cfg(windows)]
+        let bracketed = guard.input.vt_enabled;
+        #[cfg(unix)]
+        let bracketed = true;
+        guard.activate(mouse, bracketed, || {
             #[cfg(unix)]
             {
                 supports_keyboard_enhancement().unwrap_or(false)
@@ -141,10 +147,7 @@ impl TerminalGuard {
             guard.requests.check_termination()?;
         }
         #[cfg(windows)]
-        {
-            guard.input = Input::open();
-            guard.check_control()?;
-        }
+        guard.check_control()?;
         Ok(guard)
     }
 
@@ -172,14 +175,21 @@ impl TerminalGuard {
         probe_keyboard: impl FnOnce() -> bool,
     ) -> io::Result<Self> {
         let mut guard = Self::new(apply);
-        guard.activate(mouse, probe_keyboard)?;
+        guard.activate(mouse, true, probe_keyboard)?;
         Ok(guard)
     }
 
-    fn activate(&mut self, mouse: bool, probe_keyboard: impl FnOnce() -> bool) -> io::Result<()> {
+    fn activate(
+        &mut self,
+        mouse: bool,
+        bracketed: bool,
+        probe_keyboard: impl FnOnce() -> bool,
+    ) -> io::Result<()> {
         self.acquire(Mode::Raw)?;
         self.acquire(Mode::Alternate)?;
-        self.acquire(Mode::BracketedPaste)?;
+        if bracketed {
+            self.acquire(Mode::BracketedPaste)?;
+        }
         self.acquire(Mode::HiddenCursor)?;
         #[cfg(unix)]
         if probe_keyboard() {
@@ -258,7 +268,11 @@ impl TerminalGuard {
         }
         #[cfg(windows)]
         if self.input.is_windows_console() {
-            return "Windows console input";
+            return if self.input.vt_enabled {
+                "Windows console input with VT"
+            } else {
+                "Windows console input"
+            };
         }
         "legacy VT"
     }
@@ -296,7 +310,7 @@ impl TerminalGuard {
                 Ok(Some(Event::Resize(width, height)))
             }
             #[cfg(windows)]
-            Some(InputEvent::Modifier { .. }) => Ok(None),
+            Some(InputEvent::Modifier { .. } | InputEvent::PasteRejected(_)) => Ok(None),
             None => Ok(None),
         }
     }
@@ -314,7 +328,7 @@ impl TerminalGuard {
         self.requests.check_termination()?;
         signals::suspend()?;
         self.requests.check_termination()?;
-        self.activate(mouse, || keyboard)?;
+        self.activate(mouse, true, || keyboard)?;
         self.set_input_caret(caret)?;
         Ok(true)
     }

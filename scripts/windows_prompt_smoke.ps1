@@ -1,7 +1,8 @@
 # Run in a dedicated Windows test console. This replaces its clipboard.
 param(
     [Parameter(Mandatory = $true)][string] $Binary,
-    [Parameter(Mandatory = $true)][switch] $IsolatedConsole
+    [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
+    [string] $VtInputDirectory
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
@@ -37,6 +38,8 @@ public static class PromptConsole {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share,
         IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -76,6 +79,14 @@ public static class PromptConsole {
             throw error;
         }
         return handle;
+    }
+
+    public static uint InputMode() {
+        using (var input = Open("CONIN$", 0x80000000)) {
+            uint mode;
+            if (!GetConsoleMode(input, out mode)) throw LastError();
+            return mode;
+        }
     }
 
     public static string Screen() {
@@ -184,14 +195,14 @@ public static class PromptConsole {
 function Send-Key([ConsoleKey] $Key, [int] $Text = 0, [int] $Flags = 0) {
     [PromptConsole]::Key([uint16] $Key, $Text, $Flags)
 }
-function Expect-Screen([string] $Marker, [string] $Absent = '') {
+function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds = 5) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($editor.HasExited) { throw "Editor exited before showing '$Marker'." }
         $frame = [PromptConsole]::Screen()
         if ($frame.Contains($Marker) -and (!$Absent -or !$frame.Contains($Absent))) { return }
         Start-Sleep -Milliseconds 40
-    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    } while ($deadline.Elapsed.TotalSeconds -lt $Seconds)
     throw ("Timed out waiting for '{0}' (without '{1}').{2}{3}" -f $Marker, $Absent, $newline, $frame)
 }
 function Assert-Bytes([byte[]] $Expected) {
@@ -206,6 +217,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     $file = Join-Path $root $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
+    $inheritedInputMode = [PromptConsole]::InputMode()
     $primary = 'HIEWBIE PROMPT TEST CONSOLE'
     [PromptConsole]::MarkPrimary($primary)
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
@@ -221,6 +233,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
         Send-Key F10 # F10
         if (!$editor.WaitForExit(5000)) { throw 'Editor did not exit.' }
         if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
+        if ([PromptConsole]::InputMode() -ne $inheritedInputMode) { throw 'Console input mode was not restored.' }
         if (![PromptConsole]::Screen().Contains($primary)) { throw 'Primary console buffer was not restored.' }
         if ($null -eq $SavedBytes) { Assert-Unchanged } else { Assert-Bytes $SavedBytes }
     } finally {
@@ -228,6 +241,11 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
         $editor.Dispose()
     }
     Write-Output "PASS $Name"
+}
+function Send-VtFixture([int] $Number, [string] $Text) {
+    $path = Join-Path $VtInputDirectory "input-${Number}.bin"
+    [IO.File]::WriteAllBytes("$path.tmp", [Text.Encoding]::UTF8.GetBytes($Text))
+    [IO.File]::Move("$path.tmp", $path)
 }
 function Reject-ControlPaste {
     [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
@@ -253,6 +271,34 @@ $shift = 16
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-prompts-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
+    if ($VtInputDirectory) {
+        Exercise 'vt-paste.bin' ([byte[]](65,66,67)) {
+            Send-Key F4; Send-Key F2
+            Send-Key F7; Send-Key Tab 9
+            Expect-Screen 'Forward'
+            if (([PromptConsole]::InputMode() -band 0x210) -ne 0x210) {
+                throw 'VT input and mouse input must both be active during paste.'
+            }
+            $esc = [string][char]27
+            $begin = $esc + '[200~'
+            $end = $esc + '[201~'
+            Send-VtFixture 0 ($begin + 'pasted42' + $end)
+            Expect-Screen 'pasted42'
+            Send-VtFixture 1 ($begin + 'unexpected' + [char]13 + $esc + '[21~' + $end)
+            Expect-Screen 'Paste contains control characters'
+            Expect-Screen 'pasted42' 'unexpected'
+            Send-VtFixture 2 ($begin + ('89' * 16385) + [char]13 + $esc + '[21~' + $end)
+            Expect-Screen 'Paste exceeds the field limit' '' 20
+            Expect-Screen 'pasted42' '89898989'
+            Send-VtFixture 3 ($esc + 'OP')
+            Expect-Screen '[FindEdit]'
+            Send-Key Escape 27
+            Expect-Screen 'pasted42' '[FindEdit]'
+            Send-Key Escape 27
+            Expect-Screen 'vt-paste.bin' 'Forward'
+            Assert-Unchanged
+        }
+    }
     Exercise 'search-help.bin' ([byte[]](65,66,65,36)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9; Send-Key A 65

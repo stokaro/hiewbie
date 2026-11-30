@@ -71,8 +71,8 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   when an eligible field is active. The adapter copies bounded UTF-16 while the
   clipboard-owned memory is locked and closes the clipboard before validating
   it as field input. Help, history overlays, and byte entry never read the
-  clipboard. On Unix, use a terminal that sends bracketed paste. Clipboard
-  transport support and terminal-delivered paste are separate capabilities.
+  clipboard. On Unix and Windows consoles with VT input, a terminal can
+  also send bracketed paste through its input stream.
   [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
 The contextual function bar marks unavailable commands with a dash. The initial
@@ -175,10 +175,10 @@ dispatch. I in Help or the layer menu opens hiewbie's own license information.
 The menu uses ordinary navigation keys with no modified F-key dependency.
 
 The attached Windows console reader checks the head of the [console input
-queue][windows-input] for modifier records. It reads those records directly
-and delegates all other input to the locked Crossterm 0.29 Windows reader
-with a zero timeout, which processes one native record at a time. The editor
-restores the normal bar on release or a focus-loss event. Ctrl+Alt opens the
+queue][windows-input] for modifier and VT character records. It reads those
+records directly and delegates the remaining native input to the locked
+Crossterm 0.29 Windows reader with a zero timeout. The editor restores the
+normal bar on release or a focus-loss event. Ctrl+Alt opens the
 project's license in the idle editor. Enter or Esc closes the dialog. AltGr
 and Alt+numpad character input retain their own interpretation.
 
@@ -187,6 +187,17 @@ and leaves ordinary function keys for the existing decoder. A Windows Server
 Core console replay of the editor covered each held layer, release, focus loss,
 Alt+F6 dispatch, Ctrl+Alt license display, and normal exit. The input was
 injected as Win32 console records.
+
+On ConPTY, the classic input mode translates incoming VT sequences into
+ordinary keys before the editor sees them. The terminal guard enables VT input
+where the attached console supports it and restores the inherited input mode
+on exit. The adapter buffers UTF-16 packets to recognize bracketed paste and
+uses the shared Crossterm VT decoder for ordinary escapes and keyboard chords.
+ConPTY's modified F3 sequence is decoded as a key press on Windows. A lone
+Escape resolves after 35 ms if no continuation arrives. Paste payloads
+consume up to 32,768 UTF-16 code units and pass through the field's own UTF-8
+byte limit and control rules. A rejected frame consumes its remaining input
+through the closing delimiter. The Win32 clipboard shortcuts remain available.
 
 On Unix, the editor queries keyboard support inside the alternate screen.
 A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the

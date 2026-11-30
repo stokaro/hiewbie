@@ -398,6 +398,8 @@ guard and redraws the terminal after resume. Termination signals let the session
 unwind before exiting. Never require
 global keyboard monitoring to make an SSH session usable. The Windows input adapter
 reads standalone modifier transitions from the attached console's input queue.
+When the console supports VT input, it also reassembles paste frames from
+that queue before any part of the payload can be dispatched as a key.
 VT transports can open the same command layers through contextual Help.
 Mouse hit targets come from the byte and instruction cells of the last rendered
 viewport. The native adapter translates them to the shared navigation and

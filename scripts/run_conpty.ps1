@@ -6,6 +6,8 @@ param(
     [Parameter(ParameterSetName = 'Host', Mandatory = $true)][string] $Trace,
     [Parameter(ParameterSetName = 'Host')][ValidateRange(1, 300)][int] $TimeoutSeconds = 30,
     [Parameter(ParameterSetName = 'Host')][string] $RequireText = '',
+    # A test publishes each generated input file atomically when its console is ready.
+    [Parameter(ParameterSetName = 'Host')][string[]] $InputFiles = @(),
     [Parameter(ParameterSetName = 'Client', Mandatory = $true)][string] $ClientConfig
 )
 $ErrorActionPreference = 'Stop'
@@ -254,7 +256,27 @@ public static class ConPtyRunner {
         }
     }
 
-    public static uint Run(string executable, string[] args, string tracePath, int seconds) {
+    static int DeliverInput(SafeFileHandle write, string[] inputs, CancellationToken stop) {
+        using (var pipe = new FileStream(write, FileAccess.Write)) {
+            int sent = 0;
+            foreach (string path in inputs) {
+                while (!File.Exists(path)) {
+                    if (stop.WaitHandle.WaitOne(10)) return sent;
+                }
+                using (var fixture = File.OpenRead(path)) {
+                    if (fixture.Length > 128 * 1024)
+                        throw new InvalidOperationException("ConPTY input fixture exceeded 128 KiB.");
+                    fixture.CopyTo(pipe);
+                    pipe.Flush();
+                }
+                ++sent;
+            }
+            stop.WaitHandle.WaitOne();
+            return sent;
+        }
+    }
+
+    public static uint Run(string executable, string[] args, string tracePath, int seconds, string[] inputs) {
         using (var trace = File.Create(tracePath))
         using (var job = CreateJobObjectW(IntPtr.Zero, null)) {
             if (job.IsInvalid) throw LastError("Create ConPTY test job");
@@ -269,7 +291,8 @@ public static class ConPtyRunner {
                 SafeFileHandle outputRead, outputWrite;
                 if (!CreatePipe(out outputRead, out outputWrite, IntPtr.Zero, 0)) throw LastError("Create ConPTY output pipe");
                 using (outputRead)
-                using (outputWrite) {
+                using (outputWrite)
+                using (var stopInput = new CancellationTokenSource()) {
                     IntPtr console;
                     Marshal.ThrowExceptionForHR(CreatePseudoConsole(
                         new Coord { Columns = 80, Rows = 25 }, inputRead, outputWrite, 0, out console));
@@ -278,6 +301,9 @@ public static class ConPtyRunner {
                     inputRead.Dispose();
                     outputWrite.Dispose();
                     var drain = Task.Factory.StartNew(() => Drain(outputRead, trace),
+                        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    Task<int> input = inputs.Length == 0 ? null : Task.Factory.StartNew(
+                        () => DeliverInput(inputWrite, inputs, stopInput.Token),
                         CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     Exception childFailure = null;
                     uint code = 1;
@@ -288,7 +314,8 @@ public static class ConPtyRunner {
                     } finally {
                         // Close the job first to reap any remaining test descendants.
                         job.Dispose();
-                        inputWrite.Dispose();
+                        stopInput.Cancel();
+                        if (input == null) inputWrite.Dispose();
                     }
                     // Older Windows versions can block in ClosePseudoConsole.
                     // Keep reading the output throughout shutdown and bound the wait.
@@ -297,6 +324,8 @@ public static class ConPtyRunner {
                     if (!close.Join(5000) || !drain.Wait(5000))
                         throw new TimeoutException("ConPTY shutdown did not finish.", childFailure);
                     if (childFailure != null) throw childFailure;
+                    if (code == 0 && input != null && (!input.Wait(5000) || input.Result != inputs.Length))
+                        throw new InvalidOperationException("ConPTY child did not receive every input fixture.");
                     if (code == 0 && (drain.Result == 0 || drain.Result > TraceLimit))
                         throw new InvalidOperationException("ConPTY trace is missing or exceeded its 4 MiB limit.");
                     return code;
@@ -330,7 +359,10 @@ try {
         directory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath('.')
     } | ConvertTo-Json -Compress | Set-Content -LiteralPath $clientFile -Encoding UTF8
     $bootstrap = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-ClientConfig', $clientFile)
-    $status = [ConPtyRunner]::Run($windowsPowerShell, $bootstrap, $Trace, $TimeoutSeconds)
+    $inputs = @($InputFiles | ForEach-Object {
+        $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_)
+    })
+    $status = [ConPtyRunner]::Run($windowsPowerShell, $bootstrap, $Trace, $TimeoutSeconds, [string[]] $inputs)
 } catch {
     [Console]::Error.WriteLine($_.Exception.GetBaseException().Message)
     exit 1

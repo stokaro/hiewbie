@@ -255,8 +255,25 @@ pub fn read() -> std::io::Result<Event> {
         InternalEvent::Event(event) => Ok(event),
         #[cfg(unix)]
         InternalEvent::KeyWithWire(key, _) => Ok(Event::Key(key)),
-        #[cfg(unix)]
         _ => unreachable!(),
+    }
+}
+
+/// Decode one buffered sequence from a raw Windows VT input stream.
+#[cfg(windows)]
+pub fn parse_windows_vt_event(buffer: &[u8]) -> std::io::Result<Option<Event>> {
+    // ConPTY encodes modified F3 as CSI 1;<modifier>R. Windows uses the
+    // console API for cursor positions, so this stream has no cursor reply.
+    let event = match buffer {
+        [0x1b, b'[', b'1', b';', b'2'..=b'8', b'R'] => {
+            sys::vt_parse::parse_csi_modifier_key_code(buffer)
+        }
+        _ => sys::vt_parse::parse_event(buffer, true),
+    }?;
+    match event {
+        Some(InternalEvent::Event(event)) => Ok(Some(event)),
+        None => Ok(None),
+        Some(_) => Err(std::io::Error::from(std::io::ErrorKind::InvalidData)),
     }
 }
 
@@ -1484,13 +1501,10 @@ pub(crate) enum InternalEvent {
     #[cfg(unix)]
     KeyWithWire(KeyEvent, Box<[u8]>),
     /// A cursor position (`col`, `row`).
-    #[cfg(unix)]
     CursorPosition(u16, u16),
     /// The progressive keyboard enhancement flags enabled by the terminal.
-    #[cfg(unix)]
     KeyboardEnhancementFlags(KeyboardEnhancementFlags),
     /// Attributes and architectural class of the terminal.
-    #[cfg(unix)]
     PrimaryDeviceAttributes,
 }
 

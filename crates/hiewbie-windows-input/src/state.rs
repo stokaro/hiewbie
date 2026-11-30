@@ -3,9 +3,9 @@ use std::io;
 use windows_sys::Win32::{
     Foundation::HANDLE,
     System::Console::{
-        CONSOLE_CURSOR_INFO, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
-        GetConsoleCursorInfo, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        SetConsoleCursorInfo, SetConsoleMode,
+        CONSOLE_CURSOR_INFO, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_INPUT,
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleCursorInfo, GetConsoleMode, GetStdHandle,
+        STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCursorInfo, SetConsoleMode,
     },
 };
 
@@ -44,6 +44,19 @@ impl ConsoleState {
                 unsafe { SetConsoleMode(handle, vt_flags) };
             }
         }
+    }
+
+    /// Keep VT paste delimiters intact as UTF-16 records on the captured input.
+    pub fn enable_vt_input(&self) -> bool {
+        let Some((handle, _)) = self.input else {
+            return false;
+        };
+        let Some(flags) = console_mode(handle) else {
+            return false;
+        };
+        // SAFETY: The original mode is captured before this change and restored
+        // through this same handle when the terminal guard unwinds.
+        unsafe { SetConsoleMode(handle, flags | ENABLE_VIRTUAL_TERMINAL_INPUT) != 0 }
     }
 
     /// Restore the startup handles after leaving the alternate screen.

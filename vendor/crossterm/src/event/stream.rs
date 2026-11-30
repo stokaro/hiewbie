@@ -108,7 +108,6 @@ impl Stream for EventStream {
                 #[cfg(unix)]
                 Ok(InternalEvent::KeyWithWire(key, _)) => Poll::Ready(Some(Ok(Event::Key(key)))),
                 Err(e) => Poll::Ready(Some(Err(e))),
-                #[cfg(unix)]
                 _ => unreachable!(),
             },
             Ok(false) => {

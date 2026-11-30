@@ -88,14 +88,14 @@ fn reads_only_modifier_records_in_console_order() {
     assert_eq!(count as usize, records.len());
     for record in &records[..6] {
         assert!(console.wait(Duration::from_millis(100)).unwrap());
-        let head = console.inspect_head(true).unwrap();
+        let head = console.inspect_head(true, false).unwrap();
         assert_eq!(head.modifier, modifier_record(*record));
         assert_eq!(head.diagnostic, diagnostic_record(*record));
     }
-    let ordinary = console.inspect_head(true).unwrap();
+    let ordinary = console.inspect_head(true, false).unwrap();
     assert_eq!(ordinary.modifier, None);
     assert_eq!(ordinary.diagnostic, diagnostic_record(records[6]));
-    assert_eq!(console.inspect_head(false).unwrap().diagnostic, None);
+    assert_eq!(console.inspect_head(false, false).unwrap().diagnostic, None);
     assert!(console.wait(Duration::ZERO).unwrap());
     let mut remaining = INPUT_RECORD::default();
     // SAFETY: The test owns this isolated queue and the record is writable.

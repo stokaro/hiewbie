@@ -84,6 +84,16 @@ pub(super) fn browse(
                         break Action::Continue;
                     }
                 }
+                #[cfg(windows)]
+                InputEvent::PasteRejected(error) => {
+                    if let Some(input) = &mut picker.filter_input
+                        && picker.help.is_none()
+                        && input.has_caret()
+                    {
+                        input.paste(Err(error));
+                        break Action::Continue;
+                    }
+                }
                 InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                     if let Some(action) = picker.mouse(event, Instant::now()) {
                         break action;

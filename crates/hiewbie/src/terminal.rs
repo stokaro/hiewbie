@@ -420,6 +420,12 @@ fn run_session(
                     continue 'draw;
                 }
                 #[cfg(windows)]
+                Some(InputEvent::PasteRejected(error)) => {
+                    ui.clear_held_modifiers();
+                    ui.paste_data(Err(error));
+                    continue 'draw;
+                }
+                #[cfg(windows)]
                 Some(InputEvent::Modifier { held, pressed }) => {
                     ui.update_held_modifiers(held, pressed);
                     continue 'draw;
@@ -444,6 +450,8 @@ fn run_session(
                         }
                     }
                     Event::Paste(text) => {
+                        #[cfg(windows)]
+                        ui.clear_held_modifiers();
                         ui.paste(&text);
                         UiAction::Continue
                     }

@@ -279,6 +279,16 @@ $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1)
 ./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) -Arguments $argv -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED'
 ```
 
+The Windows CI step supplies four generated input files and a
+`-VtInputDirectory` for the additional Search scenario. The child publishes
+each file when its field is ready. The host writes the bytes into the ConPTY
+input pipe, exercising actual terminal delivery. The scenario uses mouse
+capture and checks accepted text, rejection of Enter and F10 inside the
+payload, rejection above the 32,768-unit transport cap, ordinary F1, and
+restoration of the inherited console input flags. The eight prompt scenarios
+and the native lifecycle regression passed on Windows x64 ConPTY with a GNU
+build. The Windows MSVC jobs record their own results.
+
 The host opens an 80 by 25 ConPTY, reads output continuously, and starts the test
 with the active console devices as its standard streams. See Microsoft's
 [ConPTY session setup](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session)

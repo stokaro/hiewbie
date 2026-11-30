@@ -31,3 +31,9 @@ the protocol even when the attributes reply is missing.
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split
 legacy Alt chord or VT prefix and preserves adjacent Escape events.
+
+On Windows, the frontend can pass a buffered Windows VT packet to the same
+parser for keyboard and mouse escape decoding. The frontend owns bracketed
+paste framing and limits. The Windows VT entry point recognizes the modified
+F3 sequence, while the Win32 reader handles the remaining native records.
+Native mouse acquisition preserves the VT input bit.

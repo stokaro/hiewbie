@@ -664,10 +664,10 @@ usual validation.
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.
 On Windows, Ctrl+V and Shift+Insert request Unicode clipboard text from
-the active field. If the terminal intercepts those keys, use Alt+V. On
-Unix, use the Paste command of a terminal that delivers bracketed paste.
-Control characters and data exceeding the active limit leave the draft and
-caret intact. Browser Goto and Search use the browser's explicit paste event
+the active field. If the terminal intercepts those keys, use Alt+V.
+On Unix and Windows consoles with VT input, the terminal's Paste command can
+also deliver bracketed data. Control characters and data exceeding the active
+limit leave the draft and caret intact. Browser Goto and Search use the browser's explicit paste event
 and validate it without submitting the form. The
 [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
