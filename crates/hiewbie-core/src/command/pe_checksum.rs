@@ -181,9 +181,12 @@ impl<S: ByteSource> super::Editor<S> {
             return Err(Error::ReadOnly);
         }
         let applied = proposal.apply(&mut self.document)?;
-        if applied && !self.is_editing() {
-            self.edit_session = Some(Arc::new(()));
-            self.insert_mode = false;
+        if applied {
+            self.interrupt_recording("A checksum repair has no portable command");
+            if !self.is_editing() {
+                self.edit_session = Some(Arc::new(()));
+                self.insert_mode = false;
+            }
         }
         Ok(applied)
     }

@@ -3,7 +3,7 @@
 use std::fmt;
 use std::num::NonZeroU8;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{
@@ -42,6 +42,21 @@ pub struct CommandInfo {
     pub description: &'static str,
     pub execution: CommandExecution,
     pub arguments: &'static [ArgumentInfo],
+}
+
+/// A frontend-independent command invocation suitable for serialization.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandRequest {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub arguments: Map<String, Value>,
+}
+
+impl CommandRequest {
+    pub fn resolve(&self) -> Result<Command, CommandRequestError> {
+        resolve_command(&self.id, &self.arguments)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -100,6 +115,7 @@ trait Argument: Sized {
     const CHOICES: &'static [&'static str] = &[];
 
     fn decode(value: &Value) -> Option<Self>;
+    fn encode(self) -> Value;
 }
 
 const fn argument<A: Argument>(name: &'static str) -> ArgumentInfo {
@@ -152,6 +168,11 @@ macro_rules! integer_argument {
             fn decode(value: &Value) -> Option<Self> {
                 Self::try_from(integer(value)?).ok()
             }
+
+            fn encode(self) -> Value {
+                // Strings preserve the full integer range in JavaScript consumers.
+                Value::String(self.to_string())
+            }
         }
     )+};
 }
@@ -171,6 +192,10 @@ impl Argument for NonZeroU8 {
     fn decode(value: &Value) -> Option<Self> {
         Self::new(u8::decode(value)?)
     }
+
+    fn encode(self) -> Value {
+        self.get().encode()
+    }
 }
 
 impl Argument for bool {
@@ -178,6 +203,10 @@ impl Argument for bool {
 
     fn decode(value: &Value) -> Option<Self> {
         value.as_bool()
+    }
+
+    fn encode(self) -> Value {
+        Value::Bool(self)
     }
 }
 
@@ -193,6 +222,10 @@ impl<A: Argument> Argument for Option<A> {
             A::decode(value).map(Some)
         }
     }
+
+    fn encode(self) -> Value {
+        self.map_or(Value::Null, Argument::encode)
+    }
 }
 
 impl Argument for FileOffset {
@@ -201,6 +234,10 @@ impl Argument for FileOffset {
     fn decode(value: &Value) -> Option<Self> {
         u64::decode(value).map(Self::new)
     }
+
+    fn encode(self) -> Value {
+        self.get().encode()
+    }
 }
 
 impl Argument for VirtualAddress {
@@ -208,6 +245,10 @@ impl Argument for VirtualAddress {
 
     fn decode(value: &Value) -> Option<Self> {
         u64::decode(value).map(Self::new)
+    }
+
+    fn encode(self) -> Value {
+        self.get().encode()
     }
 }
 
@@ -225,6 +266,10 @@ impl Argument for BlockPattern {
         }
         Self::new(&bytes[..items.len()]).ok()
     }
+
+    fn encode(self) -> Value {
+        Value::Array(self.bytes().iter().copied().map(Value::from).collect())
+    }
 }
 
 impl Argument for DisplayBaseRequest {
@@ -233,10 +278,18 @@ impl Argument for DisplayBaseRequest {
     fn decode(value: &Value) -> Option<Self> {
         Self::parse(value.as_str()?).ok()
     }
+
+    fn encode(self) -> Value {
+        Value::String(match self {
+            Self::Add(value) => format!("+0x{value:x}"),
+            Self::Subtract(value) => format!("-0x{value:x}"),
+            Self::CurrentAt(value) => format!("*0x{value:x}"),
+        })
+    }
 }
 
 macro_rules! choices {
-    ($name:ty, $kind:literal, {$($text:literal => $value:expr),+ $(,)?}) => {
+    ($name:ty, $kind:literal, {$($text:literal => $value:path),+ $(,)?}) => {
         impl Argument for $name {
             const KIND: &'static str = $kind;
             const CHOICES: &'static [&'static str] = &[$($text),+];
@@ -246,6 +299,12 @@ macro_rules! choices {
                     $($text => Some($value),)+
                     _ => None,
                 }
+            }
+
+            fn encode(self) -> Value {
+                Value::String(match self {
+                    $($value => $text,)+
+                }.to_owned())
             }
         }
     };
@@ -279,7 +338,7 @@ choices!(IntegerWidth, "integer-width", {
 
 macro_rules! command_catalog {
     ($($pattern:pat => $id:literal, $description:literal, $execution:ident,
-       [$($name:ident: $type:ty),*] => $command:expr;)+) => {
+       [$($name:ident: $type:ty => $value:expr),*] => $command:expr;)+) => {
         /// Stable semantic command catalog, independent of frontend shortcuts.
         pub const COMMANDS: &[CommandInfo] = &[$(
             CommandInfo {
@@ -293,8 +352,23 @@ macro_rules! command_catalog {
         impl Command {
             /// Persistent command identity, independent of a frontend's physical keys.
             #[must_use]
+            #[allow(unused_variables, reason = "The encoding arm uses the same pattern bindings")]
             pub const fn id(&self) -> &'static str {
                 match self {$($pattern => $id,)+}
+            }
+
+            /// Encode canonical arguments using the same schema as command resolution.
+            /// Returns None for typed values that violate the external schema.
+            #[must_use]
+            pub fn request(self) -> Option<CommandRequest> {
+                let id = self.id();
+                let arguments = match self {
+                    $($pattern => [$((
+                        stringify!($name).to_owned(),
+                        <$type as Argument>::encode($value),
+                    )),*].into_iter().collect(),)+
+                };
+                Some(CommandRequest { id: id.to_owned(), arguments })
             }
         }
 
@@ -351,40 +425,40 @@ impl<S: ByteSource> Editor<S> {
 command_catalog! {
     Command::OpenExtensions => "extensions.open", "Open the portable extension catalog", Frontend,
         [] => Command::OpenExtensions;
-    Command::RunExtension(_) => "extensions.run", "Run a validated portable extension operation", Editor,
-        [operation: Operation] => Command::RunExtension(operation);
-    Command::GotoSymbol(_) => "navigate.symbol", "Follow a file-backed symbol definition or import pointer slot", Editor,
-        [index: usize] => Command::GotoSymbol(index);
-    Command::GotoSymbolRecord(_) => "navigate.symbol-record", "Follow the backing metadata record for a symbol", Editor,
-        [index: usize] => Command::GotoSymbolRecord(index);
+    Command::RunExtension(operation) => "extensions.run", "Run a validated portable extension operation", Editor,
+        [operation: Operation => operation] => Command::RunExtension(operation);
+    Command::GotoSymbol(index) => "navigate.symbol", "Follow a file-backed symbol definition or import pointer slot", Editor,
+        [index: usize => index] => Command::GotoSymbol(index);
+    Command::GotoSymbolRecord(index) => "navigate.symbol-record", "Follow the backing metadata record for a symbol", Editor,
+        [index: usize => index] => Command::GotoSymbolRecord(index);
     Command::BeginEdit => "edit.begin", "Begin a pending byte edit transaction", Editor,
         [] => Command::BeginEdit;
     Command::DiscardEdit => "edit.discard", "Discard pending edits and leave edit mode", Editor,
         [] => Command::DiscardEdit;
-    Command::WriteByte(_) => "edit.write-byte", "Write a byte using the current input mode and advance", Editor,
-        [byte: u8] => Command::WriteByte(byte);
+    Command::WriteByte(byte) => "edit.write-byte", "Write a byte using the current input mode and advance", Editor,
+        [byte: u8 => byte] => Command::WriteByte(byte);
     Command::ToggleInsert => "edit.toggle-insert", "Switch between overwrite and insertion in Hex edit or block placement", Editor,
         [] => Command::ToggleInsert;
-    Command::InsertFill { .. } => "edit.insert-fill", "Stage a run of bytes at the cursor", Editor,
-        [length: u64, byte: u8] => Command::InsertFill { length, byte };
-    Command::DeleteBytes(_) => "edit.delete-bytes", "Stage deletion of a checked byte range at the cursor", Editor,
-        [length: u64] => Command::DeleteBytes(length);
+    Command::InsertFill { length, byte } => "edit.insert-fill", "Stage a run of bytes at the cursor", Editor,
+        [length: u64 => length, byte: u8 => byte] => Command::InsertFill { length, byte };
+    Command::DeleteBytes(length) => "edit.delete-bytes", "Stage deletion of a checked byte range at the cursor", Editor,
+        [length: u64 => length] => Command::DeleteBytes(length);
     Command::Truncate => "edit.truncate", "Stage a new file length equal to the cursor", Editor,
         [] => Command::Truncate;
     Command::DeleteBlock => "block.delete", "Stage deletion of the fixed block and enter edit mode", Editor,
         [] => Command::DeleteBlock;
-    Command::TransferBlock { transfer: BlockTransfer::Copy, .. } => "block.copy", "Copy the fixed block to the cursor using explicit placement", Editor,
-        [placement: BlockPlacement] => Command::TransferBlock { transfer: BlockTransfer::Copy, placement };
-    Command::TransferBlock { transfer: BlockTransfer::Move, .. } => "block.move", "Move the fixed block to the cursor using explicit placement", Editor,
-        [placement: BlockPlacement] => Command::TransferBlock { transfer: BlockTransfer::Move, placement };
+    Command::TransferBlock { transfer: BlockTransfer::Copy, placement } => "block.copy", "Copy the fixed block to the cursor using explicit placement", Editor,
+        [placement: BlockPlacement => placement] => Command::TransferBlock { transfer: BlockTransfer::Copy, placement };
+    Command::TransferBlock { transfer: BlockTransfer::Move, placement } => "block.move", "Move the fixed block to the cursor using explicit placement", Editor,
+        [placement: BlockPlacement => placement] => Command::TransferBlock { transfer: BlockTransfer::Move, placement };
     Command::OpenAssembly => "edit.open-assembly", "Open the assembler at the current Code edit address", Frontend,
         [] => Command::OpenAssembly;
     Command::NopInstruction => "edit.nop-instruction", "Replace the current instruction with architecture-appropriate NOPs", Editor,
         [] => Command::NopInstruction;
-    Command::OpenIntegerEdit(_) => "edit.open-integer", "Read the selected numeric field and open its editor", Frontend,
-        [editor: IntegerEditor] => Command::OpenIntegerEdit(editor);
-    Command::WriteInteger { .. } => "edit.write-integer", "Overwrite a checked fixed-width integer as one edit", Editor,
-        [offset: FileOffset, width: IntegerWidth, order: Endian, value: u64] => Command::WriteInteger { target: IntegerTarget { offset, width, order }, value };
+    Command::OpenIntegerEdit(editor) => "edit.open-integer", "Read the selected numeric field and open its editor", Frontend,
+        [editor: IntegerEditor => editor] => Command::OpenIntegerEdit(editor);
+    Command::WriteInteger { target, value } => "edit.write-integer", "Overwrite a checked fixed-width integer as one edit", Editor,
+        [offset: FileOffset => target.offset, width: IntegerWidth => target.width, order: Endian => target.order, value: u64 => value] => Command::WriteInteger { target: IntegerTarget { offset, width, order }, value };
     Command::RestoreByte => "edit.restore-byte", "Restore the source byte under the cursor without moving", Editor,
         [] => Command::RestoreByte;
     Command::RestorePreviousByte => "edit.restore-previous-byte", "Restore the previous source byte and move back to it", Editor,
@@ -401,20 +475,20 @@ command_catalog! {
         [] => Command::SelectWholeBlock;
     Command::ResizeBlock => "block.resize", "Set the active endpoint of the current block to the cursor", Editor,
         [] => Command::ResizeBlock;
-    Command::GotoBlockBoundary(_) => "block.goto-boundary", "Go to the first or last selected byte", Editor,
-        [boundary: BlockBoundary] => Command::GotoBlockBoundary(boundary);
-    Command::FillBlock(_) => "block.fill", "Check and stage a repeated pattern over the completed block", Editor,
-        [pattern: BlockPattern] => Command::FillBlock(pattern);
+    Command::GotoBlockBoundary(boundary) => "block.goto-boundary", "Go to the first or last selected byte", Editor,
+        [boundary: BlockBoundary => boundary] => Command::GotoBlockBoundary(boundary);
+    Command::FillBlock(pattern) => "block.fill", "Check and stage a repeated pattern over the completed block", Editor,
+        [pattern: BlockPattern => pattern] => Command::FillBlock(pattern);
     Command::ExportBlock => "block.export", "Request platform export of the fixed file range", Frontend,
         [] => Command::ExportBlock;
     Command::OpenBlockImport => "block.import", "Request a file range to import at the current position", Frontend,
         [] => Command::OpenBlockImport;
     Command::OpenStrings => "tools.strings", "Open bounded string collection in the current document", Frontend,
         [] => Command::OpenStrings;
-    Command::GotoString(_) => "navigate.string", "Go to a result on the current string page", Editor,
-        [index: usize] => Command::GotoString(index);
-    Command::FindStringReferences(_) => "analysis.string-references", "Find references to the address of a current string result", Editor,
-        [index: usize] => Command::FindStringReferences(index);
+    Command::GotoString(index) => "navigate.string", "Go to a result on the current string page", Editor,
+        [index: usize => index] => Command::GotoString(index);
+    Command::FindStringReferences(index) => "analysis.string-references", "Find references to the address of a current string result", Editor,
+        [index: usize => index] => Command::FindStringReferences(index);
     Command::ExportScreen => "view.export-screen", "Request a snapshot of the rendered view", Frontend,
         [] => Command::ExportScreen;
     Command::PreviewPeChecksum => "repair.pe-checksum", "Preview a PE image checksum update", Frontend,
@@ -425,70 +499,70 @@ command_catalog! {
         [] => Command::ExportPatch;
     Command::OpenCalculator => "tools.calculator", "Open the read-only 64-bit calculator: wrapping/checked arithmetic and :le/:be value reads", Frontend,
         [] => Command::OpenCalculator;
-    Command::Bookmark(BookmarkCommand::Store(_)) => "bookmark.store", "Store the current view position", Editor,
-        [top: FileOffset, column: u16] => Command::Bookmark(BookmarkCommand::Store(BookmarkViewport { top, column }));
+    Command::Bookmark(BookmarkCommand::Store(BookmarkViewport { top, column })) => "bookmark.store", "Store the current view position", Editor,
+        [top: FileOffset => top, column: u16 => column] => Command::Bookmark(BookmarkCommand::Store(BookmarkViewport { top, column }));
     Command::Bookmark(BookmarkCommand::Recall) => "bookmark.recall", "Restore the active bookmark in the current view", Editor,
         [] => Command::Bookmark(BookmarkCommand::Recall);
-    Command::Bookmark(BookmarkCommand::Select(_)) => "bookmark.select", "Select and restore a numbered bookmark in the current view", Editor,
-        [slot: NonZeroU8] => Command::Bookmark(BookmarkCommand::Select(slot.get()));
+    Command::Bookmark(BookmarkCommand::Select(slot)) => "bookmark.select", "Select and restore a numbered bookmark in the current view", Editor,
+        [slot: NonZeroU8 => NonZeroU8::new(slot)?] => Command::Bookmark(BookmarkCommand::Select(slot.get()));
     Command::Bookmark(BookmarkCommand::Delete) => "bookmark.delete", "Delete the active bookmark from the current view", Editor,
         [] => Command::Bookmark(BookmarkCommand::Delete);
     Command::Bookmark(BookmarkCommand::Clear) => "bookmark.clear", "Clear bookmarks in all views of the current document", Editor,
         [] => Command::Bookmark(BookmarkCommand::Clear);
-    Command::Move(_) => "navigate.move", "Move by a signed byte count, clamped to the document", Editor,
-        [delta: i64] => Command::Move(delta);
-    Command::Goto(_) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
-        [offset: FileOffset] => Command::Goto(offset);
-    Command::GotoDotted(_) => "navigate.dotted", "Resolve a PE section-local value or an absolute mapped address", Editor,
-        [address: u64] => Command::GotoDotted(address);
-    Command::GotoDos(_) => "navigate.dos", "Go to file-backed bytes at a DOS load-relative segment:offset", Editor,
-        [segment: u16, offset: u16] => Command::GotoDos(DosAddress { segment, offset });
-    Command::GotoVirtual(_) => "navigate.virtual", "Translate an absolute virtual address to file bytes", Editor,
-        [address: VirtualAddress] => Command::GotoVirtual(address);
+    Command::Move(delta) => "navigate.move", "Move by a signed byte count, clamped to the document", Editor,
+        [delta: i64 => delta] => Command::Move(delta);
+    Command::Goto(offset) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
+        [offset: FileOffset => offset] => Command::Goto(offset);
+    Command::GotoDotted(address) => "navigate.dotted", "Resolve a PE section-local value or an absolute mapped address", Editor,
+        [address: u64 => address] => Command::GotoDotted(address);
+    Command::GotoDos(DosAddress { segment, offset }) => "navigate.dos", "Go to file-backed bytes at a DOS load-relative segment:offset", Editor,
+        [segment: u16 => segment, offset: u16 => offset] => Command::GotoDos(DosAddress { segment, offset });
+    Command::GotoVirtual(address) => "navigate.virtual", "Translate an absolute virtual address to file bytes", Editor,
+        [address: VirtualAddress => address] => Command::GotoVirtual(address);
     Command::GotoEntry => "navigate.entry", "Go to the selected image's file-backed entry point", Editor,
         [] => Command::GotoEntry;
-    Command::GotoRegion(_) => "navigate.region", "Go to a selected file-backed section or segment", Editor,
-        [index: usize] => Command::GotoRegion(index);
-    Command::GotoFileTarget(_) => "navigate.file-target", "Visit a checked file offset and keep the view origin", Editor,
-        [offset: FileOffset] => Command::GotoFileTarget(offset);
+    Command::GotoRegion(index) => "navigate.region", "Go to a selected file-backed section or segment", Editor,
+        [index: usize => index] => Command::GotoRegion(index);
+    Command::GotoFileTarget(offset) => "navigate.file-target", "Visit a checked file offset and keep the view origin", Editor,
+        [offset: FileOffset => offset] => Command::GotoFileTarget(offset);
     Command::GotoLastSearchHit => "navigate.last-search-hit", "Go to the last recorded byte search match", Editor,
         [] => Command::GotoLastSearchHit;
-    Command::GotoStructure(_) => "navigate.structure-target", "Follow a checked metadata target in the current image generation", Editor,
-        [generation: u64, slice_offset: FileOffset, slice_length: u64, selected_slice: Option<usize>, index: usize] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
-    Command::GotoStructureRecord(_) => "navigate.structure-record", "Go to the exact backing bytes of a metadata record", Editor,
-        [generation: u64, slice_offset: FileOffset, slice_length: u64, selected_slice: Option<usize>, index: usize] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
-    Command::SelectSlice(_) => "analysis.select-slice", "Select a universal Mach-O image independently of host CPU", Editor,
-        [index: usize] => Command::SelectSlice(index);
-    Command::SetDecodeMode(_) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
-        [mode: Option<DecodeMode>] => Command::SetDecodeMode(mode);
-    Command::SetEndian(_) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,
-        [order: Option<Endian>] => Command::SetEndian(order);
+    Command::GotoStructure(reference) => "navigate.structure-target", "Follow a checked metadata target in the current image generation", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::GotoStructureRecord(reference) => "navigate.structure-record", "Go to the exact backing bytes of a metadata record", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::SelectSlice(index) => "analysis.select-slice", "Select a universal Mach-O image independently of host CPU", Editor,
+        [index: usize => index] => Command::SelectSlice(index);
+    Command::SetDecodeMode(mode) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
+        [mode: Option<DecodeMode> => mode] => Command::SetDecodeMode(mode);
+    Command::SetEndian(order) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,
+        [order: Option<Endian> => order] => Command::SetEndian(order);
     Command::OpenDisplayBase => "view.open-display-base", "Open the presentation base prompt in Hex or Code view", Frontend,
         [] => Command::OpenDisplayBase;
-    Command::SetDisplayBase(_) => "view.set-display-base", "Apply a signed presentation base or anchor the current address at a target", Editor,
-        [expression: DisplayBaseRequest] => Command::SetDisplayBase(expression);
-    Command::SetRawBase(_) => "analysis.set-raw-base", "Select raw interpretation with an explicit virtual base", Editor,
-        [address: VirtualAddress] => Command::SetRawBase(address);
-    Command::SetRaw(_) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
-        [raw: bool] => Command::SetRaw(raw);
+    Command::SetDisplayBase(expression) => "view.set-display-base", "Apply a signed presentation base or anchor the current address at a target", Editor,
+        [expression: DisplayBaseRequest => expression] => Command::SetDisplayBase(expression);
+    Command::SetRawBase(address) => "analysis.set-raw-base", "Select raw interpretation with an explicit virtual base", Editor,
+        [address: VirtualAddress => address] => Command::SetRawBase(address);
+    Command::SetRaw(raw) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
+        [raw: bool => raw] => Command::SetRaw(raw);
     Command::FindReferences => "analysis.find-references", "Find the first x86 reference to the cursor address", Editor,
         [] => Command::FindReferences;
     Command::NextReference => "analysis.next-reference", "Continue the current x86 reference search", Editor,
         [] => Command::NextReference;
     Command::ToggleReferenceAlignment => "analysis.toggle-reference-alignment", "Toggle between instruction and byte alignment for reference searches", Editor,
         [] => Command::ToggleReferenceAlignment;
-    Command::FollowBranch(_) => "navigate.follow-branch", "Follow a numbered direct destination from freshly decoded bytes", Editor,
-        [index: usize] => Command::FollowBranch(index);
+    Command::FollowBranch(index) => "navigate.follow-branch", "Follow a numbered direct destination from freshly decoded bytes", Editor,
+        [index: usize => index] => Command::FollowBranch(index);
     Command::ReturnBranch => "navigate.return-branch", "Restore the position before a branch or cycle through reference hits", Editor,
         [] => Command::ReturnBranch;
     Command::ReturnNavigation => "navigate.return", "Return from the latest available view navigation", Editor,
         [] => Command::ReturnNavigation;
-    Command::MoveCode(_) => "navigate.code", "Advance decoded instructions or retrace visited boundaries", Editor,
-        [delta: i32] => Command::MoveCode(delta);
+    Command::MoveCode(delta) => "navigate.code", "Advance decoded instructions or retrace visited boundaries", Editor,
+        [delta: i32 => delta] => Command::MoveCode(delta);
     Command::ResyncCode => "analysis.resynchronize", "Restart decoding at the current file offset", Editor,
         [] => Command::ResyncCode;
-    Command::SetMode(_) => "view.set-mode", "Select the Hex, Text, or Code view", Editor,
-        [mode: ViewMode] => Command::SetMode(mode);
+    Command::SetMode(mode) => "view.set-mode", "Select the Hex, Text, or Code view", Editor,
+        [mode: ViewMode => mode] => Command::SetMode(mode);
     Command::CycleMode => "view.cycle-mode", "Cycle through Text, Hex, and Code views", Editor,
         [] => Command::CycleMode;
     Command::BrowseFiles => "file.browse", "Open the file selection dialog from view mode", Frontend,
@@ -540,6 +614,9 @@ mod tests {
                 panic!("schema entry {} failed to decode: {error}", info.id)
             });
             assert_eq!(resolved.id(), info.id);
+            let encoded = serde_json::to_vec(&resolved.request().unwrap()).unwrap();
+            let request: CommandRequest = serde_json::from_slice(&encoded).unwrap();
+            assert_eq!(request.resolve().unwrap(), resolved, "{}", info.id);
         }
     }
 

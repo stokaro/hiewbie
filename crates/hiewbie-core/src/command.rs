@@ -53,6 +53,7 @@ mod block_transfer;
 mod catalog;
 mod integer_edit;
 mod pe_checksum;
+mod script;
 
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
@@ -60,11 +61,12 @@ use block_transfer::PendingTransfer;
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use block_import::BlockImportPlan;
 pub use catalog::{
-    ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo,
+    ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, NamedCommandError, command_info, resolve_command,
 };
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
+pub use script::{CommandScript, MAX_SCRIPT_BYTES};
 
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -208,6 +210,7 @@ pub struct Editor<S: ByteSource> {
     bookmarks: Bookmarks,
     navigation: NavigationHistory,
     display_base: DisplayBase,
+    recording: Option<script::Recording>,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -230,6 +233,7 @@ impl<S: ByteSource> Editor<S> {
             bookmarks: Bookmarks::default(),
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
+            recording: None,
         }
     }
 
@@ -611,6 +615,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
+        self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.pending = None;
         self.navigation.search_origin = Some(self.navigation_position());
         self.search
@@ -618,6 +623,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {
+        self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.pending = None;
         let repeat =
             self.search
@@ -793,6 +799,34 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn dispatch(&mut self, command: Command) -> Result<Effect, Error> {
+        if self.is_recording()
+            && matches!(
+                command,
+                Command::Save
+                    | Command::SaveCopy
+                    | Command::BrowseFiles
+                    | Command::FileNavigation(_)
+            )
+        {
+            return Err(analysis_error(
+                "Stop the recording before saving or switching files",
+            ));
+        }
+        // Internal dispatches (for example resolving a virtual address to a
+        // file offset) represent the outer command's implementation detail.
+        let mut recording = self.recording.take();
+        let result = self.dispatch_command(command);
+        if result.is_ok()
+            && !matches!(command, Command::FillBlock(_))
+            && let Some(recording) = &mut recording
+        {
+            recording.accept(command);
+        }
+        self.recording = recording;
+        result
+    }
+
+    fn dispatch_command(&mut self, command: Command) -> Result<Effect, Error> {
         let origin = matches!(
             command,
             Command::GotoVirtual(_)

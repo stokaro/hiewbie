@@ -5,15 +5,11 @@ use std::path::Path;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{
-    COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, Document, Editor, Effect,
-    FileOffset, MAX_READ_BYTES, command_info, resolve_command,
+    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
+    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::Serialize;
 
-const MAX_SCRIPT_BYTES: usize = 512 * 1024;
-const MAX_STEPS: usize = 256;
-const MAX_INSPECT_BYTES: usize = 4096;
 const BACKGROUND_STEP_BYTES: usize = 64 * 1024;
 const MAX_BACKGROUND_STEPS: usize = 256;
 
@@ -53,31 +49,6 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
     Ok(())
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Script {
-    schema_version: u32,
-    #[serde(default)]
-    read_only: bool,
-    commands: Vec<Request>,
-    inspect: Option<Inspect>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Request {
-    id: String,
-    #[serde(default)]
-    arguments: Map<String, Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Inspect {
-    offset: u64,
-    length: usize,
-}
-
 #[derive(Serialize)]
 struct ReplayReport {
     schema_version: u32,
@@ -91,7 +62,7 @@ struct ReplayReport {
     bytes: Option<Vec<u8>>,
 }
 
-fn read_script(path: &Path) -> Result<Script, String> {
+pub(super) fn read_script(path: &Path) -> Result<CommandScript, String> {
     let file =
         FileSource::open(path).map_err(|error| format!("cannot open command script: {error}"))?;
     let mut document = Document::new(file);
@@ -109,7 +80,7 @@ fn read_script(path: &Path) -> Result<Script, String> {
             return Err("command script ended early".into());
         }
     }
-    serde_json::from_slice(&input).map_err(|error| format!("invalid command script: {error}"))
+    CommandScript::decode(&input)
 }
 
 fn advance_background(
@@ -141,45 +112,36 @@ pub(super) fn replay(
     output: &mut impl Write,
 ) -> Result<(), String> {
     let script = read_script(script_path)?;
-    if script.schema_version != COMMAND_SCHEMA_VERSION {
-        return Err(format!(
-            "unsupported command script schema {}",
-            script.schema_version
-        ));
-    }
-    if script.commands.len() > MAX_STEPS {
-        return Err("command script exceeds 256 commands".into());
-    }
-    if script
-        .inspect
-        .as_ref()
-        .is_some_and(|inspect| inspect.length > MAX_INSPECT_BYTES)
-    {
-        return Err("command script inspection exceeds 4096 bytes".into());
-    }
-    let commands = script
-        .commands
-        .iter()
-        .enumerate()
-        .map(|(index, request)| {
-            let at = index + 1;
-            let info = command_info(&request.id)
-                .ok_or_else(|| format!("command {at}: unknown command ID"))?;
-            if info.execution == CommandExecution::Frontend {
-                return Err(format!("command {at}: {} requires a frontend", info.id));
-            }
-            resolve_command(info.id, &request.arguments)
-                .map_err(|error| format!("command {at} ({}): {error}", info.id))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let commands = script.prepare()?;
 
     let source = FileSource::open(source_path)
         .map_err(|error| format!("cannot open input document: {error}"))?;
     let mut editor = Editor::new(Document::new(source), script.read_only);
+    if let Some(initial) = &script.initial {
+        editor = editor.with_hiew_x86_decode();
+        let (mode, offset) = initial.validate(&mut editor)?;
+        for command in [
+            hiewbie_core::Command::SetMode(mode),
+            hiewbie_core::Command::Goto(offset),
+        ] {
+            editor
+                .dispatch(command)
+                .map_err(|error| error.to_string())?;
+        }
+    }
     let mut remaining = MAX_BACKGROUND_STEPS;
     for (index, &command) in commands.iter().enumerate() {
         let at = index + 1;
-        match editor.dispatch(command) {
+        let effect = match command {
+            Command::TransferBlock {
+                transfer,
+                placement,
+            } => editor
+                .start_block_transfer(transfer, placement)
+                .map(|()| Effect::None),
+            _ => editor.dispatch(command),
+        };
+        match effect {
             Ok(
                 Effect::None
                 | Effect::RestoreBookmark(_)

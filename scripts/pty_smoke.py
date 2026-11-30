@@ -1680,6 +1680,52 @@ def named_command_index(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(expected))
 
 
+def macro_recording(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "macro-input.bin"
+    original = b"ABCD"
+    path.write_bytes(original)
+    destination = directory / "recording.json"
+    with PtySession(binary, path, "semantic macro round trip") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F1 + b".", "Start recording", expect_output=b"Recording commands")
+        session.send(F5 + b"1\r", "Capture a completed address prompt")
+        session.send(F3 + b"FE", "Record the accepted byte")
+        session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
+        session.send(F1 + b"-", "Open Macros", expect_output=b"Macros")
+        session.send(b"i", "Inspect the first command without replaying it", expect_output=b"navigate.file-target")
+        session.send(ESC, "Return to Macros")
+        session.send(b"srecording.json\r", "Save the recording to a new path")
+        if not destination.is_file():
+            session.fail("the recording was not saved")
+        session.send(ESC, "Close the macro manager")
+        session.send(ESC, "Discard the original staged edit")
+        session.expect_file(original)
+        session.send(F1 + b"-dlrecording.json\r", "Clear memory and reload the saved recording")
+        session.send(b"p", "Replay the loaded macro into an ordinary edit", expect_output=b"3 commands")
+        session.expect_file(original)
+        session.send(F9, "Save the replayed edit explicitly", commit_path=path)
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"A\xfeCD")
+
+    script = json.loads(destination.read_text())
+    ids = [step["id"] for step in script["commands"]]
+    if ids != ["navigate.file-target", "edit.begin", "edit.write-byte"]:
+        raise SmokeFailure(f"unexpected recorded commands: {ids!r}")
+    script["inspect"] = {"offset": 0, "length": len(original)}
+    destination.write_text(json.dumps(script))
+    identical = directory / "independent.bin"
+    identical.write_bytes(original)
+    result = subprocess.run(
+        [binary, "--replay-commands", destination, identical],
+        capture_output=True, check=True, timeout=10,
+    )
+    replay = json.loads(result.stdout)
+    if replay["bytes"] != list(b"A\xfeCD") or identical.read_bytes() != original:
+        raise SmokeFailure("headless replay differs from the terminal recording")
+
+
 def kitty_modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
@@ -3025,6 +3071,8 @@ def main() -> int:
             print("PASS: Esc restores opening mtime and F10 keeps save mtime")
             modifier_help(binary, root / "modifier-help")
             named_command_index(binary, root / "named-command-index")
+            macro_recording(binary, root / "macro-recording")
+            print("PASS: native macro recording, reloadable schema, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")

@@ -200,6 +200,9 @@ impl MouseMap {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn mouse(&mut self, event: MouseEvent) -> Option<UiAction> {
+        if self.macro_replay.is_some() {
+            return None;
+        }
         self.mouse_at(event, Instant::now())
     }
 
@@ -301,7 +304,12 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             self.dialog,
-            Some(Dialog::KeyHints(_) | Dialog::CommandIndex(_) | Dialog::License(_))
+            Some(
+                Dialog::KeyHints(_)
+                    | Dialog::CommandIndex(_)
+                    | Dialog::Macro(_)
+                    | Dialog::License(_)
+            )
         ) {
             return matches!(
                 self.shortcut_pointer.gesture(event, now),

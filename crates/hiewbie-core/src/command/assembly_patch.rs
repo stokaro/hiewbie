@@ -182,6 +182,7 @@ impl<S: ByteSource> Editor<S> {
         self.document
             .overwrite(patch.range.offset, &patch.replacement)?;
         self.cursor = self.clamp(patch.range.offset.get() + patch.replacement.len() as u64);
+        self.interrupt_recording("An assembled patch has no portable command");
         Ok(())
     }
 

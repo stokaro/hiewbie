@@ -12,6 +12,7 @@ use super::Editor;
 #[derive(Debug)]
 pub(super) struct PendingTransfer {
     job: BlockTransferJob,
+    transfer: BlockTransfer,
     mode: ViewMode,
     decode_profile: Option<DecodeMode>,
 }
@@ -59,6 +60,7 @@ impl<S: ByteSource> Editor<S> {
         let decode_profile = self.decode_mode_override();
         self.block_transfer = job.map(|job| PendingTransfer {
             job,
+            transfer,
             mode: self.mode,
             decode_profile,
         });
@@ -101,6 +103,10 @@ impl<S: ByteSource> Editor<S> {
                 if let Some(destination) = result {
                     self.accept_block_transfer(pending.job.placement, destination);
                 }
+                self.record_completed(super::Command::TransferBlock {
+                    transfer: pending.transfer,
+                    placement: pending.job.placement,
+                });
                 Ok(Some(result.is_some()))
             }
         }

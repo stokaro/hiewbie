@@ -618,6 +618,8 @@ const CODE_MORE: &[Entry] = &[
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[
+    key("Ctrl-., . in Help", "Start or stop macro recording"),
+    key("Ctrl--, - in Help", "Manage recorded macros"),
     section(20, "Bookmarks"),
     key("+", "Save the current screen"),
     key("-", "Restore the active bookmark"),

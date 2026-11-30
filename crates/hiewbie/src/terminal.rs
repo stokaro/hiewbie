@@ -16,6 +16,7 @@ mod key_hints;
 mod key_report;
 mod lifecycle;
 mod logical_section;
+mod macros;
 mod mouse;
 mod patches;
 mod pe_checksum;
@@ -207,7 +208,8 @@ fn run_session(
         let action = loop {
             let timeout = if ui.screen_export.is_some() {
                 Duration::from_millis(100)
-            } else if ui.strings_scanning()
+            } else if ui.macro_replay.is_some()
+                || ui.strings_scanning()
                 || ui.logical_section_decoding()
                 || ui.checksum_scanning()
                 || ui.editor.block_fill_position().is_some()
@@ -493,6 +495,10 @@ fn advance_session(
 ) -> bool {
     if ui.screen_export.is_some() {
         return false;
+    }
+    if ui.macro_replay.is_some() {
+        ui.advance_macro();
+        return true;
     }
     let changed_save = match ui.progress_save(save) {
         SaveAdvance::Idle => false,
@@ -840,6 +846,7 @@ enum Dialog {
     Help(Help),
     KeyHints(key_hints::KeyHints),
     CommandIndex(Box<command_index::CommandIndex>),
+    Macro(macros::MacroPanel),
     License(key_hints::LicenseReturn),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
@@ -859,6 +866,8 @@ struct Ui<S: ByteSource> {
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
+    recorded_macro: Option<hiewbie_core::CommandScript>,
+    macro_replay: Option<macros::Replay>,
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
     held_modifiers: KeyModifiers,
@@ -914,6 +923,8 @@ impl<S: ByteSource> Ui<S> {
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
+            recorded_macro: None,
+            macro_replay: None,
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
             held_modifiers: KeyModifiers::empty(),
@@ -1252,6 +1263,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
             }
             Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
+            Some(Dialog::Macro(panel)) => panel.paste_limit(),
             _ => None,
         };
         let Some(result) = clipboard::request(key, limit, read) else {
@@ -1266,6 +1278,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn paste_data(&mut self, data: Result<&str, &'static str>) {
+        if self.macro_replay.is_some() {
+            return;
+        }
         self.mouse_map.reset_block_clicks();
         if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
             self.reject_paste();
@@ -1285,6 +1300,7 @@ impl<S: ByteSource> Ui<S> {
                     .map(str::to_owned);
             }
             Some(Dialog::CommandIndex(index)) => index.paste(data),
+            Some(Dialog::Macro(panel)) => panel.paste(data),
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
@@ -1375,6 +1391,12 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             };
         }
+        if self.macro_replay.is_some() {
+            if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                self.cancel_macro();
+            }
+            return UiAction::Continue;
+        }
         if self.save_display.is_some() {
             return self.save_key(key);
         }
@@ -1456,6 +1478,14 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 self.dialog_key(key)
             };
+        }
+        if is_control_char(key, '.') {
+            self.toggle_recording();
+            return UiAction::Continue;
+        }
+        if is_control_char(key, '-') {
+            self.dialog = Some(Dialog::Macro(macros::MacroPanel::Manage));
+            return UiAction::Continue;
         }
         if key.modifiers.is_empty()
             && let Some(action) = self.plain_function(key.code)
@@ -2076,6 +2106,10 @@ impl<S: ByteSource> Ui<S> {
                 self.text_encoding_key(picker, key);
                 UiAction::Continue
             }
+            Dialog::Macro(panel) => {
+                self.shortcut_pointer.reset();
+                self.macro_key(panel, key)
+            }
             Dialog::CommandIndex(index) => {
                 self.shortcut_pointer.reset();
                 self.command_index_key(index, key)
@@ -2152,6 +2186,10 @@ impl<S: ByteSource> Ui<S> {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {
                     (KeyCode::Tab, KeyModifiers::NONE) => self.open_key_hints(help),
+                    (KeyCode::Char('.'), KeyModifiers::NONE) => self.toggle_recording(),
+                    (KeyCode::Char('-'), KeyModifiers::NONE) => {
+                        self.dialog = Some(Dialog::Macro(macros::MacroPanel::Manage));
+                    }
                     (KeyCode::Char('/'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::CommandIndex(Box::new(
                             command_index::CommandIndex::new(command_index::IndexReturn::Help(

@@ -360,6 +360,13 @@ export dialogs supply their function slots and local key actions from the
 same bindings. A nested Help or history panel controls its own keys and
 hides the underlying bar when those commands are unavailable.
 
+The portable command schema also encodes the accepted command arguments for
+native recording. A recorder observes successful outer dispatches and completed
+background edits. Replay validates the script and its recorded source sample up
+front, dispatches commands through the editor, and retains completed steps in
+the ordinary edit transaction. Native playback yields to the event loop between
+steps. File saving remains an explicit action outside the script.
+
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. On Unix, the adapter

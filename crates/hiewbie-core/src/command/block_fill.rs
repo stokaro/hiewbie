@@ -131,6 +131,7 @@ impl<S: ByteSource> Editor<S> {
             self.document.stage_pattern(fill.range, fill.pattern)?;
             self.edit_session = Some(Arc::new(()));
         }
+        self.record_completed(super::Command::FillBlock(fill.pattern));
         Ok(BlockFillProgress::Complete {
             changed: fill.changed,
         })

@@ -239,6 +239,10 @@ impl<S: ByteSource> Ui<S> {
                 render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
                 Some(self.render_command_index(frame, area, index))
             }
+            Some(Dialog::Macro(panel)) => {
+                render_wide_function_bar(frame, row(area, area.height - 1), &[""; 12], &[], false);
+                Some(self.render_macros(frame, area, panel))
+            }
             Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
             _ => None,
         };
@@ -418,6 +422,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Help(_)
                 | Dialog::KeyHints(_)
                 | Dialog::CommandIndex(_)
+                | Dialog::Macro(_)
                 | Dialog::License(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)

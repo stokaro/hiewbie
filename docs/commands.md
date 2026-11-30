@@ -179,8 +179,41 @@ JSON null or omission. The top-level inspection offset is a JSON integer.
 One replay allows up to 512 KiB of input JSON, 256 commands, 4096 inspected
 bytes, and 256 combined background steps. It reports an error if a limit
 is exceeded. The browser Commands panel accepts named requests for its supported editor
-operations and uses local controls for picker and download effects. Terminal
-macro recording remains separate.
+operations and uses local controls for picker and download effects.
+
+### Semantic macros
+
+Start or stop recording with Ctrl+Period. In terminals that intercept the chord,
+use F1 then `.`. Start with a clean document in view mode. A byte edit records
+the completed byte, and the address prompt records the resolved navigation
+command. Canceling a draft or typing only one Hex digit adds no command.
+Completed block fills and transfers record their accepted arguments. Finish the
+recording before saving the binary or switching files.
+
+Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
+inspect commands and arguments, S to save a new JSON file, L to load it, P to
+play it, or D to clear the in-memory recording. Saving a recording requires a
+new destination. Loading validates the schema and command arguments before
+replacing the in-memory recording. Recorded files use the same schema as
+`--replay-commands`.
+
+A recording carries the starting mode, file offset, file length, and a SHA-256
+sample of the first 64 bytes and up to 64 bytes around the starting offset.
+Playback checks these preconditions before moving or editing. Changes outside
+the sampled ranges may still match. Decoding overrides, prior bookmarks,
+search histories, and other open panels are session state. Workflows depending
+on them still need portable initial state or commands that establish it.
+
+Playback accepts 256 commands and caps script files at 512 KiB. Commands that
+require a frontend effect, including writing the inspected file, fail script
+validation. Escape cancels pending work. If playback fails or is canceled,
+completed steps stay pending under the normal undo and discard rules. Use F9
+explicitly to save pending edits. The headless driver never writes the binary.
+
+Portable recording files are hiewbie JSON. Legacy HIEW macro serialization,
+startup playback inside the interactive editor, browser macro playback,
+renaming and reordering in the manager, and recording committed assembly,
+checksum repair, file import, and byte searches remain open.
 
 ### Modification time on exit
 

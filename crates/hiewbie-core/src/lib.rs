@@ -37,9 +37,10 @@ pub use block::{
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport};
 pub use command::{
     ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
-    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequestError,
-    Editor, Effect, FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, NamedCommandError,
-    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ViewMode, command_info, resolve_command,
+    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
+    CommandRequestError, CommandScript, Editor, Effect, FileNavigation, IntegerEditor,
+    IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress,
+    PeChecksumProposal, PeChecksumRun, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

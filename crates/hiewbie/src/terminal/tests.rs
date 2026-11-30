@@ -5115,6 +5115,43 @@ fn command_index_preserves_pending_input_and_native_confirmations() {
 }
 
 #[test]
+fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
+    let script = serde_json::json!({
+        "schema_version": 1,
+        "commands": [
+            {"id": "edit.begin"},
+            {"id": "edit.write-byte", "arguments": {"byte": 254}},
+            {"id": "edit.delete-bytes", "arguments": {"length": 99}},
+            {"id": "edit.write-byte", "arguments": {"byte": 255}}
+        ]
+    });
+    for cancel in [true, false] {
+        let mut ui = ui(b"ABCD");
+        ui.recorded_macro =
+            Some(hiewbie_core::CommandScript::decode(script.to_string().as_bytes()).unwrap());
+        key(&mut ui, KeyCode::F(1));
+        key(&mut ui, KeyCode::Char('-'));
+        key(&mut ui, KeyCode::Char('p'));
+        assert!(ui.macro_replay.is_some());
+        ui.advance_macro();
+        ui.advance_macro();
+        if cancel {
+            key(&mut ui, KeyCode::Esc);
+            assert!(ui.message.contains("Macro canceled"));
+        } else {
+            ui.advance_macro();
+            assert!(ui.message.contains("Command 3 (edit.delete-bytes)"));
+        }
+        assert!(ui.macro_replay.is_none());
+        assert!(ui.editor.is_editing());
+        assert_eq!(bytes(&mut ui), b"\xfeBCD");
+        assert_eq!(ui.editor.document().source().as_slice(), b"ABCD");
+        control(&mut ui, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
 fn license_and_modifier_menu_restore_pending_hex_input() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
 
