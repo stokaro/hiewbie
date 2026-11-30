@@ -2927,6 +2927,74 @@ fn search_cells_show_both_representations_direction_and_context() {
 }
 
 #[test]
+fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
+    use ratatui::style::Color;
+
+    let mut ui = ui(b"-A-A");
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let slot_color = |terminal: &Terminal<TestBackend>, slot: usize| {
+        let label = (slot - 1) * 8 + 2;
+        terminal.backend().buffer().content[24 * 80 + label].fg
+    };
+    key(&mut ui, KeyCode::F(7));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(slot_color(&terminal, 4), Color::DarkGray);
+    assert_eq!(slot_color(&terminal, 5), Color::DarkGray);
+    key(&mut ui, KeyCode::F(5));
+    assert!(screen(&mut ui, 80, 25).contains("No match recorded for the current document bytes"));
+
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    control(&mut ui, KeyCode::Char('k'));
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(slot_color(&terminal, 4), Color::Black);
+    assert_eq!(slot_color(&terminal, 5), Color::Black);
+    type_text(&mut ui, "42");
+    key(&mut ui, KeyCode::PageDown);
+    let overlay = screen(&mut ui, 80, 25);
+    assert!(overlay.contains("History"));
+    assert!(!overlay.lines().last().unwrap().contains("Direct"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "42" && search.caret() == 2));
+    let restored = screen(&mut ui, 80, 25);
+    assert!(restored.contains("[Forward"));
+    assert!(restored.lines().last().unwrap().contains("2Direct"));
+    key(&mut ui, KeyCode::F(4));
+    assert!(screen(&mut ui, 80, 25).contains("•Block"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), b"-A-A");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn block_export_reports_an_unavailable_file_chooser_without_exiting_the_prompt() {
+    use ratatui::style::Color;
+
+    let mut ui = ui(b"ABCD");
+    control(&mut ui, KeyCode::Char('k'));
+    key(&mut ui, KeyCode::F(2));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cell = &terminal.backend().buffer().content[24 * 80 + 66];
+    assert_eq!(cell.symbol(), "F");
+    assert_eq!(cell.fg, Color::DarkGray);
+
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert!(matches!(ui.dialog, Some(Dialog::BlockWrite(_))));
+    assert!(screen(&mut ui, 80, 25).contains("Type the output file path directly"));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn search_keeps_exact_hex_separate_and_rejects_unconvertible_input() {
     let mut ui = ui(b"ABC abc AbC\xff");
     key(&mut ui, KeyCode::F(7));

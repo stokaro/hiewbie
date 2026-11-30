@@ -38,6 +38,7 @@ mod clipboard;
 mod field;
 mod file_history;
 mod file_picker;
+mod modal_keys;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -770,6 +771,13 @@ enum ModeChoice {
     Hex,
     Code,
 }
+
+const MODE_KEYS: &[modal_keys::Binding<Command>] = &[
+    modal_keys::Binding::new(1, "Text", Command::SetMode(ViewMode::Text)),
+    modal_keys::Binding::new(2, "Hex", Command::SetMode(ViewMode::Hex)),
+    modal_keys::Binding::new(3, "Decode", Command::SetMode(ViewMode::Code)),
+    modal_keys::Binding::new(4, "Next", Command::CycleMode),
+];
 
 impl ModeChoice {
     const ALL: [Self; 3] = [Self::Text, Self::Hex, Self::Code];
@@ -2136,25 +2144,23 @@ impl<S: ByteSource> Ui<S> {
                         (KeyCode::Down, ModeChoice::Hex) => ModeChoice::Code,
                         _ => picker.selected,
                     };
-                    if key.code == KeyCode::F(4) {
-                        self.dispatch(Command::CycleMode);
-                        self.hint(format!("{} view selected", self.editor.mode()));
-                        return UiAction::Continue;
-                    }
-                    let mode = match key.code {
-                        KeyCode::F(1) => Some(ViewMode::Text),
-                        KeyCode::F(2) => Some(ViewMode::Hex),
-                        KeyCode::F(3) => Some(ViewMode::Code),
-                        KeyCode::Enter => Some(match picker.selected {
+                    let command = if key.code == KeyCode::Enter {
+                        Some(Command::SetMode(match picker.selected {
                             ModeChoice::Text => ViewMode::Text,
                             ModeChoice::Hex => ViewMode::Hex,
                             ModeChoice::Code => ViewMode::Code,
-                        }),
-                        _ => None,
+                        }))
+                    } else {
+                        modal_keys::action(MODE_KEYS, key).and_then(Result::ok)
                     };
-                    if let Some(mode) = mode {
-                        self.dispatch(Command::SetMode(mode));
-                        self.hint(format!("{mode} view selected; cursor unchanged"));
+                    if let Some(command) = command {
+                        self.dispatch(command);
+                        let mode = self.editor.mode();
+                        if command == Command::CycleMode {
+                            self.hint(format!("{mode} view selected"));
+                        } else {
+                            self.hint(format!("{mode} view selected; cursor unchanged"));
+                        }
                         return UiAction::Continue;
                     }
                 }

@@ -10,6 +10,7 @@ use ratatui::widgets::Paragraph;
 use super::field::{Field, History, HistoryMenu, check_paste};
 use super::help::{Help, HelpTopic};
 use super::hex_view::pc_glyph;
+use super::modal_keys::{self, Binding};
 use super::render::{PANEL, dialog_surface, render_edit_field, row};
 use super::{Dialog, Ui, escaped_text, is_control_char};
 
@@ -40,7 +41,17 @@ impl Default for Calculator {
     }
 }
 
+const CALCULATOR_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
+
 impl Calculator {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.has_caret() {
+            CALCULATOR_KEYS
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn reopen(&mut self) {
         self.expression.move_to_end();
         self.error = None;
@@ -101,7 +112,7 @@ impl<S: ByteSource> Ui<S> {
                         calculator.history.remember(expression);
                     }
                 }
-                (KeyCode::F(1), KeyModifiers::NONE) => {
+                _ if modal_keys::action(calculator.functions(), key).is_some() => {
                     calculator.help = Some(Help::new(HelpTopic::Calculator));
                 }
                 (KeyCode::PageDown, KeyModifiers::NONE) => {

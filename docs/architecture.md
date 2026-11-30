@@ -346,8 +346,11 @@ reads the selected INI once and supplies the table to each opened document.
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
 against the active document state. The modifier bar and the executable
 index use that resolver. The regular document bar uses the plain layer.
-The terminal keeps the modal input boundary ahead of document dispatch so
-a dialog can consume its local function keys, Enter, and Escape.
+The terminal keeps the modal input boundary ahead of document dispatch.
+The mode, line-feed, search, calculator, encoding, assembler, integer, and
+export dialogs supply their function slots and local key actions from the
+same bindings. A nested Help or history panel controls its own keys and
+hides the underlying bar when those commands are unavailable.
 
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired

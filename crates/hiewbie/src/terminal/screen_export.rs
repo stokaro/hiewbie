@@ -8,7 +8,8 @@ use ratatui::layout::Rect;
 use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 
-use super::render::{PANEL, dialog_surface, render_full_function_bar, render_input_field, row};
+use super::modal_keys::{self, Bar, Binding};
+use super::render::{PANEL, dialog_surface, render_input_field, row};
 use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text};
 
 const MAX_PATH_BYTES: usize = 4096;
@@ -110,6 +111,8 @@ pub(super) enum ScreenKey {
     Save,
 }
 
+const FORMAT_KEYS: &[Binding<()>] = &[Binding::new(2, "Format", ())];
+
 impl ScreenPrompt {
     pub(super) fn new(snapshot: Snapshot) -> Self {
         Self {
@@ -118,6 +121,14 @@ impl ScreenPrompt {
             path: String::new(),
             error: None,
             overwrite: None,
+        }
+    }
+
+    fn functions(&self) -> &'static [Binding<()>] {
+        if self.overwrite.is_none() {
+            FORMAT_KEYS
+        } else {
+            &[]
         }
     }
 
@@ -139,7 +150,7 @@ impl ScreenPrompt {
         match key.code {
             KeyCode::Enter if self.path.is_empty() => return ScreenKey::Cancel,
             KeyCode::Enter => return ScreenKey::Save,
-            KeyCode::F(2) => {
+            _ if modal_keys::action(self.functions(), key).is_some() => {
                 self.format = match self.format {
                     Format::Hiew => Format::Utf8,
                     Format::Utf8 => Format::Hiew,
@@ -201,11 +212,7 @@ impl ScreenPrompt {
         let body = dialog_surface(frame, area, 68, 7, title, PANEL);
         if area.height > 0 {
             let bar = row(area, area.height - 1);
-            let mut labels = [""; 12];
-            if self.overwrite.is_none() {
-                labels[1] = "Format";
-            }
-            render_full_function_bar(frame, bar, &labels, &[]);
+            modal_keys::render(frame, bar, self.functions(), Bar::Wide);
         }
         if body.height == 0 || body.width <= 6 {
             return;

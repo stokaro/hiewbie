@@ -1,3 +1,4 @@
+use super::modal_keys::{self, Binding};
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -56,7 +57,36 @@ impl SearchQuery {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SearchFunction {
+    Help,
+    Direction,
+    Area,
+    LastHit,
+}
+
 impl SearchDialog {
+    pub(super) fn functions(
+        &self,
+        has_block: bool,
+        has_last_hit: bool,
+    ) -> [Binding<SearchFunction>; 4] {
+        use SearchFunction::*;
+
+        [
+            Binding::new(1, "Help", Help),
+            Binding::new(2, "Direct", Direction),
+            Binding::new(4, "Area", Area).disabled_if(
+                self.scope.is_none() && !has_block,
+                "Finish marking a block with * before selecting its area",
+            ),
+            Binding::new(5, "GoLast", LastHit).disabled_if(
+                !has_last_hit,
+                "No match recorded for the current document bytes",
+            ),
+        ]
+    }
+
     fn request(&self) -> Result<(SearchRequest, SearchQuery), String> {
         let query = match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => SearchQuery::Mapped {
@@ -285,6 +315,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn search_key(&mut self, mut dialog: SearchDialog, key: KeyEvent) {
+        let block = self
+            .editor
+            .block_selection()
+            .filter(|block| !block.is_marking);
+        let last_hit = self.editor.last_search_hit();
         if let Some(help) = &mut dialog.help {
             if help.closes(key) {
                 dialog.help = None;
@@ -297,6 +332,34 @@ impl<S: ByteSource> Ui<S> {
         {
             self.hint("Search dialog canceled");
             return;
+        } else if let Some(action) =
+            modal_keys::action(&dialog.functions(block.is_some(), last_hit.is_some()), key)
+        {
+            match action {
+                Ok(SearchFunction::Help) => {
+                    dialog.help = Some(super::Help::new(super::HelpTopic::Search));
+                }
+                Ok(SearchFunction::Direction) => {
+                    dialog.direction = match dialog.direction {
+                        SearchDirection::Forward => SearchDirection::Backward,
+                        SearchDirection::Backward => SearchDirection::Forward,
+                    };
+                }
+                Ok(SearchFunction::Area) => {
+                    if dialog.scope.take().is_none() {
+                        dialog.scope = block.map(|block| block.range);
+                    }
+                    dialog.error = None;
+                }
+                Ok(SearchFunction::LastHit) => {
+                    self.dispatch(Command::GotoLastSearchHit);
+                    if let Some(offset) = last_hit {
+                        self.notice(format!("Last match at {:016X}", offset.get()));
+                    }
+                    return;
+                }
+                Err(reason) => dialog.error = Some(reason.into()),
+            }
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => match dialog.request() {
@@ -309,36 +372,6 @@ impl<S: ByteSource> Ui<S> {
                     }
                     Err(error) => dialog.error = Some(escaped_text(&error)),
                 },
-                (KeyCode::F(1), KeyModifiers::NONE) => {
-                    dialog.help = Some(super::Help::new(super::HelpTopic::Search));
-                }
-                (KeyCode::F(2), KeyModifiers::NONE) => {
-                    dialog.direction = match dialog.direction {
-                        SearchDirection::Forward => SearchDirection::Backward,
-                        SearchDirection::Backward => SearchDirection::Forward,
-                    };
-                }
-                (KeyCode::F(4), KeyModifiers::NONE) => {
-                    if dialog.scope.take().is_some() {
-                        dialog.error = None;
-                    } else if let Some(block) =
-                        self.editor.block_selection().filter(|b| !b.is_marking)
-                    {
-                        dialog.scope = Some(block.range);
-                        dialog.error = None;
-                    } else {
-                        dialog.error =
-                            Some("Finish marking a block with * before selecting its area".into());
-                    }
-                }
-                (KeyCode::F(5), KeyModifiers::NONE) => {
-                    if let Some(offset) = self.editor.last_search_hit() {
-                        self.dispatch(Command::GotoLastSearchHit);
-                        self.notice(format!("Last match at {:016X}", offset.get()));
-                        return;
-                    }
-                    dialog.error = Some("No match recorded for the current document bytes".into());
-                }
                 (KeyCode::Tab | KeyCode::Up | KeyCode::Down, KeyModifiers::NONE)
                 | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
                     dialog.error = dialog.switch_field().err();

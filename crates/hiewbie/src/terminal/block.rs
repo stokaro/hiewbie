@@ -50,7 +50,19 @@ pub(super) struct BlockWrite {
     confirming: bool,
 }
 
+const OUTPUT_KEYS: &[super::modal_keys::Binding<()>] =
+    &[super::modal_keys::Binding::new(9, "Files", ())
+        .disabled_if(true, "Type the output file path directly")];
+
 impl BlockWrite {
+    pub(super) fn functions(&self) -> &'static [super::modal_keys::Binding<()>] {
+        if self.focus == BlockField::File {
+            OUTPUT_KEYS
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn new(range: FileRange, tables: TextTables) -> Self {
         let (tables, message) = match tables {
             Ok(tables) => (tables, None),
@@ -271,6 +283,11 @@ impl<S: ByteSource> Ui<S> {
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             self.notice("Block export dialog canceled");
+            return UiAction::Continue;
+        }
+        if let Some(Err(reason)) = super::modal_keys::action(dialog.functions(), key) {
+            dialog.message = Some(reason.into());
+            self.dialog = Some(Dialog::BlockWrite(dialog));
             return UiAction::Continue;
         }
         if key.code == KeyCode::Enter && key.modifiers.is_empty() {

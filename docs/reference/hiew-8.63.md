@@ -166,7 +166,12 @@ continuation behavior beyond the observed search dialog still requires
 H07/H08 comparison, including failed or canceled queries, field conversion,
 Unicode alignment, translation tables, and original boundary behavior. A
 separate controlled observation confirmed F4 area selection and the first
-exact byte hit within a marked block. Wildcards
+exact byte hit within a marked block. In a separate 80×25 Windows capture
+of a generated PE32+ before a block or search existed, HIEW displayed Area
+in the normal foreground and GoLast in a muted foreground. Hiewbie dims
+both in that state because its area command requires a completed block
+and its last-hit command requires an existing match. What HIEW does when
+Area is pressed in that unmarked state still requires observation. Wildcards
 and instruction search also remain open.
 
 ### Search progress, mode chooser, and cursor

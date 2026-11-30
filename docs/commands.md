@@ -116,6 +116,12 @@ index to see the installed hiewbie version and MIT license. Escape returns
 to the previous screen. The index also works on terminals that omit
 individual modifier transitions.
 
+In Search, Area requires a completed marked range and GoLast requires
+a match against the current document bytes. Opening query history hides
+the Search keys until that history closes. In Block Export, enter the
+output filename directly. The Files slot is dim because that dialog cannot
+open a destination picker.
+
 Edit F3 and Backspace use the shared source-byte restore commands. Backspace
 with an incomplete first hex digit only cancels that digit. Restores participate
 in undo/redo history without being aliases for undo. They use the transaction's

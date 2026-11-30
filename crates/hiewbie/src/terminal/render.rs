@@ -8,9 +8,9 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
-use super::block::BlockField;
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
+use super::modal_keys::{self, Bar};
 use super::pe_header;
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
@@ -677,9 +677,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
-            let mut labels = [""; 12];
-            labels[0] = "Help";
-            render_full_function_bar(frame, area, &labels, &[]);
+            modal_keys::render(frame, area, self.calculator.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
@@ -701,18 +699,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
-            render_full_function_bar(frame, area, &input.function_labels(), &[]);
+            modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
-            let mut labels = [""; 12];
-            labels[0] = "Help";
-            if input.is_bits() {
-                labels[1] = "Not";
-                labels[2] = "Undo";
-            }
-            labels[8] = "Update";
-            render_full_function_bar(frame, area, &labels, &[]);
+            modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
         if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
@@ -720,19 +711,39 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::TextEncoding(picker)) = self.dialog.as_ref() {
-            let (labels, disabled) = self.text_encoding_labels(picker);
-            render_wide_function_bar(frame, area, &labels, &disabled, true);
+            self.render_text_encoding_bar(frame, area, picker);
             return;
         }
         if let Some(Dialog::BlockWrite(dialog)) = self.dialog.as_ref()
             && !self.export_in_progress
         {
-            let mut labels = [""; 10];
-            if dialog.focus == BlockField::File {
-                labels[8] = "Files";
-            }
-            render_function_slots(frame, area, &labels, &[9]);
+            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
             return;
+        }
+        match self.dialog.as_ref() {
+            Some(Dialog::Mode(_)) => {
+                modal_keys::render(frame, area, super::MODE_KEYS, Bar::Compact);
+                return;
+            }
+            Some(Dialog::LineFeed(_)) => {
+                modal_keys::render(frame, area, super::text_view::LINE_FEED_KEYS, Bar::Compact);
+                return;
+            }
+            Some(Dialog::Search(search)) => {
+                if search.has_caret() {
+                    let has_block = self
+                        .editor
+                        .block_selection()
+                        .is_some_and(|block| !block.is_marking);
+                    let bindings =
+                        search.functions(has_block, self.editor.last_search_hit().is_some());
+                    modal_keys::render(frame, area, &bindings, Bar::Compact);
+                } else {
+                    render_function_slots(frame, area, &[""; 10], &[]);
+                }
+                return;
+            }
+            _ => {}
         }
         let labels = if self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -742,16 +753,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match self.dialog.as_ref() {
                 Some(Dialog::Extensions(_)) => Some([""; 10]),
-                Some(Dialog::Mode(_)) => {
-                    Some(["Text", "Hex", "Decode", "Next", "", "", "", "", "", ""])
-                }
-                Some(Dialog::LineFeed(_)) => {
-                    Some(["CR/LF", "CR", "LF", "NULL", "", "Next", "", "", "", ""])
-                }
                 Some(Dialog::Fill(input)) => Some(input.function_labels()),
-                Some(Dialog::Search(_)) => {
-                    Some(["Help", "Direct", "", "Area", "GoLast", "", "", "", "", ""])
-                }
                 Some(Dialog::Analysis(dialog))
                     if dialog.page == super::AnalysisPage::Overview
                         && self
@@ -851,7 +853,7 @@ pub(super) fn render_full_function_bar(
     render_wide_function_bar(frame, area, labels, disabled, false);
 }
 
-fn render_wide_function_bar(
+pub(super) fn render_wide_function_bar(
     frame: &mut Frame<'_>,
     area: Rect,
     labels: &[&str; 12],

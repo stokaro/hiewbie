@@ -10,6 +10,7 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::modal_keys::{self, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface,
     dialog_surface_with_bottom_title, row,
@@ -49,6 +50,17 @@ struct Review {
     first_byte: usize,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Function {
+    Help,
+    Select,
+}
+
+const INPUT_KEYS: &[Binding<Function>] = &[
+    Binding::new(1, "Help", Function::Help),
+    Binding::new(4, "Select", Function::Select),
+];
+
 impl AssemblyInput {
     pub(super) fn at<S: ByteSource>(editor: &mut Editor<S>) -> Result<Self, Error> {
         let (mode, instruction) = editor.assembly_site()?;
@@ -71,13 +83,8 @@ impl AssemblyInput {
         self.error.is_none() && self.help.is_none() && matches!(self.stage, Stage::Input)
     }
 
-    pub(super) fn function_labels(&self) -> [&'static str; 12] {
-        let mut labels = [""; 12];
-        if self.error.is_none() && matches!(self.stage, Stage::Input) {
-            labels[0] = "Help";
-            labels[3] = "Select";
-        }
-        labels
+    pub(super) fn functions(&self) -> &'static [Binding<Function>] {
+        if self.has_caret() { INPUT_KEYS } else { &[] }
     }
 
     fn input_key(&mut self, key: KeyEvent) {
@@ -171,6 +178,7 @@ impl<S: ByteSource> Ui<S> {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         let enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
         let inspect = is_control_char(key, 'p');
+        let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         let mut commit = None;
         if input.error.is_some() {
             if cancel || enter {
@@ -179,14 +187,10 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match &mut input.stage {
                 Stage::Input if cancel => return,
-                Stage::Input
-                    if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) =>
-                {
+                Stage::Input if matches!(function, Some(Function::Help)) => {
                     input.help = Some(Help::new(HelpTopic::Assembly));
                 }
-                Stage::Input
-                    if (key.code, key.modifiers) == (KeyCode::F(4), KeyModifiers::NONE) =>
-                {
+                Stage::Input if matches!(function, Some(Function::Select)) => {
                     self.assembly_select = !self.assembly_select;
                 }
                 Stage::Input if enter && !self.assembly_select => {
