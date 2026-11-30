@@ -1698,7 +1698,8 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F7, "F7: open the two-field search dialog")
         session.send(F2, "F2: change search direction to backward")
         session.send(b"00\r", "Find a zero byte at offset 300")
-        session.send(PAGE_UP, "Move the cursor below the next match")
+        session.send(PAGE_UP, "Move the cursor before the next match")
+        session.send(F5 + b"100\r", "Goto 100 without resetting the search continuation")
         session.send(SHIFT_F7, "Shift+F7: resume the backward search from the last hit")
         session.send(F3, "F3: edit the repeated search result")
         session.send(b"9D", "Replace only the match at offset 200")
@@ -3522,7 +3523,10 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "presentation base and unchanged navigation", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
+        opening = len(session.output)
         session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base", expect_output=b"+00000000")
+        if b"[x]" not in session.output[opening:]:
+            session.fail("Base did not show its close control")
         session.send(b"100\r", "Store a displacement of 0100h")
         session.send(b"\x1b[15;5~", "Reopen Base on the next preset", expect_output=b"+00000100")
         session.send(UP + b"\r", "Recall the stored displacement")
@@ -4443,7 +4447,7 @@ def main() -> int:
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
-            print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
+            print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")
             print("PASS: Hex wildcard entry and repeat find the expected byte for an explicit save")
             text_search_placement(binary, root / "text-search-placement")

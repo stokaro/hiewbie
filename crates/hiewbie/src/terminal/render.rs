@@ -624,8 +624,11 @@ impl<S: ByteSource> Ui<S> {
             picker.render(frame, area, &self.extensions, &self.extension_path_history);
             return;
         }
+        if let Some(Dialog::Base(base)) = &mut self.dialog {
+            base.render(frame, area, &self.base_presets);
+            return;
+        }
         match self.dialog.as_ref() {
-            Some(Dialog::Base(base)) => base.render(frame, area, &self.base_presets),
             Some(Dialog::Input(input)) => {
                 let history = &self.prompt_histories[input.kind as usize];
                 render_prompt(frame, area, input, history);
@@ -724,6 +727,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Mode(_)
                 | Dialog::CursorOffsets(_)
                 | Dialog::BlockWrite(_)
+                | Dialog::Base(_)
                 | Dialog::TextEncoding(_)
                 | Dialog::Extensions(_),
             )
@@ -1071,12 +1075,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Search(search)) => {
                 if search.has_caret() {
-                    let has_block = self
-                        .editor
-                        .block_selection()
-                        .is_some_and(|block| !block.is_marking);
                     let bindings = search.functions(
-                        has_block,
                         self.editor.last_search_hit().is_some(),
                         self.search_assembly_available(),
                     );
@@ -1448,7 +1447,7 @@ pub(super) fn centered_offset_menu(
     .content
 }
 
-pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> Rect {
+pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -1458,7 +1457,6 @@ pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> Rec
         HEADER,
         DialogFrame::Base,
     )
-    .content
 }
 
 fn draw_dialog<'a>(
@@ -1512,7 +1510,7 @@ fn draw_dialog_at<'a>(
     frame.render_widget(Block::default().style(shadow_style), shadow);
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
-    let close = if !matches!(frame_style, DialogFrame::WithoutClose | DialogFrame::Base)
+    let close = if !matches!(frame_style, DialogFrame::WithoutClose)
         && surface.width >= 3
         && surface.height >= 5
     {
@@ -1728,14 +1726,10 @@ fn render_search(
     };
     let panel = PANEL;
     let title = {
-        let scope = if search.scope.is_some() {
-            "Block"
-        } else {
-            "File"
-        };
+        let scope = if search.block_area { "Block" } else { "File" };
         let case = search.case_label();
         let alignment = search.alignment_label();
-        format!("══[{direction} •{scope} •{case}•{alignment}]")
+        format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
     };
     let content = draw_dialog(
         frame,

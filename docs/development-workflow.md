@@ -156,7 +156,7 @@ scenario also checks file-global record navigation in a second fat Mach-O member
 unknown-target rejection with an unchanged cursor, raw-record navigation, and
 exact full-file comparisons after each save.
 `--record-search PATH` records the two-field dialog and backward repeat after
-independent cursor movement, followed by an exact one-byte save.
+cursor movement and Goto, followed by an exact one-byte save.
 `--record-structural PATH` records explicit insert mode, truncation confirmation,
 fixed-block deletion and discard, and an exact EOF append.
 `--record-block-transfer PATH` records overlapping copy, cancellation, undo,

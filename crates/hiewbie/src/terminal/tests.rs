@@ -2201,7 +2201,7 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     ui.key(direct);
     assert!(screen(&mut ui, 80, 25).contains("↑FRO"));
     key(&mut ui, KeyCode::F(7));
-    assert!(screen(&mut ui, 80, 25).contains("[Backward •File"));
+    assert!(screen(&mut ui, 80, 25).contains("[Backward•File"));
     key(&mut ui, KeyCode::Esc);
     ui.key(direct);
     assert!(screen(&mut ui, 80, 25).contains("↓FRO"));
@@ -5337,7 +5337,7 @@ fn search_cells_show_both_representations_direction_and_context() {
         .take(5)
         .map(|line| line.chars().skip(4).take(71).collect::<String>())
         .collect::<Vec<_>>();
-    let title = "══[Backward •File •noCase•Even]";
+    let title = "══[Backward•File •noCase•Even]";
     let text_field = format!(" ASCII: AbC{}", "░".repeat(17));
     let hex_field = format!("   Hex: 41 62 43 {}", "░".repeat(51));
     assert_eq!(
@@ -5372,14 +5372,10 @@ fn search_help_runs_available_commands_without_consuming_the_draft() {
         type_text(editor, "41 42");
         key(editor, KeyCode::Left);
     }
-    key(&mut shortcut, KeyCode::F(2));
+    key(&mut shortcut, KeyCode::F(4));
 
     key(&mut ui, KeyCode::F(1));
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::Char(' '));
-    assert!(!ui.has_input_caret());
-    assert!(screen(&mut ui, 100, 25).contains("Finish marking a block"));
-    key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::Char(' '));
     assert!(ui.has_input_caret());
     assert_eq!(screen(&mut ui, 80, 25), screen(&mut shortcut, 80, 25));
@@ -5475,7 +5471,7 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     };
     key(&mut ui, KeyCode::F(7));
     terminal.draw(|frame| ui.render(frame)).unwrap();
-    assert_eq!(slot_color(&terminal, 4), Color::DarkGray);
+    assert_eq!(slot_color(&terminal, 4), Color::Black);
     assert_eq!(slot_color(&terminal, 5), Color::DarkGray);
     key(&mut ui, KeyCode::F(5));
     assert!(screen(&mut ui, 80, 25).contains("No match recorded for the current document bytes"));
@@ -5715,7 +5711,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
     assert!(screen(&mut ui, 80, 25).contains("[Backward] [Block]"));
     key(&mut ui, KeyCode::Enter);
     let recalled = screen(&mut ui, 80, 25);
-    assert!(recalled.contains("[Backward •Block •Case"));
+    assert!(recalled.contains("[Backward•Block•Case"));
     assert!(recalled.contains("Hex: 41 62 63"));
     key(&mut ui, KeyCode::Esc);
 
@@ -5726,7 +5722,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
     key(&mut ui, KeyCode::Enter);
     let rejected = screen(&mut ui, 80, 25);
     assert!(rejected.contains("Mark the same block to recall this scoped query"));
-    assert!(rejected.contains("[Backward •File •Case"));
+    assert!(rejected.contains("[Backward•File •Case"));
     assert!(rejected.contains("Hex: 7c"));
     key(&mut ui, KeyCode::Esc);
 
@@ -5914,7 +5910,7 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     key(&mut ui, KeyCode::Enter);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
-    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
 
     control(&mut ui, KeyCode::Home);
     control(&mut ui, KeyCode::Char('r'));
@@ -6141,9 +6137,25 @@ fn block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking() {
 fn scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat() {
     let mut ui = ui(b"A--A--A--A");
     key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(4));
-    assert!(screen(&mut ui, 80, 25).contains("Finish marking a block"));
-    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("[Forward •Block•Case  •Even]"));
+    type_text(&mut ui, "2D");
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(
+        ui.dialog,
+        Some(Dialog::SearchNotice("Block not marked"))
+    ));
+    assert!(!ui.editor.is_searching());
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    control(&mut ui, KeyCode::Home);
     for _ in 0..3 {
         key(&mut ui, KeyCode::Right);
     }
@@ -6156,7 +6168,7 @@ fn scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat() 
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(4));
     let frame = screen(&mut ui, 80, 25);
-    assert!(frame.contains("[Forward •Block •Case  •Even]"));
+    assert!(frame.contains("[Forward •Block•Case  •Even]"));
     assert!(frame.lines().last().unwrap().contains("4Area"));
     type_text(&mut ui, "41");
     key(&mut ui, KeyCode::Enter);
@@ -6849,6 +6861,7 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
 
 #[test]
 fn display_base_preset_cells_and_resolved_anchor_survive_mode_switches() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
     use ratatui::style::Color;
 
     let original = [0x90; 64];
@@ -6860,13 +6873,18 @@ fn display_base_preset_cells_and_resolved_anchor_survive_mode_switches() {
     assert_eq!(cells[(31, 7)].bg, Color::Cyan);
     assert_eq!(cells[(33, 8)].symbol(), "╔");
     assert_eq!(cells[(46, 17)].symbol(), "╝");
-    assert_eq!(cells[(48, 7)].symbol(), " ");
+    assert_eq!(cells[(46, 7)].symbol(), "[");
+    assert_eq!(cells[(47, 7)].symbol(), "x");
+    assert_eq!(cells[(48, 7)].symbol(), "]");
     assert_eq!(cells[(49, 8)].bg, Color::Black);
     assert_eq!(cells[(35, 9)].fg, Color::White);
     assert_eq!(cells[(44, 9)].bg, Color::Black);
     assert_eq!(cells[(35, 10)].fg, Color::Blue);
 
-    key(&mut ui, KeyCode::Esc);
+    pointer(&mut ui, MouseEventKind::Down(MouseButton::Left), 47, 7);
+    pointer(&mut ui, MouseEventKind::Up(MouseButton::Left), 47, 7);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.display_base().delta(), 0);
     ui.dispatch(Command::Goto(FileOffset::new(0x10)));
     control(&mut ui, KeyCode::F(5));
     ui.paste("*95");
@@ -6885,8 +6903,30 @@ fn display_base_preset_cells_and_resolved_anchor_survive_mode_switches() {
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.display_base().delta(), -0x20);
     control(&mut ui, KeyCode::F(5));
-    key(&mut ui, KeyCode::Home);
-    key(&mut ui, KeyCode::Enter);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    pointer(&mut ui, MouseEventKind::ScrollUp, 35, 10);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer()[(35, 10)].fg, Color::White);
+    assert_eq!(ui.editor.display_base().delta(), -0x20);
+
+    let now = Instant::now();
+    for _ in 0..2 {
+        for kind in [
+            MouseEventKind::Down(MouseButton::Left),
+            MouseEventKind::Up(MouseButton::Left),
+        ] {
+            ui.base_mouse(
+                ratatui::crossterm::event::MouseEvent {
+                    kind,
+                    column: 35,
+                    row: 9,
+                    modifiers: KeyModifiers::NONE,
+                },
+                now,
+            );
+        }
+    }
+    assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.display_base().delta(), 0x85);
     assert_eq!(ui.editor.cursor().get(), 0x20);
     assert_eq!(bytes(&mut ui), original);

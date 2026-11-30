@@ -1,7 +1,9 @@
+use std::time::Instant;
+
 use hiewbie_core::{ByteSource, Command, DisplayBase, DisplayBaseRequest, Error};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::Color;
 use ratatui::widgets::Paragraph;
 
@@ -9,6 +11,7 @@ use super::field::{Field, check_paste};
 use super::help::{Help, HelpTopic};
 use super::hex_view::{display_address, wide_display_address};
 use super::modal_keys::{self, Bar, Binding};
+use super::mouse::{ListGesture, ListPointer};
 use super::render::{FOCUSED_ROW, HEADER, base_surface, render_edit_field};
 use super::{Dialog, PROMPT_LIMIT, Ui, UiAction, escaped_text, is_control_char};
 
@@ -29,6 +32,7 @@ impl BasePresets {
             draft: None,
             error: None,
             help: None,
+            pointer: ListPointer::default(),
         }
     }
 }
@@ -38,6 +42,7 @@ pub(super) struct BaseDialog {
     draft: Option<Field<char>>,
     error: Option<String>,
     pub(super) help: Option<Help>,
+    pub(super) pointer: ListPointer,
 }
 
 impl BaseDialog {
@@ -74,22 +79,19 @@ impl BaseDialog {
         }
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, presets: &BasePresets) {
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, presets: &BasePresets) {
         let wide = presets
             .saved
             .iter()
             .any(|base| wide_display_address(base.delta()));
-        let body = base_surface(frame, area, if wide { 26 } else { 18 });
+        let surface = base_surface(frame, area, if wide { 26 } else { 18 });
+        let body = surface.content.inner(Margin::new(1, 0));
         let visible = usize::from(body.height).min(PRESET_COUNT);
         let first = (self.selected + 1).saturating_sub(visible);
+        self.pointer.frame(body, first, PRESET_COUNT, surface.close);
         let inactive = HEADER.fg(Color::Blue);
         for (row, preset) in presets.saved.iter().enumerate().skip(first).take(visible) {
-            let field = Rect::new(
-                body.x + 1,
-                body.y + (row - first) as u16,
-                body.width.saturating_sub(2),
-                1,
-            );
+            let field = Rect::new(body.x, body.y + (row - first) as u16, body.width, 1);
             if field.is_empty() {
                 continue;
             }
@@ -114,6 +116,27 @@ impl BaseDialog {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn base_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
+        let Some(Dialog::Base(dialog)) = &mut self.dialog else {
+            return None;
+        };
+        let code = match dialog.pointer.gesture(event, now)? {
+            ListGesture::Close => KeyCode::Esc,
+            _ if dialog.draft.is_some() => return None,
+            ListGesture::Select(row) => {
+                dialog.selected = row;
+                return Some(UiAction::Continue);
+            }
+            ListGesture::Activate(row) => {
+                dialog.selected = row;
+                KeyCode::Enter
+            }
+            ListGesture::Scroll(true) => KeyCode::Down,
+            ListGesture::Scroll(false) => KeyCode::Up,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
     pub(super) fn base_key(&mut self, mut dialog: BaseDialog, key: KeyEvent) -> UiAction {
         if let Some(help) = &mut dialog.help {
             if help.closes(key) {

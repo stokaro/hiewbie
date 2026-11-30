@@ -261,10 +261,13 @@ each capability requires independent fixtures and acceptance evidence.
   for repeat. Arbitrary Unicode folding is a separate capability [S12].
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.
   The block scope includes both selected endpoint bytes and accepts matches
-  that fit entirely inside the range.
-  The 8.63 Russian manual records continuation from the last hit despite ordinary
-  cursor movement, with resets on Ctrl+Home/End, F5 and F7. Record direction,
-  reset, no-hit and boundary behavior rather than assuming cursor+1 [S12].
+  that fit entirely inside the range. F4 can select Block before a mark
+  exists. Submitting that search reports that the block is unmarked.
+  The Russian manual describes continuation independently of cursor movement.
+  In the registered 8.63 replay, F5 preserves the last hit as the repeat
+  origin, while Ctrl+Home and Ctrl+End reset the scan origin. A confirmed F7
+  query starts its own scan. Preserve the observed direction and boundary
+  behavior [S12].
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.

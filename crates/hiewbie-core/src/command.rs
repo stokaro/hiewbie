@@ -744,7 +744,7 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// All adapters share raw, dotted, and segmented navigation.
+    /// Resolve raw, dotted, or segmented navigation without changing search continuation.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
@@ -782,7 +782,6 @@ impl<S: ByteSource> Editor<S> {
             let offset = parse_goto(expression, self.cursor, self.document.len())?;
             self.dispatch(Command::GotoFileTarget(offset))?;
         }
-        self.reset_search_origin();
         Ok(Effect::None)
     }
 

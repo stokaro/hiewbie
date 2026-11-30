@@ -29,7 +29,7 @@ pub(super) enum SearchField {
 pub(super) struct SearchDialog {
     pub(super) field: SearchField,
     pub(super) direction: SearchDirection,
-    pub(super) scope: Option<FileRange>,
+    pub(super) block_area: bool,
     // A missing value is a whole-byte wildcard. A typed '?' is a literal.
     input: Field<Option<char>>,
     text_profile: SearchTextProfile,
@@ -242,7 +242,6 @@ pub(super) enum SearchFunction {
 impl SearchDialog {
     pub(super) fn functions(
         &self,
-        has_block: bool,
         has_last_hit: bool,
         can_assemble: bool,
     ) -> Vec<Binding<SearchFunction>> {
@@ -254,12 +253,7 @@ impl SearchDialog {
         let mut bindings = vec![
             Binding::new(1, "Help", Help),
             Binding::new(2, "Direct", Direction).documented("Reverse the search direction"),
-            Binding::new(4, "Area", Area)
-                .documented("Switch between the file and a marked range")
-                .disabled_if(
-                    self.scope.is_none() && !has_block,
-                    "Finish marking a block with * before selecting its area",
-                ),
+            Binding::new(4, "Area", Area).documented("Switch between file and block search"),
             Binding::new(5, "GoLast", LastHit)
                 .documented("Jump to the most recent hit")
                 .disabled_if(
@@ -306,7 +300,10 @@ impl SearchDialog {
         }
     }
 
-    fn request(&self) -> Result<(SearchRequest, SearchHistoryEntry), String> {
+    fn request(
+        &self,
+        scope: Option<FileRange>,
+    ) -> Result<(SearchRequest, SearchHistoryEntry), String> {
         let query = match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => SearchQuery::Mapped {
                 bytes: input.bytes.values().to_vec(),
@@ -334,7 +331,7 @@ impl SearchDialog {
             .map_err(|error| error.to_string())?,
         };
         request.direction = self.direction;
-        if let Some(scope) = self.scope {
+        if let Some(scope) = scope {
             request.scope = Some(scope.offset..scope.end().map_err(|error| error.to_string())?);
         }
         Ok((
@@ -342,7 +339,7 @@ impl SearchDialog {
             SearchHistoryEntry {
                 query,
                 direction: self.direction,
-                scope: self.scope,
+                scope,
             },
         ))
     }
@@ -481,7 +478,7 @@ impl SearchDialog {
             }
         }
         self.direction = entry.direction;
-        self.scope = entry.scope;
+        self.block_area = entry.scope.is_some();
         Ok(())
     }
 
@@ -659,7 +656,7 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Search(SearchDialog {
             field,
             direction: self.editor.search_direction(),
-            scope: None,
+            block_area: false,
             input: Field::default(),
             text_profile,
             translated,
@@ -694,30 +691,20 @@ impl<S: ByteSource> Ui<S> {
             self.hint("Search dialog canceled");
             return;
         } else if let Some(action) = modal_keys::action(
-            &dialog.functions(
-                block.is_some(),
-                last_hit.is_some(),
-                self.search_assembly_available(),
-            ),
+            &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
             key,
         ) {
             match action {
                 Ok(SearchFunction::Help) => {
                     dialog.help = Some(super::Help::new(super::HelpTopic::Search).with_bindings(
-                        &dialog.functions(
-                            block.is_some(),
-                            last_hit.is_some(),
-                            self.search_assembly_available(),
-                        ),
+                        &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
                     ));
                 }
                 Ok(SearchFunction::Direction) => {
                     dialog.direction = dialog.direction.reversed();
                 }
                 Ok(SearchFunction::Area) => {
-                    if dialog.scope.take().is_none() {
-                        dialog.scope = block.map(|block| block.range);
-                    }
+                    dialog.block_area = !dialog.block_area;
                     dialog.error = None;
                 }
                 Ok(SearchFunction::LastHit) => {
@@ -761,7 +748,13 @@ impl<S: ByteSource> Ui<S> {
             }
         } else {
             match (key.code, key.modifiers) {
-                (KeyCode::Enter, KeyModifiers::NONE) => match dialog.request() {
+                (KeyCode::Enter, KeyModifiers::NONE) if dialog.block_area && block.is_none() => {
+                    self.dialog = Some(Dialog::SearchNotice("Block not marked"));
+                    return;
+                }
+                (KeyCode::Enter, KeyModifiers::NONE) => match dialog
+                    .request(block.filter(|_| dialog.block_area).map(|block| block.range))
+                {
                     Ok((request, entry)) => {
                         self.pending_search_history = Some(entry);
                         self.editor.start_search(request);

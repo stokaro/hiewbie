@@ -150,8 +150,9 @@ Above 80 columns, the function-key bar distributes its visible slots across
 the terminal width. The 80-column layout retains the eight-column slots.
 Click a labeled slot in the regular editor bar to run its key binding.
 
-In Search, Area requires a completed marked range and GoLast requires
-a match against the current document bytes. Opening query history hides
+In Search, Area switches between File and Block. Starting a Block search
+requires a completed mark. GoLast requires a match against the current
+document bytes. Opening query history hides
 the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
@@ -486,7 +487,10 @@ the terminal fallback. Use Up and Down to choose a preset and Enter to apply
 it. Type a signed hexadecimal displacement or use the decimal suffix `t` to
 replace the selected preset. Enter applies the replacement and advances the
 next selection. Escape discards the draft and keeps the list open. Escape
-again closes the list and keeps the active displacement.
+again closes the list and keeps the active displacement. The `[x]` control
+follows the same two steps. Click or scroll to select a preset, and double-click
+to apply it. Finish or cancel an open draft before using the pointer to select
+another preset.
 
 For example, `100` shows file offset zero at display address 0100h. Use
 `*95` to show the current position at address 95h. F5 This, Ctrl+F5, and
@@ -1061,8 +1065,8 @@ A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume one byte beyond the last pattern hit in the current scan direction, allowing
-overlapping matches. Cursor movement preserves that point. Ctrl+Home/End and
-a successful view Goto reset the resume point to the destination. Cancellation
+overlapping matches. Cursor movement and F5 Goto preserve that point.
+Ctrl+Home and Ctrl+End reset the resume point to the destination. Cancellation
 preserves the previous completed query and resume point. Searches stop at the
 boundary without wrapping. Search shows an offset and a processing panel while
 pending. A miss opens an alert and leaves the query exhausted until reset.
