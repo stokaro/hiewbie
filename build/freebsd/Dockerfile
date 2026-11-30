@@ -1,14 +1,11 @@
 FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
+COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
+
 RUN apt-get update -o APT::Update::Error-Mode=any \
     && apt-get install -y --no-install-recommends ca-certificates \
-    && rm /etc/apt/sources.list.d/ubuntu.sources \
-    && printf '%s\n' \
-        'deb [arch=amd64 check-valid-until=no] https://snapshot.ubuntu.com/ubuntu/20261129T100000Z/ noble main universe' \
-        'deb [arch=amd64 check-valid-until=no] https://snapshot.ubuntu.com/ubuntu/20261129T100000Z/ noble-updates main universe' \
-        > /etc/apt/sources.list.d/hiewbie.list \
-    && apt-get update -o APT::Update::Error-Mode=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && ubuntu-snapshot-apt \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=2 -o Acquire::https::Timeout=30 \
         curl gcc libc6-dev python3 xz-utils \
         clang-18=1:18.1.3-1ubuntu1 \
         lld-18=1:18.1.3-1ubuntu1 \
