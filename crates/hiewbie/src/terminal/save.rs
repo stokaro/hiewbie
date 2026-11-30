@@ -238,6 +238,7 @@ impl Ui<FileSource> {
         match result {
             Ok(SaveCommit::Replacement(source)) => {
                 self.editor.complete_save(source);
+                self.hex_edit_origin = None;
                 self.file_access = FileAccess::Updated;
                 self.clear_hex_entry();
                 self.hint("Saved; edit transaction completed");

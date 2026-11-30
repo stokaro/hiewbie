@@ -361,6 +361,11 @@ impl<S: ByteSource> Ui<S> {
 
     fn pointer_scroll(&mut self, column: u16, forward: bool) -> UiAction {
         if self.mouse_map.scrollbar && column == self.mouse_map.body.x {
+            if self.editor.mode() == ViewMode::Hex {
+                let step = self.page_step();
+                self.show_hex_message = false;
+                return self.dispatch(Command::Move(if forward { step } else { -step }));
+            }
             let key = if forward {
                 KeyCode::PageDown
             } else {

@@ -50,6 +50,76 @@ impl HexLayout {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn move_hex_row(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor().get();
+        let stride = self.bytes_per_row as u64;
+        let length = self.editor.document().len();
+        let target = if forward {
+            cursor.checked_add(stride).filter(|&target| {
+                target < length || (self.editor.is_inserting() && target == length)
+            })
+        } else {
+            cursor.checked_sub(stride)
+        };
+        match target {
+            Some(target) => self.dispatch(Command::Goto(FileOffset::new(target))),
+            None => UiAction::Continue,
+        }
+    }
+
+    pub(super) fn hex_row_edge(&mut self, end: bool) -> UiAction {
+        let stride = self.bytes_per_row as u64;
+        let cursor = self.editor.cursor().get();
+        let editing = self.editor.is_editing();
+        if !editing && !end && !self.top.is_multiple_of(stride) {
+            // Home on a byte-shifted screen restores the normal row grid.
+            self.top -= self.top % stride;
+            self.hex_unaligned = false;
+            return UiAction::Continue;
+        }
+        let origin = if editing { self.top } else { 0 };
+        let row = cursor - cursor.saturating_sub(origin) % stride;
+        let target = if end { row + (stride - 1) } else { row };
+        self.dispatch(Command::Goto(FileOffset::new(target)))
+    }
+
+    pub(super) fn page_hex(&mut self, forward: bool) -> UiAction {
+        let length = self.editor.document().len();
+        if self.editor.is_editing()
+            || length == 0
+            || (!forward && length.saturating_sub(self.top) == 1)
+        {
+            return UiAction::Continue;
+        }
+
+        let stride = self.bytes_per_row as u64;
+        let span = self.visible_rows as u64 * stride;
+        let cursor = self.editor.cursor().get();
+        let column = cursor.saturating_sub(self.top) % stride;
+        let (top, target) = if forward {
+            let next_top = self.top.saturating_add(span);
+            let first = next_top.saturating_add(column);
+            if first < length {
+                (next_top, first)
+            } else {
+                // Stay on the old page. The final partial row may not contain
+                // the active column, so find the last row that does.
+                let first = self.top.saturating_add(column);
+                let last = next_top.min(length) - 1;
+                let rows = last.saturating_sub(first) / stride;
+                (self.top, first + rows * stride)
+            }
+        } else if self.top < span {
+            let first_top = self.top % stride;
+            (first_top, first_top + column)
+        } else {
+            let top = self.top - span;
+            (top, cursor.min(self.top - stride + column))
+        };
+        self.top = top;
+        self.dispatch(Command::Goto(FileOffset::new(target)))
+    }
+
     pub(super) fn shift_hex_view(&mut self, key: KeyCode) -> UiAction {
         if self.editor.is_editing() || self.editor.document().is_empty() {
             return UiAction::Continue;
@@ -310,12 +380,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if length == 0 && !self.editor.is_inserting() {
-            let message = Rect::new(body.x + 1, body.y, body.width - 1, 1);
             frame.render_widget(
-                Paragraph::new("<empty file - overwrite requires existing bytes>").style(BYTE_BODY),
-                message,
+                Paragraph::new(self.hex_line(0, &[], layout)).style(BYTE_BODY),
+                body,
             );
-            self.render_scrollbar(frame, body, 0, 0, 0);
+            self.draw_scrollbar(frame, body, 0..0);
             return;
         }
         let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES);
@@ -370,7 +439,15 @@ impl<S: ByteSource> Ui<S> {
             rows.push(self.hex_line(self.top + count as u64, &[], layout));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
-        self.render_scrollbar(frame, body, self.top, length, wanted as u64);
+        // The Hex bar scales the last offset of one extra display row.
+        let end = self
+            .top
+            .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1)
+            .min(length);
+        let percent = u128::from(end) * 100 / u128::from(length.max(1));
+        let scaled = (percent * (u128::from(body.height) + 1) / 100) as u16;
+        let filled = scaled.saturating_sub(2).min(scrollbar_track(body).height);
+        self.draw_scrollbar(frame, body, 0..filled);
     }
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
@@ -408,7 +485,13 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 characters.push(Span::styled(pc_glyph(shown).to_string(), style));
             } else {
-                spans.push(Span::raw("  "));
+                let empty_selection = !editing && bytes.is_empty() && index == 0;
+                if empty_selection {
+                    spans.push(Span::styled("  ", SELECTED));
+                    characters.push(Span::styled(" ", SELECTED));
+                } else {
+                    spans.push(Span::raw("  "));
+                }
                 spans.push(Span::raw(delimiter));
             }
         }

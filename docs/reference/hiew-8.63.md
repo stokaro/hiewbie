@@ -191,8 +191,8 @@ scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
 Hiewbie preserves its incomplete-byte transaction rule when the cursor
-moves. Startup mode, ordinary paging, and the remaining modifier cases are
-still open. [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
+moves. Startup mode and the remaining modifier cases are open.
+[Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
 viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
@@ -203,6 +203,52 @@ the viewport reached byte zero. At a nonaligned origin within the first row,
 Ctrl+Page Up stayed put. Ctrl+Page Down stayed put when all remaining bytes
 fit. The same chords left the original Hex edit position and viewport
 in place.
+
+Ordinary Page Down keeps the byte's column and selects the first row on the
+next page. If that row has no byte in the column, the cursor moves to the last
+row on the current page containing the column. Page Up moves the viewport
+back and keeps the cursor visible in its column. Near the beginning it moves
+to the first row. A final page containing just one byte stays in place.
+At 80×25, a 369-byte file reached this case, while a 370-byte file paged back.
+Up and Down stay in place if the target row has no byte at the active column.
+
+Home after a byte shift realigns the view and keeps the current byte. End in
+view uses the end of the aligned file row. In edit, Home uses the displayed
+row and Page Up and Page Down leave the edit position in place. Ctrl+End
+opens the last page with the last byte visible. F5 aligns and centers its
+destination even if the byte was already visible. Esc after entering Hex
+edit restores the opening cursor and viewport, including a byte-shifted
+origin. A completed save starts a new edit baseline.
+
+The Hex scrollbar fills from the top. The measured cell count uses a whole
+percent at the end of one row beyond the visible page, then scales it to the
+console height. Generated fixtures covered zero, short, full, and partial
+pages at 80×25 and 100×35. The empty file retained the address row with blank
+selected byte cells.
+
+The Windows console comparison used a raw 8,960-byte fixture and short
+prefixes around page boundaries. Each 16-byte row begins with its
+little-endian index followed by 14 successive byte values starting with the
+low byte of the index. Text, Hex, and Decode startup state can vary, so each
+case selected Hex through F4 before replaying the same input. Offsets,
+viewport origins, body glyphs, visible color attributes, and scrollbar cells
+matched in 308 of 313 Windows frames. Two differences were at the end of a
+one-byte file, where the original let Right move one past the end and hiewbie
+kept the selected byte. The other three followed an edit movement where the
+original moved by a nibble and hiewbie moved by a byte. Escape restored the
+pre-edit state in both programs. The macOS ARM64 and Linux x64 PTY subset
+matched in all 88 frames per platform. The comparison covers body cells and
+position, while cursor shape, fonts, and physical modifier input have separate
+acceptance criteria.
+
+The native caret replay also measured individual Hex edit keys. Left and
+Right traverse the two digit cells of a byte before crossing to the next
+byte. Tab moves to the character column, where Left and Right move one
+byte. Up and Down preserve the active digit on another row. F3 after
+moving the caret to the low digit restored that byte and advanced to the
+next byte's high digit. Backspace restored the preceding byte and
+preserved the active digit. Matching these movement and restore
+transitions remains part of [#30](https://github.com/stokaro/hiewbie/issues/30).
 
 ### Block marking, scoped search, and export
 

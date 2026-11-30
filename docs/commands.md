@@ -564,6 +564,16 @@ Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
 byte while visible and moves with the viewport when it would leave the
 screen. At a viewport origin of zero, Ctrl+Left moves the cursor back one
 byte. In Hex edit, these chords leave the cursor and viewport in place.
+Page Down stays in the active column and chooses the first row on the next
+page when it contains that column. Otherwise it moves to the last available
+row in the column on the current page. Page Up moves backward with the same
+column. In view, Up and Down require a byte in the target row and column.
+
+Home realigns a shifted viewport, or moves to the first byte of an aligned
+row. End selects the last byte of the aligned row. F5 centers its destination
+and Ctrl+End displays the last page. During Hex edit, Home and End use the
+displayed row, Page Up and Page Down leave the position in place, and Esc
+restores the cursor and viewport from the start of editing.
 
 ### Text view
 

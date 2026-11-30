@@ -724,8 +724,8 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
     generated = bytearray(b"." * 0xB00)
     for offset, label in [
         (0x20, b"OPEN-ORIGIN"),
-        (0x120, b"FIRST-ORIGIN"),
-        (0x520, b"SEARCH-ORIGIN"),
+        (0x1B0, b"FIRST-ORIGIN"),
+        (0x590, b"SEARCH-ORIGIN"),
         (0x950, b"NEEDLE"),
     ]:
         generated[offset:offset + len(label)] = label

@@ -907,6 +907,7 @@ struct Ui<S: ByteSource> {
     short_label: String,
     top: u64,
     hex_unaligned: bool,
+    hex_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
     code_viewport: code_view::CodeViewport,
@@ -958,6 +959,7 @@ impl<S: ByteSource> Ui<S> {
             short_label: escaped_text(short_label),
             top: 0,
             hex_unaligned: false,
+            hex_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
             code_viewport: code_view::CodeViewport::default(),
@@ -1678,8 +1680,14 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::End if self.code_navigation() => {
                 self.dispatch(Command::MoveCode(self.visible_rows.saturating_sub(1) as i32))
             }
+            KeyCode::Up if self.editor.mode() == ViewMode::Hex => self.move_hex_row(false),
+            KeyCode::Down if self.editor.mode() == ViewMode::Hex => self.move_hex_row(true),
+            KeyCode::Home if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(false),
+            KeyCode::End if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(true),
             KeyCode::Up => self.dispatch(Command::Move(-(self.bytes_per_row as i64))),
             KeyCode::Down => self.dispatch(Command::Move(self.bytes_per_row as i64)),
+            KeyCode::PageUp if self.editor.mode() == ViewMode::Hex => self.page_hex(false),
+            KeyCode::PageDown if self.editor.mode() == ViewMode::Hex => self.page_hex(true),
             KeyCode::PageUp => self.dispatch(Command::Move(-self.page_step())),
             KeyCode::PageDown => self.dispatch(Command::Move(self.page_step())),
             KeyCode::Home => {
@@ -1793,6 +1801,11 @@ impl<S: ByteSource> Ui<S> {
     fn cancel_or_exit(&mut self) -> UiAction {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
+            if let Some((offset, top)) = self.hex_edit_origin.take() {
+                self.dispatch(Command::Goto(offset));
+                self.top = top;
+                self.hex_unaligned = true;
+            }
             self.hint("Pending edits discarded; viewing original bytes. Esc quits");
             action
         } else if self
@@ -1820,6 +1833,8 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn begin_edit(&mut self) -> UiAction {
+        let hex_origin = (self.editor.mode() == ViewMode::Hex && !self.editor.is_editing())
+            .then(|| (self.editor.cursor(), self.top));
         self.entry_column = match self.editor.mode() {
             ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             ViewMode::Text => EntryColumn::Ascii,
@@ -1829,6 +1844,9 @@ impl<S: ByteSource> Ui<S> {
         self.hint("Editing: F9 saves; Esc discards; F3 restores byte; Backspace restores previous");
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
+            if hex_origin.is_some() {
+                self.hex_edit_origin = hex_origin;
+            }
             self.file_access = FileAccess::Write;
             if let Some(message) = self.replacement_notice {
                 self.notice(message);
@@ -2119,6 +2137,12 @@ impl<S: ByteSource> Ui<S> {
                         len.saturating_sub(1)
                     }
                 };
+                if self.editor.mode() == ViewMode::Hex && !self.editor.is_editing() {
+                    let stride = self.bytes_per_row as u64;
+                    let target_row = offset / stride;
+                    self.top = target_row.saturating_sub(self.visible_rows as u64 - 1) * stride;
+                    self.hex_unaligned = false;
+                }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
                 self.editor.reset_search_origin();
                 action
@@ -2370,6 +2394,13 @@ impl<S: ByteSource> Ui<S> {
                 self.editor
                     .goto_expression(&prompt.input)
                     .map_err(|error| error.to_string())?;
+                if self.editor.mode() == ViewMode::Hex {
+                    let stride = self.bytes_per_row as u64;
+                    let half_page = self.page_step() as u64 / 2;
+                    let first = self.editor.cursor().get().saturating_sub(half_page);
+                    self.top = first - first % stride;
+                    self.hex_unaligned = false;
+                }
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
             }
