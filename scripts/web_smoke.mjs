@@ -152,6 +152,26 @@ try {
         await submit(offset);
         await waitPosition(offset.toUpperCase().padStart(16, "0"));
     };
+    const selectCommand = async (id) => {
+        await key("F1");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Commands").click()`);
+        await poll("the command catalog", async () => (await text("#dialog-title")) === "Commands");
+        await evaluate(`(() => {
+            const selector = document.querySelector("#dialog-form select");
+            selector.value = ${JSON.stringify(id)};
+            selector.dispatchEvent(new Event("change"));
+        })()`);
+    };
+    const runNamed = async (id, argumentsText) => {
+        await selectCommand(id);
+        await evaluate(`
+            if (${JSON.stringify(argumentsText ?? null)} !== null) {
+                document.querySelector("#dialog-form input").value = ${JSON.stringify(argumentsText ?? "")};
+            }
+            document.querySelector("#dialog-form").requestSubmit();
+        `);
+    };
     await cdp("Page.enable");
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
@@ -167,6 +187,20 @@ try {
     const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
     await cdp("DOM.setFileInputFiles", { nodeId, files: [fixture] });
     await poll("the selected local file", async () => (await text("#filename")) === "tiny.bin");
+    await selectCommand("edit.insert-fill");
+    assert((await text('#dialog-form [role="alert"]')).includes("fixed-length"));
+    assert(await evaluate('document.querySelector("#dialog-form [type=submit]").disabled'));
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    assert(!await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+
+    await runNamed("navigate.goto", '{"offset":9007199254740993}');
+    assert((await text('#dialog-form [role="alert"]')).includes("safe range"));
+    assert(!await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await waitPosition("0000000000000000");
+
     await mode("Decode");
     await poll("the shared x86 decode", async () => /jmp/i.test(await text("#viewport")));
     await key("1");
@@ -354,7 +388,8 @@ try {
         input.dispatchEvent(new Event("change"));
     `);
     await poll("the large local file", async () => (await text("#filename")) === "large.bin");
-    await goto("0000000100000000");
+    await runNamed("navigate.goto", '{"offset":"0x100000000"}');
+    await waitPosition("0000000100000000");
     await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));
     await evaluate(`
         (() => {
@@ -365,12 +400,11 @@ try {
             };
         })()
     `);
-    await key("F3");
+    await runNamed("edit.begin");
     await poll("large file edit", async () => (await text("#position")).includes("EDITMODE"));
-    await key("D");
-    await key("E");
+    await runNamed("edit.write-byte", '{"byte":"0xDE"}');
     await waitPosition("0000000100000001");
-    await key("F9");
+    await runNamed("file.save");
     await waitStatus("Patched copy ready");
     // Inspect a six-byte tail so we can verify high-offset export without
     // writing a sparse-like 4 GiB file to the runner's disk.
@@ -379,6 +413,10 @@ try {
             .then((buffer) => [verifiedDownload.size, ...new Uint8Array(buffer)])
     `);
     assert.deepEqual(tail, [4294967298, 0, 0, 0, 0, 0xde, 0xc3]);
+    await runNamed("edit.undo");
+    await poll("named undo invalidated the previous patched download", () =>
+        evaluate('document.querySelector("#download").hidden'));
+    await poll("named undo returned to a clean transaction", async () => !(await text("#position")).includes("*"));
     await key("Escape");
     await poll("discarded high-offset edit", async () => !(await text("#position")).includes("EDITMODE"));
     await goto("0000000000000000");
@@ -391,7 +429,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and staged an edit above 4 GiB.");
+    console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;

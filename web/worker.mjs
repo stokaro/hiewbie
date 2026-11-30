@@ -63,7 +63,13 @@ function output() {
 }
 
 function request(command) {
-    const input = encoder.encode(JSON.stringify(command));
+    const encoded = JSON.stringify(command, (_key, value) => {
+        if (command.action === "named" && typeof value === "number" && !Number.isSafeInteger(value)) {
+            throw new Error("Use strings for command integers outside JavaScript's safe range.");
+        }
+        return value;
+    });
+    const input = encoder.encode(encoded);
     const pointer = wasm.hx_reserve(input.length) >>> 0;
     if (!pointer) throw new Error("Browser command exceeds the input limit.");
     new Uint8Array(wasm.memory.buffer, pointer, input.length).set(input);
@@ -206,6 +212,10 @@ self.onmessage = async ({ data: message }) => {
     }
 };
 
-ready.then(() => postMessage({ kind: "ready" }), (error) => {
+ready.then(() => {
+    if (!wasm.hx_command_catalog()) throw new Error("Could not load the command catalog.");
+    const catalog = JSON.parse(decoder.decode(output()));
+    postMessage({ kind: "ready", catalog });
+}).catch((error) => {
     postMessage({ kind: "error", text: String(error.message ?? error) });
 });

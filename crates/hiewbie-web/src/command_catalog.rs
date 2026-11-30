@@ -1,0 +1,147 @@
+//! Map portable command capabilities to the browser's local-file adapter.
+
+use hiewbie_core::{COMMAND_SCHEMA_VERSION, COMMANDS, CommandInfo};
+use serde::Serialize;
+
+#[derive(Clone, Copy, Eq, PartialEq, Serialize)]
+#[serde(tag = "browser", content = "reason", rename_all = "kebab-case")]
+pub(crate) enum Support {
+    Editor,
+    OpenFile,
+    DownloadCopy,
+    DownloadScreen,
+    Assembler,
+    Extensions,
+    Unsupported(&'static str),
+}
+
+pub(crate) fn support(id: &str) -> Support {
+    use Support::*;
+
+    match id {
+        "file.browse" => OpenFile,
+        "file.save" | "file.save-copy" => DownloadCopy,
+        "view.export-screen" => DownloadScreen,
+        "edit.open-assembly" => Assembler,
+        "extensions.open" => Extensions,
+        "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" | "edit.truncate"
+        | "block.delete" | "block.copy" | "block.move" | "block.import" => {
+            Unsupported("Browser editing supports fixed-length overwrites only.")
+        }
+        "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
+        "navigate.string" | "analysis.string-references" | "tools.strings" => {
+            Unsupported("The browser does not collect strings.")
+        }
+        "block.export"
+        | "patch.review"
+        | "repair.pe-checksum"
+        | "patch.export"
+        | "tools.calculator"
+        | "edit.open-integer"
+        | "view.open-display-base" => Unsupported("This command needs a native dialog."),
+        "file.history"
+        | "file.next-recent"
+        | "file.arguments"
+        | "file.previous-argument"
+        | "file.next-argument" => Unsupported("Use the browser picker to select a local file."),
+        "edit.begin"
+        | "edit.discard"
+        | "edit.write-byte"
+        | "edit.restore-byte"
+        | "edit.restore-previous-byte"
+        | "edit.undo"
+        | "edit.redo"
+        | "edit.write-integer"
+        | "edit.nop-instruction"
+        | "block.toggle"
+        | "block.clear"
+        | "block.select-all"
+        | "block.resize"
+        | "block.goto-boundary"
+        | "extensions.run"
+        | "bookmark.store"
+        | "bookmark.recall"
+        | "bookmark.select"
+        | "bookmark.delete"
+        | "bookmark.clear"
+        | "navigate.move"
+        | "navigate.goto"
+        | "navigate.virtual"
+        | "navigate.dotted"
+        | "navigate.dos"
+        | "navigate.entry"
+        | "navigate.region"
+        | "navigate.file-target"
+        | "navigate.last-search-hit"
+        | "navigate.symbol"
+        | "navigate.symbol-record"
+        | "navigate.structure-target"
+        | "navigate.structure-record"
+        | "analysis.select-slice"
+        | "analysis.set-architecture"
+        | "analysis.set-endian"
+        | "analysis.set-raw-base"
+        | "view.set-display-base"
+        | "analysis.set-raw"
+        | "navigate.follow-branch"
+        | "navigate.return-branch"
+        | "navigate.return"
+        | "analysis.find-references"
+        | "analysis.next-reference"
+        | "analysis.toggle-reference-alignment"
+        | "navigate.code"
+        | "analysis.resynchronize"
+        | "view.set-mode"
+        | "view.cycle-mode" => Editor,
+        _ => Unsupported("This command has no browser binding."),
+    }
+}
+
+#[derive(Serialize)]
+struct Entry {
+    #[serde(flatten)]
+    info: &'static CommandInfo,
+    #[serde(flatten)]
+    support: Support,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Catalog {
+    schema_version: u32,
+    commands: Vec<Entry>,
+}
+
+pub(crate) fn catalog() -> Catalog {
+    Catalog {
+        schema_version: COMMAND_SCHEMA_VERSION,
+        commands: COMMANDS
+            .iter()
+            .map(|info| Entry {
+                info,
+                support: support(info.id),
+            })
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shared_command_has_a_browser_policy() {
+        for command in COMMANDS {
+            assert!(
+                support(command.id) != Support::Unsupported("This command has no browser binding."),
+                "missing browser policy for {}",
+                command.id
+            );
+            if command.execution == hiewbie_core::CommandExecution::Frontend {
+                assert!(support(command.id) != Support::Editor);
+            }
+        }
+        let json = serde_json::to_value(catalog()).unwrap();
+        assert_eq!(json["schema_version"], COMMAND_SCHEMA_VERSION);
+        assert_eq!(json["commands"].as_array().unwrap().len(), COMMANDS.len());
+    }
+}

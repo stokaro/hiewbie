@@ -395,6 +395,12 @@ linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
 File limits use JavaScript's exact integer range and Rust's offsets remain 64-bit.
 [File API](https://www.w3.org/TR/FileAPI/#FileReaderSync), [WebAssembly JavaScript interface](https://www.w3.org/TR/wasm-js-api-2/)
 
+The worker publishes the portable command schema with browser availability.
+Requests from the browser command index and ordinary shortcuts converge on
+the same editor dispatcher. The adapter accepts fixed-length editor
+operations and routes file pickers and downloads through their separate
+browser controls.
+
 Prompts and file selection run on the main thread. Goto, decoding, branch
 return, search, overwrite, undo, and redo run against the worker's shared
 document. Search yields between bounded steps for cancellation. Export uses a

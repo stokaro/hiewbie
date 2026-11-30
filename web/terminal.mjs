@@ -15,6 +15,7 @@ const textMeter = document.createElement("canvas").getContext("2d");
 let frame;
 let frameId;
 let ready = false;
+let commandCatalog = [];
 let exporting = false;
 let exportCanceled = false;
 let modes = [];
@@ -64,6 +65,9 @@ function chooseFile() {
 }
 
 function renderFrame(next, name, id) {
+    if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
+        invalidateDownload();
+    }
     frame = next;
     frameId = id;
     filename.textContent = name;
@@ -89,6 +93,11 @@ function renderFrame(next, name, id) {
 worker.addEventListener("message", ({ data }) => {
     switch (data.kind) {
     case "ready":
+        if (data.catalog.schema_version !== 1 || !Array.isArray(data.catalog.commands)) {
+            status.textContent = "The browser command catalog has an unsupported format.";
+            break;
+        }
+        commandCatalog = data.catalog.commands.slice().sort((left, right) => left.id.localeCompare(right.id));
         ready = true;
         status.textContent = "F9 Files · Choose a local binary";
         updateKeys();
@@ -174,7 +183,7 @@ function openPanel(title, controls, mode = false) {
     extensionMenu.inert = true;
     keys.inert = true;
     download.inert = true;
-    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), button:not(:disabled)');
+    const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), select, button:not(:disabled)');
     (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
 }
 
@@ -348,6 +357,115 @@ function saveScreen() {
     }
 }
 
+const browserActions = new Map([
+    ["open-file", chooseFile],
+    ["download-copy", startExport],
+    ["download-screen", saveScreen],
+    ["assembler", assemble],
+    ["extensions", showExtensions],
+]);
+
+function commandRestriction(command) {
+    if (command.browser === "unsupported") return command.reason;
+    if (command.browser === "download-copy" && !frame.editing) return "Enter edit mode first.";
+    if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
+        return "The assembler requires Decode edit mode.";
+    }
+    if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
+    return "";
+}
+
+function showCommands() {
+    if (!frame || frame.searching || exporting) return;
+    const selector = document.createElement("select");
+    const commandLabel = document.createElement("label");
+    commandLabel.append("Command", selector);
+    const placeholder = document.createElement("option");
+    placeholder.textContent = "Select a command";
+    placeholder.value = "";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    selector.append(placeholder);
+    for (const command of commandCatalog) {
+        const item = document.createElement("option");
+        item.value = command.id;
+        item.textContent = command.id;
+        selector.append(item);
+    }
+
+    const description = document.createElement("div");
+    const argumentInfo = document.createElement("div");
+    const argumentsInput = input("Arguments (JSON)", "{}");
+    argumentsInput.field.maxLength = 8192;
+    const note = document.createElement("div");
+    note.setAttribute("role", "alert");
+    const run = button("Run", null, "submit");
+    run.disabled = true;
+    argumentsInput.wrapper.hidden = true;
+    let selected;
+    const version = documentVersion;
+
+    selector.addEventListener("change", () => {
+        selected = commandCatalog.find((command) => command.id === selector.value);
+        const restriction = commandRestriction(selected);
+        description.textContent = selected.description;
+        argumentInfo.replaceChildren(...selected.arguments.map((argument) => {
+            const line = document.createElement("div");
+            line.textContent = [
+                argument.name,
+                argument.kind,
+                argument.required ? "" : "(optional)",
+                argument.choices?.join(", "),
+            ].filter(Boolean).join(" ");
+            return line;
+        }));
+        const acceptsArguments = selected.browser === "editor" && selected.arguments.length > 0;
+        argumentsInput.wrapper.hidden = !acceptsArguments;
+        argumentsInput.field.value = "{}";
+        note.textContent = restriction;
+        run.disabled = Boolean(restriction);
+    });
+    openPanel("Commands", [commandLabel, description, argumentInfo, argumentsInput.wrapper,
+        note, run, button("Esc", closePanel)]);
+    selector.focus();
+
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (!selected || run.disabled || version !== documentVersion || !frame || frame.searching || exporting) return;
+        const restriction = commandRestriction(selected);
+        if (restriction) {
+            note.textContent = restriction;
+            return;
+        }
+        if (selected.browser === "editor") {
+            let args = {};
+            if (!argumentsInput.wrapper.hidden) {
+                try {
+                    args = JSON.parse(argumentsInput.field.value, (_key, value) => {
+                        if (typeof value === "number" && !Number.isSafeInteger(value)) {
+                            throw new RangeError("Use strings for command integers outside JavaScript's safe range.");
+                        }
+                        return value;
+                    });
+                    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error();
+                } catch (error) {
+                    note.textContent = error instanceof RangeError
+                        ? error.message : "Enter arguments as a JSON object.";
+                    return;
+                }
+            }
+            closePanel();
+            send("named", { id: selected.id, arguments: args });
+        } else {
+            const action = browserActions.get(selected.browser);
+            if (action) {
+                closePanel();
+                action();
+            }
+        }
+    };
+}
+
 function showHelp() {
     const descriptions = [
         "F9 Files · Open a local file",
@@ -374,7 +492,9 @@ function showHelp() {
         saveScreen();
     });
     capture.disabled = !frame || exporting;
-    openPanel("Help", [list, capture, button("Esc", closePanel)]);
+    const commands = button("Commands", showCommands);
+    commands.disabled = !frame || frame.searching || exporting;
+    openPanel("Help", [list, capture, commands, button("Esc", closePanel)]);
 }
 
 function startExport() {

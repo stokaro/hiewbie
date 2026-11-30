@@ -2,15 +2,23 @@ use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblySpan, BRANCH_LABELS, ByteSource, Command, Document, Editor, Effect,
-    FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRequest,
-    ViewMode,
+    AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command, Document,
+    Editor, Effect, FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress,
+    SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::command_catalog::{Support, support};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(crate) enum Request {
+    Named {
+        id: String,
+        #[serde(default)]
+        arguments: Map<String, Value>,
+    },
     Resize {
         columns: u16,
         rows: u16,
@@ -91,6 +99,7 @@ pub(crate) struct Frame {
     profile: String,
     editing: bool,
     dirty: bool,
+    generation: String,
     ascii_input: bool,
     searching: bool,
     status: String,
@@ -180,6 +189,30 @@ impl<S: ByteSource> Session<S> {
 
     fn apply(&mut self, request: Request) -> Result<(), hiewbie_core::Error> {
         let command = match request {
+            Request::Named { id, arguments } => {
+                let command = resolve_command(&id, &arguments)
+                    .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+                match support(command.id()) {
+                    Support::Editor => {}
+                    Support::Unsupported(reason) => {
+                        return Err(hiewbie_core::Error::Analysis(reason.into()));
+                    }
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Run this command through the browser dialog or download control."
+                                .into(),
+                        ));
+                    }
+                }
+                if self.nibble.is_some()
+                    && !matches!(command, Command::RestorePreviousByte | Command::DiscardEdit)
+                {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "Complete the pending hex byte or press Backspace".into(),
+                    ));
+                }
+                command
+            }
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 180);
                 self.rows = usize::from(rows).clamp(1, 80);
@@ -192,21 +225,7 @@ impl<S: ByteSource> Session<S> {
                 _ => return Err(hiewbie_core::Error::Analysis("invalid view mode".into())),
             }),
             Request::Cycle => Command::CycleMode,
-            Request::MarkBlock => {
-                if self.editor.is_searching() {
-                    return Err(hiewbie_core::Error::Analysis(
-                        "Finish or cancel the active search first".into(),
-                    ));
-                }
-                self.editor.dispatch(Command::ToggleBlock)?;
-                self.status = match self.editor.block_selection() {
-                    Some(block) if block.is_marking => "Move to the last byte and press *",
-                    Some(_) => "Block marked",
-                    None => "Block cleared",
-                }
-                .into();
-                return Ok(());
-            }
+            Request::MarkBlock => Command::ToggleBlock,
             Request::RegisterExtension { input } => {
                 self.editor.dispatch(Command::OpenExtensions)?;
                 self.extensions.register(&input)?;
@@ -217,14 +236,10 @@ impl<S: ByteSource> Session<S> {
                 let (_, operation) = self.extensions.entry(index).ok_or_else(|| {
                     hiewbie_core::Error::Analysis("Extension is no longer available".into())
                 })?;
-                self.editor.dispatch(Command::RunExtension(operation))?;
-                if self.editor.is_editing() {
-                    self.ascii_input = false;
-                    self.status = "Block staged · F9 prepares a download · Esc discards".into();
-                }
-                return Ok(());
+                Command::RunExtension(operation)
             }
             Request::Goto { input } => {
+                self.capture_viewport();
                 self.editor.goto_expression(&input)?;
                 self.nibble = None;
                 return Ok(());
@@ -338,6 +353,28 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
         };
+        self.dispatch(command)
+    }
+
+    fn capture_viewport(&mut self) {
+        let cursor = self.editor.cursor().get();
+        self.editor.set_navigation_viewport(BookmarkViewport {
+            top: FileOffset::new(self.top.min(cursor)),
+            column: 0,
+        });
+    }
+
+    fn dispatch(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
+        if self.editor.is_searching() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Finish or cancel the active search first".into(),
+            ));
+        }
+        if command == Command::BeginEdit && self.editor.mode() == ViewMode::Text {
+            return Err(hiewbie_core::Error::Analysis(
+                "Switch to Hex or Decode to edit bytes".into(),
+            ));
+        }
         if matches!(command, Command::RestorePreviousByte) && self.nibble.take().is_some() {
             return Ok(());
         }
@@ -349,8 +386,33 @@ impl<S: ByteSource> Session<S> {
                 "Finish or discard the edit before switching modes".into(),
             ));
         }
-        self.editor.dispatch(command)?;
+        self.capture_viewport();
+        match self.editor.dispatch(command)? {
+            Effect::None => {}
+            Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                self.top = viewport.top.get();
+            }
+            Effect::PositionViewport(offset) => self.top = offset.get(),
+            _ => {
+                return Err(hiewbie_core::Error::Analysis(
+                    "This command returned an unsupported browser effect".into(),
+                ));
+            }
+        }
         self.nibble = None;
+        if command == Command::ToggleBlock {
+            self.status = match self.editor.block_selection() {
+                Some(block) if block.is_marking => "Move to the last byte and press *",
+                Some(_) => "Block marked",
+                None => "Block cleared",
+            }
+            .into();
+        } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
+            self.ascii_input = false;
+            self.status = "Block staged · F9 prepares a download · Esc discards".into();
+        } else if self.editor.is_searching() {
+            self.status = "Searching · Esc cancels".into();
+        }
         Ok(())
     }
 
@@ -395,6 +457,7 @@ impl<S: ByteSource> Session<S> {
                 .map_or(String::new(), |mode| mode.to_string()),
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
+            generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
             searching: self.editor.is_searching(),
             status: self.status.clone(),
@@ -667,6 +730,59 @@ mod tests {
             .read_at(FileOffset::new(0), &mut bytes)
             .unwrap();
         assert_eq!(bytes.as_slice(), original.as_slice());
+    }
+
+    #[test]
+    fn named_browser_commands_validate_before_changing_the_transaction() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        let generation = session.editor.document().generation();
+
+        for (input, expected) in [
+            (
+                r#"{"action":"named","id":"navigate.goto","arguments":{"offset":1}}"#,
+                "pending hex byte",
+            ),
+            (
+                r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":1,"byte":0}}"#,
+                "fixed-length",
+            ),
+            (r#"{"action":"named","id":"file.save"}"#, "download control"),
+            (
+                r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":256}}"#,
+                "expected u8",
+            ),
+        ] {
+            request(&mut session, input);
+            assert!(session.frame().status.contains(expected));
+            assert_eq!(session.nibble, Some(10));
+            assert_eq!(session.editor.cursor(), FileOffset::new(0));
+            assert_eq!(session.editor.document().generation(), generation);
+            assert!(!session.dirty());
+        }
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-previous-byte"}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x1"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":"0xFE"}}"#,
+        );
+        let mut patch = 1_u64.to_le_bytes().to_vec();
+        patch.extend(1_u32.to_le_bytes());
+        patch.push(0xfe);
+        assert_eq!(session.export().unwrap(), patch);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
+        assert_eq!(session.export().unwrap(), patch);
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
     }
 
     #[test]

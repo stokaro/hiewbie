@@ -167,8 +167,9 @@ JSON null or omission. The top-level inspection offset is a JSON integer.
 
 One replay allows up to 512 KiB of input JSON, 256 commands, 4096 inspected
 bytes, and 256 combined background steps. It reports an error if a limit
-is exceeded. Keyboard macro recording and browser invocation of arbitrary
-named requests are separate features.
+is exceeded. The browser Commands panel accepts named requests for its supported editor
+operations and uses local controls for picker and download effects. Terminal
+macro recording remains separate.
 
 ### Modification time on exit
 
