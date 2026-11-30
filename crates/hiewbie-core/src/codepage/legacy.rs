@@ -2,7 +2,7 @@
 
 const WINDOWS: &[u8] = include_bytes!("windows.bin");
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Converter {
     Utf8,
     Table {
@@ -12,7 +12,7 @@ enum Converter {
 }
 
 /// A legacy Windows code page with Unicode-to-byte best-fit mappings.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LegacyCodePage(Converter);
 
 impl LegacyCodePage {

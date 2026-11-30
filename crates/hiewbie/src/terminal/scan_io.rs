@@ -34,7 +34,11 @@ const INPUT_LIMIT: usize = 32;
 
 #[derive(Clone, Copy)]
 pub(super) enum Scan {
-    Search { references: bool, mode: ViewMode },
+    Search {
+        references: bool,
+        different_byte: bool,
+        mode: ViewMode,
+    },
     Strings,
     Fill,
     Transfer,
@@ -54,6 +58,7 @@ impl Scan {
         if ui.editor.is_searching() {
             Some(Self::Search {
                 references: ui.editor.is_searching_references(),
+                different_byte: ui.editor.is_searching_different_byte(),
                 mode: ui.editor.mode(),
             })
         } else if ui.editor.block_fill_position().is_some() {
@@ -117,7 +122,11 @@ impl Scan {
             return Ok(());
         }
         match self {
-            Self::Search { references, mode } => {
+            Self::Search {
+                references,
+                different_byte,
+                mode,
+            } => {
                 let result = match result {
                     Ok(ReadResult::Search(SearchProgress::Found(_) | SearchProgress::NotFound))
                         if events.is_empty() =>
@@ -132,7 +141,7 @@ impl Scan {
                     Ok(_) => Ok(None),
                     Err(error) => Err(error),
                 };
-                ui.report_search_progress(references, mode, result);
+                ui.report_search_progress(references, different_byte, mode, result);
             }
             Self::Strings => {
                 if let Err(error) = result {
@@ -392,10 +401,12 @@ mod tests {
         for scan in [
             Scan::Search {
                 references: false,
+                different_byte: false,
                 mode: ViewMode::Hex,
             },
             Scan::Search {
                 references: true,
+                different_byte: false,
                 mode: ViewMode::Hex,
             },
             Scan::Strings,

@@ -70,6 +70,8 @@ use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use crate::startup::FileStartup;
+
 use analysis::{AnalysisDialog, AnalysisPage};
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest};
@@ -113,8 +115,15 @@ fn unsafe_terminal_character(character: char) -> bool {
         || matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+pub(crate) struct OpenedArgument<'a> {
+    pub(crate) editor: Editor<FileSource>,
+    pub(crate) path: &'a Path,
+    pub(crate) recovery_pending: bool,
+    pub(crate) startup: FileStartup,
+}
+
 pub(crate) fn run(
-    start: Option<(Editor<FileSource>, &Path, bool)>,
+    start: Option<OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
@@ -159,7 +168,7 @@ fn redraw_after_worker_resume(
 }
 
 fn run_session(
-    start: Option<(Editor<FileSource>, &Path, bool)>,
+    start: Option<OpenedArgument<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
@@ -177,9 +186,14 @@ fn run_session(
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
     let mut picker = None;
-    let first_argument = start.as_ref().map(|(_, path, _)| *path);
-    let mut ui = match start {
-        Some((editor, _, recovery_pending)) => {
+    let first_argument = start.as_ref().map(|argument| argument.path);
+    let (mut ui, startup) = match start {
+        Some(OpenedArgument {
+            editor,
+            recovery_pending,
+            startup,
+            ..
+        }) => {
             let label = editor
                 .document()
                 .source()
@@ -188,17 +202,20 @@ fn run_session(
                 .into_owned();
             let mut ui = Ui::new(editor, label);
             ui.report_open_file_constraints(recovery_pending);
-            ui
+            (ui, startup)
         }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
-            BrowseOutcome::Open(source) => ui_for_picked_file(source, read_only),
+            BrowseOutcome::Open(source) => (
+                ui_for_picked_file(source, read_only),
+                FileStartup::default(),
+            ),
             BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
-    let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
+    let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)
             .map_err(|error| io::Error::other(format!("startup macro: {error}")))?;
@@ -502,6 +519,7 @@ fn run_session(
                 }
             }
             UiAction::ExitKeepTimestamp => break,
+            UiAction::FileInformation => ui.open_file_information(),
             UiAction::BrowseFiles => {
                 ui.clear_held_modifiers();
                 choose_file(
@@ -512,6 +530,25 @@ fn run_session(
                     &mut files,
                     None,
                 )?;
+            }
+            UiAction::NavigateFile(
+                navigation @ (FileNavigation::Reload | FileNavigation::Reread),
+            ) => {
+                ui.clear_held_modifiers();
+                files.refresh(&mut ui, navigation == FileNavigation::Reread);
+            }
+            UiAction::NavigateFile(FileNavigation::Close) => {
+                ui.clear_held_modifiers();
+                if files.close(&mut ui) {
+                    match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
+                        BrowseOutcome::Open(source) => {
+                            if let Err(error) = files.open_after_close(&mut ui, source) {
+                                ui.notice(error);
+                            }
+                        }
+                        BrowseOutcome::Close | BrowseOutcome::History => break,
+                    }
+                }
             }
             UiAction::NavigateFile(navigation) => {
                 let list = match navigation {
@@ -793,7 +830,9 @@ fn choose_file(
                 BrowseOutcome::Close => return Ok(()),
                 BrowseOutcome::History => Some(ListKind::Recent),
                 BrowseOutcome::Open(source) => {
-                    files.open_source(ui, source);
+                    if let Err(error) = files.open_source(ui, source) {
+                        ui.notice(error);
+                    }
                     return Ok(());
                 }
             }
@@ -832,6 +871,17 @@ impl Ui<FileSource> {
     }
 }
 
+impl Ui<FileSource> {
+    fn open_file_information(&mut self) {
+        self.dialog = match self.dialog.take() {
+            Some(Dialog::License(origin)) => Some(Dialog::FileInformation(Box::new(
+                file_picker::FileInformation::new(self, origin),
+            ))),
+            dialog => dialog,
+        };
+    }
+}
+
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let label = source.path().to_string_lossy().into_owned();
     let (editor, recovery_pending) = open_document(source, read_only);
@@ -845,6 +895,7 @@ fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
 enum UiAction {
     Continue,
     BrowseFiles,
+    FileInformation,
     NavigateFile(FileNavigation),
     Save,
     SaveCopy(std::path::PathBuf),
@@ -974,6 +1025,7 @@ enum Dialog {
     CommandIndex(Box<command_index::CommandIndex>),
     Macro(macros::MacroPanel),
     License(key_hints::LicenseReturn),
+    FileInformation(Box<file_picker::FileInformation>),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
@@ -1022,7 +1074,8 @@ struct Ui<S: ByteSource> {
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
     prompt_histories: [History<String>; 4],
-    search_history: History<search::SearchQuery>,
+    search_history: History<search::SearchHistoryEntry>,
+    pending_search_history: Option<search::SearchHistoryEntry>,
     screen_history: History<String>,
     save_copy_history: History<String>,
     pending_copy_prompt: Option<Box<save::CopyPrompt>>,
@@ -1100,6 +1153,7 @@ impl<S: ByteSource> Ui<S> {
             calculator: Calculator::default(),
             prompt_histories: Default::default(),
             search_history: History::default(),
+            pending_search_history: None,
             screen_history: History::default(),
             save_copy_history: History::default(),
             pending_copy_prompt: None,
@@ -1202,7 +1256,22 @@ impl<S: ByteSource> Ui<S> {
         let previous_mode = self.editor.mode();
         let previous_len = self.editor.document().len();
         let previous_generation = self.editor.document().generation();
-        Ok(match self.editor.dispatch(command)? {
+        let effect = if command == Command::ReturnNavigation
+            && !self.editor.is_editing()
+            && let Some(origin) = &self.string_return
+        {
+            let Some(effect) = self
+                .editor
+                .return_navigation_after(origin.navigation_order, origin.reference_order)?
+            else {
+                self.return_to_strings();
+                return Ok(UiAction::Continue);
+            };
+            effect
+        } else {
+            self.editor.dispatch(command)?
+        };
+        Ok(match effect {
             Effect::None => {
                 if previous_mode != self.editor.mode() {
                     self.hex_unaligned = false;
@@ -1262,9 +1331,11 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::ExportBlock(range) => {
+                let text_encoding = self.text_navigation().then(|| self.current_text_profile());
                 self.dialog = Some(Dialog::BlockWrite(BlockWrite::new(
                     range,
                     self.text.encoding.loaded_tables(),
+                    text_encoding,
                 )));
                 UiAction::Continue
             }
@@ -1633,13 +1704,24 @@ impl<S: ByteSource> Ui<S> {
         });
     }
 
-    fn key(&mut self, key: KeyEvent) -> UiAction {
+    fn key(&mut self, mut key: KeyEvent) -> UiAction {
         #[cfg(unix)]
         if let KeyCode::Modifier(modifier) = key.code {
             if let Some(held) = self.modifier_keys.update(modifier, key.kind) {
                 self.update_held_modifiers(held, key.kind == KeyEventKind::Press);
             }
             return UiAction::Continue;
+        }
+        // Some terminals report the Shift edge separately and omit it from the
+        // function key, or send the corresponding extended function number.
+        if let KeyCode::F(slot @ 1..=24) = key.code
+            && self.held_modifiers.contains(KeyModifiers::SHIFT)
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        {
+            if slot > 12 {
+                key.code = KeyCode::F(slot - 12);
+            }
+            key.modifiers.insert(KeyModifiers::SHIFT);
         }
         #[cfg(windows)]
         {
@@ -1869,12 +1951,6 @@ impl<S: ByteSource> Ui<S> {
         }
         if !self.editor.is_editing() && is_control_char(key, 'w') {
             return self.dispatch(Command::OpenStrings);
-        }
-        if !self.editor.is_editing()
-            && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::NONE)
-            && self.return_to_strings()
-        {
-            return UiAction::Continue;
         }
         if let Some(action) = self.modified_function(key.code, key.modifiers) {
             return action;
@@ -2140,11 +2216,12 @@ impl<S: ByteSource> Ui<S> {
 
     fn edit_key(&mut self, code: KeyCode) -> UiAction {
         match code {
-            KeyCode::Insert if self.editor.mode() == ViewMode::Hex => {
+            KeyCode::Insert if matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Text) => {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::Delete
                 if self.editor.is_inserting()
+                    && self.editor.mode() != ViewMode::Text
                     && self.editor.cursor().get() < self.editor.document().len() =>
             {
                 self.dispatch(Command::DeleteBytes(1))
@@ -2161,6 +2238,9 @@ impl<S: ByteSource> Ui<S> {
                 self.hint(match self.entry_column {
                     EntryColumn::Hex => {
                         "Hex entry: type two digits per byte; F9 saves; Esc discards"
+                    }
+                    EntryColumn::Ascii if self.editor.mode() == ViewMode::Text => {
+                        "Text entry uses the selected encoding. Insert switches entry mode"
                     }
                     EntryColumn::Ascii => {
                         "ASCII entry: type printable ASCII bytes; F9 saves; Esc discards"
@@ -2269,6 +2349,9 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             EntryColumn::Ascii => {
+                if self.editor.mode() == ViewMode::Text {
+                    return self.enter_text_character(character);
+                }
                 if !character.is_ascii() || character.is_ascii_control() {
                     self.notice(
                         "ASCII entry accepts printable bytes only; use hex for other bytes",
@@ -2481,6 +2564,10 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::License(origin) => {
                 self.shortcut_pointer.reset();
+                if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::NONE) {
+                    self.dialog = Some(Dialog::License(origin));
+                    return UiAction::FileInformation;
+                }
                 self.dialog = if key.code == KeyCode::Esc
                     || is_control_char(key, 'c')
                     || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
@@ -2488,6 +2575,15 @@ impl<S: ByteSource> Ui<S> {
                     origin.restore()
                 } else {
                     Some(Dialog::License(origin))
+                };
+                UiAction::Continue
+            }
+            Dialog::FileInformation(mut information) => {
+                self.shortcut_pointer.reset();
+                self.dialog = if information.close_or_scroll(key) {
+                    Some(Dialog::License(information.origin))
+                } else {
+                    Some(Dialog::FileInformation(information))
                 };
                 UiAction::Continue
             }

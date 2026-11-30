@@ -54,6 +54,7 @@ const LIST_BINDINGS: &[Binding<Option<ListCommand>>] = &[
 
 pub(super) struct StringBrowser {
     request: StringRequest,
+    text_encoding: Option<StringEncoding>,
     pane: Pane,
     selected: usize,
     first: usize,
@@ -69,6 +70,8 @@ pub(super) struct StringReturn {
     cursor: FileOffset,
     top: u64,
     column: u16,
+    pub(super) navigation_order: u64,
+    pub(super) reference_order: u64,
     pub(super) references: bool,
 }
 
@@ -83,7 +86,14 @@ impl<S: ByteSource> Ui<S> {
         } else {
             StringScope::File
         };
+        let encoding = if self.editor.mode() == ViewMode::Text {
+            self.current_text_profile()
+        } else {
+            StringEncoding::Ascii
+        };
+        let text_encoding = (!StringEncoding::ALL.contains(&encoding)).then(|| encoding.clone());
         let request = StringRequest {
+            encoding,
             scope,
             ..StringRequest::default()
         };
@@ -92,6 +102,7 @@ impl<S: ByteSource> Ui<S> {
                 self.string_return = None;
                 self.dialog = Some(Dialog::Strings(Box::new(StringBrowser {
                     request,
+                    text_encoding,
                     pane: Pane::List,
                     selected: 0,
                     first: 0,
@@ -263,12 +274,15 @@ impl<S: ByteSource> Ui<S> {
                             if references {
                                 self.scan_position = self.editor.reference_scan_position();
                             }
+                            let order = self.editor.navigation_order();
                             self.string_return = Some(StringReturn {
                                 browser,
                                 mode,
                                 cursor,
                                 top,
                                 column,
+                                navigation_order: order,
+                                reference_order: order,
                                 references,
                             });
                             return;
@@ -325,16 +339,17 @@ impl StringBrowser {
         match &mut self.pane {
             Pane::List => {}
             Pane::Type(draft) if plain => {
-                let index = StringEncoding::ALL
+                let encodings = StringEncoding::ALL;
+                let choices: Vec<_> = encodings.iter().chain(self.text_encoding.iter()).collect();
+                let index = choices
                     .iter()
-                    .position(|e| *e == draft.encoding)
+                    .position(|&encoding| *encoding == draft.encoding)
                     .unwrap_or(0);
                 match key.code {
                     KeyCode::Enter => return Some(draft.clone()),
-                    KeyCode::Up => draft.encoding = StringEncoding::ALL[index.saturating_sub(1)],
+                    KeyCode::Up => draft.encoding = choices[index.saturating_sub(1)].clone(),
                     KeyCode::Down => {
-                        draft.encoding =
-                            StringEncoding::ALL[(index + 1).min(StringEncoding::ALL.len() - 1)]
+                        draft.encoding = choices[(index + 1).min(choices.len() - 1)].clone()
                     }
                     KeyCode::Char('s' | 'S') => {
                         let scope = OPTIONS.iter().position(|s| *s == draft.scope).unwrap_or(0);
@@ -412,18 +427,16 @@ impl StringBrowser {
             policy_name(draft.policy)
         );
         let count = usize::from(content.height);
-        let highlighted = StringEncoding::ALL
-            .iter()
+        let encodings = StringEncoding::ALL;
+        let choices = encodings.iter().chain(self.text_encoding.iter());
+        let choice_count = encodings.len() + usize::from(self.text_encoding.is_some());
+        let highlighted = choices
+            .clone()
             .position(|encoding| *encoding == draft.encoding)
             .unwrap_or_default();
         let first = (highlighted + 1).saturating_sub(count);
-        for (i, mode) in StringEncoding::ALL
-            .into_iter()
-            .skip(first)
-            .take(count)
-            .enumerate()
-        {
-            let style = if mode == draft.encoding {
+        for (i, mode) in choices.skip(first).take(count).enumerate() {
+            let style = if *mode == draft.encoding {
                 FOCUSED_ROW
             } else {
                 HEADER.fg(Color::Blue)
@@ -433,18 +446,18 @@ impl StringBrowser {
                 row(content, i as u16),
             );
         }
-        if count > StringEncoding::ALL.len() {
+        if count > choice_count {
             frame.render_widget(
                 Paragraph::new(scope_line).style(HEADER),
-                row(content, StringEncoding::ALL.len() as u16),
+                row(content, choice_count as u16),
             );
         }
-        if count > StringEncoding::ALL.len() + 1
+        if count > choice_count + 1
             && let Some(error) = &self.error
         {
             frame.render_widget(
                 Paragraph::new(error.as_str()).style(HEADER),
-                row(content, StringEncoding::ALL.len() as u16 + 1),
+                row(content, choice_count as u16 + 1),
             );
         }
     }

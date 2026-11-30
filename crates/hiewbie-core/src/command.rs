@@ -22,7 +22,7 @@ use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, Error, FileOffset, JumpTable,
-    SearchProgress, SearchRepeat, SearchRequest,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -70,12 +70,43 @@ pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
 
+/// One source-encoded character, at most four bytes in the supported profiles.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EncodedCharacter {
+    bytes: [u8; 4],
+    len: u8,
+}
+
+impl EncodedCharacter {
+    #[must_use]
+    pub fn new(bytes: &[u8]) -> Option<Self> {
+        if !(1..=4).contains(&bytes.len()) {
+            return None;
+        }
+        let mut encoded = Self {
+            bytes: [0; 4],
+            len: bytes.len() as u8,
+        };
+        encoded.bytes[..bytes.len()].copy_from_slice(bytes);
+        Some(encoded)
+    }
+
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+}
+
 /// Stable semantic commands shared by interactive and headless adapters.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    WriteCharacter {
+        encoded: EncodedCharacter,
+        replaced: u8,
+    },
     ToggleInsert,
     InsertFill {
         length: u64,
@@ -121,6 +152,7 @@ pub enum Command {
     Move(i64),
     Goto(FileOffset),
     GotoHexEof,
+    GotoTextEof,
     GotoVirtual(VirtualAddress),
     GotoDotted(u64),
     GotoPeSectionOffset(u64),
@@ -171,6 +203,8 @@ pub enum ViewControl {
     Goto,
     Search,
     RepeatSearch,
+    ReverseSearch,
+    FindDifferentByte,
     Header,
     Profiles,
     Bitness,
@@ -191,6 +225,9 @@ pub enum FileNavigation {
     Arguments,
     PreviousArgument,
     NextArgument,
+    Reload,
+    Reread,
+    Close,
 }
 
 /// Platform work requested by a command. The core never writes files itself.
@@ -434,7 +471,8 @@ impl<S: ByteSource> Editor<S> {
             {
                 Some("Available in Text view")
             }
-            Mode | Goto | Search | RepeatSearch | Header | Profiles | Bitness | Quit
+            Mode | Goto | Search | RepeatSearch | ReverseSearch | FindDifferentByte | Header
+            | Profiles | Bitness | Quit
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
@@ -737,6 +775,12 @@ impl<S: ByteSource> Editor<S> {
 
     #[must_use]
     pub fn last_search_hit(&self) -> Option<FileOffset> {
+        self.last_search_match().map(|range| range.offset)
+    }
+
+    /// Byte range of the last accepted match in the current document generation.
+    #[must_use]
+    pub fn last_search_match(&self) -> Option<FileRange> {
         self.search.last_hit(self.document.generation())
     }
 
@@ -758,6 +802,43 @@ impl<S: ByteSource> Editor<S> {
             self.navigation.search_origin = Some(self.navigation_position());
         }
         repeat
+    }
+
+    #[must_use]
+    pub fn search_direction(&self) -> SearchDirection {
+        self.search.direction()
+    }
+
+    pub fn reverse_search_direction(&mut self) -> SearchDirection {
+        self.search.reverse(self.cursor, self.document.generation())
+    }
+
+    /// Scan for a byte different from the one under the cursor without
+    /// replacing the last explicit pattern or its repeat point.
+    pub fn start_different_byte_search(&mut self) -> Result<bool, Error> {
+        if self.is_editing() {
+            return Err(analysis_error("Finish the edit transaction first"));
+        }
+        let scope = self
+            .block_selection()
+            .filter(|block| !block.is_marking)
+            .map(|block| block.range.end().map(|end| block.range.offset..end))
+            .transpose()
+            .map_err(analysis_error)?;
+        let mut byte = [0];
+        if self.document.read_at(self.cursor, &mut byte)? != 1 {
+            return Ok(false);
+        }
+        let mut request = SearchRequest::different_byte(byte[0]);
+        request.direction = self.search_direction();
+        request.scope = scope;
+        self.start_search(request);
+        Ok(true)
+    }
+
+    #[must_use]
+    pub fn is_searching_different_byte(&self) -> bool {
+        self.search.is_different_byte_pending()
     }
 
     pub fn reset_search_origin(&mut self) {
@@ -1096,8 +1177,33 @@ impl<S: ByteSource> Editor<S> {
                     self.clamp(next)
                 };
             }
+            Command::WriteCharacter { encoded, replaced } => {
+                self.require_editing()?;
+                if self.mode != ViewMode::Text {
+                    return Err(analysis_error("Character entry is available in Text edit"));
+                }
+                if replaced > 4 || self.insert_mode != (replaced == 0) {
+                    return Err(analysis_error(
+                        "Character span does not match the active edit mode",
+                    ));
+                }
+                let bytes = encoded.bytes();
+                self.document
+                    .replace_literal(self.cursor, u64::from(replaced), bytes)?;
+                let end = self.cursor.get() + bytes.len() as u64;
+                if usize::from(replaced) != bytes.len() {
+                    self.structure_changed();
+                }
+                if self.insert_mode || end < self.document.len() {
+                    self.cursor = FileOffset::new(end);
+                }
+            }
             Command::ToggleInsert => {
-                self.require_resize()?;
+                if self.mode == ViewMode::Text {
+                    self.require_editing()?;
+                } else {
+                    self.require_resize()?;
+                }
                 if self.mode == ViewMode::Code && self.is_editing() {
                     return Err(Error::Analysis(
                         "Choose block placement from Decode view".into(),
@@ -1280,7 +1386,9 @@ impl<S: ByteSource> Editor<S> {
             Command::ExportPatch => return Ok(Effect::ExportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
             Command::ExportBlock => {
-                self.require_block_view()?;
+                if self.is_editing() {
+                    return Err(Error::EditingInProgress);
+                }
                 let block = self
                     .block_selection()
                     .filter(|selection| !selection.is_marking)
@@ -1312,6 +1420,17 @@ impl<S: ByteSource> Editor<S> {
                     return Err(analysis_error(
                         "End-of-file cursor is available in Hex mode",
                     ));
+                }
+                self.analysis.symbol_mode = None;
+                self.analysis.walk.clear();
+                self.cursor = FileOffset::new(self.document.len());
+            }
+            Command::GotoTextEof => {
+                if self.mode != ViewMode::Text {
+                    return Err(analysis_error("End-of-file row is available in Text mode"));
+                }
+                if self.is_editing() {
+                    return Err(Error::EditingInProgress);
                 }
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
@@ -1564,7 +1683,7 @@ impl<S: ByteSource> Editor<S> {
                 return Ok(Effect::BrowseFiles);
             }
             Command::FileNavigation(navigation) => {
-                if self.is_editing() {
+                if self.is_editing() || self.document.is_dirty() {
                     return Err(Error::EditingInProgress);
                 }
                 return Ok(Effect::FileNavigation(navigation));
@@ -1651,7 +1770,7 @@ impl<S: ByteSource> Editor<S> {
         let Some(bookmark) = bookmark else {
             return Ok(Effect::None);
         };
-        self.cursor = if self.mode == ViewMode::Hex && bookmark.offset.get() == self.document.len()
+        self.cursor = if self.mode != ViewMode::Code && bookmark.offset.get() == self.document.len()
         {
             bookmark.offset
         } else {
@@ -1681,8 +1800,8 @@ impl<S: ByteSource> Editor<S> {
         self.block = self.block.map(|mark| mark.finish(self.block_cursor()));
     }
 
-    // An inclusive byte mark still ends at the last actual byte when the Hex
-    // caret moves to EOF.
+    // An inclusive byte mark ends at the last actual byte when the view moves
+    // to the position at EOF.
     fn block_cursor(&self) -> FileOffset {
         FileOffset::new(self.cursor.get().min(self.document.len().saturating_sub(1)))
     }
@@ -1864,6 +1983,28 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.viewport = Some((self.mode, self.cursor, viewport));
     }
 
+    /// Capture the ordering position of an adapter's local return target.
+    #[must_use]
+    pub fn navigation_order(&self) -> u64 {
+        self.navigation.order()
+    }
+
+    /// Return through a newer core navigation before restoring local state.
+    /// Reference hits owned by the local target are covered through the given order.
+    pub fn return_navigation_after(
+        &mut self,
+        order: u64,
+        local_references_through: u64,
+    ) -> Result<Option<Effect>, Error> {
+        let effect = self.pop_navigation_return(order, local_references_through)?;
+        if effect.is_some()
+            && let Some(recording) = &mut self.recording
+        {
+            recording.accept(Command::ReturnNavigation);
+        }
+        Ok(effect)
+    }
+
     fn navigation_position(&self) -> NavigationPosition {
         let generation = self.document.generation();
         let viewport = self
@@ -1905,6 +2046,14 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn return_navigation(&mut self) -> Result<Effect, Error> {
+        Ok(self.pop_navigation_return(0, 0)?.unwrap_or(Effect::None))
+    }
+
+    fn pop_navigation_return(
+        &mut self,
+        order: u64,
+        local_references_through: u64,
+    ) -> Result<Option<Effect>, Error> {
         if self.is_editing() {
             return Err(Error::EditingInProgress);
         }
@@ -1918,24 +2067,41 @@ impl<S: ByteSource> Editor<S> {
         {
             self.navigation.returns.pop_back();
         }
-        let index = self.navigation.returns.iter().rposition(|(_, origin)| {
-            current(origin.generation) && (self.mode != ViewMode::Code || !origin.hex_reference)
+        let index = self.navigation.returns.iter().rposition(|(saved, origin)| {
+            *saved > order
+                && current(origin.generation)
+                && (self.mode != ViewMode::Code || !origin.hex_reference)
         });
         let jump_order = index.map(|index| self.navigation.returns[index].0);
-        if let Some(location) = self.analysis.history.back()
+        let branch = self
+            .analysis
+            .history
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, location)| {
+                !matches!(location.kind, LocationKind::ReferenceHit)
+                    || location.order > local_references_through
+            });
+        if let Some((index, location)) = branch
+            && location.order > order
             && (self.mode == ViewMode::Code
-                || (self.mode == ViewMode::Hex && self.has_data_operand_return()))
+                || (self.mode == ViewMode::Hex
+                    && matches!(location.kind, LocationKind::DataOperand { .. })))
             // Branch origins remain usable as physical coordinates. Reference
             // hits describe decoded bytes and expire when those bytes change.
             && (current(location.generation) || !matches!(location.kind, LocationKind::ReferenceHit))
             && location.interpretation.slice == self.analysis.interpretation.slice
             && jump_order.is_none_or(|order| location.order > order)
         {
-            return self.return_code();
+            if index + 1 == self.analysis.history.len() {
+                return self.return_code().map(Some);
+            }
+            return self.restore_code_location(index).map(Some);
         }
         let Some((_, origin)) = index.and_then(|index| self.navigation.returns.remove(index))
         else {
-            return Ok(Effect::None);
+            return Ok(None);
         };
         if self.analysis.interpretation == origin.interpretation {
             self.analysis.reset_code_window();
@@ -1949,7 +2115,7 @@ impl<S: ByteSource> Editor<S> {
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
-        Ok(Effect::RestoreNavigation(origin.viewport))
+        Ok(Some(Effect::RestoreNavigation(origin.viewport)))
     }
 
     fn return_code(&mut self) -> Result<Effect, Error> {
@@ -1960,10 +2126,14 @@ impl<S: ByteSource> Editor<S> {
             !matches!(location.kind, LocationKind::ReferenceHit)
                 || (generation != u64::MAX && location.generation == generation)
         });
+        self.restore_code_location(self.analysis.history.len().saturating_sub(1))
+    }
+
+    fn restore_code_location(&mut self, index: usize) -> Result<Effect, Error> {
         let location = self
             .analysis
             .history
-            .back()
+            .get(index)
             .copied()
             .ok_or_else(|| Error::Analysis("branch-return history is empty".into()))?;
         if location.offset.get() >= self.document.len() {
@@ -1980,7 +2150,7 @@ impl<S: ByteSource> Editor<S> {
         {
             self.analysis.symbol_mode = location.symbol_mode;
         }
-        self.analysis.history.pop_back();
+        self.analysis.history.remove(index);
         self.cursor = location.offset;
         if let LocationKind::DataOperand { top } = location.kind {
             self.set_mode(ViewMode::Code);

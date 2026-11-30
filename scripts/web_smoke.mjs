@@ -334,7 +334,7 @@ try {
     assert((await text('#dialog-form [role="alert"]')).includes("syntax"));
     assert.equal(await paste("0".repeat(4097)), "");
     assert((await text('#dialog-form [role="alert"]')).includes("limit"));
-    assert.equal(await paste("41 42"), "41 42");
+    assert.equal(await paste("41 ?? 0?"), "41 ?? 0?");
     assert.equal(await evaluate('document.querySelector("#popup").hidden'), false);
     await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     await waitStatus("Match at 0000000000000006");

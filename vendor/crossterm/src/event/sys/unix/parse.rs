@@ -180,12 +180,13 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
         b'I' => Some(Event::FocusGained),
         b'O' => Some(Event::FocusLost),
         b';' => return parse_csi_modifier_key_code(buffer),
-        // P, Q, and S for compatibility with Kitty keyboard protocol,
+        // P, Q, R, and S for compatibility with Kitty keyboard protocol,
         // as the 1 in 'CSI 1 P' etc. must be omitted if there are no
         // modifiers pressed:
         // https://sw.kovidgoyal.net/kitty/keyboard-protocol/#legacy-functional-keys
         b'P' => Some(Event::Key(KeyCode::F(1).into())),
         b'Q' => Some(Event::Key(KeyCode::F(2).into())),
+        b'R' => Some(Event::Key(KeyCode::F(3).into())),
         b'S' => Some(Event::Key(KeyCode::F(4).into())),
         b'?' => match buffer[buffer.len() - 1] {
             b'u' => return parse_csi_keyboard_enhancement_flags(buffer),
@@ -213,6 +214,14 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
                         b'M' => return parse_csi_rxvt_mouse(buffer),
                         b'~' => return parse_csi_special_key_code(buffer),
                         b'u' => return parse_csi_u_encoded_key_code(buffer),
+                        #[cfg(unix)]
+                        b'R' => {
+                            return parse_csi_r(
+                                buffer,
+                                crate::event::CursorPositionRequest::is_pending(),
+                            )
+                        }
+                        #[cfg(windows)]
                         b'R' => return parse_csi_cursor_position(buffer),
                         _ => return parse_csi_modifier_key_code(buffer),
                     }
@@ -265,6 +274,20 @@ fn modifier_and_kind_parsed(iter: &mut dyn Iterator<Item = &str>) -> io::Result<
         Ok((modifier_mask, kind_code))
     } else {
         Ok((modifier_mask, 1))
+    }
+}
+
+#[cfg(unix)]
+fn parse_csi_r(buffer: &[u8], expect_cursor_position: bool) -> io::Result<Option<InternalEvent>> {
+    // A row-one position report and a modified xterm F3 have the same wire
+    // bytes. The event-kind field used by enhanced terminals is unambiguous.
+    let parameters = buffer
+        .strip_prefix(b"\x1b[1;")
+        .and_then(|suffix| suffix.strip_suffix(b"R"));
+    match parameters {
+        Some([b'1'..=b'8', b':', b'1'..=b'3']) => parse_csi_modifier_key_code(buffer),
+        Some([b'2'..=b'8']) if !expect_cursor_position => parse_csi_modifier_key_code(buffer),
+        _ => parse_csi_cursor_position(buffer),
     }
 }
 
@@ -1032,6 +1055,34 @@ mod tests {
         assert_eq!(
             parse_event(b"\t", false).unwrap(),
             Some(InternalEvent::Event(Event::Key(KeyCode::Tab.into()))),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn modified_f3_yields_to_an_outstanding_cursor_position_request() {
+        assert_eq!(
+            parse_csi_r(b"\x1b[1;5R", false).unwrap(),
+            Some(InternalEvent::Event(Event::Key(KeyEvent::new(
+                KeyCode::F(3),
+                KeyModifiers::CONTROL
+            ))))
+        );
+        assert_eq!(
+            parse_csi_r(b"\x1b[1;5R", true).unwrap(),
+            Some(InternalEvent::CursorPosition(4, 0))
+        );
+        assert_eq!(
+            parse_csi_r(b"\x1b[20;10R", false).unwrap(),
+            Some(InternalEvent::CursorPosition(9, 19))
+        );
+        assert_eq!(
+            parse_csi_r(b"\x1b[1;5:3R", true).unwrap(),
+            Some(InternalEvent::Event(Event::Key(KeyEvent::new_with_kind(
+                KeyCode::F(3),
+                KeyModifiers::CONTROL,
+                KeyEventKind::Release
+            ))))
         );
     }
 

@@ -57,7 +57,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-008**: Match the HIEW 8.63 screen at first glance when the terminal
   dimensions, terminal settings, and application state match. Include border
   types, padding, shadows, field positions, and native caret in the comparison.
-  Preserve the dense 80x25 layout and verify resize behavior separately.
+  Preserve the dense 80x25 layout. Above 80 columns, distribute the visible
+  function-key slots over the full terminal width. Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
@@ -265,6 +266,8 @@ each capability requires independent fixtures and acceptance evidence.
   cursor movement, with resets on Ctrl+Home/End, F5 and F7. Record direction,
   reset, no-hit and boundary behavior rather than assuming cursor+1 [S12].
 - **SEARCH-003**: Support strings browsing and navigation from results.
+  Inherit the active Text encoding for collection from Text and retain physical
+  file spans through alignment, display conversion, filtering, and navigation.
 - **SEARCH-004**: Track multi-file search/replacement as an explicit parity requirement [S1].
 - **META-001**: Persist names, comments, bookmarks, and colored ranges separately from file bytes.
   Preserve the documented eight screen-state bookmarks per mode, separately

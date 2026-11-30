@@ -53,7 +53,7 @@ impl<S: ByteSource> Ui<S> {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HelpTopic {
-    Files,
+    Files { more: bool },
     HistoryFiles,
     FileFilter,
     StringInput,
@@ -102,7 +102,7 @@ pub(super) enum HelpTopic {
 impl HelpTopic {
     fn title(self) -> &'static str {
         match self {
-            Self::Files => "[FileList]",
+            Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput => "[StringEdit]",
@@ -155,7 +155,8 @@ impl HelpTopic {
 
     fn sections(self) -> [&'static [Entry]; 3] {
         match self {
-            Self::Files => [FILE_PICKER, &[], &[]],
+            Self::Files { more: true } => [FILE_PICKER, FILE_PICKER_MORE, &[]],
+            Self::Files { more: false } => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, &[], &[]],
@@ -642,11 +643,15 @@ const FILL: Entry = function(
     "FilBlk",
     "Fill the marked range with a repeating pattern",
 );
-const RELOAD: Entry = function("Alt-F4", "ReLoad", "Load the file again (planned)");
+const RELOAD: Entry = function("Alt-F4", "ReLoad", "Reopen the current path");
 const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (also Ctrl-W)");
-const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction (planned)");
+const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction");
 const TABLE: Entry = function("Alt-F8", "Table", "Select a character table (planned)");
-const LEAVE: Entry = function("Alt-F10", "Leave", "Close the file (planned)");
+const LEAVE: Entry = function(
+    "Alt-F10",
+    "Leave",
+    "Close the file and return to the last visit",
+);
 const ADD_NAME: Entry = function("Alt-F12", "AddNam", "Name an address (planned)");
 const IMPORT: Entry = function(
     "Ctrl-F2",
@@ -654,9 +659,9 @@ const IMPORT: Entry = function(
     "Review and stage bytes from another file",
 );
 const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
-const REREAD: Entry = function("Ctrl-F4", "ReRead", "Reload the current buffer (planned)");
+const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
-const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte (planned)");
+const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte");
 const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line files");
 const SAVE_STATE: Entry = function("Ctrl-F10", "SavSta", "Store the file session (planned)");
 const PREV_FILE: Entry = function(
@@ -891,7 +896,10 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Alt-0", "Clear bookmarks in every view"),
     key("Backspace", "Return after Goto, Search, or a reference"),
     section(20, "hiewbie keys"),
-    key("Ctrl-E", "Start editing through the byte input"),
+    key(
+        "Ctrl-E",
+        "Start character entry using the selected encoding",
+    ),
     key("Ctrl-G", "Open the address prompt"),
     key("Ctrl-F", "Open the pattern prompt"),
     key("Ctrl-R", "Repeat the last search"),
@@ -919,7 +927,8 @@ const PATCHES: Entry = key(
 );
 
 const TEXT_EDIT: &[Entry] = &[
-    key("Tab", "Switch between Hex and ASCII input"),
+    key("Tab", "Switch between raw Hex and encoded character entry"),
+    key("Insert", "Switch between character insertion and overwrite"),
     DISCARD,
     FUNCTIONS,
     RESTORE,
@@ -1045,27 +1054,29 @@ const ASSEMBLY: &[Entry] = &[
     INSERT_MODE,
 ];
 
-const FILE_HISTORY_HELP: &[Entry] = &[
-    function("Ctrl-F8", "Clear", "Clear history (planned)"),
-    key(
-        "Ctrl-Enter",
-        "Open the highlighted entry with alternate options (planned)",
-    ),
-];
+const FILE_HISTORY_HELP: &[Entry] = &[key(
+    "Ctrl-Enter / F4",
+    "Edit the highlighted path before opening it",
+)];
 const FILE_PICKER: &[Entry] = &[
-    function("Alt-F1", "Drive", "Choose a drive (planned)"),
-    function("Alt-F2", "Drive", "Choose a drive (planned)"),
+    function("Alt-F1", "Drive", "Choose a filesystem root"),
+    function("Alt-F2", "Drive", "Choose a filesystem root"),
     function("Alt-F3", "Device", "Choose a device (planned)"),
-    function("Ctrl-F1", "Store1", "Store the first path (planned)"),
-    key("Ctrl-F2", "Recall the first path (planned)"),
-    function("Ctrl-F3", "Store2", "Store the second path (planned)"),
-    key("Ctrl-F4", "Recall the second path (planned)"),
+    function("Ctrl-F1", "Store1", "Store the first path"),
+    function("Ctrl-F2", "Path1", "Recall the first path"),
+    function("Ctrl-F3", "Store2", "Store the second path"),
+    function("Ctrl-F4", "Path2", "Recall the second path"),
+    function("Ctrl-F5", "Store3", "Store the third path"),
+    function("Ctrl-F6", "Path3", "Recall the third path"),
+    function("Ctrl-F7", "Store4", "Store the fourth path"),
+    function("Ctrl-F8", "Path4", "Recall the fourth path"),
     key("Enter", "Open the selected file or directory"),
     key("Escape", "Leave the file list"),
     key("Up / Down", "Move one row"),
     key("PgUp / PgDn", "Move by a page"),
     key("Home / End", "Select the first or last row"),
 ];
+const FILE_PICKER_MORE: &[Entry] = &[key("PgDn", "Read the next batch from the last row")];
 
 #[cfg(windows)]
 const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");
@@ -1226,18 +1237,22 @@ const FILE_FILTER: &[Entry] = &[
 ];
 
 const FIND: &[Entry] = &[
-    function("F6", "Even/Odd", "Select Unicode alignment (planned)"),
+    function(
+        "F6",
+        "Even/Odd",
+        "Select alignment in a UTF-16 character field",
+    ),
     function("F7", "Asm", "Enter an instruction pattern (planned)"),
     function(
         "Ctrl-F1",
         "OpSize",
         "Change the pattern instruction width (planned)",
     ),
-    key("Alt-?", "Insert a wildcard byte (planned)"),
+    key("Alt-? or ??", "Match any byte in Hex. ? matches one digit"),
     key("Tab, Up, Down", "Switch between ASCII and Hex"),
     key(
         "Enter",
-        "ASCII folds with XLT or UTF-8 ASCII rules. Hex is exact",
+        "ASCII uses the active encoding. Hex uses raw bytes",
     ),
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),

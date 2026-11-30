@@ -1,3 +1,5 @@
+mod alternate;
+
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -12,6 +14,8 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
+use crate::startup::FileStartup;
+
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
@@ -21,6 +25,7 @@ use super::render::{
     render_full_function_bar,
 };
 use super::text_encoding::EncodingSelection;
+use super::text_view::TextViewport;
 use super::{TerminalGuard, Ui, escaped_text, is_control_char, ui_for_picked_file};
 
 const MAX_RECENT: usize = 64;
@@ -32,7 +37,10 @@ struct Position {
     mode: ViewMode,
     offset: FileOffset,
     top: u64,
+    at_eof: bool,
+    hex_unaligned: bool,
     text_encoding: EncodingSelection,
+    text_viewport: Option<TextViewport>,
 }
 
 impl Position {
@@ -41,15 +49,28 @@ impl Position {
             mode: ui.editor.mode(),
             offset: ui.editor.cursor(),
             top: ui.top,
+            at_eof: ui.editor.cursor().get() == ui.editor.document().len(),
+            hex_unaligned: ui.hex_unaligned,
             text_encoding: ui.text.encoding.selection(),
+            text_viewport: ui.text.viewport(),
         }
     }
 
     fn restore(self, ui: &mut Ui<FileSource>) {
         ui.dispatch(Command::SetMode(self.mode));
-        ui.dispatch(Command::Goto(self.offset));
+        let same_eof = self.at_eof && self.offset.get() == ui.editor.document().len();
+        let position = match (self.mode, same_eof) {
+            (ViewMode::Hex, true) => Command::GotoHexEof,
+            (ViewMode::Text, true) => Command::GotoTextEof,
+            _ => Command::Goto(self.offset),
+        };
+        ui.dispatch(position);
         ui.top = self.top.min(ui.editor.cursor().get());
+        ui.hex_unaligned = self.mode == ViewMode::Hex && self.hex_unaligned;
         ui.text.encoding.select(self.text_encoding);
+        if let Some(viewport) = self.text_viewport {
+            ui.restore_text_viewport(viewport);
+        }
     }
 }
 
@@ -58,6 +79,8 @@ struct Visit {
     path: PathBuf,
     position: Position,
     marked: bool,
+    startup_applied: bool,
+    activation: u64,
 }
 
 struct Argument {
@@ -79,6 +102,8 @@ pub(super) struct FileSession {
     arguments: Vec<Argument>,
     argument_index: Option<usize>,
     argument_width: u16,
+    activation: u64,
+    startup: FileStartup,
     read_only: bool,
     full_paths: bool,
 }
@@ -89,6 +114,7 @@ impl FileSession {
         first_argument: Option<&Path>,
         additional: Vec<PathBuf>,
         read_only: bool,
+        startup: FileStartup,
     ) -> Self {
         let current = active_path(ui).to_path_buf();
         let arguments: Vec<_> = first_argument
@@ -104,10 +130,14 @@ impl FileSession {
                 path: current,
                 position: Position::save(ui),
                 marked: false,
+                startup_applied: first_argument.is_some(),
+                activation: 0,
             }],
             argument_index: (!arguments.is_empty()).then_some(0),
             argument_width: u16::try_from(argument_width).unwrap_or(u16::MAX),
             arguments,
+            activation: 0,
+            startup,
             read_only,
             full_paths: true,
         }
@@ -123,21 +153,136 @@ impl FileSession {
         }
     }
 
-    pub(super) fn open_source(&mut self, ui: &mut Ui<FileSource>, source: FileSource) {
-        self.switch(ui, source, true);
+    pub(super) fn open_source(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        source: FileSource,
+    ) -> Result<(), String> {
+        self.switch(ui, source, true, None)
     }
 
-    fn switch(&mut self, ui: &mut Ui<FileSource>, source: FileSource, promote: bool) {
+    pub(super) fn refresh(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
+        let source = ui.editor.document().source();
         let path = source.path().to_path_buf();
+        let reopened = if reread {
+            source.reread()
+        } else {
+            FileSource::open(&path)
+        };
+        let result = reopened
+            .map_err(|error| format!("Refresh failed. {error}"))
+            .and_then(|next| self.switch(ui, next, false, None));
+        if let Err(error) = result {
+            ui.notice(error);
+        }
+    }
+
+    /// Return true when the terminal should open Files for the last document.
+    pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) -> bool {
+        let current = active_path(ui).to_path_buf();
+        let Some(previous) = self
+            .recent
+            .iter()
+            .filter(|visit| visit.path != current)
+            .max_by_key(|visit| visit.activation)
+            .map(|visit| visit.path.clone())
+        else {
+            return true;
+        };
+        match self.open_path(ui, &previous, true, None) {
+            Ok(()) => self.recent.retain(|visit| visit.path != current),
+            Err(error) => ui.notice(error),
+        }
+        false
+    }
+
+    pub(super) fn open_after_close(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        source: FileSource,
+    ) -> Result<(), String> {
+        let current = active_path(ui).to_path_buf();
+        self.open_source(ui, source)?;
+        if active_path(ui) != current {
+            self.recent.retain(|visit| visit.path != current);
+        }
+        Ok(())
+    }
+
+    fn open_path(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        path: &Path,
+        promote: bool,
+        argument: Option<usize>,
+    ) -> Result<(), String> {
+        let source = FileSource::open(path).map_err(|error| {
+            let name = path
+                .file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy();
+            format!("Cannot open {name}. {error}")
+        })?;
+        self.switch(ui, source, promote, argument)
+    }
+
+    fn requires_argument_startup(&self, previous: Option<usize>, argument: Option<usize>) -> bool {
+        argument.is_some()
+            && previous.is_none_or(|index| !self.recent[index].startup_applied)
+            && self.startup != FileStartup::default()
+    }
+
+    fn select_path(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        path: &Path,
+        promote: bool,
+        argument: Option<usize>,
+    ) -> Result<(), String> {
+        if path == active_path(ui)
+            && !self.requires_argument_startup(self.visit_index(path), argument)
+        {
+            if let Some(index) = argument {
+                self.argument_index = Some(index);
+            }
+            return Ok(());
+        }
+        self.open_path(ui, path, promote, argument)
+    }
+
+    fn switch(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        source: FileSource,
+        promote: bool,
+        argument: Option<usize>,
+    ) -> Result<(), String> {
+        let path = source.path().to_path_buf();
+        let previous = self.visit_index(&path);
+        let startup_applied = previous.is_some_and(|index| self.recent[index].startup_applied);
+        let apply_startup = self.requires_argument_startup(previous, argument);
+        let mut next = ui_for_picked_file(source, self.read_only);
+        let result = if apply_startup {
+            self.startup.apply(&mut next.editor)
+        } else if startup_applied {
+            self.startup.apply_interpretation(&mut next.editor)
+        } else {
+            Ok(())
+        };
+        result.map_err(|error| format!("Cannot open {}: {error}", path.display()))?;
         self.update(ui);
-        if path != active_path(ui) {
+        let switched_path = path != active_path(ui);
+        if switched_path {
+            self.activation = self.activation.saturating_add(1);
+        }
+        if let Some(index) = argument {
+            self.argument_index = Some(index);
+        } else if switched_path {
             self.argument_index = self
                 .arguments
                 .iter()
                 .position(|argument| argument.path == path);
         }
-        let previous = self.visit_index(&path);
-        let mut next = ui_for_picked_file(source, self.read_only);
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
@@ -157,7 +302,14 @@ impl FileSession {
         next.fill_history = std::mem::take(&mut ui.fill_history);
         next.calculator.take_history_from(&mut ui.calculator);
         if let Some(index) = previous {
-            self.recent[index].position.restore(&mut next);
+            let visit = &mut self.recent[index];
+            if apply_startup {
+                visit.position = Position::save(&next);
+                visit.startup_applied = true;
+            } else {
+                visit.position.restore(&mut next);
+            }
+            visit.activation = self.activation;
             if promote {
                 let visit = self.recent.remove(index);
                 self.recent.insert(0, visit);
@@ -169,11 +321,14 @@ impl FileSession {
                     path,
                     position: Position::save(&next),
                     marked: false,
+                    startup_applied: apply_startup,
+                    activation: self.activation,
                 },
             );
             self.recent.truncate(MAX_RECENT);
         }
         *ui = next;
+        Ok(())
     }
 
     pub(super) fn advance(&mut self, ui: &mut Ui<FileSource>, navigation: FileNavigation) {
@@ -193,20 +348,14 @@ impl FileSession {
         let Some(path) = path else {
             return;
         };
-        if path == current {
-            if argument.is_some() {
-                self.argument_index = argument;
-            }
-            return;
-        }
-        match FileSource::open(path) {
-            Ok(source) => {
-                self.switch(ui, source, navigation != FileNavigation::NextRecent);
-                if argument.is_some() {
-                    self.argument_index = argument;
-                }
-            }
-            Err(error) => ui.notice(format!("Cannot open {}: {error}", path.display())),
+        let path = path.to_path_buf();
+        if let Err(error) = self.select_path(
+            ui,
+            &path,
+            navigation != FileNavigation::NextRecent,
+            argument,
+        ) {
+            ui.notice(error);
         }
     }
 
@@ -265,8 +414,8 @@ impl FileSession {
         };
         let current = active_path(ui).to_path_buf();
         let mut dialog = List::new(kind, selected.unwrap_or(0));
-        guard.set_input_caret(false)?;
         loop {
+            guard.set_input_caret(dialog.alternate.is_some())?;
             terminal.draw(|frame| {
                 ui.render(frame);
                 dialog.render(frame, self, &current);
@@ -274,6 +423,19 @@ impl FileSession {
             let action = loop {
                 match guard.wait_for_input()? {
                     InputEvent::Terminal(Event::Key(key)) => break dialog.key(self, &current, key),
+                    InputEvent::Terminal(Event::Paste(text)) => {
+                        if let Some(input) = &mut dialog.alternate {
+                            input.paste(Ok(&text));
+                            break ListAction::Continue;
+                        }
+                    }
+                    #[cfg(windows)]
+                    InputEvent::PasteRejected(error) => {
+                        if let Some(input) = &mut dialog.alternate {
+                            input.paste(Err(error));
+                            break ListAction::Continue;
+                        }
+                    }
                     InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                         if let Some(action) = dialog.mouse(self, &current, event, Instant::now()) {
                             break action;
@@ -296,28 +458,20 @@ impl FileSession {
                 ListAction::Continue => {}
                 ListAction::Close => return Ok(Selection::Close),
                 ListAction::Files => return Ok(Selection::Files),
-                ListAction::Open(index) => {
-                    let path = self.row_path(kind, index);
-                    if path == current {
-                        if kind == ListKind::Arguments {
-                            self.argument_index = Some(index);
+                ListAction::OpenAlternate(path) => match self.open_path(ui, &path, true, None) {
+                    Ok(()) => return Ok(Selection::Close),
+                    Err(error) => {
+                        if let Some(input) = &mut dialog.alternate {
+                            input.reject(error);
                         }
-                        return Ok(Selection::Close);
                     }
-                    match FileSource::open(path) {
-                        Ok(source) => {
-                            self.open_source(ui, source);
-                            if kind == ListKind::Arguments {
-                                self.argument_index = Some(index);
-                            }
-                            return Ok(Selection::Close);
-                        }
-                        Err(error) => {
-                            dialog.error = Some(escaped_text(&format!(
-                                "Cannot open {}: {error}",
-                                path.display()
-                            )));
-                        }
+                },
+                ListAction::Open(index) => {
+                    let path = self.row_path(kind, index).to_path_buf();
+                    let argument = (kind == ListKind::Arguments).then_some(index);
+                    match self.select_path(ui, &path, true, argument) {
+                        Ok(()) => return Ok(Selection::Close),
+                        Err(error) => dialog.error = Some(escaped_text(&error)),
                     }
                 }
             }
@@ -345,6 +499,7 @@ enum ListAction {
     Close,
     Files,
     Open(usize),
+    OpenAlternate(PathBuf),
 }
 
 #[derive(Clone, Copy)]
@@ -355,6 +510,7 @@ enum HistoryCommand {
     Delete,
     Files,
     MarkAll(bool),
+    Clear,
 }
 
 struct List {
@@ -363,6 +519,7 @@ struct List {
     first: usize,
     page: usize,
     help: Option<Help>,
+    alternate: Option<alternate::AlternateOpen>,
     error: Option<String>,
     pointer: ListPointer,
 }
@@ -375,12 +532,13 @@ impl List {
             first: 0,
             page: 1,
             help: None,
+            alternate: None,
             error: None,
             pointer: ListPointer::default(),
         }
     }
 
-    fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 7] {
+    fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 8] {
         use HistoryCommand::*;
         let entry = files.recent.get(self.selected);
         [
@@ -406,6 +564,10 @@ impl List {
             Binding::new(5, "UnMark", MarkAll(false))
                 .modified(KeyModifiers::ALT)
                 .documented("Remove all marks"),
+            Binding::new(8, "Clear", Clear)
+                .modified(KeyModifiers::CONTROL)
+                .documented("Clear history except the current file")
+                .disabled_if(files.recent.len() <= 1, "History has no other files"),
         ]
     }
 
@@ -414,6 +576,16 @@ impl List {
             return ListAction::Continue;
         }
         self.pointer.reset();
+        if let Some(input) = &mut self.alternate {
+            return match input.key(key) {
+                alternate::Action::Continue => ListAction::Continue,
+                alternate::Action::Cancel => {
+                    self.alternate = None;
+                    ListAction::Continue
+                }
+                alternate::Action::Open(path) => ListAction::OpenAlternate(path),
+            };
+        }
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return ListAction::Continue;
         };
@@ -446,6 +618,13 @@ impl List {
                     files.recent.remove(self.selected);
                     self.selected = self.selected.min(files.recent.len().saturating_sub(1));
                 }
+                Ok(Clear) => {
+                    files.recent.retain(|entry| entry.path == current);
+                    if let Some(entry) = files.recent.first_mut() {
+                        entry.marked = false;
+                    }
+                    self.selected = 0;
+                }
                 Ok(Files) => return ListAction::Files,
                 Ok(MarkAll(marked)) => files
                     .recent
@@ -453,6 +632,16 @@ impl List {
                     .for_each(|entry| entry.marked = marked),
                 Err(_) => {}
             }
+            return ListAction::Continue;
+        }
+        if self.kind == ListKind::Recent
+            && matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
+            )
+            && let Some(entry) = files.recent.get(self.selected)
+        {
+            self.alternate = Some(alternate::AlternateOpen::new(entry.path.clone()));
             return ListAction::Continue;
         }
         if !key.modifiers.is_empty() {
@@ -543,7 +732,7 @@ impl List {
             .clamp(self.selected.saturating_sub(self.page - 1), self.selected)
             .min(count.saturating_sub(self.page));
         let rows = content.inner(Margin::new(1, 0));
-        if self.help.is_none() && self.error.is_none() {
+        if self.help.is_none() && self.error.is_none() && self.alternate.is_none() {
             self.pointer.frame(rows, self.first, count, surface.close);
         }
         if !rows.is_empty() {
@@ -577,6 +766,10 @@ impl List {
         if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
+        } else if let Some(input) = &self.alternate {
+            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            let close = input.render(frame, area);
+            self.pointer.frame(Rect::default(), 0, 0, close);
         } else if self.kind == ListKind::Recent {
             modal_keys::render(frame, bar, &self.bindings(files, current), Bar::Wide);
         } else {

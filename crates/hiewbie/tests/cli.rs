@@ -89,6 +89,29 @@ fn invalid_offset_and_missing_file_return_failure() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("cannot open"));
 }
 
+#[test]
+fn startup_end_and_invalid_entry_have_deterministic_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("start.bin");
+    fs::write(&path, b"AB").unwrap();
+    let result = invoke(&["--dump".as_ref(), "--end".as_ref(), path.as_os_str()]);
+    assert!(result.status.success());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.starts_with("0000000000000001  42 "), "{stdout:?}");
+    assert!(stdout.ends_with("|B|\n"), "{stdout:?}");
+
+    let result = invoke(&["/Oc=OEP".as_ref(), path.as_os_str()]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("invalid --entry"));
+    assert_eq!(fs::read(&path).unwrap(), b"AB");
+
+    fs::write(&path, b"").unwrap();
+    let result = invoke(&["--dump".as_ref(), "--end".as_ref(), path.as_os_str()]);
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"<empty file>\n");
+}
+
 #[cfg(unix)]
 #[test]
 fn dump_handles_native_filename_bytes_and_escapes_error_paths() {

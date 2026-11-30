@@ -2,10 +2,11 @@ use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
-use hiewbie_core::codepage::{LegacyCodePage, cp866, pc_glyph};
+use hiewbie_core::codepage::{LegacyCodePage, cp437, cp866, encode_cp437, pc_glyph};
 use hiewbie_core::formats::Endian;
+use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::TranslationTable;
-use hiewbie_core::{ByteSource, Command, FileOffset};
+use hiewbie_core::{ByteSource, Command, EncodedCharacter, FileOffset};
 use ratatui::Frame;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -143,11 +144,6 @@ impl TextEncoding {
         self.decoder_for(self.selection, detected)
     }
 
-    pub(super) fn active_table(&self) -> Option<&TranslationTable> {
-        let index = self.selection.index.checked_sub(BUILT_IN.len())?;
-        self.tables().get(index)
-    }
-
     fn decoder_for(
         &self,
         selection: EncodingSelection,
@@ -186,7 +182,105 @@ pub(super) enum TextDecoder<'a> {
     Table(&'a TranslationTable),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TextByteEncoding {
+    Cp437,
+    Cp866,
+    Utf8,
+    Utf16(Endian),
+}
+
+impl TextByteEncoding {
+    pub(super) fn encode(self, character: char) -> Option<EncodedCharacter> {
+        let byte = match self {
+            Self::Utf8 => {
+                return EncodedCharacter::new(character.encode_utf8(&mut [0; 4]).as_bytes());
+            }
+            Self::Utf16(endian) => {
+                let mut words = [0; 2];
+                let words = character.encode_utf16(&mut words);
+                let mut bytes = [0; 4];
+                for (pair, word) in bytes.chunks_exact_mut(2).zip(words.iter().copied()) {
+                    pair.copy_from_slice(&match endian {
+                        Endian::Little => word.to_le_bytes(),
+                        Endian::Big => word.to_be_bytes(),
+                    });
+                }
+                return EncodedCharacter::new(&bytes[..words.len() * 2]);
+            }
+            Self::Cp437 => encode_cp437(character),
+            Self::Cp866 if character.is_ascii() => Some(character as u8),
+            Self::Cp866 => (0x80..=u8::MAX).find(|&byte| cp866(byte) == character),
+        }?;
+        EncodedCharacter::new(&[byte])
+    }
+
+    pub(super) fn encoded_len(self, character: char) -> usize {
+        match self {
+            Self::Cp437 | Self::Cp866 => 1,
+            Self::Utf8 => character.len_utf8(),
+            Self::Utf16(_) => character.len_utf16() * 2,
+        }
+    }
+
+    pub(super) fn decode(self, bytes: &[u8]) -> Option<String> {
+        match self {
+            Self::Cp437 => Some(bytes.iter().copied().map(cp437).collect()),
+            Self::Cp866 => Some(bytes.iter().copied().map(cp866).collect()),
+            Self::Utf8 => std::str::from_utf8(bytes).ok().map(str::to_owned),
+            Self::Utf16(endian) if bytes.len().is_multiple_of(2) => {
+                let words = bytes
+                    .chunks_exact(2)
+                    .map(|pair| utf16_word(endian, [pair[0], pair[1]]));
+                char::decode_utf16(words).collect::<Result<_, _>>().ok()
+            }
+            Self::Utf16(_) => None,
+        }
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn current_text_profile(&mut self) -> StringEncoding {
+        self.prepare_text_options();
+        self.text
+            .encoding
+            .decoder(self.text.detected_encoding())
+            .string_encoding()
+    }
+}
+
 impl TextDecoder<'_> {
+    fn string_encoding(self) -> StringEncoding {
+        match self {
+            Self::Cp437 => StringEncoding::Cp437,
+            Self::Cp866 => StringEncoding::Cp866,
+            Self::Utf8 => StringEncoding::Utf8,
+            Self::Utf16(decoder) => StringEncoding::AlignedUtf16 {
+                endian: decoder.endian,
+                odd: decoder.odd,
+                output_page: decoder.page,
+            },
+            Self::Table(table) => StringEncoding::Xlt(Arc::new(table.clone())),
+        }
+    }
+
+    pub(super) fn byte_encoding(self) -> Option<TextByteEncoding> {
+        Some(match self {
+            Self::Cp437 => TextByteEncoding::Cp437,
+            Self::Cp866 => TextByteEncoding::Cp866,
+            Self::Utf8 => TextByteEncoding::Utf8,
+            Self::Utf16(utf16) => TextByteEncoding::Utf16(utf16.endian),
+            Self::Table(_) => return None,
+        })
+    }
+
+    pub(super) fn encode(self, character: char) -> Option<EncodedCharacter> {
+        if let Self::Table(table) = self {
+            return EncodedCharacter::new(&[table.encode(character)?]);
+        }
+        self.byte_encoding()?.encode(character)
+    }
+
     pub(super) fn is_unicode(self) -> bool {
         matches!(self, Self::Utf8 | Self::Utf16(_))
     }
@@ -216,10 +310,14 @@ impl Utf16Decoder {
         let [first, second, ..] = bytes else {
             return None;
         };
-        Some(match self.endian {
-            Endian::Little => u16::from_le_bytes([*first, *second]),
-            Endian::Big => u16::from_be_bytes([*first, *second]),
-        })
+        Some(utf16_word(self.endian, [*first, *second]))
+    }
+}
+
+fn utf16_word(endian: Endian, pair: [u8; 2]) -> u16 {
+    match endian {
+        Endian::Little => u16::from_le_bytes(pair),
+        Endian::Big => u16::from_be_bytes(pair),
     }
 }
 

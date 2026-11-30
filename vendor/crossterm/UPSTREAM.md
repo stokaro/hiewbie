@@ -38,7 +38,11 @@ following input. The terminal queries follow the
 
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split
-legacy Alt chord or VT prefix and preserves adjacent Escape events.
+legacy Alt chord or VT prefix and preserves adjacent Escape events. An active
+cursor-position query keeps the overlapping row-one reply available to the
+cursor API. Outside that query, the Unix decoder recognizes xterm's modified
+F3 sequence, including Ctrl+F3. Explicit enhanced key-event types remain
+unambiguous during cursor queries.
 
 On Windows, the frontend can pass a buffered Windows VT packet to the same
 parser for keyboard and mouse escape decoding. The frontend owns bracketed

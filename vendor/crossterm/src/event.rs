@@ -153,6 +153,32 @@ use std::hash::{Hash, Hasher};
 /// This needs to be static because there can be one event reader.
 static INTERNAL_EVENT_READER: Mutex<Option<InternalEventReader>> = parking_lot::const_mutex(None);
 
+#[cfg(unix)]
+static CURSOR_POSITION_REQUESTS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(unix)]
+pub(crate) struct CursorPositionRequest;
+
+#[cfg(unix)]
+impl CursorPositionRequest {
+    pub(crate) fn begin() -> Self {
+        CURSOR_POSITION_REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+
+    pub(crate) fn is_pending() -> bool {
+        CURSOR_POSITION_REQUESTS.load(std::sync::atomic::Ordering::Relaxed) != 0
+    }
+}
+
+#[cfg(unix)]
+impl Drop for CursorPositionRequest {
+    fn drop(&mut self) {
+        CURSOR_POSITION_REQUESTS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub(crate) fn lock_internal_event_reader() -> MappedMutexGuard<'static, InternalEventReader> {
     MutexGuard::map(INTERNAL_EVENT_READER.lock(), |reader| {
         reader.get_or_insert_with(InternalEventReader::default)

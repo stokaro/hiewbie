@@ -1,3 +1,4 @@
+use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
 use hiewbie_core::{DocumentRevision, formats::FileRange};
 
 use super::*;
@@ -14,6 +15,8 @@ pub enum ExportFormat {
     Raw,
     /// A complete, length-preserving byte map supplied by the caller.
     Xlt(Box<[u8; 256]>),
+    /// Decode using the captured Text profile and write UTF-8.
+    Utf8Text(StringEncoding),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,11 +35,19 @@ pub struct BlockExport {
     source_range: FileRange,
     revision: DocumentRevision,
     format: ExportFormat,
+    text: Option<TextStage>,
     destination_start: u64,
     destination_end: u64,
     output_len: u64,
     position: u64,
     buffer: Vec<u8>,
+}
+
+#[derive(Debug)]
+struct TextStage {
+    decoder: TextUtf8Decoder,
+    consumed: u64,
+    output: Vec<u8>,
 }
 
 impl BlockExport {
@@ -117,12 +128,24 @@ impl BlockExport {
             ExportOffset::Absolute(offset) => offset.get(),
             ExportOffset::Append => previous_len,
         };
-        let destination_end =
+        let text = if let ExportFormat::Utf8Text(encoding) = &format {
+            Some(TextStage {
+                decoder: TextUtf8Decoder::new(encoding.clone(), source_range)?,
+                consumed: 0,
+                output: Vec::new(),
+            })
+        } else {
+            None
+        };
+        let destination_end = if text.is_some() {
+            destination_start
+        } else {
             destination_start
                 .checked_add(source_range.len)
                 .ok_or(SaveError::Unsupported(
                     "block output exceeds the maximum file offset",
-                ))?;
+                ))?
+        };
         let parent = destination.parent().ok_or(SaveError::Unsupported(
             "output path has no parent directory",
         ))?;
@@ -142,6 +165,7 @@ impl BlockExport {
             source_range,
             revision,
             format,
+            text,
             destination_start,
             destination_end,
             output_len: destination_end.max(previous_len),
@@ -180,19 +204,26 @@ impl BlockExport {
         }
         self.validate_revision(document)?;
         self.stage_chunk(document)?;
-        Ok(ExportProgress::Staging {
-            done: self.position,
-            total: self.output_len,
-        })
+        let (done, total) = self.progress();
+        Ok(ExportProgress::Staging { done, total })
     }
 
     pub const fn progress(&self) -> (u64, u64) {
-        (self.position, self.output_len)
+        if let Some(text) = &self.text {
+            (text.consumed, self.source_range.len)
+        } else {
+            (self.position, self.output_len)
+        }
     }
 
     /// The temporary contains all output bytes and has not been published.
     pub fn is_staged(&self) -> bool {
-        self.position == self.output_len && self.temporary.is_some()
+        self.position == self.output_len
+            && self.temporary.is_some()
+            && match &self.text {
+                Some(text) => text.consumed == self.source_range.len,
+                None => true,
+            }
     }
 
     /// Publish a completed stage against the same logical document revision.
@@ -227,6 +258,39 @@ impl BlockExport {
         ))?;
         let position = self.position;
         let previous_len = self.previous.as_ref().map_or(0, FileSource::len);
+        if position >= self.destination_start
+            && let Some(text) = &mut self.text
+            && text.consumed < self.source_range.len
+        {
+            let count = (self.source_range.len - text.consumed).min(MAX_READ_BYTES as u64) as usize;
+            let source = FileOffset::new(self.source_range.offset.get() + text.consumed);
+            let input = &mut self.buffer[..count];
+            if document.read_at(source, input)? != count {
+                return Err(SaveError::Unsupported(
+                    "the selected text range became shorter",
+                ));
+            }
+            text.output.clear();
+            text.decoder.append(input, &mut text.output)?;
+            text.consumed += count as u64;
+            if text.consumed == self.source_range.len {
+                text.decoder.finish()?;
+            }
+            let end =
+                position
+                    .checked_add(text.output.len() as u64)
+                    .ok_or(SaveError::Unsupported(
+                        "block output exceeds the maximum file offset",
+                    ))?;
+            save_io(
+                "writing the temporary text output",
+                temporary.as_file_mut().write_all(&text.output),
+            )?;
+            self.position = end;
+            self.destination_end = end;
+            self.output_len = end.max(previous_len);
+            return Ok(());
+        }
         let inside_block = (self.destination_start..self.destination_end).contains(&position);
         let boundary = if inside_block {
             self.destination_end
@@ -314,7 +378,7 @@ impl BlockExport {
                 )
             })?;
         }
-        Ok(self.source_range.len)
+        Ok(self.destination_end - self.destination_start)
     }
 }
 

@@ -167,6 +167,12 @@ impl<S: ByteSource> Ui<S> {
             "edit.open-integer" | "edit.write-integer" => self.integer_edit_unavailable(),
             "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
             "edit.begin" if editing => Some("An edit transaction is already active"),
+            "edit.write-character" if current_view != ViewMode::Text => {
+                Some("Available in Text edit")
+            }
+            "edit.toggle-insert" if current_view == ViewMode::Text && !editing => {
+                Some("Begin Text editing before enabling insertion")
+            }
             "edit.begin" | "edit.insert-fill" | "block.delete" | "block.copy" | "block.move"
             | "block.fill" | "block.import" | "repair.pe-checksum"
                 if self.editor.is_read_only() =>
@@ -174,6 +180,7 @@ impl<S: ByteSource> Ui<S> {
                 Some("The document is read-only")
             }
             "edit.write-byte"
+            | "edit.write-character"
             | "edit.restore-byte"
             | "edit.restore-previous-byte"
             | "edit.undo"
@@ -192,6 +199,10 @@ impl<S: ByteSource> Ui<S> {
             | "file.arguments"
             | "file.previous-argument"
             | "file.next-argument"
+            | "file.reload"
+            | "file.reread"
+            | "file.close"
+            | "block.export"
                 if editing =>
             {
                 Some("Finish the edit transaction first")
@@ -208,7 +219,6 @@ impl<S: ByteSource> Ui<S> {
             }
             "view.open-display-base"
             | "view.set-display-base"
-            | "block.export"
             | "block.fill"
             | "block.import"
             | "block.delete"

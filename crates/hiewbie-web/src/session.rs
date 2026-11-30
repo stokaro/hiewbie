@@ -3,9 +3,9 @@ use hiewbie_core::extensions::Catalog;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
-    CommandScript, Document, Editor, Effect, FileOffset, MAX_READ_BYTES, ScriptPlayback,
-    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest, ViewMode,
-    resolve_command,
+    CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, MAX_READ_BYTES,
+    ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest,
+    ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -431,7 +431,7 @@ impl<S: ByteSource> Session<S> {
                 backward,
             } => {
                 let mut request = if hex {
-                    SearchRequest::bytes(hex_pattern(&input)?)?
+                    SearchRequest::hex(&HexSearchPattern::parse(&input)?)
                 } else {
                     SearchRequest::utf8(input, SearchCase::Exact)?
                 };
@@ -736,28 +736,6 @@ impl<S: ByteSource> Session<S> {
             })
             .collect())
     }
-}
-
-fn hex_pattern(input: &str) -> Result<Vec<u8>, hiewbie_core::Error> {
-    let digits: Vec<u8> = input
-        .bytes()
-        .filter(|byte| !byte.is_ascii_whitespace())
-        .collect();
-    let invalid = hiewbie_core::Error::InvalidPattern;
-    if !digits.len().is_multiple_of(2) {
-        return Err(invalid("Hex search requires complete byte pairs"));
-    }
-    digits
-        .chunks_exact(2)
-        .map(|pair| {
-            let high = char::from(pair[0]).to_digit(16);
-            let low = char::from(pair[1]).to_digit(16);
-            match (high, low) {
-                (Some(high), Some(low)) => Ok((high << 4 | low) as u8),
-                _ => Err(invalid("Hex search accepts digits and spaces")),
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]

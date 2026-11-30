@@ -45,6 +45,107 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
 }
 
 #[test]
+fn strings_backspace_replays_newer_goto_and_search_before_reopening_results() {
+    let mut source = [0; 256];
+    source[0x18..0x22].copy_from_slice(b"first-name");
+    source[0x90] = 0xe7;
+    let mut ui = ui(&source);
+    ui.dispatch(Command::Goto(FileOffset::new(2)));
+    open(&mut ui);
+    finish(&mut ui);
+    let selected = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x18);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "70");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "E7");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), 0x90);
+
+    for expected in [0x70, 0x18] {
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), expected);
+        assert!(ui.dialog.is_none());
+    }
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 2);
+    assert_eq!(screen(&mut ui, 80, 25), selected);
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_from_text_use_the_current_aligned_profile_and_go_to_source_offsets() {
+    let mut original = vec![0xff];
+    original.extend("Word🙂\0Last".encode_utf16().flat_map(u16::to_be_bytes));
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut ui, KeyCode::F(8));
+    for action in [KeyCode::End, KeyCode::F(6), KeyCode::Enter] {
+        key(&mut ui, action);
+    }
+    let before = screen(&mut ui, 80, 25);
+    open(&mut ui);
+    finish(&mut ui);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("UTF-16BE/Odd  File"));
+    assert!(list.contains("00000001      12  UTF-16BE/Odd  Word🙂"));
+    assert!(list.contains("0000000F       8  UTF-16BE/Odd  Last"));
+    key(&mut ui, KeyCode::F(6));
+    assert!(screen(&mut ui, 80, 25).contains("UTF-16BE/Odd"));
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), list);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(15));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_from_text_use_xlt_for_the_preview_and_filter() {
+    let fixture = b"\0\x80EST\0other";
+    let mut ui = ui(fixture);
+    let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40Preview map\0\0\0\0\0".to_vec();
+    for _ in 0..3 {
+        xlt.extend(0..=u8::MAX);
+    }
+    xlt[32 + 0x80] = b'T';
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, "TE?T");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("Preview map  File"));
+    assert!(list.contains("00000001       4  Preview map  TEST"));
+    assert!(list.contains("1 string  end"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
     let mut ui = ui(b"xx\0first-name\0second-name\0");
     open(&mut ui);
@@ -159,7 +260,7 @@ fn strings_cancellation_preserves_a_marked_block_and_the_cursor() {
 #[test]
 fn decode_enter_searches_for_the_string_reference_and_backspace_reopens_the_results() {
     let mut code = [0u8; 24];
-    code[..6].copy_from_slice(&[0xcc, 0xe9, 0x0a, 0, 0, 0]);
+    code[..11].copy_from_slice(&[0xcc, 0xe9, 0x0a, 0, 0, 0, 0xe9, 5, 0, 0, 0]);
     code[16..21].copy_from_slice(b"hello");
     let mut ui = ui(&code);
     ui.editor
@@ -181,6 +282,16 @@ fn decode_enter_searches_for_the_string_reference_and_backspace_reopens_the_resu
     assert_eq!(ui.editor.cursor().get(), 9);
     ui.advance_search();
     assert_eq!(ui.editor.cursor().get(), 1);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "9");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 9);
+    control(&mut ui, KeyCode::F(6));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), 6);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert!(ui.dialog.is_none());
     key(&mut ui, KeyCode::F(6));
     assert!(ui.editor.is_searching_references());
     key(&mut ui, KeyCode::Esc);

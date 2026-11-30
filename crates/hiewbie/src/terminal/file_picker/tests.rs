@@ -18,6 +18,85 @@ fn names(picker: &FilePicker) -> Vec<&str> {
 }
 
 #[test]
+fn four_stored_paths_restore_native_directories_and_selection() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path();
+    let mut picker = FilePicker::new(directory.into(), None);
+    picker.reload();
+    let paths = ["first", "second", "third", "fourth"].map(|name| directory.join(name));
+    let selected = "space 中.bin";
+    for (slot, path) in paths.iter().enumerate() {
+        fs::create_dir(path).unwrap();
+        fs::write(path.join(selected), b"unchanged bytes").unwrap();
+        picker.load_directory(path.clone(), Some(OsStr::new(selected)));
+        picker.key(KeyEvent::new(
+            KeyCode::F(1 + 2 * slot as u8),
+            KeyModifiers::CONTROL,
+        ));
+    }
+    for (slot, path) in paths.iter().enumerate().rev() {
+        picker.load_directory(directory.into(), None);
+        picker.key(KeyEvent::new(
+            KeyCode::F(2 + 2 * slot as u8),
+            KeyModifiers::CONTROL,
+        ));
+        assert_eq!(&picker.directory, path);
+        assert_eq!(picker.selected_name(), Some(OsStr::new(selected)));
+        assert_eq!(fs::read(path.join(selected)).unwrap(), b"unchanged bytes");
+    }
+
+    fs::remove_dir_all(&paths[3]).unwrap();
+    picker.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL));
+    assert_eq!(picker.directory, paths[0]);
+    assert_eq!(picker.selected_name(), Some(OsStr::new(selected)));
+    assert!(picker.error.as_ref().unwrap().contains("fourth"));
+}
+
+#[test]
+fn filesystem_root_choice_is_modal_and_uses_the_host_namespace() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("stay.bin");
+    fs::write(&file, b"unchanged").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+    let alt_f1 = KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT);
+    let alt_f2 = KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT);
+    picker.key(alt_f1);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let frame = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect::<String>();
+    let title = if cfg!(windows) {
+        "Select drive"
+    } else {
+        "Select root"
+    };
+    assert!(frame.contains(title), "{frame}");
+    press(&mut picker, KeyCode::Esc);
+    assert!(picker.roots.is_none());
+    assert_eq!(picker.directory, root.path());
+    assert_eq!(picker.selected_name(), file.file_name());
+
+    picker.key(alt_f2);
+    press(&mut picker, KeyCode::Enter);
+    let expected_root = root
+        .path()
+        .ancestors()
+        .filter(|path| path.is_absolute())
+        .last()
+        .unwrap();
+    assert_eq!(picker.directory, expected_root);
+    assert!(picker.roots.is_none());
+    assert!(picker.error.is_none());
+    assert_eq!(fs::read(&file).unwrap(), b"unchanged");
+}
+
+#[test]
 fn directory_changes_and_filter_preserve_native_names_and_selection() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path();
@@ -100,6 +179,72 @@ fn file_help_runs_the_same_reload_and_protects_unavailable_history() {
     assert!(names(&picker).contains(&"arrived.bin"));
     assert_eq!(picker.selected_name(), file.file_name());
     assert_eq!(fs::read(file).unwrap(), b"selected");
+}
+
+#[test]
+fn large_directory_continues_a_mask_past_the_first_batch() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let fixture_names: Vec<_> = (0..MAX_ENTRIES + 3)
+        .map(|index| format!("{index:05}.bin"))
+        .collect();
+    for name in &fixture_names {
+        fs::write(path.join(name), b"example").unwrap();
+    }
+
+    let mut picker = FilePicker::new(path.into(), None);
+    picker.reload();
+    assert_eq!(picker.entries.len(), MAX_ENTRIES + 1);
+    let first_names: std::collections::HashSet<_> = names(&picker).into_iter().collect();
+    let remaining: Vec<_> = fixture_names
+        .iter()
+        .filter(|name| !first_names.contains(name.as_str()))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(remaining.len(), 3);
+
+    press(&mut picker, KeyCode::F(12));
+    let mut next_names = names(&picker);
+    assert_eq!(next_names.remove(0), "..");
+    assert_eq!(next_names, remaining);
+
+    picker.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    press(&mut picker, KeyCode::F(1));
+    for _ in 0..10 {
+        press(&mut picker, KeyCode::Down);
+    }
+    press(&mut picker, KeyCode::Char(' '));
+    assert!(picker.help.is_none());
+    assert_eq!(&names(&picker)[1..], remaining);
+
+    picker.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    press(&mut picker, KeyCode::F(10));
+    press(&mut picker, KeyCode::PageUp);
+    let target = remaining[0];
+    for character in target.chars() {
+        press(&mut picker, KeyCode::Char(character));
+    }
+    press(&mut picker, KeyCode::Enter);
+    assert_eq!(names(&picker), [".."]);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let footer = |terminal: &Terminal<TestBackend>| {
+        (0..80)
+            .map(|x| terminal.backend().buffer()[(x, 21)].symbol())
+            .collect::<String>()
+    };
+    assert!(footer(&terminal).contains("+ F12 More"));
+
+    press(&mut picker, KeyCode::PageDown);
+    assert_eq!(names(&picker), ["..", target]);
+    assert_eq!(picker.selected_name(), Some(OsStr::new(target)));
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    assert!(footer(&terminal).contains(target));
+    assert!(!footer(&terminal).contains("+ F12 More"));
+    assert!(
+        matches!(press(&mut picker, KeyCode::Enter), Action::Open(picked) if picked == path.join(target))
+    );
+    assert_eq!(fs::read(path.join(target)).unwrap(), b"example");
 }
 
 #[test]

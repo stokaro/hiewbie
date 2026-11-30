@@ -24,10 +24,15 @@ pub(crate) fn support(id: &str) -> Support {
         "view.export-screen" => DownloadScreen,
         "edit.open-assembly" => Assembler,
         "extensions.open" => Extensions,
-        "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" | "edit.truncate"
-        | "block.delete" | "block.copy" | "block.move" | "block.import" => {
-            Unsupported("Browser editing supports fixed-length overwrites only.")
-        }
+        "edit.toggle-insert"
+        | "edit.write-character"
+        | "edit.insert-fill"
+        | "edit.delete-bytes"
+        | "edit.truncate"
+        | "block.delete"
+        | "block.copy"
+        | "block.move"
+        | "block.import" => Unsupported("Browser editing supports fixed-length overwrites only."),
         "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
         "navigate.string" | "analysis.string-references" | "tools.strings" => {
             Unsupported("The browser does not collect strings.")
@@ -43,11 +48,16 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.offset-absolute"
         | "navigate.offset-relative" => Unsupported("This command needs a native dialog."),
         "navigate.hex-eof" => Unsupported("The browser Hex view has no end-of-file caret."),
+        "navigate.text-eof" => Unsupported("The browser Text view has no end-of-file row."),
         "view.help" => Unsupported("Use the browser Help control."),
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
         "search.open" => Unsupported("Use the browser Search control."),
         "search.repeat" => Unsupported("Run a new search from the browser Search control."),
+        "search.reverse-direction" => {
+            Unsupported("Choose the direction in the browser Search control.")
+        }
+        "search.different-byte" => Unsupported("Different-byte search needs the native editor."),
         "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => {
             Unsupported("This command needs the native analysis controls.")
         }
@@ -63,7 +73,10 @@ pub(crate) fn support(id: &str) -> Support {
         | "file.next-recent"
         | "file.arguments"
         | "file.previous-argument"
-        | "file.next-argument" => Unsupported("Use the browser picker to select a local file."),
+        | "file.next-argument"
+        | "file.reload"
+        | "file.reread"
+        | "file.close" => Unsupported("Use the browser picker to select a local file."),
         "edit.begin"
         | "edit.discard"
         | "edit.write-byte"

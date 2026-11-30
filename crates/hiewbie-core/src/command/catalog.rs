@@ -9,9 +9,9 @@ use serde_json::{Map, Value};
 use super::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, DecodeMode, DisplayBaseRequest,
-    DosAddress, Editor, Effect, Endian, Error, FileNavigation, FileOffset, FileRange,
-    IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewControl, ViewMode,
-    VirtualAddress,
+    DosAddress, Editor, Effect, EncodedCharacter, Endian, Error, FileNavigation, FileOffset,
+    FileRange, IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewControl,
+    ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 
@@ -310,6 +310,24 @@ impl Argument for BlockPattern {
     }
 }
 
+impl Argument for EncodedCharacter {
+    const KIND: &'static str = "encoded-character-bytes";
+
+    fn decode(value: &Value) -> Option<Self> {
+        let items = value.as_array()?;
+        let mut bytes = [0; 4];
+        let bytes = bytes.get_mut(..items.len())?;
+        for (byte, value) in bytes.iter_mut().zip(items) {
+            *byte = u8::decode(value)?;
+        }
+        Self::new(bytes)
+    }
+
+    fn encode(self) -> Value {
+        Value::Array(self.bytes().iter().copied().map(Value::from).collect())
+    }
+}
+
 impl Argument for DisplayBaseRequest {
     const KIND: &'static str = "display-base-expression";
 
@@ -475,7 +493,9 @@ command_catalog! {
         [] => Command::DiscardEdit;
     Command::WriteByte(byte) => "edit.write-byte", "Write a byte using the current input mode and advance", Editor,
         [byte: u8 => byte] => Command::WriteByte(byte);
-    Command::ToggleInsert => "edit.toggle-insert", "Switch between overwrite and insertion in Hex edit or block placement", Editor,
+    Command::WriteCharacter { encoded, replaced } => "edit.write-character", "Stage one source-encoded character in Text edit", Editor,
+        [encoded: EncodedCharacter => encoded, replaced: u8 => replaced] => Command::WriteCharacter { encoded, replaced };
+    Command::ToggleInsert => "edit.toggle-insert", "Switch between overwrite and insertion in Text or Hex edit or block placement", Editor,
         [] => Command::ToggleInsert;
     Command::InsertFill { length, byte } => "edit.insert-fill", "Stage a run of bytes at the cursor", Editor,
         [length: u64 => length, byte: u8 => byte] => Command::InsertFill { length, byte };
@@ -553,6 +573,8 @@ command_catalog! {
         [offset: FileOffset => offset] => Command::Goto(offset);
     Command::GotoHexEof => "navigate.hex-eof", "Select the position immediately after the last Hex byte", Editor,
         [] => Command::GotoHexEof;
+    Command::GotoTextEof => "navigate.text-eof", "Select the empty row after the last Text byte", Editor,
+        [] => Command::GotoTextEof;
     Command::GotoDotted(address) => "navigate.dotted", "Follow a dotted virtual address or PE RVA", Editor,
         [address: u64 => address] => Command::GotoDotted(address);
     Command::GotoPeSectionOffset(offset) => "navigate.pe-section-offset", "Follow an offset within the current PE section", Editor,
@@ -627,6 +649,10 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Search);
     Command::ViewControl(ViewControl::RepeatSearch) => "search.repeat", "Repeat the last search", Frontend,
         [] => Command::ViewControl(ViewControl::RepeatSearch);
+    Command::ViewControl(ViewControl::ReverseSearch) => "search.reverse-direction", "Reverse the search direction", Frontend,
+        [] => Command::ViewControl(ViewControl::ReverseSearch);
+    Command::ViewControl(ViewControl::FindDifferentByte) => "search.different-byte", "Find a byte different from the one under the cursor", Frontend,
+        [] => Command::ViewControl(ViewControl::FindDifferentByte);
     Command::ViewControl(ViewControl::Header) => "analysis.open-header", "Inspect the executable", Frontend,
         [] => Command::ViewControl(ViewControl::Header);
     Command::ViewControl(ViewControl::Profiles) => "analysis.choose-profile", "Choose a decoder profile", Frontend,
@@ -659,6 +685,12 @@ command_catalog! {
         [] => Command::FileNavigation(FileNavigation::PreviousArgument);
     Command::FileNavigation(FileNavigation::NextArgument) => "file.next-argument", "Open the next command-line file", Frontend,
         [] => Command::FileNavigation(FileNavigation::NextArgument);
+    Command::FileNavigation(FileNavigation::Reload) => "file.reload", "Reopen the current path and refresh the view", Frontend,
+        [] => Command::FileNavigation(FileNavigation::Reload);
+    Command::FileNavigation(FileNavigation::Reread) => "file.reread", "Refresh the current file only if the path still names it", Frontend,
+        [] => Command::FileNavigation(FileNavigation::Reread);
+    Command::FileNavigation(FileNavigation::Close) => "file.close", "Close the current file and return to the last visit or Files", Frontend,
+        [] => Command::FileNavigation(FileNavigation::Close);
     Command::Save => "file.save", "Request persistence of the active edit transaction", Frontend,
         [] => Command::Save;
     Command::SaveCopy => "file.save-copy", "Request a new file containing the current logical bytes", Frontend,
@@ -684,7 +716,7 @@ mod tests {
                     } else {
                         match argument.kind {
                             "boolean" => json!(false),
-                            "byte-pattern" => json!([0x90]),
+                            "byte-pattern" | "encoded-character-bytes" => json!([0x90]),
                             "display-base-expression" => json!("*0x100"),
                             "cursor-offset-target" => json!({"width": "word", "mode": "hex"}),
                             _ => json!(1),
