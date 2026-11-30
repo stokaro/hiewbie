@@ -36,6 +36,13 @@ impl<T> Field<T> {
         }
     }
 
+    pub(super) fn inserting(values: Vec<T>) -> Self {
+        Self {
+            insert: true,
+            ..Self::new(values)
+        }
+    }
+
     pub(super) fn values(&self) -> &[T] {
         &self.values
     }

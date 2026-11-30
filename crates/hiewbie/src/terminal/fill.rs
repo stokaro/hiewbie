@@ -1,3 +1,4 @@
+use hiewbie_core::assembly::MAX_SOURCE_BYTES;
 use hiewbie_core::codepage::{cp437, pc_glyph};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{BlockPattern, ByteSource, MAX_BLOCK_PATTERN_BYTES, ViewMode};
@@ -6,6 +7,8 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::assembly::AssemblyField;
+use super::field::{History, HistoryMenu, check_paste};
 use super::render::{
     ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, dialog_surface_with_bottom_title, row,
 };
@@ -14,6 +17,8 @@ use super::{
     is_control_char,
 };
 
+const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
+
 pub(super) struct FillInput {
     bytes: Vec<u8>,
     position: usize,
@@ -21,12 +26,12 @@ pub(super) struct FillInput {
     insert: bool,
     interacted: bool,
     assembly: Option<PatternAssembly>,
+    history: Option<HistoryMenu>,
 }
 
 struct PatternAssembly {
     mode: DecodeMode,
-    text: String,
-    caret: usize,
+    source: AssemblyField,
 }
 
 impl FillInput {
@@ -38,18 +43,74 @@ impl FillInput {
             insert: false,
             interacted: false,
             assembly: None,
+            history: None,
         }
     }
 
     pub(super) fn function_labels(&self) -> [&'static str; 10] {
         let mut labels = [""; 10];
-        if self.interacted && self.assembly.is_none() {
+        if self.interacted && self.assembly.is_none() && self.history.is_none() {
             labels[6] = "Asm";
         }
         labels
     }
 
-    fn write_byte(&mut self, byte: u8) {
+    pub(super) fn has_caret(&self) -> bool {
+        self.history.is_none()
+            && self
+                .assembly
+                .as_ref()
+                .is_none_or(|assembly| !assembly.source.browsing_history())
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(if self.assembly.is_some() {
+            MAX_SOURCE_BYTES
+        } else {
+            PATTERN_PASTE_LIMIT
+        })
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
+        if !self.has_caret() {
+            return Ok(());
+        }
+        if let Some(assembly) = &mut self.assembly {
+            return assembly.source.paste(data);
+        }
+        let text = data?;
+        check_paste(text, PATTERN_PASTE_LIMIT)?;
+        let saved = (self.bytes.clone(), self.position);
+        let result = self.paste_pattern(text);
+        if result.is_err() {
+            (self.bytes, self.position) = saved;
+        }
+        result
+    }
+
+    fn paste_pattern(&mut self, text: &str) -> Result<(), &'static str> {
+        for ch in text.chars() {
+            let fits = match self.field {
+                EntryColumn::Hex if ch == ' ' => continue,
+                EntryColumn::Hex => {
+                    let digit = ch
+                        .to_digit(16)
+                        .ok_or("Paste requires hex digits and spaces")?;
+                    self.write_digit(digit as u8)
+                }
+                EntryColumn::Ascii => {
+                    let byte = pattern_byte(ch).ok_or("Character is unavailable in CP437")?;
+                    self.write_byte(byte)
+                }
+            };
+            if !fits {
+                return Err("Paste exceeds the fill pattern limit");
+            }
+        }
+        Ok(())
+    }
+
+    fn write_byte(&mut self, byte: u8) -> bool {
         let index = self.position / 2;
         if (self.insert || index == self.bytes.len()) && self.bytes.len() < MAX_BLOCK_PATTERN_BYTES
         {
@@ -57,29 +118,33 @@ impl FillInput {
         } else if !self.insert && index < self.bytes.len() {
             self.bytes[index] = byte;
         } else {
-            return;
+            return false;
         }
         self.position = (index + 1) * 2;
+        true
     }
 
-    fn write_digit(&mut self, digit: u8) {
+    fn write_digit(&mut self, digit: u8) -> bool {
         let index = self.position / 2;
         if self.position % 2 == 1 {
             self.bytes[index] = (self.bytes[index] & 0xf0) | digit;
             self.position += 1;
         } else if self.insert || index == self.bytes.len() {
-            self.write_byte(digit << 4);
-            if self.position != index * 2 {
-                self.position -= 1;
+            if !self.write_byte(digit << 4) {
+                return false;
             }
+            self.position -= 1;
         } else {
             self.bytes[index] = (digit << 4) | (self.bytes[index] & 0x0f);
             self.position += 1;
         }
+        true
     }
 
     fn edit(&mut self, key: KeyEvent) {
-        if is_control_char(key, 'u') {
+        if is_control_char(key, 'u')
+            || (key.code, key.modifiers) == (KeyCode::PageUp, KeyModifiers::NONE)
+        {
             self.bytes.clear();
             self.position = 0;
             return;
@@ -99,6 +164,15 @@ impl FillInput {
                 self.position -= self.position % 2;
             }
             (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
+            (KeyCode::End, KeyModifiers::CONTROL)
+            | (KeyCode::Char('x' | 'X'), KeyModifiers::ALT) => {
+                self.bytes.truncate(self.position.div_ceil(2));
+                if self.position % 2 == 1
+                    && let Some(byte) = self.bytes.last_mut()
+                {
+                    *byte &= 0xf0;
+                }
+            }
             (KeyCode::Home, KeyModifiers::NONE) => self.position = 0,
             (KeyCode::End, KeyModifiers::NONE) => self.position = self.bytes.len() * 2,
             (KeyCode::Left, KeyModifiers::NONE) => {
@@ -128,8 +202,7 @@ impl FillInput {
                         }
                     }
                     EntryColumn::Ascii if !character.is_control() => {
-                        if let Some(byte) = (0x20..=u8::MAX).find(|byte| cp437(*byte) == character)
-                        {
+                        if let Some(byte) = pattern_byte(character) {
                             self.write_byte(byte);
                         }
                     }
@@ -139,6 +212,10 @@ impl FillInput {
             _ => {}
         }
     }
+}
+
+fn pattern_byte(ch: char) -> Option<u8> {
+    (0x20..=u8::MAX).find(|byte| cp437(*byte) == ch)
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -159,6 +236,22 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn fill_key(&mut self, mut input: FillInput, key: KeyEvent) -> UiAction {
         input.interacted = true;
+        if input.history.is_some() {
+            if let Some(pattern) = self.fill_history.pick(&mut input.history, key) {
+                input.bytes = pattern.bytes().to_vec();
+                input.position = input.bytes.len() * 2;
+            }
+            self.dialog = Some(Dialog::Fill(input));
+            return UiAction::Continue;
+        }
+        if let Some(assembly) = &mut input.assembly
+            && assembly
+                .source
+                .history_key(key, &self.fill_assembly_history)
+        {
+            self.dialog = Some(Dialog::Fill(input));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if input.assembly.take().is_some() {
                 self.dialog = Some(Dialog::Fill(input));
@@ -168,19 +261,18 @@ impl<S: ByteSource> Ui<S> {
         if let Some(assembly) = &mut input.assembly {
             if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 let length = input.bytes.len();
-                match self.editor.assemble_block_pattern(&assembly.text, length) {
+                let source = assembly.source.text();
+                match self.editor.assemble_block_pattern(&source, length) {
                     Ok(bytes) if bytes.len() <= MAX_BLOCK_PATTERN_BYTES - length => {
                         input.bytes.extend(bytes);
                         input.position = input.bytes.len() * 2;
-                        assembly.text.clear();
-                        assembly.caret = 0;
+                        self.fill_assembly_history.remember(source);
+                        assembly.source.clear();
                     }
                     Ok(_) => self.notice("The assembled instruction does not fit the fill pattern"),
                     Err(error) => self.notice(error.to_string()),
                 }
-            } else if let Err(error) =
-                super::assembly::edit_source(key, &mut assembly.text, &mut assembly.caret)
-            {
+            } else if let Err(error) = assembly.source.edit(key) {
                 self.notice(error.to_string());
             }
         } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
@@ -188,16 +280,23 @@ impl<S: ByteSource> Ui<S> {
                 return UiAction::Continue;
             }
             match BlockPattern::new(&input.bytes) {
-                Ok(pattern) => return self.dispatch(Command::FillBlock(pattern)),
+                Ok(pattern) => match self.dispatch_checked(Command::FillBlock(pattern)) {
+                    Ok(action) => {
+                        self.pending_fill_pattern = Some(pattern);
+                        return action;
+                    }
+                    Err(error) => self.notice(error.to_string()),
+                },
                 Err(error) => self.notice(error.to_string()),
             }
+        } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
+            input.history = self.fill_history.menu();
         } else if (key.code, key.modifiers) == (KeyCode::F(7), KeyModifiers::NONE) {
             self.editor.refresh_analysis();
             if let Some(mode) = self.editor.block_assembly_mode() {
                 input.assembly = Some(PatternAssembly {
                     mode,
-                    text: String::new(),
-                    caret: 0,
+                    source: AssemblyField::new(""),
                 });
             } else {
                 self.notice("No assembler is available for the current decode profile");
@@ -210,14 +309,26 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn cancel_fill(&mut self) {
+        self.fail_fill("Block fill canceled");
+    }
+
+    pub(super) fn fail_fill(&mut self, message: impl AsRef<str>) {
+        self.pending_fill_pattern = None;
         self.editor.cancel_block_fill();
-        self.notice("Block fill canceled");
+        self.notice(message);
     }
 
     pub(super) fn publish_fill(&mut self) {
         let starting_format =
             (!self.editor.is_editing()).then(|| self.editor.executable().map(|image| image.format));
-        match self.editor.publish_block_fill() {
+        let result = self.editor.publish_block_fill();
+        let pattern = self.pending_fill_pattern.take();
+        if result.is_ok()
+            && let Some(pattern) = pattern
+        {
+            self.fill_history.remember(pattern);
+        }
+        match result {
             Ok(true) => {
                 if let Some(format) = starting_format {
                     self.edit_format = format;
@@ -238,7 +349,13 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-pub(super) fn render_fill(frame: &mut Frame<'_>, area: Rect, input: &FillInput) {
+pub(super) fn render_fill(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &FillInput,
+    assembly_history: &History<String>,
+    fill_history: &History<BlockPattern>,
+) {
     let body = dialog_surface(frame, area, 75, 7, "", PANEL);
     let hex: String = input
         .bytes
@@ -282,7 +399,7 @@ pub(super) fn render_fill(frame: &mut Frame<'_>, area: Rect, input: &FillInput) 
             &text,
             position,
             active,
-            active && input.assembly.is_none(),
+            active && input.assembly.is_none() && input.has_caret(),
         );
     }
     if let Some(assembly) = &input.assembly {
@@ -295,7 +412,7 @@ pub(super) fn render_fill(frame: &mut Frame<'_>, area: Rect, input: &FillInput) 
         };
         let height = 5;
         let top = (body.y + body.height).min(area.bottom().saturating_sub(height + 1));
-        let area = Rect::new(
+        let assembly_area = Rect::new(
             area.x,
             top,
             area.width,
@@ -304,23 +421,27 @@ pub(super) fn render_fill(frame: &mut Frame<'_>, area: Rect, input: &FillInput) 
         let label = format!(" CodeSize: {code_size}, CommandSelect: Off ");
         let inner = dialog_surface_with_bottom_title(
             frame,
-            area,
+            assembly_area,
             72,
             height,
             Line::from(label).centered(),
             PANEL,
         );
-        let field = inner.inner(Margin::new(1, 0));
-        if field.height != 0 {
-            render_field(
-                frame,
-                row(field, 0),
-                &assembly.text,
-                assembly.caret,
-                true,
-                true,
-            );
-        }
+        assembly.source.render(
+            frame,
+            inner.inner(Margin::new(1, 0)),
+            area,
+            assembly_history,
+        );
+    }
+    if let Some(menu) = &input.history {
+        fill_history.render(menu, frame, area, |pattern| {
+            pattern
+                .bytes()
+                .iter()
+                .map(|byte| format!("{byte:02X} "))
+                .collect()
+        });
     }
 }
 

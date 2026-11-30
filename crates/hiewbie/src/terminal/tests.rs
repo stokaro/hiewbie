@@ -4825,6 +4825,59 @@ fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
     assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
 }
 
+#[test]
+fn block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction() {
+    let original = b"012345";
+    let mut ui = ui(original);
+    let open = KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT);
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(open);
+    ui.paste("AB 12");
+    key(&mut ui, KeyCode::Left);
+    ui.key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    ui.paste("99?");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    ui.paste("0".repeat(41).as_str());
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("é🙂");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.fill_history.latest().is_none());
+    ui.cancel_fill();
+    assert!(ui.fill_history.latest().is_none());
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+
+    ui.key(open);
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("éA");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
+    assert_eq!(ui.fill_history.latest().unwrap().bytes(), [0x82, b'A']);
+    assert_eq!(bytes(&mut ui), [0x82, b'A', 0x82, b'A', 0x82, b'A']);
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(open);
+    ui.paste("C8");
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains(" History "));
+    assert!(!ui.has_input_caret());
+    ui.paste("B9");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: C8"));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 82 41"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Esc);
+}
+
 fn pointer<S: ByteSource>(
     ui: &mut Ui<S>,
     kind: ratatui::crossterm::event::MouseEventKind,

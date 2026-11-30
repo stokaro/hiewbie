@@ -142,6 +142,9 @@ impl FileSession {
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);
         next.screen_history = std::mem::take(&mut ui.screen_history);
+        next.assembly_history = std::mem::take(&mut ui.assembly_history);
+        next.fill_assembly_history = std::mem::take(&mut ui.fill_assembly_history);
+        next.fill_history = std::mem::take(&mut ui.fill_history);
         next.calculator.take_history_from(&mut ui.calculator);
         if let Some(index) = previous {
             self.recent[index].position.restore(&mut next);

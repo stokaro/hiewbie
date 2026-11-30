@@ -142,8 +142,7 @@ impl Scan {
             Self::Fill => match result {
                 Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_fill(),
                 Err(error) => {
-                    ui.editor.cancel_block_fill();
-                    ui.notice(error.to_string());
+                    ui.fail_fill(error.to_string());
                 }
                 Ok(_) => {}
             },

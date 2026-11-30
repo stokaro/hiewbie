@@ -638,6 +638,12 @@ captures establish the selected insertion and trim actions. Clipboard
 delivery, history selection in other prompts, and Search overwrite
 without toggling Insert remain separate scenarios.
 
+Hiewbie also applies its field-editing and safe-paste rules to the Code
+assembler, the fill assembler, and the block fill pattern. The H20 and
+block-fill observations establish their initial fields and confirmation
+workflow. Original history, trim, and paste behavior in those fields
+remains unmeasured.
+
 H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,

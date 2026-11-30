@@ -639,9 +639,13 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            Some(Dialog::Assembly(input)) => {
-                super::assembly::render_assembly(frame, area, input, self.assembly_select)
-            }
+            Some(Dialog::Assembly(input)) => super::assembly::render_assembly(
+                frame,
+                area,
+                input,
+                self.assembly_select,
+                &self.assembly_history,
+            ),
             Some(Dialog::Search(search)) => {
                 render_search(frame, area, search);
                 if let Some(history) = &search.history {
@@ -660,7 +664,13 @@ impl<S: ByteSource> Ui<S> {
                     self.import_in_progress.then_some(&self.message),
                 );
             }
-            Some(Dialog::Fill(input)) => super::fill::render_fill(frame, area, input),
+            Some(Dialog::Fill(input)) => super::fill::render_fill(
+                frame,
+                area,
+                input,
+                &self.fill_assembly_history,
+                &self.fill_history,
+            ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => input.render(frame, area),

@@ -61,8 +61,8 @@ use hiewbie::file::{
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
-    BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
-    Command, Document, Editor, Effect, FileNavigation, FileOffset, ViewMode,
+    BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
+    ByteSource, Command, Document, Editor, Effect, FileNavigation, FileOffset, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -979,6 +979,10 @@ struct Ui<S: ByteSource> {
     prompt_histories: [History<String>; 4],
     search_history: History<search::SearchQuery>,
     screen_history: History<String>,
+    assembly_history: History<String>,
+    fill_assembly_history: History<String>,
+    fill_history: History<BlockPattern>,
+    pending_fill_pattern: Option<BlockPattern>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     dialog: Option<Dialog>,
@@ -1038,6 +1042,10 @@ impl<S: ByteSource> Ui<S> {
             prompt_histories: Default::default(),
             search_history: History::default(),
             screen_history: History::default(),
+            assembly_history: History::default(),
+            fill_assembly_history: History::default(),
+            fill_history: History::default(),
+            pending_fill_pattern: None,
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             dialog: None,
@@ -1373,6 +1381,8 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
+                Some(Dialog::Assembly(input)) => input.paste_limit(),
+                Some(Dialog::Fill(input)) => input.paste_limit(),
                 _ => None,
             }
         };
@@ -1415,6 +1425,12 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),
+            Some(Dialog::Assembly(input)) => input.paste(data),
+            Some(Dialog::Fill(input)) => {
+                if let Err(error) = input.paste(data) {
+                    self.notice(error);
+                }
+            }
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
@@ -1788,7 +1804,7 @@ impl<S: ByteSource> Ui<S> {
             return false;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Fill(_)) => true,
+            Some(Dialog::Fill(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
