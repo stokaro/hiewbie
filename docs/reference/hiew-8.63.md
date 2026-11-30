@@ -306,6 +306,19 @@ documents the available delimiters. Exact original classification, scrollbar
 fill, and backward navigation from arbitrary mid-line offsets remain open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-text.json)
 
+HIEW started with wrapping off on a generated Windows-1251 file with either
+`.txt` or `.bin` as its extension. It chose the same default for the generated
+one-line variant without CR or LF. In a printable legacy file with mixed
+delimiters, it expanded tabs by default. On a generated Windows-1251 sample,
+a NUL at byte offset 1023 enabled wrapping at startup, and a NUL at offset
+1024 kept it off. The generated PE fixture opened with wrapping on in Text.
+Selecting the Windows-1251 translation table kept the current wrapping state.
+Hiewbie uses the first 1 KiB for its printable single-byte layout heuristic and
+retains its separate UTF-8 detection window. On a 100x35 Windows ConPTY, all
+33 Text body rows matched after selecting Windows-1251, after scrolling one
+row, and after toggling wrapping with F2. The candidate also matched the
+reference wrapping choices at offsets 1023 and 1024.
+
 The supplied profile selects Text initially and overrides the default decoding
 width to 16 bits. These are settings of this distribution, not proof of built-in
 defaults. The 8.63 release notes describe one- and two-byte UTF-8 sequences.
@@ -419,9 +432,15 @@ glyphs and visible glyph colors as HIEW 8.63 in Text, Hex, Hex edit, Decode,
 and Decode edit. These counts cover 23 and 33 body rows respectively. The
 Hex-edit, Decode-edit, and Search caret coordinates agreed. The counts
 exclude title, footer, and scrollbar cells. The Windows PE overview border
-measured 70x17 in HIEW and 71x16 in hiewbie. With Windows-1251 applied to a
-generated text file, the first converted row agreed and the wrapping state
-differed. The PTY captures do not establish font rendering or caret shape.
+measured 70x17 in HIEW and 71x16 in hiewbie. The PTY captures do not establish
+font rendering or caret shape.
+
+A separate Windows ConPTY replay at 160x50 matched all 48 body rows in Text,
+Hex edit, Decode, and Decode edit. In Hex view, 34 of 48 rows matched. HIEW
+displayed section-relative virtual addresses for 14 rows in the on-disk
+alignment padding. Hiewbie displayed file offsets there. The unmodified main
+baseline matched 0 of 23, 6 of 33, and 6 of 48 Decode rows on the same fixture
+at 80x25, 100x35, and 160x50, respectively.
 
 ### x86 reference search
 

@@ -1739,7 +1739,7 @@ fn text_fills_tall_windows_and_pages_by_displayed_rows() {
 }
 
 #[test]
-fn text_view_wraps_binary_rows_and_scrolls_by_original_byte_offset() {
+fn text_view_wraps_legacy_rows_and_scrolls_by_original_byte_offset() {
     let mut fixture = b"Alpha\tBeta\r\nBravo\nCharlie\rDelta\r\n".to_vec();
     fixture.extend([b'X'; 76]);
     fixture.extend(b"1234567890YZ\r\nnext\tend\xff");
@@ -1747,6 +1747,24 @@ fn text_view_wraps_binary_rows_and_scrolls_by_original_byte_offset() {
     ui.dispatch(Command::SetMode(ViewMode::Text));
 
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(
+        (1..15).map(|x| buffer[(x, 1)].symbol()).collect::<String>(),
+        "Alpha   Beta  "
+    );
+    assert!(
+        (0..80)
+            .map(|x| buffer[(x, 24)].symbol())
+            .collect::<String>()
+            .contains("2Wrap ")
+    );
+    assert_eq!(
+        (1..5).map(|x| buffer[(x, 4)].symbol()).collect::<String>(),
+        "next"
+    );
+    key(&mut ui, KeyCode::F(2));
+    ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::CONTROL));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
     let lines: Vec<_> = buffer
@@ -1791,6 +1809,23 @@ fn text_view_wraps_binary_rows_and_scrolls_by_original_byte_offset() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(33));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_view_uses_the_first_kibibyte_for_default_wrapping() {
+    for (nul_at, label, next_row) in [(1023, "2Unwrap", 79), (1024, "2Wrap ", 512)] {
+        let mut fixture = vec![0xcf; 1600];
+        fixture[nul_at] = 0;
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+
+        let output = screen(&mut ui, 80, 25);
+        assert!(output.lines().last().unwrap().contains(label));
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(next_row));
+        assert_eq!(bytes(&mut ui), fixture);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }
 
 #[test]

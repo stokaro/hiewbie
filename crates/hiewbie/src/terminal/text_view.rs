@@ -22,6 +22,7 @@ const LINE_COLUMNS: usize = 512;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
+const LAYOUT_SAMPLE_BYTES: usize = 1024;
 const ROW_LOOKAHEAD: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,10 +90,12 @@ impl TextOptions {
             text.chars()
                 .all(|character| matches!(character, '\t' | '\r' | '\n') || !character.is_control())
         });
-        let pc_text = sample
+        let layout_sample = &sample[..sample.len().min(LAYOUT_SAMPLE_BYTES)];
+        let pc_text = layout_sample
             .iter()
             .all(|byte| matches!(byte, b'\t' | b'\r' | b'\n' | 0x20..=0x7e | 0x80..=0xff));
-        let line_feed = if utf8_text || pc_text {
+        let printable_text = utf8_text || pc_text;
+        let line_feed = if printable_text {
             match sample.iter().position(|byte| matches!(byte, b'\r' | b'\n')) {
                 Some(index) if bytes[index..].starts_with(b"\r\n") => LineFeed::CrLf,
                 Some(index) if bytes[index] == b'\n' => LineFeed::Lf,
@@ -105,8 +108,8 @@ impl TextOptions {
         Self {
             line_feed,
             line_feed_override: None,
-            wrap: !utf8_text,
-            tabs: utf8_text,
+            wrap: !printable_text,
+            tabs: printable_text,
             detected: if utf8_text {
                 DetectedEncoding::Utf8
             } else {
