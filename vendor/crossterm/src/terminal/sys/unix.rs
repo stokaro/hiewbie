@@ -263,6 +263,77 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
     Ok(Some(flags))
 }
 
+/// Status reported by a compatible Unix terminal before entering a session.
+#[cfg(feature = "events")]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TerminalSessionStatus {
+    /// Whether the terminal answered a progressive keyboard flags query.
+    pub keyboard_enhancement: bool,
+    /// The cursor style, when the terminal answered a DECRQSS query for it.
+    pub cursor_style: Option<crate::cursor::SetCursorStyle>,
+    /// Whether the cursor is visible, when the terminal reported mode 25.
+    pub cursor_visible: Option<bool>,
+}
+
+/// Read cursor and keyboard settings in one bounded exchange.
+///
+/// Call this with raw mode enabled before changing the cursor or screen.
+/// Terminal replies use the same reader as normal terminal input.
+#[cfg(feature = "events")]
+pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
+    use crate::cursor::SetCursorStyle;
+    use crate::event::{
+        filter::TerminalSessionFilter, poll_internal, read_internal, InternalEvent,
+    };
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+
+    if !is_raw_mode_enabled() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Terminal status queries require raw mode",
+        ));
+    }
+    // Query the cursor style and visibility, then Kitty flags. DA terminates
+    // the request even on terminals that ignore the preceding queries.
+    const QUERY: &[u8] = b"\x1bP$q q\x1b\\\x1b[?25$p\x1b[?u\x1b[c";
+    let output = File::open("/dev/tty").and_then(|mut file| {
+        file.write_all(QUERY)?;
+        file.flush()
+    });
+    if output.is_err() {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(QUERY)?;
+        stdout.flush()?;
+    }
+
+    let mut status = TerminalSessionStatus::default();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if !poll_internal(Some(remaining), &TerminalSessionFilter)? {
+            break;
+        }
+        match read_internal(&TerminalSessionFilter)? {
+            InternalEvent::CursorStyle(Some(style)) => {
+                status.cursor_style = Some(match style {
+                    1 => SetCursorStyle::BlinkingBlock,
+                    2 => SetCursorStyle::SteadyBlock,
+                    3 => SetCursorStyle::BlinkingUnderScore,
+                    4 => SetCursorStyle::SteadyUnderScore,
+                    5 => SetCursorStyle::BlinkingBar,
+                    6 => SetCursorStyle::SteadyBar,
+                    _ => SetCursorStyle::DefaultUserShape,
+                });
+            }
+            InternalEvent::CursorVisibility(Some(visible)) => status.cursor_visible = Some(visible),
+            InternalEvent::KeyboardEnhancementFlags(_) => status.keyboard_enhancement = true,
+            InternalEvent::PrimaryDeviceAttributes => break,
+            _ => {}
+        }
+    }
+    Ok(status)
+}
+
 /// execute tput with the given argument and parse
 /// the output as a u16.
 ///

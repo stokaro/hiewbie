@@ -28,6 +28,13 @@ Unix keyboard capability detection uses one two-second budget for the
 Kitty flags and terminal attributes replies. A flags-only reply enables
 the protocol even when the attributes reply is missing.
 
+The Unix session probe shares that deadline for keyboard detection,
+DECRQSS cursor style, and the DEC private-mode cursor visibility report.
+The existing reader keeps these replies out of the application key stream.
+Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
+following input. The cursor queries follow the
+[xterm control sequence reference](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split
 legacy Alt chord or VT prefix and preserves adjacent Escape events.

@@ -212,6 +212,7 @@ class PtySession:
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
         answer_device_attributes: bool = True,
+        cursor_status: tuple[int, bool] | None = None,
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
     ) -> None:
@@ -226,6 +227,7 @@ class PtySession:
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
         self.answer_device_attributes = answer_device_attributes
+        self.cursor_status = cursor_status
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
@@ -370,6 +372,9 @@ class PtySession:
                 reply = b"\x1b[?62;52;c" if self.answer_device_attributes else b""
                 if self.kitty_keyboard:
                     reply = b"\x1b[?0u" + reply
+                if self.cursor_status is not None:
+                    style, visible = self.cursor_status
+                    reply = f"\x1bP1$r{style} q\x1b\\\x1b[?25;{1 if visible else 2}$y".encode() + reply
                 os.write(self.master, reply)
         return read
 
@@ -599,6 +604,8 @@ class PtySession:
         # Skipping ENOTTY would hide both harness errors and failed restoration.
         self.verify_termios_restored()
         for entered, restored, name in TERMINAL_MODES:
+            if self.cursor_status is not None and not self.cursor_status[1] and name == "cursor visibility":
+                entered, restored = restored, entered
             if self.output.rfind(restored) <= self.output.rfind(entered):
                 self.fail(f"missing final {name} restoration sequence")
         self.finish_supervisor(check_shell=check_shell)
@@ -2384,6 +2391,18 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def inherited_cursor(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+    with PtySession(binary, path, "restore a hidden bar cursor", cursor_status=(6, False)) as session:
+        session.send(F7, "Open Search with the active underline", expect_output=b"\x1b[4 q")
+        session.send(ESC, "Close Search and restore the inherited bar", expect_output=b"\x1b[6 q")
+        if b"\x1b[0 q" in session.output:
+            session.fail("a reported cursor style was replaced with the terminal default")
+        session.send(ESC, "Exit and leave the inherited cursor hidden", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def hex_eof_cursor(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "eof.bin"
@@ -3845,7 +3864,8 @@ def main() -> int:
             percentbar_mouse(binary, root / "percentbar")
             print("PASS: PercentBar jump, exact return, and resized track geometry")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
-            print("PASS: native edit/search cursor shape, cell position, and default restoration")
+            inherited_cursor(binary, root / "inherited-cursor")
+            print("PASS: native edit/search carets and inherited or default cursor restoration")
             hex_eof_cursor(binary, root / "hex-eof")
             print("PASS: Hex EOF caret, bounds, source restore, edit return, and exact save")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)

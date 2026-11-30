@@ -12,7 +12,7 @@ const MODES: &[Mode] = &[
     Mode::Raw,
     Mode::Alternate,
     Mode::BracketedPaste,
-    Mode::HiddenCursor,
+    Mode::HiddenCursor(true),
     #[cfg(unix)]
     Mode::KeyboardEnhancement,
     #[cfg(unix)]
@@ -106,9 +106,9 @@ fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
             .iter()
             .map(|&mode| (mode, true))
             .chain([
-                (Mode::CaretShape, true),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
                 (Mode::Colors, false),
-                (Mode::CaretShape, false),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
             ])
             .chain(MODES.iter().rev().map(|&mode| (mode, false))),
     );
@@ -168,10 +168,10 @@ fn legacy_terminal_does_not_release_modes_it_never_requested() {
 #[test]
 fn failed_caret_change_still_restores_the_shape_and_modes() {
     let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();
-    fail_at(Mode::CaretShape, true);
+    fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), true);
     let error = guard.set_ansi_caret().unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-    fail_at(Mode::CaretShape, false);
+    fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), false);
     drop(guard);
     let modes = &MODES[..4];
     assert_actions(
@@ -179,9 +179,9 @@ fn failed_caret_change_still_restores_the_shape_and_modes() {
             .iter()
             .map(|&mode| (mode, true))
             .chain([
-                (Mode::CaretShape, true),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
                 (Mode::Colors, false),
-                (Mode::CaretShape, false),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
             ])
             .chain(modes.iter().rev().map(|&mode| (mode, false))),
     );

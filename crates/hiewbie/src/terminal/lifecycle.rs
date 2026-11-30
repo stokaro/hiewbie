@@ -14,7 +14,7 @@ use ratatui::crossterm::{
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange},
-    terminal::supports_keyboard_enhancement,
+    terminal::query_terminal_session_status,
 };
 
 #[cfg(windows)]
@@ -41,7 +41,7 @@ enum Mode {
     Raw,
     Alternate,
     BracketedPaste,
-    HiddenCursor,
+    HiddenCursor(bool),
     Mouse,
     #[cfg(unix)]
     MouseCoordinates,
@@ -50,7 +50,7 @@ enum Mode {
     #[cfg(unix)]
     FocusEvents,
     Colors,
-    CaretShape,
+    CaretShape(SetCursorStyle),
 }
 
 impl Mode {
@@ -62,8 +62,10 @@ impl Mode {
             (Self::Alternate, false) => execute!(io::stdout(), LeaveAlternateScreen),
             (Self::BracketedPaste, true) => execute!(io::stdout(), EnableBracketedPaste),
             (Self::BracketedPaste, false) => execute!(io::stdout(), DisableBracketedPaste),
-            (Self::HiddenCursor, true) => execute!(io::stdout(), Hide),
-            (Self::HiddenCursor, false) => execute!(io::stdout(), Show),
+            (Self::HiddenCursor(_), true) | (Self::HiddenCursor(false), false) => {
+                execute!(io::stdout(), Hide)
+            }
+            (Self::HiddenCursor(true), false) => execute!(io::stdout(), Show),
             #[cfg(windows)]
             (Self::Mouse, true) => execute!(io::stdout(), EnableMouseCapture),
             #[cfg(windows)]
@@ -79,8 +81,8 @@ impl Mode {
             #[cfg(unix)]
             (Self::FocusEvents, false) => execute!(io::stdout(), DisableFocusChange),
             (Self::Colors, _) => execute!(io::stdout(), ResetColor),
-            (Self::CaretShape, true) => execute!(io::stdout(), SetCursorStyle::SteadyUnderScore),
-            (Self::CaretShape, false) => execute!(io::stdout(), SetCursorStyle::DefaultUserShape),
+            (Self::CaretShape(_), true) => execute!(io::stdout(), SetCursorStyle::SteadyUnderScore),
+            (Self::CaretShape(style), false) => execute!(io::stdout(), style),
         }
     }
 }
@@ -104,6 +106,8 @@ pub(super) struct TerminalGuard {
     apply: fn(Mode, bool) -> io::Result<()>,
     pub(super) mouse_enabled: bool,
     pub(super) caret: Option<ActiveCaret>,
+    inherited_cursor_style: SetCursorStyle,
+    inherited_cursor_visible: bool,
     #[cfg(unix)]
     requests: signals::Requests,
     #[cfg(windows)]
@@ -133,10 +137,15 @@ impl TerminalGuard {
         let bracketed = guard.input.vt_enabled;
         #[cfg(unix)]
         let bracketed = true;
-        guard.activate(mouse, bracketed, || {
+        guard.activate(mouse, bracketed, |_guard| {
             #[cfg(unix)]
             {
-                supports_keyboard_enhancement().unwrap_or(false)
+                let status = query_terminal_session_status().unwrap_or_default();
+                _guard.inherited_cursor_style = status
+                    .cursor_style
+                    .unwrap_or(SetCursorStyle::DefaultUserShape);
+                _guard.inherited_cursor_visible = status.cursor_visible.unwrap_or(true);
+                status.keyboard_enhancement
             }
             #[cfg(not(unix))]
             false
@@ -157,6 +166,8 @@ impl TerminalGuard {
             apply,
             mouse_enabled: false,
             caret: None,
+            inherited_cursor_style: SetCursorStyle::DefaultUserShape,
+            inherited_cursor_visible: true,
             #[cfg(unix)]
             requests: signals::Requests::default(),
             #[cfg(windows)]
@@ -175,7 +186,7 @@ impl TerminalGuard {
         probe_keyboard: impl FnOnce() -> bool,
     ) -> io::Result<Self> {
         let mut guard = Self::new(apply);
-        guard.activate(mouse, true, probe_keyboard)?;
+        guard.activate(mouse, true, |_| probe_keyboard())?;
         Ok(guard)
     }
 
@@ -183,21 +194,22 @@ impl TerminalGuard {
         &mut self,
         mouse: bool,
         bracketed: bool,
-        probe_keyboard: impl FnOnce() -> bool,
+        probe_keyboard: impl FnOnce(&mut Self) -> bool,
     ) -> io::Result<()> {
         self.acquire(Mode::Raw)?;
+        let keyboard = probe_keyboard(self);
         self.acquire(Mode::Alternate)?;
         if bracketed {
             self.acquire(Mode::BracketedPaste)?;
         }
-        self.acquire(Mode::HiddenCursor)?;
+        self.acquire(Mode::HiddenCursor(self.inherited_cursor_visible))?;
         #[cfg(unix)]
-        if probe_keyboard() {
+        if keyboard {
             self.acquire(Mode::KeyboardEnhancement)?;
             self.acquire(Mode::FocusEvents)?;
         }
         #[cfg(not(unix))]
-        let _ = probe_keyboard;
+        let _ = keyboard;
         if mouse {
             self.mouse_enabled = self.acquire(Mode::Mouse).is_ok();
             #[cfg(unix)]
@@ -328,7 +340,7 @@ impl TerminalGuard {
         self.requests.check_termination()?;
         signals::suspend()?;
         self.requests.check_termination()?;
-        self.activate(mouse, true, || keyboard)?;
+        self.activate(mouse, true, |_| keyboard)?;
         self.set_input_caret(caret)?;
         Ok(true)
     }
@@ -340,7 +352,7 @@ impl TerminalGuard {
     }
 
     pub(super) fn hide_cursor(&self) -> io::Result<()> {
-        (self.apply)(Mode::HiddenCursor, true)
+        (self.apply)(Mode::HiddenCursor(self.inherited_cursor_visible), true)
     }
 
     pub(super) fn set_input_caret(&mut self, visible: bool) -> io::Result<()> {
@@ -360,14 +372,14 @@ impl TerminalGuard {
 
     fn set_ansi_caret(&mut self) -> io::Result<()> {
         self.caret = Some(ActiveCaret::Ansi);
-        (self.apply)(Mode::CaretShape, true)
+        (self.apply)(Mode::CaretShape(self.inherited_cursor_style), true)
     }
 
     fn restore_caret(&mut self) -> io::Result<()> {
         match self.caret.take() {
             Some(ActiveCaret::Ansi) => {
                 self.caret = Some(ActiveCaret::Ansi);
-                (self.apply)(Mode::CaretShape, false)?;
+                (self.apply)(Mode::CaretShape(self.inherited_cursor_style), false)?;
                 self.caret = None;
             }
             #[cfg(windows)]

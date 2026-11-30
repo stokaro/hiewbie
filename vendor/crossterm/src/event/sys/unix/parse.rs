@@ -190,6 +190,16 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
         b'?' => match buffer[buffer.len() - 1] {
             b'u' => return parse_csi_keyboard_enhancement_flags(buffer),
             b'c' => return parse_csi_primary_device_attributes(buffer),
+            #[cfg(unix)]
+            b'y' => {
+                let visible = match buffer {
+                    b"\x1b[?25;1$y" | b"\x1b[?25;3$y" => Some(true),
+                    b"\x1b[?25;2$y" | b"\x1b[?25;4$y" => Some(false),
+                    b"\x1b[?25;0$y" => None,
+                    _ => return Err(could_not_parse_event_error()),
+                };
+                return Ok(Some(InternalEvent::CursorVisibility(visible)));
+            }
             _ => None,
         },
         b'0'..=b'9' => {

@@ -1503,6 +1503,10 @@ pub(crate) enum InternalEvent {
     KeyWithWire(KeyEvent, Box<[u8]>),
     /// A cursor position (`col`, `row`).
     CursorPosition(u16, u16),
+    #[cfg(unix)]
+    CursorStyle(Option<u8>),
+    #[cfg(unix)]
+    CursorVisibility(Option<bool>),
     /// The progressive keyboard enhancement flags enabled by the terminal.
     KeyboardEnhancementFlags(KeyboardEnhancementFlags),
     /// Attributes and architectural class of the terminal.

@@ -8,6 +8,8 @@ use crate::event::{key_wire, sys::unix::parse::parse_event, InternalEvent};
 // A legacy Alt chord and a VT sequence both begin with a bare Escape.
 // Give a split prefix a short window without postponing unrelated input.
 const ESCAPE_WAIT: Duration = Duration::from_millis(35);
+const STATUS_HEADERS: [&[u8]; 2] = [b"\x1bP0$r", b"\x1bP1$r"];
+const MAX_STATUS_REPLY: usize = 24;
 
 pub(super) struct Parser {
     buffer: Vec<u8>,
@@ -38,13 +40,42 @@ impl Parser {
                 // Preserve the second byte as the start of the next event.
                 self.decode(false);
             }
+            if self.ambiguous_status_prefix()
+                && !STATUS_HEADERS.iter().any(|header| {
+                    header.starts_with(&self.buffer) && header.get(self.buffer.len()) == Some(&byte)
+                })
+            {
+                self.flush_alt_p();
+            }
             self.buffer.push(byte);
             self.decode(true);
         }
-        self.escape_deadline = (self.buffer == [0x1b]).then(|| now + ESCAPE_WAIT);
+        self.escape_deadline =
+            (self.buffer == [0x1b] || self.ambiguous_status_prefix()).then(|| now + ESCAPE_WAIT);
     }
 
     fn decode(&mut self, more: bool) {
+        if more && self.ambiguous_status_prefix() {
+            return;
+        }
+        if STATUS_HEADERS
+            .iter()
+            .any(|header| self.buffer.starts_with(header))
+        {
+            if self.buffer.ends_with(b"\x1b\\") {
+                let style = match self.buffer.as_slice() {
+                    [0x1b, b'P', b'1', b'$', b'r', digit @ b'0'..=b'6', b' ', b'q', 0x1b, b'\\'] => {
+                        Some(digit - b'0')
+                    }
+                    _ => None,
+                };
+                self.events.push_back(InternalEvent::CursorStyle(style));
+                self.buffer.clear();
+            } else if self.buffer.len() >= MAX_STATUS_REPLY {
+                self.buffer.clear();
+            }
+            return;
+        }
         match parse_event(&self.buffer, more) {
             Ok(Some(event)) => {
                 self.events
@@ -59,6 +90,26 @@ impl Parser {
     fn flush_escape(&mut self, now: Instant) {
         if matches!(self.escape_deadline, Some(deadline) if deadline <= now) {
             self.escape_deadline = None;
+            if self.ambiguous_status_prefix() {
+                self.flush_alt_p();
+            } else {
+                self.decode(false);
+            }
+        }
+    }
+
+    fn ambiguous_status_prefix(&self) -> bool {
+        (2..STATUS_HEADERS[0].len()).contains(&self.buffer.len())
+            && STATUS_HEADERS
+                .iter()
+                .any(|header| header.starts_with(&self.buffer))
+    }
+
+    fn flush_alt_p(&mut self) {
+        let suffix = self.buffer.split_off(2);
+        self.decode(false);
+        for byte in suffix {
+            self.buffer.push(byte);
             self.decode(false);
         }
     }
@@ -83,6 +134,45 @@ impl Parser {
 mod tests {
     use super::*;
     use crate::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn cursor_status_keeps_split_replies_out_of_key_events() {
+        let first = Instant::now();
+        let mut parser = Parser::default();
+        parser.advance_at(b"\x1bP1$", first);
+        assert!(parser.events.is_empty());
+        parser.advance_at(b"r6 q\x1b\\\x1b[?25;2$y\x1bOP", first + ESCAPE_WAIT / 2);
+        assert_eq!(
+            parser.events.into_iter().collect::<Vec<_>>(),
+            [
+                InternalEvent::CursorStyle(Some(6)),
+                InternalEvent::CursorVisibility(Some(false)),
+                InternalEvent::Event(Event::Key(KeyCode::F(1).into())),
+            ]
+        );
+    }
+
+    #[test]
+    fn cursor_status_prefix_keeps_alt_p_and_following_input() {
+        let first = Instant::now();
+        let mut parser = Parser::default();
+        parser.advance_at(b"\x1bP1", first);
+        assert!(parser.events.is_empty());
+        parser.advance_at(b"z", first + ESCAPE_WAIT);
+        parser.advance_at(b"\x1bP0$r\x1b\\", first + ESCAPE_WAIT);
+        assert_eq!(
+            parser.events.into_iter().collect::<Vec<_>>(),
+            [
+                InternalEvent::Event(Event::Key(KeyEvent::new(
+                    KeyCode::Char('P'),
+                    KeyModifiers::ALT | KeyModifiers::SHIFT,
+                ))),
+                InternalEvent::Event(Event::Key(KeyCode::Char('1').into())),
+                InternalEvent::Event(Event::Key(KeyCode::Char('z').into())),
+                InternalEvent::CursorStyle(None),
+            ]
+        );
+    }
 
     #[test]
     fn a_split_escape_prefix_has_one_bounded_disambiguation_window() {

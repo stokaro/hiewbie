@@ -98,6 +98,19 @@ and teardown path used by the editor.
 
 Mouse input is optional. On Unix the guard owns normal button and wheel
 tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
+The Unix startup probe requests the inherited cursor style and visibility
+before changing the screen. Both queries share the keyboard negotiation
+deadline and use the existing event reader. If a terminal reports a value,
+the guard restores it when closing an input caret or releasing terminal
+modes. Terminals that omit these replies use the default cursor style and
+show the cursor on exit. The probe preserves adjacent keyboard input.
+
+An 80×25 xterm 379 session on Linux x64 verified both states with a generated
+file. The reported steady bar measured 2×12 pixels before launch and after
+exit. Search showed a steady 5×2-pixel underline. With the bar initially
+hidden, Search still showed the underline, and exit left the restored bar
+hidden. The source bytes were unchanged in both runs.
+
 On Windows the guard captures the inherited input and output mode bits and the
 primary cursor before changing the console. It enables processed and VT output
 on each entry to a capable console. After releasing its modes and leaving the
