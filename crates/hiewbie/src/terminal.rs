@@ -1670,6 +1670,8 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 UiAction::Continue
             }
+            KeyCode::Left if self.hex_digit_navigation() => self.move_hex_digit(false),
+            KeyCode::Right if self.hex_digit_navigation() => self.move_hex_digit(true),
             KeyCode::Left => self.dispatch(Command::Move(-1)),
             KeyCode::Right => self.dispatch(Command::Move(1)),
             KeyCode::Up if self.code_navigation() => self.dispatch(Command::MoveCode(-1)),
@@ -1967,20 +1969,9 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Pending hex digit cancelled; document unchanged");
                 UiAction::Continue
             }
-            KeyCode::Backspace => {
-                self.hint(if self.editor.cursor().get() == 0 {
-                    "No previous byte at start of file"
-                } else {
-                    "Previous byte restored; F9 saves; Esc discards"
-                });
-                self.dispatch(Command::RestorePreviousByte)
-            }
+            KeyCode::Backspace => self.restore_edit_byte(true),
             KeyCode::Char(character) => self.enter_character(character),
-            KeyCode::F(3) => {
-                self.clear_hex_entry();
-                self.hint("Original byte restored; F9 saves; Esc discards");
-                self.dispatch(Command::RestoreByte)
-            }
+            KeyCode::F(3) => self.restore_edit_byte(false),
             _ => {
                 self.clear_hex_entry();
                 self.notice(
@@ -1989,6 +1980,36 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
         }
+    }
+
+    fn restore_edit_byte(&mut self, previous: bool) -> UiAction {
+        let at_start = self.editor.cursor().get() == 0;
+        let low = previous && self.hex_digit_navigation() && self.pointed_low_nibble;
+        let command = if previous {
+            Command::RestorePreviousByte
+        } else {
+            Command::RestoreByte
+        };
+        match self.editor.dispatch(command) {
+            Ok(_) => {
+                self.clear_hex_entry();
+                self.pointed_low_nibble = low;
+                if previous {
+                    self.hint(if at_start {
+                        "No previous byte at start of file"
+                    } else {
+                        "Previous byte restored; F9 saves; Esc discards"
+                    });
+                } else {
+                    if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
+                        self.dispatch(Command::Move(1));
+                    }
+                    self.hint("Original byte restored; F9 saves; Esc discards");
+                }
+            }
+            Err(error) => self.notice(error.to_string()),
+        }
+        UiAction::Continue
     }
 
     fn enter_character(&mut self, character: char) -> UiAction {
@@ -2000,7 +2021,7 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 };
                 let mut high = self.pending_nibble.take();
-                if std::mem::take(&mut self.pointed_low_nibble) {
+                if self.pointed_low_nibble {
                     let offset = self.editor.cursor();
                     let mut byte = [0];
                     match self.editor.document_mut().read_at(offset, &mut byte) {

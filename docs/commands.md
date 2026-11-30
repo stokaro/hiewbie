@@ -120,9 +120,11 @@ F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.
 
-Edit F3 and Backspace use the shared source-byte restore commands. Backspace
-with an incomplete first hex digit only cancels that digit. Restores participate
-in undo/redo history without being aliases for undo. They use the transaction's
+Edit F3 and Backspace use the shared source-byte restore commands. In Hex
+overwrite, F3 advances to the next byte after a successful restore. Backspace
+restores the previous byte and preserves the active digit. With an incomplete
+first hex digit, Backspace cancels the draft and keeps the current byte
+selected. Restores participate in undo/redo history and use the transaction's
 source, rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
 origin after save.
@@ -574,6 +576,12 @@ row. End selects the last byte of the aligned row. F5 centers its destination
 and Ctrl+End displays the last page. During Hex edit, Home and End use the
 displayed row, Page Up and Page Down leave the position in place, and Esc
 restores the cursor and viewport from the start of editing.
+
+During Hex overwrite, Left and Right traverse both digits of a byte in the
+hexadecimal column. Up and Down preserve the active digit. Leaving a byte
+with an incomplete first digit discards its preview. Tab switches to the
+character column, where Left and Right move one byte. Switching back to the
+hexadecimal column selects the high digit.
 
 ### Text view
 

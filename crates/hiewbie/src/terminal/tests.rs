@@ -194,6 +194,119 @@ fn hex_digits_are_atomic_and_motion_cancels_a_partial_byte() {
 }
 
 #[test]
+fn hex_edit_movement_preserves_digit_phase_and_writes_only_completed_bytes() {
+    let source = [0x34; 48];
+    let mut ui = ui(&source);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    key(&mut ui, KeyCode::F(3));
+    for (code, offset, low, x, y) in [
+        (KeyCode::Left, 0, false, 13, 1),
+        (KeyCode::Right, 0, true, 14, 1),
+        (KeyCode::Down, 16, true, 14, 2),
+        (KeyCode::Right, 17, false, 16, 2),
+        (KeyCode::Left, 16, true, 14, 2),
+        (KeyCode::Up, 0, true, 14, 1),
+        (KeyCode::Left, 0, false, 13, 1),
+        (KeyCode::Right, 0, true, 14, 1),
+    ] {
+        key(&mut ui, code);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal.backend_mut().assert_cursor_position((x, y));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert_eq!(ui.hex_caret_on_low_digit(), low);
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+
+    type_text(&mut ui, "7B");
+    assert_eq!(bytes(&mut ui)[..2], [0x37, 0x34]);
+    assert_eq!(ui.pending_nibble, Some(0x0b));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(17));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.pending_nibble, None);
+    assert_eq!(bytes(&mut ui)[17], 0x34);
+    type_text(&mut ui, "C");
+    assert_eq!(bytes(&mut ui)[17], 0x3c);
+
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(19));
+    key(&mut ui, KeyCode::Tab);
+    assert!(!ui.hex_caret_on_low_digit());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn hex_restore_preserves_the_caret_and_pending_bytes_on_source_failure() {
+    struct FallibleSource {
+        bytes: MemorySource,
+        fail: Rc<Cell<bool>>,
+    }
+
+    impl ByteSource for FallibleSource {
+        fn len(&self) -> u64 {
+            self.bytes.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            if self.fail.get() && offset.get() == 0 {
+                return Err(io::Error::other("Source read failed"));
+            }
+            self.bytes.read_at(offset, output)
+        }
+    }
+
+    let fail = Rc::new(Cell::new(false));
+    let mut ui = Ui::new(
+        Editor::new(
+            Document::new(FallibleSource {
+                bytes: MemorySource::new(b"ABC".to_vec()),
+                fail: Rc::clone(&fail),
+            }),
+            false,
+        ),
+        "source.bin".into(),
+    );
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "5A");
+    key(&mut ui, KeyCode::Left);
+    let generation = ui.editor.document().generation();
+
+    fail.set(true);
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.message.contains("Source read failed"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert!(ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Right);
+
+    key(&mut ui, KeyCode::Backspace);
+    assert!(ui.message.contains("Source read failed"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.document().generation(), generation);
+
+    fail.set(false);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.hex_caret_on_low_digit());
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(!ui.hex_caret_on_low_digit());
+    let mut restored = [0; 3];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut restored)
+        .unwrap();
+    assert_eq!(&restored, b"ABC");
+}
+
+#[test]
 fn contextual_save_ascii_undo_and_redo_use_shared_commands() {
     let mut ui = ui(b"ABC");
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseFiles);
@@ -959,13 +1072,14 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "AA");
     key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Left);
     type_text(&mut ui, "BBCC");
     key(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::Char('f'));
     key(&mut ui, KeyCode::F(3));
     assert_eq!(ui.pending_nibble, None);
     assert_eq!(bytes(&mut ui), [0x11, 0xCC, 0x33]);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
     assert!(ui.editor.document().is_dirty());
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), [0xBB, 0xCC, 0x33]);
@@ -4063,8 +4177,9 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
 fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
     let mut ui = ui(b"ABCDE");
     key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::Right);
-    key(&mut ui, KeyCode::Right);
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Right);
+    }
     key(&mut ui, KeyCode::F(10));
     assert!(screen(&mut ui, 80, 25).contains("Shorten to 2h bytes?"));
     assert!(!ui.has_input_caret());
@@ -4610,6 +4725,7 @@ fn calculator_endian_reads_preserve_pending_bytes_and_modal_state() {
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "A5");
+    key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::Char('B'));
     let generation = ui.editor.document().generation();

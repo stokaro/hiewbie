@@ -50,6 +50,41 @@ impl HexLayout {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn hex_digit_navigation(&self) -> bool {
+        self.editor.mode() == hiewbie_core::ViewMode::Hex
+            && self.editor.is_editing()
+            && !self.editor.is_inserting()
+            && self.entry_column == EntryColumn::Hex
+    }
+
+    pub(super) fn move_hex_digit(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor().get();
+        let length = self.editor.document().len();
+        if cursor >= length {
+            return UiAction::Continue;
+        }
+
+        let low = self.hex_caret_on_low_digit();
+        if low != forward {
+            if self.pending_nibble.take().is_some() {
+                self.hint("Pending hex digit cancelled; document unchanged");
+            }
+            self.pointed_low_nibble = forward;
+            return UiAction::Continue;
+        }
+
+        let next = if forward {
+            cursor.checked_add(1).filter(|&offset| offset < length)
+        } else {
+            cursor.checked_sub(1)
+        };
+        if let Some(next) = next {
+            self.dispatch(Command::Goto(FileOffset::new(next)));
+            self.pointed_low_nibble = !forward;
+        }
+        UiAction::Continue
+    }
+
     pub(super) fn move_hex_row(&mut self, forward: bool) -> UiAction {
         let cursor = self.editor.cursor().get();
         let stride = self.bytes_per_row as u64;
@@ -61,10 +96,12 @@ impl<S: ByteSource> Ui<S> {
         } else {
             cursor.checked_sub(stride)
         };
-        match target {
-            Some(target) => self.dispatch(Command::Goto(FileOffset::new(target))),
-            None => UiAction::Continue,
+        if let Some(target) = target {
+            let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+            self.dispatch(Command::Goto(FileOffset::new(target)));
+            self.pointed_low_nibble = low;
         }
+        UiAction::Continue
     }
 
     pub(super) fn hex_row_edge(&mut self, end: bool) -> UiAction {
