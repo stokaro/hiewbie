@@ -804,8 +804,8 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
     generated = bytearray(b"." * 0xB00)
     for offset, label in [
         (0x20, b"OPEN-ORIGIN"),
-        (0x120, b"FIRST-ORIGIN"),
-        (0x520, b"SEARCH-ORIGIN"),
+        (0x1B0, b"FIRST-ORIGIN"),
+        (0x590, b"SEARCH-ORIGIN"),
         (0x950, b"NEEDLE"),
     ]:
         generated[offset:offset + len(label)] = label
@@ -837,6 +837,33 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
         return session.events
+
+
+def reference_navigation_return(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "references.bin"
+    target = 0x980
+    generated = bytearray(b"\xcc" * 0xB00)
+    generated[0x20:0x25] = b"\xe9" + struct.pack("<i", target - 0x25)
+    generated[0x460:0x465] = b"\xe8" + struct.pack("<i", target - 0x465)
+    marker = b"REFERENCE-HOME"
+    generated[target + 1:target + 1 + len(marker)] = marker
+    original = bytes(generated)
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "reference navigation return", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
+        session.send(F6, "Find the first reference and open Decode", expect_output=b"jmp")
+        session.send(b"\x1b[17;5~", "Find the next reference", expect_output=b"call")
+        session.send(BACKSPACE, "Begin the Decode hit cycle at the latest hit", require_output=False)
+        session.send(BACKSPACE, "Cycle to the earlier reference", expect_output=b"jmp")
+        session.send(b"0", "Use the same hit cycle with the JumpTable key", expect_output=b"call")
+        session.send(F4 + F2, "Go back to Hex without changing its saved reference origin")
+        session.send(BACKSPACE, "Recover the original Hex viewport", expect_output=marker)
+        session.send(BACKSPACE, "Return from Goto to the opening Hex viewport")
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
 
 
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -935,9 +962,9 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"7F", "overwrite one byte with 7F")
         session.send(b"AA", "overwrite a second byte for Backspace restoration")
         session.send(BACKSPACE, "Backspace: restore the previous original byte")
-        session.send(RIGHT, "move to a third byte")
+        session.send(RIGHT * 2, "move to a third byte")
         session.send(b"BB", "overwrite a third byte for F3 restoration")
-        session.send(LEFT, "return to that third byte")
+        session.send(LEFT * 2, "return to that third byte")
         session.send(F3, "F3: restore the original current byte")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(PASTE, "reject bracketed paste containing save and Escape keys")
@@ -1080,7 +1107,7 @@ def structural_restore(binary: Path, directory: Path) -> None:
         saved_mtime = path.stat().st_mtime_ns
         session.send(F4 + F2 + F5 + b"2\r", "Reopen Hex and go to the saved inserted byte")
         session.send(F3 + b"5A" + BACKSPACE, "Overwrite X and restore it with Backspace")
-        session.send(b"59" + LEFT + F3, "Overwrite X again and restore it with F3")
+        session.send(b"59" + LEFT * 2 + F3, "Overwrite X again and restore it with F3")
         session.send(F9, "Finish the clean edit")
         session.expect_file(saved, mtime_ns=saved_mtime)
         session.send(F10, "Quit the restored view", expect_exit=True)
@@ -1362,7 +1389,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
         session.send(F2 + F9, "Toggle bit 7 and stage one byte")
-        session.send(RIGHT + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
+        session.send(RIGHT * 2 + b"\x144", "Use Ctrl+T to choose the Dword value editor at offset 2")
         expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
         session.send(b"\x150x11223344\r", "Stage a little-endian Dword")
         session.send(b"\x1a\x19", "Undo and redo the entire Dword")
@@ -2254,6 +2281,32 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def hex_eof_cursor(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "eof.bin"
+    original = b"ABCDE"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex EOF cursor and overwrite bounds") as session:
+        session.send(F4 + F2 + F5 + b"4\r", "Select the last byte of the file")
+        session.send(RIGHT, "Select the blank cells beyond the final byte")
+        session.send(F3, "Begin edit at EOF", expect_output=b"\x1b[2;29H")
+        session.send(b"11", "Reject an overwrite past EOF", expect_output=b"End of file")
+        session.send(LEFT, "Move back to the final low digit", expect_output=b"\x1b[2;27H")
+        session.send(b"9", "Overwrite the final low digit and move to EOF", expect_output=b"\x1b[2;29H")
+        session.send(BACKSPACE, "Restore the last byte from EOF", expect_output=b"\x1b[2;26H")
+        session.send(F3, "Restore the last byte and advance to EOF", expect_output=b"\x1b[2;29H")
+        session.send(ESC, "Discard and recover the original EOF selection")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F3, "Begin editing again at EOF", expect_output=b"\x1b[2;29H")
+        session.send(BACKSPACE + b"5A", "Stage Z at the last byte and advance", expect_output=b"\x1b[2;29H")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F9, "Save the last byte without extending the file", commit_path=path)
+        session.expect_file(b"ABCDZ")
+        session.send(F10, "Exit the saved view", expect_exit=True)
+        session.finish()
+
+
 def terminal_key_report(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
 
@@ -2409,7 +2462,7 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         expect_input(b"\x0c", "Ctrl+L reopens Calculator and restores its result", b"Error:", b"Division", b"zero")
         session.send(ESC, "Close Calculator before selecting the completed edit")
-        session.send(LEFT, "Return to the completed pending byte")
+        session.send(LEFT * 2, "Return to the completed pending byte")
         session.send(b"\x0c", "Reopen Calculator over the logical edit")
         expect_input(PAGE_UP + b"@W:be\r", "Big-endian reads include the pending A5 byte", b"Sig:42241")
         session.send(ESC, "Close Calculator")
@@ -2687,7 +2740,7 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(ESC, "Close review and return to the pending nibble")
         session.send(b"5", "Complete the preserved A5 byte")
         session.send(b"\x1a", "Undo the A5 edit, keeping the earlier X edit")
-        session.send(LEFT + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
+        session.send(LEFT * 2 + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
         session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Pending patches")
         session.send(DOWN, "Inspect the next range")
         session.send(b"\r", "Go to the reviewed range")
@@ -3035,17 +3088,17 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "checked PE section-relative goto", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(F5 + b".20\r", "A header byte supplies no current PE section")
+        session.send(F5 + b"..20\r", "A header byte supplies no current PE section")
         if b"outside a backed PE section" not in session.output:
             session.fail("Goto did not report the missing current section")
         session.send(ESC, "Cancel the rejected jump without moving")
         session.send(F5 + b"201\r", "Select an existing .text byte by file offset")
-        session.send(F5 + b".20\r", "Use a current-section offset to reach file offset 220")
+        session.send(F5 + b"..20\r", "Use a current-section offset to reach file offset 220")
         before = len(session.output)
         session.send(F4 + F3 + b"/", "Resync Decode at the known target branch")
         if b"jmps" not in session.output[before:]:
             session.fail("Decode did not reach the fixture's only short branch")
-        session.send(F5 + b".200\r", "Reject the section's first zero-fill address")
+        session.send(F5 + b"..200\r", "Reject the section's first zero-fill address")
         if b"zero-fill memory" not in session.output:
             session.fail("Goto did not report the unbacked destination")
         session.send(ESC, "Close the rejected Goto")
@@ -3600,6 +3653,8 @@ def main() -> int:
             print("PASS: PercentBar jump, exact return, and resized track geometry")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             print("PASS: native edit/search cursor shape, cell position, and default restoration")
+            hex_eof_cursor(binary, root / "hex-eof")
+            print("PASS: Hex EOF caret, bounds, source restore, edit return, and exact save")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)
             print("PASS: calculator wrapping/checked/endian evaluation, Help, diagnostics, and pending Hex input")
             assembly_events = instruction_patch(binary, root / "assembly", record=options.record_assembly is not None)
@@ -3640,6 +3695,8 @@ def main() -> int:
                 binary, root / "return", record=options.record_navigation_return is not None
             )
             print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
+            reference_navigation_return(binary, root / "reference-return")
+            print("PASS: Decode reference cycling and Hex viewport return preserve source bytes and mtime")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:

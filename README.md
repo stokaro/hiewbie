@@ -58,6 +58,8 @@ beyond 4 GiB, without loading the complete file into memory.
 
 The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.
 Pass `--ini PATH` or `/INI=PATH` to choose a file explicitly.
+The same INI accepts DOS color bytes in `ColorCodeMemory` and
+`ColorCodeNumber` for Decode operands.
 See [Decode key configuration](docs/commands.md#configure-decode-keys).
 
 ## Current controls
@@ -68,7 +70,8 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | Editor | Alt+P / Ctrl+P | Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame |
-| View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. A dotted value can select a PE section offset or a mapped VA |
+| View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. Use a dot for a mapped VA or PE RVA, and two dots for a current-section offset |
+| Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |

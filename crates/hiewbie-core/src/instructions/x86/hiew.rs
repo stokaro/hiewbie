@@ -25,8 +25,11 @@ pub(super) fn rejected_row(
     let legacy_mod_error = matches!(opcode, [0x62, 0xc0..=0xff, ..])
         || (profile.mode == DecodeMode::X86_16 && matches!(opcode, [0xc4 | 0xc5, 0xc0..=0xff, ..]));
 
-    let (length, reason) = if long && opcode[0] == 0x62 {
+    let (length, reason) = if long && matches!(opcode[0], 0x1f | 0x62) {
         (1, "#UD(64)")
+    } else if long && opcode.starts_with(&[0xff, 0xff]) {
+        // The observed x64 row consumes both bytes of this invalid group form.
+        (2, "#UD")
     } else if legacy_mod_error {
         // BOUND, LES, and LDS require memory. The original leaves the
         // register-only ModR/M byte at the start of the next row.

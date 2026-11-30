@@ -196,8 +196,82 @@ scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
 Hiewbie preserves its incomplete-byte transaction rule when the cursor
-moves. Startup mode, paging, and full modifier parity remain open.
+moves. Startup mode and the remaining modifier cases are open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
+
+On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
+viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
+full row, preserving the column alignment after a byte shift. The cursor
+kept its offset while visible and moved with the viewport when it would
+otherwise leave the screen. Ctrl+Left moved the cursor back one byte once
+the viewport reached byte zero. At a nonaligned origin within the first row,
+Ctrl+Page Up stayed put. Ctrl+Page Down stayed put when all remaining bytes
+fit. The same chords left the original Hex edit position and viewport
+in place.
+
+Ordinary Page Down keeps the byte's column and selects the first row on the
+next page. If that row has no byte in the column, the cursor moves to the last
+row on the current page containing the column. Page Up moves the viewport
+back and keeps the cursor visible in its column. Near the beginning it moves
+to the first row. A final page containing just one byte stays in place.
+At 80×25, a 369-byte file reached this case, while a 370-byte file paged back.
+Up and Down stay in place if the target row has no byte at the active column.
+
+Home after a byte shift realigns the view and keeps the current byte. End in
+view uses the end of the aligned file row. In edit, Home uses the displayed
+row and Page Up and Page Down leave the edit position in place. Ctrl+End
+opens the last page with the last byte visible. F5 aligns and centers its
+destination even if the byte was already visible. Esc after entering Hex
+edit restores the opening cursor and viewport, including a byte-shifted
+origin. A completed save starts a new edit baseline.
+
+The Hex scrollbar fills from the top. The measured cell count uses a whole
+percent at the end of one row beyond the visible page, then scales it to the
+console height. Generated fixtures covered zero, short, full, and partial
+pages at 80×25 and 100×35. The empty file retained the address row with blank
+selected byte cells.
+
+The Windows console comparison used a raw 8,960-byte fixture and short
+prefixes around page boundaries. Each 16-byte row begins with its
+little-endian index followed by 14 successive byte values starting with the
+low byte of the index. Text, Hex, and Decode startup state can vary, so each
+case selected Hex through F4 before replaying the same input. Offsets,
+viewport origins, body glyphs, visible color attributes, and scrollbar cells
+matched in 308 of 313 Windows frames. Two differences were at the end of a
+one-byte file, where the original let Right move one past the end and hiewbie
+kept the selected byte. The other three followed an edit movement where the
+original moved by a nibble and hiewbie moved by a byte. Escape restored the
+pre-edit state in both programs. The macOS ARM64 and Linux x64 PTY subset
+matched in all 88 frames per platform. The comparison covers body cells and
+position, while cursor shape, fonts, and physical modifier input have separate
+acceptance criteria.
+
+The native caret replay also measured individual Hex edit keys. Left and
+Right traverse the two digit cells of a byte before crossing to the next
+byte. Tab moves to the character column, where Left and Right move one
+byte. Up and Down preserve the active digit on another row. F3 after
+moving the caret to the low digit restored that byte and advanced to the
+next byte's high digit. Backspace restored the preceding byte and
+preserved the active digit.
+
+At EOF, the one-byte view fixture selected blank hexadecimal and character
+cells, and repeated Right stayed there. In the five-byte edit fixture, Right
+from the final low digit and F3 on the last byte moved the caret to EOF.
+Repeated Right kept it there. Backspace selected the final byte's high digit
+and Left selected its low digit.
+
+The edit replay compared 88 active frames at 80×25 and 100×35. Hiewbie
+ran in a Windows console, a macOS ARM64 PTY, and a Linux x64 PTY. After the
+EOF change, each platform matched the Windows HIEW reference in 87 of 88
+caret and offset comparisons and in 77 of 88 data-row glyph comparisons.
+The five-byte EOF sequence matched all 11 frames. The remaining caret
+difference and all 11 data-row differences involved incomplete digits.
+Hiewbie previews the first digit until the second is entered and cancels
+the preview on navigation or Backspace. HIEW updates its edit buffer after
+each digit. The new Hiewbie save regression verifies that overwrite stops at
+EOF and an explicit save preserves file length. The original's EOF input
+and post-save transitions are still unverified. Remaining viewport cases
+are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
 
 ### Block marking, scoped search, and export
 
@@ -302,14 +376,86 @@ shown in the title. Up and Down move that offset by a displayed row. Left and
 Right scroll horizontally and keep the offset fixed. F2 toggles wrapping and
 F6 opens the line-feed selector.
 
+In an 80×25 Windows console, a generated 90-line CR/LF file confirmed that
+Ctrl+Left and Ctrl+Right shift 20 columns with wrapping off. The last
+horizontal position was 433, leaving 79 of the 512 columns visible. With
+wrapping on, Ctrl+Left advances the starting byte and Ctrl+Right moves back
+one byte. Ctrl+Page Up and Ctrl+Page Down move by one displayed row in both
+layouts. Starting at byte 2 in the first wrapped line, the forward and backward
+chords moved to offset `51h` and back to 2.
+
+Ordinary Page Down at 80×25 advanced 23 displayed rows only when the
+destination still existed. In the 24-line fixture, it moved from offset
+zero to the start of line 24 and then stayed there. Ctrl+End showed the last
+page starting at line 2. Page Up from line 24 returned to zero. In the
+90-line fixture with wrapping on, Ctrl+End counted back 23 rows from EOF
+and placed the origin one byte into a physical line at 3393h. Up then moved
+to the start of that line at 3392h. An empty file started with wrapping on,
+and all the observed paging keys kept the offset at zero.
+
+A separate paging replay compared 55 frames per build across the three
+platforms described below. The 80×25 cases used empty, 24-line, and
+90-line files. The 100×35 case used 90 CR/LF lines with variable lengths.
+The replays matched Text body cells, body colors, and displayed offsets
+through single-row movements, ordinary paging, wrapping changes, and
+Ctrl+Home/End. That comparison did not include the scrollbar or modifier
+function-key labels.
+
+The follow-up Text replay included the scrollbar, adding short uniform
+files and a narrow replay of the variable-length file. It compared 137
+frames across 13 generated scenarios at 80×25 and 100×35. Per platform,
+Hiewbie matched the body glyphs and offsets in all 137 frames and matched
+the exact scrollbar glyphs in 134. In the original 55-frame subset, the
+Windows result improved from 22 to 54 matching scrollbars. The remaining
+three differences are one filled cell each in the wrapped variable-length
+file, at offset 0 in 80 columns and at offset 8Dh in 100 columns.
+
+The paired replay used HIEW 8.63 and hiewbie's `x86_64-pc-windows-gnu`
+build in an 80×25 Windows Server Core console. The same hiewbie source was
+built for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` and replayed
+in 80×25 PTYs with `TERM=xterm-256color`. The Windows probe read Unicode
+cells and console color attributes. The PTY probe decoded the corresponding
+ANSI palette roles. The fixtures were a 560-row byte file and 90 ASCII lines
+ending in CR/LF. Each byte row starts with its little-endian 16-bit index
+followed by 14 successive byte values starting at the low byte of the index.
+Each text line uses `row-NNN-00 01 … 47 end-NNN`, where NNN runs from 000
+through 089. The first line starts with wrapping off.
+
+After selecting the same view at offset zero, the Hex sequence was
+Ctrl+Right, Ctrl+Page Down, Ctrl+Page Up, Ctrl+Left twice, Ctrl+Page Down
+twice, and Ctrl+Page Up twice. The Text sequence was Ctrl+Right twice,
+Ctrl+Left twice, Ctrl+Page Down, Ctrl+Page Up, F2, Ctrl+Left twice,
+Ctrl+Page Down, Ctrl+Page Up twice, and Ctrl+Page Down. Across all three
+builds, the displayed offsets, Text column numbers, body cells, and body
+colors matched in 10 Hex frames and 14 Text frames, including the initial
+frames. The comparison excludes the scrollbar and function-key bar. The
+Hex scrollbar glyphs also matched. The Text scrollbar and the function-key
+bar after synthetic Ctrl input differed. These console captures leave font
+and physical modifier-state rendering unverified.
+
 Hiewbie keeps the paired CP437 behavior, detects UTF-8 Text from a bounded
 4 KiB prefix, and identifies UTF-16LE/BE by its BOM. These paths preserve raw
 offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
 CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
-documents the available delimiters. Exact original classification, scrollbar
-fill, and backward navigation from arbitrary mid-line offsets remain open.
+documents the available delimiters. Exact original classification, the
+remaining scrollbar thresholds, and backward navigation from arbitrary
+mid-line offsets remain open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-text.json)
+
+HIEW started with wrapping off on a generated Windows-1251 file with either
+`.txt` or `.bin` as its extension. It chose the same default for the generated
+one-line variant without CR or LF. In a printable legacy file with mixed
+delimiters, it expanded tabs by default. On a generated Windows-1251 sample,
+a NUL at byte offset 1023 enabled wrapping at startup, and a NUL at offset
+1024 kept it off. The generated PE fixture opened with wrapping on in Text.
+Selecting the Windows-1251 translation table kept the current wrapping state.
+Hiewbie uses the first 1 KiB for its printable single-byte layout heuristic and
+retains its separate UTF-8 detection window. In a 100x35 replay on Windows
+x64, macOS ARM64, and Linux x64, all 33 Text body rows matched the Windows
+reference after selecting Windows-1251, scrolling one row, and toggling
+wrapping with F2. The Windows build also matched the reference wrapping
+choices at offsets 1023 and 1024.
 
 The supplied profile selects Text initially and overrides the default decoding
 width to 16 bits. These are settings of this distribution, not proof of built-in
@@ -394,6 +540,61 @@ jump opcode and F6 found the jump at file offset 3 in both modes.
 
 [32/64-bit Windows observations](../evidence/hiew-8.63-windows-x86-32-64.json)
 
+The Windows console reference uses eight-digit PE32+ row addresses at 80 and
+88 columns, and split addresses at 89 and 100 columns. The compact Code viewport
+keeps the complete virtual address in the title and on mapped branch targets.
+In edit, the opcode and input caret start at column 12 or 21, respectively
+(zero-based). The mapped branch in the sample then showed a file offset
+without an outgoing arrow or incoming label. On a generated PE32+ file, the
+reference showed `FF FF` on one
+`#UD` row, `#UD(64)` for `1F` and `62`, `jc` for a short carry branch, and no
+implicit operands for any of `insb` through `outsd` or for `rep outsb`. A
+32-bit MOV immediate kept all eight hex digits after the leading `0`.
+When the memory width needs to be stated, the sampled x86-64 operands used
+`b,`, `w,`, `d,`, or `q,` before the address. The four-byte immediates
+on the sampled memory MOV and TEST rows kept eight hex digits. Zero bytes at
+the start of the decoded character annotation appeared as spaces.
+Both applications were given the same Decode colors: `ColorCodeMemory = 0x1A`
+and `ColorCodeNumber = 0x1D`. Earlier captures used the reverse colors.
+
+On the same generated file, Text used the resolved path when it fit and added
+`11Hem` and a blank F12 slot at 100 columns. The Search border and Hex-field
+caret agreed at 80 and 100 columns. The remaining comparison gaps include the
+Search footer commands, the PE overview's position and field spacing, and the
+held-Shift Decode footer. The Windows reference was exercised in a Windows
+console. The candidate was also run in native macOS and Linux PTYs.
+
+In a paired replay with explicit mode selection at 80x25 and 100x35, the
+Windows x64, macOS ARM64, and Linux x64 builds produced the same PE32+ body
+glyphs and visible glyph colors as HIEW 8.63 in Text, Hex, Hex edit, Decode,
+and Decode edit. These counts cover 23 and 33 body rows respectively. The
+Hex-edit, Decode-edit, and Search caret coordinates agreed. The counts
+exclude title, footer, and scrollbar cells. The seven-row Select mode and
+Search surfaces center their middle row at integer half the screen height.
+Their upper borders sit at row 10 of a 24- or 25-row screen, row 11 of a
+26-row screen, row 15 of a 34- or 35-row screen, and row 23 of a 50-row
+screen. The Search caret moves with the field. On the generated PE32+ fixture,
+the Windows overview border measured 70x17 in HIEW and 71x16 in hiewbie.
+Removing the fixture's overlay reduced HIEW's border to 70x16. The PTY
+captures do not establish font rendering or caret shape.
+
+A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
+all 48 body rows in Text, Hex edit, Decode, and Decode edit. In Hex view, 34
+of 48 rows matched in the initial run. HIEW extended the section's virtual
+addresses through 14 rows of on-disk alignment padding. On a marked fixture
+HIEW's full dotted Goto selected the matching byte through the last byte of
+the declared raw section, and the first address beyond that range left the
+selection in place. The file offset was visible in edit. The Text title and
+Decode rows used the dotted address in view. Hiewbie maps those backed
+bytes to the same file-view addresses and keeps overlays and zero-fill out of
+that mapping. After this change the Windows x64, macOS ARM64, and Linux x64
+replays matched all 48 Hex rows, including the visible glyph colors and
+backgrounds. The marked fixture also matched the view title and edit file
+offset on all three platforms. Windows ConPTY confirmed the full dotted Goto
+boundary.
+The unmodified main baseline matched 0 of 23, 6 of 33, and 6 of 48 Decode
+rows on the same fixture at 80x25, 100x35, and 160x50, respectively.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address
@@ -447,12 +648,14 @@ separately at line 337. The numbered screen slots in `hiew_en.txt` lines
 
 Hiewbie restores the cursor, viewport, mode, and interpretation after a
 successful Goto, literal search, or jump from executable metadata. It retains
-up to 256 origins per document and invalidates them after byte or image changes.
-When a direct branch or reference hit is the latest eligible transition,
-Backspace preserves the observed Code return behavior. The configured return key remains available
-for Code branches and the reference hit cycle. Mixed Goto/search/reference
-sequences, exact viewport restoration in the original, and configurable
-JumpTable labels still need paired observations.
+up to 256 origins per document and invalidates them after byte or image
+changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
+observed both Backspace and `0` cycling among references in Decode. Hiewbie
+preserves that cycle and also lets Backspace recover the original reference
+target and viewport after switching back to Hex. The native regression
+checks both paths together with the earlier Goto return. Exact mixed-history
+ordering, viewport restoration, and custom JumpTable labels in the original
+still need paired observations.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
@@ -469,18 +672,41 @@ returns in the generated fixture. The exact behavior of customized and
 invalid tables in the original Windows 8.63 runtime still needs observation.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
-The separate OffTbl, GoCurs, and Jump commands use offsets under the cursor
-(`hiew8.hlp` lines 296–298 and 410–411). The field widths, address rules, and
-dialog geometry require original runtime observation.
+Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump
+using generated raw and PE32+ files. OffTbl opened a 41-column double border
+with 17 visible rows. It read dwords in the raw fixture and qwords in PE32+.
+At EOF it displayed the last complete values at the cursor's stride. Enter
+navigated to the selected row's stored value in the current Hex or Code view.
+GoCurs showed paired Hex and Code destinations for each width in a 29-column
+double frame. The PE32+ word value 1040h was interpreted as an RVA and the
+qword 140001040h as a full VA. The dword 40001040h and the word 0240h both
+raised an out-of-file message. The latter was a valid file offset on the
+fixture. In Hex, Jump showed five choices in a 14-column double frame. Its
+unsigned byte F0h at file offset 80h reached 170h. Choosing the wider FFF0h
+left the cursor at 80h and showed an out-of-file message.
 
-For H16, the original manual describes using an offset below PE object
-alignment relative to the current section and gives an absolute VA example
-(`hiew_en.txt`, Local and Global offsets, lines 345–379). Hiewbie reads the
-declared `SectionAlignment` and applies this rule independently of display
-base. The generated PE32 fixture maps raw `220`, absolute `.401020` and local
-`.20` to the same byte from the current code section. Paired original runtime
-evidence is still needed for the exact boundary, invalid inputs, and dialog
-diagnostics.
+The Windows replay checks the candidate process identity before capturing
+the raw OffTbl, raw and PE32+ GoCurs, and raw Jump frames. The paired cells
+cover borders, row text, and color attributes. In OffTbl, Backspace
+at a different row moved to that row's source offset, while Escape kept the
+original cursor. Hiewbie uses its bounded return history for successful
+selections and rejects partial reads. Pointer widths for additional formats
+and the original table's Help and mouse interactions remain unverified.
+
+The Windows PE32 and PE32+ replays resolved `.20` to header byte 20h,
+even with the cursor in a section, and `.1040` to section byte 240h.
+The full dotted VA reached the same byte. PE32+ rejected the low 32 bits
+of its full VA. Alt+F1 switched the Hex and Decode addresses to file
+offsets, including the checked direct branch destination in Decode.
+It kept that presentation when entering Text, where pressing Alt+F1
+had no effect. Both dotted Goto forms worked in file-offset display.
+GoCurs in file-offset display followed the word 0240h directly as an offset.
+
+The manual also describes a current-section interpretation based on object
+alignment. Hiewbie keeps the explicit `..20` form for that operation.
+The generated PE32 fixture maps raw `220`, RVA `.1020`, absolute
+`.401020`, and section offset `..20` to the same byte from the code
+section.
 
 [Native PE Goto recording](../evidence/native-pe-goto.cast)
 

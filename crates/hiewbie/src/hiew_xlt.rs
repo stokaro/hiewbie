@@ -42,8 +42,25 @@ fn read(path: &Path) -> Result<Option<Arc<[TranslationTable]>>, Arc<str>> {
         .read_at(FileOffset::new(0), &mut bytes)
         .map_err(|error| format!("Cannot read {}: {error}", path.display()))?;
     parse_xlt(&bytes)
-        .map(|tables| Some(tables.into()))
+        .map(|tables| {
+            #[cfg(windows)]
+            let tables = apply_console_page(tables);
+            Some(tables.into())
+        })
         .map_err(|reason| format!("Invalid {}: {reason}", path.display()).into())
+}
+
+#[cfg(windows)]
+fn apply_console_page(mut tables: Vec<TranslationTable>) -> Vec<TranslationTable> {
+    use hiewbie_core::translation::XltConsolePage;
+    use winconsole::console::{CodePage, get_output_code_page};
+
+    if get_output_code_page() == CodePage::cp866 {
+        for table in &mut tables {
+            table.set_console_page(XltConsolePage::Cp866);
+        }
+    }
+    tables
 }
 
 #[cfg(test)]

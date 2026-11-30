@@ -412,8 +412,8 @@ impl<S: ByteSource> Ui<S> {
         let hex = self.editor.mode() == ViewMode::Hex;
         let code = self.editor.mode() == ViewMode::Code;
         let text = self.text_navigation();
-        if self.editor.mode() == ViewMode::Code
-            || (hex && !self.editor.is_editing())
+        if code
+            || ((hex || text) && !self.editor.is_editing())
             || matches!(self.dialog, Some(Dialog::Analysis(_)))
         {
             self.editor.refresh_analysis();
@@ -595,6 +595,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area, &self.patch_export_history);
             return;
         }
+        if let Some(Dialog::CursorOffsets(picker)) = &mut self.dialog {
+            picker.render(frame, area, &mut self.editor);
+            return;
+        }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             render_mode_picker(frame, area, picker);
             return;
@@ -705,6 +709,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
+                | Dialog::CursorOffsets(_)
                 | Dialog::BlockWrite(_)
                 | Dialog::TextEncoding(_)
                 | Dialog::Extensions(_),
@@ -793,14 +798,17 @@ impl<S: ByteSource> Ui<S> {
             .min(MAX_READ_BYTES / self.bytes_per_row)
             .max(1);
         let per_row = self.bytes_per_row as u64;
-        self.top = self.top / per_row * per_row;
+        if !self.hex_unaligned || self.editor.mode() != ViewMode::Hex {
+            self.top = self.top / per_row * per_row;
+        }
         let cursor = self.editor.cursor().get();
         if cursor < self.top {
-            self.top = cursor / per_row * per_row;
-        } else if cursor.saturating_sub(self.top) >= (self.visible_rows * self.bytes_per_row) as u64
-        {
-            let cursor_row = cursor / per_row;
-            self.top = cursor_row.saturating_sub(self.visible_rows as u64 - 1) * per_row;
+            let rows = (self.top - cursor).div_ceil(per_row);
+            self.top = self.top.saturating_sub(rows.saturating_mul(per_row));
+        } else {
+            let cursor_row = (cursor - self.top) / per_row;
+            let rows = cursor_row.saturating_sub(self.visible_rows as u64 - 1);
+            self.top += rows * per_row;
         }
     }
 
@@ -943,6 +951,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
+            return;
+        }
         if self.render_held_modifiers(frame, area) {
             return;
         }
@@ -1365,11 +1377,31 @@ pub(super) fn text_table_surface<'a>(
 
 enum DialogFrame<'a> {
     Default,
+    LowerCenter,
     BottomTitle,
     WithoutClose,
     TintedShadow,
     TextTable,
     ByteChart(Line<'a>),
+}
+
+pub(super) fn centered_offset_menu(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'_>,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        HEADER,
+        DialogFrame::LowerCenter,
+    )
+    .content
 }
 
 fn draw_dialog<'a>(
@@ -1382,7 +1414,14 @@ fn draw_dialog<'a>(
     frame_style: DialogFrame<'a>,
 ) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
-    let surface = popup(area, width, height.min(available.height));
+    let mut surface = popup(area, width, height.min(available.height));
+    // The mode and Search frames use the middle screen row as their anchor.
+    if matches!(frame_style, DialogFrame::LowerCenter)
+        && !(area.height - surface.height).is_multiple_of(2)
+        && surface.bottom() < available.bottom()
+    {
+        surface.y += 1;
+    }
     let shadow = Rect::new(
         surface.x.saturating_add(2),
         surface.y.saturating_add(1),
@@ -1424,7 +1463,7 @@ fn draw_dialog<'a>(
             || (surface.width >= 6
                 && matches!(
                     frame_style,
-                    DialogFrame::TintedShadow | DialogFrame::TextTable
+                    DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::LowerCenter
                 ))
         {
             2
@@ -1448,13 +1487,14 @@ fn draw_dialog<'a>(
 }
 
 fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker) {
-    let surface = dialog_surface_layout(
+    let surface = draw_dialog(
         frame,
         area,
         29,
         7,
         Line::from(" Select mode ").centered(),
         HEADER,
+        DialogFrame::LowerCenter,
     );
     let content = surface.content.inner(Margin::new(1, 0));
     let selected: usize = match picker.selected {
@@ -1628,7 +1668,16 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
         };
         format!("══[{direction} •{scope} •{case}•Even]")
     };
-    let content = dialog_surface(frame, area, 75, 7, title, panel);
+    let content = draw_dialog(
+        frame,
+        area,
+        75,
+        7,
+        title.into(),
+        panel,
+        DialogFrame::LowerCenter,
+    )
+    .content;
 
     let alternate = search
         .alternate_input()
@@ -1711,4 +1760,28 @@ fn visible_tail(input: &str, columns: u16) -> &str {
         start = index;
     }
     &input[start..]
+}
+
+pub(super) fn dos_style(color: u8) -> Style {
+    let palette = [
+        Color::Black,
+        Color::Blue,
+        Color::Green,
+        Color::Cyan,
+        Color::Red,
+        Color::Magenta,
+        Color::Yellow,
+        Color::Gray,
+        Color::DarkGray,
+        Color::LightBlue,
+        Color::LightGreen,
+        Color::LightCyan,
+        Color::LightRed,
+        Color::LightMagenta,
+        Color::LightYellow,
+        Color::White,
+    ];
+    Style::new()
+        .fg(palette[usize::from(color & 0xf)])
+        .bg(palette[usize::from(color >> 4)])
 }

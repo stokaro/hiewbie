@@ -9,6 +9,7 @@ mod code_view;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
+mod cursor_offsets;
 mod extensions;
 mod fill;
 mod help;
@@ -62,7 +63,8 @@ use hiewbie::file::{
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
-    ByteSource, Command, Document, Editor, Effect, FileNavigation, FileOffset, ViewMode,
+    ByteSource, Command, CursorOffsetTarget, Document, Editor, Effect, FileNavigation, FileOffset,
+    ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -177,8 +179,14 @@ fn run_session(
     let mut picker = None;
     let first_argument = start.as_ref().map(|(_, path, _)| *path);
     let mut ui = match start {
-        Some((editor, path, recovery_pending)) => {
-            let mut ui = Ui::new(editor, path.to_string_lossy().into_owned());
+        Some((editor, _, recovery_pending)) => {
+            let label = editor
+                .document()
+                .source()
+                .path()
+                .to_string_lossy()
+                .into_owned();
+            let mut ui = Ui::new(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             ui
         }
@@ -188,6 +196,7 @@ fn run_session(
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
+    ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
     if startup_macro.is_some() {
@@ -932,6 +941,7 @@ enum Dialog {
     Assembly(Box<assembly::AssemblyInput>),
     Integer(Box<integer_edit::IntegerPanel>),
     IntegerChoice(usize),
+    CursorOffsets(cursor_offsets::OffsetDialog),
     Extensions(extensions::ExtensionPicker),
     Help(Help),
     KeyHints(key_hints::KeyHints),
@@ -950,9 +960,12 @@ struct Ui<S: ByteSource> {
     label: String,
     short_label: String,
     top: u64,
+    hex_unaligned: bool,
+    hex_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
     code_viewport: code_view::CodeViewport,
+    code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
@@ -1018,9 +1031,12 @@ impl<S: ByteSource> Ui<S> {
             label: escaped_text(&label),
             short_label: escaped_text(short_label),
             top: 0,
+            hex_unaligned: false,
+            hex_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
             code_viewport: code_view::CodeViewport::default(),
+            code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
@@ -1092,7 +1108,19 @@ impl<S: ByteSource> Ui<S> {
         match self.dispatch_checked(command) {
             Ok(action) => action,
             Err(error) => {
-                self.notice(error.to_string());
+                if let Command::FollowCursorOffset { target, .. } = command
+                    && matches!(
+                        error,
+                        hiewbie_core::Error::Analysis(_) | hiewbie_core::Error::OutOfBounds { .. }
+                    )
+                {
+                    self.dialog = Some(Dialog::SearchNotice(match target {
+                        CursorOffsetTarget::Absolute { .. } => "Offset is out of file",
+                        CursorOffsetTarget::Relative { .. } => "Jump out of file",
+                    }));
+                } else {
+                    self.notice(error.to_string());
+                }
                 UiAction::Continue
             }
         }
@@ -1123,6 +1151,9 @@ impl<S: ByteSource> Ui<S> {
         let previous_len = self.editor.document().len();
         Ok(match self.editor.dispatch(command)? {
             Effect::None => {
+                if previous_mode != self.editor.mode() {
+                    self.hex_unaligned = false;
+                }
                 if self.editor.document().len() != previous_len {
                     self.reset_structural_view();
                 }
@@ -1151,6 +1182,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
                     self.text.restore_horizontal(viewport.column);
@@ -1158,6 +1190,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::PositionViewport(offset) => {
+                self.hex_unaligned = false;
                 self.top = offset.get().min(self.editor.cursor().get());
                 UiAction::Continue
             }
@@ -1221,6 +1254,11 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(Dialog::Integer(Box::new(integer_edit::IntegerPanel::new(
                     kind, target, value,
                 ))));
+                UiAction::Continue
+            }
+            Effect::OpenCursorOffsets(menu) => {
+                let dialog = cursor_offsets::OffsetDialog::new(&mut self.editor, menu);
+                self.dialog = Some(Dialog::CursorOffsets(dialog));
                 UiAction::Continue
             }
             Effect::OpenAssembly => {
@@ -1791,6 +1829,9 @@ impl<S: ByteSource> Ui<S> {
 
         match key.code {
             KeyCode::Esc => self.cancel_or_exit(),
+            KeyCode::Left if self.hex_digit_navigation() => self.move_hex_digit(false),
+            KeyCode::Right if self.hex_digit_navigation() => self.move_hex_digit(true),
+            KeyCode::Right if self.editor.mode() == ViewMode::Hex => self.move_hex_byte(true),
             KeyCode::Left => self.dispatch(Command::Move(-1)),
             KeyCode::Right => self.dispatch(Command::Move(1)),
             KeyCode::Up if self.code_navigation() => self.dispatch(Command::MoveCode(-1)),
@@ -1801,19 +1842,25 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::End if self.code_navigation() => {
                 self.dispatch(Command::MoveCode(self.visible_rows.saturating_sub(1) as i32))
             }
+            KeyCode::Up if self.editor.mode() == ViewMode::Hex => self.move_hex_row(false),
+            KeyCode::Down if self.editor.mode() == ViewMode::Hex => self.move_hex_row(true),
+            KeyCode::Home if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(false),
+            KeyCode::End if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(true),
             KeyCode::Up => self.dispatch(Command::Move(-(self.bytes_per_row as i64))),
             KeyCode::Down => self.dispatch(Command::Move(self.bytes_per_row as i64)),
+            KeyCode::PageUp if self.editor.mode() == ViewMode::Hex => self.page_hex(false),
+            KeyCode::PageDown if self.editor.mode() == ViewMode::Hex => self.page_hex(true),
             KeyCode::PageUp => self.dispatch(Command::Move(-self.page_step())),
             KeyCode::PageDown => self.dispatch(Command::Move(self.page_step())),
             KeyCode::Home => {
-                let row = self.editor.cursor().get() / self.bytes_per_row as u64;
-                self.dispatch(Command::Goto(FileOffset::new(
-                    row * self.bytes_per_row as u64,
-                )))
+                let cursor = self.editor.cursor().get();
+                let column = cursor.saturating_sub(self.top) % self.bytes_per_row as u64;
+                self.dispatch(Command::Goto(FileOffset::new(cursor - column)))
             }
             KeyCode::End => {
                 let offset = self.editor.cursor().get();
-                let remaining = self.bytes_per_row as u64 - 1 - offset % self.bytes_per_row as u64;
+                let column = offset.saturating_sub(self.top) % self.bytes_per_row as u64;
+                let remaining = self.bytes_per_row as u64 - 1 - column;
                 self.dispatch(Command::Goto(FileOffset::new(
                     offset.saturating_add(remaining),
                 )))
@@ -1918,6 +1965,16 @@ impl<S: ByteSource> Ui<S> {
     fn cancel_or_exit(&mut self) -> UiAction {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
+            if let Some((offset, top)) = self.hex_edit_origin.take() {
+                let restore = if offset.get() == self.editor.document().len() {
+                    Command::GotoHexEof
+                } else {
+                    Command::Goto(offset)
+                };
+                self.dispatch(restore);
+                self.top = top;
+                self.hex_unaligned = true;
+            }
             self.hint("Pending edits discarded; viewing original bytes. Esc quits");
             action
         } else if self
@@ -1945,6 +2002,8 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn begin_edit(&mut self) -> UiAction {
+        let hex_origin = (self.editor.mode() == ViewMode::Hex && !self.editor.is_editing())
+            .then(|| (self.editor.cursor(), self.top));
         self.entry_column = match self.editor.mode() {
             ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             ViewMode::Text => EntryColumn::Ascii,
@@ -1954,6 +2013,9 @@ impl<S: ByteSource> Ui<S> {
         self.hint("Editing: F9 saves; Esc discards; F3 restores byte; Backspace restores previous");
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
+            if hex_origin.is_some() {
+                self.hex_edit_origin = hex_origin;
+            }
             self.file_access = FileAccess::Write;
             if let Some(message) = self.replacement_notice {
                 self.notice(message);
@@ -2039,14 +2101,7 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Pending hex digit cancelled; document unchanged");
                 UiAction::Continue
             }
-            KeyCode::Backspace => {
-                self.hint(if self.editor.cursor().get() == 0 {
-                    "No previous byte at start of file"
-                } else {
-                    "Previous byte restored; F9 saves; Esc discards"
-                });
-                self.dispatch(Command::RestorePreviousByte)
-            }
+            KeyCode::Backspace => self.restore_edit_byte(true),
             KeyCode::Char(character) => self.enter_character(character),
             _ => {
                 self.clear_hex_entry();
@@ -2058,7 +2113,51 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn restore_edit_byte(&mut self, previous: bool) -> UiAction {
+        if !previous
+            && self.editor.mode() == ViewMode::Hex
+            && !self.editor.is_inserting()
+            && self.editor.cursor().get() == self.editor.document().len()
+        {
+            return UiAction::Continue;
+        }
+        let at_start = self.editor.cursor().get() == 0;
+        let low = previous && self.hex_digit_navigation() && self.pointed_low_nibble;
+        let command = if previous {
+            Command::RestorePreviousByte
+        } else {
+            Command::RestoreByte
+        };
+        match self.editor.dispatch(command) {
+            Ok(_) => {
+                self.clear_hex_entry();
+                self.pointed_low_nibble = low;
+                if previous {
+                    self.hint(if at_start {
+                        "No previous byte at start of file"
+                    } else {
+                        "Previous byte restored; F9 saves; Esc discards"
+                    });
+                } else {
+                    if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
+                        self.move_hex_byte(true);
+                    }
+                    self.hint("Original byte restored; F9 saves; Esc discards");
+                }
+            }
+            Err(error) => self.notice(error.to_string()),
+        }
+        UiAction::Continue
+    }
+
     fn enter_character(&mut self, character: char) -> UiAction {
+        if self.editor.mode() == ViewMode::Hex
+            && !self.editor.is_inserting()
+            && self.editor.cursor().get() == self.editor.document().len()
+        {
+            self.notice("End of file; use Insert to append bytes");
+            return UiAction::Continue;
+        }
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
@@ -2067,7 +2166,7 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 };
                 let mut high = self.pending_nibble.take();
-                if std::mem::take(&mut self.pointed_low_nibble) {
+                if self.pointed_low_nibble {
                     let offset = self.editor.cursor();
                     let mut byte = [0];
                     match self.editor.document_mut().read_at(offset, &mut byte) {
@@ -2117,6 +2216,18 @@ impl<S: ByteSource> Ui<S> {
 
     fn control_key(&mut self, key: KeyEvent) -> UiAction {
         if key.modifiers == KeyModifiers::CONTROL
+            && matches!(
+                key.code,
+                KeyCode::Left | KeyCode::Right | KeyCode::PageUp | KeyCode::PageDown
+            )
+        {
+            match self.editor.mode() {
+                ViewMode::Hex => return self.shift_hex_view(key.code),
+                ViewMode::Text if self.text_navigation() => return self.shift_text_view(key.code),
+                _ => {}
+            }
+        }
+        if key.modifiers == KeyModifiers::CONTROL
             && !self.editor.is_editing()
             && matches!(key.code, KeyCode::Backspace | KeyCode::Char('h'))
         {
@@ -2157,6 +2268,9 @@ impl<S: ByteSource> Ui<S> {
                 self.open_analysis(AnalysisPage::Overview);
                 UiAction::Continue
             }
+            KeyCode::End if key.modifiers == KeyModifiers::CONTROL && self.text_navigation() => {
+                self.text_end()
+            }
             KeyCode::Home | KeyCode::End => {
                 let offset = if key.code == KeyCode::Home {
                     0
@@ -2168,6 +2282,12 @@ impl<S: ByteSource> Ui<S> {
                         len.saturating_sub(1)
                     }
                 };
+                if self.editor.mode() == ViewMode::Hex && !self.editor.is_editing() {
+                    let stride = self.bytes_per_row as u64;
+                    let target_row = offset / stride;
+                    self.top = target_row.saturating_sub(self.visible_rows as u64 - 1) * stride;
+                    self.hex_unaligned = false;
+                }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
                 self.editor.reset_search_origin();
                 action
@@ -2333,7 +2453,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 UiAction::Continue
             }
-
+            Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::Help(mut help) => {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {
@@ -2488,6 +2608,13 @@ impl<S: ByteSource> Ui<S> {
                 self.editor
                     .goto_expression(value)
                     .map_err(|error| error.to_string())?;
+                if self.editor.mode() == ViewMode::Hex {
+                    let stride = self.bytes_per_row as u64;
+                    let half_page = self.page_step() as u64 / 2;
+                    let first = self.editor.cursor().get().saturating_sub(half_page);
+                    self.top = first - first % stride;
+                    self.hex_unaligned = false;
+                }
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
             }

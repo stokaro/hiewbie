@@ -39,6 +39,15 @@ lists. Identify terminal-dependent limitations and preserve the observed
 geometry at matched sizes. Use independently written rendering code and
 keep proprietary binaries, assets, original captures, and manual prose private.
 
+Build the same hiewbie revision for each platform under review and run it on
+that platform. Record the revision, build target, terminal, dimensions, palette,
+and active encoding for each run. Use generated files and replay the same keys
+from the same starting state in Text, Hex, and Decode. Compare the original and
+hiewbie in the same Windows terminal first. Replay the fixture and keys in the
+native macOS and Linux terminals when those platforms are in scope. PTY and
+ConPTY captures can verify cells, colors, and caret coordinates. Verify the
+font and visible cursor shape in the actual terminal when checking appearance.
+
 ## Apply the reference
 
 1. Identify the complete UI state, including view, edit transaction, block,

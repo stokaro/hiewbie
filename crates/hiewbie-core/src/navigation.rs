@@ -10,8 +10,10 @@ pub(crate) struct NavigationPosition {
     pub mode: ViewMode,
     pub viewport: BookmarkViewport,
     pub interpretation: Interpretation,
+    pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
+    pub hex_reference: bool,
 }
 
 #[derive(Debug, Default)]

@@ -54,7 +54,8 @@ Options:
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
-      --ini PATH      Read JumpTable, Mouse, and RestoreMtime from an INI (/INI=PATH accepted)
+      --ini PATH      Read key, mouse, timestamp, and Decode color settings
+                      from a HIEW INI (/INI=PATH also accepted)
   -h, --help           Print this help
   -V, --version        Print the version
       --              Treat remaining arguments as filenames

@@ -38,10 +38,10 @@ pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewpo
 pub use command::{
     ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblySpan, BlockImportPlan,
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
-    CommandRequestError, CommandScript, Editor, Effect, FileNavigation, IntegerEditor,
-    IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress,
-    PeChecksumProposal, PeChecksumRun, ScriptPlayback, ScriptStep, ViewMode, command_info,
-    resolve_command,
+    CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
+    FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
+    NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
+    ScriptStep, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

@@ -12,6 +12,7 @@ const INI_NAME: &str = "hiew8.ini";
 pub(crate) struct Settings {
     pub(crate) jump_table: JumpTable,
     pub(crate) mouse: bool,
+    pub(crate) code_colors: CodeColors,
     pub(crate) restore_mtime_on_exit: bool,
 }
 
@@ -20,7 +21,23 @@ impl Default for Settings {
         Self {
             jump_table: JumpTable::default(),
             mouse: true,
+            code_colors: CodeColors::default(),
             restore_mtime_on_exit: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CodeColors {
+    pub(crate) number: u8,
+    pub(crate) memory: u8,
+}
+
+impl Default for CodeColors {
+    fn default() -> Self {
+        Self {
+            number: 0x1a,
+            memory: 0x1d,
         }
     }
 }
@@ -79,6 +96,8 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
 
     let mut table = None;
     let mut mouse = None;
+    let mut number = None;
+    let mut memory = None;
     let mut restore_mtime_on_exit = None;
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
@@ -105,14 +124,39 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             }
             restore_mtime_on_exit =
                 Some(parse_toggle(value).ok_or("RestoreMtime requires On or Off")?);
+        } else if name.eq_ignore_ascii_case("ColorCodeNumber") {
+            parse_color(&mut number, value)?;
+        } else if name.eq_ignore_ascii_case("ColorCodeMemory") {
+            parse_color(&mut memory, value)?;
         }
     }
+    let defaults = CodeColors::default();
     Ok(Settings {
         jump_table: table.unwrap_or_default(),
         mouse: mouse.unwrap_or_else(|| Settings::default().mouse),
+        code_colors: CodeColors {
+            number: number.unwrap_or(defaults.number),
+            memory: memory.unwrap_or(defaults.memory),
+        },
         restore_mtime_on_exit: restore_mtime_on_exit
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
     })
+}
+
+fn parse_color(target: &mut Option<u8>, value: &str) -> Result<(), &'static str> {
+    if target.is_some() {
+        return Err("each Decode color may be specified only once");
+    }
+    let value = if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        u8::from_str_radix(hex, 16)
+    } else {
+        value.parse()
+    };
+    *target = Some(value.map_err(|_| "Decode colors require a DOS color byte")?);
+    Ok(())
 }
 
 fn parse_toggle(value: &str) -> Option<bool> {

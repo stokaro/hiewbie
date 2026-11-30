@@ -40,7 +40,10 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
-| `navigate.dotted` | Unsigned numeric value | Apply the PE section-alignment rule before checked address translation |
+| `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
+| `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
+| `navigate.pe-section-offset` | Unsigned numeric value | Resolve an explicit offset within the current PE section |
+| `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
@@ -81,20 +84,37 @@ The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
 continuation, cancellation, and hit navigation use the shared `Editor` API. Goto
 uses `Editor::goto_expression`: hexadecimal default, optional `0x`, decimal suffix
-`t`, and relative `+`/`-` apply to file positions. For a PE image, a dotted
-value below its declared nonzero `SectionAlignment` is relative to the
-current section. At or above the alignment, the value is an absolute VA.
-For example, in a section whose file start is 200h and VA is 401000h, `220`,
-`.20`, and `.401020` all reach the same byte. The section-local form requires
-a uniquely backed source and destination. A header, overlay, zero-fill,
-padding, or overlapping mapping can leave the input open with a diagnostic.
-At CLI startup the cursor is at the beginning of the file, so the local
-form requires subsequent navigation into a section. Explicit raw addressing
-uses absolute dotted values.
+`t`, and relative `+`/`-` apply to file positions. In PE, a single dot selects
+a full VA or a checked RVA within the image. On a PE32 image based at 400000h
+with a section at file offset 200h and RVA 1000h, `220`, `.1020`, and
+`.401020` reach the same byte. `.20` reaches the headers. The explicit
+section-relative form `..20` reaches file offset 220h from the current
+section. It requires a uniquely backed source and destination below the
+declared section alignment. The single-dot form can address backed raw
+section padding. Use file positions for overlay bytes. Zero-fill memory
+has no file target. The separate `navigate.virtual` command
+uses load mappings. Explicit raw addressing uses absolute dotted values.
+
+In Hex or Decode view, Alt+F1 (Global) toggles virtual addresses and file
+offsets. The setting is shared with the Text title and preserved in the
+document's navigation returns and bookmarks. Dotted Goto keeps the same
+address semantics in either display state.
 
 The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
 See the [PE Goto recording](evidence/native-pe-goto.cast).
+
+In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
+at the cursor stride. Enter follows the selected value in the current view.
+Backspace goes to the source byte of the selected row. Escape keeps the
+position from before the table opened.
+Shift+F10 (GoCurs) lists word and dword values, plus qword where available,
+with separate Hex and Code destinations. On PE, an absolute destination
+uses a checked VA or image-relative RVA in virtual display and a file
+offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
+the selected unsigned byte, little- or big-endian word, or little- or
+big-endian dword to the source file offset. Escape cancels a chooser.
+Backspace after a successful jump uses the general navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 F9 browses in view and saves in edit mode.
@@ -122,9 +142,11 @@ the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
 
-Edit F3 and Backspace use the shared source-byte restore commands. Backspace
-with an incomplete first hex digit only cancels that digit. Restores participate
-in undo/redo history without being aliases for undo. They use the transaction's
+Edit F3 and Backspace use the shared source-byte restore commands. In Hex
+overwrite, F3 advances to the next byte after a successful restore. Backspace
+restores the previous byte and preserves the active digit. With an incomplete
+first hex digit, Backspace cancels the draft and keeps the current byte
+selected. Restores participate in undo/redo history and use the transaction's
 source, rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
 origin after save.
@@ -353,10 +375,12 @@ retained per document. Byte changes, saving or replacing the document, and
 selecting a container member invalidate earlier origins. The
 numbered bookmarks and byte search continuation stay independent.
 
-Backspace uses the latest eligible transition when a Code branch or reference
-hit and a general jump coexist. In Code, `0` continues to use the branch and
-reference history directly. Opening a string result keeps its existing
-Backspace return to the results list.
+A successful F6 search from Hex also records the original Hex viewport.
+After switching back to Hex, Backspace can restore that viewport. While in
+Code, Backspace preserves the observed reference-hit cycle. The JumpTable
+return key (default `0`) uses the Code branch and reference-hit history
+directly. Reference hits expire when the byte revision changes. Opening a
+string result keeps its Backspace return to the results list.
 
 ### Bits and fixed-width values
 
@@ -707,6 +731,39 @@ transaction and report short reads. Offset tags reject byte-order suffixes. A
 single pending hex digit stays in the editor and is applied only after the user
 completes the byte.
 
+### Hex viewport movement
+
+In Hex view, Ctrl+Left and Ctrl+Right move the viewport one byte while
+Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
+byte while visible and moves with the viewport when it would leave the
+screen. At a viewport origin of zero, Ctrl+Left moves the cursor back one
+byte. In Hex edit, these chords leave the cursor and viewport in place.
+Page Down stays in the active column and chooses the first row on the next
+page when it contains that column. Otherwise it moves to the last available
+row in the column on the current page. Page Up moves backward with the same
+column. In view, Up and Down require a byte in the target row and column.
+
+Home realigns a shifted viewport, or moves to the first byte of an aligned
+row. End selects the last byte of the aligned row. F5 centers its destination
+and Ctrl+End displays the last page. During Hex edit, Home and End use the
+displayed row, Page Up and Page Down leave the position in place, and Esc
+restores the cursor and viewport from the start of editing.
+
+During Hex overwrite, Left and Right traverse both digits of a byte in the
+hexadecimal column. Up and Down preserve the active digit. Leaving a byte
+with an incomplete first digit discards its preview. Tab switches to the
+character column, where Left and Right move one byte. Switching back to the
+hexadecimal column selects the high digit.
+
+Right from the final byte in Hex view, or from its low digit in Hex overwrite,
+selects the blank position at EOF. Finishing the last byte or restoring it
+with F3 also moves the edit caret there. At EOF, Left returns to the previous
+digit or character cell, and edit Backspace restores the final source byte.
+An overwrite at EOF leaves the transaction unchanged. Switch to Insert to
+append. Goto expressions still require a backed byte for a nonempty file,
+and block ranges end at the last backed byte. Esc restores a starting EOF
+selection. After saving, the view returns to a backed byte.
+
 ### Text view
 
 Native Text recognizes UTF-8 from a bounded prefix and displays Unicode
@@ -718,14 +775,22 @@ keep the CP437 view and CR/LF default. The display hides a UTF-8 BOM and renders
 malformed bytes as PC glyphs. Raw navigation and edits continue to use byte
 offsets.
 
-Up and Down move the first visible row. Page Up and Page Down move one
-viewport. F2 toggles wrapping. With wrapping off, Left and Right scroll
-horizontally, and Home resets the column. These keys leave the byte offset
-unchanged. F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
+Up and Down move the first visible row. Page Up moves back one viewport,
+stopping at the beginning of the file. Page Down advances only when a full
+viewport step reaches another row. Ctrl+Page Up and Ctrl+Page Down move
+one displayed row. Ctrl+End starts the last page by counting displayed
+rows back from EOF at the current width. F2 toggles wrapping. With wrapping off, Left and Right scroll horizontally,
+Ctrl+Left and Ctrl+Right move in 20-column steps, and Home resets the column.
+Horizontal scrolling leaves the file offset unchanged. With wrapping on,
+Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.
+F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes.
+offsets for Goto, Search, and mode changes. The left scrollbar fills in
+whole-byte steps. The last row contributes up to one screen width of bytes,
+and reaching EOF fills the track. Horizontally scrolling a line leaves the
+progress measurement tied to the viewport's file offset.
 
 F8 opens the Text table chooser with As Is, entries from the local XLT,
 Unicode, and Utf-8 in the original order. As Is displays CP437 console

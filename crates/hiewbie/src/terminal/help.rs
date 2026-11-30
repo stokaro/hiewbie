@@ -382,7 +382,11 @@ const FILES: Entry = function("F9", "Files", "Browse files");
 const QUIT: Entry = function("F10", "Quit", "Quit with the current modification time");
 const MODULES: Entry = function("F11", "Hem", "Open portable extensions (also Ctrl-N)");
 const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
-const GLOBAL: Entry = function("Alt-F1", "Global", "Change address display (planned)");
+const GLOBAL: Entry = function(
+    "Alt-F1",
+    "Global",
+    "Toggle virtual addresses and file offsets",
+);
 const FILL: Entry = function(
     "Alt-F2",
     "FilBlk",
@@ -472,31 +476,38 @@ const HEX: &[Entry] = &[
 const COPY_BLOCK: Entry = function("Shift-F5", "CpyBlk", "Copy the fixed block at the cursor");
 const MOVE_BLOCK: Entry = function("Shift-F6", "MovBlk", "Move the fixed block to the cursor");
 
+const OFFSET_TABLE: Entry = function(
+    "Shift-F9",
+    "OffTbl",
+    "Browse offsets stored near the cursor",
+);
+const GO_UNDER_CURSOR: Entry = function(
+    "Shift-F10",
+    "GoCurs",
+    "Choose an offset width and destination view",
+);
+
 const HEX_MORE: &[Entry] = &[
     COPY_BLOCK,
     MOVE_BLOCK,
     NEXT_SEARCH,
-    function("Shift-F9", "OffTbl", "Show offsets at the cursor (planned)"),
-    function(
-        "Shift-F10",
-        "GoCurs",
-        "Follow an offset at the cursor (planned)",
-    ),
+    OFFSET_TABLE,
+    GO_UNDER_CURSOR,
     function(
         "Shift-F11",
         "Jump",
-        "Follow a relative offset at the cursor (planned)",
+        "Follow an unsigned displacement at the cursor",
     ),
     function("Shift-F12", "AddNam", "Name the current offset (planned)"),
     key("Alt-M", "Color a marked range (planned)"),
     key("Alt-N", "Go to the next color mark (planned)"),
     CURSORS,
-    key("Ctrl-Right", "Shift the screen right (planned)"),
-    key("Ctrl-Left", "Shift the screen left (planned)"),
+    key("Ctrl-Right", "Shift the screen right by one byte"),
+    key("Ctrl-Left", "Shift the screen left by one byte"),
     FIRST_BYTE,
     LAST_BYTE,
-    key("Ctrl-PgDn", "Scroll one screen row up (planned)"),
-    key("Ctrl-PgUp", "Scroll one screen row down (planned)"),
+    key("Ctrl-PgDn", "Scroll forward by one row"),
+    key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Block"),
     key("*", "Start, finish, or clear the mark"),
     key("Ctrl-* / Ctrl-K", "Mark every byte"),
@@ -542,14 +553,14 @@ const TEXT: &[Entry] = &[
 
 const TEXT_MORE: &[Entry] = &[
     CURSORS,
-    key("Ctrl-Right", "Scroll columns to the right (planned)"),
-    key("", "Shift the wrapped view right (planned)"),
-    key("Ctrl-Left", "Scroll columns to the left (planned)"),
-    key("", "Shift the wrapped view left (planned)"),
+    key("Ctrl-Right", "Scroll 20 columns to the right"),
+    key("", "Move the wrapped origin one byte backward"),
+    key("Ctrl-Left", "Scroll 20 columns to the left"),
+    key("", "Move the wrapped origin one byte forward"),
     FIRST_BYTE,
-    LAST_BYTE,
-    key("Ctrl-PgDn", "Scroll one screen row up (planned)"),
-    key("Ctrl-PgUp", "Scroll one screen row down (planned)"),
+    key("Ctrl-End", "Show the last full page"),
+    key("Ctrl-PgDn", "Scroll forward by one row"),
+    key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),
     key("Wheel click", "Return to the former position (planned)"),
 ];
@@ -601,6 +612,8 @@ const CODE: &[Entry] = &[
 
 const CODE_MORE: &[Entry] = &[
     NEXT_SEARCH,
+    OFFSET_TABLE,
+    GO_UNDER_CURSOR,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,

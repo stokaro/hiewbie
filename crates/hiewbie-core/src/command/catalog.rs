@@ -8,9 +8,9 @@ use serde_json::{Map, Value};
 
 use super::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
-    ByteSource, Command, DecodeMode, DisplayBaseRequest, DosAddress, Editor, Effect, Endian, Error,
-    FileNavigation, FileOffset, FileRange, IntegerEditor, IntegerTarget, IntegerWidth, Operation,
-    StructureRef, ViewMode, VirtualAddress,
+    ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, DecodeMode, DisplayBaseRequest,
+    DosAddress, Editor, Effect, Endian, Error, FileNavigation, FileOffset, FileRange,
+    IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 
@@ -249,6 +249,43 @@ impl Argument for VirtualAddress {
 
     fn encode(self) -> Value {
         self.get().encode()
+    }
+}
+
+impl Argument for CursorOffsetTarget {
+    const KIND: &'static str = "cursor-offset-target";
+
+    fn decode(value: &Value) -> Option<Self> {
+        let fields = value.as_object()?;
+        if fields.len() != 2 {
+            return None;
+        }
+        let width = IntegerWidth::decode(fields.get("width")?)?;
+        if let Some(mode) = fields.get("mode") {
+            return Some(Self::Absolute {
+                width,
+                mode: ViewMode::decode(mode)?,
+            });
+        }
+        Some(Self::Relative {
+            width,
+            order: Endian::decode(fields.get("order")?)?,
+        })
+    }
+
+    fn encode(self) -> Value {
+        let (width, field, value) = match self {
+            Self::Absolute { width, mode } => (width, "mode", mode.encode()),
+            Self::Relative { width, order } => (width, "order", order.encode()),
+        };
+        Value::Object(
+            [
+                ("width".to_owned(), width.encode()),
+                (field.to_owned(), value),
+            ]
+            .into_iter()
+            .collect(),
+        )
     }
 }
 
@@ -513,8 +550,12 @@ command_catalog! {
         [delta: i64 => delta] => Command::Move(delta);
     Command::Goto(offset) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
         [offset: FileOffset => offset] => Command::Goto(offset);
-    Command::GotoDotted(address) => "navigate.dotted", "Resolve a PE section-local value or an absolute mapped address", Editor,
+    Command::GotoHexEof => "navigate.hex-eof", "Select the position immediately after the last Hex byte", Editor,
+        [] => Command::GotoHexEof;
+    Command::GotoDotted(address) => "navigate.dotted", "Follow a dotted virtual address or PE RVA", Editor,
         [address: u64 => address] => Command::GotoDotted(address);
+    Command::GotoPeSectionOffset(offset) => "navigate.pe-section-offset", "Follow an offset within the current PE section", Editor,
+        [offset: u64 => offset] => Command::GotoPeSectionOffset(offset);
     Command::GotoDos(DosAddress { segment, offset }) => "navigate.dos", "Go to file-backed bytes at a DOS load-relative segment:offset", Editor,
         [segment: u16 => segment, offset: u16 => offset] => Command::GotoDos(DosAddress { segment, offset });
     Command::GotoVirtual(address) => "navigate.virtual", "Translate an absolute virtual address to file bytes", Editor,
@@ -525,6 +566,14 @@ command_catalog! {
         [index: usize => index] => Command::GotoRegion(index);
     Command::GotoFileTarget(offset) => "navigate.file-target", "Visit a checked file offset and keep the view origin", Editor,
         [offset: FileOffset => offset] => Command::GotoFileTarget(offset);
+    Command::OpenCursorOffsets(CursorOffsetMenu::Table) => "navigate.offset-table", "Browse checked pointer values near the cursor", Frontend,
+        [] => Command::OpenCursorOffsets(CursorOffsetMenu::Table);
+    Command::OpenCursorOffsets(CursorOffsetMenu::Absolute) => "navigate.offset-absolute", "Choose an offset value and destination view", Frontend,
+        [] => Command::OpenCursorOffsets(CursorOffsetMenu::Absolute);
+    Command::OpenCursorOffsets(CursorOffsetMenu::Relative) => "navigate.offset-relative", "Choose an unsigned displacement to add to the cursor", Frontend,
+        [] => Command::OpenCursorOffsets(CursorOffsetMenu::Relative);
+    Command::FollowCursorOffset { source, target } => "navigate.follow-offset", "Read and follow a value through the shared navigation history", Editor,
+        [source: FileOffset => source, target: CursorOffsetTarget => target] => Command::FollowCursorOffset { source, target };
     Command::GotoLastSearchHit => "navigate.last-search-hit", "Go to the last recorded byte search match", Editor,
         [] => Command::GotoLastSearchHit;
     Command::GotoStructure(reference) => "navigate.structure-target", "Follow a checked metadata target in the current image generation", Editor,
@@ -539,6 +588,8 @@ command_catalog! {
         [order: Option<Endian> => order] => Command::SetEndian(order);
     Command::OpenDisplayBase => "view.open-display-base", "Open the presentation base prompt in Hex or Code view", Frontend,
         [] => Command::OpenDisplayBase;
+    Command::ToggleFileOffsets => "view.toggle-file-offsets", "Toggle between virtual addresses and file offsets", Editor,
+        [] => Command::ToggleFileOffsets;
     Command::SetDisplayBase(expression) => "view.set-display-base", "Apply a signed presentation base or anchor the current address at a target", Editor,
         [expression: DisplayBaseRequest => expression] => Command::SetDisplayBase(expression);
     Command::SetRawBase(address) => "analysis.set-raw-base", "Select raw interpretation with an explicit virtual base", Editor,
@@ -604,6 +655,7 @@ mod tests {
                             "boolean" => json!(false),
                             "byte-pattern" => json!([0x90]),
                             "display-base-expression" => json!("*0x100"),
+                            "cursor-offset-target" => json!({"width": "word", "mode": "hex"}),
                             _ => json!(1),
                         }
                     };

@@ -1,13 +1,14 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::{BookmarkMark, ByteSource, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{EntryColumn, FileAccess, Ui, render};
+use super::{EntryColumn, FileAccess, Ui, UiAction, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -49,6 +50,156 @@ impl HexLayout {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn hex_digit_navigation(&self) -> bool {
+        self.editor.mode() == hiewbie_core::ViewMode::Hex
+            && self.editor.is_editing()
+            && !self.editor.is_inserting()
+            && self.entry_column == EntryColumn::Hex
+    }
+
+    pub(super) fn move_hex_digit(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor().get();
+        let length = self.editor.document().len();
+        if cursor == length {
+            if !forward && length != 0 {
+                self.dispatch(Command::Move(-1));
+                self.pointed_low_nibble = true;
+            }
+            return UiAction::Continue;
+        }
+
+        let low = self.hex_caret_on_low_digit();
+        if low != forward {
+            if self.pending_nibble.take().is_some() {
+                self.hint("Pending hex digit cancelled; document unchanged");
+            }
+            self.pointed_low_nibble = forward;
+            return UiAction::Continue;
+        }
+
+        if forward || cursor != 0 {
+            self.move_hex_byte(forward);
+            self.pointed_low_nibble = !forward;
+        }
+        UiAction::Continue
+    }
+
+    pub(super) fn move_hex_byte(&mut self, forward: bool) -> UiAction {
+        if forward && self.editor.cursor().get().saturating_add(1) >= self.editor.document().len() {
+            self.dispatch(Command::GotoHexEof)
+        } else {
+            self.dispatch(Command::Move(if forward { 1 } else { -1 }))
+        }
+    }
+
+    pub(super) fn move_hex_row(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor().get();
+        let stride = self.bytes_per_row as u64;
+        let length = self.editor.document().len();
+        let target = if forward {
+            cursor.checked_add(stride).filter(|&target| {
+                target < length || (self.editor.is_inserting() && target == length)
+            })
+        } else {
+            cursor.checked_sub(stride)
+        };
+        if let Some(target) = target {
+            let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+            self.dispatch(Command::Goto(FileOffset::new(target)));
+            self.pointed_low_nibble = low;
+        }
+        UiAction::Continue
+    }
+
+    pub(super) fn hex_row_edge(&mut self, end: bool) -> UiAction {
+        let stride = self.bytes_per_row as u64;
+        let cursor = self.editor.cursor().get();
+        let editing = self.editor.is_editing();
+        if !editing && !end && !self.top.is_multiple_of(stride) {
+            // Home on a byte-shifted screen restores the normal row grid.
+            self.top -= self.top % stride;
+            self.hex_unaligned = false;
+            return UiAction::Continue;
+        }
+        let origin = if editing { self.top } else { 0 };
+        let row = cursor - cursor.saturating_sub(origin) % stride;
+        let target = if end { row + (stride - 1) } else { row };
+        self.dispatch(Command::Goto(FileOffset::new(target)))
+    }
+
+    pub(super) fn page_hex(&mut self, forward: bool) -> UiAction {
+        let length = self.editor.document().len();
+        if self.editor.is_editing()
+            || length == 0
+            || (!forward && length.saturating_sub(self.top) == 1)
+        {
+            return UiAction::Continue;
+        }
+
+        let stride = self.bytes_per_row as u64;
+        let span = self.visible_rows as u64 * stride;
+        let cursor = self.editor.cursor().get();
+        let column = cursor.saturating_sub(self.top) % stride;
+        let (top, target) = if forward {
+            let next_top = self.top.saturating_add(span);
+            let first = next_top.saturating_add(column);
+            if first < length {
+                (next_top, first)
+            } else {
+                // Stay on the old page. The final partial row may not contain
+                // the active column, so find the last row that does.
+                let first = self.top.saturating_add(column);
+                let last = next_top.min(length) - 1;
+                let rows = last.saturating_sub(first) / stride;
+                (self.top, first + rows * stride)
+            }
+        } else if self.top < span {
+            let first_top = self.top % stride;
+            (first_top, first_top + column)
+        } else {
+            let top = self.top - span;
+            (top, cursor.min(self.top - stride + column))
+        };
+        self.top = top;
+        self.dispatch(Command::Goto(FileOffset::new(target)))
+    }
+
+    pub(super) fn shift_hex_view(&mut self, key: KeyCode) -> UiAction {
+        if self.editor.is_editing() || self.editor.document().is_empty() {
+            return UiAction::Continue;
+        }
+        let stride = self.bytes_per_row as u64;
+        let span = self.visible_rows as u64 * stride;
+        let length = self.editor.document().len();
+        let top = self.top;
+        let shifted = match key {
+            KeyCode::Left if top == 0 => return self.dispatch(Command::Move(-1)),
+            KeyCode::Left => top - 1,
+            KeyCode::Right => top.saturating_add(1).min(length - 1),
+            KeyCode::PageUp if top >= stride => top - stride,
+            KeyCode::PageDown if top.saturating_add(span) < length => top + stride,
+            _ => top,
+        };
+        if shifted == top {
+            return UiAction::Continue;
+        }
+        self.hex_unaligned = true;
+        self.top = shifted;
+        let cursor = self.editor.cursor().get();
+        let last = shifted.saturating_add(span).min(length) - 1;
+        if cursor < shifted {
+            let cursor = cursor.saturating_add(shifted.saturating_sub(top)).min(last);
+            self.dispatch(Command::Goto(FileOffset::new(cursor)))
+        } else if cursor > last {
+            let cursor = cursor
+                .saturating_sub(top.saturating_sub(shifted))
+                .max(shifted);
+            self.dispatch(Command::Goto(FileOffset::new(cursor)))
+        } else {
+            UiAction::Continue
+        }
+    }
+
     fn hex_format(&self) -> Option<BinaryFormat> {
         if self.editor.is_editing() {
             self.edit_format
@@ -62,8 +213,9 @@ impl<S: ByteSource> Ui<S> {
         let base = self.editor.display_base();
         let cursor = self.editor.view_address(self.editor.cursor()).0;
         let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+            || wide_display_address(base.apply(cursor))
             || (base.delta() != 0
-                && [0, cursor, length.saturating_sub(1)]
+                && [0, length.saturating_sub(1)]
                     .into_iter()
                     .any(|address| wide_display_address(base.apply(address))));
         HexLayout::new(width, length, wide)
@@ -99,21 +251,49 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::TeUnknown) => "TE?",
             None => "",
         };
-        let detail = format!("     {mode:>3}{address:>18}");
+        let detail = if format == Some(BinaryFormat::Pe32) {
+            pe32_title_detail("", &address)
+        } else {
+            format!("     {mode:>3}{address:>18}")
+        };
         self.render_byte_title(frame, area, &address, &detail, mode);
     }
 
     pub(super) fn render_text_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
-        let offset = scan.unwrap_or(self.editor.cursor().get());
-        let based = self.editor.display_base().apply(offset);
-        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || wide_display_address(based);
-        let label = display_address(based, ' ', wide);
-        let address = label.trim_start();
+        let offset = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let column = self
             .text
             .horizontal()
             .map_or_else(String::new, |column| column.to_string());
+        let base = self.editor.display_base();
+        if scan.is_none()
+            && let Some(image) = self.editor.executable()
+            && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+        {
+            let format = if image.format == BinaryFormat::Pe64 {
+                "PE+"
+            } else {
+                "PE"
+            };
+            let va = (!self.editor.shows_file_offsets())
+                .then(|| image.file_view_va(offset).ok())
+                .flatten();
+            let based = base.apply(va.map_or_else(|| offset.get(), |value| value.get()));
+            let wide = image.format == BinaryFormat::Pe64 || wide_display_address(based);
+            let address = display_address(based, if va.is_some() { '.' } else { ' ' }, wide);
+            let detail = if image.format == BinaryFormat::Pe32 {
+                pe32_title_detail(&column, &address)
+            } else {
+                format!("{column:>5}{format:>3}{address:>18}")
+            };
+            self.render_byte_title(frame, area, &address, &detail, format);
+            return;
+        }
+        let based = base.apply(offset.get());
+        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+            || wide_display_address(based);
+        let label = display_address(based, ' ', wide);
+        let address = label.trim_start();
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
         let detail = format!("{column:>column_width$}{address:>address_width$}");
@@ -151,7 +331,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
-            Some(BinaryFormat::Pe32) => format!("{context:>4}{:>4}{address:>18}", "PE"),
+            Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
             _ => format!("{context:>context_width$}{address:>address_width$}"),
         };
@@ -246,15 +426,6 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        if length == 0 && !self.editor.is_inserting() {
-            let message = Rect::new(body.x + 1, body.y, body.width - 1, 1);
-            frame.render_widget(
-                Paragraph::new("<empty file - overwrite requires existing bytes>").style(BYTE_BODY),
-                message,
-            );
-            self.render_scrollbar(frame, body, 0, 0, 0);
-            return;
-        }
         let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES);
         let limit = length.saturating_sub(self.top).min(wanted as u64) as usize;
         let mut bytes = vec![0; limit];
@@ -271,10 +442,10 @@ impl<S: ByteSource> Ui<S> {
             }
         };
 
-        let eof_insert = self.editor.is_inserting() && self.editor.cursor().get() == length;
+        let at_eof = self.editor.cursor().get() == length;
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
-            if relative < count as u64 || (eof_insert && relative == count as u64) {
+            if relative < count as u64 || (at_eof && relative == count as u64) {
                 let index = relative as usize % layout.bytes_per_row;
                 let row = relative as usize / layout.bytes_per_row;
                 let column = match self.entry_column {
@@ -300,14 +471,19 @@ impl<S: ByteSource> Ui<S> {
             }
             rows.push(self.hex_line(offset, bytes, layout));
         }
-        if eof_insert
-            && count.is_multiple_of(layout.bytes_per_row)
-            && rows.len() < self.visible_rows
-        {
+        if at_eof && count.is_multiple_of(layout.bytes_per_row) && rows.len() < self.visible_rows {
             rows.push(self.hex_line(self.top + count as u64, &[], layout));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
-        self.render_scrollbar(frame, body, self.top, length, wanted as u64);
+        // The Hex bar scales the last offset of one extra display row.
+        let end = self
+            .top
+            .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1)
+            .min(length);
+        let percent = u128::from(end) * 100 / u128::from(length.max(1));
+        let scaled = (percent * (u128::from(body.height) + 1) / 100) as u16;
+        let filled = scaled.saturating_sub(2).min(scrollbar_track(body).height);
+        self.draw_scrollbar(frame, body, 0..filled);
     }
 
     fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
@@ -345,7 +521,16 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 characters.push(Span::styled(pc_glyph(shown).to_string(), style));
             } else {
-                spans.push(Span::raw("  "));
+                let position = offset.checked_add(index as u64);
+                let selected_eof = !editing
+                    && position == Some(self.editor.document().len())
+                    && position == Some(self.editor.cursor().get());
+                if selected_eof {
+                    spans.push(Span::styled("  ", SELECTED));
+                    characters.push(Span::styled(" ", SELECTED));
+                } else {
+                    spans.push(Span::raw("  "));
+                }
                 spans.push(Span::raw(delimiter));
             }
         }
@@ -378,6 +563,12 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 }
 
 /// Preserve the row width and caret even for negative or unrepresentable labels.
+fn pe32_title_detail(context: &str, address: &str) -> String {
+    let separator = if context.is_empty() { "" } else { " " };
+    let detail = format!("{context}{separator}PE {address}");
+    format!("{detail:>26}")
+}
+
 pub(super) fn display_address(value: i128, marker: char, wide: bool) -> String {
     let Ok(magnitude) = u64::try_from(value.unsigned_abs()) else {
         return if wide {

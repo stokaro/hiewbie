@@ -1,4 +1,4 @@
-use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
+use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
 use hiewbie_core::{ByteSource, CodeRow, DisplayBase, FileOffset};
 use ratatui::Frame;
@@ -8,13 +8,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
-use super::render::{MARK, set_body_caret};
+use super::render::{MARK, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, escaped_text};
+use crate::hiew_ini::CodeColors;
 
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const MODIFIED_BYTE: Style = BYTE_BODY.fg(Color::LightYellow);
 const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
-const MEMORY: Style = BYTE_BODY.fg(Color::LightMagenta);
 
 #[derive(Default)]
 pub(super) struct CodeViewport {
@@ -58,21 +58,34 @@ impl<S: ByteSource> Ui<S> {
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
         let base = self.editor.display_base();
+        let file_offsets = !editing && self.editor.shows_file_offsets();
         let position = |row: &CodeRow| {
-            if editing {
+            if editing || file_offsets {
                 row.offset.get()
             } else {
                 row.instruction.address.get()
             }
         };
-        let wide = self
-            .editor
-            .executable()
-            .is_some_and(|image| image.format == BinaryFormat::Pe64)
-            || length.saturating_sub(1) > u64::from(u32::MAX)
-            || rows
-                .iter()
-                .any(|row| wide_display_address(base.apply(position(row))));
+        let image = self.editor.executable();
+        let pe64 = image.is_some_and(|image| image.format == BinaryFormat::Pe64);
+        let edit_image =
+            if editing && pe64 && !context.raw && context.mode == Some(DecodeMode::X86_64) {
+                image
+            } else {
+                None
+            };
+        let offsets = if file_offsets {
+            image.map_or(CodeOffsets::Virtual, CodeOffsets::File)
+        } else {
+            edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
+        };
+        let compact_pe64 = pe64 && !context.raw && base.delta() == 0 && body.width < 89;
+        let wide = length.saturating_sub(1) > u64::from(u32::MAX)
+            || (!compact_pe64
+                && (pe64
+                    || rows
+                        .iter()
+                        .any(|row| wide_display_address(base.apply(position(row))))));
         let op_column = if wide { 21 } else { 12 };
         let block = self
             .editor
@@ -83,7 +96,10 @@ impl<S: ByteSource> Ui<S> {
         for (row_index, row) in rows.iter().enumerate() {
             self.mouse_map.add_instruction(row.offset);
             let offset = row.offset.get();
-            let mapped = row.mapped && !editing && (!context.raw || context.base.get() != 0);
+            let mapped = row.mapped
+                && !editing
+                && !file_offsets
+                && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
             let address = display_address(base.apply(position(row)), marker, wide);
             let mut spans = vec![Span::raw(format!(" {address}: "))];
@@ -121,9 +137,10 @@ impl<S: ByteSource> Ui<S> {
             let used = row.instruction.length * 2;
             spans.push(Span::raw(" ".repeat(30 - used)));
             let mut labels = rows.iter().filter_map(|source| {
-                (destination_address(source) == Some(row.instruction.address))
-                    .then_some(source.branch_label)
-                    .flatten()
+                (edit_image.is_none()
+                    && destination_address(source) == Some(row.instruction.address))
+                .then_some(source.branch_label)
+                .flatten()
             });
             let incoming = labels.next().map(|first| {
                 if labels.any(|label| label != first) {
@@ -136,7 +153,15 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction = instruction_spans(row, context.mode, mapped, wide, base);
+            let mut instruction = instruction_spans(
+                row,
+                context.mode,
+                mapped,
+                wide,
+                base,
+                self.code_colors,
+                offsets,
+            );
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -197,12 +222,32 @@ fn destination_address(row: &CodeRow) -> Option<VirtualAddress> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum CodeOffsets<'a> {
+    Virtual,
+    File(&'a Executable),
+    Edit(&'a Executable),
+}
+
+impl CodeOffsets<'_> {
+    fn branch_offset(self, row: &CodeRow, address: VirtualAddress) -> Option<FileOffset> {
+        match self {
+            Self::Virtual => None,
+            Self::File(image) if row.mapped => image.file_view_offset(address).ok(),
+            Self::Edit(image) if row.mapped => image.va_to_file(address).ok(),
+            Self::File(_) | Self::Edit(_) => Some(FileOffset::new(address.get())),
+        }
+    }
+}
+
 fn instruction_spans(
     row: &CodeRow,
     mode: Option<DecodeMode>,
     mapped: bool,
     wide: bool,
     base: DisplayBase,
+    colors: CodeColors,
+    offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
     if instruction.status != DecodeStatus::Decoded {
@@ -231,23 +276,25 @@ fn instruction_spans(
     let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
     let lock = if mnemonic == text { "" } else { "lock " };
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
+    let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
         && let Some((operation, _)) = operands.split_once(' ')
-        && matches!(
-            operation,
-            "movsb"
-                | "movsw"
-                | "movsd"
-                | "movsq"
-                | "cmpsb"
-                | "cmpsw"
-                | "cmpsd"
-                | "cmpsq"
-                | "scasb"
-                | "scasw"
-                | "scasd"
-                | "scasq"
-        )
+        && (long_mode && string_io(operation)
+            || matches!(
+                operation,
+                "movsb"
+                    | "movsw"
+                    | "movsd"
+                    | "movsq"
+                    | "cmpsb"
+                    | "cmpsw"
+                    | "cmpsd"
+                    | "cmpsq"
+                    | "scasb"
+                    | "scasw"
+                    | "scasd"
+                    | "scasq"
+            ))
     {
         let prefix = if name == "repne" { name } else { "rep" };
         return vec![Span::raw(format!("{prefix} {operation}"))];
@@ -255,7 +302,8 @@ fn instruction_spans(
     let sized_operand = if name == "fld" {
         operands = operands.strip_prefix("st,").unwrap_or(operands);
         Some(operands)
-    } else if !lock.is_empty()
+    } else if long_mode
+        || !lock.is_empty()
         || (matches!(name, "jmp" | "call")
             && matches!(
                 instruction.address_operand,
@@ -287,6 +335,8 @@ fn instruction_spans(
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
         "je" => ("jz", operands),
+        "jb" if long_mode => ("jc", operands),
+        name if long_mode && string_io(name) => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
@@ -313,42 +363,58 @@ fn instruction_spans(
         mnemonic_style,
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
-        let value = base.apply(target.address.get());
+        let file_target = offsets.branch_offset(row, target.address);
+        let value = base.apply(file_target.map_or(target.address.get(), FileOffset::get));
         let address = display_address(
             value,
-            if mapped { '.' } else { '0' },
-            wide || (base.delta() != 0 && wide_display_address(value)),
+            if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
+                '.'
+            } else {
+                '0'
+            },
+            (wide && file_target.is_none()) || wide_display_address(value),
         );
-        spans.push(Span::styled(address, BYTE_BODY.fg(Color::LightGreen)));
+        spans.push(Span::styled(address, dos_style(colors.number)));
     } else {
         if let Some(size) = memory_size {
-            spans.push(Span::styled(size, MEMORY));
+            spans.push(Span::styled(size, dos_style(colors.memory)));
         }
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0));
+            spans.extend(operand_spans(register, mode, 0, 0, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
-                BYTE_BODY.fg(Color::LightGreen),
+                dos_style(colors.number),
             ));
         } else {
+            let show_immediate_width =
+                long_mode && (name == "mov" || (name == "test" && memory_size.is_some()));
+            let immediate_digits = if show_immediate_width && instruction.x86_immediate_bytes == 4 {
+                8
+            } else {
+                0
+            };
             spans.extend(operand_spans(
                 operands,
                 mode,
                 instruction.x86_displacement_bytes,
+                immediate_digits,
+                colors,
             ));
         }
         if let Some(selector) = selector {
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 hex_literal(&format!("{selector:x}")),
-                BYTE_BODY.fg(Color::LightGreen),
+                dos_style(colors.number),
             ));
         }
     }
-    append_branch_indicator(&mut spans, row);
+    if !matches!(offsets, CodeOffsets::Edit(_)) {
+        append_branch_indicator(&mut spans, row);
+    }
     spans
 }
 
@@ -368,6 +434,10 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         spans.push(Span::raw(format!(" --{arrow}")));
         spans.push(Span::styled(label.to_string(), BRANCH));
     }
+}
+
+fn string_io(name: &str) -> bool {
+    matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
 }
 
 fn hex_literal(digits: &str) -> String {
@@ -431,6 +501,8 @@ fn operand_spans(
     operands: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
+    immediate_digits: usize,
+    colors: CodeColors,
 ) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     let mut source = operands;
@@ -443,7 +515,10 @@ fn operand_spans(
             && let Some(end) = memory.find(']')
         {
             let address = memory_operand(&memory[..end], mode, displacement_bytes);
-            spans.push(Span::styled(format!("{segment}{address}"), MEMORY));
+            spans.push(Span::styled(
+                format!("{segment}{address}"),
+                dos_style(colors.memory),
+            ));
             source = &memory[end + 1..];
         } else if let Some((register, remaining)) = x87_register(source) {
             spans.push(Span::styled(
@@ -456,16 +531,19 @@ fn operand_spans(
                 .find(|value: char| !value.is_ascii_hexdigit())
                 .unwrap_or(remaining.len());
             let number = &remaining[..end];
-            spans.push(Span::styled(
-                hex_literal(number),
-                BYTE_BODY.fg(Color::LightGreen),
-            ));
+            let literal = if immediate_digits > 0 && end == remaining.len() {
+                format!("0{:0>immediate_digits$}", number.to_ascii_uppercase())
+            } else {
+                hex_literal(number)
+            };
+            spans.push(Span::styled(literal, dos_style(colors.number)));
             if end == remaining.len()
                 && let Ok(value) = u64::from_str_radix(number, 16)
                 && value >= 0x20
             {
                 let bytes = value.to_be_bytes();
-                let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
+                let significant_byte = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
+                let first = significant_byte.min(bytes.len() - immediate_digits / 2);
                 let text: String = bytes[first..].iter().map(|byte| pc_glyph(*byte)).collect();
                 spans.push(Span::raw(" ;"));
                 spans.push(Span::styled(
@@ -481,7 +559,7 @@ fn operand_spans(
             let value = source.chars().next().unwrap();
             let length = if end == 0 { value.len_utf8() } else { end };
             let style = if value.is_ascii_digit() {
-                BYTE_BODY.fg(Color::LightGreen)
+                dos_style(colors.number)
             } else if value.is_ascii_alphabetic() {
                 BYTE_BODY.fg(Color::Reset)
             } else {

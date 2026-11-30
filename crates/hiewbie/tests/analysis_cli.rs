@@ -358,7 +358,12 @@ fn pe_section_goto_preserves_headless_absolute_and_file_start_coordinates() {
     assert!(raw.starts_with("0000000000000220  EB 04"));
     let headers = text(&invoke(&path, &["--headers"]));
     assert!(headers.contains("Optional.SectionAlignment = 0x1000; FO 00000000000000B8+4"));
-    let outside = invoke(&path, &["--dump", "--offset=.20"]);
+    assert_eq!(raw, text(&invoke(&path, &["--dump", "--offset=.1020"])));
+    assert_eq!(
+        text(&invoke(&path, &["--dump", "--offset=.20"])),
+        text(&invoke(&path, &["--dump", "--offset=20"])),
+    );
+    let outside = invoke(&path, &["--dump", "--offset=..20"]);
     assert!(!outside.status.success());
     assert!(String::from_utf8_lossy(&outside.stderr).contains("outside a backed PE section"));
     assert_eq!(fs::read(&path).unwrap(), original);

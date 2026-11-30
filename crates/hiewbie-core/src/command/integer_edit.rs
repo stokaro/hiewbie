@@ -125,6 +125,10 @@ impl<S: ByteSource> Editor<S> {
     /// Read the complete value from the current logical document.
     pub fn read_integer(&mut self, target: IntegerTarget) -> Result<u64, Error> {
         self.require_integer_edit()?;
+        self.read_fixed_integer(target)
+    }
+
+    pub(super) fn read_fixed_integer(&mut self, target: IntegerTarget) -> Result<u64, Error> {
         let width = target.width.bytes();
         let length = self.document.len();
         if target
@@ -141,17 +145,26 @@ impl<S: ByteSource> Editor<S> {
         }
 
         let mut bytes = [0; 8];
-        match target.order {
-            Endian::Little => {
-                self.document.read_at(target.offset, &mut bytes[..width])?;
-                Ok(u64::from_le_bytes(bytes))
-            }
-            Endian::Big => {
-                self.document
-                    .read_at(target.offset, &mut bytes[8 - width..])?;
-                Ok(u64::from_be_bytes(bytes))
-            }
+        let start = if target.order == Endian::Little {
+            0
+        } else {
+            8 - width
+        };
+        if self
+            .document
+            .read_at(target.offset, &mut bytes[start..start + width])?
+            != width
+        {
+            return Err(Error::OutOfBounds {
+                offset: target.offset.get(),
+                length: width as u64,
+                document_len: length,
+            });
         }
+        Ok(match target.order {
+            Endian::Little => u64::from_le_bytes(bytes),
+            Endian::Big => u64::from_be_bytes(bytes),
+        })
     }
 
     pub(super) fn write_integer(&mut self, target: IntegerTarget, value: u64) -> Result<(), Error> {

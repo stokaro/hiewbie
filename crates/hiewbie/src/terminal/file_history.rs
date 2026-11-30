@@ -138,6 +138,7 @@ impl FileSession {
         let previous = self.visit_index(&path);
         let mut next = ui_for_picked_file(source, self.read_only);
         next.editor.set_jump_table(ui.editor.jump_table());
+        next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);

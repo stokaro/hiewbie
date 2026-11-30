@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::{Margin, Position, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
@@ -688,27 +688,7 @@ fn render_byte_chart(
     decoder: TextDecoder<'_>,
     color: u8,
 ) -> Rect {
-    let palette = [
-        Color::Black,
-        Color::Blue,
-        Color::Green,
-        Color::Cyan,
-        Color::Red,
-        Color::Magenta,
-        Color::Yellow,
-        Color::Gray,
-        Color::DarkGray,
-        Color::LightBlue,
-        Color::LightGreen,
-        Color::LightCyan,
-        Color::LightRed,
-        Color::LightMagenta,
-        Color::LightYellow,
-        Color::White,
-    ];
-    let preview = Style::new()
-        .fg(palette[usize::from(color & 0xf)])
-        .bg(palette[usize::from(color >> 4)]);
+    let preview = super::render::dos_style(color);
     let surface = byte_chart_surface(
         frame,
         area,

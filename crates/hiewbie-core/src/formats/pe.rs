@@ -72,7 +72,7 @@ pub(super) fn parse<S: ByteSource>(
             optional + 60,
         ));
     }
-    base.checked_add(memory_size).ok_or_else(|| {
+    let image_end = base.checked_add(memory_size).ok_or_else(|| {
         reader.invalid("PE image address overflow", optional + base_offset as u64)
     })?;
     if bitness == 32 && memory_size > (1_u64 << 32) - base {
@@ -83,6 +83,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
     result.image_base = Some(VirtualAddress::new(base));
+    result.pe_image_end = Some(VirtualAddress::new(image_end));
     let entry = u64::from(u32_at(&bytes, 16, Endian::Little));
     if entry != 0 {
         if entry >= memory_size {

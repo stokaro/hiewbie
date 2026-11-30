@@ -401,6 +401,13 @@ edits cannot route a click to the underlying document.
 The PE overview formats bounded COFF and optional-header metadata from the
 portable reader. The section table keeps presentation and file navigation tied
 to the same checked section records and excludes the synthetic header mapping.
+The PE file viewer and explicit dotted navigation share checked addresses
+for raw section padding. Those addresses round-trip through a unique file
+range within the declared image end. Loader metadata, data operands, and
+assembly use the load mappings. The cursor-offset dialogs use shared
+bounded integer reads and resolve the selected target before changing the
+mode or recording a return position. The file-offset display setting is
+independent of decoder addresses and is captured with navigation origins.
 
 Native byte search, reference search, and string collection read on scoped
 workers. The UI processes resize and acknowledges cancellation during pending

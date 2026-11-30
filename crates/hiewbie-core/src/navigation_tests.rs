@@ -176,6 +176,92 @@ fn navigation_return_uses_the_most_recent_jump_and_preserves_branch_zero() {
 }
 
 #[test]
+fn navigation_return_restores_reference_origins_without_consuming_the_hit_cycle() {
+    let mut data = [0xcc; 0x80];
+    // Both instructions jump to 40h.
+    data[0..2].copy_from_slice(&[0xeb, 0x3e]);
+    data[8..10].copy_from_slice(&[0xeb, 0x36]);
+    let mut editor = editor(&data).with_hiew_x86_decode();
+    editor.dispatch(Command::Goto(offset(0x25))).unwrap();
+    editor.set_navigation_viewport(viewport(0x10, 0));
+    editor.goto_expression("40").unwrap();
+
+    editor.set_navigation_viewport(viewport(0x30, 0));
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.scan_search(0x80).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    assert_eq!(editor.cursor(), offset(0x40));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.accept_search_result().unwrap();
+    assert_eq!(
+        (editor.mode(), editor.cursor()),
+        (ViewMode::Code, offset(0))
+    );
+
+    editor.set_navigation_viewport(viewport(0, 0));
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        editor.step_search(0x80).unwrap(),
+        Some(SearchProgress::Found(offset(8)))
+    );
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        editor.step_search(0x80).unwrap(),
+        Some(SearchProgress::NotFound)
+    );
+
+    for expected in [8, 0] {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), offset(expected));
+        assert_eq!(editor.mode(), ViewMode::Code);
+    }
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), offset(8));
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    return_to(&mut editor, ViewMode::Hex, 0x40, viewport(0x30, 0));
+    return_to(&mut editor, ViewMode::Hex, 0x25, viewport(0x10, 0));
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+
+    editor.dispatch(Command::GotoHexEof).unwrap();
+    assert!(editor.dispatch(Command::FindReferences).is_err());
+    assert_eq!(editor.cursor(), offset(0x80));
+    assert!(!editor.is_searching());
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for expected in [0, 8, 0] {
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), offset(expected));
+    }
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn navigation_return_ignores_stale_reference_hits_after_an_edit() {
+    let data = [0x90, 0xeb, 0xfd, 0xcc, 0xcc];
+    let mut editor = editor(&data).with_hiew_x86_decode();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(16).unwrap(),
+        Some(SearchProgress::Found(offset(1)))
+    );
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0xcc)).unwrap();
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    assert_eq!(editor.cursor(), offset(2));
+}
+
+#[test]
 fn navigation_return_keeps_only_the_latest_bounded_positions() {
     let data = vec![0; MAX_NAVIGATION_HISTORY + 4];
     let mut editor = editor(&data);

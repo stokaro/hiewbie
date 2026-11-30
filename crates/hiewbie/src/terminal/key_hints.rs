@@ -1,4 +1,6 @@
-use hiewbie_core::{BlockTransfer, ByteSource, Command, FileNavigation, IntegerEditor, ViewMode};
+use hiewbie_core::{
+    BlockTransfer, ByteSource, Command, CursorOffsetMenu, FileNavigation, IntegerEditor, ViewMode,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -212,7 +214,10 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let disabled = &disabled[..disabled_count];
-        if matches!(layer, Layer::Plain) && self.editor.mode() == ViewMode::Text {
+        if matches!(layer, Layer::Plain)
+            && self.editor.mode() == ViewMode::Text
+            && !self.text_navigation()
+        {
             super::render::render_function_slots(frame, area, &labels[..10], disabled);
         } else {
             render_full_function_bar(frame, area, &labels, disabled);
@@ -386,6 +391,18 @@ impl<S: ByteSource> Ui<S> {
             (Shift, 7) if !editing => {
                 Binding::new("NextSr", "Repeat the last search", RepeatSearch)
             }
+            (Shift, 9) if !editing && non_text => Binding::command(
+                "OffTbl",
+                Command::OpenCursorOffsets(CursorOffsetMenu::Table),
+            ),
+            (Shift, 10) if !editing && non_text => Binding::command(
+                "GoCurs",
+                Command::OpenCursorOffsets(CursorOffsetMenu::Absolute),
+            ),
+            (Shift, 11) if !editing && mode == ViewMode::Hex => Binding::command(
+                "Jump",
+                Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
+            ),
             (Control, 1) if !editing => Binding::new("OpSize", "Cycle x86 decoding width", Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 5) => Binding::command("Base", Command::OpenDisplayBase),
@@ -409,6 +426,9 @@ impl<S: ByteSource> Ui<S> {
                 "NxtFil",
                 Command::FileNavigation(FileNavigation::NextArgument),
             ),
+            (Alt, 1) if !editing && non_text => {
+                Binding::command("Global", Command::ToggleFileOffsets)
+            }
             (Alt, 2) if editing && mode == ViewMode::Code => {
                 Binding::command("Nop", Command::NopInstruction)
             }
@@ -471,6 +491,12 @@ impl<S: ByteSource> Ui<S> {
         let KeyCode::F(slot) = code else {
             return None;
         };
+        if modifiers == KeyModifiers::ALT
+            && slot == 1
+            && (self.editor.is_editing() || self.editor.mode() == ViewMode::Text)
+        {
+            return Some(UiAction::Continue);
+        }
         let binding = self.modifier_binding(Layer::from_modifiers(modifiers)?, slot)?;
         Some(self.run_binding(binding))
     }
@@ -510,11 +536,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Action::BeginEdit => self.begin_edit(),
-            Action::RestoreByte => {
-                self.clear_hex_entry();
-                self.hint("Original byte restored; F9 saves; Esc discards");
-                self.dispatch(Command::RestoreByte)
-            }
+            Action::RestoreByte => self.restore_edit_byte(false),
             Action::OpenSearch => {
                 self.open_search_prompt();
                 UiAction::Continue

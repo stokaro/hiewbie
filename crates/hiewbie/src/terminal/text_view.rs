@@ -20,9 +20,11 @@ use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Dec
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 
 const LINE_COLUMNS: usize = 512;
+const COLUMN_SHIFT: usize = 20;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
+const LAYOUT_SAMPLE_BYTES: usize = 1024;
 const ROW_LOOKAHEAD: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,10 +114,12 @@ impl TextOptions {
             text.chars()
                 .all(|character| matches!(character, '\t' | '\r' | '\n') || !character.is_control())
         });
-        let pc_text = sample
+        let layout_sample = &sample[..sample.len().min(LAYOUT_SAMPLE_BYTES)];
+        let pc_text = layout_sample
             .iter()
             .all(|byte| matches!(byte, b'\t' | b'\r' | b'\n' | 0x20..=0x7e | 0x80..=0xff));
-        let line_feed = if utf8_text || pc_text {
+        let printable_text = utf8_text || pc_text;
+        let line_feed = if printable_text {
             match sample.iter().position(|byte| matches!(byte, b'\r' | b'\n')) {
                 Some(index) if bytes[index..].starts_with(b"\r\n") => LineFeed::CrLf,
                 Some(index) if bytes[index] == b'\n' => LineFeed::Lf,
@@ -128,8 +132,8 @@ impl TextOptions {
         Self {
             line_feed,
             line_feed_override: None,
-            wrap: !utf8_text,
-            tabs: utf8_text,
+            wrap: bytes.is_empty() || !printable_text,
+            tabs: printable_text,
             detected: if utf8_text {
                 DetectedEncoding::Utf8
             } else {
@@ -186,8 +190,12 @@ impl TextView {
             .map_or(DetectedEncoding::default(), |options| options.detected)
     }
 
+    fn last_column(&self) -> usize {
+        LINE_COLUMNS.saturating_sub(self.columns)
+    }
+
     pub(super) fn restore_horizontal(&mut self, column: u16) {
-        self.horizontal = usize::from(column).min(LINE_COLUMNS - 1);
+        self.horizontal = usize::from(column).min(self.last_column());
     }
 
     pub(super) fn horizontal(&self) -> Option<usize> {
@@ -530,15 +538,16 @@ impl TextLayout<'_> {
     fn move_forward<S: ByteSource>(
         &self,
         document: &mut Document<S>,
-        mut offset: u64,
+        origin: u64,
         count: usize,
     ) -> Result<u64, Error> {
+        let mut offset = origin;
         let mut window = TextReadWindow::new(count, self.row_bytes());
         let length = document.len();
         for _ in 0..count {
             let next = offset + self.next(window.row(document, offset)?, offset) as u64;
             if next == offset || next >= length {
-                break;
+                return Ok(origin);
             }
             offset = next;
         }
@@ -567,7 +576,41 @@ impl TextLayout<'_> {
         Ok(offset)
     }
 
+    fn previous_narrow(&self, bytes: &[u8], mut at: usize, count: usize) -> Option<usize> {
+        if matches!(self.decoder, TextDecoder::Utf16(_)) {
+            return None;
+        }
+        for _ in 0..count {
+            if at == 0 {
+                break;
+            }
+            // Skip the preceding row's delimiter before measuring its content.
+            // Check two bytes first so Auto treats CRLF as one delimiter.
+            let end = (at.saturating_sub(2)..at)
+                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
+                .unwrap_or(at);
+            let from = end.saturating_sub(self.columns);
+            let tail = &bytes[from..end];
+            if (self.decoder.is_unicode() && !tail.is_ascii())
+                || (self.options.tabs && tail.contains(&b'\t'))
+            {
+                return None;
+            }
+            at = (from.saturating_sub(1)..end)
+                .rev()
+                .find_map(|index| {
+                    let ending = self.line_ending(&bytes[index..end], 0);
+                    (ending != 0).then_some(index + ending)
+                })
+                .map_or(from, |row| row.max(from));
+        }
+        Some(at)
+    }
+
     fn previous(&self, bytes: &[u8], at: usize, count: usize, start: u64) -> usize {
+        if let Some(row) = self.previous_narrow(bytes, at, count) {
+            return row;
+        }
         // If the read starts in an unfinished physical line, skip to the first
         // known boundary. With no boundary in range, align from the current row.
         let first = if start == 0 {
@@ -608,6 +651,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn prepare_text(&mut self, area: Rect) {
         self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
+        self.text.horizontal = self.text.horizontal.min(self.text.last_column());
         self.visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
         self.text_options();
     }
@@ -642,6 +686,24 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
+    pub(super) fn shift_text_view(&mut self, code: KeyCode) -> UiAction {
+        let options = self.text_options();
+        match code {
+            KeyCode::PageUp | KeyCode::PageDown => return self.move_text(code, 1, options),
+            KeyCode::Left if options.wrap => return self.dispatch(Command::Move(1)),
+            KeyCode::Right if options.wrap => return self.dispatch(Command::Move(-1)),
+            KeyCode::Left => {
+                self.text.horizontal = self.text.horizontal.saturating_sub(COLUMN_SHIFT);
+            }
+            KeyCode::Right => {
+                self.text.horizontal =
+                    (self.text.horizontal + COLUMN_SHIFT).min(self.text.last_column());
+            }
+            _ => {}
+        }
+        UiAction::Continue
+    }
+
     pub(super) fn toggle_text_wrap(&mut self) -> UiAction {
         let mut options = self.text_options();
         options.wrap = !options.wrap;
@@ -659,11 +721,12 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
         let options = self.text_options();
+        let last_column = self.text.last_column();
         let column = &mut self.text.horizontal;
         match code {
             KeyCode::F(3) => {}
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
-            KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
+            KeyCode::Right if !options.wrap => *column = (*column + 1).min(last_column),
             KeyCode::Home if !options.wrap => *column = 0,
             KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End => {}
             KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
@@ -708,6 +771,20 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::LineFeed(selected));
     }
 
+    pub(super) fn text_end(&mut self) -> UiAction {
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let document = self.editor.document_mut();
+        let eof = document.len();
+        let offset = layout.move_backward(document, eof, self.visible_rows);
+        let found = offset.is_ok();
+        let action = self.apply_text_position(offset);
+        if found {
+            self.editor.reset_search_origin();
+        }
+        action
+    }
+
     fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
         let layout = self.text.layout(options);
         let cursor = self.editor.cursor().get();
@@ -717,7 +794,11 @@ impl<S: ByteSource> Ui<S> {
         } else {
             layout.move_forward(document, cursor, count)
         };
-        match next {
+        self.apply_text_position(next)
+    }
+
+    fn apply_text_position(&mut self, offset: Result<u64, Error>) -> UiAction {
+        match offset {
             Ok(next) => self.dispatch(Command::Goto(FileOffset::new(next))),
             Err(error) => {
                 self.notice(format!("Read failed: {error}"));
@@ -745,6 +826,7 @@ impl<S: ByteSource> Ui<S> {
         let marked = self.editor.block_selection().map(|block| block.range);
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = cursor;
+        let mut last_row_start = cursor;
         for row in 0..self.visible_rows {
             let data = match window.row(self.editor.document_mut(), offset) {
                 Ok([]) => break,
@@ -754,6 +836,7 @@ impl<S: ByteSource> Ui<S> {
                     break;
                 }
             };
+            last_row_start = offset;
             let y = body.y + row as u16;
             offset += layout.consume(data, offset, |source, columns, glyph| {
                 let start = offset + source.start as u64;
@@ -807,9 +890,21 @@ impl<S: ByteSource> Ui<S> {
                 }
             }) as u64;
         }
-        let track = u128::from(scrollbar_track(body).height);
-        let end = u128::from(offset.min(length));
-        let filled = (end * track / u128::from(length.max(1))) as u16;
+        let track = scrollbar_track(body).height;
+        let filled = if length == 0 {
+            0
+        } else if offset >= length {
+            track
+        } else {
+            // The final row contributes at most one screenful of bytes.
+            // Text divides the file into whole-byte steps before scaling.
+            let window_bytes = u64::from(body.width.saturating_sub(1));
+            let end = offset.min(last_row_start.saturating_add(window_bytes));
+            let bytes_per_step = (length / (u64::from(body.height) + 1)).max(1);
+            (end / bytes_per_step)
+                .saturating_sub(2)
+                .min(u64::from(track)) as u16
+        };
         self.draw_scrollbar(frame, body, 0..filled);
     }
 }
