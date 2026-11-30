@@ -269,6 +269,27 @@ try {
         Send-Key Escape 27
     }
 
+    Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
+        Send-Key A 1 $control
+        Expect-Screen 'Decoder and raw addressing'
+        Send-Key D3 51
+        Send-Key V 118
+        [PromptConsole]::Clipboard('3000')
+        Send-Key V 22 $control
+        Expect-Screen '3000'
+        Check-FieldHelp '[StringEdit]' '3000'
+        Send-Key Escape 27
+        Expect-Screen 'Decoder and raw addressing' 'raw base 3000'
+        Send-Key V 118
+        [PromptConsole]::Clipboard('4000')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'raw base 4000'
+        Send-Key Enter 13
+        Expect-Screen 'nop' 'Decoder and raw addressing'
+        Assert-Unchanged
+    }
+
     $text = 'First' + $newline + [char]0x416 + [char]0xe9 + [char]0x20ac + [char]0x2591 + $newline + 'Last'
     Exercise 'code-page.txt' ([byte[]](@(33) + [Text.Encoding]::Unicode.GetBytes($text))) {
         Send-Key F4; Send-Key F1 # F4, F1 selects Text
@@ -320,7 +341,10 @@ try {
     [IO.File]::WriteAllLines((Join-Path $root $manifest),
         [string[]]@('hiewbie-extension 1','id=prompt-test','name=Local complement','operation=invert-block'))
     Exercise 'manifest.bin' ([byte[]](16,32,48,64)) {
-        Send-Key F11; Send-Key F2 # F11, F2
+        Send-Key F11
+        Send-Key F1
+        Expect-Screen '[Extensions]'
+        Send-Key Spacebar 32
         Expect-Screen 'Path:'
         [PromptConsole]::Clipboard($manifest)
         Send-Key V 22 $control

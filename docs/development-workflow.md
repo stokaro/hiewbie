@@ -257,13 +257,16 @@ powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 -Binary target/
 ```
 
 The script reads the active console cells and sends native Windows key records.
-It exercises Ctrl+V, Alt+V, and Shift+Insert in CodePg, the string filter, the
-manifest path, and the Dword edit field. It verifies rejected clipboard controls,
-Help and history cancellation, the primary screen after quit, untouched bytes
-and timestamps, and the exact Dword save. The terminal runner must drain output
-while the test is active. The four cases passed in an 80 by 25 ConPTY on Windows
-Server Core build 20348.5499 with the x86_64 GNU build of editor commit
-`c20e82f`. The MSVC release evidence remains separate.
+It uses Ctrl+V, Alt+V, and Shift+Insert and checks rejected clipboard controls,
+Help and history cancellation, and the restored primary screen. The scenarios
+cover Search direction through Help, return to the decoder after Raw base
+entry, CodePg, the string filter, manifest loading through Help, Dword edits,
+and HIEW and UTF-8 screen export. They check unchanged fixture bytes and
+modification times where no save was requested and exact bytes after edits.
+The terminal runner must drain output while the test is active. All seven
+scenarios passed in an 80 by 25 ConPTY on Windows Server Core LTSC 2022 with
+the x86_64 GNU build of editor commit `fd142fe`. The MSVC release evidence
+remains separate.
 
 To run the same regression from a Windows CI process with redirected streams,
 start the checked-in ConPTY host. Use a dedicated Windows test session because
