@@ -399,6 +399,10 @@ reference showed `FF FF` on one
 `#UD` row, `#UD(64)` for `1F` and `62`, `jc` for a short carry branch, and no
 implicit operands for any of `insb` through `outsd` or for `rep outsb`. A
 32-bit MOV immediate kept all eight hex digits after the leading `0`.
+When the memory width needs to be stated, the sampled x86-64 operands used
+`b,`, `w,`, `d,`, or `q,` before the address. The four-byte immediates
+on the sampled memory MOV and TEST rows kept eight hex digits. Zero bytes at
+the start of the decoded character annotation appeared as spaces.
 Both applications were given the same Decode colors: `ColorCodeMemory = 0x1A`
 and `ColorCodeNumber = 0x1D`. Earlier captures used the reverse colors.
 
@@ -408,6 +412,16 @@ caret agreed at 80 and 100 columns. The remaining comparison gaps include the
 Search footer commands, the PE overview's position and field spacing, and the
 held-Shift Decode footer. The Windows reference was exercised in a Windows
 console. The candidate was also run in native macOS and Linux PTYs.
+
+In a paired replay with explicit mode selection at 80x25 and 100x35, the
+Windows x64, macOS ARM64, and Linux x64 builds produced the same PE32+ body
+glyphs and visible glyph colors as HIEW 8.63 in Text, Hex, Hex edit, Decode,
+and Decode edit. These counts cover 23 and 33 body rows respectively. The
+Hex-edit, Decode-edit, and Search caret coordinates agreed. The counts
+exclude title, footer, and scrollbar cells. The Windows PE overview border
+measured 70x17 in HIEW and 71x16 in hiewbie. With Windows-1251 applied to a
+generated text file, the first converted row agreed and the wrapping state
+differed. The PTY captures do not establish font rendering or caret shape.
 
 ### x86 reference search
 

@@ -2326,6 +2326,22 @@ fn code_operands_match_observed_x86_extension_rows() {
             &[0xdd, 0x44, 0x24, 0x10],
             "fld          q,[rsp][010]",
         ),
+        (DecodeMode::X86_64, &[0xfe, 0x00], "inc          b,[rax]"),
+        (
+            DecodeMode::X86_64,
+            &[0x66, 0xc7, 0x00, 0x34, 0x12],
+            "mov          w,[rax],01234 ;'↕4'",
+        ),
+        (
+            DecodeMode::X86_64,
+            &[0xc7, 0x00, 0x34, 0x12, 0x00, 0x00],
+            "mov          d,[rax],000001234 ;'  ↕4'",
+        ),
+        (
+            DecodeMode::X86_64,
+            &[0x48, 0xf7, 0x00, 0x34, 0x12, 0x00, 0x00],
+            "test         q,[rax],000001234 ;'  ↕4'",
+        ),
         (
             DecodeMode::X86_64,
             &[0x4c, 0x8b, 0x0d, 0x20, 0, 0, 0],
@@ -2424,7 +2440,7 @@ fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
     let mut image = pe_fixture();
     let instructions = [
         0xff, 0xff, 0x1f, 0x62, 0x6c, 0x66, 0x6d, 0x6d, 0x6e, 0x66, 0x6f, 0x6f, 0xf3, 0x6e, 0xb8,
-        0x78, 0x56, 0x34, 0x01, 0x72, 0x00, 0x8b, 0x43, 0x57, 0xcd, 0x21, 0x90,
+        0x78, 0x56, 0x34, 0x01, 0x72, 0x00, 0x8b, 0x43, 0x57, 0xcd, 0x21, 0x80, 0x00, 0x00, 0x90,
     ];
     let start = 0x1c;
     image[start..start + instructions.len()].copy_from_slice(&instructions);
@@ -2457,6 +2473,7 @@ fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
             (0x2f, "7200", "jc          .00000001`40000031 --↓1"),
             (0x31, "8B4357", "mov          eax,[rbx][057]"),
             (0x34, "CD21", "int          021 ;'!'"),
+            (0x36, "800000", "add          b,[rax],0"),
         ]) {
             let address = if opcode_column == 12 {
                 format!(".400000{offset:02X}:")

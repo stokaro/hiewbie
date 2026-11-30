@@ -275,7 +275,8 @@ fn instruction_spans(
     let sized_operand = if name == "fld" {
         operands = operands.strip_prefix("st,").unwrap_or(operands);
         Some(operands)
-    } else if !lock.is_empty()
+    } else if long_mode
+        || !lock.is_empty()
         || (matches!(name, "jmp" | "call")
             && matches!(
                 instruction.address_operand,
@@ -363,12 +364,13 @@ fn instruction_spans(
                 dos_style(colors.number),
             ));
         } else {
-            let immediate_digits =
-                if long_mode && name == "mov" && instruction.x86_immediate_bytes == 4 {
-                    8
-                } else {
-                    0
-                };
+            let show_immediate_width =
+                long_mode && (name == "mov" || (name == "test" && memory_size.is_some()));
+            let immediate_digits = if show_immediate_width && instruction.x86_immediate_bytes == 4 {
+                8
+            } else {
+                0
+            };
             spans.extend(operand_spans(
                 operands,
                 mode,
@@ -515,7 +517,8 @@ fn operand_spans(
                 && value >= 0x20
             {
                 let bytes = value.to_be_bytes();
-                let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
+                let significant_byte = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
+                let first = significant_byte.min(bytes.len() - immediate_digits / 2);
                 let text: String = bytes[first..].iter().map(|byte| pc_glyph(*byte)).collect();
                 spans.push(Span::raw(" ;"));
                 spans.push(Span::styled(
