@@ -8,6 +8,8 @@ use super::render::{render_full_function_bar, render_function_slots, render_wide
 pub(super) struct Binding<Action> {
     slot: u8,
     label: &'static str,
+    modifiers: KeyModifiers,
+    description: Option<&'static str>,
     action: Action,
     unavailable: Option<&'static str>,
 }
@@ -17,9 +19,30 @@ impl<Action> Binding<Action> {
         Self {
             slot,
             label,
+            modifiers: KeyModifiers::NONE,
+            description: None,
             action,
             unavailable: None,
         }
+    }
+
+    pub(super) const fn modified(mut self, modifiers: KeyModifiers) -> Self {
+        self.modifiers = modifiers;
+        self
+    }
+
+    pub(super) const fn documented(mut self, description: &'static str) -> Self {
+        self.description = Some(description);
+        self
+    }
+
+    pub(super) fn help(&self) -> Option<HelpBinding> {
+        Some(HelpBinding {
+            key: KeyEvent::new(KeyCode::F(self.slot), self.modifiers),
+            label: self.label,
+            description: self.unavailable.unwrap_or(self.description?),
+            available: self.unavailable.is_none(),
+        })
     }
 
     pub(super) const fn disabled_if(mut self, unavailable: bool, reason: &'static str) -> Self {
@@ -28,19 +51,32 @@ impl<Action> Binding<Action> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HelpBinding {
+    pub(super) key: KeyEvent,
+    pub(super) label: &'static str,
+    pub(super) description: &'static str,
+    pub(super) available: bool,
+}
+
 pub(super) fn action<Action: Copy>(
     bindings: &[Binding<Action>],
     key: KeyEvent,
 ) -> Option<Result<Action, &'static str>> {
-    let (KeyCode::F(slot), KeyModifiers::NONE) = (key.code, key.modifiers) else {
+    let KeyCode::F(slot) = key.code else {
         return None;
     };
-    let binding = bindings.iter().find(|binding| binding.slot == slot)?;
+    let binding = bindings
+        .iter()
+        .find(|binding| binding.slot == slot && binding.modifiers == key.modifiers)?;
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
 }
 
+pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
+
 pub(super) enum Bar {
     Compact,
+    TwelveSlots,
     Wide,
     Encoding,
 }
@@ -54,7 +90,10 @@ pub(super) fn render<Action>(
     let mut labels = [""; 12];
     let mut disabled = [0; 12];
     let mut count = 0;
-    for binding in bindings {
+    for binding in bindings
+        .iter()
+        .filter(|binding| binding.modifiers.is_empty())
+    {
         let slot = usize::from(binding.slot);
         labels[slot - 1] = binding.label;
         if binding.unavailable.is_some() {
@@ -65,6 +104,7 @@ pub(super) fn render<Action>(
     let disabled = &disabled[..count];
     match style {
         Bar::Compact => render_function_slots(frame, area, &labels[..10], disabled),
+        Bar::TwelveSlots => render_function_slots(frame, area, &labels, disabled),
         Bar::Wide => render_full_function_bar(frame, area, &labels, disabled),
         Bar::Encoding => render_wide_function_bar(frame, area, &labels, disabled, true),
     }

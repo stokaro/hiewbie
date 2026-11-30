@@ -12,7 +12,7 @@ const MODES: &[Mode] = &[
     Mode::Raw,
     Mode::Alternate,
     Mode::BracketedPaste,
-    Mode::HiddenCursor,
+    Mode::HiddenCursor(true),
     #[cfg(unix)]
     Mode::KeyboardEnhancement,
     #[cfg(unix)]
@@ -90,6 +90,30 @@ fn cleanup_failure_does_not_skip_other_releases_or_repeat_a_release() {
     }
 }
 
+#[test]
+fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
+    let panic = std::panic::catch_unwind(|| {
+        let mut guard = TerminalGuard::enter_with(true, record, || true).unwrap();
+        guard.set_ansi_caret().unwrap();
+        panic!("render panic");
+    });
+    assert_eq!(
+        panic.unwrap_err().downcast_ref::<&str>(),
+        Some(&"render panic")
+    );
+    assert_actions(
+        MODES
+            .iter()
+            .map(|&mode| (mode, true))
+            .chain([
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
+                (Mode::Colors, false),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
+            ])
+            .chain(MODES.iter().rev().map(|&mode| (mode, false))),
+    );
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "requires an attached Windows console"]
@@ -144,10 +168,10 @@ fn legacy_terminal_does_not_release_modes_it_never_requested() {
 #[test]
 fn failed_caret_change_still_restores_the_shape_and_modes() {
     let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();
-    fail_at(Mode::CaretShape, true);
+    fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), true);
     let error = guard.set_ansi_caret().unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-    fail_at(Mode::CaretShape, false);
+    fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), false);
     drop(guard);
     let modes = &MODES[..4];
     assert_actions(
@@ -155,9 +179,9 @@ fn failed_caret_change_still_restores_the_shape_and_modes() {
             .iter()
             .map(|&mode| (mode, true))
             .chain([
-                (Mode::CaretShape, true),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
                 (Mode::Colors, false),
-                (Mode::CaretShape, false),
+                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
             ])
             .chain(modes.iter().rev().map(|&mode| (mode, false))),
     );

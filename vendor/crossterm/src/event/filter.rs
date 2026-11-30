@@ -46,6 +46,20 @@ impl Filter for PrimaryDeviceAttributesFilter {
     }
 }
 
+#[cfg(unix)]
+pub(crate) struct TerminalSessionFilter;
+
+#[cfg(unix)]
+impl Filter for TerminalSessionFilter {
+    fn eval(&self, event: &InternalEvent) -> bool {
+        KeyboardEnhancementFlagsFilter.eval(event)
+            || matches!(
+                event,
+                InternalEvent::CursorStyle(_) | InternalEvent::PrivateModeStatus(..)
+            )
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct EventFilter;
 

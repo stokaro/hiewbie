@@ -9,7 +9,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::{Dialog, Ui, UiAction, is_control_char, render};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, is_control_char, render};
 
 pub(super) struct OffsetDialog {
     menu: CursorOffsetMenu,
@@ -20,6 +20,7 @@ pub(super) struct OffsetDialog {
     first: u64,
     visible: u64,
     rows: u64,
+    pub(super) help: Option<Help>,
 }
 
 const RELATIVE_CHOICES: [(IntegerWidth, Endian); 5] = [
@@ -66,6 +67,7 @@ impl OffsetDialog {
             first: selected,
             visible: 1,
             rows,
+            help: None,
         }
     }
 
@@ -197,11 +199,23 @@ impl<S: ByteSource> Ui<S> {
         mut dialog: OffsetDialog,
         key: KeyEvent,
     ) -> UiAction {
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::CursorOffsets(dialog));
+            return UiAction::Continue;
+        };
         if is_control_char(key, 'c') {
             return UiAction::Continue;
         }
         if key.modifiers.is_empty() {
             match key.code {
+                KeyCode::F(1) => {
+                    let topic = if dialog.menu == CursorOffsetMenu::Table {
+                        HelpTopic::OffsetTable
+                    } else {
+                        HelpTopic::OffsetChoices
+                    };
+                    dialog.help = Some(Help::new(topic));
+                }
                 KeyCode::Esc => return UiAction::Continue,
                 KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
                 KeyCode::Down => {

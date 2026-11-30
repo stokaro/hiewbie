@@ -6,7 +6,8 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 
-use super::field::{FileField, History};
+use super::field::{History, TextField};
+use super::modal_keys::{self, Bar, Binding};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
@@ -15,6 +16,20 @@ use super::{
 
 const PREVIEW_BYTES: usize = 16;
 
+#[derive(Clone, Copy)]
+enum PatchCommand {
+    Help,
+    Export,
+}
+
+const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::new(1, "Help", PatchCommand::Help)];
+const REVIEW_BINDINGS: &[Binding<PatchCommand>] = &[
+    Binding::new(1, "Help", PatchCommand::Help),
+    Binding::new(2, "Export", PatchCommand::Export)
+        .documented("Export a versioned SHA-256 checked patch"),
+    Binding::new(2, "Export", PatchCommand::Export).modified(KeyModifiers::SHIFT),
+];
+
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct PatchExportRequest {
     pub(super) path: PathBuf,
@@ -22,7 +37,7 @@ pub(super) struct PatchExportRequest {
 }
 
 struct ExportPrompt {
-    path: FileField,
+    path: TextField,
     confirming: bool,
 }
 
@@ -108,7 +123,7 @@ impl<S: ByteSource> Ui<S> {
             }
             browser.message = None;
             browser.export = Some(ExportPrompt {
-                path: FileField::path(),
+                path: TextField::path(),
                 confirming: false,
             });
         }
@@ -215,13 +230,10 @@ impl<S: ByteSource> Ui<S> {
         mut browser: Box<PatchBrowser>,
         key: KeyEvent,
     ) -> UiAction {
-        if let Some(help) = &mut browser.help {
-            if help.closes(key) {
-                browser.help = None;
-            }
+        let Some(key) = Help::route_key(&mut browser.help, key) else {
             self.dialog = Some(Dialog::Patches(browser));
             return UiAction::Continue;
-        }
+        };
         if let Some(prompt) = &mut browser.export
             && !prompt.confirming
             && prompt.path.history_key(key, &self.patch_export_history)
@@ -236,10 +248,23 @@ impl<S: ByteSource> Ui<S> {
             }
             return UiAction::Continue;
         }
-        if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
-            browser.help = Some(Help::new(HelpTopic::Patches));
-            self.dialog = Some(Dialog::Patches(browser));
-            return UiAction::Continue;
+        if let Some(Ok(command)) = modal_keys::action(browser.bindings(), key) {
+            return match command {
+                PatchCommand::Help => {
+                    let topic = match browser.export.as_ref() {
+                        None => HelpTopic::Patches,
+                        Some(prompt) if prompt.confirming => HelpTopic::PatchReplace,
+                        Some(_) => HelpTopic::StringInput,
+                    };
+                    browser.help = Some(Help::new(topic).with_bindings(browser.bindings()));
+                    self.dialog = Some(Dialog::Patches(browser));
+                    UiAction::Continue
+                }
+                PatchCommand::Export => {
+                    self.dialog = Some(Dialog::Patches(browser));
+                    self.dispatch(Command::ExportPatch)
+                }
+            };
         }
         if browser.export.is_some() {
             let action = match browser.export_key(key, self.editor.document()) {
@@ -267,7 +292,7 @@ impl<S: ByteSource> Ui<S> {
                 KeyCode::PageDown => {
                     browser.selected = browser.selected.saturating_add(browser.rows).min(last);
                 }
-                KeyCode::F(2) | KeyCode::Char('e' | 'E') => {
+                KeyCode::Char('e' | 'E') => {
                     self.dialog = Some(Dialog::Patches(browser));
                     return self.dispatch(Command::ExportPatch);
                 }
@@ -317,6 +342,25 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl PatchBrowser {
+    fn bindings(&self) -> &'static [Binding<PatchCommand>] {
+        if self.help.is_some() || self.progress.is_some() {
+            &[]
+        } else if let Some(prompt) = &self.export {
+            if prompt.path.browsing_history() {
+                &[]
+            } else {
+                PATH_BINDINGS
+            }
+        } else {
+            REVIEW_BINDINGS
+        }
+    }
+
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, exporting: bool) {
+        let bindings = if exporting { &[] } else { self.bindings() };
+        modal_keys::render(frame, area, bindings, Bar::Wide);
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
             && self.progress.is_none()

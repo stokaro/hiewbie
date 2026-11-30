@@ -10,7 +10,8 @@ use super::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, DecodeMode, DisplayBaseRequest,
     DosAddress, Editor, Effect, Endian, Error, FileNavigation, FileOffset, FileRange,
-    IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewMode, VirtualAddress,
+    IntegerEditor, IntegerTarget, IntegerWidth, Operation, StructureRef, ViewControl, ViewMode,
+    VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 
@@ -616,6 +617,36 @@ command_catalog! {
         [mode: ViewMode => mode] => Command::SetMode(mode);
     Command::CycleMode => "view.cycle-mode", "Cycle through Text, Hex, and Code views", Editor,
         [] => Command::CycleMode;
+    Command::ViewControl(ViewControl::Help) => "view.help", "Open contextual Help", Frontend,
+        [] => Command::ViewControl(ViewControl::Help);
+    Command::ViewControl(ViewControl::Mode) => "view.choose-mode", "Choose Text, Hex, or Decode", Frontend,
+        [] => Command::ViewControl(ViewControl::Mode);
+    Command::ViewControl(ViewControl::Goto) => "navigate.open-goto", "Open the address prompt", Frontend,
+        [] => Command::ViewControl(ViewControl::Goto);
+    Command::ViewControl(ViewControl::Search) => "search.open", "Open the pattern prompt", Frontend,
+        [] => Command::ViewControl(ViewControl::Search);
+    Command::ViewControl(ViewControl::RepeatSearch) => "search.repeat", "Repeat the last search", Frontend,
+        [] => Command::ViewControl(ViewControl::RepeatSearch);
+    Command::ViewControl(ViewControl::Header) => "analysis.open-header", "Inspect the executable", Frontend,
+        [] => Command::ViewControl(ViewControl::Header);
+    Command::ViewControl(ViewControl::Profiles) => "analysis.choose-profile", "Choose a decoder profile", Frontend,
+        [] => Command::ViewControl(ViewControl::Profiles);
+    Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle x86 decoding width", Frontend,
+        [] => Command::ViewControl(ViewControl::Bitness);
+    Command::ViewControl(ViewControl::Insert) => "edit.open-insert", "Insert bytes at the cursor", Frontend,
+        [] => Command::ViewControl(ViewControl::Insert);
+    Command::ViewControl(ViewControl::Quit) => "view.quit", "Exit while keeping the modification time", Frontend,
+        [] => Command::ViewControl(ViewControl::Quit);
+    Command::ViewControl(ViewControl::TextWrap) => "text.toggle-wrap", "Toggle line wrapping", Frontend,
+        [] => Command::ViewControl(ViewControl::TextWrap);
+    Command::ViewControl(ViewControl::TextLineFeed) => "text.choose-line-feed", "Choose the line delimiter", Frontend,
+        [] => Command::ViewControl(ViewControl::TextLineFeed);
+    Command::ViewControl(ViewControl::TextTables) => "text.choose-table", "Choose a display translation table", Frontend,
+        [] => Command::ViewControl(ViewControl::TextTables);
+    Command::ViewControl(ViewControl::TextEncoding) => "text.choose-encoding", "Choose the Text encoding", Frontend,
+        [] => Command::ViewControl(ViewControl::TextEncoding);
+    Command::ViewControl(ViewControl::TextTabs) => "text.toggle-tabs", "Toggle tab expansion", Frontend,
+        [] => Command::ViewControl(ViewControl::TextTabs);
     Command::BrowseFiles => "file.browse", "Open the file selection dialog from view mode", Frontend,
         [] => Command::BrowseFiles;
     Command::FileNavigation(FileNavigation::History) => "file.history", "List visited files and their last positions", Frontend,
@@ -670,6 +701,39 @@ mod tests {
             let request: CommandRequest = serde_json::from_slice(&encoded).unwrap();
             assert_eq!(request.resolve().unwrap(), resolved, "{}", info.id);
         }
+    }
+
+    #[test]
+    fn view_effects_report_context_without_changing_the_document() {
+        let mut editor = Editor::new(Document::new(MemorySource::new(b"ABCD".to_vec())), false);
+        let args = Map::new();
+        for (id, reason) in [
+            ("text.toggle-wrap", "Available in Text view"),
+            ("analysis.cycle-x86-width", "Available in Code view"),
+        ] {
+            assert!(matches!(
+                editor.dispatch_named(id, &args),
+                Err(NamedCommandError::Execution(Error::Unavailable(actual))) if actual == reason
+            ));
+        }
+        assert_eq!(
+            editor.dispatch_named("search.open", &args).unwrap(),
+            Effect::ViewControl(ViewControl::Search)
+        );
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert!(matches!(
+            editor.dispatch_named("navigate.open-goto", &args),
+            Err(NamedCommandError::Execution(Error::Unavailable(
+                "Finish the edit transaction first"
+            )))
+        ));
+        assert_eq!(
+            editor.dispatch_named("edit.open-insert", &args).unwrap(),
+            Effect::ViewControl(ViewControl::Insert)
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.document().generation(), 0);
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]

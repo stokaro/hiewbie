@@ -7,44 +7,38 @@ use hiewbie_core::{
     ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep, ViewMode,
 };
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 
-use super::field::{Field, check_paste};
+use super::field::TextField;
+use super::modal_keys::{self, HELP_KEYS};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{
-    Dialog, EntryColumn, FileAccess, Ui, UiAction, escaped_text, is_control_char,
-    unsafe_terminal_character,
+    Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
 };
 
-const PATH_LIMIT: usize = 4096;
-
 pub(super) enum MacroPanel {
-    Manage,
-    Input {
-        purpose: MacroInput,
-        field: Field<char>,
-        error: Option<String>,
-    },
-    Inspect(usize),
+    Manage(Option<Help>),
+    Input(Box<MacroPrompt>),
+    Inspect { selected: usize, help: Option<Help> },
+}
+
+pub(super) struct MacroPrompt {
+    purpose: MacroInput,
+    field: TextField,
+    error: Option<String>,
+    help: Option<Help>,
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum MacroInput {
+enum MacroInput {
     Load,
     Save,
     Rename,
 }
 
 impl MacroInput {
-    fn limit(self) -> usize {
-        match self {
-            Self::Load | Self::Save => PATH_LIMIT,
-            Self::Rename => CommandScript::MAX_NAME_BYTES,
-        }
-    }
-
     fn prompt(self) -> &'static str {
         match self {
             Self::Load => "Load a recording from",
@@ -55,28 +49,48 @@ impl MacroInput {
 }
 
 impl MacroPanel {
+    pub(super) fn manage() -> Self {
+        Self::Manage(None)
+    }
+
+    pub(super) fn help(&mut self) -> &mut Option<Help> {
+        match self {
+            Self::Manage(help) | Self::Inspect { help, .. } => help,
+            Self::Input(input) => &mut input.help,
+        }
+    }
+
+    fn help_topic(&self) -> HelpTopic {
+        match self {
+            Self::Manage(_) => HelpTopic::MacroManager,
+            Self::Inspect { .. } => HelpTopic::MacroSteps,
+            Self::Input(_) => HelpTopic::StringInput,
+        }
+    }
+
+    fn input(purpose: MacroInput, field: TextField) -> Self {
+        Self::Input(Box::new(MacroPrompt {
+            purpose,
+            field,
+            error: None,
+            help: None,
+        }))
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
         match self {
-            Self::Input { purpose, .. } => Some(purpose.limit()),
+            Self::Input(input) if input.help.is_none() && !input.field.browsing_history() => {
+                Some(input.field.limit())
+            }
             _ => None,
         }
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Self::Input {
-            purpose,
-            field,
-            error,
-        } = self
+        if self.paste_limit().is_some()
+            && let Self::Input(input) = self
         {
-            let limit = purpose.limit();
-            *error = data
-                .and_then(|text| {
-                    check_paste(text, limit)?;
-                    field.put_text(text, limit)
-                })
-                .err()
-                .map(str::to_owned);
+            input.error = input.field.paste(data).err().map(str::to_owned);
         }
     }
 }
@@ -110,14 +124,32 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn macro_key(&mut self, mut panel: MacroPanel, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(panel.help(), key) else {
+            self.dialog = Some(Dialog::Macro(panel));
+            return UiAction::Continue;
+        };
+        if let MacroPanel::Input(input) = &mut panel
+            && input
+                .field
+                .history_key(key, &self.macro_histories[input.purpose as usize])
+        {
+            self.dialog = Some(Dialog::Macro(panel));
+            return UiAction::Continue;
+        }
+        if modal_keys::action(HELP_KEYS, key).is_some() {
+            let topic = panel.help_topic();
+            *panel.help() = Some(Help::new(topic));
+            self.dialog = Some(Dialog::Macro(panel));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if !matches!(panel, MacroPanel::Manage) {
-                self.dialog = Some(Dialog::Macro(MacroPanel::Manage));
+            if !matches!(panel, MacroPanel::Manage(_)) {
+                self.dialog = Some(Dialog::Macro(MacroPanel::manage()));
             }
             return UiAction::Continue;
         }
         match &mut panel {
-            MacroPanel::Manage if key.modifiers.is_empty() => match key.code {
+            MacroPanel::Manage(_) if key.modifiers.is_empty() => match key.code {
                 KeyCode::Char('r') => {
                     self.toggle_recording();
                     return UiAction::Continue;
@@ -127,45 +159,41 @@ impl<S: ByteSource> Ui<S> {
                     Err(error) => self.notice(error),
                 },
                 KeyCode::Char('i') if self.recorded_macro.is_some() => {
-                    panel = MacroPanel::Inspect(0)
+                    panel = MacroPanel::Inspect {
+                        selected: 0,
+                        help: None,
+                    };
                 }
                 KeyCode::Char('d') if self.recorded_macro.is_some() => {
                     self.recorded_macro = None;
                 }
                 KeyCode::Char('n') => {
                     if let Some(script) = &self.recorded_macro {
-                        panel = MacroPanel::Input {
-                            purpose: MacroInput::Rename,
-                            field: Field::new(script.name().unwrap_or_default().chars().collect()),
-                            error: None,
-                        };
+                        panel = MacroPanel::input(
+                            MacroInput::Rename,
+                            TextField::macro_name(script.name().unwrap_or_default()),
+                        );
                     }
                 }
                 KeyCode::Char('l' | 's') => {
                     let save = key.code == KeyCode::Char('s');
                     if !save || self.recorded_macro.is_some() {
-                        panel = MacroPanel::Input {
-                            purpose: if save {
+                        panel = MacroPanel::input(
+                            if save {
                                 MacroInput::Save
                             } else {
                                 MacroInput::Load
                             },
-                            field: Field::default(),
-                            error: None,
-                        };
+                            TextField::path(),
+                        );
                     }
                 }
                 _ => {}
             },
-            MacroPanel::Input {
-                purpose,
-                field,
-                error,
-            } => {
-                *error = None;
+            MacroPanel::Input(input) => {
                 if key.code == KeyCode::Enter && key.modifiers.is_empty() {
-                    let value = field.text();
-                    let result = match purpose {
+                    let value = input.field.text();
+                    let result = match input.purpose {
                         MacroInput::Load => self.macro_file(false, &value),
                         MacroInput::Save => self.macro_file(true, &value),
                         MacroInput::Rename => self.recorded_macro.as_mut().map_or_else(
@@ -174,21 +202,23 @@ impl<S: ByteSource> Ui<S> {
                         ),
                     };
                     match result {
-                        Ok(()) => panel = MacroPanel::Manage,
-                        Err(reason) => *error = Some(reason),
+                        Ok(()) => {
+                            input
+                                .field
+                                .remember(&mut self.macro_histories[input.purpose as usize]);
+                            panel = MacroPanel::manage();
+                        }
+                        Err(reason) => input.error = Some(reason),
                     }
-                } else if !field.edits(key)
-                    && let KeyCode::Char(character) = key.code
-                    && (key.modifiers - KeyModifiers::SHIFT).is_empty()
-                    && !unsafe_terminal_character(character)
-                {
-                    *error = field
-                        .type_char(character, purpose.limit())
-                        .err()
-                        .map(str::to_owned);
+                } else {
+                    match input.field.edit(key) {
+                        Ok(true) => input.error = None,
+                        Ok(false) => {}
+                        Err(reason) => input.error = Some(reason.to_owned()),
+                    }
                 }
             }
-            MacroPanel::Inspect(selected) if key.modifiers.is_empty() => {
+            MacroPanel::Inspect { selected, .. } if key.modifiers.is_empty() => {
                 if let Some(script) = &mut self.recorded_macro {
                     let last = script.commands.len().saturating_sub(1);
                     match key.code {
@@ -371,12 +401,12 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         match panel {
-            MacroPanel::Manage => {
+            MacroPanel::Manage(_) => {
                 for (index, line) in [
                     status(),
                     "R Record / stop   P Play   I Inspect   N Rename".into(),
                     "S Save new file   L Load file   D Clear loaded macro".into(),
-                    "Esc Close".into(),
+                    "F1 Help   Esc Close".into(),
                 ]
                 .into_iter()
                 .enumerate()
@@ -385,34 +415,40 @@ impl<S: ByteSource> Ui<S> {
                     frame.render_widget(Paragraph::new(line).style(PANEL), row(body, index as u16));
                 }
             }
-            MacroPanel::Input {
-                purpose,
-                field,
-                error,
-            } => {
+            MacroPanel::Input(input) => {
                 if body.height > 0 {
-                    frame
-                        .render_widget(Paragraph::new(purpose.prompt()).style(PANEL), row(body, 0));
+                    frame.render_widget(
+                        Paragraph::new(input.purpose.prompt()).style(PANEL),
+                        row(body, 0),
+                    );
                 }
                 if body.height > 1 {
                     render_edit_field(
                         frame,
                         row(body, 1),
-                        &field.text(),
-                        Some(field.caret()),
+                        &input.field.text(),
+                        input.field.active_caret().filter(|_| input.help.is_none()),
                         FOCUSED_ROW,
                         false,
                     );
                 }
                 if body.height > 2 {
-                    let message = error.as_deref().unwrap_or("Enter Confirm   Esc Back");
+                    let message = input
+                        .error
+                        .as_deref()
+                        .unwrap_or("Enter Confirm   PgDn History   F1 Help   Esc Back");
                     frame.render_widget(
                         Paragraph::new(escaped_text(message)).style(PANEL),
                         row(body, 2),
                     );
                 }
+                input.field.render_history(
+                    frame,
+                    area,
+                    &self.macro_histories[input.purpose as usize],
+                );
             }
-            MacroPanel::Inspect(selected) => {
+            MacroPanel::Inspect { selected, .. } => {
                 if let Some(script) = &self.recorded_macro {
                     let rows = usize::from(body.height.saturating_sub(1));
                     let first = (selected + 1).saturating_sub(rows);
@@ -438,9 +474,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                     if body.height > 0 {
                         let keys = if script.commands.len() > 1 {
-                            "↑/↓ Select   U/D Move   X Delete step   Esc Back"
+                            "↑/↓ Select   U/D Move   X Delete step   F1 Help   Esc Back"
                         } else {
-                            "Esc Back"
+                            "F1 Help   Esc Back"
                         };
                         frame.render_widget(
                             Paragraph::new(keys).style(PANEL),

@@ -11,14 +11,30 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use super::field::{History, TextField};
+use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
-use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+
+#[derive(Clone, Copy)]
+pub(super) enum ExtensionAction {
+    Help,
+    Load,
+}
+
+const MANIFEST_KEYS: &[Binding<ExtensionAction>] =
+    &[Binding::new(1, "Help", ExtensionAction::Help)];
+const LIST_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::new(1, "Help", ExtensionAction::Help),
+    Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+];
 
 #[derive(Default)]
 pub(super) struct ExtensionPicker {
+    pub(super) help: Option<Help>,
     selected: usize,
-    path: Option<String>,
+    path: Option<TextField>,
     error: Option<String>,
     pointer: ListPointer,
 }
@@ -28,7 +44,43 @@ impl ExtensionPicker {
         self.pointer = ListPointer::default();
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, catalog: &Catalog) {
+    pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
+        if self.help.is_some() {
+            &[]
+        } else if let Some(path) = &self.path {
+            if path.browsing_history() {
+                &[]
+            } else {
+                MANIFEST_KEYS
+            }
+        } else {
+            LIST_KEYS
+        }
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.path
+            .as_ref()
+            .filter(|path| self.help.is_none() && !path.browsing_history())
+            .map(TextField::limit)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Some(path) = &mut self.path
+            && self.help.is_none()
+            && !path.browsing_history()
+        {
+            self.error = path.paste(data).err().map(str::to_owned);
+        }
+    }
+
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        catalog: &Catalog,
+        history: &History<String>,
+    ) {
         let surface = dialog_surface_layout(
             frame,
             area,
@@ -40,15 +92,16 @@ impl ExtensionPicker {
         let body = surface.content.inner(Margin::new(1, 0));
         if let Some(path) = &self.path {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let visible = usize::from(body.width).saturating_sub(6);
-            let suffix: String = path
-                .chars()
-                .skip(path.chars().count().saturating_sub(visible))
-                .collect();
-            frame.render_widget(
-                Paragraph::new(format!("Path: {}", escaped_text(&suffix))).style(FOCUSED_ROW),
-                row(body, 0),
-            );
+            let field = row(body, 0);
+            frame.render_widget(Paragraph::new("Path: ").style(FOCUSED_ROW), field);
+            if field.width > 6 {
+                path.render(
+                    frame,
+                    Rect::new(field.x + 6, field.y, field.width - 6, 1),
+                    true,
+                    false,
+                );
+            }
             frame.render_widget(
                 Paragraph::new(
                     self.error
@@ -58,6 +111,7 @@ impl ExtensionPicker {
                 .style(PANEL),
                 row(body, 1),
             );
+            path.render_history(frame, area, history);
             return;
         }
 
@@ -93,7 +147,7 @@ impl ExtensionPicker {
         let footer = [
             detail.unwrap_or(""),
             "Original Windows HEM loader unavailable",
-            "Enter runs | F2 loads manifest | Esc closes",
+            "Enter runs | F2 loads manifest | F1 Help | Esc closes",
         ];
         for (index, label) in footer.into_iter().enumerate() {
             frame.render_widget(
@@ -106,6 +160,34 @@ impl ExtensionPicker {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn extension_key(&mut self, mut picker: ExtensionPicker, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut picker.help, key) else {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        };
+        if let Some(path) = &mut picker.path
+            && path.history_key(key, &self.extension_path_history)
+        {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
+        if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
+            match action {
+                ExtensionAction::Help => {
+                    let topic = if picker.path.is_some() {
+                        HelpTopic::StringInput
+                    } else {
+                        HelpTopic::Extensions
+                    };
+                    picker.help = Some(Help::new(topic).with_bindings(picker.functions()));
+                }
+                ExtensionAction::Load => {
+                    picker.path = Some(TextField::path());
+                    picker.error = None;
+                }
+            }
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
         if let Some(path) = &mut picker.path {
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => {
@@ -113,12 +195,13 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = None;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    match read_manifest(Path::new(path)).and_then(|input| {
+                    match read_manifest(Path::new(&path.text())).and_then(|input| {
                         self.extensions
                             .register(&input)
                             .map_err(|error| error.to_string())
                     }) {
                         Ok(index) => {
+                            path.remember(&mut self.extension_path_history);
                             picker.selected = index;
                             picker.path = None;
                             picker.error = None;
@@ -126,30 +209,20 @@ impl<S: ByteSource> Ui<S> {
                         Err(error) => picker.error = Some(error),
                     }
                 }
-                (KeyCode::Backspace, KeyModifiers::NONE) => {
-                    path.pop();
-                    picker.error = None;
-                }
-                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                    if !character.is_control() && path.len() + character.len_utf8() <= 4096 =>
-                {
-                    path.push(character);
-                    picker.error = None;
-                }
                 _ if is_control_char(key, 'c') => {
                     picker.path = None;
                     picker.error = None;
                 }
-                _ => {}
+                _ => match path.edit(key) {
+                    Ok(true) => picker.error = None,
+                    Ok(false) => {}
+                    Err(error) => picker.error = Some(error.into()),
+                },
             }
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => return UiAction::Continue,
                 _ if is_control_char(key, 'c') => return UiAction::Continue,
-                (KeyCode::F(2), KeyModifiers::NONE) => {
-                    picker.path = Some(String::new());
-                    picker.error = None;
-                }
                 (KeyCode::Up, KeyModifiers::NONE) => {
                     picker.selected = picker.selected.saturating_sub(1);
                     picker.error = None;

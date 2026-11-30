@@ -58,7 +58,7 @@ pub(super) enum Function {
 
 const INPUT_KEYS: &[Binding<Function>] = &[
     Binding::new(1, "Help", Function::Help),
-    Binding::new(4, "Select", Function::Select),
+    Binding::new(4, "Select", Function::Select).documented("Toggle the encoding-choice list"),
 ];
 
 impl AssemblyInput {
@@ -238,13 +238,10 @@ fn seed_source(mode: DecodeMode, instruction: DecodedInstruction) -> String {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn assembly_key(&mut self, mut input: Box<AssemblyInput>, key: KeyEvent) {
-        if let Some(help) = &mut input.help {
-            if help.closes(key) {
-                input.help = None;
-            }
+        let Some(key) = Help::route_key(&mut input.help, key) else {
             self.dialog = Some(Dialog::Assembly(input));
             return;
-        }
+        };
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         let enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
         let inspect = is_control_char(key, 'p');
@@ -260,7 +257,10 @@ impl<S: ByteSource> Ui<S> {
             match &mut input.stage {
                 Stage::Input if cancel => return,
                 Stage::Input if matches!(function, Some(Function::Help)) => {
-                    input.help = Some(Help::new(HelpTopic::Assembly));
+                    input.help = Some(
+                        Help::new(HelpTopic::Assembly)
+                            .with_function_rows(INPUT_KEYS.iter().filter_map(Binding::help)),
+                    );
                 }
                 Stage::Input if matches!(function, Some(Function::Select)) => {
                     self.assembly_select = !self.assembly_select;

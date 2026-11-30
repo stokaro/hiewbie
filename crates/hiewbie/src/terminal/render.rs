@@ -12,7 +12,6 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Bar};
-use super::pe_header;
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
@@ -282,7 +281,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
-        if let Some(prompt) = &self.screen_export {
+        if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
     }
@@ -310,7 +309,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
-            browser.render(frame, area, self.editor.strings());
+            browser.render(
+                frame,
+                area,
+                self.editor.strings(),
+                &self.string_filter_history,
+            );
         } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             self.render_logical_section(frame, area, section);
         } else {
@@ -534,7 +538,7 @@ impl<S: ByteSource> Ui<S> {
                                 prompt
                                     .error
                                     .as_deref()
-                                    .unwrap_or("Enter creates a new file | Esc cancels"),
+                                    .unwrap_or("Enter creates a new file | F1 Help | Esc cancels"),
                             )
                             .style(PANEL),
                             row(body, 1),
@@ -579,7 +583,12 @@ impl<S: ByteSource> Ui<S> {
             render_processing(frame, area);
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
-            browser.render(frame, area, self.editor.strings());
+            browser.render(
+                frame,
+                area,
+                self.editor.strings(),
+                &self.string_filter_history,
+            );
             return;
         }
         if let Some(Dialog::PeChecksum(dialog)) = &mut self.dialog {
@@ -610,7 +619,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
-            picker.render(frame, area, &self.extensions);
+            picker.render(frame, area, &self.extensions, &self.extension_path_history);
             return;
         }
         match self.dialog.as_ref() {
@@ -687,10 +696,10 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
-            Some(Dialog::Integer(input)) => input.render(frame, area),
-            Some(Dialog::IntegerChoice(index)) => {
-                super::integer_edit::render_choices(frame, area, *index)
+            Some(Dialog::Integer(input)) => {
+                input.render(frame, area, &self.integer_value_histories)
             }
+            Some(Dialog::IntegerChoice(choice)) => choice.render(frame, area),
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
@@ -951,6 +960,15 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if let Some(super::SaveDisplay::CopyPath(prompt)) = self.save_display.as_ref() {
+            let bindings = if prompt.has_caret() {
+                modal_keys::HELP_KEYS
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, area, bindings, Bar::Compact);
+            return;
+        }
         if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
             render_full_function_bar(frame, area, &[""; 12], &[]);
             return;
@@ -959,42 +977,24 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.editor.executable().is_some_and(pe_header::is_pe)
+            && self.render_analysis_functions(frame, area, dialog.page)
         {
-            let slots: Option<(&[&str], &[usize])> = match dialog.page {
-                super::AnalysisPage::Overview => {
-                    Some((&pe_header::SUMMARY_LABELS, pe_header::SUMMARY_UNAVAILABLE))
-                }
-                super::AnalysisPage::Regions => {
-                    Some((&pe_header::SECTION_LABELS, pe_header::SECTION_UNAVAILABLE))
-                }
-                _ => None,
-            };
-            if let Some((labels, disabled)) = slots {
-                render_function_slots(frame, area, labels, disabled);
-                return;
-            }
+            return;
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             modal_keys::render(frame, area, self.calculator.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
-            render_full_function_bar(
-                frame,
-                area,
-                &browser.function_labels(self.editor.strings()),
-                &[10],
-            );
+            browser.render_functions(frame, area);
             return;
         }
-        if matches!(self.dialog, Some(Dialog::Patches(_))) {
-            let mut labels = [""; 12];
-            if !self.patch_export_in_progress {
-                labels[0] = "Help";
-                labels[1] = "Export";
-            }
-            render_full_function_bar(frame, area, &labels, &[]);
+        if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
+            browser.render_functions(frame, area, self.patch_export_in_progress);
+            return;
+        }
+        if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {
+            input.render_functions(frame, area, self.editor.block_assembly_mode().is_some());
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
@@ -1016,6 +1016,19 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::BlockWrite(dialog)) = self.dialog.as_ref()
             && !self.export_in_progress
         {
+            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
+            return;
+        }
+        if let Some(Dialog::BlockRead(dialog)) = self.dialog.as_ref() {
+            let bindings = if self.import_in_progress {
+                &[]
+            } else {
+                dialog.functions()
+            };
+            modal_keys::render(frame, area, bindings, Bar::Compact);
+            return;
+        }
+        if let Some(Dialog::Extensions(dialog)) = self.dialog.as_ref() {
             modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
             return;
         }
@@ -1051,54 +1064,10 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::Extensions(_)) => Some([""; 10]),
-                Some(Dialog::Fill(input)) => Some(input.function_labels()),
-                Some(Dialog::Analysis(dialog))
-                    if dialog.page == super::AnalysisPage::Overview
-                        && self
-                            .editor
-                            .executable()
-                            .is_some_and(|image| image.ne.is_some()) =>
-                {
-                    Some(["", "", "", "GoHdr", "Entry", "SegTbl", "", "", "", ""])
-                }
-                Some(Dialog::Analysis(dialog))
-                    if dialog.page == super::AnalysisPage::Overview
-                        && self
-                            .editor
-                            .executable()
-                            .is_some_and(|image| image.netware.is_some()) =>
-                {
-                    Some(["", "", "", "", "Entry", "Exit", "", "", "", ""])
-                }
-                Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Overview => {
-                    self.editor
-                        .executable()
-                        .and_then(|image| image.dos)
-                        .map(|dos| {
-                            [
-                                "",
-                                if dos.overlay.is_some() { "GoOvr" } else { "" },
-                                "",
-                                if dos.load.len != 0 { "Image" } else { "" },
-                                "Entry",
-                                if dos.newer_header.is_some() {
-                                    "NewExe"
-                                } else {
-                                    ""
-                                },
-                                "",
-                                "",
-                                "",
-                                "GoHdr",
-                            ]
-                        })
-                }
                 Some(
                     Dialog::SearchNotice(_)
                     | Dialog::ReferenceMiss
                     | Dialog::Resize(_)
-                    | Dialog::BlockRead(_)
                     | Dialog::BlockTransfer(_),
                 ) => Some([""; 10]),
                 Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
@@ -1117,7 +1086,7 @@ impl<S: ByteSource> Ui<S> {
             match self.dialog.as_ref() {
                 Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Profiles => {
                     Some(
-                        " 0..6 / Arrows select | Enter apply | L/B/E endian | R raw | V base | Esc ",
+                        " 0..6 select | Enter apply | L/B/E endian | R raw | V base | F1 Help | Esc ",
                     )
                 }
                 Some(Dialog::Analysis(dialog)) if dialog.page.is_symbols() => {
@@ -1679,9 +1648,12 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
     )
     .content;
 
-    let alternate = search
+    let mut alternate = search
         .alternate_input()
         .unwrap_or_else(|_| "<unavailable>".into());
+    if search.field == SearchField::Text && !alternate.is_empty() {
+        alternate.push(' ');
+    }
     let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };
     for (index, field, label) in [
@@ -1721,29 +1693,6 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
 
     if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {
         frame.render_widget(Paragraph::new(error).style(panel), row(content, 1));
-    }
-}
-
-pub(super) fn render_patterned_field(
-    frame: &mut Frame<'_>,
-    field: Rect,
-    input: &str,
-    style: Style,
-    active: bool,
-) {
-    if field.width == 0 {
-        return;
-    }
-    let entry = escaped_text(input);
-    let tail = visible_tail(&entry, field.width.saturating_sub(u16::from(active)));
-    let width = Span::raw(tail).width() as u16;
-    let fill = "░".repeat(usize::from(field.width - width));
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![Span::raw(tail), Span::raw(fill)])).style(style),
-        field,
-    );
-    if active {
-        frame.set_cursor_position((field.x + width, field.y));
     }
 }
 

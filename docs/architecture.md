@@ -361,16 +361,43 @@ keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
-against the active document state. The modifier bar and the executable
-index use that resolver. The regular document bar uses the plain layer.
+against the active document state. The modifier bar, executable index, and
+document Help use that resolver. Help places current labels and availability
+in the established function-key rows. Space on an available row calls the
+document's function-key dispatch after closing Help. The regular document bar
+uses the plain layer.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
+The catalog and function-key resolver use the same frontend commands for
+Help, mode selection, interactive Goto and Search, headers and decoder
+controls, the insert prompt, Quit, and Text presentation controls. Editor
+state determines availability before the terminal performs the interaction.
+Numeric editing uses the editor's transaction guard in the catalog and the
+function-key resolver. A numeric field and a named integer write use the same
+native dispatch. It clears a pending Hex digit only after a change to the
+document generation.
+Reference search and instruction editing use the editor's context checks
+for catalog rows, function keys, and dispatch. The availability check uses
+cached analysis. Dispatch refreshes metadata and validates file reads when
+it starts a scan or opens an instruction.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
 export dialogs supply their function slots and local key actions from the
-same bindings. A nested Help or history panel controls its own keys and
-hides the underlying bar when those commands are unavailable.
+same bindings. Files, History, Search, Strings, portable extensions, block
+export, patch review, and the PE summary and section table use the current
+dialog's bindings for the bar, key dispatch, and executable Help rows. DOS, NE,
+and NetWare header actions use the same bindings, including modified keys
+that can also run from Help. The two Text table pickers, Code assembler, and
+integer editors resolve their existing Help function rows from their current
+bindings in place. Space on an available Help row submits that binding to the
+parent dialog. Enter and Esc close Help. A nested Help or history panel
+controls its own input and suppresses the underlying field's caret and
+function bar while it owns focus. Paste in a panel without an active field
+leaves the covered draft and pending Hex digit intact.
+Native structural confirmations and macro management use informational Help.
+Closing it keeps the original confirmation or step selection so the parent
+dialog still receives the explicit confirmation or modification key.
 
 The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed
@@ -387,11 +414,16 @@ The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. On Unix, the adapter
 also releases modes before job-control suspension and reenters them on resume.
+On supported Unix terminals, the guard honors the modes reported by the
+startup probe. It leaves an inherited alternate buffer active and restores
+mouse reporting or coordinate settings that it temporarily replaces.
 While a file or scan worker is pending, its event loop polls through the same
 guard and redraws the terminal after resume. Termination signals let the session
 unwind before exiting. Never require
 global keyboard monitoring to make an SSH session usable. The Windows input adapter
 reads standalone modifier transitions from the attached console's input queue.
+When the console supports VT input, it also reassembles paste frames from
+that queue before any part of the payload can be dispatched as a key.
 VT transports can open the same command layers through contextual Help.
 Mouse hit targets come from the byte and instruction cells of the last rendered
 viewport. The native adapter translates them to the shared navigation and
@@ -441,7 +473,9 @@ the character cells from its last completed terminal frame before opening the
 output prompt. Both frontends apply the shared fixed-width CP437 body encoder
 to a single displayed frame. The browser rejects an outdated frame identifier
 and offers a local download. The native prompt owns file confirmation and offers
-a separate full-frame UTF-8 export. The core keeps document and command state
+a separate full-frame UTF-8 export. F2 and the export Help switch between
+formats for the same captured frame. Help and overwrite confirmation keep the
+underlying dialog caret hidden. The core keeps document and command state
 independent of the displayed frame.
 
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated

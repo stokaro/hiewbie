@@ -5,7 +5,7 @@ use crate::event::{
     MediaKeyCode, ModifierKeyCode, MouseButton, MouseEvent, MouseEventKind,
 };
 
-use super::super::super::InternalEvent;
+use crate::event::InternalEvent;
 
 // Event parsing
 //
@@ -21,6 +21,16 @@ use super::super::super::InternalEvent;
 
 fn could_not_parse_event_error() -> io::Error {
     io::Error::new(io::ErrorKind::Other, "Could not parse an event.")
+}
+
+#[cfg(unix)]
+fn raw_mode_enabled() -> bool {
+    crate::terminal::sys::is_raw_mode_enabled()
+}
+
+#[cfg(windows)]
+fn raw_mode_enabled() -> bool {
+    true
 }
 
 pub(crate) fn parse_event(
@@ -96,9 +106,9 @@ pub(crate) fn parse_event(
         // newlines as input is because the terminal converts \r into \n for us. When we
         // enter raw mode, we disable that, so \n no longer has any meaning - it's better to
         // use Ctrl+J. Waiting to handle it here means it gets picked up later
-        b'\n' if !crate::terminal::sys::is_raw_mode_enabled() => Ok(Some(InternalEvent::Event(
-            Event::Key(KeyCode::Enter.into()),
-        ))),
+        b'\n' if !raw_mode_enabled() => Ok(Some(InternalEvent::Event(Event::Key(
+            KeyCode::Enter.into(),
+        )))),
         b'\t' => Ok(Some(InternalEvent::Event(Event::Key(KeyCode::Tab.into())))),
         b'\x7F' => Ok(Some(InternalEvent::Event(Event::Key(
             KeyCode::Backspace.into(),
@@ -180,6 +190,8 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
         b'?' => match buffer[buffer.len() - 1] {
             b'u' => return parse_csi_keyboard_enhancement_flags(buffer),
             b'c' => return parse_csi_primary_device_attributes(buffer),
+            #[cfg(unix)]
+            b'y' => return parse_private_mode_status(buffer),
             _ => None,
         },
         b'0'..=b'9' => {
@@ -211,6 +223,24 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
     };
 
     Ok(input_event.map(InternalEvent::Event))
+}
+
+#[cfg(unix)]
+fn parse_private_mode_status(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
+    let invalid = could_not_parse_event_error;
+    let (number, status) = std::str::from_utf8(buffer)
+        .ok()
+        .and_then(|reply| reply.strip_prefix("\x1b[?")?.strip_suffix("$y"))
+        .and_then(|reply| reply.split_once(';'))
+        .ok_or_else(invalid)?;
+    let number = number.parse::<u16>().map_err(|_| invalid())?;
+    let enabled = match status {
+        "1" | "3" => Some(true),
+        "2" | "4" => Some(false),
+        "0" => None,
+        _ => return Err(invalid()),
+    };
+    Ok(Some(InternalEvent::PrivateModeStatus(number, enabled)))
 }
 
 pub(crate) fn next_parsed<T>(iter: &mut dyn Iterator<Item = &str>) -> io::Result<T>
@@ -549,7 +579,7 @@ pub(crate) fn parse_csi_u_encoded_key_code(buffer: &[u8]) -> io::Result<Option<I
                     // newlines as input is because the terminal converts \r into \n for us. When we
                     // enter raw mode, we disable that, so \n no longer has any meaning - it's better to
                     // use Ctrl+J. Waiting to handle it here means it gets picked up later
-                    '\n' if !crate::terminal::sys::is_raw_mode_enabled() => KeyCode::Enter,
+                    '\n' if !raw_mode_enabled() => KeyCode::Enter,
                     '\t' => {
                         if modifiers.contains(KeyModifiers::SHIFT) {
                             KeyCode::BackTab

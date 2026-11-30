@@ -41,7 +41,7 @@ pub use command::{
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
     FileNavigation, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
     NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
-    ScriptStep, ViewMode, command_info, resolve_command,
+    ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

@@ -1,18 +1,40 @@
 //! Keyboard fallback for the versioned application command schema.
 
-use hiewbie_core::{ByteSource, COMMANDS, Command, CommandInfo, ViewMode, resolve_command};
+use hiewbie_core::{
+    ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, command_info,
+    resolve_command,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 use serde_json::Map;
 
-use super::field::{Field, check_paste};
+use super::field::{History, TextField};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
-use super::{Dialog, Help, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 
-const FILTER_LIMIT: usize = 80;
-const ARGUMENT_LIMIT: usize = 32 * 1024;
+#[derive(Default)]
+pub(super) struct CommandHistory {
+    filters: History<String>,
+    arguments: History<AcceptedArguments>,
+}
+
+#[derive(PartialEq)]
+struct AcceptedArguments {
+    id: &'static str,
+    json: String,
+}
+
+impl CommandHistory {
+    fn arguments_for(&self, id: &str) -> History<String> {
+        let mut history = History::default();
+        for entry in self.arguments.iter().rev().filter(|entry| entry.id == id) {
+            history.remember(entry.json.clone());
+        }
+        history
+    }
+}
 
 pub(super) enum IndexReturn {
     Help(Help),
@@ -30,9 +52,11 @@ impl IndexReturn {
 
 pub(super) struct CommandIndex {
     origin: IndexReturn,
-    filter: Field<char>,
+    filter: TextField,
     selected: usize,
-    arguments: Option<Field<char>>,
+    arguments: Option<TextField>,
+    argument_choices: History<String>,
+    pub(super) help: Option<Help>,
     error: Option<String>,
 }
 
@@ -40,50 +64,50 @@ impl CommandIndex {
     pub(super) fn new(origin: IndexReturn) -> Self {
         Self {
             origin,
-            filter: Field::default(),
+            filter: TextField::command_filter(),
             selected: 0,
             arguments: None,
+            argument_choices: History::default(),
+            help: None,
             error: None,
         }
     }
 
     fn entries(&self) -> impl Iterator<Item = &'static CommandInfo> + Clone + use<> {
         let filter = self.filter.text().to_ascii_lowercase();
-        COMMANDS
-            .iter()
-            .filter(move |info| info.id.contains(&filter))
+        command_info(&filter).into_iter().chain(
+            COMMANDS
+                .iter()
+                .filter(move |info| info.id != filter && info.id.contains(&filter)),
+        )
     }
 
-    pub(super) fn paste_limit(&self) -> usize {
-        if self.arguments.is_some() {
-            ARGUMENT_LIMIT
-        } else {
-            FILTER_LIMIT
-        }
+    fn active_field(&self) -> &TextField {
+        self.arguments.as_ref().unwrap_or(&self.filter)
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        let field = self.active_field();
+        (self.help.is_none() && !field.browsing_history()).then(|| field.limit())
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        let limit = self.paste_limit();
-        self.error = data
-            .and_then(|text| {
-                check_paste(text, limit)?;
-                if let Some(arguments) = &mut self.arguments {
-                    arguments.put_text(text, limit)
-                } else {
-                    self.filter.put_text(text, limit)?;
-                    self.selected = 0;
-                    Ok(())
-                }
-            })
-            .err()
-            .map(str::to_owned);
+        if self.paste_limit().is_none() {
+            return;
+        }
+        let previous_filter = self.filter.text();
+        let field = self.arguments.as_mut().unwrap_or(&mut self.filter);
+        self.error = field.paste(data).err().map(str::to_owned);
+        if self.filter.text() != previous_filter {
+            self.selected = 0;
+        }
     }
 
     fn arguments(&self) -> Result<Map<String, serde_json::Value>, String> {
         let text = self
             .arguments
             .as_ref()
-            .map_or_else(String::new, Field::text);
+            .map_or_else(String::new, TextField::text);
         if text.trim().is_empty() {
             Ok(Map::new())
         } else {
@@ -92,24 +116,47 @@ impl CommandIndex {
         }
     }
 
-    fn edit(&mut self, key: KeyEvent) {
-        let limit = self.paste_limit();
-        let field = self.arguments.as_mut().unwrap_or(&mut self.filter);
-        if !field.edits(key)
-            && let KeyCode::Char(ch) = key.code
-            && (key.modifiers - KeyModifiers::SHIFT).is_empty()
-            && !unsafe_terminal_character(ch)
-        {
-            self.error = field.type_char(ch, limit).err().map(str::to_owned);
+    fn history_key(&mut self, key: KeyEvent, history: &CommandHistory) -> bool {
+        if let Some(arguments) = &mut self.arguments {
+            return arguments.history_key(key, &self.argument_choices);
         }
-        if self.arguments.is_none() {
-            self.selected = 0;
+        self.filter.history_key(key, &history.filters)
+    }
+
+    fn edit(&mut self, key: KeyEvent) {
+        let field = self.arguments.as_mut().unwrap_or(&mut self.filter);
+        self.error = field.edit(key).err().map(str::to_owned);
+    }
+
+    fn remember(&self, history: &mut CommandHistory, id: &'static str) {
+        self.filter.remember(&mut history.filters);
+        if let Some(arguments) = &self.arguments
+            && !arguments.is_empty()
+        {
+            history.arguments.remember(AcceptedArguments {
+                id,
+                json: arguments.text(),
+            });
         }
     }
 }
 
 impl<S: ByteSource> Ui<S> {
     fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
+        if let Ok(command) = resolve_command(id, &Map::new()) {
+            match command {
+                Command::ViewControl(control) => {
+                    return self.editor.view_control_unavailable(control);
+                }
+                Command::FindReferences
+                | Command::NextReference
+                | Command::OpenAssembly
+                | Command::NopInstruction => {
+                    return self.editor.analysis_command_unavailable(command);
+                }
+                _ => {}
+            }
+        }
         let editing = self.editor.is_editing();
         let current_view = self.editor.mode();
         let fixed_block = self
@@ -117,6 +164,7 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking);
         match id {
+            "edit.open-integer" | "edit.write-integer" => self.integer_edit_unavailable(),
             "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
             "edit.begin" if editing => Some("An edit transaction is already active"),
             "edit.begin" | "edit.insert-fill" | "block.delete" | "block.copy" | "block.move"
@@ -133,16 +181,10 @@ impl<S: ByteSource> Ui<S> {
             | "edit.delete-bytes"
             | "edit.truncate"
             | "edit.discard"
-            | "edit.write-integer"
             | "file.save"
                 if !editing =>
             {
                 Some("Begin an edit transaction first")
-            }
-            "edit.open-assembly" | "edit.nop-instruction"
-                if !editing || current_view != ViewMode::Code =>
-            {
-                Some("Available during Decode editing")
             }
             "file.browse"
             | "file.history"
@@ -185,12 +227,35 @@ impl<S: ByteSource> Ui<S> {
         mut index: Box<CommandIndex>,
         key: KeyEvent,
     ) -> UiAction {
+        let Some(key) = Help::route_key(&mut index.help, key) else {
+            self.dialog = Some(Dialog::CommandIndex(index));
+            return UiAction::Continue;
+        };
+        let previous_filter = index.filter.text();
+        if index.history_key(key, &self.command_index_history) {
+            if index.filter.text() != previous_filter {
+                index.selected = 0;
+            }
+            self.dialog = Some(Dialog::CommandIndex(index));
+            return UiAction::Continue;
+        }
+        if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+            let topic = if index.arguments.is_some() {
+                HelpTopic::CommandArguments
+            } else {
+                HelpTopic::CommandFilter
+            };
+            index.help = Some(Help::new(topic));
+            self.dialog = Some(Dialog::CommandIndex(index));
+            return UiAction::Continue;
+        }
         index.error = None;
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if index.arguments.take().is_none() {
                 self.dialog = Some(index.origin.restore());
                 return UiAction::Continue;
             }
+            index.argument_choices = History::default();
         } else {
             match (key.code, key.modifiers, index.arguments.is_none()) {
                 (KeyCode::Up, KeyModifiers::NONE, true) => {
@@ -205,7 +270,9 @@ impl<S: ByteSource> Ui<S> {
                         if let Some(reason) = self.catalog_unavailable(info.id) {
                             index.error = Some(reason.to_owned());
                         } else if !info.arguments.is_empty() && index.arguments.is_none() {
-                            index.arguments = Some(Field::new(vec!['{', '}']));
+                            index.arguments = Some(TextField::command_arguments());
+                            index.argument_choices =
+                                self.command_index_history.arguments_for(info.id);
                         } else {
                             let result = index.arguments().and_then(|arguments| {
                                 let command = resolve_command(info.id, &arguments)
@@ -213,7 +280,10 @@ impl<S: ByteSource> Ui<S> {
                                 self.run_index_command(command)
                             });
                             match result {
-                                Ok(action) => return action,
+                                Ok(action) => {
+                                    index.remember(&mut self.command_index_history, info.id);
+                                    return action;
+                                }
                                 Err(error) => index.error = Some(error),
                             }
                         }
@@ -221,6 +291,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 _ => index.edit(key),
             }
+        }
+        if index.filter.text() != previous_filter {
+            index.selected = 0;
         }
         self.dialog = Some(Dialog::CommandIndex(index));
         UiAction::Continue
@@ -233,8 +306,11 @@ impl<S: ByteSource> Ui<S> {
                 Command::DiscardEdit
                     | Command::RestoreByte
                     | Command::RestorePreviousByte
+                    | Command::OpenIntegerEdit(_)
+                    | Command::WriteInteger { .. }
                     | Command::ExportScreen
                     | Command::OpenCalculator
+                    | Command::ViewControl(ViewControl::Help | ViewControl::Insert)
             )
         {
             return Err("Complete the pending Hex byte or use Backspace in the editor".into());
@@ -262,6 +338,7 @@ impl<S: ByteSource> Ui<S> {
                         "{verb} {length:X}h bytes at {:X}h?",
                         self.editor.cursor().get()
                     ),
+                    help: None,
                 }));
                 UiAction::Continue
             }
@@ -300,7 +377,7 @@ impl<S: ByteSource> Ui<S> {
                 frame,
                 Rect::new(field_line.x + 7, field_line.y, field_line.width - 7, 1),
                 &field.text(),
-                Some(field.caret()),
+                field.active_caret(),
                 FOCUSED_ROW,
                 false,
             );
@@ -352,14 +429,21 @@ impl<S: ByteSource> Ui<S> {
             );
         }
         let hints = if index.arguments.is_some() {
-            "Enter Run  Esc Back"
+            "F1 Help  PgDn History  Enter Run  Esc Back"
         } else {
-            "Type to filter  ↑/↓ Select  Enter Open or Run  Esc Back"
+            "F1 Help  ↑/↓ Select  PgDn History  Enter Open or Run  Esc Back"
         };
         frame.render_widget(
             Paragraph::new(hints).style(PANEL),
             row(body, body.height - 1),
         );
+        if let Some(arguments) = &index.arguments {
+            arguments.render_history(frame, area, &index.argument_choices);
+        } else {
+            index
+                .filter
+                .render_history(frame, area, &self.command_index_history.filters);
+        }
         surface.close
     }
 }

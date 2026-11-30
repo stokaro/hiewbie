@@ -12,12 +12,13 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::field::{FileField, History};
+use super::field::{History, TextField};
+use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
 };
-use super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::hiew_xlt::TextTables;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -38,8 +39,8 @@ pub(super) enum BlockField {
 
 pub(super) struct BlockWrite {
     range: FileRange,
-    file: FileField,
-    offset: FileField,
+    file: TextField,
+    offset: TextField,
     pub(super) focus: BlockField,
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
@@ -48,18 +49,28 @@ pub(super) struct BlockWrite {
     pub(super) pointer: ListPointer,
     table_accepted: bool,
     confirming: bool,
+    pub(super) help: Option<Help>,
 }
 
-const OUTPUT_KEYS: &[super::modal_keys::Binding<()>] =
-    &[super::modal_keys::Binding::new(9, "Files", ())
-        .disabled_if(true, "Type the output file path directly")];
+const OUTPUT_KEYS: &[Binding<()>] = &[
+    Binding::new(1, "Help", ()),
+    Binding::new(9, "Files", ())
+        .documented("Choose an output file")
+        .disabled_if(true, "Type the output file path directly"),
+];
 
 impl BlockWrite {
-    pub(super) fn functions(&self) -> &'static [super::modal_keys::Binding<()>] {
-        if self.focus == BlockField::File && self.has_caret() {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.help.is_some()
+            || self
+                .focused_input()
+                .is_some_and(|(input, _)| input.browsing_history())
+        {
+            &[]
+        } else if self.focus == BlockField::File {
             OUTPUT_KEYS
         } else {
-            &[]
+            HELP_KEYS
         }
     }
 
@@ -70,8 +81,8 @@ impl BlockWrite {
         };
         Self {
             range,
-            file: FileField::path(),
-            offset: FileField::number(),
+            file: TextField::path(),
+            offset: TextField::number(),
             focus: BlockField::File,
             message,
             tables,
@@ -80,6 +91,7 @@ impl BlockWrite {
             pointer: ListPointer::default(),
             table_accepted: false,
             confirming: false,
+            help: None,
         }
     }
 
@@ -100,7 +112,8 @@ impl BlockWrite {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        !self.confirming
+        self.help.is_none()
+            && !self.confirming
             && self
                 .focused_input()
                 .is_some_and(|(input, _)| !input.browsing_history())
@@ -259,7 +272,7 @@ impl BlockWrite {
         })
     }
 
-    fn focused_input(&self) -> Option<(&FileField, usize)> {
+    fn focused_input(&self) -> Option<(&TextField, usize)> {
         match self.focus {
             BlockField::File => Some((&self.file, 0)),
             BlockField::Offset => Some((&self.offset, 1)),
@@ -267,7 +280,7 @@ impl BlockWrite {
         }
     }
 
-    fn input(&mut self) -> Option<(&mut FileField, usize)> {
+    fn input(&mut self) -> Option<(&mut TextField, usize)> {
         match self.focus {
             BlockField::File => Some((&mut self.file, 0)),
             BlockField::Offset => Some((&mut self.offset, 1)),
@@ -308,6 +321,10 @@ impl BlockWrite {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn block_write_key(&mut self, mut dialog: BlockWrite, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::BlockWrite(dialog));
+            return UiAction::Continue;
+        };
         dialog.pointer.reset();
         if !dialog.confirming
             && let Some((input, index)) = dialog.input()
@@ -328,8 +345,20 @@ impl<S: ByteSource> Ui<S> {
             self.notice("Block export dialog canceled");
             return UiAction::Continue;
         }
-        if let Some(Err(reason)) = super::modal_keys::action(dialog.functions(), key) {
-            dialog.message = Some(reason.into());
+        if let Some(command) = modal_keys::action(dialog.functions(), key) {
+            match command {
+                Ok(()) => {
+                    let topic = if dialog.confirming {
+                        HelpTopic::BlockWriteReplace
+                    } else if dialog.choosing_table() {
+                        HelpTopic::BlockWriteFormat
+                    } else {
+                        HelpTopic::BlockWrite
+                    };
+                    dialog.help = Some(Help::new(topic).with_bindings(dialog.functions()));
+                }
+                Err(reason) => dialog.message = Some(reason.into()),
+            }
             self.dialog = Some(Dialog::BlockWrite(dialog));
             return UiAction::Continue;
         }

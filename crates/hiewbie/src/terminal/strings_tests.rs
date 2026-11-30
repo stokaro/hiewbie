@@ -19,7 +19,9 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
         .unwrap();
     let original = screen(&mut ui, 80, 25);
     open(&mut ui);
-    assert!(screen(&mut ui, 80, 25).contains("Scanning"));
+    let scanning = screen(&mut ui, 80, 25);
+    assert!(scanning.contains("Scanning"));
+    assert!(scanning.lines().last().unwrap().contains("9Filter"));
     finish(&mut ui);
     let result = screen(&mut ui, 80, 25);
     assert!(result.contains("╔"));
@@ -39,6 +41,34 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
     assert_eq!(screen(&mut ui, 80, 25), selected);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
+    let mut ui = ui(b"xx\0first-name\0second-name\0");
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(1));
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[Strings]"));
+    assert!(help.contains("String-list export is planned"));
+
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "first*");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("1 string  end"));
+    assert!(result.contains("first-name"));
+    assert!(!result.contains("second-name"));
+    assert_eq!(ui.editor.cursor().get(), 0);
     assert!(!ui.editor.document().is_dirty());
 }
 
@@ -74,6 +104,32 @@ fn strings_filter_and_type_are_transactional_and_have_safe_resize() {
     assert!(!result.contains("00000001"));
     assert!(!result.contains("CP437  word!"));
     assert!(!ui.has_input_caret());
+
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::PageUp);
+    ui.paste("word*");
+    ui.paste("\x1b[21~\r");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    ui.paste("ignored");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("word*"));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.strings_scanning());
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("Caf?"));
+    key(&mut ui, KeyCode::PageUp);
+    ui.paste("word*");
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    let result = screen(&mut ui, 80, 25);
+    assert!(result.contains("CP437  word!"));
+    assert!(!result.contains("CP437  Café"));
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

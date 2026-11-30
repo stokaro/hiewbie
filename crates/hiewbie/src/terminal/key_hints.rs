@@ -1,5 +1,6 @@
 use hiewbie_core::{
-    BlockTransfer, ByteSource, Command, CursorOffsetMenu, FileNavigation, IntegerEditor, ViewMode,
+    BlockTransfer, ByteSource, Command, CursorOffsetMenu, FileNavigation, IntegerEditor,
+    ViewControl, ViewMode,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -22,6 +23,17 @@ enum Layer {
 }
 
 impl Layer {
+    const ALL: [Self; 4] = [Self::Plain, Self::Shift, Self::Control, Self::Alt];
+
+    const fn modifiers(self) -> KeyModifiers {
+        match self {
+            Self::Plain => KeyModifiers::NONE,
+            Self::Shift => KeyModifiers::SHIFT,
+            Self::Control => KeyModifiers::CONTROL,
+            Self::Alt => KeyModifiers::ALT,
+        }
+    }
+
     fn from_modifiers(modifiers: KeyModifiers) -> Option<Self> {
         match modifiers {
             KeyModifiers::SHIFT => Some(Self::Shift),
@@ -53,29 +65,14 @@ impl Layer {
 #[derive(Clone, Copy)]
 enum Action {
     Dispatch(Command),
-    Help,
-    Modes,
-    Prompt(PromptKind),
     BeginEdit,
     RestoreByte,
-    OpenSearch,
-    OpenHeader,
     Update,
     Truncate,
-    Quit,
-    TextWrap,
-    TextLineFeed,
-    TextTables,
     Unavailable,
-    Profiles,
-    Bitness,
-    Insert,
     DeleteBlock,
     Transfer(BlockTransfer),
     FillBlock,
-    RepeatSearch,
-    TextEncoding,
-    TextTabs,
 }
 
 #[derive(Clone, Copy)]
@@ -224,12 +221,30 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn view_binding(&self, label: &'static str, control: ViewControl) -> Binding {
+        let mut binding = Binding::command(label, Command::ViewControl(control));
+        binding.unavailable = self.editor.view_control_unavailable(control);
+        binding
+    }
+
+    fn integer_binding(&self, label: &'static str, editor: IntegerEditor) -> Binding {
+        let mut binding = Binding::command(label, Command::OpenIntegerEdit(editor));
+        binding.unavailable = self.integer_edit_unavailable();
+        binding
+    }
+
+    fn analysis_binding(&self, label: &'static str, command: Command) -> Binding {
+        let mut binding = Binding::command(label, command);
+        binding.unavailable = self.editor.analysis_command_unavailable(command);
+        binding
+    }
+
     fn document_binding(&self, slot: u8) -> Option<Binding> {
         use Action::*;
 
         let mode = self.editor.mode();
         if slot == 1 {
-            return Some(Binding::new("Help", "Open contextual Help", Help));
+            return Some(self.view_binding("Help", ViewControl::Help));
         }
         if slot == 11 {
             return Some(Binding::command("Hem", Command::OpenExtensions));
@@ -240,7 +255,7 @@ impl<S: ByteSource> Ui<S> {
 
         let text = mode == ViewMode::Text;
         Some(match slot {
-            2 if text => Binding::new(self.text_wrap_label(), "Toggle line wrapping", TextWrap),
+            2 if text => self.view_binding(self.text_wrap_label(), ViewControl::TextWrap),
             2 => {
                 let binding = Binding::command("PutBlk", Command::ExportBlock);
                 if self
@@ -263,34 +278,22 @@ impl<S: ByteSource> Ui<S> {
                     binding
                 }
             }
-            4 => Binding::new("Mode", "Choose Text, Hex, or Decode", Modes),
-            5 => Binding::new("Goto", "Open the address prompt", Prompt(PromptKind::Goto)),
-            6 if text => Binding::new("LnFeed", "Choose the line delimiter", TextLineFeed),
+            4 => self.view_binding("Mode", ViewControl::Mode),
+            5 => self.view_binding("Goto", ViewControl::Goto),
+            6 if text => self.view_binding("LnFeed", ViewControl::TextLineFeed),
             6 => {
                 let label = if mode == ViewMode::Code {
                     "Refer"
                 } else {
                     "DatRef"
                 };
-                let binding = Binding::command(label, Command::FindReferences);
-                if self.editor.document().is_empty() {
-                    binding.disabled("The document is empty")
-                } else if !self
-                    .editor
-                    .decode_context()
-                    .mode
-                    .is_some_and(|profile| profile.is_x86())
-                {
-                    binding.disabled("Reference search requires an x86 profile")
-                } else {
-                    binding
-                }
+                self.analysis_binding(label, Command::FindReferences)
             }
-            7 => Binding::new("Search", "Open the pattern prompt", OpenSearch),
-            8 if text => Binding::new("Table", "Choose a display translation table", TextTables),
-            8 => Binding::new("Header", "Inspect the executable", OpenHeader),
+            7 => self.view_binding("Search", ViewControl::Search),
+            8 if text => self.view_binding("Table", ViewControl::TextTables),
+            8 => self.view_binding("Header", ViewControl::Header),
             9 => Binding::command("Files", Command::BrowseFiles),
-            10 => Binding::new("Quit", "Exit while keeping the modification time", Quit),
+            10 => self.view_binding("Quit", ViewControl::Quit),
             12 if !text => Binding::unavailable("Names", "The names manager is not implemented"),
             _ => return None,
         })
@@ -299,21 +302,8 @@ impl<S: ByteSource> Ui<S> {
     fn edit_binding(&self, slot: u8, mode: ViewMode) -> Option<Binding> {
         use Action::*;
 
-        let assembly = Binding::command("Asm", Command::OpenAssembly);
         Some(match slot {
-            2 if mode == ViewMode::Code => {
-                let context = self.editor.decode_context();
-                if context.endian == hiewbie_core::formats::Endian::Little
-                    && context.mode.is_some_and(|profile| {
-                        profile.is_x86()
-                            || profile == hiewbie_core::instructions::DecodeMode::Aarch64
-                    })
-                {
-                    assembly
-                } else {
-                    assembly.disabled("Assembly requires little-endian x86 or AArch64")
-                }
-            }
+            2 if mode == ViewMode::Code => self.analysis_binding("Asm", Command::OpenAssembly),
             3 => Binding::new(
                 if mode == ViewMode::Text {
                     "Rest"
@@ -329,12 +319,7 @@ impl<S: ByteSource> Ui<S> {
                     5 => ("Word", IntegerEditor::WordBits),
                     _ => ("Dword", IntegerEditor::DwordBits),
                 };
-                let binding = Binding::command(label, Command::OpenIntegerEdit(editor));
-                if mode == ViewMode::Hex {
-                    binding
-                } else {
-                    binding.disabled("Available in Hex edit mode")
-                }
+                self.integer_binding(label, editor)
             }
             7 if mode != ViewMode::Text => {
                 Binding::unavailable("Crypt", "Block encryption is not implemented here")
@@ -373,11 +358,11 @@ impl<S: ByteSource> Ui<S> {
         let mode = self.editor.mode();
         let non_text = mode != ViewMode::Text;
         let mut binding = match (layer, slot) {
-            (Shift, 1) if !editing => Binding::new("Profil", "Choose a decoder profile", Profiles),
+            (Shift, 1) if !editing => self.view_binding("Profil", ViewControl::Profiles),
             (Shift, 2) if !editing && non_text => {
                 Binding::new("DelBlk", "Delete the marked block", DeleteBlock)
             }
-            (Shift, 3) if non_text => Binding::new("Insert", "Insert bytes at the cursor", Insert),
+            (Shift, 3) if non_text => self.view_binding("Insert", ViewControl::Insert),
             (Shift, 5) if !editing && non_text => Binding::new(
                 "CpyBlk",
                 "Copy the marked block",
@@ -388,9 +373,7 @@ impl<S: ByteSource> Ui<S> {
                 "Move the marked block",
                 Transfer(BlockTransfer::Move),
             ),
-            (Shift, 7) if !editing => {
-                Binding::new("NextSr", "Repeat the last search", RepeatSearch)
-            }
+            (Shift, 7) if !editing => self.view_binding("NextSr", ViewControl::RepeatSearch),
             (Shift, 9) if !editing && non_text => Binding::command(
                 "OffTbl",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Table),
@@ -403,17 +386,17 @@ impl<S: ByteSource> Ui<S> {
                 "Jump",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
             ),
-            (Control, 1) if !editing => Binding::new("OpSize", "Cycle x86 decoding width", Bitness),
+            (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 5) => Binding::command("Base", Command::OpenDisplayBase),
             (Control, 6) if self.text_navigation() => {
-                Binding::new("Tab", "Toggle tab expansion", TextTabs)
+                self.view_binding("Tab", ViewControl::TextTabs)
             }
             (Control, 6) if self.code_navigation() => {
-                Binding::command("NextRf", Command::NextReference)
+                self.analysis_binding("NextRf", Command::NextReference)
             }
             (Control, 8) if self.text_navigation() => {
-                Binding::new("Encode", "Choose the Text encoding", TextEncoding)
+                self.view_binding("Encode", ViewControl::TextEncoding)
             }
             (Control, 9) if !editing => {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
@@ -430,7 +413,7 @@ impl<S: ByteSource> Ui<S> {
                 Binding::command("Global", Command::ToggleFileOffsets)
             }
             (Alt, 2) if editing && mode == ViewMode::Code => {
-                Binding::command("Nop", Command::NopInstruction)
+                self.analysis_binding("Nop", Command::NopInstruction)
             }
             (Alt, 2) if !editing && non_text => {
                 Binding::new("FilBlk", "Fill the marked block", FillBlock)
@@ -441,7 +424,7 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     ("Qword", IntegerEditor::QwordValue)
                 };
-                Binding::command(label, Command::OpenIntegerEdit(editor))
+                self.integer_binding(label, editor)
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 9) if self.code_navigation() => {
@@ -449,18 +432,8 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => return None,
         };
-        binding.unavailable = match binding.action {
-            Bitness if mode != ViewMode::Code => Some("Available in Code view"),
-            Bitness
-                if !self
-                    .editor
-                    .decode_context()
-                    .mode
-                    .is_some_and(|mode| mode.is_x86()) =>
-            {
-                Some("Available for x86")
-            }
-            Insert | FillBlock | DeleteBlock | Transfer(_) if self.editor.is_read_only() => {
+        binding.unavailable = binding.unavailable.or(match binding.action {
+            FillBlock | DeleteBlock | Transfer(_) if self.editor.is_read_only() => {
                 Some("The document is read-only")
             }
             FillBlock | DeleteBlock | Transfer(_)
@@ -479,7 +452,7 @@ impl<S: ByteSource> Ui<S> {
                 Some("The document is read-only")
             }
             _ => None,
-        };
+        });
         Some(binding)
     }
 
@@ -508,18 +481,46 @@ impl<S: ByteSource> Ui<S> {
         }
         match binding.action {
             Action::Dispatch(command) => self.dispatch(command),
-            Action::Help => {
+            Action::BeginEdit => self.begin_edit(),
+            Action::RestoreByte => self.restore_edit_byte(false),
+            Action::Update => self.save(),
+            Action::Truncate => self.confirm_truncate(),
+            Action::DeleteBlock => self.confirm_delete_block(),
+            Action::Transfer(kind) => self.confirm_block_transfer(kind),
+            Action::FillBlock => self.open_fill(),
+            Action::Unavailable => UiAction::Continue,
+        }
+    }
+
+    pub(super) fn run_view_control(&mut self, control: ViewControl) -> UiAction {
+        use ViewControl::*;
+
+        match control {
+            Help => {
+                if self.text_navigation() {
+                    self.prepare_text_options();
+                }
                 let topic = if self.editor.is_editing() {
                     HelpTopic::Edit(self.editor.mode())
                 } else {
                     HelpTopic::View(self.editor.mode())
                 };
-                self.dialog = Some(Dialog::Help(
-                    Help::new(topic).with_jump_table(self.editor.jump_table()),
-                ));
-                UiAction::Continue
+                let bindings = Layer::ALL.into_iter().flat_map(|layer| {
+                    self.layer_bindings(layer).map(move |(slot, binding)| {
+                        super::modal_keys::HelpBinding {
+                            key: KeyEvent::new(KeyCode::F(slot), layer.modifiers()),
+                            label: binding.label,
+                            description: binding.description(),
+                            available: binding.unavailable.is_none(),
+                        }
+                    })
+                });
+                let help = super::Help::new(topic)
+                    .with_jump_table(self.editor.jump_table())
+                    .with_function_rows(bindings);
+                self.dialog = Some(Dialog::Help(help));
             }
-            Action::Modes => {
+            Mode => {
                 let selected = match self.editor.mode() {
                     ViewMode::Text => ModeChoice::Text,
                     ViewMode::Hex => ModeChoice::Hex,
@@ -529,58 +530,22 @@ impl<S: ByteSource> Ui<S> {
                     selected,
                     pointer: super::mouse::ListPointer::default(),
                 }));
-                UiAction::Continue
             }
-            Action::Prompt(kind) => {
-                self.open_prompt(kind);
-                UiAction::Continue
-            }
-            Action::BeginEdit => self.begin_edit(),
-            Action::RestoreByte => self.restore_edit_byte(false),
-            Action::OpenSearch => {
-                self.open_search_prompt();
-                UiAction::Continue
-            }
-            Action::OpenHeader => {
-                self.open_analysis(AnalysisPage::Overview);
-                UiAction::Continue
-            }
-            Action::Update => self.save(),
-            Action::Truncate => self.confirm_truncate(),
-            Action::Quit => self.request_exit(UiAction::ExitKeepTimestamp),
-            Action::TextWrap => self.toggle_text_wrap(),
-            Action::TextLineFeed => self.open_text_line_feed(),
-            Action::TextTables => {
-                self.open_text_encoding(false);
-                UiAction::Continue
-            }
-            Action::Unavailable => UiAction::Continue,
-            Action::Profiles => {
-                self.open_analysis(AnalysisPage::Profiles);
-                UiAction::Continue
-            }
-            Action::Bitness => self.cycle_bitness(),
-            Action::Insert => {
-                if self.editor.is_read_only() {
-                    self.notice("The document is open read-only");
-                } else {
-                    self.open_prompt(PromptKind::Insert);
-                }
-                UiAction::Continue
-            }
-            Action::DeleteBlock => self.confirm_delete_block(),
-            Action::Transfer(kind) => self.confirm_block_transfer(kind),
-            Action::FillBlock => self.open_fill(),
-            Action::RepeatSearch => {
-                self.repeat_search();
-                UiAction::Continue
-            }
-            Action::TextEncoding => {
-                self.open_text_encoding(true);
-                UiAction::Continue
-            }
-            Action::TextTabs => self.toggle_text_tabs(),
+            Goto => self.open_prompt(PromptKind::Goto),
+            Search => self.open_search_prompt(),
+            RepeatSearch => self.repeat_search(),
+            Header => self.open_analysis(AnalysisPage::Overview),
+            Profiles => self.open_analysis(AnalysisPage::Profiles),
+            Bitness => return self.cycle_bitness(),
+            Insert => self.open_prompt(PromptKind::Insert),
+            Quit => return self.request_exit(UiAction::ExitKeepTimestamp),
+            TextWrap => return self.toggle_text_wrap(),
+            TextLineFeed => return self.open_text_line_feed(),
+            TextTables => self.open_text_encoding(false),
+            TextEncoding => self.open_text_encoding(true),
+            TextTabs => return self.toggle_text_tabs(),
         }
+        UiAction::Continue
     }
 
     pub(super) fn open_key_hints(&mut self, help: Help) {

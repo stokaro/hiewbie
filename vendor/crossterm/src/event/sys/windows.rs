@@ -12,6 +12,7 @@ pub(crate) mod poll;
 pub(crate) mod waker;
 
 const ENABLE_MOUSE_MODE: u32 = 0x0010 | 0x0080 | 0x0008;
+const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
 
 /// This is a either `u64::MAX` if it's uninitialized or a valid `u32` that stores the original
 /// console mode if it's initialized.
@@ -35,8 +36,10 @@ fn original_console_mode() -> std::io::Result<u32> {
 
 pub(crate) fn enable_mouse_capture() -> std::io::Result<()> {
     let mode = ConsoleMode::from(Handle::current_in_handle()?);
-    init_original_console_mode(mode.mode()?);
-    mode.set_mode(ENABLE_MOUSE_MODE)?;
+    let original = mode.mode()?;
+    init_original_console_mode(original);
+    let vt_input = original & ENABLE_VIRTUAL_TERMINAL_INPUT;
+    mode.set_mode(ENABLE_MOUSE_MODE | vt_input)?;
 
     Ok(())
 }

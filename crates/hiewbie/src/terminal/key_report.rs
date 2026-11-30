@@ -83,6 +83,11 @@ fn collect() -> io::Result<KeyReport> {
                 escape_pressed = false;
                 Some("bracketed paste (content omitted)".into())
             }
+            #[cfg(windows)]
+            Some(InputEvent::PasteRejected(_)) => {
+                escape_pressed = false;
+                Some("bracketed paste rejected (content omitted)".into())
+            }
             Some(InputEvent::Terminal(Event::FocusLost)) => {
                 escape_pressed = false;
                 Some("focus lost".into())
@@ -110,14 +115,12 @@ fn collect() -> io::Result<KeyReport> {
         if let Some(entry) = entry {
             #[cfg(windows)]
             let entry = add_console_key(entry, input.key);
-            #[cfg(unix)]
             let entry = add_wire_bytes(entry, input.wire.as_deref());
             report.record(entry);
         }
     }
 }
 
-#[cfg(unix)]
 fn add_wire_bytes(mut entry: String, wire: Option<&[u8]>) -> String {
     use std::fmt::Write as _;
 
@@ -207,7 +210,12 @@ impl KeyReport {
         )?;
         writeln!(output, "Terminal family {}", terminal_family())?;
         #[cfg(windows)]
-        if self.transport == "Windows console input" {
+        if self.transport == "Windows console input with VT" {
+            writeln!(
+                output,
+                "Decoded events, Win32 key records, and VT shortcut bytes"
+            )?;
+        } else if self.transport.starts_with("Windows console input") {
             writeln!(output, "Decoded events and Win32 key records")?;
         } else {
             writeln!(output, "Decoded events (console records unavailable)")?;

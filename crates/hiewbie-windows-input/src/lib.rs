@@ -6,7 +6,9 @@ mod clipboard;
 mod control;
 mod state;
 
-pub use clipboard::{ClipboardError, read_clipboard_text};
+pub use clipboard::{
+    ClipboardError, read_clipboard_text, write_oem_clipboard_text, write_unicode_clipboard_text,
+};
 pub use control::{ConsoleControl, finish_console_session};
 pub use state::ConsoleState;
 
@@ -55,6 +57,7 @@ pub enum DiagnosticKey {
 pub struct ConsoleHead {
     pub modifier: Option<Transition>,
     pub diagnostic: Option<DiagnosticKey>,
+    pub vt_unit: Option<u16>,
 }
 
 pub struct ConsoleInput(File);
@@ -74,8 +77,8 @@ impl ConsoleInput {
     }
 
     /// Inspect the head of the console queue and consume it only if it is a
-    /// modifier. The caller owns the queue and decodes other records in order.
-    pub fn inspect_head(&self, report: bool) -> io::Result<ConsoleHead> {
+    /// modifier or a VT character packet. The caller decodes other records in order.
+    pub fn inspect_head(&self, report: bool, vt_input: bool) -> io::Result<ConsoleHead> {
         let mut record = INPUT_RECORD::default();
         let mut count = 0;
         let handle = self.0.as_raw_handle();
@@ -89,8 +92,9 @@ impl ConsoleInput {
         let mut head = ConsoleHead {
             modifier: modifier_record(record),
             diagnostic: report.then(|| diagnostic_record(record)).flatten(),
+            vt_unit: vt_input.then(|| vt_packet(record)).flatten(),
         };
-        if head.modifier.is_none() {
+        if head.modifier.is_none() && head.vt_unit.is_none() {
             return Ok(head);
         }
         // SAFETY: Same live handle and out-pointers as above. The caller is
@@ -102,6 +106,7 @@ impl ConsoleInput {
             return Ok(ConsoleHead::default());
         }
         head.modifier = modifier_record(record);
+        head.vt_unit = vt_input.then(|| vt_packet(record)).flatten();
         Ok(head)
     }
 }
@@ -112,6 +117,15 @@ fn key_record(record: INPUT_RECORD) -> Option<KEY_EVENT_RECORD> {
     }
     // SAFETY: EventType identifies the initialized key-event union field.
     Some(unsafe { record.Event.KeyEvent })
+}
+
+fn vt_packet(record: INPUT_RECORD) -> Option<u16> {
+    let key = key_record(record)?;
+    if key.bKeyDown == 0 || key.wVirtualKeyCode != 0 || key.wVirtualScanCode != 0 {
+        return None;
+    }
+    // SAFETY: ReadConsoleInputW supplies the Unicode union field.
+    Some(unsafe { key.uChar.UnicodeChar })
 }
 
 fn modifier_record(record: INPUT_RECORD) -> Option<Transition> {

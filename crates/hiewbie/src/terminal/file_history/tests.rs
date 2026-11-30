@@ -172,6 +172,44 @@ fn mark_filters_tab_and_deleting_history_leaves_files_untouched() {
 }
 
 #[test]
+fn history_help_preserves_protected_entries_and_runs_modified_commands() {
+    let root = tempfile::tempdir().unwrap();
+    let file = fixture(root.path(), "first.bin", b"first file");
+    let other = fixture(root.path(), "second.bin", b"second file");
+    let mut ui = open(&file, false);
+    let mut files = FileSession::new(&ui, Some(&file), vec![other.clone()], false);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    let mut list = List::new(ListKind::Recent, 0);
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+
+    list.key(&mut files, &other, key(KeyCode::F(1)));
+    list.key(&mut files, &other, key(KeyCode::Down));
+    list.key(&mut files, &other, key(KeyCode::Down));
+    assert!(matches!(
+        list.key(&mut files, &other, key(KeyCode::Char(' '))),
+        ListAction::Continue
+    ));
+    assert!(list.help.is_some());
+    assert_eq!(files.recent.len(), 2);
+
+    list.key(&mut files, &other, key(KeyCode::Down));
+    list.key(&mut files, &other, key(KeyCode::Down));
+    list.key(&mut files, &other, key(KeyCode::Char(' ')));
+    assert!(list.help.is_none());
+    assert!(files.recent.iter().all(|entry| entry.marked));
+
+    list.key(
+        &mut files,
+        &other,
+        KeyEvent::new(KeyCode::F(5), KeyModifiers::ALT),
+    );
+    assert!(files.recent.iter().all(|entry| !entry.marked));
+    assert_eq!(list.selected, 0);
+    assert_eq!(fs::read(file).unwrap(), b"first file");
+    assert_eq!(fs::read(other).unwrap(), b"second file");
+}
+
+#[test]
 fn history_and_arguments_have_their_own_reference_geometry() {
     let root = tempfile::tempdir().unwrap();
     let file = fixture(root.path(), "a.bin", &[1]);
@@ -186,7 +224,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
                 Paragraph::new("A").style(Style::new().fg(Color::Cyan).bg(Color::Blue)),
                 Rect::new(76, 5, 1, 1),
             );
-            history.render(frame, &files);
+            history.render(frame, &files, &file);
         })
         .unwrap();
     let buffer = terminal.backend().buffer();
@@ -205,7 +243,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
 
     let mut arguments = List::new(ListKind::Arguments, 0);
     terminal
-        .draw(|frame| arguments.render(frame, &files))
+        .draw(|frame| arguments.render(frame, &files, &file))
         .unwrap();
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(32, 3)].symbol(), "╔");
@@ -215,9 +253,13 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     assert!(row_text(buffer, 21).contains("2 files"));
     assert!(!row_text(buffer, 24).contains("Help"));
 
-    history.help = Some(Help::new(HelpTopic::HistoryFiles));
+    history.key(
+        &mut files,
+        &file,
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+    );
     terminal
-        .draw(|frame| history.render(frame, &files))
+        .draw(|frame| history.render(frame, &files, &file))
         .unwrap();
     let buffer = terminal.backend().buffer();
     assert!(row_text(buffer, 8).contains("[HistoryFiles]"));
@@ -285,7 +327,9 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     let mut args = List::new(ListKind::Arguments, 0);
     let width = 160;
     let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
-    terminal.draw(|frame| args.render(frame, &files)).unwrap();
+    terminal
+        .draw(|frame| args.render(frame, &files, &a))
+        .unwrap();
 
     let find = |terminal: &Terminal<TestBackend>, text: &str| {
         terminal
@@ -332,7 +376,7 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     files.open_source(&mut ui, FileSource::open(&b).unwrap());
     let mut history = List::new(ListKind::Recent, 0);
     terminal
-        .draw(|frame| history.render(frame, &files))
+        .draw(|frame| history.render(frame, &files, &b))
         .unwrap();
     let previous = find(&terminal, "a.bin");
     for completed in [false, true] {

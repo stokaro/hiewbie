@@ -59,10 +59,15 @@ impl AssemblyPatch {
 }
 
 impl<S: ByteSource> Editor<S> {
-    /// Decode the current file-backed instruction without altering the viewport.
-    pub fn assembly_site(&mut self) -> Result<(DecodeMode, DecodedInstruction), Error> {
-        self.require_code_edit()?;
-        self.refresh_flat_assembly()?;
+    pub(super) fn check_nop_block(&self) -> Result<(), Error> {
+        if self.block_selection().is_some() {
+            return Err(Error::Block("NOP applies only without a marked block"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_assembly_site(&self) -> Result<DecodeMode, Error> {
+        self.check_flat_assembly()?;
         let context = self.decode_context();
         let mode = context
             .mode
@@ -70,12 +75,27 @@ impl<S: ByteSource> Editor<S> {
                 (mode.is_x86() || *mode == DecodeMode::Aarch64) && context.endian == Endian::Little
             })
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
+        if self.cursor.get() >= self.document.len() || !self.analysis.address_at(self.cursor)?.1 {
+            return Err(Error::Unavailable(
+                "Current instruction has no file-backed address",
+            ));
+        }
+        Ok(mode)
+    }
+
+    /// Decode the current file-backed instruction without altering the viewport.
+    pub fn assembly_site(&mut self) -> Result<(DecodeMode, DecodedInstruction), Error> {
+        self.require_code_edit()?;
+        self.refresh_analysis();
+        let mode = self.check_assembly_site()?;
         let row = self
             .analysis
             .rows(&mut self.document, self.cursor, 1, false, false)?
             .pop()
             .filter(|row| row.mapped)
-            .ok_or_else(|| analysis_error("Current instruction has no file-backed address"))?;
+            .ok_or(Error::Unavailable(
+                "Current instruction has no file-backed address",
+            ))?;
         Ok((mode, row.instruction))
     }
 
@@ -186,10 +206,12 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
-    fn require_code_edit(&self) -> Result<(), Error> {
+    pub(super) fn require_code_edit(&self) -> Result<(), Error> {
         self.require_editing()?;
         if self.mode != ViewMode::Code {
-            return Err(analysis_error("Assembly is available in Code edit mode"));
+            return Err(Error::Unavailable(
+                "Assembly is available in Code edit mode",
+            ));
         }
         Ok(())
     }

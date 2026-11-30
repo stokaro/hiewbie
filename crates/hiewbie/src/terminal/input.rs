@@ -1,6 +1,6 @@
 use std::io;
 #[cfg(windows)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use ratatui::crossterm::event;
@@ -20,8 +20,13 @@ use hiewbie_windows_input::{ConsoleInput, DiagnosticKey};
 #[cfg(any(unix, windows))]
 use ratatui::crossterm::event::KeyModifiers;
 
+#[cfg(windows)]
+mod windows_vt;
+
 pub(super) enum InputEvent {
     Terminal(Event),
+    #[cfg(windows)]
+    PasteRejected(&'static str),
     #[cfg(unix)]
     Resumed,
     #[cfg(windows)]
@@ -33,7 +38,6 @@ pub(super) enum InputEvent {
 
 pub(super) struct ReportedInput {
     pub(super) event: Option<InputEvent>,
-    #[cfg(unix)]
     pub(super) wire: Option<Box<[u8]>>,
     #[cfg(windows)]
     pub(super) key: Option<DiagnosticKey>,
@@ -43,7 +47,6 @@ impl From<InputEvent> for ReportedInput {
     fn from(event: InputEvent) -> Self {
         Self {
             event: Some(event),
-            #[cfg(unix)]
             wire: None,
             #[cfg(windows)]
             key: None,
@@ -55,6 +58,9 @@ impl From<InputEvent> for ReportedInput {
 #[derive(Default)]
 pub(super) struct Input {
     console: Option<ConsoleInput>,
+    pub(super) vt_enabled: bool,
+    vt: windows_vt::WindowsVt,
+    deferred: Option<ReportedInput>,
 }
 
 #[cfg(windows)]
@@ -62,6 +68,7 @@ impl Input {
     pub(super) fn open() -> Self {
         Self {
             console: ConsoleInput::open().ok(),
+            ..Self::default()
         }
     }
 
@@ -70,39 +77,73 @@ impl Input {
     }
 
     pub(super) fn poll(
-        &self,
+        &mut self,
         timeout: Duration,
         report: bool,
     ) -> io::Result<Option<ReportedInput>> {
+        if let Some(input) = self.deferred.take() {
+            return Ok(Some(input));
+        }
         if let Some(console) = &self.console {
-            let start = std::time::Instant::now();
+            let start = Instant::now();
             loop {
-                if !console.wait(timeout.saturating_sub(start.elapsed()))? {
-                    return Ok(None);
+                let now = Instant::now();
+                let remaining = timeout.saturating_sub(now.duration_since(start));
+                if !console.wait(self.vt.wait_for(now, remaining))? {
+                    return Ok(self.vt.expire(Instant::now(), report));
                 }
-                let head = console.inspect_head(report)?;
-                if let Some(transition) = head.modifier {
-                    let mut held = KeyModifiers::empty();
-                    held.set(KeyModifiers::SHIFT, transition.held.shift);
-                    held.set(KeyModifiers::CONTROL, transition.held.control);
-                    held.set(KeyModifiers::ALT, transition.held.alt);
-                    return Ok(Some(ReportedInput {
-                        event: Some(InputEvent::Modifier {
-                            held,
-                            pressed: transition.pressed,
-                        }),
-                        key: head.diagnostic,
-                    }));
-                }
-
-                // Crossterm 0.29 checks the timeout after one native record.
-                // Only hand it the record we have already ruled out above.
-                let event = terminal_event(Duration::ZERO)?;
-                if event.is_some() || head.diagnostic.is_some() {
-                    return Ok(Some(ReportedInput {
-                        event,
-                        key: head.diagnostic,
-                    }));
+                let head = console.inspect_head(report, self.vt_enabled)?;
+                if let Some(unit) = head.vt_unit {
+                    if let Some(input) = self.vt.push(unit, Instant::now(), report) {
+                        return Ok(Some(input));
+                    }
+                } else if let Some(transition) = head.modifier {
+                    if !self.vt.is_pasting() {
+                        let mut held = KeyModifiers::empty();
+                        held.set(KeyModifiers::SHIFT, transition.held.shift);
+                        held.set(KeyModifiers::CONTROL, transition.held.control);
+                        held.set(KeyModifiers::ALT, transition.held.alt);
+                        return Ok(Some(ReportedInput {
+                            event: Some(InputEvent::Modifier {
+                                held,
+                                pressed: transition.pressed,
+                            }),
+                            key: head.diagnostic,
+                            wire: None,
+                        }));
+                    }
+                } else {
+                    // Crossterm handles native console records one at a time.
+                    let event = terminal_event(Duration::ZERO)?;
+                    if self.vt.is_pasting() {
+                        match &event {
+                            Some(InputEvent::Terminal(
+                                Event::Resize(..) | Event::FocusLost | Event::FocusGained,
+                            )) => {
+                                return Ok(event.map(ReportedInput::from));
+                            }
+                            Some(InputEvent::Terminal(Event::Key(key)))
+                                if key.kind != event::KeyEventKind::Release =>
+                            {
+                                self.vt.interrupt_paste();
+                            }
+                            _ => {}
+                        }
+                    } else if event.is_some() || head.diagnostic.is_some() {
+                        let input = ReportedInput {
+                            event,
+                            key: head.diagnostic,
+                            wire: None,
+                        };
+                        if matches!(&input.event, Some(InputEvent::Terminal(Event::Key(key)))
+                            if key.kind != event::KeyEventKind::Release)
+                            && let Some(escape) = self.vt.finish_escape(report)
+                        {
+                            self.deferred = Some(input);
+                            return Ok(Some(escape));
+                        }
+                        return Ok(Some(input));
+                    }
                 }
                 if start.elapsed() >= timeout {
                     return Ok(None);

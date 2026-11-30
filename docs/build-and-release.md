@@ -51,8 +51,8 @@ The state column records configured checks, not successful releases.
 | --- | --- | --- | --- |
 | macOS, Apple Silicon | `aarch64-apple-darwin` | macOS build; combined into universal binary | Native tests and Unix PTY configured |
 | macOS, Intel | `x86_64-apple-darwin` | macOS build; combined into universal binary | Native tests and Unix PTY configured |
-| Windows, x64 | `x86_64-pc-windows-msvc` | Native Windows x64 runner | Native tests/CLI configured; ConPTY pending |
-| Windows, ARM64 | `aarch64-pc-windows-msvc` | Native Windows ARM64 release runner | Native tests/CLI configured; ConPTY pending |
+| Windows, x64 | `x86_64-pc-windows-msvc` | Native Windows x64 runner | Native tests, CLI, and ConPTY configured |
+| Windows, ARM64 | `aarch64-pc-windows-msvc` | Native Windows ARM64 release runner | Native tests, CLI, and ConPTY configured |
 | Linux, x86_64 | `x86_64-unknown-linux-gnu` | Native Ubuntu 22.04 runner | Native tests and Unix PTY configured |
 | Linux, ARM64 | `aarch64-unknown-linux-gnu` | Native Ubuntu 22.04 ARM runner | Native tests and Unix PTY configured |
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
@@ -134,6 +134,9 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
+The Intel macOS CI job has a 20-minute limit to give the full PTY suite time
+after a cold build. Its successful PTY runs can take about five minutes. CI
+prints each Unix PTY result as the scenario finishes.
 
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
 on suitable hardware, VMs, or emulators. Each job records its actual runtime

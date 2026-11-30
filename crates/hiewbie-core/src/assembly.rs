@@ -16,6 +16,8 @@ mod tests;
 
 /// Maximum source bytes for a single ASCII assembly instruction.
 pub const MAX_SOURCE_BYTES: usize = 256;
+pub(crate) const UNSUPPORTED_PROFILE_REASON: &str =
+    "Select a supported little-endian assembly profile";
 
 /// A textual instruction could not be assembled.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,9 +35,7 @@ pub enum AssemblyError {
 impl fmt::Display for AssemblyError {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnsupportedProfile => {
-                output.write_str("Select a supported little-endian assembly profile")
-            }
+            Self::UnsupportedProfile => output.write_str(UNSUPPORTED_PROFILE_REASON),
             Self::SourceLimit => write!(output, "Assembly input exceeds {MAX_SOURCE_BYTES} bytes"),
             Self::Syntax(reason) | Self::UnsupportedForm(reason) | Self::OutOfRange(reason) => {
                 output.write_str(reason)

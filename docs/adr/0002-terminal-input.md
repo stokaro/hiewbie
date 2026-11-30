@@ -71,8 +71,8 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   when an eligible field is active. The adapter copies bounded UTF-16 while the
   clipboard-owned memory is locked and closes the clipboard before validating
   it as field input. Help, history overlays, and byte entry never read the
-  clipboard. On Unix, use a terminal that sends bracketed paste. Clipboard
-  transport support and terminal-delivered paste are separate capabilities.
+  clipboard. On Unix and Windows consoles with VT input, a terminal can
+  also send bracketed paste through its input stream.
   [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
 The contextual function bar marks unavailable commands with a dash. The initial
@@ -98,6 +98,33 @@ and teardown path used by the editor.
 
 Mouse input is optional. On Unix the guard owns normal button and wheel
 tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
+Before changing the screen, the Unix startup probe requests the inherited
+cursor style, visibility, alternate screen, bracketed paste, focus reporting,
+and mouse settings. These queries share the keyboard negotiation deadline and
+use the existing event reader. The guard reuses reported modes that already
+match its configuration. If it replaces an inherited mouse tracking mode
+or coordinate encoding, it restores that setting after releasing its own.
+This applies to suspension as well as exit. An already-active alternate
+buffer is shared with the caller, which must redraw its own contents.
+Terminals that omit private-mode replies use the existing setup and cleanup
+defaults. The probe preserves adjacent keyboard input.
+
+An 80×25 xterm 379 session on Linux x64 verified both states with a generated
+file. The reported steady bar measured 2×12 pixels before launch and after
+exit. Search showed a steady 5×2-pixel underline. With the bar initially
+hidden, Search still showed the underline, and exit left the restored bar
+hidden. The source bytes were unchanged in both runs.
+
+With the alternate screen, bracketed paste, focus, and mouse reporting enabled
+before launch, Linux x64 xterm 379 reported all seven tested DEC mode states
+identically before launch and after exit. The second run started with
+all-motion tracking and pixel coordinates. It observed the editor using
+button tracking and cell coordinates while active, then restoring the
+inherited pair at exit. Both runs kept the generated file unchanged.
+The [Unix PTY regression](../../scripts/pty_smoke.py) supplies inherited
+modes with Kitty enabled and checks the mouse state transitions at suspend,
+resume, and SIGTERM, followed by an interactive shell command.
+
 On Windows the guard captures the inherited input and output mode bits and the
 primary cursor before changing the console. It enables processed and VT output
 on each entry to a capable console. After releasing its modes and leaving the
@@ -175,10 +202,10 @@ dispatch. I in Help or the layer menu opens hiewbie's own license information.
 The menu uses ordinary navigation keys with no modified F-key dependency.
 
 The attached Windows console reader checks the head of the [console input
-queue][windows-input] for modifier records. It reads those records directly
-and delegates all other input to the locked Crossterm 0.29 Windows reader
-with a zero timeout, which processes one native record at a time. The editor
-restores the normal bar on release or a focus-loss event. Ctrl+Alt opens the
+queue][windows-input] for modifier and VT character records. It reads those
+records directly and delegates the remaining native input to the locked
+Crossterm 0.29 Windows reader with a zero timeout. The editor restores the
+normal bar on release or a focus-loss event. Ctrl+Alt opens the
 project's license in the idle editor. Enter or Esc closes the dialog. AltGr
 and Alt+numpad character input retain their own interpretation.
 
@@ -187,6 +214,17 @@ and leaves ordinary function keys for the existing decoder. A Windows Server
 Core console replay of the editor covered each held layer, release, focus loss,
 Alt+F6 dispatch, Ctrl+Alt license display, and normal exit. The input was
 injected as Win32 console records.
+
+On ConPTY, the classic input mode translates incoming VT sequences into
+ordinary keys before the editor sees them. The terminal guard enables VT input
+where the attached console supports it and restores the inherited input mode
+on exit. The adapter buffers UTF-16 packets to recognize bracketed paste and
+uses the shared Crossterm VT decoder for ordinary escapes and keyboard chords.
+ConPTY's modified F3 sequence is decoded as a key press on Windows. A lone
+Escape resolves after 35 ms if no continuation arrives. Paste payloads
+consume up to 32,768 UTF-16 code units and pass through the field's own UTF-8
+byte limit and control rules. A rejected frame consumes its remaining input
+through the closing delimiter. The Win32 clipboard shortcuts remain available.
 
 On Unix, the editor queries keyboard support inside the alternate screen.
 A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the
@@ -198,8 +236,24 @@ opened the license in the native macOS editor. The PTY regression covers
 press, release, focus loss, and keyboard-stack restoration. A user
 separately confirmed physical modifiers in their Windows console. Legacy
 VT sessions use F1
-then Tab for the layers. Broader terminal and multiplexer coverage remains
-open.
+then Tab for the layers.
+
+The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
+OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose
+Shift+F1 from the menu. Each session opened Decoder and raw addressing and
+returned to the document and shell on successive Escape presses. Compare
+`stty -g` before and after the editor inside the pane or SSH session and on
+the outer terminal. The replay checked equality for both PTYs and preserved
+the generated four-byte fixture and its modification time. Broader terminal
+and multiplexer coverage remains open.
+
+Use Ctrl+T to switch typing between insertion and overwrite in native text and
+pattern fields when the keyboard lacks Insert. This is a field command. In
+Read block, Ctrl+B or Insert selects how the accepted source range is placed
+in the document. Ctrl+T edits only the active path, offset, or length field.
+Ctrl+Insert also remains available for that field. Fill Help can open the
+nested assembler with Space while preserving the current pattern. Escape from
+Help restores the original caret and field before Escape can cancel the draft.
 
 [windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
@@ -221,8 +275,13 @@ virtual key, scan code, repeat count, control flags, down/up flag, and control
 UTF-16 unit when present. A record the decoder discards still appears with
 `no decoded event`. This uses the same queue and decoder as the editor and
 does not inspect global keyboard state or clipboard contents. Windows console
-input reports Win32 records after terminal translation, so a ConPTY session
-exposes the delivered console record.
+input reports Win32 records after terminal translation. When the console
+delivers a VT shortcut as UTF-16 packets, the report pairs the decoded key with
+up to 64 UTF-8 bytes reconstructed from those units. The Windows x64 input-pipe
+replay checks the bytes for Alt+F3 and Alt+P and verifies redaction of typing
+and bracketed paste. VT character shortcuts with Ctrl and Alt together and
+non-ASCII characters are omitted because those packets lack Win32 composition
+flags.
 The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
 Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
 input stay redacted and that the original console input mode is restored.
@@ -234,22 +293,28 @@ and Kitty associated-text fields are excluded. Unrecognized sequences and
 terminal negotiation replies are handled by the existing input decoder.
 [Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
 
-The locked event decoder retains an incomplete CSI sequence starting with
-Esc plus `[` until it can finish decoding it. A bare Esc may already have
-been delivered if its bytes arrive before a later character on legacy VT.
-A received Kitty event preserves its reported press, repeat or release.
-Absent responses to keyboard negotiation time out in the locked decoder's
-two-second window and fall back to legacy VT. The report shows the events the
-editor receives, plus the original bytes of reportable Unix shortcuts.
+Both Unix event readers give a lone legacy Esc 35 milliseconds to begin
+an Alt chord or VT sequence. After that window it becomes an Esc event.
+An immediately repeated Esc starts its own event, so cancellation can
+precede a second cancellation or a function key in the same read. The
+decoder keeps a recognized but incomplete CSI sequence across reads.
+A received Kitty event preserves its reported press, repeat, or release.
+Unix keyboard negotiation gives the Kitty flags and terminal attributes
+replies a shared two-second budget. A valid flags reply enables Kitty even
+if the transport drops the attributes reply. An attributes-only reply or a
+timeout with no flags leaves the terminal in legacy VT. The PTY diagnostic
+replays complete, flags-only, and missing replies. The report shows the
+events the editor receives and the original bytes of reportable shortcuts.
 
 ## Unresolved terminal work
 
-Configurable bindings, complete command-menu access, broader Option/Alt and
-modified F-key coverage, SSH/tmux,
-Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
-remain required. macOS Fn/media keys and OS shortcuts may intercept function
-keys; users can use the documented Ctrl alternatives without changing settings.
-Windows native unit/file/CLI tests do not establish ConPTY behavior.
+Configurable bindings, coverage for context-specific actions outside the
+catalog, and the Terminal.app, iTerm2, and Kitty application matrix remain
+open. The tested transport cases are Linux ARM64 tmux and OpenSSH and Windows
+x64 ConPTY. Windows Terminal physical input and the broader Option/Alt and
+modified-function-key matrix remain unmeasured. When macOS Fn/media keys or
+OS shortcuts intercept a function key, use a documented Ctrl alternative or
+run the action through Help without changing system settings.
 
 ## Evidence
 

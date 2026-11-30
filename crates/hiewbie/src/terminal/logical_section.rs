@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use super::analysis::AnalysisDialog;
 use super::render::{PANEL, dialog_surface};
-use super::{ByteSource, Dialog, Ui, escaped_text, is_control_char};
+use super::{ByteSource, Dialog, Help, HelpTopic, Ui, escaped_text, is_control_char};
 
 const ROW_BYTES: usize = 16;
 const PAGE_ROWS: usize = 8;
@@ -25,6 +25,7 @@ pub(super) struct LogicalSectionDialog {
     origin: AnalysisDialog,
     state: State,
     top: usize,
+    pub(super) help: Option<Help>,
 }
 
 impl LogicalSectionDialog {
@@ -71,6 +72,7 @@ impl<S: ByteSource> Ui<S> {
             origin,
             state,
             top: (offset.get() as usize) / ROW_BYTES,
+            help: None,
         })));
     }
 
@@ -114,6 +116,18 @@ impl<S: ByteSource> Ui<S> {
         mut section: Box<LogicalSectionDialog>,
         key: KeyEvent,
     ) {
+        let Some(key) = Help::route_key(&mut section.help, key) else {
+            self.dialog = Some(Dialog::LogicalSection(section));
+            return;
+        };
+        if key.code == KeyCode::F(1)
+            && key.modifiers.is_empty()
+            && !matches!(section.state, State::Decoding(_))
+        {
+            section.help = Some(Help::new(HelpTopic::LogicalSection));
+            self.dialog = Some(Dialog::LogicalSection(section));
+            return;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             self.dialog = Some(Dialog::Analysis(section.origin));
             return;
@@ -147,7 +161,11 @@ impl<S: ByteSource> Ui<S> {
             " ELF logical section (read-only) ",
             PANEL,
         );
-        let mut lines = vec![Line::raw("Up/Down / PgUp/PgDn / Home/End / Esc returns")];
+        let mut lines = vec![Line::raw(if matches!(section.state, State::Decoding(_)) {
+            "Esc cancels"
+        } else {
+            "F1 Help | Up/Down / PgUp/PgDn / Home/End / Esc returns"
+        })];
         match &section.state {
             State::Decoding(job) => {
                 let progress = job.progress();

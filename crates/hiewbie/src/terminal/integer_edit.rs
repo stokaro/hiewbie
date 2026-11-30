@@ -1,10 +1,11 @@
 use hiewbie_core::{ByteSource, Command, IntegerEditor, IntegerTarget, formats::Endian};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::field::{History, TextField};
 use super::help::{Help, HelpTopic};
 use super::modal_keys::{self, Binding};
 use super::render::{ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, row};
@@ -20,7 +21,7 @@ pub(super) const CHOICES: [(IntegerEditor, &str); 5] = [
 
 enum Draft {
     Bits { initial: u64, value: u64 },
-    Value { text: String, replace: bool },
+    Value(TextField),
 }
 
 pub(super) struct IntegerPanel {
@@ -41,13 +42,16 @@ pub(super) enum Function {
 }
 
 const HELP: Binding<Function> = Binding::new(1, "Help", Function::Help);
-const UPDATE: Binding<Function> = Binding::new(9, "Update", Function::Update);
-const VALUE_KEYS: &[Binding<Function>] = &[HELP, UPDATE];
+const VALUE_KEYS: &[Binding<Function>] = &[
+    HELP,
+    Binding::new(9, "Update", Function::Update)
+        .documented("Apply this value to the pending edit (also Enter or Ctrl-S)"),
+];
 const BITS_KEYS: &[Binding<Function>] = &[
     HELP,
-    Binding::new(2, "Not", Function::Toggle),
-    Binding::new(3, "Undo", Function::Restore),
-    UPDATE,
+    Binding::new(2, "Not", Function::Toggle).documented("Invert the selected bit"),
+    Binding::new(3, "Undo", Function::Restore).documented("Restore the selected bit"),
+    Binding::new(9, "Update", Function::Update).documented("Apply the bits to the pending edit"),
 ];
 
 impl IntegerPanel {
@@ -58,10 +62,10 @@ impl IntegerPanel {
                 value,
             }
         } else {
-            Draft::Value {
-                text: format!("{value:0width$X}", width = target.width.bytes() * 2),
-                replace: true,
-            }
+            Draft::Value(TextField::integer(&format!(
+                "{value:0width$X}",
+                width = target.width.bytes() * 2
+            )))
         };
         Self {
             kind,
@@ -78,7 +82,7 @@ impl IntegerPanel {
     }
 
     pub(super) fn functions(&self) -> &'static [Binding<Function>] {
-        if self.help.is_some() {
+        if !self.has_caret() {
             &[]
         } else if self.is_bits() {
             BITS_KEYS
@@ -112,62 +116,53 @@ impl IntegerPanel {
                     _ => return,
                 }
             }
-            Draft::Value { text, replace } => {
-                if is_control_char(key, 'u') {
-                    text.clear();
-                    *cursor = 0;
-                } else if key.modifiers.is_empty() {
-                    match key.code {
-                        KeyCode::Left => *cursor = cursor.saturating_sub(1),
-                        KeyCode::Right => *cursor = (*cursor + 1).min(text.len()),
-                        KeyCode::Home => *cursor = 0,
-                        KeyCode::End => *cursor = text.len(),
-                        KeyCode::Backspace | KeyCode::Delete if *replace => text.clear(),
-                        KeyCode::Backspace if *cursor > 0 => {
-                            *cursor -= 1;
-                            text.remove(*cursor);
-                        }
-                        KeyCode::Delete if *cursor < text.len() => {
-                            text.remove(*cursor);
-                        }
-                        _ => return,
-                    }
-                } else {
-                    return;
+            Draft::Value(field) => {
+                match field.edit(key) {
+                    Ok(true) => self.error = None,
+                    Ok(false) => {}
+                    Err(error) => self.error = Some(error.into()),
                 }
-                *replace = false;
+                return;
             }
             _ => return,
         }
         self.error = None;
     }
 
-    fn insert_character(&mut self, key: KeyEvent) -> bool {
-        let Draft::Value { text, replace } = &mut self.draft else {
-            return false;
-        };
-        let KeyCode::Char(character) = key.code else {
-            return false;
-        };
-        if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
-            || !(character.is_ascii_graphic() || character == ' ')
-        {
-            return false;
-        }
-        if *replace {
-            text.clear();
-            self.cursor = 0;
-            *replace = false;
-        }
-        if text.len() < 32 {
-            text.insert(self.cursor, character);
-            self.cursor += 1;
-            self.error = None;
-        }
-        true
+    pub(super) fn has_caret(&self) -> bool {
+        self.help.is_none()
+            && !matches!(&self.draft, Draft::Value(field) if field.browsing_history())
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        match &self.draft {
+            Draft::Value(field) if self.has_caret() => Some(field.limit()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret()
+            && let Draft::Value(field) = &mut self.draft
+        {
+            self.error = field.paste(data).err().map(str::to_owned);
+        }
+    }
+
+    fn history_index(&self) -> Option<usize> {
+        match self.kind {
+            IntegerEditor::DwordValue => Some(0),
+            IntegerEditor::QwordValue => Some(1),
+            _ => None,
+        }
+    }
+
+    pub(super) fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        histories: &[History<String>; 2],
+    ) {
         let label = CHOICES
             .iter()
             .find(|(kind, _)| *kind == self.kind)
@@ -190,100 +185,155 @@ impl IntegerPanel {
                     digits = self.target.width.bytes() * 2
                 )
             }
-            Draft::Value { .. } => format!("{bits} bits {order}   Hex or decimal with t"),
+            Draft::Value(_) => format!("{bits} bits {order}   Hex or decimal with t"),
         };
         frame.render_widget(Paragraph::new(detail).style(PANEL), row(body, 0));
         let field = row(body, 1);
-        let first = self.cursor.saturating_sub(usize::from(field.width - 1));
-        let text = match &self.draft {
-            Draft::Bits { value, .. } => format!("{value:0bits$b}"),
-            Draft::Value { text, .. } => text.clone(),
-        };
-        frame.render_widget(
-            Paragraph::new(&text[first..]).style(ACTIVE_SEARCH_FIELD),
-            field,
-        );
-        frame.set_cursor_position((field.x + (self.cursor - first) as u16, field.y));
+        match &self.draft {
+            Draft::Bits { value, .. } => {
+                let first = self.cursor.saturating_sub(usize::from(field.width - 1));
+                let text = format!("{value:0bits$b}");
+                frame.render_widget(
+                    Paragraph::new(&text[first..]).style(ACTIVE_SEARCH_FIELD),
+                    field,
+                );
+                frame.set_cursor_position((field.x + (self.cursor - first) as u16, field.y));
+            }
+            Draft::Value(input) => {
+                super::render::render_edit_field(
+                    frame,
+                    field,
+                    &input.text(),
+                    input.active_caret(),
+                    ACTIVE_SEARCH_FIELD,
+                    false,
+                );
+            }
+        }
         if let Some(error) = &self.error
             && body.height > 2
         {
             frame.render_widget(Paragraph::new(error.as_str()).style(PANEL), row(body, 2));
         }
+        if let Draft::Value(input) = &self.draft
+            && let Some(index) = self.history_index()
+        {
+            input.render_history(frame, area, &histories[index]);
+        }
     }
 }
 
-pub(super) fn render_choices(frame: &mut Frame<'_>, area: Rect, selected: usize) {
-    let body = dialog_surface(frame, area, 29, 9, " Integer edit ", PANEL);
-    for (index, (_, label)) in CHOICES.iter().take(body.height.into()).enumerate() {
-        let style = if index == selected {
-            FOCUSED_ROW
-        } else {
-            PANEL
-        };
-        frame.render_widget(
-            Paragraph::new(format!(" {} {label}", index + 1)).style(style),
-            row(body, index as u16),
-        );
+#[derive(Default)]
+pub(super) struct IntegerChoice {
+    selected: usize,
+    pub(super) help: Option<Help>,
+}
+
+impl IntegerChoice {
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        let body = dialog_surface(frame, area, 29, 9, " Integer edit ", PANEL);
+        for (index, (_, label)) in CHOICES.iter().take(body.height.into()).enumerate() {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                PANEL
+            };
+            frame.render_widget(
+                Paragraph::new(format!(" {} {label}", index + 1)).style(style),
+                row(body, index as u16),
+            );
+        }
     }
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn integer_edit_unavailable(&self) -> Option<&'static str> {
+        use hiewbie_core::Error;
+
+        match self.editor.check_integer_edit() {
+            Ok(()) => None,
+            Err(Error::ReadOnly) => Some("the document is open read-only"),
+            Err(Error::NotEditing) => Some("begin an edit transaction first"),
+            Err(Error::InvalidInteger(reason)) => Some(reason),
+            Err(_) => Some("integer editing is unavailable"),
+        }
+    }
+
     pub(super) fn integer_key(&mut self, mut input: Box<IntegerPanel>, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut input.help, key) else {
+            self.dialog = Some(Dialog::Integer(input));
+            return UiAction::Continue;
+        };
         let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
-        if let Some(help) = &mut input.help {
-            if help.closes(key) {
-                input.help = None;
-            }
+        let history_index = input.history_index();
+        if let Some(index) = history_index
+            && let Draft::Value(field) = &mut input.draft
+            && field.history_key(key, &self.integer_value_histories[index])
+        {
+            // Enter first recalls the argument, leaving the document untouched.
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         } else if matches!(function, Some(Function::Help)) {
-            input.help = Some(Help::new(if input.is_bits() {
+            let topic = if input.is_bits() {
                 HelpTopic::BitsEdit
             } else {
                 HelpTopic::IntegerValue
-            }));
+            };
+            input.help = Some(
+                Help::new(topic)
+                    .with_function_rows(input.functions().iter().filter_map(Binding::help)),
+            );
         } else if matches!(function, Some(Function::Update))
             || (key.modifiers.is_empty() && key.code == KeyCode::Enter)
             || is_control_char(key, 's')
         {
-            let version = self.editor.document().generation();
             let value = match &input.draft {
                 Draft::Bits { value, .. } => Ok(*value),
-                Draft::Value { text, .. } => input.target.width.parse(text),
+                Draft::Value(field) => input.target.width.parse(&field.text()),
             };
             let result = value.and_then(|value| {
-                self.editor.dispatch(Command::WriteInteger {
+                self.dispatch_checked(Command::WriteInteger {
                     target: input.target,
                     value,
                 })
             });
             match result {
                 Ok(_) => {
-                    if self.editor.document().generation() != version {
-                        self.clear_hex_entry();
-                        self.hint("Integer edit applied; F9 saves; Esc discards");
+                    if let Draft::Value(field) = &input.draft
+                        && let Some(index) = history_index
+                    {
+                        field.remember(&mut self.integer_value_histories[index]);
                     }
                     return UiAction::Continue;
                 }
                 Err(error) => input.error = Some(error.to_string()),
             }
-        } else if !input.insert_character(key) {
+        } else {
             input.edit(key, function);
         }
         self.dialog = Some(Dialog::Integer(input));
         UiAction::Continue
     }
 
-    pub(super) fn integer_choice_key(&mut self, mut selected: usize, key: KeyEvent) -> UiAction {
+    pub(super) fn integer_choice_key(
+        &mut self,
+        mut choice: IntegerChoice,
+        key: KeyEvent,
+    ) -> UiAction {
+        let Some(key) = Help::route_key(&mut choice.help, key) else {
+            self.dialog = Some(Dialog::IntegerChoice(choice));
+            return UiAction::Continue;
+        };
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         }
         if key.modifiers.is_empty() {
             match key.code {
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(CHOICES.len() - 1),
+                KeyCode::F(1) => choice.help = Some(Help::new(HelpTopic::IntegerChoice)),
+                KeyCode::Up => choice.selected = choice.selected.saturating_sub(1),
+                KeyCode::Down => choice.selected = (choice.selected + 1).min(CHOICES.len() - 1),
                 KeyCode::Enter => {
-                    return self.dispatch(Command::OpenIntegerEdit(CHOICES[selected].0));
+                    return self.dispatch(Command::OpenIntegerEdit(CHOICES[choice.selected].0));
                 }
                 KeyCode::Char(choice @ '1'..='5') => {
                     let index = usize::from(choice as u8 - b'1');
@@ -292,7 +342,7 @@ impl<S: ByteSource> Ui<S> {
                 _ => {}
             }
         }
-        self.dialog = Some(Dialog::IntegerChoice(selected));
+        self.dialog = Some(Dialog::IntegerChoice(choice));
         UiAction::Continue
     }
 }

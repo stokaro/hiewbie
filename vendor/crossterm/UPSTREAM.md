@@ -23,3 +23,28 @@ otherwise identical closure to keep path-dependency builds warning-free.
 
 The default Unix Mio reader propagates terminal read errors and EOF. It
 continues to retry `Interrupted` and return to the poll loop on `WouldBlock`.
+
+Unix keyboard capability detection uses one two-second budget for the
+Kitty flags and terminal attributes replies. A flags-only reply enables
+the protocol even when the attributes reply is missing.
+
+The Unix session probe shares that deadline for keyboard detection,
+DECRQSS cursor style, and DEC private-mode reports for cursor visibility,
+alternate buffers, mouse tracking and encoding, focus, and bracketed paste.
+The existing reader keeps these replies out of the application key stream.
+Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
+following input. The terminal queries follow the
+[xterm control sequence reference](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+
+The Mio and device-file readers share the Unix key parser. The parser
+uses a 35-millisecond window to distinguish bare Escape from a split
+legacy Alt chord or VT prefix and preserves adjacent Escape events.
+
+On Windows, the frontend can pass a buffered Windows VT packet to the same
+parser for keyboard and mouse escape decoding. The frontend owns bracketed
+paste framing and limits. The Windows VT entry point recognizes the modified
+F3 sequence, while the Win32 reader handles the remaining native records.
+Native mouse acquisition preserves the VT input bit.
+
+The Windows adapter uses the same shortcut eligibility filter for the opt-in
+key report. It reconstructs the bytes from console UTF-16 packets.

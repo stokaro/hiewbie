@@ -17,7 +17,7 @@ use ratatui::{
 };
 
 use super::{
-    AnalysisDialog, Dialog, EntryColumn, FileAccess, TerminalGuard, Ui,
+    AnalysisDialog, Dialog, EntryColumn, FileAccess, Help, HelpTopic, TerminalGuard, Ui,
     hex_view::BYTE_BODY,
     is_control_char,
     mouse::{ListGesture, ListPointer},
@@ -30,6 +30,7 @@ pub(super) struct ChecksumDialog {
     origin: Option<AnalysisDialog>,
     proposal: Option<PeChecksumProposal>,
     pub(super) pointer: ListPointer,
+    pub(super) help: Option<Help>,
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -38,6 +39,7 @@ impl<S: ByteSource> Ui<S> {
             origin,
             proposal: None,
             pointer: ListPointer::default(),
+            help: None,
         })));
     }
 
@@ -65,7 +67,16 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn checksum_key(&mut self, dialog: Box<ChecksumDialog>, key: KeyEvent) {
+    pub(super) fn checksum_key(&mut self, mut dialog: Box<ChecksumDialog>, key: KeyEvent) {
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::PeChecksum(dialog));
+            return;
+        };
+        if key.code == KeyCode::F(1) && key.modifiers.is_empty() && dialog.proposal.is_some() {
+            dialog.help = Some(Help::new(HelpTopic::PeChecksum));
+            self.dialog = Some(Dialog::PeChecksum(dialog));
+            return;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             self.dialog = dialog.origin.map(Dialog::Analysis);
             self.hint("PE checksum review canceled");
@@ -265,6 +276,6 @@ fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'sta
             "Certificate present. Other edits may invalidate its signature.",
         ));
     }
-    lines.push(Line::raw(action));
+    lines.push(Line::raw(format!("F1 Help | {action}")));
     lines
 }

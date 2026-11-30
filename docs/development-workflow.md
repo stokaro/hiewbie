@@ -221,6 +221,8 @@ The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.
 The PTY harness keeps draining output during the same action deadline.
 A staging update can precede the file commit even when output goes quiet.
+The Windows prompt replay waits for the `FUO` title marker before reading a
+saved fixture. The replacement can briefly hold the original path exclusively.
 
 Run the cursor-height check from an attached Windows console:
 
@@ -247,6 +249,60 @@ ConPTY session. It uses the active screen and a generated temporary file.
 ```powershell
 cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures
 ```
+
+Run the prompt regression inside a dedicated 80 by 25 Windows test console or
+ConPTY. The script replaces the clipboard with generated input and deletes its
+temporary fixtures after the run. Pass the built editor explicitly.
+
+```powershell
+powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 -Binary target/debug/hiewbie.exe -IsolatedConsole
+```
+
+The script reads the active console cells and sends native Windows key records.
+It uses Ctrl+V, Alt+V, and Shift+Insert and checks rejected clipboard controls,
+Help and history cancellation, and the restored primary screen. The scenarios
+cover Search direction through Help, catalog filter and argument recall,
+return to the decoder after Raw base entry, CodePg, the string filter,
+manifest loading through Help, Dword edits, and HIEW and UTF-8 screen export. They check unchanged fixture bytes and
+modification times where no save was requested and exact bytes after edits.
+The terminal runner must drain output while the test is active. The Windows
+CI jobs record per-commit results for the native x64 and ARM64 targets.
+
+To run the same regression from a Windows CI process with redirected streams,
+start the checked-in ConPTY host. Use a dedicated Windows test session because
+the prompt scenario replaces the clipboard.
+
+```powershell
+New-Item -ItemType Directory -Force target/evidence | Out-Null
+$argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
+    '-Binary', (Resolve-Path target/debug/hiewbie.exe).Path, '-IsolatedConsole')
+./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) -Arguments $argv -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED'
+```
+
+The Windows CI step supplies six generated input files and a
+`-VtInputDirectory` for the additional Search, edit Help, and key-report
+scenarios. The child publishes
+each file when its field is ready. The host writes the bytes into the ConPTY
+input pipe, exercising actual terminal delivery. The scenario uses mouse
+capture and checks accepted text, rejection of Enter and F10 inside the
+payload, rejection above the 32,768-unit transport cap, ordinary F1, and
+restoration of the inherited console input flags. The edit Help scenario
+sends a paste containing Enter, F9, and Escape, then verifies the pending
+Hex digit by completing the byte and saving it explicitly. The key-report
+scenario checks the bytes for Alt+F3 and Alt+P, confirms
+that typing and paste contents are omitted, and checks restoration of console
+input flags. The Windows MSVC jobs record their own results.
+
+The host opens an 80 by 25 ConPTY, reads output continuously, and starts the test
+with the active console devices as its standard streams. See Microsoft's
+[ConPTY session setup](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session)
+and [console handle rules](https://learn.microsoft.com/en-us/windows/console/console-handles). It requires the
+explicit success marker for the smoke test, propagates nonzero exit codes, and
+closes a dedicated job to stop all descendants on timeout. The trace keeps at
+most 4 MiB. The native MSVC jobs schedule the prompt and lifecycle replays and
+retain per-target traces and run metadata. Minimum-version execution,
+Windows Terminal behavior, and the remaining shared scenarios require
+additional evidence.
 
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored

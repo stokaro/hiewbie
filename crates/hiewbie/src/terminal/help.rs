@@ -1,11 +1,12 @@
 use hiewbie_core::{ByteSource, JumpTable, ViewMode};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::modal_keys::{Binding, HelpBinding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
 use super::{Dialog, Ui, is_control_char};
@@ -16,16 +17,34 @@ const SELECTED: Style = Style::new().fg(Color::White).bg(Color::Black);
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn active_help(&mut self) -> Option<&mut Help> {
+        if let Some(save) = &mut self.save_display {
+            return match save {
+                super::SaveDisplay::CopyPath(prompt) => prompt.help.as_mut(),
+                _ => None,
+            };
+        }
         match self.dialog.as_mut()? {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
+            Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
+            Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::CommandIndex(index) => index.help.as_mut(),
+            Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
+            Dialog::IntegerChoice(choice) => choice.help.as_mut(),
             Dialog::Input(input) => input.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Resize(confirmation) => confirmation.help.as_mut(),
+            Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
+            Dialog::BlockRead(form) => form.help.as_mut(),
+            Dialog::BlockWrite(form) => form.help.as_mut(),
+            Dialog::Macro(panel) => panel.help().as_mut(),
+            Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
+            Dialog::Fill(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
             _ => None,
         }
@@ -38,6 +57,8 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    CommandFilter,
+    CommandArguments,
     View(ViewMode),
     Edit(ViewMode),
     Search,
@@ -45,13 +66,37 @@ pub(super) enum HelpTopic {
     TextTable,
     TextEncoding,
     Assembly,
+    Fill,
+    FillAssembly,
     PeHeader,
     PeSections,
+    PeChecksum,
+    LogicalSection,
+    DosHeader,
+    NeHeader,
+    NetwareHeader,
+    Decoder,
+    OffsetTable,
+    OffsetChoices,
+    IntegerChoice,
     BitsEdit,
     IntegerValue,
     Strings,
     Patches,
+    PatchReplace,
+    Resize,
+    BlockTransfer,
+    BlockRead,
+    BlockReadReview,
+    BlockWrite,
+    BlockWriteFormat,
+    BlockWriteReplace,
+    Extensions,
+    ScreenExport,
+    ScreenReplace,
     Calculator,
+    MacroManager,
+    MacroSteps,
 }
 
 impl HelpTopic {
@@ -61,6 +106,8 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput => "[StringEdit]",
+            Self::CommandFilter => "[Command filter]",
+            Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
             Self::View(ViewMode::Hex) => "[Hex]",
             Self::View(ViewMode::Code) => "[Code]",
@@ -72,13 +119,37 @@ impl HelpTopic {
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
             Self::Assembly => "[Assembler]",
+            Self::Fill => "[Fill block]",
+            Self::FillAssembly => "[Fill assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
+            Self::PeChecksum => "[PE checksum review]",
+            Self::LogicalSection => "[ELF logical section]",
+            Self::DosHeader => "[DOS header]",
+            Self::NeHeader => "[NE header]",
+            Self::NetwareHeader => "[NetWare header]",
+            Self::Decoder => "[Decoder]",
+            Self::OffsetTable => "[Offset table]",
+            Self::OffsetChoices => "[Go to cursor offset]",
+            Self::IntegerChoice => "[Integer edit]",
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::Patches => "[Patches]",
+            Self::PatchReplace => "[Replace patch file]",
+            Self::Resize => "[Resize confirmation]",
+            Self::BlockTransfer => "[Block transfer]",
+            Self::BlockRead => "[Read block]",
+            Self::BlockReadReview => "[Review block import]",
+            Self::BlockWrite => "[Write block]",
+            Self::BlockWriteFormat => "[Block output format]",
+            Self::BlockWriteReplace => "[Update export file]",
+            Self::Extensions => "[Extensions]",
+            Self::ScreenExport => "[Save screen]",
+            Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
+            Self::MacroManager => "[Macro manager]",
+            Self::MacroSteps => "[Macro steps]",
         }
     }
 
@@ -88,6 +159,8 @@ impl HelpTopic {
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, &[], &[]],
+            Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
+            Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
@@ -99,13 +172,35 @@ impl HelpTopic {
             Self::TextTable => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::Fill => [FILL_PATTERN, &[], &[]],
+            Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
+            Self::LogicalSection => [LOGICAL_SECTION, &[], &[]],
+            Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::Decoder => [DECODER, &[], &[]],
+            Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
+            Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
+            Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
+            Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
+            Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
+            Self::BlockRead => [BLOCK_READ, &[], &[]],
+            Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
+            Self::BlockWrite => [BLOCK_WRITE, &[], &[]],
+            Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
+            Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
+            Self::Extensions => [EXTENSION_LIST, &[], &[]],
+            Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
+            Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
+            Self::MacroManager => [MACRO_MANAGER, &[], &[]],
+            Self::MacroSteps => [MACRO_STEPS, &[], &[]],
         }
     }
 }
@@ -113,6 +208,8 @@ impl HelpTopic {
 #[derive(Debug)]
 pub(super) struct Help {
     topic: HelpTopic,
+    commands: Vec<HelpBinding>,
+    function_rows: Vec<HelpBinding>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -120,10 +217,18 @@ pub(super) struct Help {
     rows: usize,
 }
 
+pub(super) enum HelpAction {
+    Continue,
+    Close,
+    Run(KeyEvent),
+}
+
 impl Help {
     pub(super) fn new(topic: HelpTopic) -> Self {
         Self {
             topic,
+            commands: Vec::new(),
+            function_rows: Vec::new(),
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -137,16 +242,74 @@ impl Help {
         self
     }
 
-    fn len(&self) -> usize {
-        self.topic
-            .sections()
-            .iter()
-            .map(|section| section.len())
-            .sum()
+    pub(super) fn with_bindings<Action>(mut self, bindings: &[Binding<Action>]) -> Self {
+        self.commands = bindings.iter().filter_map(Binding::help).collect();
+        self
     }
 
-    // A Help row is an index entry. Closing or moving the highlight has no
-    // effect on the command or pending input behind the dialog.
+    pub(super) fn with_function_rows(
+        mut self,
+        bindings: impl IntoIterator<Item = HelpBinding>,
+    ) -> Self {
+        self.function_rows = bindings.into_iter().collect();
+        self
+    }
+
+    fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
+        self.commands.iter().copied().map(Entry::Binding).chain(
+            self.topic
+                .sections()
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.with_function_binding(&self.function_rows)),
+        )
+    }
+
+    fn len(&self) -> usize {
+        self.commands.len()
+            + self
+                .topic
+                .sections()
+                .iter()
+                .map(|section| section.len())
+                .sum::<usize>()
+    }
+
+    /// An active Help consumes input unless the user runs a documented binding.
+    pub(super) fn route_key(help: &mut Option<Self>, key: KeyEvent) -> Option<KeyEvent> {
+        let Some(active) = help else { return Some(key) };
+        match active.action(key) {
+            HelpAction::Continue => None,
+            HelpAction::Close => {
+                *help = None;
+                None
+            }
+            HelpAction::Run(command) => {
+                *help = None;
+                Some(command)
+            }
+        }
+    }
+
+    pub(super) fn action(&mut self, key: KeyEvent) -> HelpAction {
+        if key.code == KeyCode::Char(' ')
+            && key.modifiers.is_empty()
+            && let Some(Entry::Binding(binding)) = self.entries().nth(self.selected)
+        {
+            return if binding.available && key.kind == KeyEventKind::Press {
+                HelpAction::Run(binding.key)
+            } else {
+                HelpAction::Continue
+            };
+        }
+        if self.closes(key) {
+            HelpAction::Close
+        } else {
+            HelpAction::Continue
+        }
+    }
+
+    // Static reference rows keep their ordinary dismissal behavior.
     pub(super) fn closes(&mut self, key: KeyEvent) -> bool {
         self.pointer.reset();
         if is_control_char(key, 'c') {
@@ -233,10 +396,7 @@ impl Help {
             .frame(highlight, self.first, len, surface.close);
         let calculator = matches!(self.topic, HelpTopic::Calculator);
         for (index, entry) in self
-            .topic
-            .sections()
-            .into_iter()
-            .flatten()
+            .entries()
             .enumerate()
             .skip(self.first)
             .take(usize::from(content.height))
@@ -284,6 +444,7 @@ enum Entry {
     JumpTargets,
     JumpReturn,
     Function(&'static str, &'static str, &'static str),
+    Binding(HelpBinding),
     Section(usize, &'static str),
     Text(&'static str),
 }
@@ -301,6 +462,32 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 }
 
 impl Entry {
+    fn with_function_binding(self, bindings: &[HelpBinding]) -> Self {
+        let Self::Function(chord, label, description) = self else {
+            return self;
+        };
+        if bindings.is_empty() {
+            return self;
+        }
+        let Some(key) = function_key(chord) else {
+            return self;
+        };
+        if let Some(&binding) = bindings.iter().find(|binding| binding.key == key) {
+            Self::Binding(HelpBinding {
+                label: if binding.label.is_empty() {
+                    label
+                } else {
+                    binding.label
+                },
+                ..binding
+            })
+        } else if description.ends_with("(planned)") {
+            self
+        } else {
+            Self::Function(chord, label, "Unavailable in this context")
+        }
+    }
+
     fn text(self, jump_table: JumpTable) -> String {
         match self {
             Self::Key(binding, description) => format!("{binding:<17} - {description}"),
@@ -328,6 +515,19 @@ impl Entry {
             Self::Function(binding, label, description) => {
                 format!("{binding:<8} - {label:<6} - {description}")
             }
+            Self::Binding(binding) => {
+                let KeyCode::F(slot) = binding.key.code else {
+                    unreachable!("Modal help rows describe function keys");
+                };
+                let modifier = match binding.key.modifiers {
+                    KeyModifiers::CONTROL => "Ctrl-",
+                    KeyModifiers::ALT => "Alt-",
+                    KeyModifiers::SHIFT => "Shift-",
+                    _ => "",
+                };
+                let key = format!("{modifier}F{slot}");
+                format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
+            }
             Self::Text(text) => text.to_owned(),
             Self::Section(lead, title) => {
                 let tail = 60 - lead - title.len();
@@ -336,6 +536,56 @@ impl Entry {
         }
     }
 }
+
+fn function_key(chord: &str) -> Option<KeyEvent> {
+    let (modifier, function) = chord.split_once('-').unwrap_or(("", chord));
+    let modifiers = match modifier {
+        "" => KeyModifiers::NONE,
+        "Shift" => KeyModifiers::SHIFT,
+        "Ctrl" => KeyModifiers::CONTROL,
+        "Alt" => KeyModifiers::ALT,
+        _ => return None,
+    };
+    let slot = function.strip_prefix('F')?.parse().ok()?;
+    Some(KeyEvent::new(KeyCode::F(slot), modifiers))
+}
+
+const OFFSET_KEYS: &[Entry] = &[
+    key("Enter", "Follow the selected target"),
+    key("Up / Down", "Select the previous or next row"),
+    key("PgUp / PgDn", "Move one page"),
+    key("Home / End", "Select the first or last row"),
+    key("Esc", "Return to the editor at its previous position"),
+];
+
+const OFFSET_TABLE_KEYS: &[Entry] = &[key(
+    "Backspace",
+    "Go to the location of the selected pointer",
+)];
+
+const INTEGER_CHOICE_KEYS: &[Entry] = &[
+    key("Up / Down", "Select an integer editor"),
+    key("Enter", "Open the selected editor"),
+    key("1 to 5", "Open that numbered editor directly"),
+    key("Esc", "Return to Hex editing"),
+];
+
+const PE_CHECKSUM: &[Entry] = &[
+    key(
+        "Enter",
+        "Stage the changed checksum when the file is writable",
+    ),
+    key("Esc / Ctrl-C", "Cancel the checksum review"),
+    Entry::Text("After staging, F9 saves the edit transaction."),
+];
+
+const LOGICAL_SECTION: &[Entry] = &[
+    key("Up / Down", "Scroll by one row of decoded bytes"),
+    key("PgUp / PgDn", "Scroll by eight rows of decoded bytes"),
+    key("Home / End", "Move to the first or last row"),
+    key("Esc / Ctrl-C", "Return to the selected structure or symbol"),
+    Entry::Text("Offsets in this read-only view are relative to the section."),
+];
 
 const TEXT_TABLE: &[Entry] = &[
     function("F4", "CodePg", "Edit the Unicode output code page"),
@@ -720,7 +970,11 @@ const BITS_EDIT: &[Entry] = &[
 
 const INTEGER_VALUE: &[Entry] = &[
     key("Escape", "Cancel this edit"),
-    key("Enter, F9, Ctrl-S", "Apply this value to the pending edit"),
+    function(
+        "F9",
+        "Update",
+        "Apply this value to the pending edit (also Enter or Ctrl-S)",
+    ),
     key("Ctrl-U", "Clear the value field"),
     key("Hex", "Use bare hexadecimal or a 0x prefix"),
     key("Decimal", "Use the t suffix, for example 100t"),
@@ -759,7 +1013,7 @@ const PATCH_REVIEW: &[Entry] = &[
     key("Home / End", "Select the first or last range"),
     key("Enter / G", "Visit the changed range in the document"),
     key("Ctrl-U", "Return from the document to this review"),
-    key("F2 / E", "Export a versioned SHA-256 checked patch"),
+    key("E", "Export a versioned SHA-256 checked patch"),
     key("Escape", "Cancel the active prompt or close the review"),
     key("Export", "Source bytes and pending edits remain unchanged"),
     key(
@@ -767,6 +1021,12 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const PATCH_REPLACE: &[Entry] = &[
+    key("Y", "Replace the existing patch file"),
+    key("N", "Return to the destination field"),
+    key("Escape", "Cancel export and return to the patch review"),
 ];
 
 const ASSEMBLY: &[Entry] = &[
@@ -782,35 +1042,20 @@ const ASSEMBLY: &[Entry] = &[
     key("Ctrl-U", "Clear the source input"),
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
+    INSERT_MODE,
 ];
 
 const FILE_HISTORY_HELP: &[Entry] = &[
-    function("F2", "Path", "Toggle the full file path"),
-    function("F5", "Mark", "Mark a file for navigation"),
-    function("F8", "Delete", "Remove the selected history entry"),
-    function("F9", "Files", "Open the file browser"),
-    function("Ctrl-F5", "MrkAll", "Mark all rows"),
     function("Ctrl-F8", "Clear", "Clear history (planned)"),
-    function("Alt-F5", "UnMark", "Remove all marks"),
     key(
         "Ctrl-Enter",
         "Open the highlighted entry with alternate options (planned)",
     ),
 ];
 const FILE_PICKER: &[Entry] = &[
-    function("F2", "Hidden", "Show or hide hidden entries"),
-    function("F3", "Name", "Sort by filename"),
-    function("F4", "Exten", "Sort by file extension"),
-    function("F5", "Time", "Sort by modification time"),
-    function("F6", "Size", "Sort by number of bytes"),
-    function("F7", "Unsort", "Use filesystem listing order"),
-    function("F8", "Revers", "Reverse the active sort"),
-    function("F9", "Files", "Show file history"),
-    function("F10", "Filter", "Set a filename mask"),
     function("Alt-F1", "Drive", "Choose a drive (planned)"),
     function("Alt-F2", "Drive", "Choose a drive (planned)"),
     function("Alt-F3", "Device", "Choose a device (planned)"),
-    function("Alt-F4", "ReRead", "Reload the current directory"),
     function("Ctrl-F1", "Store1", "Store the first path (planned)"),
     key("Ctrl-F2", "Recall the first path (planned)"),
     function("Ctrl-F3", "Store2", "Store the second path (planned)"),
@@ -827,6 +1072,130 @@ const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert,
 #[cfg(not(windows))]
 const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text without submitting.");
 
+const BLOCK_READ: &[Entry] = &[
+    key("Tab / Shift-Tab", "Move among the path, offset, and length"),
+    key("Enter", "Advance or review the requested source range"),
+    key("Escape", "Cancel the import"),
+    key(
+        "Insert / Ctrl-B",
+        "Change the block placement in the document",
+    ),
+    key(
+        "Ctrl-T / Ctrl-Ins",
+        "Switch insertion and overwrite in this field",
+    ),
+    key("Ctrl-U / PgUp", "Clear the active field"),
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    key("PgDn", "Recall a successful field value"),
+    CLIPBOARD_HELP,
+];
+
+const BLOCK_READ_REVIEW: &[Entry] = &[
+    key("Enter", "Stage the reviewed bytes as a pending edit"),
+    key("Escape", "Cancel the import"),
+];
+
+const BLOCK_WRITE: &[Entry] = &[
+    key("Tab / Shift-Tab", "Move among the path, offset, and format"),
+    key("Enter", "Validate the field and move to the next step"),
+    key("Escape", "Cancel the export"),
+    key("Ctrl-U / PgUp", "Clear the active field"),
+    key("PgDn", "Recall a successful field value"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const BLOCK_WRITE_FORMAT: &[Entry] = &[
+    key("Arrow keys", "Select raw bytes or a translation table"),
+    key("Enter", "Export the marked block in the selected format"),
+    key("Tab", "Return to the destination path"),
+    key("Escape", "Return to the output offset"),
+];
+
+const BLOCK_WRITE_REPLACE: &[Entry] = &[
+    key("Enter", "Confirm the update to the existing destination"),
+    key("Escape", "Cancel the block export"),
+];
+
+const EXTENSION_LIST: &[Entry] = &[
+    key("Up / Down", "Select a portable extension"),
+    key("Enter", "Run the selected extension"),
+    key("Escape", "Close the extension list"),
+];
+
+const SCREEN_EXPORT: &[Entry] = &[
+    key("Enter", "Save the captured frame to the entered path"),
+    #[cfg(windows)]
+    key(
+        "* then Enter",
+        "Copy the captured frame to the Windows clipboard",
+    ),
+    key("Escape", "Discard the capture and return to the editor"),
+    key("PgDn", "Recall a successful export path"),
+    key("Ctrl-U / PgUp", "Clear the path"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const SCREEN_REPLACE: &[Entry] = &[
+    key("Y", "Replace the existing destination"),
+    key("N", "Return to the destination field"),
+    key("Escape", "Cancel the screen export"),
+];
+
+const INSERT_MODE: Entry = key(
+    "Insert / Ctrl-T",
+    "Toggle overwrite or insert in this field",
+);
+
+const FILL_PATTERN: &[Entry] = &[
+    key("Tab", "Switch between Hex and ASCII fields"),
+    key("Enter", "Repeat the pattern over the marked block"),
+    key("Escape", "Discard the draft pattern"),
+    key("Ctrl-U / PgUp", "Clear the pattern"),
+    key("PgDn", "Recall an accepted pattern"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const FILL_ASSEMBLY: &[Entry] = &[
+    key("Enter", "Assemble and append the instruction to the draft"),
+    key("Escape", "Return to the fill pattern"),
+    key("Ctrl-U / PgUp", "Clear the instruction"),
+    key("PgDn", "Recall an accepted instruction"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const COMMAND_FILTER_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Open the selected argument form or run the command",
+    ),
+    key("Up / Down", "Select a command"),
+    key("Escape", "Return to the previous Help or modifier menu"),
+];
+
+const COMMAND_ARGUMENT_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Validate the JSON argument object and run the command",
+    ),
+    key("Escape", "Return to the command list"),
+];
+
+const COMMAND_FIELD_EDITING: &[Entry] = &[
+    key("PgDn", "Recall a previous value into the field"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
 const FIELD_KEYS: &[Entry] = &[
     key("Enter", "Apply the field"),
     key("Escape", "Cancel the field"),
@@ -834,7 +1203,7 @@ const FIELD_KEYS: &[Entry] = &[
     key("Home / End", "Move to the start or end"),
     key("Ctrl-U / PgUp", "Clear the field"),
     key("PgDn", "Recall a previous input"),
-    key("Insert", "Toggle overwrite or insert"),
+    INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
 ];
@@ -844,7 +1213,7 @@ const FILE_FILTER: &[Entry] = &[
     key("Escape", "Cancel the mask change"),
     key("PgUp", "Clear the field"),
     key("PgDn", "Recall an accepted filename mask"),
-    key("Insert", "Toggle overwrite or insert"),
+    INSERT_MODE,
     key("Ctrl-End, Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
     section(14, "Wildcard symbols"),
@@ -857,9 +1226,6 @@ const FILE_FILTER: &[Entry] = &[
 ];
 
 const FIND: &[Entry] = &[
-    function("F2", "Direct", "Reverse the search direction"),
-    function("F4", "Area", "Switch between the file and a marked range"),
-    function("F5", "GoLast", "Jump to the most recent hit"),
     function("F6", "Even/Odd", "Select Unicode alignment (planned)"),
     function("F7", "Asm", "Enter an instruction pattern (planned)"),
     function(
@@ -876,30 +1242,68 @@ const FIND: &[Entry] = &[
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns"),
-    key("Insert", "Toggle overwrite or insert in the field"),
+    INSERT_MODE,
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
+    SCREEN,
+];
+
+const RESIZE_CONFIRMATION: &[Entry] = &[
+    key("Enter", "Stage the displayed length change"),
+    key("Escape", "Cancel the length change"),
+];
+
+const BLOCK_TRANSFER: &[Entry] = &[
+    key("Insert / Ctrl-B", "Switch between insert and overwrite"),
+    key("Y", "Stage the displayed copy or move"),
+    key("N / Escape", "Cancel the transfer"),
+];
+
+const MACRO_MANAGER: &[Entry] = &[
+    key("R", "Start or stop recording accepted editor commands"),
+    key("P", "Play the loaded macro when the editor is ready"),
+    key("I", "Inspect the loaded macro's steps"),
+    key("N", "Rename the loaded macro"),
+    key("S", "Write the loaded macro to a new file"),
+    key("L", "Load a portable macro file"),
+    key("D", "Clear the loaded macro"),
+    key("Escape", "Return to the editor"),
+];
+
+const MACRO_STEPS: &[Entry] = &[
+    key("Up / Down", "Select the previous or next step"),
+    key("Home / End", "Select the first or last step"),
+    key("U / D", "Move the selected step up or down"),
+    key("X / Delete", "Remove the selected step if others remain"),
+    key("Escape", "Return to the macro manager"),
 ];
 
 const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
-    key("Alt-F9", "Toggle UTC timestamp display"),
     key("C / Alt-K", "Preview and stage a PE checksum repair"),
-    FUNCTIONS,
-    function("F4", "GoHdr", "Go to the PE signature"),
-    function("F5", "Entry", "Follow the file-backed entry point"),
-    function("F6", "ObjTbl", "Inspect sections"),
-    function("F7", "Import", "Inspect import records"),
-    function("F9", "Export", "Inspect export records"),
-    function("F10", "Dir", "Inspect PE data directories"),
-    function("F11", "Tls", "Go to the first stored TLS callback"),
-    function("F12", "Resour", "Inspect resource payload records"),
 ];
 
 const PE_SECTIONS: &[Entry] = &[
     key("Enter", "Follow the selected section's file bytes"),
     key("Escape", "Return to the PE summary"),
+];
+
+const LEGACY_HEADER: &[Entry] = &[
+    key("H", "Browse header fields and their backing bytes"),
+    key("T", "Browse structure records"),
+    key("F7 / F9", "Browse imports or exports"),
+    key("N", "Browse the available symbols"),
+    key("Escape", "Return to the document"),
+];
+
+const DECODER: &[Entry] = &[
+    key("0–6 / Arrows", "Select an instruction decoder"),
+    key("Enter", "Apply the decoder and open Code"),
+    key("L / B / E", "Select little, big, or inferred byte order"),
+    key("R", "Toggle raw addressing"),
+    key("V", "Edit the raw address base"),
+    key("Escape", "Close the decoder picker"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[
@@ -914,10 +1318,6 @@ const STRING_BROWSER: &[Entry] = &[
     key("+ / -", "Adjust the minimum length"),
     key("Page Down", "Continue to the next result page"),
     FUNCTIONS,
-    function("F2", "Offset", "Toggle file offsets"),
-    function("F4", "ReRead", "Collect again from the beginning"),
-    function("F6", "Type", "Select encoding, scope, or printable policy"),
-    function("F9", "Filter", "Use a case-sensitive * and ? filter"),
 ];
 
 const CALCULATOR_HELP: &[Entry] = &[
@@ -959,4 +1359,5 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Page Up clears input. Page Down recalls a calculation."),
     Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
     CLIPBOARD_HELP,
+    INSERT_MODE,
 ];

@@ -47,6 +47,13 @@ fn elf_logical_view_cancels_and_returns_to_the_same_raw_selection() {
         );
         assert!(output.contains("Section [1]"));
         assert!(output.contains("L +00000000  45 4C 46 20 44 41 54 41"));
+        key(&mut ui, KeyCode::End);
+        let scrolled = screen(&mut ui, 90, 25);
+        key(&mut ui, KeyCode::F(1));
+        assert!(screen(&mut ui, 90, 25).contains("[ELF logical section]"));
+        key(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 90, 25), scrolled);
         key(&mut ui, KeyCode::F(3));
         key(&mut ui, KeyCode::Char('A'));
         assert!(!ui.editor.is_editing());

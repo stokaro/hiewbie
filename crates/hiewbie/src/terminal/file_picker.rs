@@ -20,6 +20,7 @@ use ratatui::{Frame, Terminal};
 use super::field::History;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
+use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
 use super::{TerminalGuard, Ui, escaped_text, is_control_char};
@@ -83,6 +84,16 @@ pub(super) fn browse(
                         break Action::Continue;
                     }
                 }
+                #[cfg(windows)]
+                InputEvent::PasteRejected(error) => {
+                    if let Some(input) = &mut picker.filter_input
+                        && picker.help.is_none()
+                        && input.has_caret()
+                    {
+                        input.paste(Err(error));
+                        break Action::Continue;
+                    }
+                }
                 InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                     if let Some(action) = picker.mouse(event, Instant::now()) {
                         break action;
@@ -132,6 +143,17 @@ enum Action {
     History,
     Close,
     Open(PathBuf),
+}
+
+#[derive(Clone, Copy)]
+enum FileCommand {
+    ShowHelp,
+    Hidden,
+    SortBy(Sort),
+    Reverse,
+    History,
+    Filter,
+    Reload,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -340,6 +362,28 @@ impl FilePicker {
         self.first = self.first.min(self.order.len().saturating_sub(self.rows));
     }
 
+    fn bindings(&self) -> [Binding<FileCommand>; 11] {
+        use FileCommand::*;
+        [
+            Binding::new(1, "Help", ShowHelp),
+            Binding::new(2, "Hidden", Hidden).documented("Show or hide hidden entries"),
+            Binding::new(3, "byName", SortBy(Sort::Name)).documented("Sort by filename"),
+            Binding::new(4, "byExt", SortBy(Sort::Extension)).documented("Sort by extension"),
+            Binding::new(5, "byTime", SortBy(Sort::Time)).documented("Sort by modification time"),
+            Binding::new(6, "Size", SortBy(Sort::Size)).documented("Sort by size"),
+            Binding::new(7, "Unsort", SortBy(Sort::DirectoryOrder))
+                .documented("Use filesystem listing order"),
+            Binding::new(8, "Revers", Reverse).documented("Reverse the active sort"),
+            Binding::new(9, "FilHis", History)
+                .documented("Open file history")
+                .disabled_if(!self.history_available, "Open a file before using History"),
+            Binding::new(10, "Filter", Filter).documented("Edit the filename mask"),
+            Binding::new(4, "ReRead", Reload)
+                .modified(KeyModifiers::ALT)
+                .documented("Reload the current directory"),
+        ]
+    }
+
     fn key(&mut self, key: KeyEvent) -> Action {
         if key.kind == KeyEventKind::Release {
             return Action::Continue;
@@ -351,12 +395,9 @@ impl FilePicker {
         {
             return Action::Continue;
         }
-        if let Some(help) = &mut self.help {
-            if help.closes(key) {
-                self.help = None;
-            }
+        let Some(key) = Help::route_key(&mut self.help, key) else {
             return Action::Continue;
-        }
+        };
         if let Some(mut input) = self.filter_input.take() {
             if !input.has_caret() {
                 input.edit(key, &self.filter_history);
@@ -381,8 +422,18 @@ impl FilePicker {
         if is_control_char(key, 'c') {
             return Action::Close;
         }
-        if (key.code, key.modifiers) == (KeyCode::F(4), KeyModifiers::ALT) {
-            self.reload();
+        if let Some(command) = modal_keys::action(&self.bindings(), key) {
+            use FileCommand::*;
+            match command {
+                Ok(ShowHelp) => {
+                    self.help = Some(Help::new(HelpTopic::Files).with_bindings(&self.bindings()))
+                }
+                Ok(History) => return Action::History,
+                Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
+                Ok(Reload) => self.reload(),
+                Ok(command @ (Hidden | SortBy(_) | Reverse)) => self.change_order(command),
+                Err(_) => {}
+            }
             return Action::Continue;
         }
         if !key.modifiers.is_empty() {
@@ -398,10 +449,6 @@ impl FilePicker {
             KeyCode::PageDown => self.selected = (self.selected + self.rows).min(last),
             KeyCode::Home => self.selected = 0,
             KeyCode::End => self.selected = last,
-            KeyCode::F(1) => self.help = Some(Help::new(HelpTopic::Files)),
-            KeyCode::F(2..=8) => self.change_order(key.code),
-            KeyCode::F(9) if self.history_available => return Action::History,
-            KeyCode::F(10) => self.filter_input = Some(FilterInput::new(&self.filter)),
             _ => {}
         }
         self.scroll();
@@ -433,21 +480,16 @@ impl FilePicker {
         Some(self.key(KeyEvent::new(key, KeyModifiers::NONE)))
     }
 
-    fn change_order(&mut self, key: KeyCode) {
+    fn change_order(&mut self, command: FileCommand) {
         let selection = self.selected_name().map(OsStr::to_owned);
-        match key {
-            KeyCode::F(2) => self.show_hidden = !self.show_hidden,
-            KeyCode::F(8) => self.reverse = !self.reverse,
-            _ => {
-                self.sort = match key {
-                    KeyCode::F(3) => Sort::Name,
-                    KeyCode::F(4) => Sort::Extension,
-                    KeyCode::F(5) => Sort::Time,
-                    KeyCode::F(6) => Sort::Size,
-                    _ => Sort::DirectoryOrder,
-                };
+        match command {
+            FileCommand::Hidden => self.show_hidden = !self.show_hidden,
+            FileCommand::Reverse => self.reverse = !self.reverse,
+            FileCommand::SortBy(sort) => {
+                self.sort = sort;
                 self.reverse = false;
             }
+            _ => unreachable!("Only ordering commands can reach this handler"),
         }
         self.reorder(selection.as_deref());
     }
@@ -552,15 +594,7 @@ impl FilePicker {
             labels[0] = "Help";
             render_full_function_bar(frame, bar, &labels, &[]);
         } else {
-            render_full_function_bar(
-                frame,
-                bar,
-                &[
-                    "Help", "Hidden", "byName", "byExt", "byTime", "Size", "Unsort", "Revers",
-                    "FilHis", "Filter", "", "",
-                ],
-                if self.history_available { &[] } else { &[9] },
-            );
+            modal_keys::render(frame, bar, &self.bindings(), Bar::Wide);
         }
         if let Some(error) = &self.error {
             let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);

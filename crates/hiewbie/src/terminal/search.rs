@@ -75,15 +75,19 @@ impl SearchDialog {
 
         [
             Binding::new(1, "Help", Help),
-            Binding::new(2, "Direct", Direction),
-            Binding::new(4, "Area", Area).disabled_if(
-                self.scope.is_none() && !has_block,
-                "Finish marking a block with * before selecting its area",
-            ),
-            Binding::new(5, "GoLast", LastHit).disabled_if(
-                !has_last_hit,
-                "No match recorded for the current document bytes",
-            ),
+            Binding::new(2, "Direct", Direction).documented("Reverse the search direction"),
+            Binding::new(4, "Area", Area)
+                .documented("Switch between the file and a marked range")
+                .disabled_if(
+                    self.scope.is_none() && !has_block,
+                    "Finish marking a block with * before selecting its area",
+                ),
+            Binding::new(5, "GoLast", LastHit)
+                .documented("Jump to the most recent hit")
+                .disabled_if(
+                    !has_last_hit,
+                    "No match recorded for the current document bytes",
+                ),
         ]
     }
 
@@ -320,11 +324,11 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .filter(|block| !block.is_marking);
         let last_hit = self.editor.last_search_hit();
-        if let Some(help) = &mut dialog.help {
-            if help.closes(key) {
-                dialog.help = None;
-            }
-        } else if dialog.history.is_some() {
+        let Some(key) = super::Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::Search(dialog));
+            return;
+        };
+        if dialog.history.is_some() {
             if let Some(query) = self.search_history.pick(&mut dialog.history, key) {
                 dialog.error = dialog.recall(query).err().map(str::to_owned);
             }
@@ -337,7 +341,10 @@ impl<S: ByteSource> Ui<S> {
         {
             match action {
                 Ok(SearchFunction::Help) => {
-                    dialog.help = Some(super::Help::new(super::HelpTopic::Search));
+                    dialog.help = Some(
+                        super::Help::new(super::HelpTopic::Search)
+                            .with_bindings(&dialog.functions(block.is_some(), last_hit.is_some())),
+                    );
                 }
                 Ok(SearchFunction::Direction) => {
                     dialog.direction = match dialog.direction {

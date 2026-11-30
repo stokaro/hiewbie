@@ -217,7 +217,7 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
         poll_internal, read_internal, InternalEvent,
     };
     use std::io::Write;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     // This is the recommended method for testing support for the keyboard enhancement protocol.
     // We send a query for the flags supported by the terminal and then the primary device attributes
@@ -240,30 +240,124 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
         stdout.flush()?;
     }
 
-    loop {
-        match poll_internal(
-            Some(Duration::from_millis(2000)),
-            &KeyboardEnhancementFlagsFilter,
-        ) {
-            Ok(true) => {
-                match read_internal(&KeyboardEnhancementFlagsFilter) {
-                    Ok(InternalEvent::KeyboardEnhancementFlags(current_flags)) => {
-                        // Flush the PrimaryDeviceAttributes out of the event queue.
-                        read_internal(&PrimaryDeviceAttributesFilter).ok();
-                        return Ok(Some(current_flags));
-                    }
-                    _ => return Ok(None),
+    const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+    let start = Instant::now();
+    if !poll_internal(Some(REPLY_TIMEOUT), &KeyboardEnhancementFlagsFilter)? {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "The keyboard enhancement status could not be read within a normal duration",
+        ));
+    }
+
+    let InternalEvent::KeyboardEnhancementFlags(flags) =
+        read_internal(&KeyboardEnhancementFlagsFilter)?
+    else {
+        return Ok(None);
+    };
+    // A valid flags reply is sufficient. A transport may drop the second
+    // reply, so waiting for it shares the original negotiation deadline.
+    let remaining = REPLY_TIMEOUT.saturating_sub(start.elapsed());
+    if poll_internal(Some(remaining), &PrimaryDeviceAttributesFilter)? {
+        read_internal(&PrimaryDeviceAttributesFilter)?;
+    }
+    Ok(Some(flags))
+}
+
+#[cfg(feature = "events")]
+const SESSION_PRIVATE_MODES: [u16; 15] = [
+    25, 9, 47, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 1047, 1049, 2004,
+];
+
+/// Status reported by a compatible Unix terminal before entering a session.
+#[cfg(feature = "events")]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TerminalSessionStatus {
+    /// Whether the terminal answered a progressive keyboard flags query.
+    pub keyboard_enhancement: bool,
+    /// The cursor style, when the terminal answered a DECRQSS query for it.
+    pub cursor_style: Option<crate::cursor::SetCursorStyle>,
+    private_modes: [Option<bool>; SESSION_PRIVATE_MODES.len()],
+}
+
+#[cfg(feature = "events")]
+impl TerminalSessionStatus {
+    /// Whether the terminal reported this queried DEC private mode as set.
+    pub fn private_mode(&self, number: u16) -> Option<bool> {
+        let index = SESSION_PRIVATE_MODES
+            .iter()
+            .position(|&mode| mode == number)?;
+        self.private_modes[index]
+    }
+}
+
+/// Read cursor, private mode and keyboard settings in one bounded exchange.
+///
+/// Call this with raw mode enabled before changing the cursor or screen.
+/// Terminal replies use the same reader as normal terminal input.
+#[cfg(feature = "events")]
+pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
+    use crate::cursor::SetCursorStyle;
+    use crate::event::{
+        filter::TerminalSessionFilter, poll_internal, read_internal, InternalEvent,
+    };
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+
+    if !is_raw_mode_enabled() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Terminal status queries require raw mode",
+        ));
+    }
+    // Query cursor style and DEC private modes, then Kitty flags. DA
+    // terminates the request on terminals that ignore the preceding queries.
+    let mut query = b"\x1bP$q q\x1b\\".to_vec();
+    for number in SESSION_PRIVATE_MODES {
+        write!(query, "\x1b[?{number}$p")?;
+    }
+    query.extend_from_slice(b"\x1b[?u\x1b[c");
+    let output = File::open("/dev/tty").and_then(|mut file| {
+        file.write_all(&query)?;
+        file.flush()
+    });
+    if output.is_err() {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&query)?;
+        stdout.flush()?;
+    }
+
+    let mut status = TerminalSessionStatus::default();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if !poll_internal(Some(remaining), &TerminalSessionFilter)? {
+            break;
+        }
+        match read_internal(&TerminalSessionFilter)? {
+            InternalEvent::CursorStyle(Some(style)) => {
+                status.cursor_style = Some(match style {
+                    1 => SetCursorStyle::BlinkingBlock,
+                    2 => SetCursorStyle::SteadyBlock,
+                    3 => SetCursorStyle::BlinkingUnderScore,
+                    4 => SetCursorStyle::SteadyUnderScore,
+                    5 => SetCursorStyle::BlinkingBar,
+                    6 => SetCursorStyle::SteadyBar,
+                    _ => SetCursorStyle::DefaultUserShape,
+                });
+            }
+            InternalEvent::PrivateModeStatus(number, Some(enabled)) => {
+                if let Some(index) = SESSION_PRIVATE_MODES
+                    .iter()
+                    .position(|&mode| mode == number)
+                {
+                    status.private_modes[index] = Some(enabled);
                 }
             }
-            Ok(false) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "The keyboard enhancement status could not be read within a normal duration",
-                ));
-            }
-            Err(_) => {}
+            InternalEvent::KeyboardEnhancementFlags(_) => status.keyboard_enhancement = true,
+            InternalEvent::PrimaryDeviceAttributes => break,
+            _ => {}
         }
     }
+    Ok(status)
 }
 
 /// execute tput with the given argument and parse

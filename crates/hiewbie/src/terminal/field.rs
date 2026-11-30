@@ -12,7 +12,12 @@ use super::render::{FOCUSED_ROW, HEADER, dialog_surface, row};
 use super::{escaped_text, is_control_char, unsafe_terminal_character};
 
 const HISTORY_LIMIT: usize = 32;
+pub(super) const COMMAND_ARGUMENT_LIMIT: usize = 32 * 1024;
 const HISTORY_VISIBLE: usize = 7;
+
+pub(super) fn toggles_insert(key: KeyEvent) -> bool {
+    (key.code, key.modifiers) == (KeyCode::Insert, KeyModifiers::NONE) || is_control_char(key, 't')
+}
 
 #[derive(Clone)]
 pub(super) struct Field<T> {
@@ -84,7 +89,7 @@ impl<T> Field<T> {
                     self.values.remove(self.caret);
                 }
             }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
+            _ if toggles_insert(key) => self.insert = !self.insert,
             (KeyCode::PageUp, KeyModifiers::NONE) => self.reset(Vec::new(), 0),
             (KeyCode::End, KeyModifiers::CONTROL)
             | (KeyCode::Char('x' | 'X'), KeyModifiers::ALT) => self.values.truncate(self.caret),
@@ -136,38 +141,121 @@ impl Field<char> {
     }
 }
 
-const FILE_PATH_LIMIT: usize = 4096;
-const FILE_NUMBER_LIMIT: usize = 64;
-
-/// One path or numeric field within a native file dialog.
-pub(super) struct FileField {
-    input: Field<char>,
-    history: Option<HistoryMenu>,
-    numeric: bool,
+#[derive(Clone, Copy)]
+enum TextKind {
+    Path,
+    FileNumber,
+    MacroName,
+    CodePage,
+    Integer,
+    Filter,
+    CommandFilter,
+    CommandArguments,
 }
 
-impl FileField {
-    pub(super) fn path() -> Self {
-        Self {
-            input: Field::default(),
-            history: None,
-            numeric: false,
+impl TextKind {
+    fn capacity(self) -> usize {
+        match self {
+            Self::Path => 4096,
+            Self::FileNumber => 64,
+            Self::MacroName => hiewbie_core::CommandScript::MAX_NAME_BYTES,
+            Self::CodePage => 5,
+            Self::Integer => 32,
+            Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
+            Self::CommandFilter => 80,
+            Self::CommandArguments => COMMAND_ARGUMENT_LIMIT,
         }
     }
 
+    fn size(self, ch: &char) -> usize {
+        if matches!(self, Self::Filter) {
+            1
+        } else {
+            ch.len_utf8()
+        }
+    }
+
+    fn validate(self, text: &str) -> Result<(), &'static str> {
+        match self {
+            Self::FileNumber if !text.is_ascii() => Err("Use ASCII for offsets and lengths"),
+            Self::CodePage if !text.bytes().all(|digit| digit.is_ascii_digit()) => {
+                Err("Use decimal digits for CodePg")
+            }
+            Self::Integer if !text.is_ascii() => Err("Use ASCII for the integer value"),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Shared native text editing and history for dialog fields.
+pub(super) struct TextField {
+    input: Field<char>,
+    history: Option<HistoryMenu>,
+    kind: TextKind,
+    replace_prefill: bool,
+}
+
+impl TextField {
+    pub(super) fn path() -> Self {
+        Self::new("", TextKind::Path)
+    }
+
     pub(super) fn number() -> Self {
+        Self::new("", TextKind::FileNumber)
+    }
+
+    pub(super) fn macro_name(name: &str) -> Self {
+        Self::new(name, TextKind::MacroName)
+    }
+
+    pub(super) fn code_page(number: u16) -> Self {
+        Self::new(&number.to_string(), TextKind::CodePage)
+    }
+
+    pub(super) fn integer(text: &str) -> Self {
+        Self::new(text, TextKind::Integer)
+    }
+
+    pub(super) fn filter(text: &str) -> Self {
+        Self::new(text, TextKind::Filter)
+    }
+
+    pub(super) fn command_filter() -> Self {
+        Self::new("", TextKind::CommandFilter)
+    }
+
+    pub(super) fn command_arguments() -> Self {
+        Self::new("{}", TextKind::CommandArguments)
+    }
+
+    fn new(text: &str, kind: TextKind) -> Self {
+        let input = match kind {
+            TextKind::Path | TextKind::FileNumber => Field::default(),
+            TextKind::MacroName | TextKind::CommandFilter | TextKind::CommandArguments => {
+                Field::new(text.chars().collect())
+            }
+            TextKind::Filter | TextKind::CodePage => Field::inserting(text.chars().collect()),
+            TextKind::Integer => {
+                let mut input = Field::inserting(Vec::new());
+                input.reset(text.chars().collect(), 0);
+                input
+            }
+        };
         Self {
-            numeric: true,
-            ..Self::path()
+            kind,
+            input,
+            history: None,
+            replace_prefill: matches!(kind, TextKind::CodePage | TextKind::Integer),
         }
     }
 
     pub(super) fn limit(&self) -> usize {
-        if self.numeric {
-            FILE_NUMBER_LIMIT
-        } else {
-            FILE_PATH_LIMIT
-        }
+        self.kind.capacity()
+            * if matches!(self.kind, TextKind::Filter) {
+                4
+            } else {
+                1
+            }
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -178,6 +266,10 @@ impl FileField {
         self.input.text()
     }
 
+    pub(super) fn active_caret(&self) -> Option<usize> {
+        (!self.browsing_history()).then_some(self.input.caret())
+    }
+
     pub(super) fn browsing_history(&self) -> bool {
         self.history.is_some()
     }
@@ -186,6 +278,7 @@ impl FileField {
         if self.browsing_history() {
             if let Some(value) = history.pick(&mut self.history, key) {
                 self.input.set(value.chars().collect());
+                self.replace_prefill = false;
             }
         } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
             self.history = history.menu();
@@ -196,17 +289,25 @@ impl FileField {
     }
 
     pub(super) fn edit(&mut self, key: KeyEvent) -> Result<bool, &'static str> {
+        if self.replace_prefill
+            && matches!(self.kind, TextKind::Integer)
+            && key.modifiers.is_empty()
+            && matches!(key.code, KeyCode::Backspace | KeyCode::Delete)
+        {
+            self.input.reset(Vec::new(), 0);
+            self.replace_prefill = false;
+            return Ok(true);
+        }
         if self.input.edits(key) {
+            self.replace_prefill = false;
             return Ok(true);
         }
         if let KeyCode::Char(ch) = key.code
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
             && !unsafe_terminal_character(ch)
         {
-            if self.numeric && !ch.is_ascii() {
-                return Err("Use ASCII for offsets and lengths");
-            }
-            self.input.type_char(ch, self.limit())?;
+            let mut bytes = [0; 4];
+            self.put(ch.encode_utf8(&mut bytes))?;
             return Ok(true);
         }
         Ok(false)
@@ -215,10 +316,25 @@ impl FileField {
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
         let text = data?;
         check_paste(text, self.limit())?;
-        if self.numeric && !text.is_ascii() {
-            return Err("Use ASCII for offsets and lengths");
+        self.put(text)
+    }
+
+    fn put(&mut self, text: &str) -> Result<(), &'static str> {
+        let kind = self.kind;
+        kind.validate(text)?;
+        if text.is_empty() {
+            return Ok(());
         }
-        self.input.put_text(text, self.limit())
+        let incoming: Vec<_> = text.chars().collect();
+        if incoming.iter().map(|ch| kind.size(ch)).sum::<usize>() > kind.capacity() {
+            return Err("Input limit reached");
+        }
+        if self.replace_prefill {
+            self.input.reset(Vec::new(), 0);
+            self.replace_prefill = false;
+        }
+        self.input
+            .put(incoming, kind.capacity(), |ch| kind.size(ch))
     }
 
     pub(super) fn remember(&self, history: &mut History<String>) {
@@ -281,6 +397,10 @@ impl<T: PartialEq> History<T> {
         }
         self.0.push_front(value);
         self.0.truncate(HISTORY_LIMIT);
+    }
+
+    pub(super) fn iter(&self) -> impl DoubleEndedIterator<Item = &T> {
+        self.0.iter()
     }
 
     pub(super) fn latest(&self) -> Option<&T> {

@@ -756,6 +756,14 @@ glyph map, including all three bytes of the source BOM. The captured
 source lines. The odd profile advanced the origin to byte 1 of a generated
 file with a single-byte prefix.
 
+A Windows ConPTY CodePg run used the generated UTF-16LE fixture and a
+clipboard containing `1251`. Shift+Insert populated the field. The Ctrl+V
+key record cleared the initial digit without inserting the clipboard text.
+Page Down over a typed value opened a separate list. Enter returned to the
+field, and the next Enter staged `1251` in the table picker. Reopening
+the field before and after applying the table showed `1251`. Source bytes
+and modification time were unchanged when checked in the session.
+
 Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
 As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
 all hosts. A numeric selection can override those aliases. The direct
@@ -876,6 +884,28 @@ establishes selected export transitions. Recovery copies and patch exports
 are hiewbie workflows. HIEW import field editing and file-field history
 remain unmeasured.
 
+CodePg, the extracted-strings filter, the extension manifest path, and typed
+integer values also use the shared native field editor. The CodePg observation
+covers clipboard insertion and the nested Page Down interaction. The original
+CodePg list appearance remains open in
+[#31](https://github.com/stokaro/hiewbie/issues/31). Further original prompt
+observations belong to the reference inventory in
+[#24](https://github.com/stokaro/hiewbie/issues/24).
+
+| Field | Input and initial edit mode | When history records a value |
+| --- | --- | --- |
+| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | After the selected Unicode table is applied |
+| String filter | Unicode scalar values up to the filter limit. The caret starts at the end and inserts by default. | After a valid filter starts a collection |
+| Manifest path | UTF-8, up to 4096 bytes. The field starts empty in overwrite mode. | After the local manifest is loaded and accepted |
+| Dword or Qword value | ASCII, up to 32 bytes. The first edit by typing or paste replaces the preset. | After a checked integer is accepted, with separate histories by width |
+
+These fields support caret motion, clear, trim to end, Insert, and Page Down
+history. Histories hold up to 32 accepted entries per field for the session.
+Enter in history recalls an entry without confirming it. Esc closes nested
+Help, history, or the CodePg error notice before canceling the field. Paste is
+bounded field data and validates before it changes the draft. F1 opens field
+Help while the prompt is active.
+
 H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in
 the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
@@ -970,8 +1000,25 @@ the high nibble A over byte 0x41 and saving the screen produced A1 in the
 snapshot. Discarding the edit left the source file unchanged. Esc from the
 save prompt over Search restored the Search dialog. Choosing an existing file
 opened an overwrite dialog, and Esc left the existing bytes intact. Other
-Windows OEM settings, clipboard output, accepting overwrite, and saving the
-Search overlay remain unmeasured.
+Windows OEM settings and accepting overwrite remain unmeasured.
+
+A Windows Server Core ConPTY observation saved the Search overlay at 80×25
+from a generated Text fixture with `CARRY` in the ASCII field. All 1,863
+bytes matched the same padded body encoding applied to the console cells
+captured before Alt-P. The Hex preview used a blank cell after its last byte
+before the field shading. The filename prompt was absent from the export.
+The Search cells, source bytes, and source modification time were preserved.
+Hiewbie on macOS PTY produced the same 1,863 bytes for the generated Text
+fixture at 80×25. The native cell test and screen-export replay check the
+preview separator.
+
+A second Windows Server Core ConPTY observation submitted `*` with Enter
+on a generated 80×25 Text frame. The first announced format was
+`CF_OEMTEXT`. Its 1,863-byte payload matched the file export from the same
+frame, followed by a NUL terminator. Win32 also supplied the converted ANSI
+and Unicode formats. The converted first row retained 79 characters and
+the final CRLF. The reference left the generated file and its modification
+time intact.
 
 Hiewbie defaults to the measured body format. A paired Windows ConPTY run
 with a generated single-byte x86 NOP file produced identical output bytes

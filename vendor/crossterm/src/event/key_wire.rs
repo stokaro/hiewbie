@@ -1,15 +1,20 @@
 //! Local extension for opt-in keyboard diagnostics.
 
+#[cfg(unix)]
 use std::{cell::Cell, io};
 
-use super::{read_internal, Event, EventFilter, InternalEvent, KeyCode, KeyModifiers};
+#[cfg(unix)]
+use super::{read_internal, Event, EventFilter, InternalEvent};
+use super::{KeyCode, KeyEvent, KeyModifiers};
 
+#[cfg(unix)]
 thread_local! {
     static TRACKING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Track bounded shortcut sequences while running the synchronous input loop
 /// on this thread. Regular typing and bracketed-paste data are excluded.
+#[cfg(unix)]
 pub fn track_key_wire<T>(read: impl FnOnce() -> T) -> T {
     struct Restore(bool);
     impl Drop for Restore {
@@ -24,6 +29,7 @@ pub fn track_key_wire<T>(read: impl FnOnce() -> T) -> T {
 
 /// Read one event and the sequence captured by the same decoder when tracking
 /// was active. Unsupported sequences, replies, and text do not have a capture.
+#[cfg(unix)]
 pub fn read_with_key_wire() -> io::Result<(Event, Option<Box<[u8]>>)> {
     match read_internal(&EventFilter)? {
         InternalEvent::Event(event) => Ok((event, None)),
@@ -32,14 +38,21 @@ pub fn read_with_key_wire() -> io::Result<(Event, Option<Box<[u8]>>)> {
     }
 }
 
+#[cfg(unix)]
 pub(super) fn capture(event: InternalEvent, bytes: &[u8]) -> InternalEvent {
-    if !TRACKING.with(Cell::get) || bytes.len() > 64 {
-        return event;
+    if let InternalEvent::Event(Event::Key(key)) = &event {
+        if TRACKING.with(Cell::get) && reportable_key_wire(key, bytes) {
+            return InternalEvent::KeyWithWire(*key, bytes.into());
+        }
     }
-    let key = match &event {
-        InternalEvent::Event(Event::Key(key)) => key,
-        _ => return event,
-    };
+    event
+}
+
+/// Limit the data captured by a key report to recognized shortcuts.
+pub fn reportable_key_wire(key: &KeyEvent, bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.len() > 64 {
+        return false;
+    }
     let shortcut = key.modifiers.intersects(
         KeyModifiers::CONTROL
             | KeyModifiers::ALT
@@ -48,14 +61,14 @@ pub(super) fn capture(event: InternalEvent, bytes: &[u8]) -> InternalEvent {
             | KeyModifiers::META,
     );
     if matches!(key.code, KeyCode::Char(_)) && !shortcut {
-        return event;
+        return false;
     }
     // Kitty may send associated text as the third field even for shortcuts.
     if bytes.starts_with(b"\x1b[")
         && bytes.ends_with(b"u")
         && bytes.iter().filter(|&&byte| byte == b';').nth(1).is_some()
     {
-        return event;
+        return false;
     }
-    InternalEvent::KeyWithWire(*key, bytes.into())
+    true
 }
