@@ -3062,6 +3062,9 @@ def pe_checksum_repair(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "PE checksum review, cancel, and exact save") as session:
         session.send(F8, "Open PE header", expect_output=b"Count of sections")
         session.send(b"c", "Preview PE checksum", expect_output=b"0xD8")
+        session.send(F1, "Open checksum review Help", expect_output=b"[PE checksum review]")
+        session.send(b"\r", "Close Help without staging", expect_output=b"0xD8")
+        session.expect_file(bytes(original), mtime_ns=mtime)
         session.send(ESC, "Cancel the preview")
         session.expect_file(bytes(original), mtime_ns=mtime)
         session.send(b"c", "Reopen PE checksum from the header", expect_output=b"0xD8")

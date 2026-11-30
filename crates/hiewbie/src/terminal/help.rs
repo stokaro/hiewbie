@@ -26,6 +26,8 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_mut()? {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
+            Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
+            Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
             Dialog::Input(input) => input.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
@@ -61,6 +63,8 @@ pub(super) enum HelpTopic {
     FillAssembly,
     PeHeader,
     PeSections,
+    PeChecksum,
+    LogicalSection,
     DosHeader,
     NeHeader,
     NetwareHeader,
@@ -103,6 +107,8 @@ impl HelpTopic {
             Self::FillAssembly => "[Fill assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
+            Self::PeChecksum => "[PE checksum review]",
+            Self::LogicalSection => "[ELF logical section]",
             Self::DosHeader => "[DOS header]",
             Self::NeHeader => "[NE header]",
             Self::NetwareHeader => "[NetWare header]",
@@ -145,6 +151,8 @@ impl HelpTopic {
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
+            Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
+            Self::LogicalSection => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
@@ -458,6 +466,23 @@ impl Entry {
         }
     }
 }
+
+const PE_CHECKSUM: &[Entry] = &[
+    key(
+        "Enter",
+        "Stage the changed checksum when the file is writable",
+    ),
+    key("Esc / Ctrl-C", "Cancel the checksum review"),
+    Entry::Text("After staging, F9 saves the edit transaction."),
+];
+
+const LOGICAL_SECTION: &[Entry] = &[
+    key("Up / Down", "Scroll by one row of decoded bytes"),
+    key("PgUp / PgDn", "Scroll by eight rows of decoded bytes"),
+    key("Home / End", "Move to the first or last row"),
+    key("Esc / Ctrl-C", "Return to the selected structure or symbol"),
+    Entry::Text("Offsets in this read-only view are relative to the section."),
+];
 
 const TEXT_TABLE: &[Entry] = &[
     function("F4", "CodePg", "Edit the Unicode output code page"),

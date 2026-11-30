@@ -329,8 +329,9 @@ binding. This is an additive hiewbie command.
 
 Progress reports logical bytes scanned. Esc cancels the scan or closes the
 preview. The preview shows the complete coverage, the exact four-byte file
-range, the old and proposed values, and both byte sequences. Enter stages
-one reversible overwrite in a writable session. F9 saves the transaction
+range, the old and proposed values, and both byte sequences. F1 opens review
+Help. Esc or Enter closes Help and returns to the same preview. Enter in
+the preview stages one reversible overwrite in a writable session. F9 saves the transaction
 and undo restores the previous field. A read-only session can preview.
 An unchanged checksum preserves undo history.
 
@@ -987,7 +988,9 @@ requirements. See [ELF coverage and address domains](elf-structures.md).
 
 For a compressed ELF row, **D** opens its read-only logical view. **Shift+D**
 opens a separate logical source when one is available. **R** follows the
-physical provenance. Esc returns to the selected row. Use
+physical provenance. F1 opens navigation Help once decoding finishes. Esc
+closes Help and preserves the scroll position. Esc from the logical view
+returns to the selected row. Use
 `--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
 command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
 

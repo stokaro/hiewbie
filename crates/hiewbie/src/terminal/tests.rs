@@ -6692,7 +6692,16 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     let ready = screen(&mut ui, 80, 25);
     assert!(ready.contains("FO 0xD8  12000000 ->"));
     assert!(ready.contains("Certificate present."));
+    assert!(ready.contains("F1 Help"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[PE checksum review]"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), ready);
     assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), ready);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     let edited = bytes(&mut ui);
