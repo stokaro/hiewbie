@@ -233,6 +233,12 @@ impl<S: ByteSource> Ui<S> {
         binding
     }
 
+    fn analysis_binding(&self, label: &'static str, command: Command) -> Binding {
+        let mut binding = Binding::command(label, command);
+        binding.unavailable = self.editor.analysis_command_unavailable(command);
+        binding
+    }
+
     fn document_binding(&self, slot: u8) -> Option<Binding> {
         use Action::*;
 
@@ -281,19 +287,7 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     "DatRef"
                 };
-                let binding = Binding::command(label, Command::FindReferences);
-                if self.editor.document().is_empty() {
-                    binding.disabled("The document is empty")
-                } else if !self
-                    .editor
-                    .decode_context()
-                    .mode
-                    .is_some_and(|profile| profile.is_x86())
-                {
-                    binding.disabled("Reference search requires an x86 profile")
-                } else {
-                    binding
-                }
+                self.analysis_binding(label, Command::FindReferences)
             }
             7 => self.view_binding("Search", ViewControl::Search),
             8 if text => self.view_binding("Table", ViewControl::TextTables),
@@ -308,21 +302,8 @@ impl<S: ByteSource> Ui<S> {
     fn edit_binding(&self, slot: u8, mode: ViewMode) -> Option<Binding> {
         use Action::*;
 
-        let assembly = Binding::command("Asm", Command::OpenAssembly);
         Some(match slot {
-            2 if mode == ViewMode::Code => {
-                let context = self.editor.decode_context();
-                if context.endian == hiewbie_core::formats::Endian::Little
-                    && context.mode.is_some_and(|profile| {
-                        profile.is_x86()
-                            || profile == hiewbie_core::instructions::DecodeMode::Aarch64
-                    })
-                {
-                    assembly
-                } else {
-                    assembly.disabled("Assembly requires little-endian x86 or AArch64")
-                }
-            }
+            2 if mode == ViewMode::Code => self.analysis_binding("Asm", Command::OpenAssembly),
             3 => Binding::new(
                 if mode == ViewMode::Text {
                     "Rest"
@@ -412,7 +393,7 @@ impl<S: ByteSource> Ui<S> {
                 self.view_binding("Tab", ViewControl::TextTabs)
             }
             (Control, 6) if self.code_navigation() => {
-                Binding::command("NextRf", Command::NextReference)
+                self.analysis_binding("NextRf", Command::NextReference)
             }
             (Control, 8) if self.text_navigation() => {
                 self.view_binding("Encode", ViewControl::TextEncoding)
@@ -432,7 +413,7 @@ impl<S: ByteSource> Ui<S> {
                 Binding::command("Global", Command::ToggleFileOffsets)
             }
             (Alt, 2) if editing && mode == ViewMode::Code => {
-                Binding::command("Nop", Command::NopInstruction)
+                self.analysis_binding("Nop", Command::NopInstruction)
             }
             (Alt, 2) if !editing && non_text => {
                 Binding::new("FilBlk", "Fill the marked block", FillBlock)

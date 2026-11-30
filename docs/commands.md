@@ -184,6 +184,10 @@ read-only, and decoder restrictions as the corresponding function keys.
 edit session. Opening or canceling a numeric field leaves a pending Hex digit
 in place. A rejected or unchanged integer write also preserves that digit.
 A successful write that changes bytes clears it and adds one undo step.
+The catalog also offers `analysis.find-references`, `analysis.next-reference`,
+`edit.open-assembly`, and `edit.nop-instruction`. Restrictions depend on the
+current view, edit transaction, decoder, and address. Continuing a reference
+scan requires a current scan in Code view.
 
 F1 Help shows the current labels and explains why a function key is unavailable
 in the current view or selection. Press Tab in Help to run a plain or modifier

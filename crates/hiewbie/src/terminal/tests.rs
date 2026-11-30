@@ -7208,6 +7208,139 @@ fn command_index_runs_the_same_document_controls_as_function_keys() {
 }
 
 #[test]
+fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() {
+    let fixture = [0xcc; 0x40];
+    let plain = KeyModifiers::NONE;
+    let ctrl = KeyModifiers::CONTROL;
+    let alt = KeyModifiers::ALT;
+    for (id, slot, modifiers, profile, editing, reason) in [
+        (
+            "analysis.find-references",
+            6,
+            plain,
+            DecodeMode::Aarch64,
+            false,
+            "select an x86 profile to find references",
+        ),
+        (
+            "analysis.next-reference",
+            6,
+            ctrl,
+            DecodeMode::X86_32,
+            false,
+            "No current reference search; use F6 first",
+        ),
+        (
+            "edit.open-assembly",
+            2,
+            plain,
+            DecodeMode::Arm,
+            true,
+            "Select a supported little-endian assembly profile",
+        ),
+        (
+            "edit.nop-instruction",
+            2,
+            alt,
+            DecodeMode::Arm,
+            true,
+            "Select a supported little-endian assembly profile",
+        ),
+    ] {
+        let mut terminal = ui(&fixture);
+        terminal.dispatch(Command::SetMode(ViewMode::Code));
+        terminal.dispatch(Command::SetDecodeMode(Some(profile)));
+        if editing {
+            key(&mut terminal, KeyCode::F(3));
+        }
+        assert_eq!(
+            terminal
+                .editor
+                .dispatch_named(id, &serde_json::Map::new())
+                .unwrap_err()
+                .to_string(),
+            reason,
+            "{id}",
+        );
+        key(&mut terminal, KeyCode::F(1));
+        let help = screen(&mut terminal, 140, 87);
+        assert!(
+            help.contains(reason),
+            "{id} did not appear with its reason in Help:\n{help}"
+        );
+        key(&mut terminal, KeyCode::Esc);
+
+        index_command(&mut terminal, id);
+        assert!(
+            matches!(terminal.dialog, Some(Dialog::CommandIndex(_))),
+            "{id}"
+        );
+        assert!(screen(&mut terminal, 100, 25).contains(reason), "{id}");
+        key(&mut terminal, KeyCode::Esc);
+        key(&mut terminal, KeyCode::Esc);
+
+        terminal.key(KeyEvent::new(KeyCode::F(slot), modifiers));
+        assert!(screen(&mut terminal, 100, 25).contains(reason), "{id}");
+        assert!(terminal.dialog.is_none());
+        assert!(!terminal.editor.is_searching());
+        assert_eq!(terminal.editor.is_editing(), editing);
+        assert_eq!(terminal.editor.document().generation(), 0);
+        assert_eq!(bytes(&mut terminal), fixture);
+    }
+}
+
+#[test]
+fn analysis_catalog_and_shortcuts_produce_the_same_hits_and_instruction_edit() {
+    let mut fixture = [0xcc; 0x40];
+    fixture[..2].copy_from_slice(&[0xeb, 0x1e]);
+    fixture[8..13].copy_from_slice(&[0xe8, 0x13, 0, 0, 0]);
+    let mut physical = ui(&fixture);
+    let mut catalog = ui(&fixture);
+    for terminal in [&mut physical, &mut catalog] {
+        terminal.dispatch(Command::Goto(FileOffset::new(0x20)));
+    }
+    for (id, modifiers, hit) in [
+        ("analysis.find-references", KeyModifiers::NONE, 0),
+        ("analysis.next-reference", KeyModifiers::CONTROL, 8),
+    ] {
+        physical.key(KeyEvent::new(KeyCode::F(6), modifiers));
+        index_command(&mut catalog, id);
+        assert_eq!(screen(&mut catalog, 80, 25), screen(&mut physical, 80, 25));
+        for terminal in [&mut physical, &mut catalog] {
+            assert!(terminal.editor.is_searching_references());
+            terminal.advance_search();
+            assert_eq!(terminal.editor.mode(), ViewMode::Code);
+            assert_eq!(terminal.editor.cursor(), FileOffset::new(hit));
+        }
+    }
+
+    for terminal in [&mut physical, &mut catalog] {
+        terminal.dispatch(Command::Goto(FileOffset::new(0x20)));
+        key(terminal, KeyCode::F(3));
+    }
+    key(&mut physical, KeyCode::F(2));
+    index_command(&mut catalog, "edit.open-assembly");
+    assert!(matches!(catalog.dialog, Some(Dialog::Assembly(_))));
+    assert_eq!(screen(&mut catalog, 80, 25), screen(&mut physical, 80, 25));
+    for terminal in [&mut physical, &mut catalog] {
+        key(terminal, KeyCode::Esc);
+    }
+    physical.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    index_command(&mut catalog, "edit.nop-instruction");
+    let mut expected = fixture;
+    expected[0x20] = 0x90;
+    for terminal in [&mut physical, &mut catalog] {
+        assert!(terminal.dialog.is_none());
+        assert!(terminal.editor.is_editing());
+        assert_eq!(terminal.editor.cursor(), FileOffset::new(0x21));
+        assert_eq!(terminal.editor.document().generation(), 1);
+        assert_eq!(bytes(terminal), expected);
+        control(terminal, KeyCode::Char('z'));
+        assert_eq!(bytes(terminal), fixture);
+    }
+}
+
+#[test]
 fn command_index_view_controls_report_context_and_keep_pending_input() {
     let mut ui = ui(b"ABCD");
     index_command(&mut ui, "text.choose-encoding");

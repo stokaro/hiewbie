@@ -46,13 +46,16 @@ impl ReferenceScan {
         generation: u64,
         bytewise: bool,
     ) -> Result<Self, Error> {
+        if len == 0 {
+            return Err(Error::Unavailable("The document is empty"));
+        }
         if analysis
             .executable
             .as_ref()
             .is_some_and(|image| image.ne.is_some())
         {
-            return Err(Error::Analysis(
-                "reference scans do not yet model NE segment registers".into(),
+            return Err(Error::Unavailable(
+                "reference scans do not yet model NE segment registers",
             ));
         }
         if analysis
@@ -60,8 +63,8 @@ impl ReferenceScan {
             .as_ref()
             .is_some_and(|image| image.netware.is_some())
         {
-            return Err(Error::Analysis(
-                "reference scans do not yet model NetWare fixups".into(),
+            return Err(Error::Unavailable(
+                "reference scans do not yet model NetWare fixups",
             ));
         }
         if analysis
@@ -69,18 +72,20 @@ impl ReferenceScan {
             .as_ref()
             .is_some_and(|image| image.dos.is_some())
         {
-            return Err(Error::Analysis(
-                "reference scans do not yet model DOS segment registers".into(),
+            return Err(Error::Unavailable(
+                "reference scans do not yet model DOS segment registers",
             ));
         }
         let context = analysis.context();
         let mode = context
             .mode
             .filter(|mode| mode.is_x86())
-            .ok_or_else(|| Error::Analysis("select an x86 profile to find references".into()))?;
+            .ok_or(Error::Unavailable(
+                "select an x86 profile to find references",
+            ))?;
         if context.endian != Endian::Little {
-            return Err(Error::Analysis(
-                "x86 reference search requires little-endian instruction bytes".into(),
+            return Err(Error::Unavailable(
+                "x86 reference search requires little-endian instruction bytes",
             ));
         }
         let (target, mapped) = analysis.address_at(cursor)?;
@@ -91,8 +96,8 @@ impl ReferenceScan {
                 .as_ref()
                 .is_some_and(|image| image.va_to_file(target) != Ok(cursor))
         {
-            return Err(Error::Analysis(
-                "the current location has no reference address".into(),
+            return Err(Error::Unavailable(
+                "the current location has no reference address",
             ));
         }
         let (next, end) = match &analysis.executable {
@@ -101,7 +106,9 @@ impl ReferenceScan {
                 image
                     .slice
                     .end()
-                    .map_err(crate::analysis::analysis_error)?
+                    .map_err(|_| {
+                        Error::Unavailable("reference scan bounds exceed the address space")
+                    })?
                     .get()
                     .min(len),
             ),

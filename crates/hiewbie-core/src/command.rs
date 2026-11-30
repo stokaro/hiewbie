@@ -447,6 +447,52 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Report known restrictions on starting reference scans or instruction edits.
+    /// Refresh metadata before presenting analysis commands. This check reads no file bytes.
+    #[must_use]
+    pub fn analysis_command_unavailable(&self, command: Command) -> Option<&'static str> {
+        let current = self.analysis.is_current(self.document.generation());
+        let result = match command {
+            Command::FindReferences | Command::NextReference => {
+                let resume = command == Command::NextReference;
+                self.check_reference_view(resume, None).and_then(|()| {
+                    if current {
+                        self.prepare_reference_scan(resume, None).map(|_| ())
+                    } else {
+                        Ok(())
+                    }
+                })
+            }
+            Command::OpenAssembly | Command::NopInstruction => {
+                let block = if command == Command::NopInstruction {
+                    self.check_nop_block()
+                } else {
+                    Ok(())
+                };
+                block
+                    .and_then(|()| self.require_code_edit())
+                    .and_then(|()| {
+                        if current {
+                            self.check_assembly_site().map(|_| ())
+                        } else {
+                            Ok(())
+                        }
+                    })
+            }
+            _ => return None,
+        };
+        match result {
+            Ok(()) => None,
+            Err(Error::Unavailable(reason) | Error::Block(reason)) => Some(reason),
+            Err(Error::Assembly(AssemblyError::UnsupportedProfile)) => {
+                Some(assembly::UNSUPPORTED_PROFILE_REASON)
+            }
+            Err(Error::ReadOnly) => Some("the document is open read-only"),
+            Err(Error::NotEditing) => Some("begin an edit transaction first"),
+            Err(_) => Some("The current address cannot be analyzed"),
+        }
+    }
+
     #[must_use]
     pub const fn display_base(&self) -> DisplayBase {
         self.display_base
@@ -486,14 +532,21 @@ impl<S: ByteSource> Editor<S> {
 
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
         self.refresh_analysis();
-        if let Some(image) = self
-            .executable()
-            .filter(|image| image.dos.is_some() || image.ne.is_some())
-        {
-            let family = if image.ne.is_some() { "NE" } else { "DOS" };
-            return Err(analysis_error(format!(
-                "{family} segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
-            )));
+        self.check_flat_assembly()
+    }
+
+    fn check_flat_assembly(&self) -> Result<(), Error> {
+        if let Some(image) = self.executable() {
+            if image.ne.is_some() {
+                return Err(Error::Unavailable(
+                    "NE segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+                ));
+            }
+            if image.dos.is_some() {
+                return Err(Error::Unavailable(
+                    "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+                ));
+            }
         }
         Ok(())
     }
@@ -1019,9 +1072,7 @@ impl<S: ByteSource> Editor<S> {
                 return Ok(Effect::OpenAssembly);
             }
             Command::NopInstruction => {
-                if self.block_selection().is_some() {
-                    return Err(Error::Block("NOP applies only without a marked block"));
-                }
+                self.check_nop_block()?;
                 let patch = self.preview_assembly_patch(
                     "nop",
                     0,
@@ -1735,22 +1786,36 @@ impl<S: ByteSource> Editor<S> {
         Ok(Effect::None)
     }
 
-    fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
-        if self.is_editing()
-            || (target.is_none() && self.mode == ViewMode::Text)
-            || (resume && self.mode != ViewMode::Code)
-        {
-            return Err(analysis_error(
-                "reference search is available in Hex and Code view",
+    fn check_reference_view(&self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
+        if self.is_editing() {
+            return Err(Error::Unavailable("Finish the edit transaction first"));
+        }
+        if resume && self.mode != ViewMode::Code {
+            return Err(Error::Unavailable(
+                "Reference continuation requires Code view",
             ));
         }
-        self.refresh_analysis();
+        if target.is_none() && self.mode == ViewMode::Text {
+            return Err(Error::Unavailable(
+                "Reference search is available in Hex and Code view",
+            ));
+        }
+        Ok(())
+    }
+
+    fn prepare_reference_scan(
+        &self,
+        resume: bool,
+        target: Option<FileOffset>,
+    ) -> Result<ReferenceScan, Error> {
         let generation = self.document.generation();
-        let scan = if resume {
+        if resume {
             self.references
                 .resume
                 .filter(|scan| scan.is_current(&self.analysis, generation))
-                .ok_or_else(|| analysis_error("no current reference search; use F6 first"))?
+                .ok_or(Error::Unavailable(
+                    "No current reference search; use F6 first",
+                ))
         } else {
             ReferenceScan::new(
                 &self.analysis,
@@ -1758,8 +1823,14 @@ impl<S: ByteSource> Editor<S> {
                 self.document.len(),
                 generation,
                 self.references.bytewise,
-            )?
-        };
+            )
+        }
+    }
+
+    fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
+        self.check_reference_view(resume, target)?;
+        self.refresh_analysis();
+        let scan = self.prepare_reference_scan(resume, target)?;
         self.search.cancel();
         self.navigation.search_origin = None;
         self.references.cancel();

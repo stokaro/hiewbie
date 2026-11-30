@@ -143,8 +143,19 @@ impl CommandIndex {
 
 impl<S: ByteSource> Ui<S> {
     fn catalog_unavailable(&self, id: &str) -> Option<&'static str> {
-        if let Ok(Command::ViewControl(control)) = resolve_command(id, &Map::new()) {
-            return self.editor.view_control_unavailable(control);
+        if let Ok(command) = resolve_command(id, &Map::new()) {
+            match command {
+                Command::ViewControl(control) => {
+                    return self.editor.view_control_unavailable(control);
+                }
+                Command::FindReferences
+                | Command::NextReference
+                | Command::OpenAssembly
+                | Command::NopInstruction => {
+                    return self.editor.analysis_command_unavailable(command);
+                }
+                _ => {}
+            }
         }
         let editing = self.editor.is_editing();
         let current_view = self.editor.mode();
@@ -174,11 +185,6 @@ impl<S: ByteSource> Ui<S> {
                 if !editing =>
             {
                 Some("Begin an edit transaction first")
-            }
-            "edit.open-assembly" | "edit.nop-instruction"
-                if !editing || current_view != ViewMode::Code =>
-            {
-                Some("Available during Decode editing")
             }
             "file.browse"
             | "file.history"

@@ -251,9 +251,9 @@ impl Analysis {
             .unwrap_or_default()
             .get()
             .checked_add(offset.get())
-            .ok_or_else(|| {
-                Error::Analysis("raw base plus file offset overflows a virtual address".into())
-            })?;
+            .ok_or(Error::Unavailable(
+                "raw base plus file offset overflows a virtual address",
+            ))?;
         Ok((VirtualAddress::new(address), true))
     }
 

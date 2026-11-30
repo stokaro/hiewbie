@@ -902,6 +902,25 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
 
+    with PtySession(binary, path, "reference search through the command catalog", read_only=True) as session:
+        session.send(b"\r", "Open Decode before starting a reference search")
+        session.send(
+            F1 + b"/analysis.next-reference\r", "Reject continuation with no current scan",
+            expect_output=b"No current reference search",
+        )
+        session.send(ESC + ESC, "Close the catalog and Help")
+        session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
+        session.send(
+            F1 + b"/analysis.find-references\r", "Find the first reference from the catalog",
+            expect_output=b"jmp",
+        )
+        session.send(
+            F1 + b"/analysis.next-reference\r", "Continue without Ctrl+F6", expect_output=b"call",
+        )
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
 
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
@@ -3967,7 +3986,7 @@ def main() -> int:
             )
             print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
             reference_navigation_return(binary, root / "reference-return")
-            print("PASS: Decode reference cycling and Hex viewport return preserve source bytes and mtime")
+            print("PASS: Decode reference keys and catalog, hit cycling, and Hex viewport return preserve bytes and mtime")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:

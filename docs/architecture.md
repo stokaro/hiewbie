@@ -375,6 +375,10 @@ Numeric editing uses the editor's transaction guard in the catalog and the
 function-key resolver. A numeric field and a named integer write use the same
 native dispatch. It clears a pending Hex digit only after a change to the
 document generation.
+Reference search and instruction editing use the editor's context checks
+for catalog rows, function keys, and dispatch. The availability check uses
+cached analysis. Dispatch refreshes metadata and validates file reads when
+it starts a scan or opens an instruction.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
