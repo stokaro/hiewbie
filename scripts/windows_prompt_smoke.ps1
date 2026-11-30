@@ -510,11 +510,7 @@ try {
         Send-Key Escape 27
         Assert-Unchanged
         Send-Key F9
-        $deadline = [Diagnostics.Stopwatch]::StartNew()
-        do {
-            Start-Sleep -Milliseconds 40
-            $saved = [IO.File]::ReadAllBytes($file)[0] -eq 26
-        } until ($saved -or $deadline.Elapsed.TotalSeconds -ge 5)
+        Expect-Screen 'FUO' 'EDITMODE'
         Assert-Bytes $savedInteger
     } $savedInteger
 
@@ -575,11 +571,7 @@ try {
         Assert-Unchanged
         Send-Key D5 53
         Send-Key F9
-        $deadline = [Diagnostics.Stopwatch]::StartNew()
-        do {
-            Start-Sleep -Milliseconds 40
-            $saved = [IO.File]::ReadAllBytes($file)[1] -eq 165
-        } until ($saved -or $deadline.Elapsed.TotalSeconds -ge 5)
+        Expect-Screen 'FUO' 'EDITMODE'
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
     if ($VtInputDirectory) { Check-KeyReport }

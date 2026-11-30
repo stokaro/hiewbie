@@ -221,6 +221,8 @@ The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.
 The PTY harness keeps draining output during the same action deadline.
 A staging update can precede the file commit even when output goes quiet.
+The Windows prompt replay waits for the `FUO` title marker before reading a
+saved fixture. The replacement can briefly hold the original path exclusively.
 
 Run the cursor-height check from an attached Windows console:
 
