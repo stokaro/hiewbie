@@ -94,6 +94,32 @@ impl Binding {
         }
     }
 
+    const fn command(label: &'static str, command: Command) -> Self {
+        Self::new(label, "", Action::Dispatch(command))
+    }
+
+    fn info(self) -> Option<&'static hiewbie_core::CommandInfo> {
+        let command = match self.action {
+            Action::Dispatch(command) => command,
+            Action::BeginEdit => Command::BeginEdit,
+            Action::RestoreByte => Command::RestoreByte,
+            Action::Update => Command::Save,
+            Action::Truncate => Command::Truncate,
+            _ => return None,
+        };
+        hiewbie_core::command_info(command.id())
+    }
+
+    fn description(self) -> &'static str {
+        self.unavailable.unwrap_or_else(|| {
+            if self.description.is_empty() {
+                self.info().map_or("", |info| info.description)
+            } else {
+                self.description
+            }
+        })
+    }
+
     const fn disabled(mut self, reason: &'static str) -> Self {
         self.unavailable = Some(reason);
         self
@@ -201,11 +227,7 @@ impl<S: ByteSource> Ui<S> {
             return Some(Binding::new("Help", "Open contextual Help", Help));
         }
         if slot == 11 {
-            return Some(Binding::new(
-                "Hem",
-                "Open the extensions manager",
-                Dispatch(Command::OpenExtensions),
-            ));
+            return Some(Binding::command("Hem", Command::OpenExtensions));
         }
         if self.editor.is_editing() {
             return self.edit_binding(slot, mode);
@@ -215,11 +237,7 @@ impl<S: ByteSource> Ui<S> {
         Some(match slot {
             2 if text => Binding::new(self.text_wrap_label(), "Toggle line wrapping", TextWrap),
             2 => {
-                let binding = Binding::new(
-                    "PutBlk",
-                    "Write the marked block to a file",
-                    Dispatch(Command::ExportBlock),
-                );
+                let binding = Binding::command("PutBlk", Command::ExportBlock);
                 if self
                     .editor
                     .block_selection()
@@ -247,11 +265,7 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     "DatRef"
                 };
-                let binding = Binding::new(
-                    label,
-                    "Find references to the current address",
-                    Dispatch(Command::FindReferences),
-                );
+                let binding = Binding::command(label, Command::FindReferences);
                 if self.editor.document().is_empty() {
                     binding.disabled("The document is empty")
                 } else if !self
@@ -268,11 +282,7 @@ impl<S: ByteSource> Ui<S> {
             7 => Binding::new("Search", "Open the pattern prompt", OpenSearch),
             8 if text => Binding::new("Table", "Choose a display translation table", TextTables),
             8 => Binding::new("Header", "Inspect the executable", OpenHeader),
-            9 => Binding::new(
-                "Files",
-                "Open the file browser",
-                Dispatch(Command::BrowseFiles),
-            ),
+            9 => Binding::command("Files", Command::BrowseFiles),
             10 => Binding::new("Quit", "Exit while keeping the modification time", Quit),
             12 if !text => Binding::unavailable("Names", "The names manager is not implemented"),
             _ => return None,
@@ -282,11 +292,7 @@ impl<S: ByteSource> Ui<S> {
     fn edit_binding(&self, slot: u8, mode: ViewMode) -> Option<Binding> {
         use Action::*;
 
-        let assembly = Binding::new(
-            "Asm",
-            "Assemble an instruction",
-            Dispatch(Command::OpenAssembly),
-        );
+        let assembly = Binding::command("Asm", Command::OpenAssembly);
         Some(match slot {
             2 if mode == ViewMode::Code => {
                 let context = self.editor.decode_context();
@@ -316,11 +322,7 @@ impl<S: ByteSource> Ui<S> {
                     5 => ("Word", IntegerEditor::WordBits),
                     _ => ("Dword", IntegerEditor::DwordBits),
                 };
-                let binding = Binding::new(
-                    label,
-                    "Edit a fixed-width integer by bits",
-                    Dispatch(Command::OpenIntegerEdit(editor)),
-                );
+                let binding = Binding::command(label, Command::OpenIntegerEdit(editor));
                 if mode == ViewMode::Hex {
                     binding
                 } else {
@@ -383,47 +385,31 @@ impl<S: ByteSource> Ui<S> {
                 Binding::new("NextSr", "Repeat the last search", RepeatSearch)
             }
             (Control, 1) if !editing => Binding::new("OpSize", "Cycle x86 decoding width", Bitness),
-            (Control, 2) => Binding::new(
-                "GetBlk",
-                "Import a file range",
-                Dispatch(Command::OpenBlockImport),
-            ),
-            (Control, 5) => Binding::new(
-                "Base",
-                "Adjust displayed addresses",
-                Dispatch(Command::OpenDisplayBase),
-            ),
+            (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
+            (Control, 5) => Binding::command("Base", Command::OpenDisplayBase),
             (Control, 6) if self.text_navigation() => {
                 Binding::new("Tab", "Toggle tab expansion", TextTabs)
             }
-            (Control, 6) if self.code_navigation() => Binding::new(
-                "NextRf",
-                "Find the next reference",
-                Dispatch(Command::NextReference),
-            ),
+            (Control, 6) if self.code_navigation() => {
+                Binding::command("NextRf", Command::NextReference)
+            }
             (Control, 8) if self.text_navigation() => {
                 Binding::new("Encode", "Choose the Text encoding", TextEncoding)
             }
-            (Control, 9) if !editing => Binding::new(
-                "FilArg",
-                "List command-line files",
-                Dispatch(Command::FileNavigation(FileNavigation::Arguments)),
-            ),
-            (Control, 11) if !editing => Binding::new(
+            (Control, 9) if !editing => {
+                Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
+            }
+            (Control, 11) if !editing => Binding::command(
                 "PrvFil",
-                "Previous command-line file",
-                Dispatch(Command::FileNavigation(FileNavigation::PreviousArgument)),
+                Command::FileNavigation(FileNavigation::PreviousArgument),
             ),
-            (Control, 12) if !editing => Binding::new(
+            (Control, 12) if !editing => Binding::command(
                 "NxtFil",
-                "Next command-line file",
-                Dispatch(Command::FileNavigation(FileNavigation::NextArgument)),
+                Command::FileNavigation(FileNavigation::NextArgument),
             ),
-            (Alt, 2) if editing && mode == ViewMode::Code => Binding::new(
-                "Nop",
-                "Replace the current instruction with NOPs",
-                Dispatch(Command::NopInstruction),
-            ),
+            (Alt, 2) if editing && mode == ViewMode::Code => {
+                Binding::command("Nop", Command::NopInstruction)
+            }
             (Alt, 2) if !editing && non_text => {
                 Binding::new("FilBlk", "Fill the marked block", FillBlock)
             }
@@ -433,22 +419,12 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     ("Qword", IntegerEditor::QwordValue)
                 };
-                Binding::new(
-                    label,
-                    "Enter an integer value",
-                    Dispatch(Command::OpenIntegerEdit(editor)),
-                )
+                Binding::command(label, Command::OpenIntegerEdit(editor))
             }
-            (Alt, 6) if !editing => Binding::new(
-                "String",
-                "List readable strings",
-                Dispatch(Command::OpenStrings),
-            ),
-            (Alt, 9) if self.code_navigation() => Binding::new(
-                "Cmd/1b",
-                "Toggle instruction and byte scanning",
-                Dispatch(Command::ToggleReferenceAlignment),
-            ),
+            (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
+            (Alt, 9) if self.code_navigation() => {
+                Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
+            }
             _ => return None,
         };
         binding.unavailable = match binding.action {
@@ -650,7 +626,11 @@ impl<S: ByteSource> Ui<S> {
         let body = surface.content;
         let entries = self.layer_bindings(hints.layer);
         self.render_layer(frame, row(area, area.height - 1), hints.layer);
-        let rows = usize::from(body.height.saturating_sub(1));
+        let rows = usize::from(body.height.saturating_sub(2));
+        let selected_info = entries
+            .clone()
+            .nth(hints.selected)
+            .and_then(|(_, binding)| binding.info());
         let first = (hints.selected + 1).saturating_sub(rows);
         if rows > 0 && entries.clone().next().is_none() {
             frame.render_widget(
@@ -661,9 +641,17 @@ impl<S: ByteSource> Ui<S> {
         for (visible, (slot, binding)) in entries.skip(first).take(rows).enumerate() {
             let selected = first + visible == hints.selected;
             let style = if selected { FOCUSED_ROW } else { PANEL };
-            let description = binding.unavailable.unwrap_or(binding.description);
+            let description = binding.description();
             let text = format!("F{slot:<2} {:<7}  {description}", binding.label);
             frame.render_widget(Paragraph::new(text).style(style), row(body, visible as u16));
+        }
+        if body.height > 1
+            && let Some(info) = selected_info
+        {
+            frame.render_widget(
+                Paragraph::new(info.id).style(PANEL),
+                row(body, body.height - 2),
+            );
         }
         if body.height > 0 {
             frame.render_widget(

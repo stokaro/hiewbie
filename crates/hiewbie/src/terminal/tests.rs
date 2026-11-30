@@ -4953,16 +4953,20 @@ fn plain_commands_share_edit_effects_with_shortcuts_and_the_core() {
     assert!(view.contains("Restore the source byte at the cursor"));
     assert!(view.lines().last().unwrap().contains("3Undo"));
     key(&mut menu, KeyCode::Down);
+    assert!(screen(&mut menu, 100, 29).contains("edit.restore-byte"));
     assert_eq!(key(&mut menu, KeyCode::Enter), UiAction::Continue);
 
     let mut core = Editor::new(Document::new(MemorySource::new(b"ABCD".to_vec())), false);
-    for command in [
-        Command::BeginEdit,
-        Command::WriteByte(0xfe),
-        Command::Move(-1),
-        Command::RestoreByte,
+    for (name, arguments) in [
+        ("edit.begin", serde_json::json!({})),
+        ("edit.write-byte", serde_json::json!({"byte": 0xfe})),
+        ("navigate.move", serde_json::json!({"delta": -1})),
+        ("edit.restore-byte", serde_json::json!({})),
     ] {
-        assert!(matches!(core.dispatch(command), Ok(Effect::None)));
+        assert!(matches!(
+            core.dispatch_named(name, arguments.as_object().unwrap()),
+            Ok(Effect::None)
+        ));
     }
     for ui in [&mut shortcut, &mut menu] {
         assert_eq!(bytes(ui), b"ABCD");

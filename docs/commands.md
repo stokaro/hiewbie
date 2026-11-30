@@ -134,6 +134,42 @@ records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
 source value on pending inserted bytes and retains the insertion for undo
 or discard. F3 and Backspace can restore the newly saved value after F9.
 
+### Command catalog and replay
+
+Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
+stable ID, named argument types and choices, and whether the editor or a
+frontend completes the operation. The editor's F1 → Tab command index shows
+the same ID for entries backed by a shared command.
+
+Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
+This example overwrites one logical byte and returns the first four bytes.
+
+```json
+{
+  "schema_version": 1,
+  "commands": [
+    {"id": "view.set-mode", "arguments": {"mode": "hex"}},
+    {"id": "edit.begin"},
+    {"id": "navigate.goto", "arguments": {"offset": "0x1"}},
+    {"id": "edit.write-byte", "arguments": {"byte": 254}}
+  ],
+  "inspect": {"offset": 0, "length": 4}
+}
+```
+
+Replay reports the cursor, logical length, generation, edit state, and
+optional bytes from the in-memory transaction. It leaves the source file
+untouched. Any frontend command, including `file.save`, fails validation.
+Use `"read_only": true` to exercise the editor's read-only checks. Supply
+large integer command arguments as decimal strings or with a `0x` prefix
+when the caller has limited integer precision. Optional arguments accept
+JSON null or omission. The top-level inspection offset is a JSON integer.
+
+One replay allows up to 512 KiB of input JSON, 256 commands, 4096 inspected
+bytes, and 256 combined background steps. It reports an error if a limit
+is exceeded. Keyboard macro recording and browser invocation of arbitrary
+named requests are separate features.
+
 ### Modification time on exit
 
 A successful replacement save from Hex or Code returns to view and leaves

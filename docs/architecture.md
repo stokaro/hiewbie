@@ -62,6 +62,11 @@ depend on these harnesses or libFuzzer.
 Selected engines are pure Rust and enter only the portable core.
 The graph also guides planned consumers such as macros. Portable extension
 manifests resolve a bounded, host-defined operation to a shared command.
+Each current command declares its stable ID, argument types, and execution
+boundary in one portable catalog. The terminal index reads that metadata.
+The headless runner validates named requests and dispatches the same commands.
+It accepts editor operations and keeps frontend effects such as saving out of
+the replay path.
 The [extension boundary](adr/0007-extension-boundary.md) records the separate
 decision for original Windows HEM DLLs.
 

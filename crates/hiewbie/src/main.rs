@@ -1,6 +1,7 @@
 //! Native command-line entry point. File bytes and commands live in the shared core.
 
 mod capability_output;
+mod command_output;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
@@ -42,7 +43,9 @@ Options:
       --exports       Print at most 64 parsed exports
       --key-report    Inspect terminal key delivery without opening a file
       --capabilities  Report compiled features, backends, and limitations
-      --json          Emit capability schema v1 JSON (with --capabilities)
+      --commands      List semantic command IDs and argument schemas
+      --json          Emit a schema v1 report (with --capabilities or --commands)
+      --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
       --entry         Start at the parsed entry point; conflicts with --offset
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
@@ -62,6 +65,8 @@ Capability reporting accepts no files or inspection options.
 Examples:
   hiewbie program.bin
   hiewbie --capabilities --json
+  hiewbie --commands --json
+  hiewbie --replay-commands scenario.json program.bin
   hiewbie --read-only program.bin
   hiewbie --dump --offset 0x100 program.bin
   hiewbie --dump --offset 256t program.bin
@@ -152,6 +157,13 @@ enum Invocation {
     Capabilities {
         json: bool,
     },
+    Commands {
+        json: bool,
+    },
+    ReplayCommands {
+        script: PathBuf,
+        source: PathBuf,
+    },
     Browse {
         read_only: bool,
         ini: Option<PathBuf>,
@@ -161,6 +173,12 @@ enum Invocation {
         action: RecoveryAction,
         source: PathBuf,
     },
+}
+
+#[derive(Clone, Copy)]
+enum Report {
+    Capabilities,
+    Commands,
 }
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
@@ -175,6 +193,19 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         } else {
             Err("--key-report must be used by itself".into())
         };
+    }
+    if args
+        .peek()
+        .is_some_and(|argument| argument == "--replay-commands")
+    {
+        args.next();
+        let (Some(script), Some(source), None) = (args.next(), args.next(), args.next()) else {
+            return Err("--replay-commands requires exactly SCRIPT and FILE".into());
+        };
+        return Ok(Invocation::ReplayCommands {
+            script: script.into(),
+            source: source.into(),
+        });
     }
     let mut paths = Vec::new();
     let mut read_only = false;
@@ -191,7 +222,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut section_page = None;
     let mut ini = None;
     let mut positional_only = false;
-    let mut capabilities = false;
+    let mut report = None;
     let mut json = false;
 
     while let Some(arg) = args.next() {
@@ -204,12 +235,21 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 Some("--help" | "-h") => return Ok(Invocation::Help),
                 Some("--version" | "-V") => return Ok(Invocation::Version),
                 Some("--key-report") => return Err("--key-report must be used by itself".into()),
-                Some("--capabilities") => {
-                    if capabilities {
-                        return Err("--capabilities may be supplied only once".into());
+                Some("--capabilities" | "--commands") => {
+                    let selected = if arg == "--commands" {
+                        Report::Commands
+                    } else {
+                        Report::Capabilities
+                    };
+                    if report.replace(selected).is_some() {
+                        return Err("select one of --capabilities and --commands once".into());
                     }
-                    capabilities = true;
                     continue;
+                }
+                Some("--replay-commands") => {
+                    return Err(
+                        "--replay-commands must be followed by SCRIPT and FILE alone".into(),
+                    );
                 }
                 Some("--json") => {
                     if json {
@@ -403,7 +443,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || structure_page.is_some()
             || section_page.is_some()
             || ini.is_some()
-            || capabilities
+            || report.is_some()
             || json
         {
             return Err("a recovery action cannot be combined with other options".into());
@@ -414,7 +454,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Ok(Invocation::Recovery { action, source });
     }
 
-    if capabilities {
+    if let Some(report) = report {
         if !paths.is_empty()
             || read_only
             || output.is_some()
@@ -429,12 +469,21 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || section_page.is_some()
             || ini.is_some()
         {
-            return Err("--capabilities does not accept files or inspection options".into());
+            let flag = match report {
+                Report::Capabilities => "--capabilities",
+                Report::Commands => "--commands",
+            };
+            return Err(format!(
+                "{flag} does not accept files or inspection options"
+            ));
         }
-        return Ok(Invocation::Capabilities { json });
+        return Ok(match report {
+            Report::Capabilities => Invocation::Capabilities { json },
+            Report::Commands => Invocation::Commands { json },
+        });
     }
     if json {
-        return Err("--json requires --capabilities".into());
+        return Err("--json requires --capabilities or --commands".into());
     }
     if ini.is_some() && output.is_some() {
         return Err("--ini applies to interactive viewing".into());
@@ -1081,6 +1130,16 @@ fn main() -> ExitCode {
                 Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
                 Err(error) => Err(format!("cannot print capabilities: {error}")),
             }
+        }
+        Ok(Invocation::Commands { json }) => {
+            match command_output::write_catalog(json, &mut io::stdout().lock()) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                Err(error) => Err(format!("cannot print commands: {error}")),
+            }
+        }
+        Ok(Invocation::ReplayCommands { script, source }) => {
+            command_output::replay(&script, &source, &mut io::stdout().lock())
         }
         Ok(Invocation::Browse { read_only, ini }) => {
             run_terminal(None, read_only, Vec::new(), ini.as_deref())
