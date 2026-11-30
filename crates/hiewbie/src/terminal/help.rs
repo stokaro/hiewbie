@@ -357,7 +357,7 @@ const TEXT_CHART: &[Entry] = &[
 const ESCAPE: Entry = key("Escape", "Quit and restore the original modification time");
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
-const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen as UTF-8");
+const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen to a file");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
 const INFORMATION: Entry = key("Ctrl-Alt", "License via I here; Tab lists modifier keys");
 const MODIFIER_FALLBACKS: &[Entry] = &[

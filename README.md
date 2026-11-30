@@ -67,6 +67,7 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | View | Enter | Cycle Text / Hex / Code, keeping the file offset |
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
+| Editor | Alt+P / Ctrl+P | Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame |
 | View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. A dotted value can select a PE section offset or a mapped VA |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
