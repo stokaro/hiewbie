@@ -1942,6 +1942,38 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
 }
 
 #[test]
+fn paste_in_document_help_panels_preserves_the_pending_hex_digit() {
+    let submenu_keys: &[&[KeyCode]] = &[&[], &[KeyCode::Tab], &[KeyCode::Tab, KeyCode::Char('i')]];
+
+    for submenu in submenu_keys {
+        let mut ui = ui(b"ABCD");
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "A");
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let pending_caret = terminal.get_cursor_position().unwrap();
+        key(&mut ui, KeyCode::F(1));
+        for &code in *submenu {
+            key(&mut ui, code);
+        }
+        let panel = screen(&mut ui, 80, 25);
+        ui.paste("\r\x1b[20~\x1b");
+        assert_eq!(screen(&mut ui, 80, 25), panel);
+        for _ in 0..=submenu.len() {
+            key(&mut ui, KeyCode::Esc);
+        }
+        assert_eq!(ui.pending_nibble, Some(10));
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), pending_caret);
+        assert_eq!(bytes(&mut ui), b"ABCD");
+        assert_eq!(ui.editor.document().generation(), 0);
+        type_text(&mut ui, "4");
+        assert_eq!(bytes(&mut ui), b"\xA4BCD");
+        assert_eq!(ui.editor.document().generation(), 1);
+    }
+}
+
+#[test]
 fn code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles() {
     let mut ui = ui(&[0x90; 64]);
     ui.dispatch(Command::SetMode(ViewMode::Code));

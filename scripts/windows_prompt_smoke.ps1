@@ -260,7 +260,7 @@ function Check-KeyReport {
         $esc = [string][char]27
         $privateText = [string][char]0xE9
         $privatePaste = 'private-paste-fixture'
-        Send-VtFixture 4 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
+        Send-VtFixture 5 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
             $esc + '[1;3R' + $esc + 'p')
         Expect-Screen "modifiers=KeyModifiers(ALT)"
         Send-Key Escape 27
@@ -336,6 +336,27 @@ try {
             Expect-Screen 'vt-paste.bin' 'Forward'
             Assert-Unchanged
         }
+        Exercise 'vt-help-paste.bin' ([byte[]](65,66,67)) {
+            Send-Key F4; Send-Key F2; Send-Key F3
+            Expect-Screen 'EDITMODE'
+            Send-Key A 65
+            Expect-Screen 'A1 42 43'
+            Send-Key F1
+            Expect-Screen '[HexEdit]'
+            $esc = [string][char]27
+            Send-VtFixture 4 ($esc + '[200~' + [char]13 + $esc + '[20~' + $esc + '[201~' +
+                $esc + '[F')
+            # End scrolls Help so we can wait until the terminal has handled the paste.
+            Expect-Screen 'Show license information'
+            Assert-Unchanged
+            Send-Key Escape 27
+            Expect-Screen 'A1 42 43' '[HexEdit]'
+            Send-Key D4 52
+            Expect-Screen 'A4 42 43'
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](164,66,67))
     }
     Exercise 'search-help.bin' ([byte[]](65,66,65,36)) {
         Send-Key F4; Send-Key F2

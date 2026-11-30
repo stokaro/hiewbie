@@ -886,8 +886,11 @@ remain unmeasured.
 
 CodePg, the extracted-strings filter, the extension manifest path, and typed
 integer values also use the shared native field editor. The CodePg observation
-covers clipboard insertion and the nested Page Down interaction. Its list
-appearance and the original field behavior of the other prompts remain open.
+covers clipboard insertion and the nested Page Down interaction. The original
+CodePg list appearance remains open in
+[#31](https://github.com/stokaro/hiewbie/issues/31). Further original prompt
+observations belong to the reference inventory in
+[#24](https://github.com/stokaro/hiewbie/issues/24).
 
 | Field | Input and initial edit mode | When history records a value |
 | --- | --- | --- |

@@ -51,8 +51,8 @@ The state column records configured checks, not successful releases.
 | --- | --- | --- | --- |
 | macOS, Apple Silicon | `aarch64-apple-darwin` | macOS build; combined into universal binary | Native tests and Unix PTY configured |
 | macOS, Intel | `x86_64-apple-darwin` | macOS build; combined into universal binary | Native tests and Unix PTY configured |
-| Windows, x64 | `x86_64-pc-windows-msvc` | Native Windows x64 runner | Native tests/CLI configured; ConPTY pending |
-| Windows, ARM64 | `aarch64-pc-windows-msvc` | Native Windows ARM64 release runner | Native tests/CLI configured; ConPTY pending |
+| Windows, x64 | `x86_64-pc-windows-msvc` | Native Windows x64 runner | Native tests, CLI, and ConPTY configured |
+| Windows, ARM64 | `aarch64-pc-windows-msvc` | Native Windows ARM64 release runner | Native tests, CLI, and ConPTY configured |
 | Linux, x86_64 | `x86_64-unknown-linux-gnu` | Native Ubuntu 22.04 runner | Native tests and Unix PTY configured |
 | Linux, ARM64 | `aarch64-unknown-linux-gnu` | Native Ubuntu 22.04 ARM runner | Native tests and Unix PTY configured |
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |

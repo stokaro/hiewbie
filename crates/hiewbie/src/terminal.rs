@@ -1581,15 +1581,13 @@ impl<S: ByteSource> Ui<S> {
 
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
-        if self.save_display.is_some() || self.editor.block_transfer_position().is_some() {
+        if self.dialog.is_some()
+            || self.save_display.is_some()
+            || self.editor.block_transfer_position().is_some()
+        {
             return;
         }
-        if matches!(self.dialog, Some(Dialog::PeChecksum(_))) {
-            return;
-        }
-        if !matches!(self.dialog, Some(Dialog::Calculator | Dialog::Assembly(_))) {
-            self.clear_hex_entry();
-        }
+        self.clear_hex_entry();
         if self.reopen_required {
             return;
         }

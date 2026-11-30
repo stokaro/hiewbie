@@ -393,7 +393,8 @@ integer editors resolve their existing Help function rows from their current
 bindings in place. Space on an available Help row submits that binding to the
 parent dialog. Enter and Esc close Help. A nested Help or history panel
 controls its own input and suppresses the underlying field's caret and
-function bar while it owns focus.
+function bar while it owns focus. Paste in a panel without an active field
+leaves the covered draft and pending Hex digit intact.
 Native structural confirmations and macro management use informational Help.
 Closing it keeps the original confirmation or step selection so the parent
 dialog still receives the explicit confirmation or modification key.

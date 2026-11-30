@@ -2424,6 +2424,7 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F3, "Begin Hex edit at the high nibble", b"\x1b[4 q", b"\x1b[2;14H")
         expect_input(b"A", "Advance to the pending byte's low nibble", b"\x1b[2;15H")
         expect_input(b"\x1bOP", "Open Help over the pending edit", b"[HexEdit]", b"\x1b[?25l")
+        session.send(bracketed_paste(b"\r" + F9 + ESC), "Ignore pasted keys in Help", require_output=False)
         expect_input(ESC, "Restore the pending low-nibble caret after Help", b"\x1b[4 q", b"\x1b[2;15H")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         expect_input(b"\t", "Switch to the ASCII overwrite column", b"\x1b[2;63H")

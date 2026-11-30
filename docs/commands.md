@@ -698,7 +698,9 @@ On Windows, Ctrl+V and Shift+Insert request Unicode clipboard text from
 the active field. If the terminal intercepts those keys, use Alt+V.
 On Unix and Windows consoles with VT input, the terminal's Paste command can
 also deliver bracketed data. Control characters and data exceeding the active
-limit leave the draft and caret intact. Browser Goto and Search use the browser's explicit paste event
+limit leave the draft and caret intact. A Help panel or confirmation without
+a text field consumes paste while preserving the covered draft and pending
+Hex digit. Browser Goto and Search use the browser's explicit paste event
 and validate it without submitting the form. The
 [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
