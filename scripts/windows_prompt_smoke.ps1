@@ -445,6 +445,23 @@ try {
         Expect-Screen '00000002' 'Commands'
     }
 
+    Exercise 'display-base.bin' ([byte[]](0..127)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F5; Send-Key D1 49; Send-Key D0 48; Send-Key Enter 13
+        Send-Key F5 0 $control
+        Expect-Screen ' Base '
+        Send-Key Multiply 42; Send-Key D9 57; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+
+        Send-Key F5; Send-Key D8 56; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000085'
+        Send-Key F5; Send-Key D9 57; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+        Send-Key F5; Send-Key Add 43; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+0000009A'
+        Send-Key F5; Send-Key OemMinus 45; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+    }
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'

@@ -781,8 +781,12 @@ Candidate tests exercise the interactive projection in raw files and PE,
 including rejection before moving the cursor and preservation of the decoder
 and actual branch targets. Preset recall reapplies the resolved displacement
 at any cursor position. The [native Base recording](../evidence/native-display-base.cast)
-shows the earlier preset and anchoring workflow. A paired Windows candidate
-comparison remains open under [#32](https://github.com/stokaro/hiewbie/issues/32).
+shows the earlier preset and anchoring workflow. On Windows Server Core
+10.0.20348.5499, a native x64 console run of candidate `87dc62e` reproduced
+the raw and PE32+ title addresses after unsigned, relative, and dotted Goto
+at 80×25. It verified that the file bytes and modification time were unchanged
+and that exiting restored the primary console. The complete visual comparison
+of the Base panel remains open under [#32](https://github.com/stokaro/hiewbie/issues/32).
 
 ### Navigation state is richer than a single cursor
 
@@ -805,6 +809,16 @@ HIEW documents view Backspace after Goto, find, and code reference
 separately at line 337. The numbered screen slots in `hiew_en.txt` lines
 211–217 have their own keys.
 
+In the registered Windows build, Backspace cycles through saved Goto origins
+and Search hits. After Goto `10`, `100`, and `280`, Backspace returns to `100`,
+`10`, and `0`, then starts at `100` again. Following a branch participates in
+the same cycle. A new search and a repeat remember their hits. The first
+Backspace after a hit can therefore leave the cursor in place before cycling
+to earlier positions. Repeated positions are coalesced in the observed Hex
+scenarios. A rejected or canceled Goto leaves the cycle intact. The saved Hex
+position includes the first visible row.
+[Registered navigation history observations](../evidence/hiew-8.63-windows-navigation-history.json)
+
 Hiewbie restores the cursor, viewport, mode, and interpretation after a
 successful Goto, literal search, or jump from executable metadata. It retains
 up to 256 origins per document and invalidates them after byte or image
@@ -812,9 +826,9 @@ changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references
 observed both Backspace and `0` cycling among references in Decode. Hiewbie
 preserves that cycle and also lets Backspace recover the original reference
 target and viewport after switching back to Hex. The native regression
-checks both paths together with the earlier Goto return. Exact mixed-history
-ordering, viewport restoration, and custom JumpTable labels in the original
-still need paired observations.
+checks both paths together with the earlier Goto return. The general hiewbie
+history consumes entries as it returns and records Search origins. The
+registered cycle and mixed Search placement remain implementation gaps.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
@@ -825,10 +839,11 @@ QWERTY equivalents (`hiew_en.txt` lines 220–227, `hiew_ru.txt` lines 224–238
 and `hiew8.ini` lines 35–37). The bundled INI documentation specifies
 `/INI=PATH` and describes probing the working directory first.
 
-Hiewbie implements this documented configuration and preserves Backspace.
-Its second label S is reachable with Ы and its customized first key Z
-returns in the generated fixture. The exact behavior of customized and
-invalid tables in the original Windows 8.63 runtime still needs observation.
+In the registered Windows build, the generated fixture and `ZQS` table label
+the first two branches Q and S. Q followed the first branch. Both Z and
+Backspace returned to its origin. Hiewbie also accepts Ы for the configured
+S label. Behavior with invalid tables and the full mixed-history cycle remain
+open.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
 Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump
