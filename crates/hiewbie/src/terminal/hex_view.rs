@@ -1,13 +1,14 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::{BookmarkMark, ByteSource, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{EntryColumn, FileAccess, Ui, render};
+use super::{EntryColumn, FileAccess, Ui, UiAction, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -49,6 +50,42 @@ impl HexLayout {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn shift_hex_view(&mut self, key: KeyCode) -> UiAction {
+        if self.editor.is_editing() || self.editor.document().is_empty() {
+            return UiAction::Continue;
+        }
+        let stride = self.bytes_per_row as u64;
+        let span = self.visible_rows as u64 * stride;
+        let length = self.editor.document().len();
+        let top = self.top;
+        let shifted = match key {
+            KeyCode::Left if top == 0 => return self.dispatch(Command::Move(-1)),
+            KeyCode::Left => top - 1,
+            KeyCode::Right => top.saturating_add(1).min(length - 1),
+            KeyCode::PageUp if top >= stride => top - stride,
+            KeyCode::PageDown if top.saturating_add(span) < length => top + stride,
+            _ => top,
+        };
+        if shifted == top {
+            return UiAction::Continue;
+        }
+        self.hex_unaligned = true;
+        self.top = shifted;
+        let cursor = self.editor.cursor().get();
+        let last = shifted.saturating_add(span).min(length) - 1;
+        if cursor < shifted {
+            let cursor = cursor.saturating_add(shifted.saturating_sub(top)).min(last);
+            self.dispatch(Command::Goto(FileOffset::new(cursor)))
+        } else if cursor > last {
+            let cursor = cursor
+                .saturating_sub(top.saturating_sub(shifted))
+                .max(shifted);
+            self.dispatch(Command::Goto(FileOffset::new(cursor)))
+        } else {
+            UiAction::Continue
+        }
+    }
+
     fn hex_format(&self) -> Option<BinaryFormat> {
         if self.editor.is_editing() {
             self.edit_format

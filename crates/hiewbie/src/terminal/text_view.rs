@@ -19,6 +19,7 @@ use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Dec
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 
 const LINE_COLUMNS: usize = 512;
+const COLUMN_SHIFT: usize = 20;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
@@ -166,8 +167,12 @@ impl TextView {
             .map_or(DetectedEncoding::default(), |options| options.detected)
     }
 
+    fn last_column(&self) -> usize {
+        LINE_COLUMNS.saturating_sub(self.columns)
+    }
+
     pub(super) fn restore_horizontal(&mut self, column: u16) {
-        self.horizontal = usize::from(column).min(LINE_COLUMNS - 1);
+        self.horizontal = usize::from(column).min(self.last_column());
     }
 
     pub(super) fn horizontal(&self) -> Option<usize> {
@@ -548,6 +553,25 @@ impl TextLayout<'_> {
     }
 
     fn previous(&self, bytes: &[u8], at: usize, count: usize, start: u64) -> usize {
+        if count == 1 && self.options.wrap && !matches!(self.decoder, TextDecoder::Utf16(_)) {
+            let from = at.saturating_sub(self.columns);
+            let tail = &bytes[from..at];
+            if (!self.decoder.is_unicode() || tail.is_ascii())
+                && (!self.options.tabs || !tail.contains(&b'\t'))
+            {
+                // In a single-cell row, retain a mid-line anchor when reversing
+                // a wrap step. A physical line boundary can shorten that row.
+                let ending = (from.saturating_sub(1)..at).rev().find_map(|index| {
+                    let ending = self.line_ending(&bytes[index..at], start + index as u64);
+                    (ending != 0).then_some(index + ending)
+                });
+                match ending {
+                    None => return from,
+                    Some(row) if row < at => return row.max(from),
+                    _ => {}
+                }
+            }
+        }
         // If the read starts in an unfinished physical line, skip to the first
         // known boundary. With no boundary in range, align from the current row.
         let first = if start == 0 {
@@ -588,6 +612,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn prepare_text(&mut self, area: Rect) {
         self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
+        self.text.horizontal = self.text.horizontal.min(self.text.last_column());
         self.visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
         self.text_options();
     }
@@ -622,8 +647,27 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
+    pub(super) fn shift_text_view(&mut self, code: KeyCode) -> UiAction {
+        let options = self.text_options();
+        match code {
+            KeyCode::PageUp | KeyCode::PageDown => return self.move_text(code, 1, options),
+            KeyCode::Left if options.wrap => return self.dispatch(Command::Move(1)),
+            KeyCode::Right if options.wrap => return self.dispatch(Command::Move(-1)),
+            KeyCode::Left => {
+                self.text.horizontal = self.text.horizontal.saturating_sub(COLUMN_SHIFT);
+            }
+            KeyCode::Right => {
+                self.text.horizontal =
+                    (self.text.horizontal + COLUMN_SHIFT).min(self.text.last_column());
+            }
+            _ => {}
+        }
+        UiAction::Continue
+    }
+
     pub(super) fn text_key(&mut self, code: KeyCode) -> Option<UiAction> {
         let mut options = self.text_options();
+        let last_column = self.text.last_column();
         let column = &mut self.text.horizontal;
         match code {
             KeyCode::F(2) => {
@@ -638,7 +682,7 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::F(8) => self.open_text_encoding(false),
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
-            KeyCode::Right if !options.wrap => *column = (*column + 1).min(LINE_COLUMNS - 1),
+            KeyCode::Right if !options.wrap => *column = (*column + 1).min(last_column),
             KeyCode::Home if !options.wrap => *column = 0,
             KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End => {}
             KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {

@@ -487,14 +487,17 @@ impl<S: ByteSource> Ui<S> {
             .min(MAX_READ_BYTES / self.bytes_per_row)
             .max(1);
         let per_row = self.bytes_per_row as u64;
-        self.top = self.top / per_row * per_row;
+        if !self.hex_unaligned || self.editor.mode() != ViewMode::Hex {
+            self.top = self.top / per_row * per_row;
+        }
         let cursor = self.editor.cursor().get();
         if cursor < self.top {
-            self.top = cursor / per_row * per_row;
-        } else if cursor.saturating_sub(self.top) >= (self.visible_rows * self.bytes_per_row) as u64
-        {
-            let cursor_row = cursor / per_row;
-            self.top = cursor_row.saturating_sub(self.visible_rows as u64 - 1) * per_row;
+            let rows = (self.top - cursor).div_ceil(per_row);
+            self.top = self.top.saturating_sub(rows.saturating_mul(per_row));
+        } else {
+            let cursor_row = (cursor - self.top) / per_row;
+            let rows = cursor_row.saturating_sub(self.visible_rows as u64 - 1);
+            self.top += rows * per_row;
         }
     }
 

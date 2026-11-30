@@ -1763,6 +1763,145 @@ fn text_fills_tall_windows_and_pages_by_displayed_rows() {
 }
 
 #[test]
+fn hex_control_shift_preserves_unaligned_rows_and_keeps_the_cursor_visible() {
+    let mut ui = ui(&[0; 0x2300]);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    screen(&mut ui, 80, 25);
+    for (key, top, cursor) in [
+        (KeyCode::Right, 1, 1),
+        (KeyCode::PageUp, 1, 1),
+        (KeyCode::PageDown, 0x11, 0x11),
+        (KeyCode::PageUp, 1, 0x11),
+        (KeyCode::Left, 0, 0x11),
+        (KeyCode::Left, 0, 0x10),
+        (KeyCode::PageDown, 0x10, 0x10),
+        (KeyCode::PageDown, 0x20, 0x20),
+        (KeyCode::PageUp, 0x10, 0x20),
+        (KeyCode::PageUp, 0, 0x20),
+    ] {
+        control(&mut ui, key);
+        let frame = screen(&mut ui, 80, 25);
+        assert_eq!(ui.top, top);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
+        assert!(
+            frame
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{top:08X}:"))
+        );
+    }
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x234)));
+    ui.top = 0xd2;
+    screen(&mut ui, 80, 25);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x234));
+    control(&mut ui, KeyCode::PageUp);
+    screen(&mut ui, 80, 25);
+    assert_eq!(ui.top, 0xc2);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x224));
+    key(&mut ui, KeyCode::Home);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x222));
+    key(&mut ui, KeyCode::End);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x231));
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x22ff)));
+    ui.top = 0x2242;
+    screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.top, 0x2242);
+    control(&mut ui, KeyCode::PageUp);
+    screen(&mut ui, 80, 25);
+    assert_eq!(ui.top, 0x2232);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x22ff));
+}
+
+#[test]
+fn hex_control_shift_leaves_an_incomplete_edit_in_place() {
+    let mut ui = ui(&[0; 0x400]);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::Right);
+    assert_eq!(ui.top, 1);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('a'));
+    for code in [
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::PageUp,
+        KeyCode::PageDown,
+    ] {
+        control(&mut ui, code);
+        screen(&mut ui, 80, 25);
+        assert_eq!(ui.top, 1);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+        assert_eq!(ui.pending_nibble, Some(10));
+        assert!(!ui.editor.document().is_dirty());
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), [0; 0x400]);
+}
+
+#[test]
+fn text_control_shift_uses_columns_or_the_wrapped_byte_origin() {
+    let row = format!(
+        "row-000-{} end-000\r\n",
+        (0..48)
+            .map(|column| format!("{column:02}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    assert_eq!(row.len(), 0xa1);
+    let fixture = row.repeat(26);
+    let mut ui = ui(fixture.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut ui, 80, 25);
+    assert_eq!(ui.text.horizontal(), Some(0));
+
+    control(&mut ui, KeyCode::Right);
+    assert_eq!(ui.text.horizontal(), Some(20));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("↑04 05")
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    for _ in 0..25 {
+        control(&mut ui, KeyCode::Right);
+    }
+    assert_eq!(ui.text.horizontal(), Some(433));
+    screen(&mut ui, 90, 25);
+    assert_eq!(ui.text.horizontal(), Some(423));
+    control(&mut ui, KeyCode::Left);
+    assert_eq!(ui.text.horizontal(), Some(403));
+
+    key(&mut ui, KeyCode::Home);
+    screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::PageDown);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0xa1));
+    control(&mut ui, KeyCode::PageUp);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(ui.text.horizontal(), None);
+    for (key, cursor) in [
+        (KeyCode::Left, 1),
+        (KeyCode::Left, 2),
+        (KeyCode::PageDown, 0x51),
+        (KeyCode::PageUp, 2),
+        (KeyCode::PageUp, 0),
+        (KeyCode::Right, 0),
+        (KeyCode::PageDown, 0x4f),
+    ] {
+        control(&mut ui, key);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
+    }
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
+}
+
+#[test]
 fn text_view_wraps_legacy_rows_and_scrolls_by_original_byte_offset() {
     let mut fixture = b"Alpha\tBeta\r\nBravo\nCharlie\rDelta\r\n".to_vec();
     fixture.extend([b'X'; 76]);

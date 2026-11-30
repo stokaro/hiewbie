@@ -191,8 +191,18 @@ scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
 Hiewbie preserves its incomplete-byte transaction rule when the cursor
-moves. Startup mode, paging, and full modifier parity remain open.
-[Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
+moves. Startup mode, ordinary paging, and the remaining modifier cases are
+still open. [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
+
+On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
+viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
+full row, preserving the column alignment after a byte shift. The cursor
+kept its offset while visible and moved with the viewport when it would
+otherwise leave the screen. Ctrl+Left moved the cursor back one byte once
+the viewport reached byte zero. At a nonaligned origin within the first row,
+Ctrl+Page Up stayed put. Ctrl+Page Down stayed put when all remaining bytes
+fit. The same chords left the original Hex edit position and viewport
+in place.
 
 ### Block marking, scoped search, and export
 
@@ -296,6 +306,37 @@ horizontal scrolling is enabled. The Text viewport starts at the byte offset
 shown in the title. Up and Down move that offset by a displayed row. Left and
 Right scroll horizontally and keep the offset fixed. F2 toggles wrapping and
 F6 opens the line-feed selector.
+
+In an 80×25 Windows console, a generated 90-line CR/LF file confirmed that
+Ctrl+Left and Ctrl+Right shift 20 columns with wrapping off. The last
+horizontal position was 433, leaving 79 of the 512 columns visible. With
+wrapping on, Ctrl+Left advances the starting byte and Ctrl+Right moves back
+one byte. Ctrl+Page Up and Ctrl+Page Down move by one displayed row in both
+layouts. Starting at byte 2 in the first wrapped line, the forward and backward
+chords moved to offset `51h` and back to 2.
+
+The paired replay used HIEW 8.63 and hiewbie's `x86_64-pc-windows-gnu`
+build in an 80×25 Windows Server Core console. The same hiewbie source was
+built for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` and replayed
+in 80×25 PTYs with `TERM=xterm-256color`. The Windows probe read Unicode
+cells and console color attributes. The PTY probe decoded the corresponding
+ANSI palette roles. The fixtures were a 560-row byte file and 90 ASCII lines
+ending in CR/LF. Each byte row starts with its little-endian 16-bit index
+followed by 14 successive byte values starting at the low byte of the index.
+Each text line uses `row-NNN-00 01 … 47 end-NNN`, where NNN runs from 000
+through 089. The first line starts with wrapping off.
+
+After selecting the same view at offset zero, the Hex sequence was
+Ctrl+Right, Ctrl+Page Down, Ctrl+Page Up, Ctrl+Left twice, Ctrl+Page Down
+twice, and Ctrl+Page Up twice. The Text sequence was Ctrl+Right twice,
+Ctrl+Left twice, Ctrl+Page Down, Ctrl+Page Up, F2, Ctrl+Left twice,
+Ctrl+Page Down, Ctrl+Page Up twice, and Ctrl+Page Down. Across all three
+builds, the displayed offsets, Text column numbers, body cells, and body
+colors matched in 10 Hex frames and 14 Text frames, including the initial
+frames. The comparison excludes the scrollbar and function-key bar. The
+Hex scrollbar glyphs also matched. The Text scrollbar and the function-key
+bar after synthetic Ctrl input differed. These console captures leave font
+and physical modifier-state rendering unverified.
 
 Hiewbie keeps the paired CP437 behavior, detects UTF-8 Text from a bounded
 4 KiB prefix, and identifies UTF-16LE/BE by its BOM. These paths preserve raw

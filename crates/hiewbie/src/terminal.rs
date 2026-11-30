@@ -860,6 +860,7 @@ struct Ui<S: ByteSource> {
     label: String,
     short_label: String,
     top: u64,
+    hex_unaligned: bool,
     bytes_per_row: usize,
     visible_rows: usize,
     code_viewport: code_view::CodeViewport,
@@ -910,6 +911,7 @@ impl<S: ByteSource> Ui<S> {
             label: escaped_text(&label),
             short_label: escaped_text(short_label),
             top: 0,
+            hex_unaligned: false,
             bytes_per_row: 16,
             visible_rows: 21,
             code_viewport: code_view::CodeViewport::default(),
@@ -984,6 +986,9 @@ impl<S: ByteSource> Ui<S> {
         let previous_len = self.editor.document().len();
         match self.editor.dispatch(command) {
             Ok(Effect::None) => {
+                if previous_mode != self.editor.mode() {
+                    self.hex_unaligned = false;
+                }
                 if self.editor.document().len() != previous_len {
                     self.reset_structural_view();
                 }
@@ -1012,6 +1017,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Ok(Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport)) => {
+                self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
                     self.text.restore_horizontal(viewport.column);
@@ -1019,6 +1025,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Ok(Effect::PositionViewport(offset)) => {
+                self.hex_unaligned = false;
                 self.top = offset.get().min(self.editor.cursor().get());
                 UiAction::Continue
             }
@@ -1634,14 +1641,14 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::PageUp => self.dispatch(Command::Move(-self.page_step())),
             KeyCode::PageDown => self.dispatch(Command::Move(self.page_step())),
             KeyCode::Home => {
-                let row = self.editor.cursor().get() / self.bytes_per_row as u64;
-                self.dispatch(Command::Goto(FileOffset::new(
-                    row * self.bytes_per_row as u64,
-                )))
+                let cursor = self.editor.cursor().get();
+                let column = cursor.saturating_sub(self.top) % self.bytes_per_row as u64;
+                self.dispatch(Command::Goto(FileOffset::new(cursor - column)))
             }
             KeyCode::End => {
                 let offset = self.editor.cursor().get();
-                let remaining = self.bytes_per_row as u64 - 1 - offset % self.bytes_per_row as u64;
+                let column = offset.saturating_sub(self.top) % self.bytes_per_row as u64;
+                let remaining = self.bytes_per_row as u64 - 1 - column;
                 self.dispatch(Command::Goto(FileOffset::new(
                     offset.saturating_add(remaining),
                 )))
@@ -1982,6 +1989,18 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn control_key(&mut self, key: KeyEvent) -> UiAction {
+        if key.modifiers == KeyModifiers::CONTROL
+            && matches!(
+                key.code,
+                KeyCode::Left | KeyCode::Right | KeyCode::PageUp | KeyCode::PageDown
+            )
+        {
+            match self.editor.mode() {
+                ViewMode::Hex => return self.shift_hex_view(key.code),
+                ViewMode::Text if self.text_navigation() => return self.shift_text_view(key.code),
+                _ => {}
+            }
+        }
         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::F(2) {
             return self.dispatch(Command::OpenBlockImport);
         }

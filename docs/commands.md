@@ -551,6 +551,14 @@ transaction and report short reads. Offset tags reject byte-order suffixes. A
 single pending hex digit stays in the editor and is applied only after the user
 completes the byte.
 
+### Hex viewport movement
+
+In Hex view, Ctrl+Left and Ctrl+Right move the viewport one byte while
+Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
+byte while visible and moves with the viewport when it would leave the
+screen. At a viewport origin of zero, Ctrl+Left moves the cursor back one
+byte. In Hex edit, these chords leave the cursor and viewport in place.
+
 ### Text view
 
 Native Text recognizes UTF-8 from a bounded prefix and displays Unicode
@@ -563,9 +571,12 @@ malformed bytes as PC glyphs. Raw navigation and edits continue to use byte
 offsets.
 
 Up and Down move the first visible row. Page Up and Page Down move one
-viewport. F2 toggles wrapping. With wrapping off, Left and Right scroll
-horizontally, and Home resets the column. These keys leave the byte offset
-unchanged. F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
+viewport. Ctrl+Page Up and Ctrl+Page Down move one displayed row. F2
+toggles wrapping. With wrapping off, Left and Right scroll horizontally,
+Ctrl+Left and Ctrl+Right move in 20-column steps, and Home resets the column.
+Horizontal scrolling leaves the file offset unchanged. With wrapping on,
+Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.
+F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
