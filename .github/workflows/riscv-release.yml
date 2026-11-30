@@ -36,7 +36,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Build pinned x64 toolchain image
-        run: docker build --platform linux/amd64 --tag hiewbie-riscv-builder build/riscv
+        run: docker build --platform linux/amd64 --tag hiewbie-riscv-builder --file build/riscv/Dockerfile build
       - name: Build, package, and boot the minimum runtime
         id: qualify
         run: |

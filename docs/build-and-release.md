@@ -140,6 +140,22 @@ on suitable hardware, VMs, or emulators. Each job records its actual runtime
 class and leaves missing execution evidence incomplete.
 Format/architecture inspection must reject a host binary packaged under a target name.
 
+Both qualification builders resolve their host packages from signed APT
+indexes at the pinned Ubuntu Snapshot. To avoid snapshot package-pool
+outages, they can fetch the selected amd64 archive bytes from the Ubuntu
+archive or the MIT mirror. The exact length and SHA-256 from APT's authenticated
+download plan must match before an archive enters the private install cache.
+The Ubuntu Snapshot remains the package fallback, and the RISC-V ports source
+keeps its own package URLs. Installation runs with downloads disabled so it
+can only use verified archives. A missing signed index or an unavailable
+exact package fails the build.
+
+The builder context is the shared directory `build`. Use `--file
+build/freebsd/Dockerfile build` or `--file build/riscv/Dockerfile build`
+when invoking Docker. `build/test-install-snapshot-packages.sh` exercises
+download verification and fallback using fixtures in a disposable Ubuntu
+container.
+
 ### Linux RISC-V release candidate
 
 [The RISC-V workflow](../.github/workflows/riscv-release.yml) builds and tests an

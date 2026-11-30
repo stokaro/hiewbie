@@ -1,5 +1,7 @@
 FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
+COPY --chmod=0755 install-snapshot-packages.sh /usr/local/bin/install-snapshot-packages
+
 RUN apt-get update -o APT::Update::Error-Mode=any \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm /etc/apt/sources.list.d/ubuntu.sources \
@@ -9,8 +11,8 @@ RUN apt-get update -o APT::Update::Error-Mode=any \
         'deb [arch=riscv64] https://ports.ubuntu.com/ubuntu-ports/ noble main universe' \
         > /etc/apt/sources.list.d/hiewbie.list \
     && dpkg --add-architecture riscv64 \
-    && apt-get update -o APT::Update::Error-Mode=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=2 -o Acquire::https::Timeout=30 \
+    && install-snapshot-packages 20261129T100000Z \
         curl cpio gcc libc6-dev python3 \
         gcc-riscv64-linux-gnu=4:13.2.0-7ubuntu1 \
         gcc-13-riscv64-linux-gnu=13.3.0-6ubuntu2~24.04.1cross1 \
