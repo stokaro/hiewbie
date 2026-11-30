@@ -17,6 +17,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
+use super::field::History;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::mouse::{ListGesture, ListPointer};
@@ -55,7 +56,13 @@ pub(super) fn browse(
     picker.pointer.reset();
     picker.reload();
     loop {
-        guard.set_input_caret(picker.filter_input.is_some() && picker.help.is_none())?;
+        guard.set_input_caret(
+            picker
+                .filter_input
+                .as_ref()
+                .is_some_and(FilterInput::has_caret)
+                && picker.help.is_none(),
+        )?;
         terminal.draw(|frame| {
             if let Some(ui) = editor.as_mut() {
                 ui.render(frame);
@@ -67,6 +74,15 @@ pub(super) fn browse(
         let action = loop {
             match guard.wait_for_input()? {
                 InputEvent::Terminal(Event::Key(key)) => break picker.key(key),
+                InputEvent::Terminal(Event::Paste(text)) => {
+                    if let Some(input) = &mut picker.filter_input
+                        && picker.help.is_none()
+                        && input.has_caret()
+                    {
+                        input.paste(&text);
+                        break Action::Continue;
+                    }
+                }
                 InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                     if let Some(action) = picker.mouse(event, Instant::now()) {
                         break action;
@@ -196,6 +212,7 @@ pub(super) struct FilePicker {
     history_available: bool,
     filter: String,
     filter_input: Option<FilterInput>,
+    filter_history: History<String>,
     error: Option<String>,
     help: Option<Help>,
     pointer: ListPointer,
@@ -224,6 +241,7 @@ impl FilePicker {
             history_available: false,
             filter: "*".into(),
             filter_input: None,
+            filter_history: History::default(),
             error: None,
             help: None,
             pointer: ListPointer::default(),
@@ -334,15 +352,19 @@ impl FilePicker {
             return Action::Continue;
         }
         if let Some(mut input) = self.filter_input.take() {
-            if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            if !input.has_caret() {
+                input.edit(key, &self.filter_history);
+                self.filter_input = Some(input);
+            } else if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
                 self.help = Some(Help::new(HelpTopic::FileFilter));
                 self.filter_input = Some(input);
             } else if key.code == KeyCode::Enter && key.modifiers.is_empty() {
                 let selection = self.selected_name().map(OsStr::to_owned);
                 self.filter = input.finish();
+                self.filter_history.remember(self.filter.clone());
                 self.reorder(selection.as_deref());
             } else if key.code != KeyCode::Esc && !is_control_char(key, 'c') {
-                input.edit(key);
+                input.edit(key, &self.filter_history);
                 self.filter_input = Some(input);
             }
             return Action::Continue;
@@ -511,8 +533,8 @@ impl FilePicker {
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
         if let Some(input) = &self.filter_input {
-            let close = input.render(frame, area, self.help.is_none());
-            if self.help.is_none() {
+            let close = input.render(frame, area, self.help.is_none(), &self.filter_history);
+            if self.help.is_none() && input.has_caret() {
                 self.pointer.frame(Rect::default(), 0, 0, close);
             }
         }

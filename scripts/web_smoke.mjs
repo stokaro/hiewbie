@@ -212,7 +212,24 @@ try {
     await mode("Hex");
 
     await clickLabel("F7 Search");
-    await submit("41 42");
+    const paste = (text) => evaluate(`
+        (() => {
+            const input = document.querySelector("#dialog-form input[type=text]");
+            const data = new DataTransfer();
+            data.setData("text/plain", ${JSON.stringify(text)});
+            input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+            return input.value;
+        })()
+    `);
+    assert.equal(await paste("41\n42\u001b[21~"), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("control"));
+    assert.equal(await paste("GG"), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("syntax"));
+    assert.equal(await paste("0".repeat(4097)), "");
+    assert((await text('#dialog-form [role="alert"]')).includes("limit"));
+    assert.equal(await paste("41 42"), "41 42");
+    assert.equal(await evaluate('document.querySelector("#popup").hidden'), false);
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     await waitStatus("Match at 0000000000000006");
     await goto("0000000000000007");
     await key("F3");

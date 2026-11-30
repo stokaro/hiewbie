@@ -137,8 +137,9 @@ in headers. Give multiple paths to browse files in argument order. History
 retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
 Unicode document. A single pending hex digit never changes a byte. Bracketed
-paste is recognized and rejected. macOS function keys may require Fn; the Ctrl
-alternatives avoid changing system keyboard settings. Run
+paste enters data in supported prompts and is rejected during byte editing.
+macOS function keys may require Fn. The Ctrl alternatives avoid changing
+system keyboard settings. Run
 `hiewbie --key-report` in the affected terminal, press the keys you want to
 test, then press Esc twice to print the negotiated protocol and decoded
 events. The report omits bracketed paste contents. See

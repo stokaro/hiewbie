@@ -621,15 +621,17 @@ records. In Hex Goto, typing `1234`, moving two cells left, pressing Insert,
 and typing `A` produced `12A34`. Ctrl+End then removed `34` at the
 caret. Esc discarded the draft. After accepting `8`, reopening Goto
 restored `8`. Page Down opened a History list. Esc closed that list and
-returned to the same Goto text and caret.
+returned to the same Goto text and caret. A second run showed that typing
+`9` immediately after reopening with `8` replaced it. Typing `B` in the
+middle of a fresh `1234` draft without toggling Insert produced `12B4`.
 
 Hex Search initially focused the hex field. Tab moved to ASCII. Typing
 `ABCDEF` populated both representations. Moving two cells left, pressing
 Insert, and typing `Z` produced `ABCDZEF` with matching hex bytes.
 Alt+X truncated the suffix at the caret in both representations. These
 captures establish the selected insertion and trim actions. Clipboard
-delivery, history selection in other prompts, and overwriting a middle
-character without toggling Insert remain separate scenarios.
+delivery, history selection in other prompts, and Search overwrite
+without toggling Insert remain separate scenarios.
 
 H21 candidate verification also covers PE directory descriptors, resource paths,
 relocations, file-only certificates, and checked metadata/data navigation in

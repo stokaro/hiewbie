@@ -706,6 +706,86 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
 }
 
 #[test]
+fn goto_field_preserves_accepted_history_and_nested_caret() {
+    let raw = [0x90; 64];
+    let mut ui = ui(&raw);
+    for value in ["8", "9"] {
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, value);
+        key(&mut ui, KeyCode::Enter);
+    }
+    assert_eq!(ui.editor.cursor(), FileOffset::new(9));
+    key(&mut ui, KeyCode::F(5));
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input)) if input.input.text() == "9"));
+    type_text(&mut ui, "1234");
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Insert);
+    type_text(&mut ui, "A");
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input)) if input.input.text() == "12A34"));
+    control(&mut ui, KeyCode::End);
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input)) if input.input.text() == "12A"));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input))
+        if input.input.text() == "12A" && input.input.caret() == 3));
+    ui.paste("0\u{1b}[21~\r");
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input))
+        if input.input.text() == "12A" && input.error.is_some()));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(9));
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input)) if input.input.text() == "8"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    assert_eq!(bytes(&mut ui), raw);
+}
+
+#[test]
+fn search_field_edits_one_query_and_paste_never_submits_it() {
+    let original = *b"--ABCDZ--";
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "ABCDEF");
+    for _ in 0..2 {
+        key(&mut ui, KeyCode::Left);
+    }
+    key(&mut ui, KeyCode::Insert);
+    type_text(&mut ui, "Z");
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "ABCDZEF" && search.alternate_input().unwrap() == "41 42 43 44 5A 45 46"));
+    ui.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "ABCDZ" && search.caret() == 5));
+    ui.paste("\r\u{1b}[21~");
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "ABCDZ" && search.error.is_some()));
+    ui.paste(&"Z".repeat(hiewbie_core::MAX_SEARCH_PATTERN_BYTES + 1));
+    assert!(!ui.editor.is_searching());
+    key(&mut ui, KeyCode::Tab);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "41 42 43 44 5A" && search.caret() == 14));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "41 42 43 44 5A"));
+    assert!(!ui.editor.is_searching());
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     use super::screen_export::{Format, snapshot};
 
@@ -907,7 +987,7 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     let help = screen(&mut ui, 80, 25);
     assert!(help.lines().nth(4).unwrap().contains("[FindEdit]"));
     assert!(help.lines().nth(5).unwrap().contains("F2       - Direct"));
-    assert!(help.lines().nth(19).unwrap().contains("Shift-Insert"));
+    assert!(help.lines().nth(19).unwrap().contains("terminal paste"));
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::F(1));
     assert_eq!(screen(&mut ui, 80, 25), help);

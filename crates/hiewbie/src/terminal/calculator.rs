@@ -7,18 +7,20 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::field::{Field, History, HistoryMenu, check_paste};
 use super::help::{Help, HelpTopic};
 use super::hex_view::pc_glyph;
-use super::render::{PANEL, dialog_surface};
+use super::render::{PANEL, dialog_surface, render_edit_field, row};
 use super::{Dialog, Ui, escaped_text, is_control_char};
 
 const FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 const UNSIGNED_GUIDE: &str = "                            .       |       .       .       .";
 
 pub(super) struct Calculator {
-    expression: String,
-    cursor: usize,
-    insert: bool,
+    expression: Field<char>,
+    history: History<String>,
+    menu: Option<HistoryMenu>,
+    error: Option<&'static str>,
     answer: Result<u64, CalculationError>,
     checked_answer: bool,
     pub(super) help: Option<Help>,
@@ -27,9 +29,10 @@ pub(super) struct Calculator {
 impl Default for Calculator {
     fn default() -> Self {
         Self {
-            expression: String::new(),
-            cursor: 0,
-            insert: false,
+            expression: Field::default(),
+            history: History::default(),
+            menu: None,
+            error: None,
             answer: Ok(0),
             checked_answer: false,
             help: None,
@@ -39,24 +42,27 @@ impl Default for Calculator {
 
 impl Calculator {
     pub(super) fn reopen(&mut self) {
-        self.cursor = self.expression.len();
+        self.expression.move_to_end();
+        self.error = None;
     }
 
-    fn type_character(&mut self, character: char) {
-        if !self.insert && self.cursor < self.expression.len() {
-            self.expression
-                .replace_range(self.cursor..self.cursor + 1, &character.to_string());
-        } else if self.expression.len() < MAX_EXPRESSION_BYTES {
-            self.expression.insert(self.cursor, character);
-        } else {
-            return;
-        }
-        self.cursor += 1;
+    pub(super) fn take_history_from(&mut self, previous: &mut Self) {
+        self.history = std::mem::take(&mut previous.history);
     }
 
-    fn clear(&mut self) {
-        self.expression.clear();
-        self.cursor = 0;
+    pub(super) fn has_caret(&self) -> bool {
+        self.help.is_none() && self.menu.is_none()
+    }
+
+    pub(super) fn paste(&mut self, text: &str) {
+        self.error = check_paste(text, MAX_EXPRESSION_BYTES)
+            .and_then(|()| {
+                if !text.chars().all(calculator_character) {
+                    return Err("Paste requires ASCII calculator input");
+                }
+                self.expression.put_text(text, MAX_EXPRESSION_BYTES)
+            })
+            .err();
     }
 }
 
@@ -67,51 +73,48 @@ impl<S: ByteSource> Ui<S> {
             if help.closes(key) {
                 calculator.help = None;
             }
+        } else if calculator.menu.is_some() {
+            if let Some(value) = calculator.history.pick(&mut calculator.menu, key) {
+                calculator.expression.set(value.chars().collect());
+                calculator.error = None;
+            }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return;
-        } else if is_control_char(key, 'u') {
-            calculator.clear();
-        } else if is_control_char(key, 'e') {
-            calculator.answer = self.editor.calculate_checked(&calculator.expression);
-            calculator.checked_answer = true;
         } else {
             match (key.code, key.modifiers) {
+                _ if is_control_char(key, 'e') => {
+                    let expression = calculator.expression.text();
+                    calculator.answer = self.editor.calculate_checked(&expression);
+                    calculator.checked_answer = true;
+                    calculator.error = None;
+                    if calculator.answer.is_ok() && !expression.is_empty() {
+                        calculator.history.remember(expression);
+                    }
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    calculator.answer = self.editor.calculate(&calculator.expression);
+                    let expression = calculator.expression.text();
+                    calculator.answer = self.editor.calculate(&expression);
                     calculator.checked_answer = false;
+                    calculator.error = None;
+                    if calculator.answer.is_ok() && !expression.is_empty() {
+                        calculator.history.remember(expression);
+                    }
                 }
                 (KeyCode::F(1), KeyModifiers::NONE) => {
                     calculator.help = Some(Help::new(HelpTopic::Calculator));
                 }
-                (KeyCode::Insert, KeyModifiers::NONE) => calculator.insert = !calculator.insert,
-                (KeyCode::Home, KeyModifiers::NONE) => calculator.cursor = 0,
-                (KeyCode::End, KeyModifiers::NONE) => {
-                    calculator.cursor = calculator.expression.len()
-                }
-                (KeyCode::Left, KeyModifiers::NONE) => {
-                    calculator.cursor = calculator.cursor.saturating_sub(1);
-                }
-                (KeyCode::Right, KeyModifiers::NONE) => {
-                    calculator.cursor = (calculator.cursor + 1).min(calculator.expression.len());
-                }
-                (KeyCode::Backspace, KeyModifiers::NONE) if calculator.cursor > 0 => {
-                    calculator.cursor -= 1;
-                    calculator.expression.remove(calculator.cursor);
-                }
-                (KeyCode::Delete, KeyModifiers::NONE)
-                    if calculator.cursor < calculator.expression.len() =>
-                {
-                    calculator.expression.remove(calculator.cursor);
-                }
-                (KeyCode::PageUp, KeyModifiers::NONE) => calculator.clear(),
-                (KeyCode::End, KeyModifiers::CONTROL) => {
-                    calculator.expression.truncate(calculator.cursor);
+                (KeyCode::PageDown, KeyModifiers::NONE) => {
+                    calculator.menu = calculator.history.menu();
                 }
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                    if character == ' ' || character.is_ascii_graphic() =>
+                    if calculator_character(character) =>
                 {
-                    calculator.type_character(character);
+                    calculator.error = calculator
+                        .expression
+                        .type_char(character, MAX_EXPRESSION_BYTES)
+                        .err();
                 }
+                _ if calculator.expression.edits(key) => calculator.error = None,
                 _ => {}
             }
         }
@@ -146,26 +149,32 @@ pub(super) fn render_calculator(frame: &mut Frame<'_>, area: Rect, calculator: &
     }
 
     let width = usize::from(content.width);
-    let first = calculator.cursor.saturating_sub(width - 1);
-    let last = (first + width).min(calculator.expression.len());
-    let mut field = calculator.expression[first..last].to_owned();
-    field.push_str(&"░".repeat(width - (last - first)));
-    frame.render_widget(
-        Paragraph::new(field).style(FIELD),
-        Rect::new(content.x, content.y, content.width, 1),
-    );
-    if calculator.help.is_none() {
-        frame.set_cursor_position((content.x + (calculator.cursor - first) as u16, content.y));
-    }
+    let first = calculator.expression.caret().saturating_sub(width - 1);
+    let expression = calculator.expression.text();
+    let caret = calculator
+        .has_caret()
+        .then_some(calculator.expression.caret());
+    render_edit_field(frame, row(content, 0), &expression, caret, FIELD, true);
 
-    let lines = match &calculator.answer {
-        Ok(value) => result_lines(*value),
-        Err(error) => error_lines(error, first, width),
+    let lines = if let Some(error) = calculator.error {
+        vec![Line::raw(error)]
+    } else {
+        match &calculator.answer {
+            Ok(value) => result_lines(*value),
+            Err(error) => error_lines(error, first, width),
+        }
     };
     frame.render_widget(
         Paragraph::new(lines).style(PANEL),
         Rect::new(content.x, content.y + 1, content.width, content.height - 1),
     );
+    if let Some(menu) = &calculator.menu {
+        calculator.history.render(menu, frame, area, Clone::clone);
+    }
+}
+
+fn calculator_character(character: char) -> bool {
+    character == ' ' || character.is_ascii_graphic()
 }
 
 fn result_lines(value: u64) -> Vec<Line<'static>> {

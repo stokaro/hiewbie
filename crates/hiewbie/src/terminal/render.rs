@@ -336,7 +336,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Input(input)) => render_prompt(frame, area, input),
+            Some(Dialog::Input(input)) => {
+                let history = &self.prompt_histories[input.kind as usize];
+                render_prompt(frame, area, input, history);
+            }
             Some(Dialog::BlockTransfer(confirmation)) => {
                 let body = dialog_surface_with_bottom_title(
                     frame,
@@ -374,7 +377,17 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Assembly(input)) => {
                 super::assembly::render_assembly(frame, area, input, self.assembly_select)
             }
-            Some(Dialog::Search(search)) => render_search(frame, area, search),
+            Some(Dialog::Search(search)) => {
+                render_search(frame, area, search);
+                if let Some(history) = &search.history {
+                    self.search_history.render(
+                        history,
+                        frame,
+                        area,
+                        super::search::SearchQuery::display,
+                    );
+                }
+            }
             Some(Dialog::BlockRead(form)) => {
                 form.render(
                     frame,
@@ -1290,7 +1303,27 @@ fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker
     }
 }
 
-fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
+fn render_prompt(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &InputDialog,
+    history: &super::field::History<String>,
+) {
+    let text = input.input.text();
+    let caret = (input.history.is_none() && input.help.is_none()).then_some(input.input.caret());
+    render_prompt_field(frame, area, input, &text, caret);
+    if let Some(menu) = &input.history {
+        history.render(menu, frame, area, Clone::clone);
+    }
+}
+
+fn render_prompt_field(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &InputDialog,
+    text: &str,
+    caret: Option<usize>,
+) {
     if input.kind == PromptKind::Goto {
         let field = Rect::new(
             area.x + 1,
@@ -1298,13 +1331,7 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
             area.width.saturating_sub(1).min(24),
             1,
         );
-        render_patterned_field(
-            frame,
-            field,
-            &input.input,
-            BASE.fg(Color::LightYellow),
-            true,
-        );
+        render_edit_field(frame, field, text, caret, BASE.fg(Color::LightYellow), true);
         if let Some(error) = input.error.as_deref() {
             frame.render_widget(Paragraph::new(error).style(PANEL), row(area, 2));
         }
@@ -1339,15 +1366,50 @@ fn render_prompt(frame: &mut Frame<'_>, area: Rect, input: &InputDialog) {
         1,
     );
     if input.kind == PromptKind::DisplayBase {
-        render_patterned_field(frame, field, &input.input, ACTIVE_SEARCH_FIELD, true);
+        render_edit_field(frame, field, text, caret, ACTIVE_SEARCH_FIELD, true);
     } else {
-        render_input_field(frame, field, &input.input, true);
+        render_edit_field(frame, field, text, caret, SELECTED, false);
     }
     if content.height > 1 {
         frame.render_widget(
             Paragraph::new(input.error.as_deref().unwrap_or(hint)).style(PANEL),
             row(content, 1),
         );
+    }
+}
+
+pub(super) fn render_edit_field(
+    frame: &mut Frame<'_>,
+    field: Rect,
+    input: &str,
+    caret: Option<usize>,
+    style: Style,
+    patterned: bool,
+) {
+    if field.width == 0 {
+        return;
+    }
+    let escaped = escaped_text(input);
+    let (visible, caret_column) = if let Some(index) = caret {
+        let at = input
+            .char_indices()
+            .nth(index)
+            .map_or(input.len(), |(byte, _)| byte);
+        let prefix = escaped_text(&input[..at]);
+        let tail = visible_tail(&prefix, field.width - 1);
+        let left = prefix.len() - tail.len();
+        (&escaped[left..], Some(Span::raw(tail).width() as u16))
+    } else {
+        (visible_tail(&escaped, field.width), None)
+    };
+    let mut spans = vec![Span::raw(visible)];
+    if patterned {
+        let used = Span::raw(visible).width().min(usize::from(field.width));
+        spans.push(Span::raw("░".repeat(usize::from(field.width) - used)));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(style), field);
+    if let Some(column) = caret_column {
+        frame.set_cursor_position((field.x + column, field.y));
     }
 }
 
@@ -1407,7 +1469,7 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
         }
         let active = field == search.field;
         let input = if active {
-            active_input.as_ref()
+            active_input.as_str()
         } else {
             &alternate
         };
@@ -1423,7 +1485,14 @@ fn render_search(frame: &mut Frame<'_>, area: Rect, search: &SearchDialog) {
             .min(preferred_width);
         let field = Rect::new(content.x + label_width, content.y + index, width, 1);
         let style = if active { ACTIVE_SEARCH_FIELD } else { PANEL };
-        render_patterned_field(frame, field, input, style, active);
+        render_edit_field(
+            frame,
+            field,
+            input,
+            (active && search.has_caret()).then_some(search.caret()),
+            style,
+            true,
+        );
     }
 
     if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {

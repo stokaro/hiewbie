@@ -226,9 +226,39 @@ function option(text, initiallyChecked = false) {
     return { wrapper, field };
 }
 
-function inputPanel(title, label, initial, action, options = []) {
+const promptEncoder = new TextEncoder();
+const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+
+function inputPanel(title, label, initial, action, options = [], validatePaste = () => true) {
     const entry = input(label, initial);
-    openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper),
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    entry.field.addEventListener("input", () => { error.hidden = true; });
+    entry.field.addEventListener("paste", (event) => {
+        event.preventDefault();
+        const pasted = event.clipboardData?.getData("text/plain");
+        if (!pasted) return;
+        const field = entry.field;
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        let message;
+        if (pasted.length > field.maxLength) message = "Paste exceeds the field limit";
+        else if (unsafePromptInput.test(pasted)) message = "Paste contains control characters";
+        else if (!validatePaste(pasted)) message = "Paste is outside the active field syntax";
+        else {
+            const value = field.value.slice(0, start) + pasted + field.value.slice(end);
+            if (promptEncoder.encode(value).length > field.maxLength) message = "Paste exceeds the field limit";
+        }
+        if (message) {
+            error.textContent = message;
+            error.hidden = false;
+        } else {
+            field.setRangeText(pasted, start, end, "end");
+            error.hidden = true;
+        }
+    });
+    openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
         button("Enter", null, "submit"), button("Esc", closePanel)]);
     entry.field.select();
     dialogForm.onsubmit = (event) => {
@@ -240,7 +270,10 @@ function inputPanel(title, label, initial, action, options = []) {
 }
 
 function goto() {
-    if (frame && !frame.searching) inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }));
+    if (frame && !frame.searching) {
+        inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
+            [], (text) => /^[ -~]*$/.test(text));
+    }
 }
 
 function search() {
@@ -249,7 +282,7 @@ function search() {
     const backward = option("Backward");
     inputPanel("Search", "Find", "", (input) => send("search", {
         input, hex: hex.field.checked, backward: backward.field.checked,
-    }), [hex, backward]);
+    }), [hex, backward], (text) => !hex.field.checked || /^[0-9a-f ]*$/i.test(text));
 }
 
 function assemble() {

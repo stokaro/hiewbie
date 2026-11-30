@@ -61,10 +61,12 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - Esc cancels a search or dialog before discarding an edit, then exits from view.
   Search is forward literal bytes or explicit UTF-8 text, with repeat and no
   wrap. Wildcards, instructions, backward/selection search remain planned.
-- Bracketed paste is enabled, recognized as a paste event, and rejected without
-  running pasted text as keys. Non-bracketed legacy input cannot inherently be
-  distinguished from typing; untrusted pasted command sequences are not a
-  supported input path.
+- A recognized bracketed paste becomes field data only in Goto and related
+  address or length prompts, Search, Calculator, and the Files mask. These
+  fields reject controls, unsupported encodings, and oversized data before
+  mutation. Paste cannot submit the prompt or dispatch keys. Other native
+  contexts reject or ignore paste. Non-bracketed legacy input cannot
+  inherently be distinguished from typing.
 
 The contextual function bar marks unavailable commands with a dash. The initial
 help dialog lists commands and fallbacks. The

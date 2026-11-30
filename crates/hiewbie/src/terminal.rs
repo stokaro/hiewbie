@@ -34,6 +34,7 @@ mod text_view;
 #[cfg(windows)]
 mod windows_cursor;
 
+mod field;
 mod file_history;
 mod file_picker;
 
@@ -61,6 +62,7 @@ use analysis::{AnalysisDialog, AnalysisPage};
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest};
 use calculator::Calculator;
+use field::{Field, History, HistoryMenu, check_paste};
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::BrowseOutcome;
 use help::{Help, HelpTopic};
@@ -271,8 +273,8 @@ fn run_session(
                             continue;
                         }
                     }
-                    Event::Paste(_) => {
-                        ui.reject_paste();
+                    Event::Paste(text) => {
+                        ui.paste(&text);
                         UiAction::Continue
                     }
                     Event::FocusLost => {
@@ -737,10 +739,28 @@ enum PromptKind {
     DisplayBase,
 }
 
+const PROMPT_LIMIT: usize = 64;
+
 struct InputDialog {
     kind: PromptKind,
-    input: String,
+    input: Field<char>,
+    replace_prefill: bool,
+    history: Option<HistoryMenu>,
+    help: Option<Help>,
     error: Option<String>,
+}
+
+impl InputDialog {
+    fn put(&mut self, text: &str) -> Result<(), &'static str> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        if self.replace_prefill {
+            self.input.reset(Vec::new(), 0);
+            self.replace_prefill = false;
+        }
+        self.input.put_text(text, PROMPT_LIMIT)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -831,6 +851,8 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    prompt_histories: [History<String>; 4],
+    search_history: History<search::SearchQuery>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     dialog: Option<Dialog>,
@@ -884,6 +906,8 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            prompt_histories: Default::default(),
+            search_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             dialog: None,
@@ -1176,6 +1200,31 @@ impl<S: ByteSource> Ui<S> {
             self.notice("Finish marking a block before transferring it");
         }
         UiAction::Continue
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.mouse_map.reset_block_clicks();
+        if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
+            self.reject_paste();
+            return;
+        }
+        match &mut self.dialog {
+            Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
+                prompt.error = check_paste(text, PROMPT_LIMIT)
+                    .and_then(|()| {
+                        if !text.is_ascii() {
+                            return Err("Paste requires ASCII address or length input");
+                        }
+                        prompt.put(text)
+                    })
+                    .err()
+                    .map(str::to_owned);
+            }
+            Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(text),
+            Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(text),
+            Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
+            _ => self.reject_paste(),
+        }
     }
 
     fn reject_paste(&mut self) {
@@ -1554,12 +1603,13 @@ impl<S: ByteSource> Ui<S> {
             return false;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Input(_) | Dialog::Fill(_)) => true,
-            Some(Dialog::Search(search)) => search.help.is_none(),
+            Some(Dialog::Fill(_)) => true,
+            Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
+            Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
-            Some(Dialog::Calculator) => self.calculator.help.is_none(),
+            Some(Dialog::Calculator) => self.calculator.has_caret(),
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::Integer(input)) => input.help.is_none(),
             Some(Dialog::BlockWrite(dialog)) => dialog.focus != block::BlockField::Format,
@@ -1951,12 +2001,19 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn open_prompt(&mut self, kind: PromptKind) {
-        if kind != PromptKind::Insert {
-            self.clear_hex_entry();
-        }
+        let prefill = if kind == PromptKind::Goto {
+            self.prompt_histories[kind as usize]
+                .latest()
+                .map(String::as_str)
+        } else {
+            None
+        };
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,
-            input: String::new(),
+            input: Field::new(prefill.unwrap_or_default().chars().collect()),
+            replace_prefill: prefill.is_some(),
+            history: None,
+            help: None,
             error: None,
         }));
     }
@@ -1965,49 +2022,50 @@ impl<S: ByteSource> Ui<S> {
         let Some(dialog) = self.dialog.take() else {
             return UiAction::Continue;
         };
-        let mut input = match dialog {
+        match dialog {
             Dialog::Calculator => {
                 self.calculator_key(key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
-            Dialog::BlockWrite(dialog) => return self.block_write_key(dialog, key),
-            Dialog::Extensions(picker) => return self.extension_key(picker, key),
-            Dialog::BlockRead(dialog) => return self.block_read_key(dialog, key),
-            Dialog::Fill(input) => return self.fill_key(input, key),
-            Dialog::Integer(panel) => return self.integer_key(panel, key),
-            Dialog::IntegerChoice(index) => return self.integer_choice_key(index, key),
+            Dialog::BlockWrite(dialog) => self.block_write_key(dialog, key),
+            Dialog::Extensions(picker) => self.extension_key(picker, key),
+            Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
+            Dialog::Fill(input) => self.fill_key(input, key),
+            Dialog::Integer(panel) => self.integer_key(panel, key),
+            Dialog::IntegerChoice(index) => self.integer_choice_key(index, key),
             Dialog::Assembly(input) => {
                 self.assembly_key(input, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::Search(search) => {
                 self.search_key(search, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
+            Dialog::Input(input) => self.prompt_key(input, key),
             Dialog::Analysis(dialog) => {
                 self.analysis_key(dialog, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::Strings(strings) => {
                 self.strings_key(strings, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
-            Dialog::Patches(patches) => return self.patches_key(patches, key),
+            Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::LogicalSection(section) => {
                 self.logical_section_key(section, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::TextEncoding(picker) => {
                 self.text_encoding_key(picker, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::KeyHints(hints) => {
                 self.shortcut_pointer.reset();
-                return self.key_hints_key(hints, key);
+                self.key_hints_key(hints, key)
             }
             Dialog::License(origin) => {
                 self.shortcut_pointer.reset();
@@ -2019,22 +2077,20 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     Some(Dialog::License(origin))
                 };
-                return UiAction::Continue;
+                UiAction::Continue
             }
-            Dialog::ReferenceMiss if self.return_from_string_reference() => {
-                return UiAction::Continue;
-            }
+            Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 self.hint("Dialog canceled");
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::SearchNotice(message) => {
                 if key.code != KeyCode::Enter || !key.modifiers.is_empty() {
                     self.dialog = Some(Dialog::SearchNotice(message));
                 }
-                return UiAction::Continue;
+                UiAction::Continue
             }
-            Dialog::ReferenceMiss => return UiAction::Continue,
+            Dialog::ReferenceMiss => UiAction::Continue,
             Dialog::BlockTransfer(mut confirmation) => {
                 match (key.code, key.modifiers) {
                     (KeyCode::Esc | KeyCode::Char('n' | 'N'), KeyModifiers::NONE)
@@ -2062,7 +2118,7 @@ impl<S: ByteSource> Ui<S> {
                     }
                     _ => self.dialog = Some(Dialog::BlockTransfer(confirmation)),
                 }
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::Resize(confirmation) => {
                 if key.code == KeyCode::Enter && key.modifiers.is_empty() {
@@ -2072,9 +2128,9 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     self.dialog = Some(Dialog::Resize(confirmation));
                 }
-                return UiAction::Continue;
+                UiAction::Continue
             }
-            Dialog::Input(input) => input,
+
             Dialog::Help(mut help) => {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {
@@ -2085,11 +2141,11 @@ impl<S: ByteSource> Ui<S> {
                     _ if !help.closes(key) => self.dialog = Some(Dialog::Help(help)),
                     _ => {}
                 }
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::LineFeed(selected) => {
                 self.text_line_feed_key(selected, key);
-                return UiAction::Continue;
+                UiAction::Continue
             }
             Dialog::Mode(mut picker) => {
                 picker.pointer.reset();
@@ -2124,53 +2180,78 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 self.dialog = Some(Dialog::Mode(picker));
-                return UiAction::Continue;
+                UiAction::Continue
             }
-        };
-        match key.code {
-            KeyCode::F(5) | KeyCode::Char('x' | 'X')
-                if input.kind == PromptKind::DisplayBase
-                    && key.modifiers == KeyModifiers::CONTROL =>
-            {
-                return self.dispatch(Command::SetDisplayBase(
-                    hiewbie_core::DisplayBaseRequest::CurrentAt(0),
-                ));
+        }
+    }
+
+    fn prompt_key(&mut self, mut input: InputDialog, key: KeyEvent) -> UiAction {
+        let index = input.kind as usize;
+        if let Some(help) = &mut input.help {
+            if help.closes(key) {
+                input.help = None;
             }
-            KeyCode::Enter => match self.apply_prompt(&input) {
-                Ok(()) => return UiAction::Continue,
-                Err(error) => input.error = Some(escaped_text(&error)),
-            },
-            KeyCode::Backspace => {
-                input.input.pop();
+        } else if input.history.is_some() {
+            if let Some(value) = self.prompt_histories[index].pick(&mut input.history, key) {
+                input.input.set(value.chars().collect());
+                input.replace_prefill = false;
                 input.error = None;
             }
-            _ if is_control_char(key, 'u') => {
-                input.input.clear();
-                input.error = None;
-            }
-            KeyCode::Char(character)
-                if !character.is_control()
-                    && !key
-                        .modifiers
-                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-            {
-                if input.input.len() + character.len_utf8() <= 64 {
-                    input.input.push(character);
-                    input.error = None;
-                } else {
-                    input.error = Some("Input limit reached".into());
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            self.hint("Dialog canceled");
+            return UiAction::Continue;
+        } else {
+            match (key.code, key.modifiers) {
+                (KeyCode::F(5) | KeyCode::Char('x' | 'X'), KeyModifiers::CONTROL)
+                    if input.kind == PromptKind::DisplayBase =>
+                {
+                    return self.dispatch(Command::SetDisplayBase(
+                        hiewbie_core::DisplayBaseRequest::CurrentAt(0),
+                    ));
                 }
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    let value = input.input.text();
+                    match self.apply_prompt(input.kind, &value) {
+                        Ok(()) => {
+                            self.prompt_histories[index].remember(value);
+                            if input.kind != PromptKind::Insert {
+                                self.clear_hex_entry();
+                            }
+                            return UiAction::Continue;
+                        }
+                        Err(error) => input.error = Some(escaped_text(&error)),
+                    }
+                }
+                (KeyCode::F(1), KeyModifiers::NONE) => {
+                    input.help = Some(Help::new(HelpTopic::StringInput));
+                }
+                (KeyCode::PageDown, KeyModifiers::NONE) => {
+                    input.history = self.prompt_histories[index].menu();
+                }
+                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                    if !unsafe_terminal_character(character) =>
+                {
+                    let mut utf8 = [0; 4];
+                    input.error = input
+                        .put(character.encode_utf8(&mut utf8))
+                        .err()
+                        .map(str::to_owned);
+                }
+                _ if input.input.edits(key) => {
+                    input.replace_prefill = false;
+                    input.error = None;
+                }
+                _ => {}
             }
-            _ => {}
         }
         self.dialog = Some(Dialog::Input(input));
         UiAction::Continue
     }
 
-    fn apply_prompt(&mut self, prompt: &InputDialog) -> Result<(), String> {
-        match prompt.kind {
+    fn apply_prompt(&mut self, kind: PromptKind, value: &str) -> Result<(), String> {
+        match kind {
             PromptKind::Insert => {
-                let mut fields = prompt.input.split_whitespace();
+                let mut fields = value.split_whitespace();
                 let count = fields.next().ok_or("Enter an insertion length in hex")?;
                 let digits = count
                     .strip_prefix("0x")
@@ -2193,26 +2274,26 @@ impl<S: ByteSource> Ui<S> {
             }
             PromptKind::Goto => {
                 self.editor
-                    .goto_expression(&prompt.input)
+                    .goto_expression(value)
                     .map_err(|error| error.to_string())?;
                 self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
                 Ok(())
             }
             PromptKind::DisplayBase => {
                 let request =
-                    hiewbie_core::DisplayBaseRequest::parse(&prompt.input).map_err(|error| {
-                        match error {
+                    hiewbie_core::DisplayBaseRequest::parse(value).map_err(
+                        |error| match error {
                             hiewbie_core::Error::InvalidGoto(reason) => reason.to_owned(),
                             error => error.to_string(),
-                        }
-                    })?;
+                        },
+                    )?;
                 self.editor
                     .dispatch(Command::SetDisplayBase(request))
                     .map(|_| ())
                     .map_err(|error| error.to_string())
             }
             PromptKind::RawBase => {
-                let base = analysis::parse_base(&prompt.input)?;
+                let base = analysis::parse_base(value)?;
                 self.editor
                     .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
                     .map_err(|error| error.to_string())?;

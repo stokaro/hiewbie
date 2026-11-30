@@ -75,6 +75,7 @@ BACKSPACE = b"\x7f"
 CTRL_E = b"\x05"
 CTRL_G = b"\x07"
 CTRL_S = b"\x13"
+CTRL_U = b"\x15"
 PASTE = b"\x1b[200~AA\x13\x1b[20~\x1bZZ\x1b[201~"
 
 TERMINAL_MODES = (
@@ -1973,7 +1974,8 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(PAGE_UP + b"@W:le\r", "Read the same two bytes in little-endian order", b"256")
         expect_input(PAGE_UP + b"@W:be\r", "Read the same two bytes in big-endian order", b"\x1b[13;11H1  ")
         expect_input(PAGE_UP + b"@W:be+@W:le" + CTRL_E, "Combine explicit orders in checked arithmetic", b"[checked i64]", b"257")
-        expect_input(b"\x1bOP\x1b[F", "Read endian and checked-mode Help", b"@W:le / @W:be", b"Ctrl-E", b"checks", b"overflow")
+        # A partial ANSI redraw can retain cells already on screen within "checks".
+        expect_input(b"\x1bOP\x1b[F", "Read endian and checked-mode Help", b"@W:le / @W:be", b"Ctrl-E", b"overflow")
         expect_input(ESC, "Restore the mixed-order expression caret after Help", b"\x1b[4 q", b"\x1b[11;18H")
         expect_input(PAGE_UP + b"@W:middle\r", "Reject an unsupported byte order", b"Error:", b":le", b":be", b"tag")
         expect_input(b"\x1b[5~1/0\r", "Page Up clears the expression before testing division by zero", b"Division")
@@ -1991,6 +1993,72 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def prompt_fields(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "prompt.bin"
+    original = b"--ABCDZ---" + b"\0" * 55
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    completed = directory / "field.txt"
+    page_down = b"\x1b[6~"
+    insert = b"\x1b[2~"
+
+    def paste(data: bytes) -> bytes:
+        return b"\x1b[200~" + data + b"\x1b[201~"
+
+    with PtySession(binary, path, "prompt editing, history and safe paste") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b"8\r", "Remember an accepted Goto")
+        session.send(F5 + b"1234", "First typing replaces the remembered value")
+        session.send(LEFT * 2 + insert + b"A", "Insert at the middle of Goto")
+        session.send(b"\x1b[1;5F", "Trim the Goto suffix")
+        session.send(page_down, "Open Goto History", expect_output=b"History")
+        session.send(ESC, "Cancel History and keep the draft")
+        session.send(b"\x1bOP", "Open field Help", expect_output=b"[StringEdit]")
+        session.send(ESC, "Return to the same draft")
+        session.send(paste(b"\r\x1b[21~"), "Reject control bytes in the Goto field", expect_output=b"control")
+        session.send(paste(b"1" * 65), "Reject an oversized Goto paste", expect_output=b"exceeds")
+        session.send(b"\x1bp", "Capture the unchanged draft and caret row")
+        session.send(b"field.txt\r", "Export the Goto field", commit_path=completed)
+        if not completed.read_bytes().startswith(b"12A"):
+            session.fail("opening and canceling nested operations changed the Goto draft")
+        session.send(ESC, "Cancel Goto")
+        session.send(F5 + paste(b"0"), "Paste a valid address without submitting")
+        session.send(b"\r", "Explicitly navigate to the start")
+
+        session.send(F7 + b"\t", "Open the ASCII search field")
+        session.send(paste(b"ABCDEF"), "Paste a valid search draft")
+        session.send(LEFT * 2 + insert + b"Z", "Insert in the middle of the query")
+        session.send(b"\x1bx", "Trim both query representations")
+        session.send(paste(b"\r\x1b[21~"), "Reject commands in Search paste", expect_output=b"control")
+        session.send(b"\t\r", "Run the exact byte query explicitly")
+        matched = directory / "match.txt"
+        session.send(b"\x1bp" + F2, "Capture the result with its title")
+        session.send(b"match.txt\r", "Export the selected address", commit_path=matched)
+        if b"00000002" not in matched.read_bytes().split(b"\n", 1)[0]:
+            session.fail("the submitted draft did not find the expected match")
+        session.send(F7 + page_down, "Open Search History", expect_output=b"History")
+        session.send(b"\r", "Recall the query without running it")
+        session.send(ESC, "Cancel Search")
+
+        session.send(b"\x1b=", "Open Calculator")
+        session.send(paste(b"1+2"), "Paste the expression as data", expect_output=b"1+2")
+        session.send(b"\r", "Evaluate explicitly")
+        session.send(page_down, "Recall a successful expression", expect_output=b"History")
+        session.send(ESC, "Cancel Calculator History")
+        session.send(ESC, "Return to Hex")
+        session.send(F9 + F10, "Open the filename mask")
+        session.send(CTRL_U + paste(b"*.bin"), "Paste a valid mask", expect_output=b"*.bin")
+        session.send(b"\r", "Apply the pasted mask explicitly")
+        session.send(F10 + page_down, "Recall an accepted mask", expect_output=b"History")
+        session.send(ESC, "Cancel mask history")
+        session.send(ESC, "Cancel mask editing")
+        session.send(ESC, "Cancel Files")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
 
 
 def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -2952,6 +3020,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
+            prompt_fields(binary, root / "prompt-fields")
+            print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
             print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
             unicode_text_lines(binary, root / "unicode-text")

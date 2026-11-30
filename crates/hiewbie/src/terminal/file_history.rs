@@ -139,6 +139,9 @@ impl FileSession {
         let mut next = ui_for_picked_file(source, self.read_only);
         next.editor.set_jump_table(ui.editor.jump_table());
         next.text.encoding.copy_tables_from(&ui.text.encoding);
+        next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
+        next.search_history = std::mem::take(&mut ui.search_history);
+        next.calculator.take_history_from(&mut ui.calculator);
         if let Some(index) = previous {
             self.recent[index].position.restore(&mut next);
             if promote {

@@ -20,6 +20,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::Input(input) => input.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
@@ -36,6 +37,7 @@ pub(super) enum HelpTopic {
     Files,
     HistoryFiles,
     FileFilter,
+    StringInput,
     View(ViewMode),
     Edit(ViewMode),
     Search,
@@ -58,6 +60,7 @@ impl HelpTopic {
             Self::Files => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
+            Self::StringInput => "[StringEdit]",
             Self::View(ViewMode::Text) => "[Text]",
             Self::View(ViewMode::Hex) => "[Hex]",
             Self::View(ViewMode::Code) => "[Code]",
@@ -84,6 +87,7 @@ impl HelpTopic {
             Self::Files => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
+            Self::StringInput => [FIELD_KEYS, &[], &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Hex) => [HEX, HEX_MORE, VIEW_FALLBACKS],
             Self::View(ViewMode::Code) => [CODE, CODE_MORE, VIEW_FALLBACKS],
@@ -803,14 +807,26 @@ const FILE_PICKER: &[Entry] = &[
     key("Home / End", "Select the first or last row"),
 ];
 
+const FIELD_KEYS: &[Entry] = &[
+    key("Enter", "Apply the field"),
+    key("Escape", "Cancel the field"),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+    key("PgDn", "Recall a previous input"),
+    key("Insert", "Toggle overwrite or insert"),
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    Entry::Text("Use terminal paste to insert text without submitting."),
+];
+
 const FILE_FILTER: &[Entry] = &[
     key("Enter", "Apply the filename mask"),
     key("Escape", "Cancel the mask change"),
     key("PgUp", "Clear the field"),
-    key("PgDn", "Recall mask history (planned)"),
+    key("PgDn", "Recall an accepted filename mask"),
     key("Insert", "Toggle overwrite or insert"),
     key("Ctrl-End, Alt-X", "Erase from the caret to the end"),
-    key("Shift-Insert", "Paste from the clipboard (planned)"),
+    Entry::Text("Use terminal paste for text. Native clipboard access is unavailable."),
     section(14, "Wildcard symbols"),
     key("?", "Match one character"),
     key("*", "Match any number of characters"),
@@ -839,10 +855,10 @@ const FIND: &[Entry] = &[
     ),
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
-    key("PgDn", "Browse recent patterns (planned)"),
-    key("Insert", "Toggle insertion in the field (planned)"),
-    key("Ctrl-End, Alt-X", "Trim the rest of the field (planned)"),
-    key("Shift-Insert", "Clipboard paste is unavailable"),
+    key("PgDn", "Browse recent patterns"),
+    key("Insert", "Toggle overwrite or insert in the field"),
+    key("Ctrl-End, Alt-X", "Trim the rest of the field"),
+    Entry::Text("Use terminal paste for the active field."),
 ];
 
 const PE_HEADER: &[Entry] = &[
@@ -920,5 +936,7 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Comparisons/division are signed; right shift fills with zero."),
     Entry::Text("Logical operators evaluate both operands, including reads."),
     Entry::Text("Insert toggles replacement and insertion."),
-    Entry::Text("Page Up clears the input. Escape returns to the editor."),
+    Entry::Text("Page Up clears input. Page Down recalls a calculation."),
+    Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
+    Entry::Text("Terminal paste inserts ASCII into the expression field."),
 ];

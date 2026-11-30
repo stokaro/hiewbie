@@ -483,6 +483,32 @@ The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the displayed document body. It leaves
 the selected file and the edit transaction untouched.
 
+### Prompt editing and history
+
+Left and Right move across the field. Home and End select an endpoint.
+Insert toggles character overwrite and insertion. Ctrl+U or Page Up clears the
+field. Ctrl+End or Alt+X truncates at the caret. Page Down opens a history
+chooser where Enter recalls a value into the draft and Esc restores the prior
+draft. A second Enter applies the recalled value using the active prompt's
+usual validation.
+
+| Prompt | History and input |
+| --- | --- |
+| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. |
+| Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. |
+| Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. |
+| Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. |
+
+The native editor keeps at most 32 distinct accepted values per history in the
+current session. Histories follow file switches and are not persisted.
+On terminal transports that deliver bracketed paste, use the terminal's
+configured Paste command. The native editor does not read a system clipboard.
+Control characters and data exceeding the active limit leave the draft and
+caret intact. Browser Goto and Search use the browser's explicit paste event
+and validate it without submitting the form. The
+[H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
+cover selected native Goto and Search behavior.
+
 ### Terminal focus
 
 F4 opens the mode chooser. Up and Down move the highlight and Enter selects.

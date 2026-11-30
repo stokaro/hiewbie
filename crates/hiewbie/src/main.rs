@@ -93,7 +93,7 @@ Edit: F9/Ctrl+S saves; Esc discards; Tab switches hex/ASCII entry;
       Backspace cancels an incomplete hex digit first.
 View Esc quits and restores the opening modification time after a save.
 View F10 quits with the current modification time.
-F1 opens help. Bracketed paste is rejected.
+F1 opens help. Supported prompts accept bracketed paste as data.
 
 PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
