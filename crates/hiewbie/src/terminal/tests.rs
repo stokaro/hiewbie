@@ -4535,7 +4535,7 @@ fn search_cells_show_both_representations_direction_and_context() {
         .collect::<Vec<_>>();
     let title = "══[Backward •File •noCase•Even]";
     let text_field = format!(" ASCII: AbC{}", "░".repeat(17));
-    let hex_field = format!("   Hex: 41 62 43{}", "░".repeat(52));
+    let hex_field = format!("   Hex: 41 62 43 {}", "░".repeat(51));
     assert_eq!(
         panel,
         [
@@ -4709,7 +4709,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     type_text(&mut ui, "Ж");
     let fields = screen(&mut ui, 80, 25);
     assert!(fields.contains("ASCII: Q░"));
-    assert!(fields.contains("Hex: 80░"));
+    assert!(fields.contains("Hex: 80 ░"));
     assert!(fields.contains("Character is outside the PC console map"));
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
@@ -4739,7 +4739,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     type_text(&mut ui, "82");
     key(&mut ui, KeyCode::Tab);
     let fields = screen(&mut ui, 80, 25);
-    assert!(fields.contains("ASCII: Q░") && fields.contains("Hex: 82░"));
+    assert!(fields.contains("ASCII: Q░") && fields.contains("Hex: 82 ░"));
     key(&mut ui, KeyCode::Tab);
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();

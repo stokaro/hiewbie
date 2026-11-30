@@ -59,7 +59,8 @@ cover visiting, switching, and reopening files.
 The [H24 Windows observation](reference/hiew-8.63.md#h24-screen-export)
 records the original padded single-byte body with CRLF. [P] verifies the native
 default byte format in Text, Hex, and Decode, plus explicit full-frame UTF-8,
-resizing, modal capture, and overwrite confirmation. It also covers a pending
+resizing, modal capture, and overwrite confirmation. The generated Text Search
+overlay matched all 1,863 reference bytes at 80×25. [P] also covers a pending
 Hex nibble and staged byte through export, path history, cancellation,
 read-only refusal, and source alias refusal with exact bytes and timestamps.
 The same replay checks Unicode paths, caret edits, explicit replace

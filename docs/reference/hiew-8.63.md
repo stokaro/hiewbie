@@ -989,8 +989,17 @@ the high nibble A over byte 0x41 and saving the screen produced A1 in the
 snapshot. Discarding the edit left the source file unchanged. Esc from the
 save prompt over Search restored the Search dialog. Choosing an existing file
 opened an overwrite dialog, and Esc left the existing bytes intact. Other
-Windows OEM settings, accepting overwrite, and saving the Search overlay
-remain unmeasured.
+Windows OEM settings and accepting overwrite remain unmeasured.
+
+A Windows Server Core ConPTY observation saved the Search overlay at 80×25
+from a generated Text fixture with `CARRY` in the ASCII field. All 1,863
+bytes matched the same padded body encoding applied to the console cells
+captured before Alt-P. The Hex preview used a blank cell after its last byte
+before the field shading. The filename prompt was absent from the export.
+The Search cells, source bytes, and source modification time were preserved.
+Hiewbie on macOS PTY produced the same 1,863 bytes for the generated Text
+fixture at 80×25. The native cell test and screen-export replay check the
+preview separator.
 
 A second Windows Server Core ConPTY observation submitted `*` with Enter
 on a generated 80×25 Text frame. The first announced format was

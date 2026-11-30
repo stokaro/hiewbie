@@ -2736,6 +2736,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"search.txt\r", "Write the visible Search overlay", commit_path=search_snapshot)
         search_bytes = search_snapshot.read_bytes()
         if (len(search_bytes) != (99 + 2) * 28 or b"PROBE" not in search_bytes
+                or b"Hex: 50 52 4F 42 45 \xb0" not in search_bytes
                 or b"Forward" not in search_bytes or b"Save screen" in search_bytes):
             session.fail("screen export did not preserve the Search overlay before opening the destination")
         session.send(ESC, "Close the restored Search prompt")
