@@ -5,13 +5,12 @@ use std::time::Instant;
 
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::{Document, MemorySource};
+use hiewbie_core::{Document, MemorySource, SearchDirection, SearchRequest};
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
 
-use super::search::SEARCH_STEP_BYTES;
+use super::search::{SEARCH_STEP_BYTES, SearchField};
 use super::*;
-use hiewbie_core::SearchRequest;
 
 #[path = "../../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
@@ -2659,7 +2658,9 @@ fn whole_byte_wildcards_round_trip_and_keep_character_case_policy() {
 
     control(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(7));
-    key(&mut ui, KeyCode::Tab);
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.field == SearchField::Text)
+    );
     type_text(&mut ui, "A?A");
     assert!(screen(&mut ui, 80, 25).contains("Hex: 41 3F 41"));
     key(&mut ui, KeyCode::Enter);
@@ -2667,7 +2668,9 @@ fn whole_byte_wildcards_round_trip_and_keep_character_case_policy() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(6));
     control(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(7));
-    key(&mut ui, KeyCode::Tab);
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.field == SearchField::Text)
+    );
     type_text(&mut ui, "A");
     ui.key(KeyEvent::new(
         KeyCode::Char('?'),
@@ -5680,6 +5683,75 @@ fn text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy() {
 }
 
 #[test]
+fn search_prefills_the_last_completed_pattern_without_changing_repeat() {
+    let source = b"A--A--B";
+    let mut ui = ui(source);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input() == "41 " && search.caret() == 3));
+    ui.paste("invalid hex");
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "41 "));
+    type_text(&mut ui, "42");
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "42"));
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "41 "));
+    type_text(&mut ui, "43");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert!(matches!(
+        ui.dialog,
+        Some(Dialog::SearchNotice("Target not found"))
+    ));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "43 "));
+    key(&mut ui, KeyCode::PageUp);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input().is_empty()));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_prefills_the_last_field_and_live_block_in_the_current_direction() {
+    let source = b"A--a--B";
+    let mut ui = ui(source);
+    control(&mut ui, KeyCode::Char('k'));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.field == SearchField::Text
+            && search.input() == "a"
+            && search.direction == SearchDirection::Forward
+            && search.block_area));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.input().is_empty() && !search.block_area));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn search_history_only_remembers_accepted_queries() {
     let fixture = b"!A-X-A";
     let mut ui = ui(fixture);
@@ -5938,7 +6010,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
 
     control(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(7));
-    key(&mut ui, KeyCode::Tab);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.field == SearchField::Hex));
     type_text(&mut ui, "82");
     key(&mut ui, KeyCode::Tab);
     let fields = screen(&mut ui, 80, 25);
@@ -5949,7 +6021,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     assert_eq!(ui.editor.cursor(), FileOffset::new(3));
     control(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(7));
-    key(&mut ui, KeyCode::Tab);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.field == SearchField::Hex));
     type_text(&mut ui, "82 ?? 80");
     key(&mut ui, KeyCode::Tab);
     let fields = screen(&mut ui, 80, 25);

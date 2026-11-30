@@ -377,6 +377,33 @@ try {
         Send-Key Enter 13
     }
 
+    Exercise 'find-recall.bin' ([byte[]](33,65,45,65,66)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F7; Send-Key Tab 9; Send-Key A 65
+        Send-Key Enter 13
+        Expect-Screen '00000001' 'ASCII:'
+        Send-Key F7
+        Expect-Screen 'ASCII: A'
+        Expect-Screen 'Hex: 41'
+        Send-Key B 66
+        Expect-Screen 'ASCII: B' 'ASCII: AB'
+        Send-Key Escape 27
+        Send-Key F7 0 $shift
+        Expect-Screen '00000003' 'ASCII:'
+        Send-Key F7
+        Expect-Screen 'ASCII: A'
+        Send-Key Z 90
+        Send-Key Enter 13
+        Expect-Screen 'Target not found'
+        Send-Key Escape 27
+        Send-Key F7
+        Expect-Screen 'Hex: 5A'
+        Send-Key PageUp
+        Expect-Screen 'ASCII:' 'ASCII: Z'
+        Send-Key Escape 27
+        Assert-Unchanged
+    }
+
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
         # Include the border so the catalog's PgDn History hint cannot match.
         $historyCaption = ' History ' + [char]0x2550

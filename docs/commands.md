@@ -1053,9 +1053,14 @@ case map. Enter from Hex compares the bytes directly. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
 The retained search keeps its encoding, case comparison, and alignment.
 Query history records accepted matches and misses. A canceled or failed scan
-leaves the history unchanged. History restores direction and scope. A scoped
-query can be recalled while the same block is marked. An XLT character query
-requires the same translation table and console page.
+leaves the history unchanged. F7 reopens the last completed query in the
+field that submitted it when the profile and scope still match. The draft
+keeps the active direction.
+The first valid character input or paste replaces the prefilled query.
+Move the caret to edit the existing value, or press Page Up to clear it.
+Page Down opens history. Choosing a history row restores its direction and
+scope. A scoped query requires the same marked block. An XLT character
+query requires the same translation table and console page.
 F2 switches the draft's direction. Alt+F7 switches direction in view mode and
 updates the arrow in the title. The next prompt inherits that direction.
 With a saved pattern, repeat moves one byte beyond its last hit in the new

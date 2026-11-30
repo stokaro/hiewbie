@@ -439,6 +439,24 @@ impl SearchDialog {
         Ok(())
     }
 
+    fn prefill(&mut self, entry: &SearchHistoryEntry, current_block: Option<FileRange>) {
+        let direction = self.direction;
+        if self.recall(entry, current_block).is_err() {
+            return;
+        }
+        self.direction = direction;
+        match (self.field, &mut self.translated) {
+            (SearchField::Text, Some(input)) => input.bytes.replace_on_next_input(),
+            (SearchField::Text, None) => self.input.replace_on_next_input(),
+            (SearchField::Hex, _) => {
+                let mut input = self.input.values().to_vec();
+                input.push(Some(' '));
+                self.input.set(input);
+                self.input.replace_on_next_input();
+            }
+        }
+    }
+
     fn recall(
         &mut self,
         entry: &SearchHistoryEntry,
@@ -653,7 +671,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             (SearchField::Hex, None)
         };
-        self.dialog = Some(Dialog::Search(SearchDialog {
+        let mut dialog = SearchDialog {
             field,
             direction: self.editor.search_direction(),
             block_area: false,
@@ -664,7 +682,16 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             history: None,
             assembly: None,
-        }));
+        };
+        if let Some(entry) = self.search_history.latest() {
+            let block = self
+                .editor
+                .block_selection()
+                .filter(|block| !block.is_marking)
+                .map(|block| block.range);
+            dialog.prefill(entry, block);
+        }
+        self.dialog = Some(Dialog::Search(dialog));
     }
 
     pub(super) fn search_key(&mut self, mut dialog: SearchDialog, key: KeyEvent) {

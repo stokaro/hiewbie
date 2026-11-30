@@ -229,9 +229,13 @@ Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
 moved from `03` to `04`, after which the saved `41` pattern still repeated to
 `06`. F4 switched to Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
-and continuation active. HIEW reopened Search with prior Hex input, and Page
-Up cleared the draft. Hiewbie opens a new draft and offers accepted queries
-through Page Down.
+and continuation active. HIEW reopened Search with the last completed query
+and its active field. A completed miss also prefilled the next prompt. The
+first typed digit replaced a carried Hex query, while moving the caret first
+allowed editing in place. Page Up cleared the draft. Hiewbie prefills
+compatible queries using the same rules. A scoped prefill requires the
+same live marked range. One unfinished Hex digit still requires completion
+before hiewbie can run a search.
 
 The registered HIEW 8.63 console ran at 80 by 25 and 140 by 35 with generated
 CRLF and UTF-16 samples. A visible Text hit kept the first row in place.
