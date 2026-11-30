@@ -1587,7 +1587,12 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     let help = screen(&mut ui, 80, 25);
     assert!(help.lines().nth(4).unwrap().contains("[FindEdit]"));
     assert!(help.lines().nth(5).unwrap().contains("F2       - Direct"));
-    assert!(help.lines().nth(19).unwrap().contains("terminal paste"));
+    let paste_help = if cfg!(windows) {
+        "Ctrl-V, Shift-Insert, or Alt-V"
+    } else {
+        "terminal paste"
+    };
+    assert!(help.lines().nth(19).unwrap().contains(paste_help));
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::F(1));
     assert_eq!(screen(&mut ui, 80, 25), help);
