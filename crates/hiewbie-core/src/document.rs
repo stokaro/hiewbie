@@ -6,7 +6,7 @@ pub mod patch;
 #[cfg(test)]
 mod structural_tests;
 mod transfer;
-pub(crate) use transfer::{BlockTransferJob, TransferAdvance};
+pub(crate) use transfer::BlockTransferJob;
 #[cfg(test)]
 mod transfer_tests;
 use layout::{Layout, Origin, pattern_phase};

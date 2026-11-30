@@ -376,6 +376,14 @@ are handled. Cancellation keeps the previous cursor and repeat point. Reference
 results also require the original interpretation. The cached viewport redraws
 scan progress without issuing more source reads.
 
+Native block fills, copies, and moves also check the logical bytes on scoped
+workers. The editor publishes one undoable edit after it handles buffered
+input and revalidates the original document, selection, and interpretation.
+Cancellation preserves the prior transaction and redo history even after the
+last read. Publishing a checked block operation requires no further file reads.
+The read-only ELF logical section uses the same worker and discards the
+decoder state and pending preview on cancellation.
+
 PE CheckSum opens its progress view before starting a scoped worker. The
 worker validates and scans the logical image in bounded chunks. Resize and
 cancellation remain available during a pending read. Cancellation discards

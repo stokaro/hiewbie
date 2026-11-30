@@ -1528,6 +1528,51 @@ fn block_fill_is_one_reversible_edit_with_original_byte_provenance() {
 }
 
 #[test]
+fn checked_block_edits_reject_stale_interpretation_before_publication() {
+    for transfer in [None, Some(BlockTransfer::Copy), Some(BlockTransfer::Move)] {
+        let original = b"ABCDEFGHIJKL";
+        let mut editor = Editor::new(memory(original), false);
+        editor.dispatch(Command::Goto(offset(2))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(4))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(8))).unwrap();
+        let revision = editor.document().revision().unwrap();
+        if let Some(transfer) = transfer {
+            editor
+                .start_block_transfer(transfer, BlockPlacement::Overwrite)
+                .unwrap();
+            assert!(editor.publish_block_transfer().is_err());
+            assert!(editor.check_block_transfer().unwrap());
+        } else {
+            editor
+                .dispatch(Command::FillBlock(BlockPattern::new(&[0xfa]).unwrap()))
+                .unwrap();
+            assert!(editor.publish_block_fill().is_err());
+            assert!(editor.check_block_fill().unwrap());
+        }
+        assert!(revision.matches(editor.document()));
+        let selection = editor.block_selection();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(
+                crate::instructions::DecodeMode::X86_16,
+            )))
+            .unwrap();
+        let publication = if transfer.is_some() {
+            editor.publish_block_transfer()
+        } else {
+            editor.publish_block_fill()
+        };
+        assert!(publication.is_err());
+        assert!(revision.matches(editor.document()));
+        assert_eq!(editor.block_selection(), selection);
+        assert_eq!(editor.cursor(), offset(8));
+        assert!(!editor.is_editing());
+        assert_eq!(logical(editor.document_mut()), original);
+    }
+}
+
+#[test]
 fn block_fill_checks_one_chunk_at_a_time_and_publishes_only_after_success() {
     struct SparseSource {
         len: u64,

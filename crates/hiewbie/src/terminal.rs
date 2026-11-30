@@ -6,6 +6,9 @@ mod block;
 mod block_read;
 mod calculator;
 mod code_view;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/elf_compression.rs"]
+mod compression_fixture;
 mod extensions;
 mod fill;
 mod help;
@@ -38,7 +41,7 @@ mod file_picker;
 use std::collections::VecDeque;
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
@@ -240,7 +243,6 @@ pub(crate) fn run(
     let mut deferred_keys = VecDeque::new();
     let mut scan_events = VecDeque::new();
     let mut scan_background = None;
-    let mut last_background_frame = Instant::now();
 
     'draw: loop {
         if ui.checksum_scanning() {
@@ -398,22 +400,14 @@ pub(crate) fn run(
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
-            let timeout = if ui.screen_export.is_some() {
-                Duration::from_millis(100)
-            } else if ui.logical_section_decoding()
-                || ui.editor.block_fill_position().is_some()
-                || ui.editor.block_transfer_position().is_some()
-            {
-                Duration::ZERO
-            } else {
-                Duration::from_millis(100)
-            };
             let event = if let Some(key) = deferred_keys.pop_front() {
                 Some(Event::Key(key))
             } else if let Some(event) = scan_events.pop_front() {
                 Some(event)
             } else {
-                event::poll(timeout)?.then(event::read).transpose()?
+                event::poll(Duration::from_millis(100))?
+                    .then(event::read)
+                    .transpose()?
             };
             if let Some(event) = event {
                 if matches!(event, Event::Resize(_, _)) {
@@ -426,9 +420,7 @@ pub(crate) fn run(
                         if let Some(action) = action {
                             action
                         } else {
-                            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some()
-                                || advance_session(&mut ui, &mut last_background_frame)
-                            {
+                            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some() {
                                 continue 'draw;
                             }
                             continue;
@@ -452,9 +444,7 @@ pub(crate) fn run(
                 }
                 break action;
             }
-            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some()
-                || advance_session(&mut ui, &mut last_background_frame)
-            {
+            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some() {
                 continue 'draw;
             }
         };
@@ -681,7 +671,6 @@ pub(crate) fn run(
             }
             UiAction::Continue | UiAction::CaptureScreen => {}
         }
-        advance_session(&mut ui, &mut last_background_frame);
     }
     Ok(())
 }
@@ -727,41 +716,6 @@ fn ready_to_scan(
         return None;
     }
     scan_io::Scan::active(ui)
-}
-
-fn advance_session(ui: &mut Ui<FileSource>, last_background_frame: &mut Instant) -> bool {
-    if ui.screen_export.is_some() {
-        return false;
-    }
-    let mut redraw = false;
-    if ui.editor.block_fill_position().is_some() {
-        ui.advance_fill();
-        if ui.editor.block_fill_position().is_none()
-            || last_background_frame.elapsed() >= Duration::from_millis(50)
-        {
-            *last_background_frame = Instant::now();
-            redraw = true;
-        }
-    }
-    if ui.editor.block_transfer_position().is_some() {
-        ui.advance_transfer();
-        if ui.editor.block_transfer_position().is_none()
-            || last_background_frame.elapsed() >= Duration::from_millis(50)
-        {
-            *last_background_frame = Instant::now();
-            redraw = true;
-        }
-    }
-    if ui.logical_section_decoding() {
-        ui.advance_logical_section();
-        if !ui.logical_section_decoding()
-            || last_background_frame.elapsed() >= Duration::from_millis(50)
-        {
-            *last_background_frame = Instant::now();
-            redraw = true;
-        }
-    }
-    redraw
 }
 
 fn choose_file(
@@ -1227,18 +1181,22 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn advance_transfer(&mut self) {
+    fn cancel_transfer(&mut self) {
+        self.editor.cancel_block_transfer();
+        self.notice("Block transfer canceled");
+    }
+
+    fn publish_transfer(&mut self) {
         let length = self.editor.document().len();
         let starting = !self.editor.is_editing();
         let format = if starting {
-            self.editor.refresh_analysis();
             self.editor.executable().map(|image| image.format)
         } else {
             self.edit_format
         };
-        match self.editor.advance_block_transfer() {
-            Ok(Some(true)) => self.accept_structural_edit(length, starting, format),
-            Ok(Some(false)) | Ok(None) => {}
+        match self.editor.publish_block_transfer() {
+            Ok(true) => self.accept_structural_edit(length, starting, format),
+            Ok(false) => {}
             Err(error) => self.notice(error.to_string()),
         }
     }
@@ -1385,15 +1343,13 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.editor.block_fill_position().is_some() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-                self.editor.cancel_block_fill();
-                self.notice("Block fill canceled");
+                self.cancel_fill();
             }
             return UiAction::Continue;
         }
         if self.editor.block_transfer_position().is_some() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-                self.editor.cancel_block_transfer();
-                self.notice("Block transfer canceled");
+                self.cancel_transfer();
             }
             return UiAction::Continue;
         }
@@ -2201,15 +2157,11 @@ impl<S: ByteSource> Ui<S> {
                     | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
                     (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
                     | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
-                        match self
+                        if let Err(error) = self
                             .editor
                             .start_block_transfer(confirmation.transfer, confirmation.placement)
                         {
-                            Ok(()) if self.editor.block_transfer_position().is_some() => {
-                                self.advance_transfer()
-                            }
-                            Ok(()) => {}
-                            Err(error) => self.notice(error.to_string()),
+                            self.notice(error.to_string());
                         }
                     }
                     (KeyCode::Insert, KeyModifiers::NONE)

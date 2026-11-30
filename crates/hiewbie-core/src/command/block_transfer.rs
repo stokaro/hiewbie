@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     BlockPlacement, BlockTransfer, ByteSource, Error, FileOffset, ViewMode,
-    document::{BlockTransferJob, TransferAdvance},
-    formats::FileRange,
-    instructions::DecodeMode,
+    analysis::Interpretation, document::BlockTransferJob, formats::FileRange,
 };
 
 use super::Editor;
@@ -13,7 +11,7 @@ use super::Editor;
 pub(super) struct PendingTransfer {
     job: BlockTransferJob,
     mode: ViewMode,
-    decode_profile: Option<DecodeMode>,
+    interpretation: Interpretation,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -56,11 +54,11 @@ impl<S: ByteSource> Editor<S> {
         let job = self
             .document
             .prepare_transfer(source, self.cursor, transfer, placement)?;
-        let decode_profile = self.decode_mode_override();
+        let interpretation = self.analysis.interpretation;
         self.block_transfer = job.map(|job| PendingTransfer {
             job,
             mode: self.mode,
-            decode_profile,
+            interpretation,
         });
         Ok(())
     }
@@ -77,32 +75,54 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Read at most one source chunk and, for overwrite copy, one comparison
-    /// chunk. Return `None` while reading and `Some(changed)` at completion.
+    /// chunk. Report readiness without changing bytes, history, or cursor.
+    pub fn check_block_transfer(&mut self) -> Result<bool, Error> {
+        let mut pending = self.take_valid_transfer()?;
+        let ready = pending.job.check_chunk(&mut self.document)?;
+        self.block_transfer = Some(pending);
+        Ok(ready)
+    }
+
+    /// Publish a fully checked copy or move as one transaction, without file reads.
+    pub fn publish_block_transfer(&mut self) -> Result<bool, Error> {
+        if self
+            .block_transfer_position()
+            .is_some_and(|(checked, total)| checked != total)
+        {
+            return Err(Error::Block("Block transfer validation is incomplete"));
+        }
+        let pending = self.take_valid_transfer()?;
+        let placement = pending.job.placement;
+        let result = pending.job.apply(&mut self.document)?;
+        if let Some(destination) = result {
+            self.accept_block_transfer(placement, destination);
+        }
+        Ok(result.is_some())
+    }
+
+    /// Check one chunk and apply when ready for synchronous frontends.
     pub fn advance_block_transfer(&mut self) -> Result<Option<bool>, Error> {
-        let mut pending = self
+        if self.check_block_transfer()? {
+            self.publish_block_transfer().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn take_valid_transfer(&mut self) -> Result<PendingTransfer, Error> {
+        let pending = self
             .block_transfer
             .take()
             .ok_or(Error::Block("No pending block transfer"))?;
         if self.cursor != pending.job.destination
             || self.mode != pending.mode
-            || self.decode_mode_override() != pending.decode_profile
+            || self.analysis.interpretation != pending.interpretation
             || self.transfer_source().ok() != Some(pending.job.source)
         {
             return Err(Error::Block(
-                "The selected block or transfer destination changed",
+                "The selected block, interpretation, or transfer destination changed",
             ));
         }
-        match pending.job.step(&mut self.document)? {
-            TransferAdvance::Checking => {
-                self.block_transfer = Some(pending);
-                Ok(None)
-            }
-            TransferAdvance::Complete(result) => {
-                if let Some(destination) = result {
-                    self.accept_block_transfer(pending.job.placement, destination);
-                }
-                Ok(Some(result.is_some()))
-            }
-        }
+        Ok(pending)
     }
 }

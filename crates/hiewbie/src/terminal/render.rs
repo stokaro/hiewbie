@@ -306,11 +306,41 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
+        if self.render_block_validation(frame, area) {
+            return;
+        }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(frame, area, self.editor.strings());
+        } else if let Some(Dialog::LogicalSection(section)) = &self.dialog {
+            self.render_logical_section(frame, area, section);
         } else {
             render_processing(frame, area);
         }
+    }
+
+    fn render_block_validation(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
+        let progress = self
+            .editor
+            .block_fill_position()
+            .map(|position| (" Block fill ", position))
+            .or_else(|| {
+                self.editor
+                    .block_transfer_position()
+                    .map(|position| (" Block transfer ", position))
+            });
+        let Some((title, (checked, total))) = progress else {
+            return false;
+        };
+        render_write_notice(
+            frame,
+            area,
+            title,
+            vec![
+                Line::raw(format!("Checked {checked}/{total} bytes")),
+                Line::raw("Esc cancels"),
+            ],
+        );
+        true
     }
 
     fn render_document_title(&self, frame: &mut Frame<'_>, area: Rect) {
@@ -516,19 +546,10 @@ impl<S: ByteSource> Ui<S> {
             render_write_notice(frame, area, " Save ", lines);
             return;
         }
-        if let Some((checked, total)) = self.editor.block_transfer_position() {
-            render_write_notice(
-                frame,
-                area,
-                " Block transfer ",
-                vec![
-                    Line::raw(format!("Checked {checked}/{total} bytes")),
-                    Line::raw("Esc cancels"),
-                ],
-            );
+        if self.render_block_validation(frame, area) {
             return;
         }
-        if self.editor.is_searching() || self.editor.block_fill_position().is_some() {
+        if self.editor.is_searching() {
             render_processing(frame, area);
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {

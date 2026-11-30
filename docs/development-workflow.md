@@ -112,6 +112,11 @@ all bytes and checks that the undo history is preserved. The save preparation
 test applies Escape while the worker is waiting and verifies that its eventual
 temporary output is discarded. The import test rejects a verified snapshot
 applied to another open document with the same generation.
+Sparse block fill, copy, and move use the same one-second cancellation
+budget. They check that the original entry, length, allocation, timestamp,
+and sampled bytes remain intact. A blocked-read test verifies resize and
+Escape before the last validation read returns. It also checks that a ready
+operation can be canceled without losing its prior redo history.
 The interrupted-save scenario
 kills only the editor that it launched and requires a SIGKILL exit status.
 The ordinary session checks still require exact terminal restoration.

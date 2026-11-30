@@ -8,7 +8,11 @@ use std::{
 };
 
 use hiewbie::file::{FileSource, SaveError};
-use hiewbie_core::{ByteSource, Editor, SearchProgress, ViewMode, strings::StringProgress};
+use hiewbie_core::{
+    ByteSource, Editor, SearchProgress, ViewMode,
+    formats::compressed::{DecodeSection, DecodedSection},
+    strings::StringProgress,
+};
 use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
@@ -32,6 +36,17 @@ const INPUT_LIMIT: usize = 32;
 pub(super) enum Scan {
     Search { references: bool, mode: ViewMode },
     Strings,
+    Fill,
+    Transfer,
+    LogicalSection,
+}
+
+#[derive(Debug)]
+enum ReadResult {
+    Pending,
+    Search(SearchProgress),
+    BlockReady,
+    SectionReady(DecodedSection),
 }
 
 impl Scan {
@@ -41,8 +56,14 @@ impl Scan {
                 references: ui.editor.is_searching_references(),
                 mode: ui.editor.mode(),
             })
+        } else if ui.editor.block_fill_position().is_some() {
+            Some(Self::Fill)
+        } else if ui.editor.block_transfer_position().is_some() {
+            Some(Self::Transfer)
         } else if ui.scan_string_list() {
             Some(Self::Strings)
+        } else if ui.logical_section_decoding() {
+            Some(Self::LogicalSection)
         } else {
             None
         }
@@ -64,8 +85,13 @@ impl Scan {
             }
             None => background.insert(terminal.draw(|frame| ui.render(frame))?.buffer.clone()),
         };
+        let section_job = match &mut ui.dialog {
+            Some(super::Dialog::LogicalSection(section)) => section.decode_job(),
+            _ => None,
+        };
         let result = self.read(
             &mut ui.editor,
+            section_job,
             events,
             |timeout| event::poll(timeout)?.then(event::read).transpose(),
             |canceled| {
@@ -81,21 +107,27 @@ impl Scan {
                     ui.editor.cancel_strings();
                     ui.dialog = None;
                 }
+                Self::Fill => ui.cancel_fill(),
+                Self::Transfer => ui.cancel_transfer(),
+                Self::LogicalSection => ui.cancel_logical_section(),
             }
             return Ok(());
         }
         match self {
             Self::Search { references, mode } => {
                 let result = match result {
-                    Ok(Some(SearchProgress::Found(_) | SearchProgress::NotFound))
+                    Ok(ReadResult::Search(SearchProgress::Found(_) | SearchProgress::NotFound))
                         if events.is_empty() =>
                     {
                         ui.editor.accept_search_result().map_err(Into::into)
                     }
-                    // The editor dispatches buffered input before acknowledging
-                    // a match. Escape can still discard it during that handoff.
-                    Ok(Some(SearchProgress::Found(_) | SearchProgress::NotFound)) => return Ok(()),
-                    other => other,
+                    // Escape in the buffered input can still discard a ready result.
+                    Ok(ReadResult::Search(SearchProgress::Found(_) | SearchProgress::NotFound)) => {
+                        return Ok(());
+                    }
+                    Ok(ReadResult::Search(progress)) => Ok(Some(progress)),
+                    Ok(_) => Ok(None),
+                    Err(error) => Err(error),
                 };
                 ui.report_search_progress(references, mode, result);
             }
@@ -104,6 +136,27 @@ impl Scan {
                     ui.report_strings_error(error);
                 }
             }
+            Self::Fill => match result {
+                Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_fill(),
+                Err(error) => {
+                    ui.editor.cancel_block_fill();
+                    ui.notice(error.to_string());
+                }
+                Ok(_) => {}
+            },
+            Self::Transfer => match result {
+                Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_transfer(),
+                Err(error) => {
+                    ui.editor.cancel_block_transfer();
+                    ui.notice(error.to_string());
+                }
+                Ok(_) => {}
+            },
+            Self::LogicalSection => match result {
+                Ok(ReadResult::SectionReady(decoded)) => ui.report_logical_section(Ok(decoded)),
+                Err(error) => ui.report_logical_section(Err(error.to_string())),
+                Ok(_) => {}
+            },
         }
         Ok(())
     }
@@ -111,31 +164,52 @@ impl Scan {
     fn read<S: ByteSource + Send>(
         self,
         editor: &mut Editor<S>,
+        mut section_job: Option<&mut DecodeSection>,
         events: &mut VecDeque<Event>,
         mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
         mut show_wait: impl FnMut(bool) -> io::Result<()>,
-    ) -> io::Result<Result<Option<SearchProgress>, SaveError>> {
+    ) -> io::Result<Result<ReadResult, SaveError>> {
         let stop = AtomicBool::new(false);
         let queued = Cell::new(events.len());
         file_write_with_events(
             || {
                 if stop.load(Ordering::Acquire) {
-                    return Ok(None);
+                    return Ok(ReadResult::Pending);
                 }
                 let started = Instant::now();
+                if matches!(self, Self::Fill | Self::Transfer) && !editor.is_editing() {
+                    editor.refresh_analysis();
+                    if stop.load(Ordering::Acquire) {
+                        return Ok(ReadResult::Pending);
+                    }
+                }
                 loop {
                     let (progress, finished) = match self {
-                        Self::Search { .. } => {
-                            let progress = editor.scan_search(SEARCH_STEP_BYTES)?;
-                            (
-                                progress,
-                                !matches!(progress, Some(SearchProgress::Pending { .. })),
-                            )
-                        }
+                        Self::Search { .. } => match editor.scan_search(SEARCH_STEP_BYTES)? {
+                            Some(progress) => (
+                                ReadResult::Search(progress),
+                                !matches!(progress, SearchProgress::Pending { .. }),
+                            ),
+                            None => (ReadResult::Pending, true),
+                        },
                         Self::Strings => (
-                            None,
+                            ReadResult::Pending,
                             editor.step_strings(strings::STEP_BYTES)? != StringProgress::Scanning,
                         ),
+                        Self::Fill => block_read_result(editor.check_block_fill()?),
+                        Self::Transfer => block_read_result(editor.check_block_transfer()?),
+                        Self::LogicalSection => {
+                            let job = section_job.as_deref_mut().ok_or_else(|| {
+                                io::Error::other("missing logical section decoder")
+                            })?;
+                            match editor
+                                .step_compressed_section(job)
+                                .map_err(io::Error::other)?
+                            {
+                                Some(decoded) => (ReadResult::SectionReady(decoded), true),
+                                None => (ReadResult::Pending, false),
+                            }
+                        }
                     };
                     if finished || stop.load(Ordering::Acquire) || started.elapsed() >= SLICE {
                         return Ok(progress);
@@ -185,6 +259,12 @@ impl Scan {
             (Self::Search { .. }, false) => (" Search ", "Processing..."),
             (Self::Strings, true) => (" Strings ", "Canceling string collection"),
             (Self::Strings, false) => (" Strings ", "Collecting strings"),
+            (Self::Fill, true) => (" Block fill ", "Canceling block fill"),
+            (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
+            (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
+            (Self::Transfer, false) => (" Block transfer ", "Checking selected bytes"),
+            (Self::LogicalSection, true) => (" ELF logical section ", "Canceling section decode"),
+            (Self::LogicalSection, false) => (" ELF logical section ", "Decoding section"),
         };
         render_write_notice(
             frame,
@@ -202,6 +282,17 @@ impl Scan {
     }
 }
 
+fn block_read_result(ready: bool) -> (ReadResult, bool) {
+    (
+        if ready {
+            ReadResult::BlockReady
+        } else {
+            ReadResult::Pending
+        },
+        ready,
+    )
+}
+
 fn cancel_key(event: &Event) -> bool {
     matches!(event, Event::Key(key) if key.kind != KeyEventKind::Release
         && (key.code == KeyCode::Esc || is_control_char(*key, 'c')))
@@ -211,13 +302,16 @@ fn cancel_key(event: &Event) -> bool {
 mod tests {
     use super::*;
     use hiewbie_core::{
-        Command, Document, FileOffset, MAX_READ_BYTES, MemorySource, SearchRequest,
+        BlockPattern, BlockPlacement, BlockTransfer, Command, Document, FileOffset, MAX_READ_BYTES,
+        MemorySource, SearchRequest,
     };
     use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
-    use std::sync::mpsc;
+    use std::sync::{Arc, mpsc};
 
     struct SlowRead {
         source: MemorySource,
+        wait_at: Option<FileOffset>,
+        gate: Option<Arc<AtomicBool>>,
         started: mpsc::Sender<()>,
         resume: mpsc::Receiver<()>,
     }
@@ -228,7 +322,12 @@ mod tests {
         }
 
         fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
-            if out.len() >= strings::STEP_BYTES {
+            let wait = if let Some(gate) = &self.gate {
+                self.wait_at == Some(offset) && gate.swap(false, Ordering::AcqRel)
+            } else {
+                out.len() >= strings::STEP_BYTES && self.wait_at.is_none_or(|wait| wait == offset)
+            };
+            if wait {
                 self.started.send(()).map_err(io::Error::other)?;
                 self.resume
                     .recv_timeout(Duration::from_secs(2))
@@ -236,6 +335,54 @@ mod tests {
             }
             self.source.read_at(offset, out)
         }
+    }
+
+    fn read_until_escape(
+        scan: Scan,
+        editor: &mut Editor<SlowRead>,
+        section: Option<&mut DecodeSection>,
+        in_read: &mpsc::Receiver<()>,
+        resume: &mpsc::Sender<()>,
+    ) -> ReadResult {
+        let escape = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        let mut pending = VecDeque::new();
+        let mut sent_resize = false;
+        let mut sent_escape = false;
+        let mut redrew = false;
+        let mut acknowledged = false;
+        let result = scan
+            .read(
+                editor,
+                section,
+                &mut pending,
+                |timeout| {
+                    if !sent_resize {
+                        if in_read.recv_timeout(timeout).is_ok() {
+                            sent_resize = true;
+                            return Ok(Some(Event::Resize(100, 30)));
+                        }
+                    } else if !sent_escape {
+                        sent_escape = true;
+                        return Ok(Some(escape.clone()));
+                    }
+                    Ok(None)
+                },
+                |canceled| {
+                    if canceled {
+                        acknowledged = true;
+                        resume.send(()).unwrap();
+                    } else {
+                        redrew = true;
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert!(redrew && acknowledged);
+        assert_eq!(pending.pop_front(), Some(escape));
+        assert!(pending.is_empty());
+        result
     }
 
     #[test]
@@ -259,6 +406,8 @@ mod tests {
             let mut editor = Editor::new(
                 Document::new(SlowRead {
                     source: MemorySource::new(bytes),
+                    wait_at: None,
+                    gate: None,
                     started,
                     resume: resume_read,
                 }),
@@ -274,56 +423,156 @@ mod tests {
                     editor.dispatch(Command::FindReferences).unwrap();
                 }
                 Scan::Strings => editor.start_strings(&Default::default()).unwrap(),
+                _ => unreachable!("non-editing scan"),
             }
-            let escape = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-            let mut pending = VecDeque::new();
-            let mut sent_resize = false;
-            let mut sent_escape = false;
-            let mut redrew = false;
-            let mut acknowledged = false;
-            let result = scan
-                .read(
-                    &mut editor,
-                    &mut pending,
-                    |timeout| {
-                        if !sent_resize {
-                            if in_read.recv_timeout(timeout).is_ok() {
-                                sent_resize = true;
-                                return Ok(Some(Event::Resize(100, 30)));
-                            }
-                        } else if !sent_escape {
-                            sent_escape = true;
-                            return Ok(Some(escape.clone()));
-                        }
-                        Ok(None)
-                    },
-                    |canceled| {
-                        if canceled {
-                            acknowledged = true;
-                            resume.send(()).unwrap();
-                        } else {
-                            redrew = true;
-                        }
-                        Ok(())
-                    },
-                )
-                .unwrap()
-                .unwrap();
-            assert!(redrew && acknowledged);
-            assert_eq!(pending.pop_front(), Some(escape));
+            let result = read_until_escape(scan, &mut editor, None, &in_read, &resume);
             assert_eq!(editor.cursor(), FileOffset::new(0));
             assert_eq!(editor.mode(), ViewMode::Hex);
             assert_eq!(editor.last_search_hit(), None);
             match scan {
                 Scan::Search { .. } => {
-                    assert_eq!(result, Some(SearchProgress::Found(FileOffset::new(5))));
+                    assert!(matches!(
+                        result,
+                        ReadResult::Search(SearchProgress::Found(offset)) if offset == FileOffset::new(5)
+                    ));
                     editor.cancel_search();
                     assert_eq!(editor.accept_search_result().unwrap(), None);
                 }
                 Scan::Strings => editor.cancel_strings(),
+                _ => unreachable!("non-editing scan"),
             }
             assert!(editor.strings().is_none());
             assert!(!editor.document().is_dirty());
+        }
+    }
+
+    #[test]
+    fn terminal_cancels_ready_block_work_without_consuming_redo() {
+        for transfer in [None, Some(BlockTransfer::Copy), Some(BlockTransfer::Move)] {
+            let chunk = MAX_READ_BYTES as u64;
+            let destination = FileOffset::new(chunk);
+            let scan = if transfer.is_some() {
+                Scan::Transfer
+            } else {
+                Scan::Fill
+            };
+            let wait_at = if transfer == Some(BlockTransfer::Copy) {
+                destination
+            } else {
+                FileOffset::new(0)
+            };
+            let (started, in_read) = mpsc::channel();
+            let (resume, resume_read) = mpsc::channel();
+            let mut bytes = vec![0x11; MAX_READ_BYTES * 2];
+            bytes[MAX_READ_BYTES..].fill(0x22);
+            let mut editor = Editor::new(
+                Document::new(SlowRead {
+                    source: MemorySource::new(bytes),
+                    wait_at: Some(wait_at),
+                    gate: None,
+                    started,
+                    resume: resume_read,
+                }),
+                false,
+            );
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(0), &[0xa5])
+                .unwrap();
+            assert!(editor.document_mut().undo().unwrap());
+            editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+            editor.dispatch(Command::ToggleBlock).unwrap();
+            editor
+                .dispatch(Command::Goto(FileOffset::new(chunk - 1)))
+                .unwrap();
+            editor.dispatch(Command::ToggleBlock).unwrap();
+            editor.dispatch(Command::Goto(destination)).unwrap();
+            let selection = editor.block_selection();
+            let revision = editor.document().revision().unwrap();
+            if let Some(transfer) = transfer {
+                editor
+                    .start_block_transfer(transfer, BlockPlacement::Overwrite)
+                    .unwrap();
+            } else {
+                editor
+                    .dispatch(Command::FillBlock(BlockPattern::new(&[0x5a]).unwrap()))
+                    .unwrap();
+            }
+
+            assert!(matches!(
+                read_until_escape(scan, &mut editor, None, &in_read, &resume),
+                ReadResult::BlockReady
+            ));
+            if transfer.is_some() {
+                assert_eq!(editor.block_transfer_position(), Some((chunk, chunk)));
+                editor.cancel_block_transfer();
+                assert!(editor.publish_block_transfer().is_err());
+            } else {
+                assert_eq!(editor.block_fill_position(), Some((chunk, chunk)));
+                editor.cancel_block_fill();
+                assert!(editor.publish_block_fill().is_err());
+            }
+            assert!(revision.matches(editor.document()));
+            assert_eq!(editor.block_selection(), selection);
+            assert_eq!(editor.cursor(), destination);
+            assert!(!editor.is_editing());
+            assert!(!editor.document().is_dirty());
+            assert!(editor.document_mut().redo().unwrap());
+            let mut first = [0];
+            editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut first)
+                .unwrap();
+            assert_eq!(first, [0xa5]);
+        }
+    }
+
+    #[test]
+    fn compressed_section_read_keeps_its_preview_cancellable() {
+        use crate::terminal::compression_fixture as fixture;
+
+        for encoding in [
+            fixture::Encoding::Zlib,
+            fixture::Encoding::Zstd,
+            fixture::Encoding::Gnu,
+        ] {
+            let (started, in_read) = mpsc::channel();
+            let (resume, resume_read) = mpsc::channel();
+            let gate = Arc::new(AtomicBool::new(false));
+            let data = fixture::elf(64, false, encoding, true);
+            let mut editor = Editor::new(
+                Document::new(SlowRead {
+                    source: MemorySource::new(data),
+                    wait_at: Some(FileOffset::new(
+                        (fixture::DATA + fixture::header_len(64, encoding)) as u64,
+                    )),
+                    gate: Some(Arc::clone(&gate)),
+                    started,
+                    resume: resume_read,
+                }),
+                false,
+            );
+            editor.refresh_analysis();
+            let reference = editor
+                .executable()
+                .unwrap()
+                .compressed_section_ref(1)
+                .unwrap();
+            let mut job = editor.start_compressed_section(reference).unwrap();
+            let revision = editor.document().revision().unwrap();
+            gate.store(true, Ordering::Release);
+            let _ = read_until_escape(
+                Scan::LogicalSection,
+                &mut editor,
+                Some(&mut job),
+                &in_read,
+                &resume,
+            );
+            assert_ne!(job.progress().input_read, 0);
+            assert!(revision.matches(editor.document()));
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert!(!editor.document().is_dirty());
+            assert!(!editor.is_editing());
         }
     }
 }

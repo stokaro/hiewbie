@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::io;
 use std::rc::Rc;
+use std::time::Instant;
 
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
@@ -3504,6 +3505,8 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
 
     shifted(&mut ui, 5);
     key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.is_editing());
     assert_eq!(ui.editor.cursor().get(), 3);
     assert!(ui.editor.block_selection().is_none());
@@ -3539,6 +3542,8 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
         "║          Move and insert block           ║"
     );
     key(&mut ui, KeyCode::Char('y'));
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.is_inserting());
     assert_eq!(ui.editor.cursor().get(), 8);
     assert_eq!(bytes(&mut ui), b"ABFGHCDEIJKL");
@@ -4450,6 +4455,7 @@ fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
     };
 
     copy(&mut ui);
+    assert!(!ui.editor.check_block_transfer().unwrap());
     assert_eq!(
         ui.editor.block_transfer_position(),
         Some((chunk as u64, total as u64))
@@ -4464,7 +4470,9 @@ fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
     assert!(!ui.editor.document().is_dirty());
 
     copy(&mut ui);
-    ui.advance_transfer();
+    assert!(!ui.editor.check_block_transfer().unwrap());
+    assert!(ui.editor.check_block_transfer().unwrap());
+    ui.publish_transfer();
     assert!(ui.editor.block_transfer_position().is_none());
     assert!(ui.editor.is_editing());
     let tail = FileOffset::new((destination + chunk - 1) as u64);
@@ -4520,7 +4528,8 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
 
     key(&mut ui, KeyCode::Enter);
     assert!(!ui.has_input_caret());
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), [0xAB, 0x10, 0xAB, 0x10, 0xAB, 0x10]);
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
     key(&mut ui, KeyCode::Esc);
@@ -4539,7 +4548,8 @@ fn block_fill_tab_leaves_an_unfinished_hex_byte_under_the_ascii_caret() {
     assert_eq!(terminal.get_cursor_position().unwrap(), (13, 11).into());
     type_text(&mut ui, "A");
     key(&mut ui, KeyCode::Enter);
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), b"AAAAA");
 }
 
@@ -4572,7 +4582,8 @@ fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
     key(&mut ui, KeyCode::Tab);
     type_text(&mut ui, "é1");
     key(&mut ui, KeyCode::Enter);
-    ui.advance_fill();
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
     assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
 }
 
