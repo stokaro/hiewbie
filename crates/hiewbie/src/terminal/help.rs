@@ -25,6 +25,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Macro(super::macros::MacroPanel::Input(input)) => input.help.as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),

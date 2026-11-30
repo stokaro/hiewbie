@@ -140,6 +140,7 @@ impl Field<char> {
 enum TextKind {
     Path,
     FileNumber,
+    MacroName,
     CodePage,
     Integer,
     Filter,
@@ -150,6 +151,7 @@ impl TextKind {
         match self {
             Self::Path => 4096,
             Self::FileNumber => 64,
+            Self::MacroName => hiewbie_core::CommandScript::MAX_NAME_BYTES,
             Self::CodePage => 5,
             Self::Integer => 32,
             Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
@@ -193,6 +195,10 @@ impl TextField {
         Self::new("", TextKind::FileNumber)
     }
 
+    pub(super) fn macro_name(name: &str) -> Self {
+        Self::new(name, TextKind::MacroName)
+    }
+
     pub(super) fn code_page(number: u16) -> Self {
         Self::new(&number.to_string(), TextKind::CodePage)
     }
@@ -208,6 +214,7 @@ impl TextField {
     fn new(text: &str, kind: TextKind) -> Self {
         let input = match kind {
             TextKind::Path | TextKind::FileNumber => Field::default(),
+            TextKind::MacroName => Field::new(text.chars().collect()),
             TextKind::Filter | TextKind::CodePage => Field::inserting(text.chars().collect()),
             TextKind::Integer => {
                 let mut input = Field::inserting(Vec::new());

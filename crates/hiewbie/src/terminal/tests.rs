@@ -6926,6 +6926,38 @@ fn macro_management_preserves_pending_bytes_and_input() {
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("Original (2 commands)"));
 
+    type_text(&mut ui, "n");
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "Accepted");
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "n");
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "Draft");
+    key(&mut ui, KeyCode::Left);
+    assert!(ui.has_input_caret());
+    let draft = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("ignored");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    assert!(ui.has_input_caret());
+
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    type_text(&mut ui, "Z");
+    assert!(screen(&mut ui, 80, 25).contains("DrafZ"));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Rename macro"));
+    assert!(ui.has_input_caret());
+    assert_eq!(ui.recorded_macro.as_ref().unwrap().name(), Some("Accepted"));
+    key(&mut ui, KeyCode::Esc);
+
     type_text(&mut ui, "i");
     assert!(screen(&mut ui, 80, 25).contains("edit.write-byte"));
     key(&mut ui, KeyCode::Down);

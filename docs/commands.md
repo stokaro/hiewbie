@@ -655,6 +655,11 @@ usual validation.
 | Save Copy As | History records successfully published copies. A failed write restores the path and caret for correction. |
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert changes the destination placement. Ctrl+Insert changes typing mode in the focused field. Enter still advances to review or explicitly stages the reviewed range. |
 | Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. Confirmations do not accept paste. |
+| CodePg | History records applied output codepages. The field accepts up to five decimal digits. |
+| Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. |
+| Extension manifest path | History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. |
+| Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. |
+| Macro load, save, and rename | Separate histories record successful loads, saves, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Saving still requires a new destination, and loading still requires a second Enter. |
 
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.

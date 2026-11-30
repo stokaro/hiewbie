@@ -2049,6 +2049,13 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(b"srecording.json\r", "Save the recording to a new path")
         if not destination.is_file():
             session.fail("the recording was not saved")
+        saved_recording = destination.read_bytes()
+        session.send(b"snew.json\x1b[6~", "Open successful save path history", expect_output=b"History")
+        session.send(b"\r", "Recall the path without saving", expect_output=b"\x1b[?25h")
+        session.send(b"\r", "Refuse to replace the recorded macro")
+        if destination.read_bytes() != saved_recording or (directory / "new.json").exists():
+            session.fail("recalling a save path published a macro")
+        session.send(ESC, "Cancel the macro filename")
         session.send(ESC, "Close the macro manager")
         session.send(ESC, "Discard the original staged edit")
         session.expect_file(original)
@@ -2057,6 +2064,9 @@ def macro_recording(binary: Path, directory: Path) -> None:
             "Clear memory and reload the named recording",
             expect_output=b"Fixture patch",
         )
+        session.send(b"dl\x1b[6~", "Open successful load path history", expect_output=b"History")
+        session.send(b"\r", "Recall the load path without replaying the macro", expect_output=b"\x1b[?25h")
+        session.send(b"\r", "Explicitly load the recorded path", expect_output=b"Fixture patch")
         session.send(b"p", "Replay the loaded macro into an ordinary edit", expect_output=b"3 commands")
         session.expect_file(original)
         session.send(F9, "Save the replayed edit explicitly", commit_path=path)
