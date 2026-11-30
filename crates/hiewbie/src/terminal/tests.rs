@@ -2492,6 +2492,18 @@ fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
         terminal
             .backend_mut()
             .assert_cursor_position((opcode_column as u16, 1));
+        let edit = screen(&mut ui, width, 25);
+        let branch: String = edit
+            .lines()
+            .nth(12)
+            .unwrap()
+            .chars()
+            .skip(mnemonic_column)
+            .collect();
+        assert_eq!(branch.trim_end(), "jc           000000031");
+        let destination = edit.lines().nth(13).unwrap();
+        assert_eq!(destination.chars().nth(mnemonic_column - 1), Some(' '));
+        assert!(!edit.contains("--↓1"));
     }
 }
 

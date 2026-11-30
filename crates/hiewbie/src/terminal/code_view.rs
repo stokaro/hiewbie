@@ -1,4 +1,4 @@
-use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
+use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
 use hiewbie_core::{ByteSource, CodeRow, DisplayBase, FileOffset};
 use ratatui::Frame;
@@ -65,10 +65,14 @@ impl<S: ByteSource> Ui<S> {
                 row.instruction.address.get()
             }
         };
-        let pe64 = self
-            .editor
-            .executable()
-            .is_some_and(|image| image.format == BinaryFormat::Pe64);
+        let image = self.editor.executable();
+        let pe64 = image.is_some_and(|image| image.format == BinaryFormat::Pe64);
+        let edit_image =
+            if editing && pe64 && !context.raw && context.mode == Some(DecodeMode::X86_64) {
+                image
+            } else {
+                None
+            };
         let compact_pe64 = pe64 && !context.raw && base.delta() == 0 && body.width < 89;
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
             || (!compact_pe64
@@ -124,9 +128,10 @@ impl<S: ByteSource> Ui<S> {
             let used = row.instruction.length * 2;
             spans.push(Span::raw(" ".repeat(30 - used)));
             let mut labels = rows.iter().filter_map(|source| {
-                (destination_address(source) == Some(row.instruction.address))
-                    .then_some(source.branch_label)
-                    .flatten()
+                (edit_image.is_none()
+                    && destination_address(source) == Some(row.instruction.address))
+                .then_some(source.branch_label)
+                .flatten()
             });
             let incoming = labels.next().map(|first| {
                 if labels.any(|label| label != first) {
@@ -139,8 +144,15 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction =
-                instruction_spans(row, context.mode, mapped, wide, base, self.code_colors);
+            let mut instruction = instruction_spans(
+                row,
+                context.mode,
+                mapped,
+                wide,
+                base,
+                self.code_colors,
+                edit_image,
+            );
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -208,6 +220,7 @@ fn instruction_spans(
     wide: bool,
     base: DisplayBase,
     colors: CodeColors,
+    edit_image: Option<&Executable>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
     if instruction.status != DecodeStatus::Decoded {
@@ -322,11 +335,18 @@ fn instruction_spans(
         mnemonic_style,
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
-        let value = base.apply(target.address.get());
+        let file_target = edit_image.and_then(|image| {
+            if row.mapped {
+                image.va_to_file(target.address).ok()
+            } else {
+                Some(FileOffset::new(target.address.get()))
+            }
+        });
+        let value = base.apply(file_target.map_or(target.address.get(), FileOffset::get));
         let address = display_address(
             value,
             if mapped { '.' } else { '0' },
-            wide || wide_display_address(value),
+            (wide && file_target.is_none()) || wide_display_address(value),
         );
         spans.push(Span::styled(address, dos_style(colors.number)));
     } else {
@@ -365,7 +385,9 @@ fn instruction_spans(
             ));
         }
     }
-    append_branch_indicator(&mut spans, row);
+    if edit_image.is_none() {
+        append_branch_indicator(&mut spans, row);
+    }
     spans
 }
 

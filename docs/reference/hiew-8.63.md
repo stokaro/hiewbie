@@ -393,7 +393,9 @@ The Windows console reference uses eight-digit PE32+ row addresses at 80 and
 88 columns, and split addresses at 89 and 100 columns. The compact Code viewport
 keeps the complete virtual address in the title and on mapped branch targets.
 In edit, the opcode and input caret start at column 12 or 21, respectively
-(zero-based). On a generated PE32+ file, the reference showed `FF FF` on one
+(zero-based). The mapped branch in the sample then showed a file offset
+without an outgoing arrow or incoming label. On a generated PE32+ file, the
+reference showed `FF FF` on one
 `#UD` row, `#UD(64)` for `1F` and `62`, `jc` for a short carry branch, and no
 implicit operands for any of `insb` through `outsd` or for `rep outsb`. A
 32-bit MOV immediate kept all eight hex digits after the leading `0`.
