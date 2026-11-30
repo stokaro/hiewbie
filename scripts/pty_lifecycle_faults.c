@@ -1,4 +1,8 @@
 /* Test-only faults for the editor process launched by pty_lifecycle_faults.py. */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* RTLD_NEXT in dlfcn.h */
+#endif
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
