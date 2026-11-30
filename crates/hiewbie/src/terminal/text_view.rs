@@ -795,6 +795,7 @@ impl<S: ByteSource> Ui<S> {
         let marked = self.editor.block_selection().map(|block| block.range);
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = cursor;
+        let mut last_row_start = cursor;
         for row in 0..self.visible_rows {
             let data = match window.row(self.editor.document_mut(), offset) {
                 Ok([]) => break,
@@ -804,6 +805,7 @@ impl<S: ByteSource> Ui<S> {
                     break;
                 }
             };
+            last_row_start = offset;
             let y = body.y + row as u16;
             offset += layout.consume(data, offset, |source, columns, glyph| {
                 let start = offset + source.start as u64;
@@ -857,9 +859,21 @@ impl<S: ByteSource> Ui<S> {
                 }
             }) as u64;
         }
-        let track = u128::from(scrollbar_track(body).height);
-        let end = u128::from(offset.min(length));
-        let filled = (end * track / u128::from(length.max(1))) as u16;
+        let track = scrollbar_track(body).height;
+        let filled = if length == 0 {
+            0
+        } else if offset >= length {
+            track
+        } else {
+            // The final row contributes at most one screenful of bytes.
+            // Text divides the file into whole-byte steps before scaling.
+            let window_bytes = u64::from(body.width.saturating_sub(1));
+            let end = offset.min(last_row_start.saturating_add(window_bytes));
+            let bytes_per_step = (length / (u64::from(body.height) + 1)).max(1);
+            (end / bytes_per_step)
+                .saturating_sub(2)
+                .min(u64::from(track)) as u16
+        };
         self.draw_scrollbar(frame, body, 0..filled);
     }
 }

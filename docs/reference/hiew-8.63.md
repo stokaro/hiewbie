@@ -393,8 +393,17 @@ platforms described below. The 80×25 cases used empty, 24-line, and
 90-line files. The 100×35 case used 90 CR/LF lines with variable lengths.
 The replays matched Text body cells, body colors, and displayed offsets
 through single-row movements, ordinary paging, wrapping changes, and
-Ctrl+Home/End. The scrollbar and modifier function-key bar remain
-outside that comparison.
+Ctrl+Home/End. That comparison did not include the scrollbar or modifier
+function-key labels.
+
+The follow-up Text replay included the scrollbar, adding short uniform
+files and a narrow replay of the variable-length file. It compared 137
+frames across 13 generated scenarios at 80×25 and 100×35. Per platform,
+Hiewbie matched the body glyphs and offsets in all 137 frames and matched
+the exact scrollbar glyphs in 134. In the original 55-frame subset, the
+Windows result improved from 22 to 54 matching scrollbars. The remaining
+three differences are one filled cell each in the wrapped variable-length
+file, at offset 0 in 80 columns and at offset 8Dh in 100 columns.
 
 The paired replay used HIEW 8.63 and hiewbie's `x86_64-pc-windows-gnu`
 build in an 80×25 Windows Server Core console. The same hiewbie source was
@@ -424,8 +433,9 @@ Hiewbie keeps the paired CP437 behavior, detects UTF-8 Text from a bounded
 offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
 CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
-documents the available delimiters. Exact original classification, scrollbar
-fill, and backward navigation from arbitrary mid-line offsets remain open.
+documents the available delimiters. Exact original classification, the
+remaining scrollbar thresholds, and backward navigation from arbitrary
+mid-line offsets remain open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-text.json)
 
 HIEW started with wrapping off on a generated Windows-1251 file with either

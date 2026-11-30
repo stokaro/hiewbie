@@ -2901,6 +2901,56 @@ fn text_null_line_feed_uses_zero_bytes_and_displays_crlf_as_glyphs() {
 }
 
 #[test]
+fn text_scrollbar_uses_byte_steps_with_a_screen_width_cap_on_the_last_row() {
+    let filled = |ui: &mut Ui<MemorySource>, width, height| {
+        screen(ui, width, height)
+            .lines()
+            .filter(|row| row.starts_with('▓'))
+            .count()
+    };
+
+    let mut empty = ui(b"");
+    empty.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(filled(&mut empty, 80, 25), 0);
+
+    let short = (0..40)
+        .map(|row| format!("Short {row:03} characters\r\n"))
+        .collect::<String>();
+    let mut short_text = ui(short.as_bytes());
+    short_text.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(filled(&mut short_text, 80, 25), 12);
+    control(&mut short_text, KeyCode::End);
+    assert_eq!(filled(&mut short_text, 80, 25), 20);
+
+    let long = format!("{}\r\n", "a".repeat(159)).repeat(90);
+    let mut long_text = ui(long.as_bytes());
+    long_text.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(filled(&mut long_text, 80, 25), 4);
+    key(&mut long_text, KeyCode::Down);
+    for _ in 0..2 {
+        control(&mut long_text, KeyCode::PageDown);
+    }
+    key(&mut long_text, KeyCode::PageDown);
+    assert_eq!(long_text.editor.cursor(), FileOffset::new(0x105a));
+    assert_eq!(filled(&mut long_text, 80, 25), 10);
+    control(&mut long_text, KeyCode::Home);
+    key(&mut long_text, KeyCode::F(2));
+    assert_eq!(filled(&mut long_text, 80, 25), 0);
+    control(&mut long_text, KeyCode::End);
+    assert_eq!(filled(&mut long_text, 80, 25), 20);
+
+    let mixed = (0..90)
+        .map(|row| format!("Mixed row {row:03} / {}\r\n", ".".repeat(row * 29 % 200)))
+        .collect::<String>();
+    let mut mixed_text = ui(mixed.as_bytes());
+    mixed_text.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(filled(&mut mixed_text, 100, 35), 9);
+    key(&mut mixed_text, KeyCode::F(2));
+    assert_eq!(filled(&mut mixed_text, 100, 35), 5);
+    assert!(!mixed_text.editor.document().is_dirty());
+}
+
+#[test]
 fn text_page_navigation_respects_display_height_and_the_unwrapped_line_limit() {
     let line = b"0123456789\n";
     let fixture = line.repeat(55);

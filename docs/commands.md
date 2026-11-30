@@ -616,7 +616,10 @@ F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes.
+offsets for Goto, Search, and mode changes. The left scrollbar fills in
+whole-byte steps. The last row contributes up to one screen width of bytes,
+and reaching EOF fills the track. Horizontally scrolling a line leaves the
+progress measurement tied to the viewport's file offset.
 
 F8 opens the Text table chooser with As Is, entries from the local XLT,
 Unicode, and Utf-8 in the original order. As Is displays CP437 console
