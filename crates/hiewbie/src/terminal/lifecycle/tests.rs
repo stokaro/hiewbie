@@ -90,6 +90,51 @@ fn cleanup_failure_does_not_skip_other_releases_or_repeat_a_release() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+#[ignore = "requires an attached Windows console"]
+fn an_error_restores_the_inherited_windows_console() {
+    use hiewbie_windows_input::ConsoleState;
+    use winconsole::console::{
+        get_cursor_size, get_input_mode, get_output_mode, is_cursor_visible, set_cursor_size,
+        set_cursor_visible, set_input_mode, set_output_mode,
+    };
+
+    struct RestoreCaller(Option<ConsoleState>);
+    impl Drop for RestoreCaller {
+        fn drop(&mut self) {
+            if let Some(state) = self.0.take() {
+                let _ = state.restore();
+            }
+        }
+    }
+    let _caller = RestoreCaller(Some(ConsoleState::capture()));
+
+    let mut input = get_input_mode().unwrap();
+    input.LineInput = true;
+    input.EchoInput = false;
+    set_input_mode(input).unwrap();
+    let mut output = get_output_mode().unwrap();
+    output.VirtualTerminalProcessing = false;
+    set_output_mode(output).unwrap();
+    set_cursor_size(37).unwrap();
+    set_cursor_visible(false).unwrap();
+
+    fn editor_session() -> io::Result<()> {
+        let mut guard = TerminalGuard::enter(true)?;
+        guard.set_input_caret(true)?;
+        Err(io::Error::other("editor failure"))
+    }
+
+    let error = editor_session().unwrap_err();
+    assert_eq!(error.to_string(), "editor failure");
+    assert!(get_input_mode().unwrap().LineInput);
+    assert!(!get_input_mode().unwrap().EchoInput);
+    assert!(!get_output_mode().unwrap().VirtualTerminalProcessing);
+    assert_eq!(get_cursor_size().unwrap(), 37);
+    assert!(!is_cursor_visible().unwrap());
+}
+
 #[test]
 fn legacy_terminal_does_not_release_modes_it_never_requested() {
     drop(TerminalGuard::enter_with(false, record, || false).unwrap());

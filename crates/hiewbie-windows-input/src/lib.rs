@@ -3,8 +3,12 @@
 #![cfg(windows)]
 
 mod clipboard;
+mod control;
+mod state;
 
 pub use clipboard::{ClipboardError, read_clipboard_text};
+pub use control::{ConsoleControl, finish_console_session};
+pub use state::ConsoleState;
 
 use std::{fs::File, io, os::windows::io::AsRawHandle, time::Duration};
 

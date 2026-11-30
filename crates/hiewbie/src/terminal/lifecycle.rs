@@ -33,7 +33,7 @@ pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
         signals::finish(result)
     }
     #[cfg(windows)]
-    result
+    hiewbie_windows_input::finish_console_session(result)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,13 +108,23 @@ pub(super) struct TerminalGuard {
     requests: signals::Requests,
     #[cfg(windows)]
     input: Input,
+    #[cfg(windows)]
+    console_state: Option<hiewbie_windows_input::ConsoleState>,
+    #[cfg(windows)]
+    control: Option<hiewbie_windows_input::ConsoleControl>,
 }
 
 impl TerminalGuard {
     pub(super) fn enter(mouse: bool) -> io::Result<Self> {
         #[cfg(unix)]
         let requests = signals::Requests::register()?;
-        let mut guard = Self::enter_with(mouse, Mode::apply, || {
+        let mut guard = Self::new(Mode::apply);
+        #[cfg(windows)]
+        {
+            guard.control = Some(hiewbie_windows_input::ConsoleControl::register()?);
+            guard.console_state = Some(hiewbie_windows_input::ConsoleState::capture());
+        }
+        guard.activate(mouse, || {
             #[cfg(unix)]
             {
                 supports_keyboard_enhancement().unwrap_or(false)
@@ -130,16 +140,13 @@ impl TerminalGuard {
         #[cfg(windows)]
         {
             guard.input = Input::open();
+            guard.check_control()?;
         }
         Ok(guard)
     }
 
-    fn enter_with(
-        mouse: bool,
-        apply: fn(Mode, bool) -> io::Result<()>,
-        probe_keyboard: impl FnOnce() -> bool,
-    ) -> io::Result<Self> {
-        let mut guard = Self {
+    fn new(apply: fn(Mode, bool) -> io::Result<()>) -> Self {
+        Self {
             acquired: Vec::new(),
             apply,
             mouse_enabled: false,
@@ -148,7 +155,20 @@ impl TerminalGuard {
             requests: signals::Requests::default(),
             #[cfg(windows)]
             input: Input::default(),
-        };
+            #[cfg(windows)]
+            console_state: None,
+            #[cfg(windows)]
+            control: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn enter_with(
+        mouse: bool,
+        apply: fn(Mode, bool) -> io::Result<()>,
+        probe_keyboard: impl FnOnce() -> bool,
+    ) -> io::Result<Self> {
+        let mut guard = Self::new(apply);
         guard.activate(mouse, probe_keyboard)?;
         Ok(guard)
     }
@@ -212,7 +232,20 @@ impl TerminalGuard {
             }
         }
         #[cfg(windows)]
-        self.input.poll(timeout, report)
+        {
+            self.check_control()?;
+            let event = self.input.poll(timeout, report);
+            self.check_control()?;
+            event
+        }
+    }
+
+    #[cfg(windows)]
+    fn check_control(&self) -> io::Result<()> {
+        if let Some(control) = &self.control {
+            control.check()?;
+        }
+        Ok(())
     }
 
     pub(super) fn keyboard_transport(&self) -> &'static str {
@@ -334,6 +367,10 @@ impl TerminalGuard {
         // reached the terminal, so do not repeat it after a flush error.
         for mode in self.acquired.drain(..).rev() {
             first_error = first_error.and((self.apply)(mode, false));
+        }
+        #[cfg(windows)]
+        if let Some(console_state) = self.console_state.take() {
+            first_error = first_error.and(console_state.restore());
         }
         self.mouse_enabled = false;
         first_error

@@ -97,8 +97,13 @@ original diagnostic. Fault tests exercise each mode in the same acquisition
 and teardown path used by the editor.
 
 Mouse input is optional. On Unix the guard owns normal button and wheel
-tracking and SGR coordinates separately. On Windows the console input mode is
-restored before leaving raw mode. `Mouse = Off` bypasses acquisition.
+tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
+On Windows the guard captures the inherited input and output mode bits and the
+primary cursor before changing the console. After releasing its modes and
+leaving the alternate screen, it restores the captured bits and cursor size
+and visibility independently. Windows x64 ConPTY checks with echo and VT
+output initially disabled validated normal exit and startup macro failure.
+The macro failure retained its diagnostic and discarded a staged edit.
 
 On Unix, externally delivered SIGTSTP returns the terminal to the shell before
 stopping the process. SIGCONT resumes the current view and dialog, including
@@ -110,6 +115,19 @@ its final publication step completes before exit. Abort, SIGKILL, direct
 SIGSTOP, and terminal disconnection cannot provide the same restoration
 guarantee.
 
+On Windows, delivered `CTRL_C_EVENT` and `CTRL_BREAK_EVENT` request exit on
+the editor thread after terminal cleanup. The process retains the Windows
+control-event exit status. Ctrl+C delivered as a raw key remains an editor key.
+Windows x64 ConPTY checks delivered both events with Search open and verified
+the primary screen, inherited console flags and cursor, and unchanged source
+bytes. Console close, logoff, shutdown, and forced termination are outside
+this guarantee. [Windows console control handlers][Console control].
+
+In a separate Windows x64 ConPTY replay, resizing from 80x25 to 100x35 and
+then to 64x20 preserved the active Search text field, caret, and typed query.
+Confirming the query found the expected bytes. The source bytes and last-write
+time stayed the same.
+
 Byte-grid rendering is limited to the viewport and a 64 KiB read. Executable
 inspection uses the separate budgets in ADR 0004. Active search performs
 one bounded step per event iteration and remains cancellable. Normal redraws
@@ -119,6 +137,8 @@ Hex remains available for their complete bytes. Unknown, truncated, and
 unsupported states precede instruction text so an 80-column viewport retains
 the distinction. Parser and decoder budgets are specified in
 [ADR 0004](0004-analysis-backends.md).
+
+[Console control]: https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler
 
 ## Modifier input and fallback
 

@@ -194,6 +194,15 @@ This verifies the 12% underline and restoration on the primary console
 buffer, then exercises the native or ANSI path in the alternate buffer.
 Pair it with cell comparisons to verify the focus location and emulator
 rendering.
+
+From an attached Windows console, run the lifecycle failure regression to
+check inherited echo, VT output, cursor height and visibility, and the error
+diagnostic after the editor releases its modes.
+
+```powershell
+cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::lifecycle::tests::an_error_restores_the_inherited_windows_console
+```
+
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that
