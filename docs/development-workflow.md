@@ -248,6 +248,23 @@ ConPTY session. It uses the active screen and a generated temporary file.
 cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures
 ```
 
+Run the prompt regression inside a dedicated 80 by 25 Windows test console or
+ConPTY. The script replaces the clipboard with generated input and deletes its
+temporary fixtures after the run. Pass the built editor explicitly.
+
+```powershell
+powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 -Binary target/debug/hiewbie.exe -IsolatedConsole
+```
+
+The script reads the active console cells and sends native Windows key records.
+It exercises Ctrl+V, Alt+V, and Shift+Insert in CodePg, the string filter, the
+manifest path, and the Dword edit field. It verifies rejected clipboard controls,
+Help and history cancellation, the primary screen after quit, untouched bytes
+and timestamps, and the exact Dword save. The terminal runner must drain output
+while the test is active. The four cases passed in an 80 by 25 ConPTY on Windows
+Server Core build 20348.5499 with the x86_64 GNU build of editor commit
+`c20e82f`. The MSVC release evidence remains separate.
+
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that
