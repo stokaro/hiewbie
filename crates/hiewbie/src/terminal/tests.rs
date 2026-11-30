@@ -895,8 +895,18 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     assert!(prompt.lines().last().unwrap().contains("2Format"));
     key(&mut ui, KeyCode::F(2));
     assert!(screen(&mut ui, 80, 25).contains("Save full screen (UTF-8)"));
-    ui.reject_paste();
-    assert!(screen(&mut ui, 80, 25).contains("Paste rejected"));
+    let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert_eq!(limit, 4096);
+        Ok("café.txz".into())
+    }));
+    key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 80, 25).contains("café.txt"));
+    ui.paste("unsafe\nname");
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("Paste contains control characters"));
+    assert!(prompt.contains("café.txt"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, pending);
     assert!(ui.editor.is_editing());

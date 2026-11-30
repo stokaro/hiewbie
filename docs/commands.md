@@ -574,7 +574,10 @@ destination prompt. In the assembler, Alt+P captures the screen and Ctrl+P
 opens the patch preview. Enter with an empty path closes the prompt. Type a
 destination and press Enter to save. For an existing output, press Y to
 replace it or N to edit the path. Esc cancels. The source file and its aliases
-are refused as destinations.
+are refused as destinations. The path field supports the shared caret and
+editing keys. Page Down recalls successfully written paths. Recall fills the
+field, and Enter submits that path for the usual checks. Validated paste
+accepts Unicode path text as data.
 
 The default HIEW format writes only the body, including visible dialog cells.
 It omits the title, function-key row, scrollbar, and native cursor. It preserves
@@ -608,6 +611,7 @@ usual validation.
 | Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. |
 | Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. |
 | Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. |
+| Screen export path | History records only completed exports. Paste accepts Unicode paths up to 4,096 UTF-8 bytes. The overwrite confirmation accepts explicit key presses. |
 
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.

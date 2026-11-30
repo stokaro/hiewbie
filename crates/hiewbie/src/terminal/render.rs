@@ -21,7 +21,7 @@ use super::{
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
-const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
+pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
@@ -79,7 +79,7 @@ impl<S: ByteSource> Ui<S> {
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
         if let Some(prompt) = &self.screen_export {
-            prompt.render(frame, frame.area());
+            prompt.render(frame, frame.area(), &self.screen_history);
         }
     }
 

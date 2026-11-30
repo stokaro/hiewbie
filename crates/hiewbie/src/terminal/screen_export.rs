@@ -8,9 +8,10 @@ use ratatui::layout::Rect;
 use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 
+use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{PANEL, dialog_surface, render_input_field, row};
-use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text};
+use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
+use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character};
 
 const MAX_PATH_BYTES: usize = 4096;
 
@@ -99,7 +100,8 @@ fn snapshot_utf8(buffer: &Buffer) -> Result<String, &'static str> {
 pub(super) struct ScreenPrompt {
     snapshot: Snapshot,
     format: Format,
-    path: String,
+    path: Field<char>,
+    history: Option<HistoryMenu>,
     error: Option<String>,
     overwrite: Option<ScreenDestination>,
 }
@@ -118,28 +120,36 @@ impl ScreenPrompt {
         Self {
             snapshot,
             format: Format::default(),
-            path: String::new(),
+            path: Field::default(),
+            history: None,
             error: None,
             overwrite: None,
         }
     }
 
     fn functions(&self) -> &'static [Binding<()>] {
-        if self.overwrite.is_none() {
+        if self.overwrite.is_none() && self.history.is_none() {
             FORMAT_KEYS
         } else {
             &[]
         }
     }
 
-    pub(super) fn key(&mut self, key: KeyEvent) -> ScreenKey {
+    pub(super) fn key(&mut self, key: KeyEvent, paths: &History<String>) -> ScreenKey {
+        if self.history.is_some() {
+            if let Some(path) = paths.pick(&mut self.history, key) {
+                self.path.set(path.chars().collect());
+                self.error = None;
+            }
+            return ScreenKey::Continue;
+        }
         if key.code == KeyCode::Esc || super::is_control_char(key, 'c') {
             return ScreenKey::Cancel;
         }
-        if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-            return ScreenKey::Continue;
-        }
         if self.overwrite.is_some() {
+            if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+                return ScreenKey::Continue;
+            }
             match key.code {
                 KeyCode::Char('y' | 'Y') => return ScreenKey::Save,
                 KeyCode::Char('n' | 'N') => self.overwrite = None,
@@ -147,9 +157,19 @@ impl ScreenPrompt {
             }
             return ScreenKey::Continue;
         }
+        if self.path.edits(key) {
+            self.error = None;
+            return ScreenKey::Continue;
+        }
+        if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+            return ScreenKey::Continue;
+        }
         match key.code {
-            KeyCode::Enter if self.path.is_empty() => return ScreenKey::Cancel,
+            KeyCode::Enter if self.path.values().is_empty() => return ScreenKey::Cancel,
             KeyCode::Enter => return ScreenKey::Save,
+            KeyCode::PageDown if key.modifiers.is_empty() => {
+                self.history = paths.menu();
+            }
             _ if modal_keys::action(self.functions(), key).is_some() => {
                 self.format = match self.format {
                     Format::Hiew => Format::Utf8,
@@ -157,46 +177,61 @@ impl ScreenPrompt {
                 };
                 self.error = None;
             }
-            KeyCode::Backspace => {
-                self.path.pop();
-                self.error = None;
-            }
-            KeyCode::Char(ch)
-                if !ch.is_control() && self.path.len() + ch.len_utf8() <= MAX_PATH_BYTES =>
-            {
-                self.path.push(ch);
-                self.error = None;
+            KeyCode::Char(ch) if !unsafe_terminal_character(ch) => {
+                self.error = self
+                    .path
+                    .type_char(ch, MAX_PATH_BYTES)
+                    .err()
+                    .map(str::to_owned);
             }
             _ => {}
         }
         ScreenKey::Continue
     }
 
-    pub(super) fn reject_paste(&mut self) {
-        self.error = Some("Paste rejected. Type the path or press Esc.".into());
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        (self.history.is_none() && self.overwrite.is_none()).then_some(MAX_PATH_BYTES)
     }
 
-    pub(super) fn save(&mut self, source: &FileSource) -> Result<bool, SaveError> {
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Some(limit) = self.paste_limit() {
+            self.error = data
+                .and_then(|text| {
+                    check_paste(text, limit)?;
+                    self.path.put_text(text, limit)
+                })
+                .err()
+                .map(str::to_owned);
+        }
+    }
+
+    pub(super) fn save(
+        &mut self,
+        source: &FileSource,
+        paths: &mut History<String>,
+    ) -> Result<bool, SaveError> {
         let bytes = self
             .snapshot
             .bytes(self.format)
             .map_err(SaveError::Unsupported)?;
+        let path = self.path.text();
         if let Some(confirmed) = self.overwrite.take() {
             confirmed.write(bytes, true)?;
-            return Ok(true);
+        } else {
+            if path.is_empty() {
+                return Err(SaveError::Unsupported("enter an output file path"));
+            }
+            if path == "*" {
+                return Err(SaveError::Unsupported("Clipboard export is unavailable"));
+            }
+            let destination = ScreenDestination::prepare(source, Path::new(&path))?;
+            if destination.requires_confirmation() {
+                self.overwrite = Some(destination);
+                return Ok(false);
+            }
+            destination.write(bytes, false)?;
         }
-        if self.path.is_empty() {
-            return Err(SaveError::Unsupported("enter an output file path"));
-        }
-        if self.path == "*" {
-            return Err(SaveError::Unsupported("Clipboard export is unavailable"));
-        }
-        let destination = ScreenDestination::prepare(source, Path::new(&self.path))?;
-        if destination.requires_confirmation() {
-            self.overwrite = Some(destination);
-            return Ok(false);
-        }
-        destination.write(bytes, false)?;
+        paths.remember(path);
         Ok(true)
     }
 
@@ -204,7 +239,7 @@ impl ScreenPrompt {
         self.error = Some(escaped_text(&error.to_string()));
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, paths: &History<String>) {
         let title = match self.format {
             Format::Hiew => " Save screen (HIEW) ",
             Format::Utf8 => " Save full screen (UTF-8) ",
@@ -219,16 +254,20 @@ impl ScreenPrompt {
         }
         frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
-        render_input_field(frame, field, &self.path, true);
+        let caret = self.paste_limit().map(|_| self.path.caret());
+        render_edit_field(frame, field, &self.path.text(), caret, SELECTED, false);
         if body.height > 1 {
             let message = if self.overwrite.is_some() {
                 "File exists. Y replaces it / N edits the path / Esc cancels"
             } else {
                 self.error
                     .as_deref()
-                    .unwrap_or("Enter saves / F2 changes format / Esc cancels")
+                    .unwrap_or("Enter saves / F2 format / PgDn history / Esc cancels")
             };
             frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 1));
+        }
+        if let Some(menu) = &self.history {
+            paths.render(menu, frame, area, Clone::clone);
         }
     }
 }

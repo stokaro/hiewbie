@@ -60,8 +60,10 @@ The [H24 Windows observation](reference/hiew-8.63.md#h24-screen-export)
 records the original padded single-byte body with CRLF. [P] verifies the native
 default byte format in Text, Hex, and Decode, plus explicit full-frame UTF-8,
 resizing, modal capture, and overwrite confirmation. It also covers a pending
-Hex nibble through export, cancellation, read-only refusal, and source alias
-refusal with exact bytes and timestamps. [Web test] verifies a local
+Hex nibble and staged byte through export, path history, cancellation,
+read-only refusal, and source alias refusal with exact bytes and timestamps.
+The same replay checks Unicode paths, caret edits, explicit replace
+confirmation, and rejection of pasted terminal controls. [Web test] verifies a local
 screen download and Help fallback. The [older screen replay][Screen replay]
 records the former UTF-8 default. Clipboard behavior and non-CP437 OEM output
 remain outside the measured parity scope in [#35](https://github.com/stokaro/hiewbie/issues/35).

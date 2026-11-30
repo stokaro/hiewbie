@@ -2284,7 +2284,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
             session.fail("failed export created the missing directory")
         session.send(ESC, "Return from the failed export")
         session.send(b"\x10", "Capture again to check the reserved clipboard entry")
-        session.send(b"*\r", "Report unavailable clipboard output", expect_output=b"Clipboard export")
+        session.send(b"*\r", "Report unavailable clipboard output", expect_output=b"Clipboard")
         if (directory / "*").exists():
             session.fail("the clipboard entry was used as a file name")
         session.send(ESC, "Return from the clipboard diagnostic")
@@ -2319,7 +2319,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
 def screen_export_edit_state(binary: Path, directory: Path) -> None:
     directory.mkdir()
     source = directory / "source.bin"
-    snapshot = directory / "snapshot.txt"
+    snapshot = directory / "снимок.txt"
     read_only = directory / "readonly.txt"
     original = b"ABC"
     source.write_bytes(original)
@@ -2327,12 +2327,25 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
     read_only.write_bytes(b"keep this output")
     read_only.chmod(0o444)
     with PtySession(binary, source, "screen export during a pending Hex edit") as session:
-        session.send(F4 + F2 + F3 + b"A", "Enter only the high nibble of the first byte")
-        session.send(b"\x1bp", "Capture the pending nibble with Alt+P")
-        session.send(b"snapshot.txt\r", "Write only the screen snapshot", commit_path=snapshot)
+        def paste(data: bytes) -> bytes:
+            return b"\x1b[200~" + data + b"\x1b[201~"
+
+        session.send(F4 + F2 + F3 + b"44A", "Stage one byte and the next high nibble")
+        session.send(b"\x1bp", "Capture the dirty frame and pending nibble with Alt+P")
+        session.send(paste(b"ignored\r" + ESC + F9), "Reject pasted control characters",
+                     expect_output=b"contains cont")
+        session.expect_file(original, mtime_ns=mtime)
+        if (directory / "ignored").exists():
+            session.fail("pasted Enter submitted the path")
+
+        session.send(paste("снимок.txz".encode()), "Paste a Unicode path as field data")
+        if snapshot.exists():
+            session.fail("pasting a path wrote output")
+        session.send(LEFT + b"t\r", "Correct the extension at the caret and write the snapshot",
+                     commit_path=snapshot)
         saved = snapshot.read_bytes()
-        if len(saved) != 23 * 81 or b"A1 42 43" not in saved.split(b"\r\n")[0]:
-            session.fail("the frozen Hex frame did not include the pending high nibble")
+        if len(saved) != 23 * 81 or b"44 A2 43" not in saved.split(b"\r\n")[0]:
+            session.fail("the frozen frame omitted the staged byte or pending high nibble")
         session.expect_file(original, mtime_ns=mtime)
 
         session.send(b"\x10", "Capture again through Ctrl+P")
@@ -2342,14 +2355,26 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
             session.fail("the refused export changed the read-only destination")
         session.expect_file(original, mtime_ns=mtime)
 
-        session.send(b"\x10snapshot.txt\r", "Ask before replacing the earlier snapshot")
+        session.send(b"\x10draft.txt" + b"\x1b[6~", "Look up the prior successful path", expect_output=b"History")
+        session.send(ESC, "Cancel history without closing the export")
+        draft = directory / "draft.txt"
+        session.send(b"\r", "Save the preserved draft path", commit_path=draft)
+        if draft.read_bytes() != saved:
+            session.fail("history cancellation changed the captured frame")
+
+        session.send(b"\x10\x1b[6~" + DOWN + b"\r", "Recall the earlier Unicode path",
+                     expect_output="снимок.txt".encode())
+        session.send(b"\r", "Ask before replacing the recalled snapshot", expect_output=b"Y replaces")
+        session.send(paste(b"Y"), "Pasting Y does not confirm replacement", require_output=False)
         session.send(ESC, "Cancel replacement without completing the nibble")
         if snapshot.read_bytes() != saved:
             session.fail("canceling replacement changed the snapshot")
         session.expect_file(original, mtime_ns=mtime)
-        session.send(b"5", "Complete the same byte with its low nibble")
+        session.send(b"5", "Complete the pending byte with its low nibble")
+        session.send(b"\x1a", "Undo exactly the completed byte")
+        session.send(b"\x19", "Redo that byte before saving")
         session.send(F9, "Save the document explicitly", commit_path=source)
-        session.expect_file(b"\xa5BC")
+        session.expect_file(b"D\xa5C")
         session.send(F10, "Exit", expect_exit=True)
         session.finish()
 
@@ -2361,7 +2386,7 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return from the refused destination")
         session.send(F10, "Exit", expect_exit=True)
         session.finish()
-        session.expect_file(b"\xa5BC", mtime_ns=aliased_mtime)
+        session.expect_file(b"D\xa5C", mtime_ns=aliased_mtime)
         if not os.path.samefile(alias, source):
             session.fail("screen export replaced the source hard link")
 

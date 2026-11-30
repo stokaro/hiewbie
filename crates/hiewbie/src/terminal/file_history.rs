@@ -141,6 +141,7 @@ impl FileSession {
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);
+        next.screen_history = std::mem::take(&mut ui.screen_history);
         next.calculator.take_history_from(&mut ui.calculator);
         if let Some(index) = previous {
             self.recent[index].position.restore(&mut next);

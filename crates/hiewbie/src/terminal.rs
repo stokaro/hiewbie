@@ -489,7 +489,7 @@ fn run_session(
             }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
-                    match prompt.save(ui.editor.document().source()) {
+                    match prompt.save(ui.editor.document().source(), &mut ui.screen_history) {
                         Ok(true) => ui.screen_export = None,
                         Ok(false) => {}
                         Err(error) => prompt.report_failure(error),
@@ -907,6 +907,7 @@ struct Ui<S: ByteSource> {
     calculator: Calculator,
     prompt_histories: [History<String>; 4],
     search_history: History<search::SearchQuery>,
+    screen_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     dialog: Option<Dialog>,
@@ -965,6 +966,7 @@ impl<S: ByteSource> Ui<S> {
             calculator: Calculator::default(),
             prompt_histories: Default::default(),
             search_history: History::default(),
+            screen_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             dialog: None,
@@ -1278,20 +1280,26 @@ impl<S: ByteSource> Ui<S> {
         key: KeyEvent,
         read: impl FnOnce(usize) -> Result<String, &'static str>,
     ) -> bool {
-        if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
+        if self.save_display.is_some() || self.reopen_required {
             return false;
         }
-        let limit = match &self.dialog {
-            Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
-                Some(PROMPT_LIMIT)
+        let limit = if let Some(prompt) = &self.screen_export {
+            prompt.paste_limit()
+        } else {
+            match &self.dialog {
+                Some(Dialog::Input(prompt))
+                    if prompt.help.is_none() && prompt.history.is_none() =>
+                {
+                    Some(PROMPT_LIMIT)
+                }
+                Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
+                Some(Dialog::Calculator) if self.calculator.has_caret() => {
+                    Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
+                }
+                Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
+                Some(Dialog::Macro(panel)) => panel.paste_limit(),
+                _ => None,
             }
-            Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
-            Some(Dialog::Calculator) if self.calculator.has_caret() => {
-                Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
-            }
-            Some(Dialog::CommandIndex(index)) => Some(index.paste_limit()),
-            Some(Dialog::Macro(panel)) => panel.paste_limit(),
-            _ => None,
         };
         let Some(result) = clipboard::request(key, limit, read) else {
             return false;
@@ -1309,8 +1317,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.mouse_map.reset_block_clicks();
-        if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
+        if self.save_display.is_some() || self.reopen_required {
             self.reject_paste();
+            return;
+        }
+        if let Some(prompt) = &mut self.screen_export {
+            prompt.paste(data);
             return;
         }
         match &mut self.dialog {
@@ -1338,10 +1350,6 @@ impl<S: ByteSource> Ui<S> {
     fn reject_paste(&mut self) {
         self.mouse_map.reset_block_clicks();
         if self.save_display.is_some() || self.editor.block_transfer_position().is_some() {
-            return;
-        }
-        if let Some(prompt) = &mut self.screen_export {
-            prompt.reject_paste();
             return;
         }
         if matches!(self.dialog, Some(Dialog::PeChecksum(_))) {
@@ -1428,7 +1436,7 @@ impl<S: ByteSource> Ui<S> {
             return self.save_key(key);
         }
         if let Some(prompt) = &mut self.screen_export {
-            return match prompt.key(key) {
+            return match prompt.key(key, &self.screen_history) {
                 ScreenKey::Continue => UiAction::Continue,
                 ScreenKey::Cancel => {
                     self.screen_export = None;
