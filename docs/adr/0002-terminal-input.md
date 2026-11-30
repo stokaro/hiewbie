@@ -226,10 +226,11 @@ consume up to 32,768 UTF-16 code units and pass through the field's own UTF-8
 byte limit and control rules. A rejected frame consumes its remaining input
 through the closing delimiter. The Win32 clipboard shortcuts remain available.
 
-On Unix, the editor queries keyboard support inside the alternate screen.
-A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the
-left and right key edges. The editor restores its keyboard stack and stops
-focus reporting before leaving that screen. Command/Super is recognized
+On Unix, the editor queries keyboard support before entering the alternate
+screen and pushes its keyboard mode inside that screen. A terminal supporting
+the [Kitty keyboard protocol][kitty-keys] can report the left and right key
+edges. The editor restores its keyboard stack and stops focus reporting before
+leaving that screen. Command/Super is recognized
 without a HIEW function-key layer. The macOS Kitty probe confirmed delivery
 of Shift, Ctrl, Option, and Command edges. Kitty's injected Ctrl+Option
 opened the license in the native macOS editor. The PTY regression covers
@@ -237,6 +238,13 @@ press, release, focus loss, and keyboard-stack restoration. A user
 separately confirmed physical modifiers in their Windows console. Legacy
 VT sessions use F1
 then Tab for the layers.
+
+The iTerm2 3.7.9 keyboard mapper treats regular Command as a terminal modifier.
+The default-profile macOS trial with Kitty flags `5`, matching Codex, did not
+deliver Cmd+Up and Cmd+Down. The optional iTerm2 profile described in the README
+explicitly forwards these two combinations. The editor keeps its full Kitty
+key reporting for standalone modifier hints on supporting terminals.
+[iTerm2 keyboard mapper](https://github.com/gnachman/iTerm2/blob/v3.7.9/sources/Keyboard/iTermModernKeyMapper.swift)
 
 The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
 OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose

@@ -158,11 +158,13 @@ events. The report omits bracketed paste contents. See
 remaining gaps.
 
 On macOS, **Cmd+Up** and **Cmd+Down** are aliases for Ctrl+Home and Ctrl+End
-when the terminal forwards them. If iTerm2 uses those keys to scroll through
-history, run `python3 scripts/iterm2_cmd_arrows.py` from your preferred iTerm2
-profile. The installer adds a dynamic profile that sends the two keys to
-hiewbie while it is the foreground job. You can also select **hiewbie Cmd
-arrows** from the Profiles menu and switch back when you finish.
+when the terminal forwards them. iTerm2's regular Command modifier stays with
+the terminal unless a key mapping forwards it or the profile maps Command to
+Super. To forward just these two combinations, run
+`python3 scripts/iterm2_cmd_arrows.py` from your preferred iTerm2 profile. The
+installer adds a dynamic profile that forwards the two keys when hiewbie is
+the foreground job. You can also select **hiewbie Cmd arrows** from the
+Profiles menu and switch back when you finish.
 
 In Code edit mode, digits write bytes, Backspace cancels a pending digit or
 restores the previous byte and moves there, and vertical movement uses the byte
