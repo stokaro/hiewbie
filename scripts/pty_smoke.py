@@ -2743,6 +2743,17 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
             session.fail("focus reporting was not acquired and released exactly once")
 
 
+def macos_command_arrows(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "macOS Cmd arrows on a legacy VT") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[1;9B", "Cmd+Down goes to the last file byte", expect_output=b"3FF")
+        session.send(b"\x1b[1;9A", "Cmd+Up returns to the first file byte", expect_output=b"000")
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def tall_text_viewport(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "tall.txt"
@@ -4435,6 +4446,9 @@ def main() -> int:
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            if sys.platform == "darwin":
+                macos_command_arrows(binary, root / "macos-command-arrows")
+                print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
             terminal_key_report(binary, root / "key-report")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
