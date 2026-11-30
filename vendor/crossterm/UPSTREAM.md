@@ -23,3 +23,7 @@ otherwise identical closure to keep path-dependency builds warning-free.
 
 The default Unix Mio reader propagates terminal read errors and EOF. It
 continues to retry `Interrupted` and return to the poll loop on `WouldBlock`.
+
+Unix keyboard capability detection uses one two-second budget for the
+Kitty flags and terminal attributes replies. A flags-only reply enables
+the protocol even when the attributes reply is missing.

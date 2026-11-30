@@ -237,7 +237,7 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 | TERM-002 | Partial | [Input]: The macOS Kitty probe confirmed standalone modifier edges. Terminal.app and iTerm2 editor sessions remain to be qualified. |
 | TERM-003 | Partial | [P], [T]: Unix PTY exercises Code, headers, branch navigation, and editing. A Windows Server Core console replay injects native modifier records and checks the bar and license. Windows Terminal physical input coverage is pending. |
 | TERM-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| TERM-005 | Partial | [Input]: Kitty keyboard negotiation and restoration on Unix plus the legacy Help fallback. |
+| TERM-005 | Partial | [Input], [P]: Kitty keyboard negotiation and restoration on Unix plus the legacy Help fallback. Native PTY covers complete, flags-only, and missing negotiation replies under the same bounded startup behavior. The terminal application and multiplexer matrix remains open. |
 | TERM-006 | Partial | [T], [P]: Ordinary F-keys, modified editor commands, and a legacy PTY scenario for the modifier menu. The Windows console reader handles standalone modifier records. A user confirmed physical modifier keys on Windows. The full terminal, Option/Alt, and modified-key matrix remains pending. |
 | TERM-007 | Implemented | [Input], [README]: Fn/media-key conflicts and Ctrl fallbacks documented; no settings changed. |
 | TERM-008 | Partial | [T], [Input], [Commands]: The editor Help menu exposes modified F-key commands and license information through ordinary keys. Comprehensive command-menu access is pending. |

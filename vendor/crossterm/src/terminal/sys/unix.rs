@@ -217,7 +217,7 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
         poll_internal, read_internal, InternalEvent,
     };
     use std::io::Write;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     // This is the recommended method for testing support for the keyboard enhancement protocol.
     // We send a query for the flags supported by the terminal and then the primary device attributes
@@ -240,30 +240,27 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
         stdout.flush()?;
     }
 
-    loop {
-        match poll_internal(
-            Some(Duration::from_millis(2000)),
-            &KeyboardEnhancementFlagsFilter,
-        ) {
-            Ok(true) => {
-                match read_internal(&KeyboardEnhancementFlagsFilter) {
-                    Ok(InternalEvent::KeyboardEnhancementFlags(current_flags)) => {
-                        // Flush the PrimaryDeviceAttributes out of the event queue.
-                        read_internal(&PrimaryDeviceAttributesFilter).ok();
-                        return Ok(Some(current_flags));
-                    }
-                    _ => return Ok(None),
-                }
-            }
-            Ok(false) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "The keyboard enhancement status could not be read within a normal duration",
-                ));
-            }
-            Err(_) => {}
-        }
+    const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+    let start = Instant::now();
+    if !poll_internal(Some(REPLY_TIMEOUT), &KeyboardEnhancementFlagsFilter)? {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "The keyboard enhancement status could not be read within a normal duration",
+        ));
     }
+
+    let InternalEvent::KeyboardEnhancementFlags(flags) =
+        read_internal(&KeyboardEnhancementFlagsFilter)?
+    else {
+        return Ok(None);
+    };
+    // A valid flags reply is sufficient. A transport may drop the second
+    // reply, so waiting for it shares the original negotiation deadline.
+    let remaining = REPLY_TIMEOUT.saturating_sub(start.elapsed());
+    if poll_internal(Some(remaining), &PrimaryDeviceAttributesFilter)? {
+        read_internal(&PrimaryDeviceAttributesFilter)?;
+    }
+    Ok(Some(flags))
 }
 
 /// execute tput with the given argument and parse

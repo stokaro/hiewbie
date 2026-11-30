@@ -211,6 +211,7 @@ class PtySession:
         editor_options: tuple[str, ...] = (),
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
+        answer_device_attributes: bool = True,
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
     ) -> None:
@@ -224,6 +225,7 @@ class PtySession:
         self.editor_options = editor_options
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
+        self.answer_device_attributes = answer_device_attributes
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
@@ -365,7 +367,7 @@ class PtySession:
                 and b"\x1b[?u\x1b[c" in self.output
             ):
                 self.keyboard_query_answered = True
-                reply = b"\x1b[?62;52;c"
+                reply = b"\x1b[?62;52;c" if self.answer_device_attributes else b""
                 if self.kitty_keyboard:
                     reply = b"\x1b[?0u" + reply
                 os.write(self.master, reply)
@@ -2339,7 +2341,7 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
     def wire(sequence: bytes) -> bytes:
         return b"VT bytes " + sequence.hex(" ").upper().encode("ascii")
 
-    for kitty in (True, False):
+    for kitty, answer_attributes in ((True, True), (True, False), (False, False)):
         with PtySession(
             binary,
             path,
@@ -2348,6 +2350,7 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             editor_options=("--key-report",),
             kitty_keyboard=kitty,
             answer_keyboard_query=kitty,
+            answer_device_attributes=answer_attributes,
         ) as session:
             expected_transport = b"Kitty (CSI-u)" if kitty else b"legacy VT"
             if expected_transport not in session.output:

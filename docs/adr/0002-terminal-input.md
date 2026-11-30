@@ -238,9 +238,12 @@ The locked event decoder retains an incomplete CSI sequence starting with
 Esc plus `[` until it can finish decoding it. A bare Esc may already have
 been delivered if its bytes arrive before a later character on legacy VT.
 A received Kitty event preserves its reported press, repeat or release.
-Absent responses to keyboard negotiation time out in the locked decoder's
-two-second window and fall back to legacy VT. The report shows the events the
-editor receives, plus the original bytes of reportable Unix shortcuts.
+Unix keyboard negotiation gives the Kitty flags and terminal attributes
+replies a shared two-second budget. A valid flags reply enables Kitty even
+if the transport drops the attributes reply. An attributes-only reply or a
+timeout with no flags leaves the terminal in legacy VT. The PTY diagnostic
+replays complete, flags-only, and missing replies. The report shows the
+events the editor receives and the original bytes of reportable shortcuts.
 
 ## Unresolved terminal work
 
