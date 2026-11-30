@@ -153,6 +153,7 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking);
         match id {
+            "edit.open-integer" | "edit.write-integer" => self.integer_edit_unavailable(),
             "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
             "edit.begin" if editing => Some("An edit transaction is already active"),
             "edit.begin" | "edit.insert-fill" | "block.delete" | "block.copy" | "block.move"
@@ -169,7 +170,6 @@ impl<S: ByteSource> Ui<S> {
             | "edit.delete-bytes"
             | "edit.truncate"
             | "edit.discard"
-            | "edit.write-integer"
             | "file.save"
                 if !editing =>
             {
@@ -300,6 +300,8 @@ impl<S: ByteSource> Ui<S> {
                 Command::DiscardEdit
                     | Command::RestoreByte
                     | Command::RestorePreviousByte
+                    | Command::OpenIntegerEdit(_)
+                    | Command::WriteInteger { .. }
                     | Command::ExportScreen
                     | Command::OpenCalculator
                     | Command::ViewControl(ViewControl::Help | ViewControl::Insert)

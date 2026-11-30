@@ -112,7 +112,9 @@ pub struct IntegerTarget {
 }
 
 impl<S: ByteSource> Editor<S> {
-    fn require_integer_edit(&self) -> Result<(), Error> {
+    /// Check whether the current transaction can open or apply an integer edit.
+    /// The selected range and value are validated separately.
+    pub fn check_integer_edit(&self) -> Result<(), Error> {
         self.require_editing()?;
         if self.mode != ViewMode::Hex {
             return Err(Error::InvalidInteger(
@@ -124,7 +126,7 @@ impl<S: ByteSource> Editor<S> {
 
     /// Read the complete value from the current logical document.
     pub fn read_integer(&mut self, target: IntegerTarget) -> Result<u64, Error> {
-        self.require_integer_edit()?;
+        self.check_integer_edit()?;
         self.read_fixed_integer(target)
     }
 
@@ -168,7 +170,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub(super) fn write_integer(&mut self, target: IntegerTarget, value: u64) -> Result<(), Error> {
-        self.require_integer_edit()?;
+        self.check_integer_edit()?;
         if value > target.width.maximum() {
             return Err(Error::InvalidInteger(
                 "value does not fit the selected width",

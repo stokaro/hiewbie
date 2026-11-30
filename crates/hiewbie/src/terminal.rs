@@ -1183,6 +1183,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::ViewControl(_)
                 | Command::OpenAssembly
                 | Command::OpenIntegerEdit(_)
+                | Command::WriteInteger { .. }
                 | Command::NopInstruction
                 | Command::ExportScreen
                 | Command::OpenExtensions
@@ -1200,6 +1201,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let previous_mode = self.editor.mode();
         let previous_len = self.editor.document().len();
+        let previous_generation = self.editor.document().generation();
         Ok(match self.editor.dispatch(command)? {
             Effect::None => {
                 if previous_mode != self.editor.mode() {
@@ -1210,6 +1212,12 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if command == Command::NopInstruction {
                     self.clear_hex_entry();
+                }
+                if matches!(command, Command::WriteInteger { .. })
+                    && self.editor.document().generation() != previous_generation
+                {
+                    self.clear_hex_entry();
+                    self.hint("Integer edit applied; F9 saves; Esc discards");
                 }
                 if matches!(command, Command::FindReferences | Command::NextReference) {
                     self.scan_position = self.editor.reference_scan_position();

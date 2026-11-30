@@ -7242,6 +7242,157 @@ fn command_index_view_controls_report_context_and_keep_pending_input() {
 }
 
 #[test]
+fn integer_catalog_uses_the_same_transaction_guard_as_dispatch_and_help() {
+    let original = b"ABCDEFGH";
+    for (mode, editing, read_only, reason) in [
+        (
+            ViewMode::Hex,
+            false,
+            false,
+            "begin an edit transaction first",
+        ),
+        (ViewMode::Hex, false, true, "the document is open read-only"),
+        (
+            ViewMode::Text,
+            true,
+            false,
+            "integer editors are available in Hex edit",
+        ),
+        (
+            ViewMode::Code,
+            true,
+            false,
+            "integer editors are available in Hex edit",
+        ),
+    ] {
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(original.to_vec())),
+            read_only,
+        );
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+        if editing {
+            editor.dispatch(Command::BeginEdit).unwrap();
+        }
+        let mut terminal = Ui::new(editor, "numeric fixture".into());
+        for (id, arguments) in [
+            (
+                "edit.open-integer",
+                serde_json::json!({"editor": "byte-bits"}),
+            ),
+            (
+                "edit.write-integer",
+                serde_json::json!({
+                    "offset": 0, "width": "byte", "order": "little", "value": 0
+                }),
+            ),
+        ] {
+            let error = terminal
+                .editor
+                .dispatch_named(id, arguments.as_object().unwrap())
+                .unwrap_err();
+            assert_eq!(error.to_string(), reason, "{id} in {mode:?}");
+            index_command(&mut terminal, id);
+            let frame = screen(&mut terminal, 100, 25);
+            assert!(frame.contains(reason), "{id} in {mode:?}: {frame}");
+            assert!(!frame.contains("(required)"), "{id} in {mode:?}");
+            key(&mut terminal, KeyCode::Esc);
+            key(&mut terminal, KeyCode::Esc);
+            assert_eq!(bytes(&mut terminal), original);
+            assert_eq!(terminal.editor.document().generation(), 0);
+        }
+        if mode == ViewMode::Code {
+            plain_command_menu(&mut terminal);
+            assert!(screen(&mut terminal, 100, 40).contains(reason));
+            key(&mut terminal, KeyCode::Esc);
+            key(&mut terminal, KeyCode::Esc);
+            key(&mut terminal, KeyCode::F(4));
+            assert!(screen(&mut terminal, 100, 25).contains(reason));
+        }
+    }
+}
+
+#[test]
+fn integer_catalog_and_shortcuts_preserve_the_pending_digit_until_a_write() {
+    let original = b"ABCDEFGH";
+    let mut physical = ui(original);
+    let mut catalog = ui(original);
+    for terminal in [&mut physical, &mut catalog] {
+        key(terminal, KeyCode::F(3));
+        type_text(terminal, "A");
+    }
+
+    for (slot, modifiers, kind) in [
+        (4, KeyModifiers::NONE, "byte-bits"),
+        (5, KeyModifiers::NONE, "word-bits"),
+        (6, KeyModifiers::NONE, "dword-bits"),
+        (3, KeyModifiers::ALT, "dword-value"),
+        (4, KeyModifiers::ALT, "qword-value"),
+    ] {
+        physical.key(KeyEvent::new(KeyCode::F(slot), modifiers));
+        index_command(&mut catalog, "edit.open-integer");
+        control(&mut catalog, KeyCode::Char('u'));
+        catalog.paste(&format!(r#"{{"editor":"{kind}"}}"#));
+        key(&mut catalog, KeyCode::Enter);
+        assert!(matches!(catalog.dialog, Some(Dialog::Integer(_))), "{kind}");
+        assert_eq!(screen(&mut catalog, 80, 25), screen(&mut physical, 80, 25));
+        for terminal in [&mut physical, &mut catalog] {
+            key(terminal, KeyCode::Esc);
+            assert_eq!(terminal.pending_nibble, Some(10));
+            assert_eq!(terminal.editor.document().generation(), 0);
+            assert_eq!(bytes(terminal), original);
+        }
+    }
+
+    index_command(&mut catalog, "edit.write-integer");
+    control(&mut catalog, KeyCode::Char('u'));
+    catalog.paste(r#"{"offset":0,"width":"byte","order":"little","value":256}"#);
+    key(&mut catalog, KeyCode::Enter);
+    assert!(screen(&mut catalog, 100, 25).contains("value does not fit the selected width"));
+    assert_eq!(catalog.pending_nibble, Some(10));
+    assert_eq!(catalog.editor.document().generation(), 0);
+    assert_eq!(bytes(&mut catalog), original);
+
+    control(&mut catalog, KeyCode::Char('u'));
+    catalog.paste(r#"{"offset":0,"width":"byte","order":"little","value":65}"#);
+    key(&mut catalog, KeyCode::Enter);
+    assert_eq!(catalog.pending_nibble, Some(10));
+    assert_eq!(catalog.editor.document().generation(), 0);
+
+    index_command(&mut catalog, "edit.write-integer");
+    control(&mut catalog, KeyCode::Char('u'));
+    catalog.paste(r#"{"offset":0,"width":"byte","order":"little","value":193}"#);
+    key(&mut catalog, KeyCode::Enter);
+    key(&mut physical, KeyCode::F(4));
+    key(&mut physical, KeyCode::F(2));
+    key(&mut physical, KeyCode::Enter);
+    let mut headless = ui(original).editor;
+    headless.dispatch(Command::BeginEdit).unwrap();
+    headless
+        .dispatch_named(
+            "edit.write-integer",
+            serde_json::json!({
+                "offset": 0, "width": "byte", "order": "little", "value": 193
+            })
+            .as_object()
+            .unwrap(),
+        )
+        .unwrap();
+    for terminal in [&mut physical, &mut catalog] {
+        assert_eq!(terminal.pending_nibble, None);
+        assert!(terminal.dialog.is_none());
+        assert!(terminal.editor.is_editing());
+        assert_eq!(
+            terminal.editor.document().generation(),
+            headless.document().generation()
+        );
+        assert_eq!(terminal.editor.cursor(), headless.cursor());
+        assert_eq!(bytes(terminal), b"\xC1BCDEFGH");
+        control(terminal, KeyCode::Char('z'));
+        assert_eq!(bytes(terminal), original);
+    }
+}
+
+#[test]
 fn command_index_validates_arguments_and_matches_keyboard_editing() {
     let mut menu = ui(b"ABCD");
     let mut shortcut = ui(b"ABCD");

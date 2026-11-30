@@ -2048,6 +2048,15 @@ def named_command_index(binary: Path, directory: Path) -> None:
             session.fail("the catalog exported its overlay instead of the same Hex viewport")
         session.send(F1 + b"\t/", "Open the catalog through the modifier menu", expect_output=b"Commands")
         session.send(b"edit.begin\r", "Start an edit through the catalog", expect_output=b"EDITMODE")
+        session.send(b"A", "Enter the first Hex digit")
+        session.send(
+            F1 + b'/edit.open-integer\r\x15\x1b[200~{"editor":"byte-bits"}\x1b[201~\r',
+            "Open the bit editor from the catalog with a pending Hex digit",
+            expect_output=b"\x1b[12;17H",
+        )
+        session.send(ESC, "Cancel the bit editor", expect_output=b"\x1b[2;15H")
+        session.send(b"5", "Complete the same Hex byte")
+        session.expect_file(FIXTURE_BYTES)
         session.send(F1 + b"/navigate.goto\r", "Open named Goto", expect_output=b"(required)")
         session.send(b"\r", "Reject a missing offset", expect_output=b"missing")
         session.send(
@@ -2073,6 +2082,7 @@ def named_command_index(binary: Path, directory: Path) -> None:
         session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
         expected = bytearray(FIXTURE_BYTES)
+        expected[0] = 0xA5
         expected[3] = 0xFE
         session.expect_file(bytes(expected))
 

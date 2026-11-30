@@ -244,6 +244,18 @@ impl IntegerChoice {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn integer_edit_unavailable(&self) -> Option<&'static str> {
+        use hiewbie_core::Error;
+
+        match self.editor.check_integer_edit() {
+            Ok(()) => None,
+            Err(Error::ReadOnly) => Some("the document is open read-only"),
+            Err(Error::NotEditing) => Some("begin an edit transaction first"),
+            Err(Error::InvalidInteger(reason)) => Some(reason),
+            Err(_) => Some("integer editing is unavailable"),
+        }
+    }
+
     pub(super) fn integer_key(&mut self, mut input: Box<IntegerPanel>, key: KeyEvent) -> UiAction {
         let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         let history_index = input.history_index();
@@ -268,13 +280,12 @@ impl<S: ByteSource> Ui<S> {
             || (key.modifiers.is_empty() && key.code == KeyCode::Enter)
             || is_control_char(key, 's')
         {
-            let version = self.editor.document().generation();
             let value = match &input.draft {
                 Draft::Bits { value, .. } => Ok(*value),
                 Draft::Value(field) => input.target.width.parse(&field.text()),
             };
             let result = value.and_then(|value| {
-                self.editor.dispatch(Command::WriteInteger {
+                self.dispatch_checked(Command::WriteInteger {
                     target: input.target,
                     value,
                 })
@@ -285,10 +296,6 @@ impl<S: ByteSource> Ui<S> {
                         && let Some(index) = history_index
                     {
                         field.remember(&mut self.integer_value_histories[index]);
-                    }
-                    if self.editor.document().generation() != version {
-                        self.clear_hex_entry();
-                        self.hint("Integer edit applied; F9 saves; Esc discards");
                     }
                     return UiAction::Continue;
                 }

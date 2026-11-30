@@ -371,6 +371,10 @@ The catalog and function-key resolver use the same frontend commands for
 Help, mode selection, interactive Goto and Search, headers and decoder
 controls, the insert prompt, Quit, and Text presentation controls. Editor
 state determines availability before the terminal performs the interaction.
+Numeric editing uses the editor's transaction guard in the catalog and the
+function-key resolver. A numeric field and a named integer write use the same
+native dispatch. It clears a pending Hex digit only after a change to the
+document generation.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and

@@ -227,6 +227,12 @@ impl<S: ByteSource> Ui<S> {
         binding
     }
 
+    fn integer_binding(&self, label: &'static str, editor: IntegerEditor) -> Binding {
+        let mut binding = Binding::command(label, Command::OpenIntegerEdit(editor));
+        binding.unavailable = self.integer_edit_unavailable();
+        binding
+    }
+
     fn document_binding(&self, slot: u8) -> Option<Binding> {
         use Action::*;
 
@@ -332,12 +338,7 @@ impl<S: ByteSource> Ui<S> {
                     5 => ("Word", IntegerEditor::WordBits),
                     _ => ("Dword", IntegerEditor::DwordBits),
                 };
-                let binding = Binding::command(label, Command::OpenIntegerEdit(editor));
-                if mode == ViewMode::Hex {
-                    binding
-                } else {
-                    binding.disabled("Available in Hex edit mode")
-                }
+                self.integer_binding(label, editor)
             }
             7 if mode != ViewMode::Text => {
                 Binding::unavailable("Crypt", "Block encryption is not implemented here")
@@ -442,7 +443,7 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     ("Qword", IntegerEditor::QwordValue)
                 };
-                Binding::command(label, Command::OpenIntegerEdit(editor))
+                self.integer_binding(label, editor)
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 9) if self.code_navigation() => {

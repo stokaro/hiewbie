@@ -311,6 +311,10 @@ the shipped editor, command discovery, and full extension points.
 The [integer tests][Integer tests] and [native replay][Integer replay] cover
 checked field widths, byte orders, source-read failure, one-step undo/redo,
 and exact saved bytes for the `EDIT-005`, `EDIT-008`, and `EDIT-009` subsets.
+For `UI-005`, `UI-010`, and `KEY-002`, the [native tests][T] compare catalog
+availability and numeric writes with the function keys and editor dispatch.
+The generated [PTY scenario][P] cancels a named bit editor and completes
+the pending Hex byte before saving.
 General block/device behavior and paired original-runtime evidence remain open.
 
 [C]: ../crates/hiewbie-core/src/tests.rs
