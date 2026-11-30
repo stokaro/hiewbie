@@ -11,7 +11,9 @@ use ratatui::widgets::Paragraph;
 use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
-use super::{KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character};
+use super::{
+    Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character,
+};
 
 const MAX_PATH_BYTES: usize = 4096;
 
@@ -104,6 +106,7 @@ pub(super) struct ScreenPrompt {
     history: Option<HistoryMenu>,
     error: Option<String>,
     overwrite: Option<ScreenDestination>,
+    help: Option<Help>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -113,7 +116,18 @@ pub(super) enum ScreenKey {
     Save,
 }
 
-const FORMAT_KEYS: &[Binding<()>] = &[Binding::new(2, "Format", ())];
+#[derive(Clone, Copy)]
+enum ScreenCommand {
+    Help,
+    Format,
+}
+
+const HELP_KEY: Binding<ScreenCommand> = Binding::new(1, "Help", ScreenCommand::Help);
+const FORMAT_KEYS: &[Binding<ScreenCommand>] = &[
+    HELP_KEY,
+    Binding::new(2, "Format", ScreenCommand::Format)
+        .documented("Choose the HIEW body or the full UTF-8 screen"),
+];
 
 impl ScreenPrompt {
     pub(super) fn new(snapshot: Snapshot) -> Self {
@@ -124,18 +138,24 @@ impl ScreenPrompt {
             history: None,
             error: None,
             overwrite: None,
+            help: None,
         }
     }
 
-    fn functions(&self) -> &'static [Binding<()>] {
-        if self.overwrite.is_none() && self.history.is_none() {
-            FORMAT_KEYS
-        } else {
+    fn functions(&self) -> &'static [Binding<ScreenCommand>] {
+        if self.help.is_some() || self.history.is_some() {
             &[]
+        } else if self.overwrite.is_some() {
+            &[HELP_KEY]
+        } else {
+            FORMAT_KEYS
         }
     }
 
     pub(super) fn key(&mut self, key: KeyEvent, paths: &History<String>) -> ScreenKey {
+        let Some(key) = Help::route_key(&mut self.help, key) else {
+            return ScreenKey::Continue;
+        };
         if self.history.is_some() {
             if let Some(path) = paths.pick(&mut self.history, key) {
                 self.path.set(path.chars().collect());
@@ -145,6 +165,26 @@ impl ScreenPrompt {
         }
         if key.code == KeyCode::Esc || super::is_control_char(key, 'c') {
             return ScreenKey::Cancel;
+        }
+        if let Some(Ok(command)) = modal_keys::action(self.functions(), key) {
+            match command {
+                ScreenCommand::Help => {
+                    let topic = if self.overwrite.is_some() {
+                        HelpTopic::ScreenReplace
+                    } else {
+                        HelpTopic::ScreenExport
+                    };
+                    self.help = Some(Help::new(topic).with_bindings(self.functions()));
+                }
+                ScreenCommand::Format => {
+                    self.format = match self.format {
+                        Format::Hiew => Format::Utf8,
+                        Format::Utf8 => Format::Hiew,
+                    };
+                    self.error = None;
+                }
+            }
+            return ScreenKey::Continue;
         }
         if self.overwrite.is_some() {
             if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
@@ -170,13 +210,6 @@ impl ScreenPrompt {
             KeyCode::PageDown if key.modifiers.is_empty() => {
                 self.history = paths.menu();
             }
-            _ if modal_keys::action(self.functions(), key).is_some() => {
-                self.format = match self.format {
-                    Format::Hiew => Format::Utf8,
-                    Format::Utf8 => Format::Hiew,
-                };
-                self.error = None;
-            }
             KeyCode::Char(ch) if !unsafe_terminal_character(ch) => {
                 self.error = self
                     .path
@@ -190,7 +223,8 @@ impl ScreenPrompt {
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        (self.history.is_none() && self.overwrite.is_none()).then_some(MAX_PATH_BYTES)
+        (self.help.is_none() && self.history.is_none() && self.overwrite.is_none())
+            .then_some(MAX_PATH_BYTES)
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
@@ -267,7 +301,7 @@ impl ScreenPrompt {
         self.error = Some(escaped_text(&error.to_string()));
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, paths: &History<String>) {
+    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, paths: &History<String>) {
         let title = match self.format {
             Format::Hiew => " Save screen (HIEW) ",
             Format::Utf8 => " Save full screen (UTF-8) ",
@@ -299,6 +333,9 @@ impl ScreenPrompt {
         }
         if let Some(menu) = &self.history {
             paths.render(menu, frame, area, Clone::clone);
+        }
+        if let Some(help) = &mut self.help {
+            help.render(frame, area);
         }
     }
 }

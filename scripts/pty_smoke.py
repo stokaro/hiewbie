@@ -77,6 +77,7 @@ BACKSPACE = b"\x7f"
 CTRL_E = b"\x05"
 CTRL_G = b"\x07"
 CTRL_S = b"\x13"
+CTRL_T = b"\x14"
 CTRL_U = b"\x15"
 PASTE = b"\x1b[200~AA\x13\x1b[20~\x1bZZ\x1b[201~"
 
@@ -1607,10 +1608,15 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
         session.send(alt_f2, "Open FilBlk again", expect_output=b"Hex:")
-        session.send(F7, "Open the pattern assembler", expect_output=b"CodeSize: 16")
+        session.send(F1, "Open Fill Help", expect_output=b"[Fill block]")
+        session.send(b" ", "Run the assembler from Help", expect_output=b"CodeSize: 16")
         session.send(b"\x1b[200~NP\x1b[201~", "Paste the nested assembly draft")
         session.send(LEFT + b"O\r", "Insert the missing letter and append one NOP")
-        session.send(b"draft" + b"\x1b[6~", "Open nested assembly history", expect_output=b"History")
+        session.send(b"draft", "Edit the nested assembly draft")
+        session.send(F1, "Open nested field Help", expect_output=b"[Fill assembler]")
+        session.send(bracketed_paste(b"\r" + F9), "Ignore pasted commands while Help owns input", require_output=False)
+        session.send(ESC, "Return to the nested assembly draft")
+        session.send(PAGE_DOWN, "Open nested assembly history", expect_output=b"History")
         session.send(ESC, "Cancel history and keep the assembly draft")
         session.send(ESC, "Return from assembly to the fill form")
         session.send(b"\x1b[200~AB\x1b[201~", "Paste byte AB into the Hex pattern")
@@ -1752,7 +1758,7 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(ESC, "Cancel the reviewed import")
         session.expect_file(b"abcd", mtime_ns=original_time)
 
-        session.send(get_block + bracketed_paste(b"source.bix") + LEFT + b"n\r", "Correct the import path at the caret")
+        session.send(get_block + bracketed_paste(b"source.bn") + LEFT + CTRL_T + b"i\r", "Insert into the path without changing block placement")
         session.send(bracketed_paste("界".encode()), "Reject non-ASCII numeric paste", expect_output=b"ASCII")
         session.send(bracketed_paste(b"1") + b"\r" + bracketed_paste(b"2") + b"\r", "Review the pasted offset and length", expect_output=b"00000002")
         session.send(bracketed_paste(b"\r"), "Keep the reviewed import unconfirmed", require_output=False)
@@ -1765,7 +1771,7 @@ def block_import(binary: Path, directory: Path) -> None:
         session.expect_file(b"aXYd")
 
         session.send(get_block, "Open GetBlk for insertion", expect_output=b"Read block")
-        session.send(b"\x1b[2~", "Select insertion placement", expect_output=b"Insert")
+        session.send(b"\x02", "Select insertion placement without Insert", expect_output=b"Insert")
         for label in ("path", "offset", "length"):
             session.send(PAGE_DOWN, f"Open the import {label} history", expect_output=b"History")
             session.send(b"\r", f"Recall the import {label}")
@@ -2554,7 +2560,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(F4 + F2, "Select Hex")
         session.send(F5 + b"8\r", "Remember an accepted Goto")
         session.send(F5 + b"1234", "First typing replaces the remembered value")
-        session.send(LEFT * 2 + insert + b"A", "Insert at the middle of Goto")
+        session.send(LEFT * 2 + CTRL_T + b"A", "Insert in Goto without an Insert key")
         session.send(b"\x1b[1;5F", "Trim the Goto suffix")
         session.send(page_down, "Open Goto History", expect_output=b"History")
         session.send(ESC, "Cancel History and keep the draft")
@@ -2627,7 +2633,8 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         utf8 = directory / "full.txt"
         session.send(b"\x10", "Capture again with Ctrl+P")
-        session.send(F2, "Choose the full UTF-8 frame explicitly", expect_output=b"(UTF-8)")
+        session.send(F1, "Open screen export Help", expect_output=b"[Save screen]")
+        session.send(b" ", "Choose the full UTF-8 frame from Help", expect_output=b"(UTF-8)")
         session.send(b"full.txt\r", "Save the full frame", commit_path=utf8)
         rows = utf8.read_text(encoding="utf-8").split("\n")
         if (len(rows) != 31 or rows[-1] or any(len(row) != 100 for row in rows[:-1])
@@ -2687,6 +2694,29 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def screen_export_nested_caret(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "nested.bin"
+    path.write_bytes(b"ABCD")
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "screen export over a Goto draft") as session:
+        session.send(F5 + b"1", "Type a Goto value")
+        session.send(b"\x10", "Capture Goto", expect_output=b"Save screen (HIEW)")
+        session.send(b"draft.txt", "Type the destination draft")
+        before = len(session.output)
+        session.send(F1, "Open screen export Help", expect_output=b"[Save screen]")
+        visibility = CURSOR_VISIBILITY.findall(session.output[before:])
+        if not visibility or visibility[-1] != b"\x1b[?25l":
+            session.fail("a lower dialog left its caret visible while screen Help had focus")
+        session.send(ESC, "Return to the destination field", expect_output=b"draft.txt")
+        session.send(ESC, "Return to the Goto draft")
+        session.send(ESC + ESC, "Cancel Goto and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"ABCD", mtime_ns=mtime)
+    if (directory / "draft.txt").exists():
+        raise AssertionError("canceling nested screen export created its destination")
 
 
 def screen_export_edit_state(binary: Path, directory: Path) -> None:
@@ -3729,6 +3759,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
+            screen_export_nested_caret(binary, root / "screen-nested-caret")
+            print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only or aliased destinations")
             prompt_fields(binary, root / "prompt-fields")

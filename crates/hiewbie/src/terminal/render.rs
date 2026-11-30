@@ -281,7 +281,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
-        if let Some(prompt) = &self.screen_export {
+        if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
     }
@@ -986,6 +986,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render_functions(frame, area, self.patch_export_in_progress);
             return;
         }
+        if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {
+            input.render_functions(frame, area, self.editor.block_assembly_mode().is_some());
+            return;
+        }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
@@ -1041,7 +1045,6 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match self.dialog.as_ref() {
                 Some(Dialog::Extensions(_)) => Some([""; 10]),
-                Some(Dialog::Fill(input)) => Some(input.function_labels()),
                 Some(Dialog::Analysis(dialog))
                     if dialog.page == super::AnalysisPage::Overview
                         && self

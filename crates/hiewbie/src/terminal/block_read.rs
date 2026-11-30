@@ -111,7 +111,7 @@ impl BlockRead {
         } else {
             (
                 "  Hex offset and length | Blank length reads to EOF".into(),
-                "  Insert placement | Ctrl+Insert typing mode | Tab field",
+                "  Ins/Ctrl+B placement | Ctrl+T typing mode | Tab field",
             )
         };
         for (index, label) in [
@@ -199,7 +199,8 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Up, KeyModifiers::NONE) | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
                     form.focus = (form.focus + 2) % 3;
                 }
-                (KeyCode::Insert, KeyModifiers::NONE) => {
+                (KeyCode::Insert, KeyModifiers::NONE)
+                | (KeyCode::Char('b' | 'B'), KeyModifiers::CONTROL) => {
                     form.placement = match form.placement {
                         BlockPlacement::Overwrite => BlockPlacement::Insert,
                         BlockPlacement::Insert => BlockPlacement::Overwrite,

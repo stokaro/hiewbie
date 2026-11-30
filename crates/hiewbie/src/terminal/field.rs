@@ -14,6 +14,10 @@ use super::{escaped_text, is_control_char, unsafe_terminal_character};
 const HISTORY_LIMIT: usize = 32;
 const HISTORY_VISIBLE: usize = 7;
 
+pub(super) fn toggles_insert(key: KeyEvent) -> bool {
+    (key.code, key.modifiers) == (KeyCode::Insert, KeyModifiers::NONE) || is_control_char(key, 't')
+}
+
 #[derive(Clone)]
 pub(super) struct Field<T> {
     values: Vec<T>,
@@ -84,7 +88,7 @@ impl<T> Field<T> {
                     self.values.remove(self.caret);
                 }
             }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
+            _ if toggles_insert(key) => self.insert = !self.insert,
             (KeyCode::PageUp, KeyModifiers::NONE) => self.reset(Vec::new(), 0),
             (KeyCode::End, KeyModifiers::CONTROL)
             | (KeyCode::Char('x' | 'X'), KeyModifiers::ALT) => self.values.truncate(self.caret),

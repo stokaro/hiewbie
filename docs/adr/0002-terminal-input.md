@@ -201,6 +201,14 @@ VT sessions use F1
 then Tab for the layers. Broader terminal and multiplexer coverage remains
 open.
 
+Use Ctrl+T to switch typing between insertion and overwrite in native text and
+pattern fields when the keyboard lacks Insert. This is a field command. In
+Read block, Ctrl+B or Insert selects how the accepted source range is placed
+in the document. Ctrl+T edits only the active path, offset, or length field.
+Ctrl+Insert also remains available for that field. Fill Help can open the
+nested assembler with Space while preserving the current pattern. Escape from
+Help restores the original caret and field before Escape can cancel the draft.
+
 [windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
 

@@ -380,8 +380,13 @@ fn run_session(
             continue 'draw;
         }
         scan_background = None;
-        guard.set_input_caret(ui.has_input_caret())?;
+        let input_caret = ui.has_input_caret();
+        guard.set_input_caret(input_caret)?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if !input_caret && ui.screen_export.is_some() {
+            // The capture can overlay a dialog that also draws its own cursor.
+            guard.hide_cursor()?;
+        }
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 Duration::ZERO

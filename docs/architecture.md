@@ -444,7 +444,9 @@ the character cells from its last completed terminal frame before opening the
 output prompt. Both frontends apply the shared fixed-width CP437 body encoder
 to a single displayed frame. The browser rejects an outdated frame identifier
 and offers a local download. The native prompt owns file confirmation and offers
-a separate full-frame UTF-8 export. The core keeps document and command state
+a separate full-frame UTF-8 export. F2 and the export Help switch between
+formats for the same captured frame. Help and overwrite confirmation keep the
+underlying dialog caret hidden. The core keeps document and command state
 independent of the displayed frame.
 
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated

@@ -1691,14 +1691,22 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     let prompt = screen(&mut ui, 80, 25);
     assert!(prompt.contains("Save screen (HIEW)"));
     assert!(prompt.lines().last().unwrap().contains("2Format"));
-    key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("Save full screen (UTF-8)"));
     let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
     assert!(ui.clipboard_key(paste, |limit| {
         assert_eq!(limit, 4096);
         Ok("café.txz".into())
     }));
     key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Save screen]"));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, |_| panic!("Help cannot read the clipboard")));
+    ui.paste("ignored");
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(ui.has_input_caret());
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("Save full screen (UTF-8)"));
     key(&mut ui, KeyCode::Char('t'));
     assert!(screen(&mut ui, 80, 25).contains("café.txt"));
     ui.paste("unsafe\nname");
@@ -5901,6 +5909,33 @@ fn block_fill_assembles_into_the_draft_and_escape_can_discard_the_form() {
     assert!(ui.editor.check_block_fill().unwrap());
     ui.publish_fill();
     assert_eq!(bytes(&mut ui), [0x82, b'1', 0x82, b'1', 0x82]);
+}
+
+#[test]
+fn block_fill_help_keeps_pattern_insertion_separate_from_document_insertion() {
+    let original = b"012345";
+    let mut ui = ui(original);
+    ui.dispatch(Command::SelectWholeBlock);
+    ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "BD");
+    key(&mut ui, KeyCode::Left);
+    control(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Fill block]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("bad");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "C");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 42 43 44"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_inserting());
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.editor.check_block_fill().unwrap());
+    ui.publish_fill();
+    assert_eq!(bytes(&mut ui), b"BCDBCD");
 }
 
 #[test]

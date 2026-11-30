@@ -29,6 +29,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
+            Dialog::Fill(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
             _ => None,
         }
@@ -48,6 +49,8 @@ pub(super) enum HelpTopic {
     TextTable,
     TextEncoding,
     Assembly,
+    Fill,
+    FillAssembly,
     PeHeader,
     PeSections,
     BitsEdit,
@@ -55,6 +58,8 @@ pub(super) enum HelpTopic {
     Strings,
     Patches,
     PatchReplace,
+    ScreenExport,
+    ScreenReplace,
     Calculator,
 }
 
@@ -76,6 +81,8 @@ impl HelpTopic {
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
             Self::Assembly => "[Assembler]",
+            Self::Fill => "[Fill block]",
+            Self::FillAssembly => "[Fill assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
             Self::BitsEdit => "[BitsEdit]",
@@ -83,6 +90,8 @@ impl HelpTopic {
             Self::Strings => "[Strings]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::ScreenExport => "[Save screen]",
+            Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
         }
     }
@@ -104,6 +113,8 @@ impl HelpTopic {
             Self::TextTable => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
+            Self::Fill => [FILL_PATTERN, &[], &[]],
+            Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
@@ -111,6 +122,8 @@ impl HelpTopic {
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
+            Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
         }
     }
@@ -861,6 +874,7 @@ const ASSEMBLY: &[Entry] = &[
     key("Ctrl-U", "Clear the source input"),
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
+    INSERT_MODE,
 ];
 
 const FILE_HISTORY_HELP: &[Entry] = &[
@@ -890,6 +904,53 @@ const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert,
 #[cfg(not(windows))]
 const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text without submitting.");
 
+const SCREEN_EXPORT: &[Entry] = &[
+    key("Enter", "Save the captured frame to the entered path"),
+    #[cfg(windows)]
+    key(
+        "* then Enter",
+        "Copy the captured frame to the Windows clipboard",
+    ),
+    key("Escape", "Discard the capture and return to the editor"),
+    key("PgDn", "Recall a successful export path"),
+    key("Ctrl-U / PgUp", "Clear the path"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const SCREEN_REPLACE: &[Entry] = &[
+    key("Y", "Replace the existing destination"),
+    key("N", "Return to the destination field"),
+    key("Escape", "Cancel the screen export"),
+];
+
+const INSERT_MODE: Entry = key(
+    "Insert / Ctrl-T",
+    "Toggle overwrite or insert in this field",
+);
+
+const FILL_PATTERN: &[Entry] = &[
+    key("Tab", "Switch between Hex and ASCII fields"),
+    key("Enter", "Repeat the pattern over the marked block"),
+    key("Escape", "Discard the draft pattern"),
+    key("Ctrl-U / PgUp", "Clear the pattern"),
+    key("PgDn", "Recall an accepted pattern"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const FILL_ASSEMBLY: &[Entry] = &[
+    key("Enter", "Assemble and append the instruction to the draft"),
+    key("Escape", "Return to the fill pattern"),
+    key("Ctrl-U / PgUp", "Clear the instruction"),
+    key("PgDn", "Recall an accepted instruction"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
 const FIELD_KEYS: &[Entry] = &[
     key("Enter", "Apply the field"),
     key("Escape", "Cancel the field"),
@@ -897,7 +958,7 @@ const FIELD_KEYS: &[Entry] = &[
     key("Home / End", "Move to the start or end"),
     key("Ctrl-U / PgUp", "Clear the field"),
     key("PgDn", "Recall a previous input"),
-    key("Insert", "Toggle overwrite or insert"),
+    INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
 ];
@@ -907,7 +968,7 @@ const FILE_FILTER: &[Entry] = &[
     key("Escape", "Cancel the mask change"),
     key("PgUp", "Clear the field"),
     key("PgDn", "Recall an accepted filename mask"),
-    key("Insert", "Toggle overwrite or insert"),
+    INSERT_MODE,
     key("Ctrl-End, Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
     section(14, "Wildcard symbols"),
@@ -936,7 +997,7 @@ const FIND: &[Entry] = &[
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns"),
-    key("Insert", "Toggle overwrite or insert in the field"),
+    INSERT_MODE,
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
 ];
@@ -1005,4 +1066,5 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Page Up clears input. Page Down recalls a calculation."),
     Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
     CLIPBOARD_HELP,
+    INSERT_MODE,
 ];

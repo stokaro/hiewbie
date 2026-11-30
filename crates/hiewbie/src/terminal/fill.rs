@@ -8,16 +8,34 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::assembly::AssemblyField;
-use super::field::{History, HistoryMenu, check_paste};
+use super::field::{History, HistoryMenu, check_paste, toggles_insert};
+use super::modal_keys::{self, Bar, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, dialog_surface_with_bottom_title, row,
 };
 use super::{
-    Command, Dialog, EntryColumn, FileAccess, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
-    is_control_char,
+    Command, Dialog, EntryColumn, FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui,
+    UiAction, is_control_char,
 };
 
 const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
+
+#[derive(Clone, Copy)]
+enum FillCommand {
+    Help,
+    Assembly,
+}
+
+const HELP_BINDING: [Binding<FillCommand>; 1] = [Binding::new(1, "Help", FillCommand::Help)];
+
+fn pattern_bindings(can_assemble: bool) -> [Binding<FillCommand>; 2] {
+    [
+        HELP_BINDING[0],
+        Binding::new(7, "Asm", FillCommand::Assembly)
+            .documented("Append an assembled instruction to the fill pattern")
+            .disabled_if(!can_assemble, "The current decode profile has no assembler"),
+    ]
+}
 
 pub(super) struct FillInput {
     bytes: Vec<u8>,
@@ -27,6 +45,7 @@ pub(super) struct FillInput {
     interacted: bool,
     assembly: Option<PatternAssembly>,
     history: Option<HistoryMenu>,
+    pub(super) help: Option<Help>,
 }
 
 struct PatternAssembly {
@@ -44,19 +63,25 @@ impl FillInput {
             interacted: false,
             assembly: None,
             history: None,
+            help: None,
         }
     }
 
-    pub(super) fn function_labels(&self) -> [&'static str; 10] {
-        let mut labels = [""; 10];
-        if self.interacted && self.assembly.is_none() && self.history.is_none() {
-            labels[6] = "Asm";
-        }
-        labels
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, can_assemble: bool) {
+        let pattern = pattern_bindings(can_assemble);
+        let bindings: &[Binding<FillCommand>] = if !self.interacted || !self.has_caret() {
+            &[]
+        } else if self.assembly.is_some() {
+            &HELP_BINDING
+        } else {
+            &pattern
+        };
+        modal_keys::render(frame, area, bindings, Bar::Compact);
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        self.history.is_none()
+        self.help.is_none()
+            && self.history.is_none()
             && self
                 .assembly
                 .as_ref()
@@ -163,7 +188,7 @@ impl FillInput {
                 // high digit is still the byte under the ASCII caret.
                 self.position -= self.position % 2;
             }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.insert = !self.insert,
+            _ if toggles_insert(key) => self.insert = !self.insert,
             (KeyCode::End, KeyModifiers::CONTROL)
             | (KeyCode::Char('x' | 'X'), KeyModifiers::ALT) => {
                 self.bytes.truncate(self.position.div_ceil(2));
@@ -227,6 +252,7 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking)
         {
+            self.editor.refresh_analysis();
             self.dialog = Some(Dialog::Fill(FillInput::new()));
         } else {
             self.notice("Finish marking a block before filling it");
@@ -235,6 +261,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn fill_key(&mut self, mut input: FillInput, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut input.help, key) else {
+            self.dialog = Some(Dialog::Fill(input));
+            return UiAction::Continue;
+        };
         input.interacted = true;
         if input.history.is_some() {
             if let Some(pattern) = self.fill_history.pick(&mut input.history, key) {
@@ -256,6 +286,34 @@ impl<S: ByteSource> Ui<S> {
             if input.assembly.take().is_some() {
                 self.dialog = Some(Dialog::Fill(input));
             }
+            return UiAction::Continue;
+        }
+        let mode = self.editor.block_assembly_mode();
+        let pattern = pattern_bindings(mode.is_some());
+        let bindings: &[_] = if input.assembly.is_some() {
+            &HELP_BINDING
+        } else {
+            &pattern
+        };
+        if let Some(command) = modal_keys::action(bindings, key) {
+            match command {
+                Ok(FillCommand::Help) => {
+                    let topic = if input.assembly.is_some() {
+                        HelpTopic::FillAssembly
+                    } else {
+                        HelpTopic::Fill
+                    };
+                    input.help = Some(Help::new(topic).with_bindings(bindings));
+                }
+                Ok(FillCommand::Assembly) => {
+                    input.assembly = mode.map(|mode| PatternAssembly {
+                        mode,
+                        source: AssemblyField::new(""),
+                    });
+                }
+                Err(reason) => self.notice(reason),
+            }
+            self.dialog = Some(Dialog::Fill(input));
             return UiAction::Continue;
         }
         if let Some(assembly) = &mut input.assembly {
@@ -291,16 +349,6 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
             input.history = self.fill_history.menu();
-        } else if (key.code, key.modifiers) == (KeyCode::F(7), KeyModifiers::NONE) {
-            self.editor.refresh_analysis();
-            if let Some(mode) = self.editor.block_assembly_mode() {
-                input.assembly = Some(PatternAssembly {
-                    mode,
-                    source: AssemblyField::new(""),
-                });
-            } else {
-                self.notice("No assembler is available for the current decode profile");
-            }
         } else {
             input.edit(key);
         }

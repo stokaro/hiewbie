@@ -325,6 +325,10 @@ impl TerminalGuard {
         (self.apply)(mode, true)
     }
 
+    pub(super) fn hide_cursor(&self) -> io::Result<()> {
+        (self.apply)(Mode::HiddenCursor, true)
+    }
+
     pub(super) fn set_input_caret(&mut self, visible: bool) -> io::Result<()> {
         if self.caret.is_some() == visible {
             return Ok(());
