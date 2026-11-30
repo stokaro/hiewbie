@@ -3553,6 +3553,36 @@ fn hex_control_shift_preserves_unaligned_rows_and_keeps_the_cursor_visible() {
 }
 
 #[test]
+fn incomplete_hex_byte_survives_help_and_save_refusal_and_clears_on_motion() {
+    let source = [0x00, 0x01, 0x02];
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('F'));
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert!(ui.message.contains("Incomplete hex byte"));
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, Some(0xF));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(0xF));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(ui.pending_nibble, None);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+
+    type_text(&mut ui, "A5");
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui), [0x00, 0xA5, 0x02]);
+}
+
+#[test]
 fn hex_control_shift_leaves_an_incomplete_edit_in_place() {
     let mut ui = ui(&[0; 0x400]);
     ui.dispatch(Command::SetMode(ViewMode::Hex));
@@ -5966,7 +5996,7 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     control(&mut ui, KeyCode::Home);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
 
     control(&mut ui, KeyCode::End);
     control(&mut ui, KeyCode::Char('r'));

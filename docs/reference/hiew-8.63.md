@@ -160,7 +160,8 @@ ASCII letters. XLT input and case maps apply when a user table is selected.
 F3 toggles exact comparison in the character field and F6 switches even or odd
 alignment for UTF-16. The Hex field compares specified nibbles exactly. F2 changes direction and
 F5 follows the last hit. Shift+F7 uses saved continuation independent of
-cursor movement and F5 Goto. Ctrl+Home/End explicitly reset continuation.
+cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
+in the saved direction.
 Cancel preserves the last accepted query. Native and core tests exercise
 these rules and the no-wrap boundary policy. Alt+F7 reverses direction.
 Ctrl+F7 uses the cursor byte as the comparison value, follows the current
@@ -194,7 +195,9 @@ settled Hex frame used the ordinary selected-byte attributes on the single
 byte at `1` in each column. Hiewbie highlights all three matched bytes and
 preserves a whole-byte wildcard when converting between Hex and a compatible
 character encoding. The registered replay confirmed the wildcard result
-offsets. The settled Hex highlight attributes still need a paired comparison.
+offsets. A successful four-byte Hex search in the registered run also
+highlighted only the selected byte, with DOS attribute 71h. Hiewbie shows
+the full matched range.
 
 A separate public demo replay used generated CRLF Text at 80 by 25. An
 on-screen match on body row 7 kept the first row in place. Repeats beyond
@@ -211,11 +214,16 @@ A registered HIEW 8.63 replay at 80 by 25 used generated Hex fixtures and
 direct Windows console input. In `A--A--A--A---ABABA`, searching for `41`
 and repeating reached `09`. F5 Goto to `02` left continuation unchanged,
 and Shift+F7 selected `0D`. After exhaustion, Goto to `00` and Shift+F7
-still reported `Target not found`. Ctrl+Home then Shift+F7 found `00` in
-forward search. Ctrl+End followed by Shift+F7 included the final byte in
-backward search. Backward repeat immediately after Ctrl+Home also tried the
-final byte in a separate replay. Hiewbie resets at the navigation destination,
-so this combination remains a compatibility gap.
+still reported `Target not found`. Ctrl+Home and Ctrl+End both restarted
+forward repeat at `00` and backward repeat at `11`, regardless of where
+the navigation chord placed the cursor.
+
+With a completed block from `03` through `06`, backward repeat after either
+chord found `06`. The forward run found `00` outside the mark after a reset
+while the title still indicated Block. Hiewbie keeps the captured block
+scope in both directions as required by
+[#50](https://github.com/stokaro/hiewbie/issues/50).
+
 
 Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
 moved from `03` to `04`, after which the saved `41` pattern still repeated to
@@ -754,15 +762,16 @@ the first row to 85h and kept the cursor on the same byte. In the registered
 run the displacement survived Hex and Decode transitions. Switching to
 another argument and returning reset the displacement and all eight presets.
 
-The demo treated Goto while a displacement was active as a displayed-address
-jump. Hiewbie retains the checked physical or mapped Goto domain specified by
+The registered and demo builds interpreted Goto in displayed addresses
+with Base active. At displacement 85h, Goto 85h selected raw offset zero
+and Goto 95h selected raw offset 10h. Hiewbie retains the checked physical
+or mapped Goto domain specified by
 [#32](https://github.com/stokaro/hiewbie/issues/32). Preset recall reapplies the
 resolved displacement at any cursor position. Candidate tests assert compact
 panel cells, draft and selection transitions, and unchanged Goto and branch
 targets. The [native PTY replay](../evidence/native-display-base.cast) checks
 the keyboard workflow and unchanged input bytes and modification time.
-Registered Goto with displacement and a paired native Windows rendering
-still need verification.
+A paired native Windows rendering still needs verification.
 
 ### Navigation state is richer than a single cursor
 

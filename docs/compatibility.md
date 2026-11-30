@@ -265,9 +265,9 @@ each capability requires independent fixtures and acceptance evidence.
   exists. Submitting that search reports that the block is unmarked.
   The Russian manual describes continuation independently of cursor movement.
   In the registered 8.63 replay, F5 preserves the last hit as the repeat
-  origin, while Ctrl+Home and Ctrl+End reset the scan origin. A confirmed F7
-  query starts its own scan. Preserve the observed direction and boundary
-  behavior [S12].
+  origin, while Ctrl+Home and Ctrl+End restart repeat from the edge in its
+  saved direction. A confirmed F7 query starts its own scan. An explicitly
+  scoped request remains bounded by its captured block after a reset [S12].
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.

@@ -985,7 +985,7 @@ impl<S: ByteSource> Ui<S> {
         let found = offset.is_ok();
         let action = self.apply_text_position(offset);
         if found {
-            self.editor.reset_search_origin();
+            self.editor.restart_search_at_boundary();
         }
         action
     }

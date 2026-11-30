@@ -1072,8 +1072,9 @@ A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume one byte beyond the last pattern hit in the current scan direction, allowing
 overlapping matches. Cursor movement and F5 Goto preserve that point.
-Ctrl+Home and Ctrl+End reset the resume point to the destination. Cancellation
-preserves the previous completed query and resume point. Searches stop at the
+Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
+the saved direction and scope. Cancellation preserves the previous completed
+query and resume point. Searches stop at the
 boundary without wrapping. Search shows an offset and a processing panel while
 pending. A miss opens an alert and leaves the query exhausted until reset.
 Enter or Esc dismisses the alert. Esc during a scan cancels it and opens an

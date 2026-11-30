@@ -2466,7 +2466,7 @@ impl<S: ByteSource> Ui<S> {
                     self.hex_unaligned = false;
                 }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
-                self.editor.reset_search_origin();
+                self.editor.restart_search_at_boundary();
                 action
             }
             KeyCode::Char('e' | 'E') => self.begin_edit(),

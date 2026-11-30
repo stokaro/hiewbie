@@ -500,6 +500,7 @@ struct CompletedSearch {
 #[derive(Clone, Copy, Debug)]
 enum SearchResume {
     At(FileOffset),
+    Boundary,
     After(FileOffset),
     Exhausted(Option<FileOffset>),
 }
@@ -559,6 +560,13 @@ impl SearchSession {
         }
     }
 
+    pub(crate) fn restart_at_boundary(&mut self, generation: u64) {
+        if let Some(completed) = &mut self.completed {
+            completed.resume = SearchResume::Boundary;
+            completed.generation = generation;
+        }
+    }
+
     pub(crate) fn start(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64) {
         self.begin(request, cursor, generation, false);
     }
@@ -576,6 +584,12 @@ impl SearchSession {
         let next_start = if completed.generation == generation {
             match completed.resume {
                 SearchResume::At(start) => Some(start),
+                SearchResume::Boundary => {
+                    Some(FileOffset::new(match completed.request.direction {
+                        SearchDirection::Forward => 0,
+                        SearchDirection::Backward => len.saturating_sub(1),
+                    }))
+                }
                 SearchResume::After(hit) => completed.request.direction.after(hit),
                 SearchResume::Exhausted(_) => None,
             }

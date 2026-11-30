@@ -857,6 +857,11 @@ impl<S: ByteSource> Editor<S> {
         self.search.reset(self.cursor, self.document.generation());
     }
 
+    /// Restart the saved search at the first possible position in its direction.
+    pub fn restart_search_at_boundary(&mut self) {
+        self.search.restart_at_boundary(self.document.generation());
+    }
+
     pub fn cancel_search(&mut self) {
         self.navigation.search_origin = None;
         self.search.cancel();

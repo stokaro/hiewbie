@@ -1711,6 +1711,41 @@ fn reversing_search_keeps_scope_and_overlaps_after_a_boundary_miss() {
 }
 
 #[test]
+fn restarting_a_saved_search_uses_its_direction_and_keeps_scope() {
+    let source = b"A--A--A--A---ABABA";
+    let mut editor = Editor::new(memory(source), false);
+
+    for (scope, forward, backward) in [(None, 0, 0x11), (Some(offset(3)..offset(7)), 3, 6)] {
+        let mut request = SearchRequest::bytes(vec![b'A']).unwrap();
+        request.scope = scope;
+        editor.dispatch(Command::Goto(offset(6))).unwrap();
+        editor.start_search(request);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(6)))
+        );
+
+        editor.dispatch(Command::Goto(offset(0x11))).unwrap();
+        editor.restart_search_at_boundary();
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(forward)))
+        );
+
+        editor.dispatch(Command::Goto(offset(0))).unwrap();
+        editor.restart_search_at_boundary();
+        assert_eq!(editor.reverse_search_direction(), SearchDirection::Backward);
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(backward)))
+        );
+    }
+    assert_eq!(logical(editor.document_mut()), source);
+}
+
+#[test]
 fn goto_expressions_preserve_the_search_origin_until_an_explicit_reset() {
     let source = b"A--A--A--A---ABABA";
     let mut editor = Editor::new(memory(source), false);
