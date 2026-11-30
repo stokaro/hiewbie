@@ -263,6 +263,11 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
     Ok(Some(flags))
 }
 
+#[cfg(feature = "events")]
+const SESSION_PRIVATE_MODES: [u16; 15] = [
+    25, 9, 47, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 1047, 1049, 2004,
+];
+
 /// Status reported by a compatible Unix terminal before entering a session.
 #[cfg(feature = "events")]
 #[derive(Clone, Copy, Debug, Default)]
@@ -271,11 +276,21 @@ pub struct TerminalSessionStatus {
     pub keyboard_enhancement: bool,
     /// The cursor style, when the terminal answered a DECRQSS query for it.
     pub cursor_style: Option<crate::cursor::SetCursorStyle>,
-    /// Whether the cursor is visible, when the terminal reported mode 25.
-    pub cursor_visible: Option<bool>,
+    private_modes: [Option<bool>; SESSION_PRIVATE_MODES.len()],
 }
 
-/// Read cursor and keyboard settings in one bounded exchange.
+#[cfg(feature = "events")]
+impl TerminalSessionStatus {
+    /// Whether the terminal reported this queried DEC private mode as set.
+    pub fn private_mode(&self, number: u16) -> Option<bool> {
+        let index = SESSION_PRIVATE_MODES
+            .iter()
+            .position(|&mode| mode == number)?;
+        self.private_modes[index]
+    }
+}
+
+/// Read cursor, private mode and keyboard settings in one bounded exchange.
 ///
 /// Call this with raw mode enabled before changing the cursor or screen.
 /// Terminal replies use the same reader as normal terminal input.
@@ -294,16 +309,20 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
             "Terminal status queries require raw mode",
         ));
     }
-    // Query the cursor style and visibility, then Kitty flags. DA terminates
-    // the request even on terminals that ignore the preceding queries.
-    const QUERY: &[u8] = b"\x1bP$q q\x1b\\\x1b[?25$p\x1b[?u\x1b[c";
+    // Query cursor style and DEC private modes, then Kitty flags. DA
+    // terminates the request on terminals that ignore the preceding queries.
+    let mut query = b"\x1bP$q q\x1b\\".to_vec();
+    for number in SESSION_PRIVATE_MODES {
+        write!(query, "\x1b[?{number}$p")?;
+    }
+    query.extend_from_slice(b"\x1b[?u\x1b[c");
     let output = File::open("/dev/tty").and_then(|mut file| {
-        file.write_all(QUERY)?;
+        file.write_all(&query)?;
         file.flush()
     });
     if output.is_err() {
         let mut stdout = io::stdout().lock();
-        stdout.write_all(QUERY)?;
+        stdout.write_all(&query)?;
         stdout.flush()?;
     }
 
@@ -325,7 +344,14 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
                     _ => SetCursorStyle::DefaultUserShape,
                 });
             }
-            InternalEvent::CursorVisibility(Some(visible)) => status.cursor_visible = Some(visible),
+            InternalEvent::PrivateModeStatus(number, Some(enabled)) => {
+                if let Some(index) = SESSION_PRIVATE_MODES
+                    .iter()
+                    .position(|&mode| mode == number)
+                {
+                    status.private_modes[index] = Some(enabled);
+                }
+            }
             InternalEvent::KeyboardEnhancementFlags(_) => status.keyboard_enhancement = true,
             InternalEvent::PrimaryDeviceAttributes => break,
             _ => {}

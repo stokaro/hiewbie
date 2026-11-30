@@ -408,6 +408,9 @@ The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired
 mode on normal exit and recoverable error/unwind paths. On Unix, the adapter
 also releases modes before job-control suspension and reenters them on resume.
+On supported Unix terminals, the guard honors the modes reported by the
+startup probe. It leaves an inherited alternate buffer active and restores
+mouse reporting or coordinate settings that it temporarily replaces.
 While a file or scan worker is pending, its event loop polls through the same
 guard and redraws the terminal after resume. Termination signals let the session
 unwind before exiting. Never require

@@ -14,7 +14,7 @@ use ratatui::crossterm::{
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange},
-    terminal::query_terminal_session_status,
+    terminal::{TerminalSessionStatus, query_terminal_session_status},
 };
 
 #[cfg(windows)]
@@ -49,6 +49,8 @@ enum Mode {
     KeyboardEnhancement,
     #[cfg(unix)]
     FocusEvents,
+    #[cfg(unix)]
+    Private(u16),
     Colors,
     CaretShape(SetCursorStyle),
 }
@@ -74,6 +76,8 @@ impl Mode {
             (Self::Mouse, enable) => xterm_mode(1000, enable),
             #[cfg(unix)]
             (Self::MouseCoordinates, enable) => xterm_mode(1006, enable),
+            #[cfg(unix)]
+            (Self::Private(number), enable) => xterm_mode(number, enable),
             #[cfg(unix)]
             (Self::KeyboardEnhancement, enable) => super::input::enhance_keyboard(enable),
             #[cfg(unix)]
@@ -108,6 +112,8 @@ pub(super) struct TerminalGuard {
     pub(super) caret: Option<ActiveCaret>,
     inherited_cursor_style: SetCursorStyle,
     inherited_cursor_visible: bool,
+    #[cfg(unix)]
+    inherited_modes: TerminalSessionStatus,
     #[cfg(unix)]
     requests: signals::Requests,
     #[cfg(windows)]
@@ -144,7 +150,8 @@ impl TerminalGuard {
                 _guard.inherited_cursor_style = status
                     .cursor_style
                     .unwrap_or(SetCursorStyle::DefaultUserShape);
-                _guard.inherited_cursor_visible = status.cursor_visible.unwrap_or(true);
+                _guard.inherited_cursor_visible = status.private_mode(25).unwrap_or(true);
+                _guard.inherited_modes = status;
                 status.keyboard_enhancement
             }
             #[cfg(not(unix))]
@@ -168,6 +175,8 @@ impl TerminalGuard {
             caret: None,
             inherited_cursor_style: SetCursorStyle::DefaultUserShape,
             inherited_cursor_visible: true,
+            #[cfg(unix)]
+            inherited_modes: TerminalSessionStatus::default(),
             #[cfg(unix)]
             requests: signals::Requests::default(),
             #[cfg(windows)]
@@ -348,7 +357,52 @@ impl TerminalGuard {
     fn acquire(&mut self, mode: Mode) -> io::Result<()> {
         // A command can take effect before stdout reports a flush failure.
         self.acquired.push(mode);
+        #[cfg(unix)]
+        if self.inherits_mode(mode) {
+            return Ok(());
+        }
         (self.apply)(mode, true)
+    }
+
+    #[cfg(unix)]
+    fn inherits_mode(&self, mode: Mode) -> bool {
+        let numbers: &[u16] = match mode {
+            Mode::Alternate => &[1049, 1047, 47],
+            Mode::BracketedPaste => &[2004],
+            Mode::FocusEvents => &[1004],
+            Mode::Mouse => &[1000],
+            Mode::MouseCoordinates => &[1006],
+            _ => return false,
+        };
+        numbers
+            .iter()
+            .any(|&number| self.inherited_modes.private_mode(number) == Some(true))
+    }
+
+    fn release(&self, mode: Mode) -> io::Result<()> {
+        #[cfg(unix)]
+        if self.inherits_mode(mode) {
+            return Ok(());
+        }
+        let result = (self.apply)(mode, false);
+        #[cfg(unix)]
+        {
+            // xterm tracks one mouse reporting mode and one coordinate encoding.
+            // Acquiring ours can replace the corresponding inherited setting.
+            let alternatives: &[u16] = match mode {
+                Mode::Mouse => &[9, 1001, 1002, 1003],
+                Mode::MouseCoordinates => &[1005, 1015, 1016],
+                _ => &[],
+            };
+            if let Some(number) = alternatives
+                .iter()
+                .copied()
+                .find(|&number| self.inherited_modes.private_mode(number) == Some(true))
+            {
+                return result.and((self.apply)(Mode::Private(number), true));
+            }
+        }
+        result
     }
 
     pub(super) fn hide_cursor(&self) -> io::Result<()> {
@@ -398,8 +452,8 @@ impl TerminalGuard {
         let mut first_error = colors.and(self.restore_caret());
         // Each release is independent. A failed keyboard-stack pop may have
         // reached the terminal, so do not repeat it after a flush error.
-        for mode in self.acquired.drain(..).rev() {
-            first_error = first_error.and((self.apply)(mode, false));
+        while let Some(mode) = self.acquired.pop() {
+            first_error = first_error.and(self.release(mode));
         }
         #[cfg(windows)]
         if let Some(console_state) = self.console_state.take() {

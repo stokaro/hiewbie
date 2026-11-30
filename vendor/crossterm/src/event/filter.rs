@@ -55,7 +55,7 @@ impl Filter for TerminalSessionFilter {
         KeyboardEnhancementFlagsFilter.eval(event)
             || matches!(
                 event,
-                InternalEvent::CursorStyle(_) | InternalEvent::CursorVisibility(_)
+                InternalEvent::CursorStyle(_) | InternalEvent::PrivateModeStatus(..)
             )
     }
 }

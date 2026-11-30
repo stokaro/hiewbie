@@ -141,12 +141,19 @@ mod tests {
         let mut parser = Parser::default();
         parser.advance_at(b"\x1bP1$", first);
         assert!(parser.events.is_empty());
-        parser.advance_at(b"r6 q\x1b\\\x1b[?25;2$y\x1bOP", first + ESCAPE_WAIT / 2);
+        parser.advance_at(b"r6 q\x1b\\\x1b[?25;2$y\x1b[?10", first + ESCAPE_WAIT / 2);
+        parser.advance_at(
+            b"49;1$y\x1b[?2004;3$y\x1b[?1004;0$y\x1bOP",
+            first + ESCAPE_WAIT / 2,
+        );
         assert_eq!(
             parser.events.into_iter().collect::<Vec<_>>(),
             [
                 InternalEvent::CursorStyle(Some(6)),
-                InternalEvent::CursorVisibility(Some(false)),
+                InternalEvent::PrivateModeStatus(25, Some(false)),
+                InternalEvent::PrivateModeStatus(1049, Some(true)),
+                InternalEvent::PrivateModeStatus(2004, Some(true)),
+                InternalEvent::PrivateModeStatus(1004, None),
                 InternalEvent::Event(Event::Key(KeyCode::F(1).into())),
             ]
         );

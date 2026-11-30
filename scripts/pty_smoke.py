@@ -213,6 +213,7 @@ class PtySession:
         answer_keyboard_query: bool = True,
         answer_device_attributes: bool = True,
         cursor_status: tuple[int, bool] | None = None,
+        inherited_private_modes: tuple[int, ...] = (),
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
     ) -> None:
@@ -228,6 +229,9 @@ class PtySession:
         self.answer_keyboard_query = answer_keyboard_query
         self.answer_device_attributes = answer_device_attributes
         self.cursor_status = cursor_status
+        self.inherited_private_modes = inherited_private_modes
+        inherited_sequences = {f"\x1b[?{number}h".encode() for number in inherited_private_modes}
+        self.session_modes = tuple(mode for mode in TERMINAL_MODES if mode[0] not in inherited_sequences)
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
@@ -375,6 +379,10 @@ class PtySession:
                 if self.cursor_status is not None:
                     style, visible = self.cursor_status
                     reply = f"\x1bP1$r{style} q\x1b\\\x1b[?25;{1 if visible else 2}$y".encode() + reply
+                for number in self.inherited_private_modes:
+                    if f"\x1b[?{number}$p".encode() not in self.output:
+                        self.fail(f"missing inherited private mode query for {number}")
+                    reply = f"\x1b[?{number};1$y".encode() + reply
                 os.write(self.master, reply)
         return read
 
@@ -385,7 +393,7 @@ class PtySession:
             returncode = self.poll_editor()
             if returncode is not None:
                 self.fail(f"editor exited during startup with {returncode}")
-            if all(entered in self.output for entered, _, _ in TERMINAL_MODES):
+            if all(entered in self.output for entered, _, _ in self.session_modes):
                 self.settle(require_output=False)
                 current = termios.tcgetattr(self.slave)
                 if current[3] & (termios.ICANON | termios.ECHO):
@@ -603,7 +611,7 @@ class PtySession:
         # Keep the controlling session leader alive through this exact assertion.
         # Skipping ENOTTY would hide both harness errors and failed restoration.
         self.verify_termios_restored()
-        for entered, restored, name in TERMINAL_MODES:
+        for entered, restored, name in self.session_modes:
             if self.cursor_status is not None and not self.cursor_status[1] and name == "cursor visibility":
                 entered, restored = restored, entered
             if self.output.rfind(restored) <= self.output.rfind(entered):
@@ -2413,6 +2421,42 @@ def inherited_cursor(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
 
 
+def inherited_private_modes(binary: Path, directory: Path) -> None:
+    path, mtime = fixture(directory)
+    with PtySession(
+        binary, path, "restore inherited VT modes", kitty_keyboard=True,
+        inherited_private_modes=(1049, 2004, 1004, 1003, 1016),
+    ) as session:
+        def expect_mouse_restored(start: int) -> None:
+            output = session.output[start:]
+            for current, inherited in [(1000, 1003), (1006, 1016)]:
+                reset = output.find(f"\x1b[?{current}l".encode())
+                restored = output.find(f"\x1b[?{inherited}h".encode())
+                if reset == -1 or restored <= reset:
+                    session.fail(f"mouse mode {inherited} was not restored after releasing {current}")
+
+        session.send(F7, "Open Search before suspend", expect_output=b"Forward")
+        start = len(session.output)
+        session.send_signal(b"S")
+        session.wait_stopped()
+        session.verify_termios_restored()
+        expect_mouse_restored(start)
+        start = len(session.output)
+        session.send_signal(b"C")
+        session.settle(require_output=True, output_marker=(start, b"Forward"))
+        for number in (1000, 1006):
+            if f"\x1b[?{number}h".encode() not in session.output[start:]:
+                session.fail(f"mouse mode {number} was not reacquired on resume")
+        start = len(session.output)
+        session.send_signal(b"T")
+        session.finish(-signal.SIGTERM, check_shell=True)
+        expect_mouse_restored(start)
+        for number in (1049, 2004, 1004):
+            if any(f"\x1b[?{number}{suffix}".encode() in session.output for suffix in ("h", "l")):
+                session.fail(f"session modified inherited private mode {number}")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+
 def hex_eof_cursor(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "eof.bin"
@@ -3876,6 +3920,8 @@ def main() -> int:
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             inherited_cursor(binary, root / "inherited-cursor")
             print("PASS: native edit/search carets and inherited or default cursor restoration")
+            inherited_private_modes(binary, root / "inherited-private-modes")
+            print("PASS: Unix suspend, resume and exit preserve inherited VT modes")
             hex_eof_cursor(binary, root / "hex-eof")
             print("PASS: Hex EOF caret, bounds, source restore, edit return, and exact save")
             calculator_events = calculator(binary, root / "calculator", record=options.record_calculator is not None)

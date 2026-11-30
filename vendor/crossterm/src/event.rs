@@ -1506,7 +1506,7 @@ pub(crate) enum InternalEvent {
     #[cfg(unix)]
     CursorStyle(Option<u8>),
     #[cfg(unix)]
-    CursorVisibility(Option<bool>),
+    PrivateModeStatus(u16, Option<bool>),
     /// The progressive keyboard enhancement flags enabled by the terminal.
     KeyboardEnhancementFlags(KeyboardEnhancementFlags),
     /// Attributes and architectural class of the terminal.

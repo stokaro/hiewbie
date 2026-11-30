@@ -29,10 +29,11 @@ Kitty flags and terminal attributes replies. A flags-only reply enables
 the protocol even when the attributes reply is missing.
 
 The Unix session probe shares that deadline for keyboard detection,
-DECRQSS cursor style, and the DEC private-mode cursor visibility report.
+DECRQSS cursor style, and DEC private-mode reports for cursor visibility,
+alternate buffers, mouse tracking and encoding, focus, and bracketed paste.
 The existing reader keeps these replies out of the application key stream.
 Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
-following input. The cursor queries follow the
+following input. The terminal queries follow the
 [xterm control sequence reference](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
 
 The Mio and device-file readers share the Unix key parser. The parser
