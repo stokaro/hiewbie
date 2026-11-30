@@ -19,7 +19,9 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
         .unwrap();
     let original = screen(&mut ui, 80, 25);
     open(&mut ui);
-    assert!(screen(&mut ui, 80, 25).contains("Scanning"));
+    let scanning = screen(&mut ui, 80, 25);
+    assert!(scanning.contains("Scanning"));
+    assert!(scanning.lines().last().unwrap().contains("9Filter"));
     finish(&mut ui);
     let result = screen(&mut ui, 80, 25);
     assert!(result.contains("╔"));

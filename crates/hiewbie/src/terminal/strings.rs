@@ -187,9 +187,7 @@ impl<S: ByteSource> Ui<S> {
             browser.help = Some(Help::new(HelpTopic::StringInput));
         } else if let Some(request) = browser.draft_key(key) {
             self.refresh_strings(&mut browser, request);
-        } else if let Some(command) =
-            modal_keys::action(browser.bindings(self.editor.strings()), key)
-        {
+        } else if let Some(command) = modal_keys::action(browser.bindings(), key) {
             match command {
                 Ok(Some(ListCommand::Help)) => {
                     browser.help = Some(Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS));
@@ -371,23 +369,16 @@ impl StringBrowser {
         None
     }
 
-    fn bindings(&self, scan: Option<&StringScan>) -> &'static [Binding<Option<ListCommand>>] {
-        if matches!(self.pane, Pane::List)
-            && scan.is_none_or(|s| s.progress() != StringProgress::Scanning)
-        {
+    fn bindings(&self) -> &'static [Binding<Option<ListCommand>>] {
+        if matches!(self.pane, Pane::List) {
             LIST_BINDINGS
         } else {
             &[]
         }
     }
 
-    pub(super) fn render_functions(
-        &self,
-        frame: &mut Frame<'_>,
-        area: Rect,
-        scan: Option<&StringScan>,
-    ) {
-        modal_keys::render(frame, area, self.bindings(scan), Bar::Wide);
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect) {
+        modal_keys::render(frame, area, self.bindings(), Bar::Wide);
     }
 
     pub(super) fn render(

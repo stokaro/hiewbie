@@ -992,7 +992,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
-            browser.render_functions(frame, area, self.editor.strings());
+            browser.render_functions(frame, area);
             return;
         }
         if matches!(self.dialog, Some(Dialog::Patches(_))) {
