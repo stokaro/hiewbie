@@ -234,10 +234,12 @@ and Kitty associated-text fields are excluded. Unrecognized sequences and
 terminal negotiation replies are handled by the existing input decoder.
 [Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
 
-The locked event decoder retains an incomplete CSI sequence starting with
-Esc plus `[` until it can finish decoding it. A bare Esc may already have
-been delivered if its bytes arrive before a later character on legacy VT.
-A received Kitty event preserves its reported press, repeat or release.
+Both Unix event readers give a lone legacy Esc 35 milliseconds to begin
+an Alt chord or VT sequence. After that window it becomes an Esc event.
+An immediately repeated Esc starts its own event, so cancellation can
+precede a second cancellation or a function key in the same read. The
+decoder keeps a recognized but incomplete CSI sequence across reads.
+A received Kitty event preserves its reported press, repeat, or release.
 Unix keyboard negotiation gives the Kitty flags and terminal attributes
 replies a shared two-second budget. A valid flags reply enables Kitty even
 if the transport drops the attributes reply. An attributes-only reply or a

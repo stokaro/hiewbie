@@ -50,7 +50,7 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 | UI-012 | Partial | [T], [P], [Help observation], [Commands]: Contextual Help preserves modal state. F1 then Slash opens the executable schema catalog, and Tab opens the modifier layers. The opt-in key report shows negotiated mode and decoded events. Complete original command lists and the diagnostic transport matrix remain open. |
 | UI-013 | Implemented | [F], [D], [A], [T]: bounded viewport, metadata reads and per-row decoding; no eager whole-file disassembly or indexing. |
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. |
-| UI-015 | Partial | [P], [Input]: mode tests verify cleanup and setup diagnostics. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Windows ARM64 and terminal application verification remain open. |
+| UI-015 | Partial | [P], [Input]: mode tests verify setup diagnostics and cleanup after a failed command or a Rust panic with an active caret. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Windows ARM64 and terminal application verification remain open. |
 
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. The
@@ -63,7 +63,8 @@ resizing, modal capture, and overwrite confirmation. It also covers a pending
 Hex nibble and staged byte through export, path history, cancellation,
 read-only refusal, and source alias refusal with exact bytes and timestamps.
 The same replay checks Unicode paths, caret edits, explicit replace
-confirmation, and rejection of pasted terminal controls. [Web test] verifies a local
+confirmation, and rejection of pasted terminal controls. The native command
+catalog produces the same dirty Hex frame as Alt+P, including a pending digit. [Web test] verifies a local
 screen download and Help fallback. The [older screen replay][Screen replay]
 records the former UTF-8 default. Clipboard behavior and non-CP437 OEM output
 remain outside the measured parity scope in [#35](https://github.com/stokaro/hiewbie/issues/35).
@@ -245,7 +246,7 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 | TERM-010 | Partial | [T], [CLI], [ACLI], [N]: native/Unicode paths and escaping of metadata, decoder text and errors; Native UTF-8, UTF-16 and numeric legacy output preserve byte spans. Full width corpus and host conversion parity pending. |
 | TERM-011 | Implemented | [T], [P]: tiny/narrow/large cells and real PTY resize. |
 | TERM-012 | Partial | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Unix PTY verifies mouse acquisition and opt-out, job-control suspension and redraw, and cleanup on SIGHUP, SIGINT, and SIGTERM. Windows x64 ConPTY verifies inherited input and output flags, primary screen and cursor restoration on exit, error, and delivered control events, including sequential sessions with inherited VT output disabled. Windows ARM64 and emulator appearance remain open. |
-| TERM-013 | Implemented | [Input], [P], [CLI]: Opt-in `--key-report` reports protocol, decoded events, original Win32 shortcut records, and exact Unix shortcut bytes. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, bare Esc, and legacy fallback. Ordinary typing, paste, and Kitty associated text are omitted. |
+| TERM-013 | Implemented | [Input], [P], [CLI]: Opt-in `--key-report` reports protocol, decoded events, original Win32 shortcut records, and exact Unix shortcut bytes. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, bare and adjacent Esc, and legacy fallback. Ordinary typing, paste, and Kitty associated text are omitted. |
 
 ## DEV
 

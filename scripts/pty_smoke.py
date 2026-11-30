@@ -2403,6 +2403,15 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def unix_legacy_escape(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "legacy Escape followed by a function key") as session:
+        session.send(F5 + b"12", "Stage a Goto without accepting it")
+        session.send(ESC + F7, "Cancel Goto and immediately open Search", expect_output=b"ASCII:")
+        session.send(ESC + ESC, "Close Search and exit without changing the file", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
 def unix_job_control(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
@@ -2708,6 +2717,13 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         if snapshot.read_bytes() != saved:
             session.fail("canceling replacement changed the snapshot")
         session.expect_file(original, mtime_ns=mtime)
+        catalog = directory / "catalog.txt"
+        session.send(F1 + b"/view.export-screen\r", "Capture the dirty frame through the command catalog")
+        session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=catalog)
+        if catalog.read_bytes() != saved:
+            session.fail("the command catalog changed the pending Hex frame")
+        session.expect_file(original, mtime_ns=mtime)
+
         session.send(b"5", "Complete the pending byte with its low nibble")
         session.send(b"\x1a", "Undo exactly the completed byte")
         session.send(b"\x19", "Redo that byte before saving")
@@ -3638,6 +3654,8 @@ def main() -> int:
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             terminal_key_report(binary, root / "key-report")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
+            unix_legacy_escape(binary, root / "legacy-escape")
+            print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")
             unix_job_control(binary, root / "job-control")
             print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             configured_mtime_on_close(binary, root / "timestamp-setting")

@@ -27,3 +27,7 @@ continues to retry `Interrupted` and return to the poll loop on `WouldBlock`.
 Unix keyboard capability detection uses one two-second budget for the
 Kitty flags and terminal attributes replies. A flags-only reply enables
 the protocol even when the attributes reply is missing.
+
+The Mio and device-file readers share the Unix key parser. The parser
+uses a 35-millisecond window to distinguish bare Escape from a split
+legacy Alt chord or VT prefix and preserves adjacent Escape events.

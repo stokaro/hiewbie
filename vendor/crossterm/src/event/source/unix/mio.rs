@@ -1,14 +1,14 @@
-use std::{collections::VecDeque, io, time::Duration};
+use std::{io, time::Duration};
 
 use mio::{unix::SourceFd, Events, Interest, Poll, Token};
 use signal_hook_mio::v1_0::Signals;
 
 #[cfg(feature = "event-stream")]
 use crate::event::sys::Waker;
-use crate::event::{
-    source::EventSource, sys::unix::parse::parse_event, timeout::PollTimeout, Event, InternalEvent,
-};
+use crate::event::{source::EventSource, timeout::PollTimeout, Event, InternalEvent};
 use crate::terminal::sys::file_descriptor::{tty_fd, FileDesc};
+
+use super::parser::Parser;
 
 // Tokens to identify file descriptor
 const TTY_TOKEN: Token = Token(0);
@@ -73,49 +73,47 @@ impl EventSource for UnixInternalEventSource {
         let timeout = PollTimeout::new(timeout);
 
         loop {
-            if let Err(e) = self.poll.poll(&mut self.events, timeout.leftover()) {
+            let wait = self.parser.poll_timeout(timeout.leftover());
+            if let Err(e) = self.poll.poll(&mut self.events, wait) {
                 // Mio will throw an interrupted error in case of cursor position retrieval. We need to retry until it succeeds.
                 // Previous versions of Mio (< 0.7) would automatically retry the poll call if it was interrupted (if EINTR was returned).
                 // https://docs.rs/mio/0.7.0/mio/struct.Poll.html#notes
                 if e.kind() == io::ErrorKind::Interrupted {
+                    if timeout.elapsed() {
+                        return Ok(self.parser.next());
+                    }
                     continue;
                 } else {
                     return Err(e);
                 }
             };
 
-            if self.events.is_empty() {
-                // No readiness events = timeout
-                return Ok(None);
-            }
-
             for token in self.events.iter().map(|x| x.token()) {
                 match token {
-                    TTY_TOKEN => {
-                        loop {
-                            match self.tty_fd.read(&mut self.tty_buffer) {
-                                Ok(0) => {
-                                    return Err(io::Error::new(
-                                        io::ErrorKind::UnexpectedEof,
-                                        "terminal input closed",
-                                    ));
-                                }
-                                Ok(read_count) => {
-                                    self.parser.advance(
-                                        &self.tty_buffer[..read_count],
-                                        read_count == TTY_BUFFER_SIZE,
-                                    );
-                                }
-                                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                                Err(error) => return Err(error),
-                            };
-
-                            if let Some(event) = self.parser.next() {
-                                return Ok(Some(event));
+                    TTY_TOKEN => loop {
+                        let read_count = match self.tty_fd.read(&mut self.tty_buffer) {
+                            Ok(0) => {
+                                return Err(io::Error::new(
+                                    io::ErrorKind::UnexpectedEof,
+                                    "terminal input closed",
+                                ));
                             }
+                            Ok(read_count) => read_count,
+                            Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                            Err(error) => return Err(error),
+                        };
+
+                        self.parser.advance(&self.tty_buffer[..read_count]);
+                        if let Some(event) = self.parser.next() {
+                            return Ok(Some(event));
                         }
-                    }
+                        // The descriptor may block. Poll again after a short
+                        // read so the parser's deadline can expire.
+                        if read_count < TTY_BUFFER_SIZE || timeout.elapsed() {
+                            break;
+                        }
+                    },
                     SIGNAL_TOKEN => {
                         if self.signals.pending().next() == Some(signal_hook::consts::SIGWINCH) {
                             // TODO Should we remove tput?
@@ -142,7 +140,9 @@ impl EventSource for UnixInternalEventSource {
                 }
             }
 
-            // Processing above can take some time, check if timeout expired
+            if let Some(event) = self.parser.next() {
+                return Ok(Some(event));
+            }
             if timeout.elapsed() {
                 return Ok(None);
             }
@@ -152,76 +152,5 @@ impl EventSource for UnixInternalEventSource {
     #[cfg(feature = "event-stream")]
     fn waker(&self) -> Waker {
         self.waker.clone()
-    }
-}
-
-//
-// Following `Parser` structure exists for two reasons:
-//
-//  * mimic anes Parser interface
-//  * move the advancing, parsing, ... stuff out of the `try_read` method
-//
-#[derive(Debug)]
-struct Parser {
-    buffer: Vec<u8>,
-    internal_events: VecDeque<InternalEvent>,
-}
-
-impl Default for Parser {
-    fn default() -> Self {
-        Parser {
-            // This buffer is used for -> 1 <- ANSI escape sequence. Are we
-            // aware of any ANSI escape sequence that is bigger? Can we make
-            // it smaller?
-            //
-            // Probably not worth spending more time on this as "there's a plan"
-            // to use the anes crate parser.
-            buffer: Vec::with_capacity(256),
-            // TTY_BUFFER_SIZE is 1_024 bytes. How many ANSI escape sequences can
-            // fit? What is an average sequence length? Let's guess here
-            // and say that the average ANSI escape sequence length is 8 bytes. Thus
-            // the buffer size should be 1024/8=128 to avoid additional allocations
-            // when processing large amounts of data.
-            //
-            // There's no need to make it bigger, because when you look at the `try_read`
-            // method implementation, all events are consumed before the next TTY_BUFFER
-            // is processed -> events pushed.
-            internal_events: VecDeque::with_capacity(128),
-        }
-    }
-}
-
-impl Parser {
-    fn advance(&mut self, buffer: &[u8], more: bool) {
-        for (idx, byte) in buffer.iter().enumerate() {
-            let more = idx + 1 < buffer.len() || more;
-
-            self.buffer.push(*byte);
-
-            match parse_event(&self.buffer, more) {
-                Ok(Some(ie)) => {
-                    self.internal_events
-                        .push_back(crate::event::key_wire::capture(ie, &self.buffer));
-                    self.buffer.clear();
-                }
-                Ok(None) => {
-                    // Event can't be parsed, because we don't have enough bytes for
-                    // the current sequence. Keep the buffer and process next bytes.
-                }
-                Err(_) => {
-                    // Event can't be parsed (not enough parameters, parameter is not a number, ...).
-                    // Clear the buffer and continue with another sequence.
-                    self.buffer.clear();
-                }
-            }
-        }
-    }
-}
-
-impl Iterator for Parser {
-    type Item = InternalEvent;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.internal_events.pop_front()
     }
 }

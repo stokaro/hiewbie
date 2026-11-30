@@ -90,6 +90,30 @@ fn cleanup_failure_does_not_skip_other_releases_or_repeat_a_release() {
     }
 }
 
+#[test]
+fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
+    let panic = std::panic::catch_unwind(|| {
+        let mut guard = TerminalGuard::enter_with(true, record, || true).unwrap();
+        guard.set_ansi_caret().unwrap();
+        panic!("render panic");
+    });
+    assert_eq!(
+        panic.unwrap_err().downcast_ref::<&str>(),
+        Some(&"render panic")
+    );
+    assert_actions(
+        MODES
+            .iter()
+            .map(|&mode| (mode, true))
+            .chain([
+                (Mode::CaretShape, true),
+                (Mode::Colors, false),
+                (Mode::CaretShape, false),
+            ])
+            .chain(MODES.iter().rev().map(|&mode| (mode, false))),
+    );
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "requires an attached Windows console"]
