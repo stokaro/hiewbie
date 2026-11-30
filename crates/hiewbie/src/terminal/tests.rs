@@ -7091,6 +7091,52 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
 }
 
 #[test]
+fn document_help_runs_available_function_rows_through_document_dispatch() {
+    use ratatui::crossterm::event::KeyEventKind;
+
+    let fixture = b"ABCD";
+    let mut direct = ui(fixture);
+    let mut fallback = ui(fixture);
+
+    key(&mut fallback, KeyCode::F(1));
+    for _ in 0..10 {
+        key(&mut fallback, KeyCode::Down);
+    }
+    let unavailable = screen(&mut fallback, 100, 25);
+    assert!(unavailable.contains("Finish marking a block"));
+    key(&mut fallback, KeyCode::Char(' '));
+    assert_eq!(screen(&mut fallback, 100, 25), unavailable);
+    key(&mut fallback, KeyCode::Esc);
+
+    for (row, slot, modifiers) in [(13, 5, KeyModifiers::NONE), (40, 3, KeyModifiers::SHIFT)] {
+        key(&mut fallback, KeyCode::F(1));
+        for _ in 0..row {
+            key(&mut fallback, KeyCode::Down);
+        }
+        let selected = screen(&mut fallback, 100, 25);
+        fallback.key(KeyEvent::new_with_kind(
+            KeyCode::Char(' '),
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ));
+        assert_eq!(screen(&mut fallback, 100, 25), selected);
+
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            direct.key(KeyEvent::new(KeyCode::F(slot), modifiers))
+        );
+        assert!(fallback.has_input_caret());
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        key(&mut fallback, KeyCode::Esc);
+        key(&mut direct, KeyCode::Esc);
+    }
+    assert_eq!(bytes(&mut fallback), fixture);
+    assert_eq!(fallback.editor.cursor(), FileOffset::new(0));
+    assert_eq!(fallback.editor.document().generation(), 0);
+    assert!(!fallback.editor.document().is_dirty());
+}
+
+#[test]
 fn modifier_layers_run_contextual_keys_and_explain_missing_block() {
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(1));

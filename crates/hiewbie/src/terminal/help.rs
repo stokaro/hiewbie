@@ -217,7 +217,7 @@ pub(super) struct Help {
     rows: usize,
 }
 
-enum HelpAction {
+pub(super) enum HelpAction {
     Continue,
     Close,
     Run(KeyEvent),
@@ -291,7 +291,7 @@ impl Help {
         }
     }
 
-    fn action(&mut self, key: KeyEvent) -> HelpAction {
+    pub(super) fn action(&mut self, key: KeyEvent) -> HelpAction {
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()
             && let Some(Entry::Binding(binding)) = self.entries().nth(self.selected)

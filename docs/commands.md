@@ -190,10 +190,11 @@ current view, edit transaction, decoder, and address. Continuing a reference
 scan requires a current scan in Code view.
 
 F1 Help shows the current labels and explains why a function key is unavailable
-in the current view or selection. Press Tab in Help to run a plain or modifier
-function key with the arrow keys and Enter. The index also links to the
-searchable catalog and restores the active key layer when you return. Commands
-specific to an open dialog use that dialog's controls.
+in the current view or selection. Select an available function row and press
+Space to run it. Enter and Escape dismiss Help. Press Tab in Help to browse
+plain or modifier function keys by layer and run them with Enter. The index
+also links to the searchable catalog and restores the active key layer when
+you return. Commands specific to an open dialog use that dialog's controls.
 
 Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
 This example overwrites one logical byte and returns the first four bytes.
@@ -710,8 +711,8 @@ open cycles the view and closes the chooser. F1 opens a contextual index for
 the current view, edit session, or Search prompt. Up and Down move the highlight.
 Page Down selects the last row of the next page. Page Up selects the first row
 of the previous page. Home and End select the first and last entries. Enter and
-Esc dismiss Help and restore the previous caret or prompt state. In dialog Help,
-Space runs the highlighted action when its binding is available. Commands marked
+Esc dismiss Help and restore the previous caret or prompt state. Space runs
+the highlighted action when the row has an available binding. Commands marked
 `(planned)` describe the original binding.
 In the Text table pickers, this includes CodePg and alignment when the
 highlighted format supports them, plus Next and eligible byte charts. In the

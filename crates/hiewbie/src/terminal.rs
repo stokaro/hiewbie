@@ -2559,8 +2559,11 @@ impl<S: ByteSource> Ui<S> {
                     (KeyCode::Char('i' | 'I'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::License(key_hints::LicenseReturn::Help(help)));
                     }
-                    _ if !help.closes(key) => self.dialog = Some(Dialog::Help(help)),
-                    _ => {}
+                    _ => match help.action(key) {
+                        help::HelpAction::Continue => self.dialog = Some(Dialog::Help(help)),
+                        help::HelpAction::Close => {}
+                        help::HelpAction::Run(command) => return self.key(command),
+                    },
                 }
                 UiAction::Continue
             }

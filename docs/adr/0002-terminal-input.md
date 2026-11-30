@@ -308,12 +308,13 @@ events the editor receives and the original bytes of reportable shortcuts.
 
 ## Unresolved terminal work
 
-Configurable bindings, complete command-menu access, broader Option/Alt and
-modified F-key coverage, SSH/tmux,
-Windows ConPTY interaction, and the Terminal.app/iTerm2/Kitty application matrix
-remain required. macOS Fn/media keys and OS shortcuts may intercept function
-keys; users can use the documented Ctrl alternatives without changing settings.
-Windows native unit/file/CLI tests do not establish ConPTY behavior.
+Configurable bindings, coverage for context-specific actions outside the
+catalog, and the Terminal.app, iTerm2, and Kitty application matrix remain
+open. The tested transport cases are Linux ARM64 tmux and OpenSSH and Windows
+x64 ConPTY. Windows Terminal physical input and the broader Option/Alt and
+modified-function-key matrix remain unmeasured. When macOS Fn/media keys or
+OS shortcuts intercept a function key, use a documented Ctrl alternative or
+run the action through Help without changing system settings.
 
 ## Evidence
 
