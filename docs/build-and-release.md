@@ -140,6 +140,17 @@ on suitable hardware, VMs, or emulators. Each job records its actual runtime
 class and leaves missing execution evidence incomplete.
 Format/architecture inspection must reject a host binary packaged under a target name.
 
+Both qualification builders pin the SHA-256 and Ubuntu archive signature of
+the chosen Noble release metadata. APT uses that local metadata to fetch
+indexes by hash and verify packages, with alternate origins at the MIT mirror,
+the Ubuntu archive, and Ubuntu Snapshot. The RISC-V guest packages still use
+Ubuntu Ports. The build stops if the expected release metadata, index, or exact
+package cannot be verified.
+
+The builder context is the shared directory `build`. Use
+`--file build/freebsd/Dockerfile build` or `--file build/riscv/Dockerfile build`
+when invoking Docker.
+
 ### Linux RISC-V release candidate
 
 [The RISC-V workflow](../.github/workflows/riscv-release.yml) builds and tests an

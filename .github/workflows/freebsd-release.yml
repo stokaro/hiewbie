@@ -54,7 +54,7 @@ jobs:
           PY
           )
           docker build --platform linux/amd64 --tag hiewbie-freebsd-builder \
-            --build-arg "FREEBSD_TARGET=$FREEBSD_TARGET" --build-arg "RUST_VERSION=$compiler" build/freebsd
+            --build-arg "FREEBSD_TARGET=$FREEBSD_TARGET" --build-arg "RUST_VERSION=$compiler" --file build/freebsd/Dockerfile build
       - name: Build, package, and exercise the FreeBSD guest
         id: qualify
         run: |
