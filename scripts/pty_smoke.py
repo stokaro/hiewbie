@@ -2316,6 +2316,56 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def screen_export_edit_state(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = directory / "source.bin"
+    snapshot = directory / "snapshot.txt"
+    read_only = directory / "readonly.txt"
+    original = b"ABC"
+    source.write_bytes(original)
+    mtime = source.stat().st_mtime_ns
+    read_only.write_bytes(b"keep this output")
+    read_only.chmod(0o444)
+    with PtySession(binary, source, "screen export during a pending Hex edit") as session:
+        session.send(F4 + F2 + F3 + b"A", "Enter only the high nibble of the first byte")
+        session.send(b"\x1bp", "Capture the pending nibble with Alt+P")
+        session.send(b"snapshot.txt\r", "Write only the screen snapshot", commit_path=snapshot)
+        saved = snapshot.read_bytes()
+        if len(saved) != 23 * 81 or b"A1 42 43" not in saved.split(b"\r\n")[0]:
+            session.fail("the frozen Hex frame did not include the pending high nibble")
+        session.expect_file(original, mtime_ns=mtime)
+
+        session.send(b"\x10", "Capture again through Ctrl+P")
+        session.send(b"readonly.txt\r", "Refuse a read-only destination", expect_output=b"read-only")
+        session.send(ESC, "Return to the pending edit after refusal")
+        if read_only.read_bytes() != b"keep this output":
+            session.fail("the refused export changed the read-only destination")
+        session.expect_file(original, mtime_ns=mtime)
+
+        session.send(b"\x10snapshot.txt\r", "Ask before replacing the earlier snapshot")
+        session.send(ESC, "Cancel replacement without completing the nibble")
+        if snapshot.read_bytes() != saved:
+            session.fail("canceling replacement changed the snapshot")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(b"5", "Complete the same byte with its low nibble")
+        session.send(F9, "Save the document explicitly", commit_path=source)
+        session.expect_file(b"\xa5BC")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+    alias = directory / "source-alias.bin"
+    os.link(source, alias)
+    aliased_mtime = source.stat().st_mtime_ns
+    with PtySession(binary, source, "screen export refuses a source alias") as session:
+        session.send(b"\x10source-alias.bin\r", "Refuse a hard link to the source", expect_output=b"distinct")
+        session.send(ESC, "Return from the refused destination")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"\xa5BC", mtime_ns=aliased_mtime)
+        if not os.path.samefile(alias, source):
+            session.fail("screen export replaced the source hard link")
+
+
 def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
     """Review and export transactions without saving; independently replay JSONL."""
     directory.mkdir()
@@ -3193,6 +3243,8 @@ def main() -> int:
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
+            screen_export_edit_state(binary, root / "screen-edit-state")
+            print("PASS: screen export preserves a pending Hex edit and refuses read-only or aliased destinations")
             prompt_fields(binary, root / "prompt-fields")
             print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)

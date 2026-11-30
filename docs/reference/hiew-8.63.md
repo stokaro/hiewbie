@@ -744,6 +744,13 @@ single-byte body encoder and offers a local download. The
 [earlier terminal replay](../evidence/native-screen.cast) records the former
 UTF-8 default.
 
+A native PTY regression captures the pending high nibble A over byte 0x41 as
+`A1` and verifies that export leaves the source bytes and timestamp intact.
+Refusing a read-only destination and canceling replacement preserve both
+outputs. Entering the low nibble and saving afterwards writes `A5` at the same
+source byte. The regression also confirms that choosing a hard link to the
+source leaves both paths intact.
+
 Keep the original program and full screen captures local. Public test fixtures
 should be generated; publish independently written expectations and sanitized
 observations. Repeated hiewbie validation uses its existing core, frontend and

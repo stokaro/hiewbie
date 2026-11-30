@@ -56,10 +56,12 @@ The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. The
 [history observations][History observation] and [history replay][History replay]
 cover visiting, switching, and reopening files.
-The [H24 Windows observation](reference/hiew-8.63.md#differential-scenario-inventory)
+The [H24 Windows observation](reference/hiew-8.63.md#h24-screen-export)
 records the original padded single-byte body with CRLF. [P] verifies the native
 default byte format in Text, Hex, and Decode, plus explicit full-frame UTF-8,
-resizing, modal capture, and overwrite confirmation. [Web test] verifies a local
+resizing, modal capture, and overwrite confirmation. It also covers a pending
+Hex nibble through export, cancellation, read-only refusal, and source alias
+refusal with exact bytes and timestamps. [Web test] verifies a local
 screen download and Help fallback. The [older screen replay][Screen replay]
 records the former UTF-8 default. Clipboard behavior and non-CP437 OEM output
 remain outside the measured parity scope in [#35](https://github.com/stokaro/hiewbie/issues/35).
