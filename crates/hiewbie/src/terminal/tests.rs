@@ -1987,14 +1987,23 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     key(&mut ui, KeyCode::F(1));
     assert!(!ui.has_input_caret());
     let help = screen(&mut ui, 80, 25);
-    assert!(help.lines().nth(4).unwrap().contains("[FindEdit]"));
-    assert!(help.lines().nth(5).unwrap().contains("F2       - Direct"));
+    let title_row = help
+        .lines()
+        .position(|row| row.contains("[FindEdit]"))
+        .unwrap();
+    assert!(
+        help.lines()
+            .nth(title_row + 1)
+            .unwrap()
+            .contains("F2       - Direct")
+    );
+    assert!(help.contains("F7       - Asm"));
     let paste_help = if cfg!(windows) {
         "Ctrl-V, Shift-Insert, or Alt-V"
     } else {
         "terminal paste"
     };
-    assert!(help.lines().nth(19).unwrap().contains(paste_help));
+    assert!(help.contains(paste_help));
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::F(1));
     assert_eq!(screen(&mut ui, 80, 25), help);
@@ -2239,6 +2248,155 @@ fn held_shift_recovers_repeat_search_from_unmodified_function_events() {
 }
 
 #[test]
+fn explicit_shift_on_an_extended_function_key_needs_no_modifier_edge() {
+    let mut ui = ui(b"a--a--a");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "61");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    ui.key(KeyEvent::new(KeyCode::F(19), KeyModifiers::SHIFT));
+    assert!(ui.editor.is_searching());
+    assert!(ui.dialog.is_none());
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    key(&mut ui, KeyCode::F(19));
+    assert!(!ui.editor.is_searching());
+
+    ui.update_held_modifiers(KeyModifiers::SHIFT | KeyModifiers::ALT, true);
+    key(&mut ui, KeyCode::F(19));
+    assert!(!ui.editor.is_searching());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+}
+
+#[test]
+fn text_search_keeps_visible_context_and_centers_the_next_offscreen_hit() {
+    let source: String = (0..70)
+        .map(|line| {
+            if line == 65 {
+                return "NEEDLE at start of line\r\n".into();
+            }
+            let text = if [6, 35].contains(&line) {
+                "xyzNEEDLEtail"
+            } else {
+                "plain text"
+            };
+            format!("line {line:02} {text}\r\n")
+        })
+        .collect();
+    let mut ui = ui(source.as_bytes());
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "NEEDLE");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let first = terminal.backend().buffer();
+    assert_eq!(first[(1, 1)].symbol(), "l");
+    let row_text = |buffer: &ratatui::buffer::Buffer, row| {
+        (1..25)
+            .map(|column| buffer[(column, row)].symbol())
+            .collect::<String>()
+    };
+    assert!(row_text(first, 1).starts_with("line 00 plain text"));
+    assert!(row_text(first, 7).starts_with("line 06 xyzNEEDLEtail"));
+    for column in 12..18 {
+        let cell = &first[(column, 7)];
+        assert_eq!((cell.fg, cell.bg), (Color::Blue, Color::Gray));
+    }
+    assert_eq!(first[(11, 7)].bg, Color::Blue);
+    assert_eq!(first[(18, 7)].bg, Color::Blue);
+
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let second = terminal.backend().buffer();
+    assert!(row_text(second, 1).starts_with("line 24 plain text"));
+    assert!(row_text(second, 12).starts_with("line 35 xyzNEEDLEtail"));
+    assert_eq!(
+        ui.editor.cursor().get() as usize,
+        source.match_indices("NEEDLE").nth(1).unwrap().0
+    );
+
+    key(&mut ui, KeyCode::Backspace);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let restored = terminal.backend().buffer();
+    assert!(row_text(restored, 1).starts_with("line 00 plain text"));
+    assert!(row_text(restored, 7).starts_with("line 06 xyzNEEDLEtail"));
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let third = terminal.backend().buffer();
+    assert!(row_text(third, 1).starts_with("line 54 plain text"));
+    assert!(row_text(third, 12).starts_with("NEEDLE at start of line"));
+    assert_eq!(bytes(&mut ui), source.as_bytes());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_bar_labels_alignment_and_assembly_and_searches_assembled_bytes() {
+    let original = [0x90, 0x8B, 0xC3, 0xCC, 0xC3];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(7));
+    let frame = screen(&mut ui, 80, 25);
+    let footer = frame.lines().last().unwrap();
+    assert!(footer.contains("6Even") && footer.contains("7Asm"));
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(screen(&mut ui, 80, 25), frame);
+
+    type_text(&mut ui, "CC");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "bogus");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Illegal instruction"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC" && search.assembly.is_none())
+    );
+    key(&mut ui, KeyCode::F(7));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame
+            .lines()
+            .nth(17)
+            .unwrap()
+            .contains("CodeSize: 32, CommandSelect: Off")
+    );
+    assert!(
+        frame
+            .lines()
+            .last()
+            .unwrap()
+            .contains("2OpSize 3       4Select")
+    );
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame
+            .lines()
+            .nth(17)
+            .unwrap()
+            .contains("CodeSize: 64, CommandSelect: On")
+    );
+    ui.paste("ret");
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC C3" && search.assembly.is_some())
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), 3);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn search_highlights_exact_match_cells_in_all_three_views() {
     let fixture = b"zzABCy";
     let mut ui = ui(fixture);
@@ -2257,7 +2415,7 @@ fn search_highlights_exact_match_cells_in_all_three_views() {
     let highlighted = |terminal: &Terminal<TestBackend>| {
         terminal.backend().buffer().content[80..80 * 24]
             .iter()
-            .filter(|cell| cell.bg == Color::LightYellow)
+            .filter(|cell| cell.bg == Color::Gray && cell.fg == Color::Blue)
             .map(|cell| cell.symbol())
             .collect::<String>()
     };
@@ -5143,7 +5301,7 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6       7       8       9      10")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10")
     );
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));
@@ -5537,7 +5695,21 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
         let mut ui = ui(&fixture);
         ui.dispatch(Command::SetMode(ViewMode::Text));
         key(&mut ui, KeyCode::F(7));
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("6Odd")
+        );
         key(&mut ui, KeyCode::F(6));
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("6Even")
+        );
         type_text(&mut ui, "a🙂");
         let hex = match endian {
             Endian::Little => "61 00 3D D8 42 DE",
@@ -6527,11 +6699,13 @@ fn display_base_shifts_hex_and_decode_without_redirecting_branch_or_goto() {
     let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
     let mut ui = ui(&original);
     control(&mut ui, KeyCode::F(5));
-    assert!(ui.has_input_caret());
+    assert!(!ui.has_input_caret());
     let prompt = screen(&mut ui, 80, 25);
     assert!(prompt.contains("╔") && prompt.contains(" Base "));
-    assert!(prompt.contains("Signed hex or *address at cursor"));
+    assert!(prompt.contains("+00000000"));
+    assert!(prompt.lines().last().unwrap().contains("5This"));
     type_text(&mut ui, "100");
+    assert!(ui.has_input_caret());
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     let hex = screen(&mut ui, 80, 25);
@@ -6596,6 +6770,10 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
         .assert_cursor_position((column + 4, line));
     assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
     key(&mut ui, KeyCode::Esc);
+    assert!(!ui.has_input_caret());
+    assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.display_base().delta(), -16);
     control(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "FFFFFFFFFFFFFFFF");
@@ -6614,6 +6792,58 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
     assert_eq!(ui.editor.display_base().delta(), 0);
     assert!(screen(&mut ui, 80, 25).contains("00000000:  90"));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn display_base_preset_cells_and_resolved_anchor_survive_mode_switches() {
+    use ratatui::style::Color;
+
+    let original = [0x90; 64];
+    let mut ui = ui(&original);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    control(&mut ui, KeyCode::F(5));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(31, 7)].bg, Color::Cyan);
+    assert_eq!(cells[(33, 8)].symbol(), "╔");
+    assert_eq!(cells[(46, 17)].symbol(), "╝");
+    assert_eq!(cells[(48, 7)].symbol(), " ");
+    assert_eq!(cells[(49, 8)].bg, Color::Black);
+    assert_eq!(cells[(35, 9)].fg, Color::White);
+    assert_eq!(cells[(44, 9)].bg, Color::Black);
+    assert_eq!(cells[(35, 10)].fg, Color::Blue);
+
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    control(&mut ui, KeyCode::F(5));
+    ui.paste("*95");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), 0x85);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    ui.dispatch(Command::Goto(FileOffset::new(0x20)));
+    control(&mut ui, KeyCode::F(5));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(35, 9)].fg, Color::Blue);
+    assert_eq!(cells[(35, 10)].fg, Color::White);
+    assert!(screen(&mut ui, 80, 25).contains("+00000085"));
+
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.display_base().delta(), -0x20);
+    control(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), 0x85);
+    assert_eq!(ui.editor.cursor().get(), 0x20);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+
+    let mut next = self::ui(&[0x90; 64]);
+    control(&mut next, KeyCode::F(5));
+    let frame = screen(&mut next, 80, 25);
+    assert!(!frame.contains("+00000085"));
+    assert_eq!(next.editor.display_base().delta(), 0);
 }
 
 #[test]

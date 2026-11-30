@@ -33,6 +33,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
             Dialog::IntegerChoice(choice) => choice.help.as_mut(),
             Dialog::Input(input) => input.help.as_mut(),
+            Dialog::Base(base) => base.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
@@ -68,6 +69,7 @@ pub(super) enum HelpTopic {
     Assembly,
     Fill,
     FillAssembly,
+    SearchAssembly,
     PeHeader,
     PeSections,
     PeChecksum,
@@ -121,6 +123,7 @@ impl HelpTopic {
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
+            Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeSections => "[PE Object]",
             Self::PeChecksum => "[PE checksum review]",
@@ -175,6 +178,7 @@ impl HelpTopic {
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
+            Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
@@ -1170,6 +1174,12 @@ const FILL_PATTERN: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
+];
+
+const SEARCH_ASSEMBLY: &[Entry] = &[
+    key("Enter", "Append the instruction bytes to the Hex query"),
+    key("Escape", "Return to Search without changing the query"),
+    key("PageDown", "Recall a search instruction"),
 ];
 
 const FILL_ASSEMBLY: &[Entry] = &[

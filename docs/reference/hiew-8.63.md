@@ -174,17 +174,16 @@ H07/H08 comparison, including failed or canceled queries, field conversion,
 Unicode alignment, translation tables, and original boundary behavior. A
 separate controlled observation confirmed F4 area selection and the first
 exact byte hit within a marked block. The captured result is an offset.
-Original match colors and their lifetime are open. Hiewbie highlights the
-matched byte range in all three views. In a separate 80×25 Windows capture
+Hiewbie highlights the matched byte range in all three views. In a separate 80×25 Windows capture
 of a generated PE32+ before a block or search existed, HIEW displayed Area
 in the normal foreground and GoLast in a muted foreground. Hiewbie dims
 both in that state because its area command requires a completed block
 and its last-hit command requires an existing match. What HIEW does when
 Area is pressed in that unmarked state still requires observation. Hiewbie
 accepts `??` for a byte wildcard and `?` for a nibble mask in the Hex field.
-Alt+? types the two wildcard digits. Original wildcard entry, display,
-and matching still require the H09 observation. Instruction search
-remains open.
+Alt+? types the two wildcard digits. Original wildcard entry, display, and matching still require the H09
+observation. F7 opens the instruction input described in the registered Windows replay
+below.
 
 #### Supplemental Windows demo search replay
 
@@ -207,6 +206,36 @@ byte at `1` in each column. Hiewbie highlights all three matched bytes and
 preserves a whole-byte wildcard when converting between Hex and a compatible
 character encoding. The demo supplies supplemental behavior only.
 Matching observations in HIEW 8.63 remain open.
+
+A separate public demo replay used generated CRLF Text at 80 by 25. An
+on-screen match on body row 7 kept the first row in place. Repeats beyond
+the viewport placed the match on row 12 with 11 preceding lines, and the
+six matching cells had DOS color attribute 71h. This agrees with the
+supplied HIEW Text screenshot. The Text Search footer showed F6 Even and
+F7 Asm. F6 was muted for single-byte Text. F7 opened a registered-version
+notice in the public demo. The full assembler panel was unavailable there.
+
+
+#### Registered Windows Search replay
+
+The registered HIEW 8.63 console ran at 80 by 25 and 140 by 35 with generated
+CRLF and UTF-16 samples. A visible Text hit kept the first row in place.
+An offscreen hit at 140 by 35 appeared on row 17 with 16 preceding lines.
+The match cells used DOS attribute 71h. Reopening Search left the match
+highlighted behind the dialog. The initial dialog was centered at 140
+columns. The supplied registered screenshots also show it at an offset,
+but the path that positions it there has not been measured.
+
+The Search bar shows F6 Even muted for single-byte Text. With Unicode OEM
+selected, F6 changes the title alignment and labels the next action. F7 Asm
+opens a 72-by-5 gray panel below Search with an inset double border and
+`CodeSize` and `CommandSelect` on its lower rule. F2 cycles x86 bitness and
+F4 toggles encoding selection. Enter appends an instruction's bytes to the
+Hex draft, clears the assembler field, and leaves it open. Escape returns
+to Search with the appended bytes. The generated examples confirmed
+`nop` as `90` and appending it to an existing `58` query. The registered
+encoding list's handling of instructions with multiple alternatives remains
+to be compared.
 
 ### Search progress, mode chooser, and cursor
 
@@ -696,11 +725,24 @@ displayed addresses and jumps. The current-position form takes a target after
 for presenting a COM file at 0100h. The contextual `[Base]` help describes
 confirming and canceling the input.
 
-Hiewbie uses a document-scoped signed displacement and keeps physical navigation
-and decoder addresses independent. Candidate terminal tests cover positive and
-negative display values, cancel, zero anchoring, and x86 branch navigation.
-Original Base panel cells and its persistence across sessions still require
-paired Windows evidence.
+In the public Windows demo at 80 by 25, Ctrl+F5 opened an 18-by-12 cyan
+panel with an inset double black frame, eight preset rows, and F5 This in the
+function bar. Enter applied the selected value. Typing replaced the selected
+preset, and accepting it moved the next selection down one row. Escape first
+discarded the draft and then closed the list. At raw offset 10h, typing
+`*95` shifted the first row to 85h and kept the cursor at the same byte.
+The displacement survived switching from Hex to Decode. Opening another
+argument and returning started with zero displacement and eight zero slots.
+
+The demo treated Goto while a displacement was active as a displayed-address
+jump. Hiewbie retains the checked physical or mapped Goto domain specified by
+[#32](https://github.com/stokaro/hiewbie/issues/32). Preset recall reapplies the
+resolved displacement at any cursor position. Candidate tests assert compact
+panel cells, draft and selection transitions, and unchanged Goto and branch
+targets. The [native PTY replay](../evidence/native-display-base.cast) checks
+the keyboard workflow and unchanged input bytes and modification time. The
+full HIEW 8.63 Base panel and its persistence still require paired Windows
+evidence.
 
 ### Navigation state is richer than a single cursor
 

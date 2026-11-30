@@ -2,8 +2,10 @@ use super::modal_keys::{self, Binding};
 use std::fmt::Write;
 use std::sync::Arc;
 
+use hiewbie_core::assembly::MAX_SOURCE_BYTES;
 use hiewbie_core::codepage::{cp437, cp866};
 use hiewbie_core::formats::FileRange;
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection,
@@ -11,6 +13,7 @@ use hiewbie_core::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::assembly::{AssemblyField, Choices};
 use super::field::{Field, HistoryMenu, check_paste};
 use super::text_encoding::{TextByteEncoding, TextDecoder};
 use super::{Dialog, Ui, escaped_text, is_control_char, unsafe_terminal_character};
@@ -34,6 +37,38 @@ pub(super) struct SearchDialog {
     pub(super) error: Option<String>,
     pub(super) help: Option<super::Help>,
     pub(super) history: Option<HistoryMenu>,
+    pub(super) assembly: Option<SearchAssembly>,
+}
+
+pub(super) struct SearchAssembly {
+    pub(super) source: AssemblyField,
+    pub(super) mode: DecodeMode,
+    pub(super) select: bool,
+    pub(super) choices: Option<Choices>,
+}
+
+impl SearchAssembly {
+    fn has_caret(&self) -> bool {
+        self.choices.is_none() && !self.source.browsing_history()
+    }
+
+    fn functions(&self) -> Vec<Binding<SearchFunction>> {
+        use SearchFunction::*;
+        if self.choices.is_some() {
+            return Vec::new();
+        }
+        vec![
+            Binding::new(1, "Help", Help),
+            Binding::new(2, "OpSize", OperandSize)
+                .documented("Cycle the x86 instruction mode")
+                .disabled_if(
+                    !self.mode.is_x86(),
+                    "This instruction mode has a fixed size",
+                ),
+            Binding::new(4, "Select", SelectEncoding)
+                .documented("Choose from the available instruction encodings"),
+        ]
+    }
 }
 
 struct TranslatedSearch {
@@ -199,6 +234,9 @@ pub(super) enum SearchFunction {
     LastHit,
     Case,
     Alignment,
+    Assembly,
+    OperandSize,
+    SelectEncoding,
 }
 
 impl SearchDialog {
@@ -206,9 +244,13 @@ impl SearchDialog {
         &self,
         has_block: bool,
         has_last_hit: bool,
+        can_assemble: bool,
     ) -> Vec<Binding<SearchFunction>> {
         use SearchFunction::*;
 
+        if let Some(input) = &self.assembly {
+            return input.functions();
+        }
         let mut bindings = vec![
             Binding::new(1, "Help", Help),
             Binding::new(2, "Direct", Direction).documented("Reverse the search direction"),
@@ -224,16 +266,27 @@ impl SearchDialog {
                     !has_last_hit,
                     "No match recorded for the current document bytes",
                 ),
+            Binding::new(7, "Asm", Assembly)
+                .documented("Append an assembled instruction to the Hex query")
+                .disabled_if(!can_assemble, "The current decode profile has no assembler"),
         ];
+        let unicode_text = self.field == SearchField::Text && self.text_profile.has_alignment();
+        let alignment = if unicode_text && !self.text_profile.odd {
+            "Odd"
+        } else {
+            "Even"
+        };
+        bindings.push(
+            Binding::new(6, alignment, Alignment)
+                .documented("Switch UTF-16 search alignment")
+                .disabled_if(
+                    !unicode_text,
+                    "Select a UTF-16 Text encoding to change alignment",
+                ),
+        );
         if self.field == SearchField::Text {
             bindings
                 .push(Binding::new(3, "Case", Case).documented("Toggle character case comparison"));
-            if self.text_profile.has_alignment() {
-                let next = if self.text_profile.odd { "Even" } else { "Odd" };
-                bindings.push(
-                    Binding::new(6, next, Alignment).documented("Switch UTF-16 search alignment"),
-                );
-            }
         }
         bindings
     }
@@ -309,7 +362,12 @@ impl SearchDialog {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        self.help.is_none() && self.history.is_none()
+        self.help.is_none()
+            && self.history.is_none()
+            && self
+                .assembly
+                .as_ref()
+                .is_none_or(|input| self.error.is_none() && input.has_caret())
     }
 
     pub(super) fn alternate_input(&self) -> Result<String, String> {
@@ -483,6 +541,9 @@ impl SearchDialog {
     }
 
     pub(super) fn paste_limit(&self) -> usize {
+        if self.assembly.is_some() {
+            return MAX_SOURCE_BYTES;
+        }
         match (
             self.field,
             self.text_profile.encoding,
@@ -494,7 +555,31 @@ impl SearchDialog {
         }
     }
 
+    fn append_instruction(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let mut query = if self.field == SearchField::Hex {
+            self.input()
+        } else {
+            self.alternate_input()?
+        };
+        if !query.trim().is_empty() {
+            query.push(' ');
+        }
+        query.push_str(&format_hex(
+            &bytes.iter().copied().map(Some).collect::<Vec<_>>(),
+        ));
+        HexSearchPattern::parse(&query).map_err(|error| error.to_string())?;
+        self.input.set(query.chars().map(Some).collect());
+        self.field = SearchField::Hex;
+        Ok(())
+    }
+
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Some(input) = &mut self.assembly {
+            if input.has_caret() {
+                self.error = input.source.paste(data).err().map(str::to_owned);
+            }
+            return;
+        }
         self.error = data
             .and_then(|text| {
                 check_paste(text, self.paste_limit())?;
@@ -579,6 +664,7 @@ impl<S: ByteSource> Ui<S> {
             error: None,
             help: None,
             history: None,
+            assembly: None,
         }));
     }
 
@@ -592,7 +678,9 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Search(dialog));
             return;
         };
-        if dialog.history.is_some() {
+        if dialog.assembly.is_some() {
+            self.search_assembly_key(&mut dialog, key);
+        } else if dialog.history.is_some() {
             if let Some(entry) = self.search_history.pick(&mut dialog.history, key) {
                 dialog.error = dialog
                     .recall(entry, block.map(|block| block.range))
@@ -603,15 +691,23 @@ impl<S: ByteSource> Ui<S> {
         {
             self.hint("Search dialog canceled");
             return;
-        } else if let Some(action) =
-            modal_keys::action(&dialog.functions(block.is_some(), last_hit.is_some()), key)
-        {
+        } else if let Some(action) = modal_keys::action(
+            &dialog.functions(
+                block.is_some(),
+                last_hit.is_some(),
+                self.search_assembly_available(),
+            ),
+            key,
+        ) {
             match action {
                 Ok(SearchFunction::Help) => {
-                    dialog.help = Some(
-                        super::Help::new(super::HelpTopic::Search)
-                            .with_bindings(&dialog.functions(block.is_some(), last_hit.is_some())),
-                    );
+                    dialog.help = Some(super::Help::new(super::HelpTopic::Search).with_bindings(
+                        &dialog.functions(
+                            block.is_some(),
+                            last_hit.is_some(),
+                            self.search_assembly_available(),
+                        ),
+                    ));
                 }
                 Ok(SearchFunction::Direction) => {
                     dialog.direction = dialog.direction.reversed();
@@ -625,6 +721,9 @@ impl<S: ByteSource> Ui<S> {
                 Ok(SearchFunction::LastHit) => {
                     self.dispatch(Command::GotoLastSearchHit);
                     if let Some(offset) = last_hit {
+                        if self.editor.mode() == ViewMode::Text {
+                            self.place_text_search_hit(offset);
+                        }
                         self.notice(format!("Last match at {:016X}", offset.get()));
                     }
                     return;
@@ -640,6 +739,22 @@ impl<S: ByteSource> Ui<S> {
                     dialog.text_profile.odd = !dialog.text_profile.odd;
                     dialog.error = None;
                 }
+                Ok(SearchFunction::Assembly) => {
+                    dialog.assembly =
+                        self.editor
+                            .decode_context()
+                            .mode
+                            .map(|mode| SearchAssembly {
+                                source: AssemblyField::new(""),
+                                mode,
+                                select: false,
+                                choices: None,
+                            });
+                    dialog.error = None;
+                }
+                Ok(SearchFunction::OperandSize | SearchFunction::SelectEncoding) => {}
+
+                Err(_) if key.code == KeyCode::F(6) => {}
                 Err(reason) => dialog.error = Some(reason.into()),
             }
         } else {
@@ -680,6 +795,118 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.dialog = Some(Dialog::Search(dialog));
+    }
+
+    pub(super) fn search_assembly_available(&self) -> bool {
+        self.editor
+            .decode_context()
+            .mode
+            .is_some_and(|mode| mode.is_x86() || mode == DecodeMode::Aarch64)
+    }
+
+    fn search_assembly_key(&mut self, dialog: &mut SearchDialog, key: KeyEvent) {
+        let Some(mut input) = dialog.assembly.take() else {
+            return;
+        };
+        let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        let confirm = (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE);
+        if let Some(choices) = &mut input.choices {
+            if cancel {
+                input.choices = None;
+            } else if confirm {
+                self.append_search_encoding(
+                    dialog,
+                    &mut input.source,
+                    &choices.bytes[choices.selected],
+                );
+                input.choices = None;
+            } else if key.modifiers.is_empty() {
+                choices.navigate(key.code);
+            }
+            dialog.assembly = Some(input);
+            return;
+        }
+        if dialog.error.is_some() {
+            if cancel || confirm {
+                dialog.error = None;
+            }
+            dialog.assembly = Some(input);
+            return;
+        }
+        let bindings = input.functions();
+        if input.source.history_key(key, &self.search_assembly_history) {
+            dialog.assembly = Some(input);
+            return;
+        }
+        if cancel {
+            return;
+        }
+        match modal_keys::action(&bindings, key) {
+            Some(Ok(SearchFunction::Help)) => {
+                dialog.help = Some(
+                    super::Help::new(super::HelpTopic::SearchAssembly).with_bindings(&bindings),
+                );
+            }
+            Some(Ok(SearchFunction::OperandSize)) => {
+                input.mode = match input.mode {
+                    DecodeMode::X86_16 => DecodeMode::X86_32,
+                    DecodeMode::X86_32 => DecodeMode::X86_64,
+                    DecodeMode::X86_64 => DecodeMode::X86_16,
+                    mode => mode,
+                };
+                dialog.error = None;
+            }
+            Some(Ok(SearchFunction::SelectEncoding)) => {
+                input.select = !input.select;
+                dialog.error = None;
+            }
+            Some(Err(error)) => dialog.error = Some(error.into()),
+            None if confirm => {
+                match self
+                    .editor
+                    .assemble_search_instruction(&input.source.text(), input.mode)
+                {
+                    Ok(bytes) if input.select && bytes.len() > 1 => {
+                        input.choices = Some(Choices { bytes, selected: 0 });
+                        dialog.error = None;
+                    }
+                    Ok(bytes) => {
+                        if let Some(first) = bytes.first() {
+                            self.append_search_encoding(dialog, &mut input.source, first);
+                        }
+                    }
+                    Err(hiewbie_core::Error::Assembly(
+                        hiewbie_core::assembly::AssemblyError::UnknownMnemonic(_),
+                    )) => dialog.error = Some("Illegal instruction".into()),
+                    Err(error) => dialog.error = Some(escaped_text(&error.to_string())),
+                }
+            }
+            None => {
+                dialog.error = input
+                    .source
+                    .edit(key)
+                    .err()
+                    .map(|error| escaped_text(&error.to_string()));
+            }
+            Some(Ok(_)) => {}
+        }
+        dialog.assembly = Some(input);
+    }
+
+    fn append_search_encoding(
+        &mut self,
+        dialog: &mut SearchDialog,
+        source: &mut AssemblyField,
+        bytes: &[u8],
+    ) {
+        match dialog.append_instruction(bytes) {
+            Ok(()) => {
+                self.search_assembly_history.remember(source.text());
+                source.clear();
+                dialog.error = None;
+            }
+            Err(error) => dialog.error = Some(escaped_text(&error)),
+        }
     }
 
     pub(super) fn reverse_search(&mut self) {
@@ -778,10 +1005,15 @@ impl<S: ByteSource> Ui<S> {
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {
                 self.hint(format!("Different byte at {:016X}", offset.get()));
             }
-            Ok(Some(SearchProgress::Found(offset))) => self.hint(format!(
-                "Found at {:016X}; Shift+F7/Ctrl+R repeats",
-                offset.get()
-            )),
+            Ok(Some(SearchProgress::Found(offset))) => {
+                if previous_mode == ViewMode::Text {
+                    self.place_text_search_hit(offset);
+                }
+                self.hint(format!(
+                    "Found at {:016X}; Shift+F7/Ctrl+R repeats",
+                    offset.get()
+                ));
+            }
             Ok(Some(SearchProgress::NotFound)) => {
                 self.hint("No match; search does not wrap");
                 self.dialog = Some(if references {
