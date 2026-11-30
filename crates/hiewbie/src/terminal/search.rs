@@ -561,13 +561,15 @@ impl SearchDialog {
         } else {
             self.alternate_input()?
         };
-        if !query.trim().is_empty() {
+        query.truncate(query.trim_end().len());
+        if !query.is_empty() {
             query.push(' ');
         }
         query.push_str(&format_hex(
             &bytes.iter().copied().map(Some).collect::<Vec<_>>(),
         ));
         HexSearchPattern::parse(&query).map_err(|error| error.to_string())?;
+        query.push(' ');
         self.input.set(query.chars().map(Some).collect());
         self.field = SearchField::Hex;
         Ok(())

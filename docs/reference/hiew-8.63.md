@@ -233,9 +233,11 @@ opens a 72-by-5 gray panel below Search with an inset double border and
 F4 toggles encoding selection. Enter appends an instruction's bytes to the
 Hex draft, clears the assembler field, and leaves it open. Escape returns
 to Search with the appended bytes. The generated examples confirmed
-`nop` as `90` and appending it to an existing `58` query. The registered
-encoding list's handling of instructions with multiple alternatives remains
-to be compared.
+`nop` as `90` and appending it to an existing `58` query. With selection
+enabled in 64-bit mode, both Windows builds opened the encoding list and
+appended `90` when the first row was confirmed. The paired Text run also
+matched the first visible line and match color and row before and after a
+repeat at 140 by 35. Other instruction families still need paired checks.
 
 ### Search progress, mode chooser, and cursor
 

@@ -2386,13 +2386,40 @@ fn search_bar_labels_alignment_and_assembly_and_searches_assembled_bytes() {
     ui.paste("ret");
     key(&mut ui, KeyCode::Enter);
     assert!(
-        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC C3" && search.assembly.is_some())
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "CC C3 " && search.assembly.is_some())
     );
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor().get(), 3);
     assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_assembler_uses_the_selected_encoding_and_keeps_appending() {
+    let source = [0x90, 0x66, 0x90, 0xc3];
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    ui.paste("nop");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Select command"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "66 90 "));
+    assert!(ui.has_input_caret());
+    ui.paste("ret");
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "66 90 C3 "));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(bytes(&mut ui), source);
     assert!(!ui.editor.document().is_dirty());
 }
 
