@@ -253,6 +253,22 @@ $shift = 16
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-prompts-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
+    Exercise 'search-help.bin' ([byte[]](65,66,65,36)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F7; Send-Key Tab 9; Send-Key A 65
+        Expect-Screen 'Forward'
+        Send-Key F1
+        Expect-Screen '[FindEdit]'
+        Send-Key DownArrow
+        Send-Key Spacebar 32
+        Expect-Screen '[FindEdit]'
+        Send-Key UpArrow
+        Send-Key Spacebar 32
+        Expect-Screen 'Backward' '[FindEdit]'
+        Assert-Unchanged
+        Send-Key Escape 27
+    }
+
     $text = 'First' + $newline + [char]0x416 + [char]0xe9 + [char]0x20ac + [char]0x2591 + $newline + 'Last'
     Exercise 'code-page.txt' ([byte[]](@(33) + [Text.Encoding]::Unicode.GetBytes($text))) {
         Send-Key F4; Send-Key F1 # F4, F1 selects Text
