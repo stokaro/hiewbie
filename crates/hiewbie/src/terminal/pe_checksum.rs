@@ -1,59 +1,62 @@
-use hiewbie_core::{ByteSource, PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
+use std::{
+    cell::{Cell, RefCell},
+    io::{self, Write},
+    time::{Duration, Instant},
+};
+
+use hiewbie::file::{FileSource, SaveError};
+use hiewbie_core::{ByteSource, Editor, PeChecksumProgress, PeChecksumProposal};
+
 use ratatui::{
-    Frame,
-    crossterm::event::{KeyCode, KeyEvent},
+    Frame, Terminal,
+    backend::CrosstermBackend,
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
     layout::Rect,
     text::Line,
-    widgets::{Paragraph, Wrap},
+    widgets::{Block, Paragraph, Wrap},
 };
 
 use super::{
-    AnalysisDialog, Dialog, EntryColumn, FileAccess, Ui, is_control_char,
-    mouse::ListPointer,
+    AnalysisDialog, Dialog, EntryColumn, FileAccess, TerminalGuard, Ui,
+    hex_view::BYTE_BODY,
+    is_control_char,
+    mouse::{ListGesture, ListPointer},
+    redraw_after_worker_resume,
     render::{PANEL, dialog_surface_layout},
+    staging,
 };
 
 pub(super) struct ChecksumDialog {
     origin: Option<AnalysisDialog>,
-    phase: PeChecksumProgress,
+    proposal: Option<PeChecksumProposal>,
     pub(super) pointer: ListPointer,
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_checksum(&mut self, origin: Option<AnalysisDialog>) {
-        match self.editor.begin_pe_checksum() {
-            Ok(run) => {
-                self.dialog = Some(Dialog::PeChecksum(Box::new(ChecksumDialog {
-                    origin,
-                    phase: PeChecksumProgress::Pending(run),
-                    pointer: ListPointer::default(),
-                })));
-            }
-            Err(error) => {
-                self.dialog = origin.map(Dialog::Analysis);
-                self.notice(error.to_string());
-            }
-        }
+        self.dialog = Some(Dialog::PeChecksum(Box::new(ChecksumDialog {
+            origin,
+            proposal: None,
+            pointer: ListPointer::default(),
+        })));
     }
 
     pub(super) fn checksum_scanning(&self) -> bool {
-        matches!(&self.dialog, Some(Dialog::PeChecksum(dialog)) if matches!(dialog.phase, PeChecksumProgress::Pending(_)))
+        matches!(&self.dialog, Some(Dialog::PeChecksum(dialog)) if dialog.proposal.is_none())
     }
 
-    pub(super) fn advance_checksum(&mut self) {
-        if !self.checksum_scanning() {
-            return;
-        }
+    pub(super) fn complete_checksum(&mut self, result: Result<PeChecksumProposal, SaveError>) {
         let Some(Dialog::PeChecksum(mut dialog)) = self.dialog.take() else {
             return;
         };
-        let PeChecksumProgress::Pending(run) = dialog.phase else {
-            return;
-        };
-        match self.editor.step_pe_checksum(run) {
-            Ok(phase) => {
-                dialog.phase = phase;
+        match result {
+            Ok(proposal) => {
+                dialog.proposal = Some(proposal);
                 self.dialog = Some(Dialog::PeChecksum(dialog));
+            }
+            Err(SaveError::Canceled) => {
+                self.dialog = dialog.origin.map(Dialog::Analysis);
+                self.hint("PE checksum review canceled");
             }
             Err(error) => {
                 self.dialog = dialog.origin.map(Dialog::Analysis);
@@ -70,7 +73,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if key.code == KeyCode::Enter
             && key.modifiers.is_empty()
-            && let PeChecksumProgress::Ready(proposal) = &dialog.phase
+            && let Some(proposal) = &dialog.proposal
         {
             if self.editor.is_read_only() {
                 self.dialog = Some(Dialog::PeChecksum(dialog));
@@ -102,40 +105,134 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
+pub(super) fn scan(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+) -> io::Result<()> {
+    guard.set_input_caret(false)?;
+    let background = terminal.draw(|frame| ui.render(frame))?.buffer.clone();
+    let Some(Dialog::PeChecksum(dialog)) = &mut ui.dialog else {
+        return Ok(());
+    };
+    let pointer = RefCell::new(std::mem::take(&mut dialog.pointer));
+    let resumed = Cell::new(false);
+    let result = calculate(
+        &mut ui.editor,
+        |timeout| {
+            let event = guard.poll_worker_event(timeout, &resumed)?;
+            if let Some(Event::Mouse(mouse)) = event
+                && guard.mouse_enabled
+                && matches!(
+                    pointer.borrow_mut().gesture(mouse, Instant::now()),
+                    Some(ListGesture::Close)
+                )
+            {
+                return Ok(Some(Event::Key(KeyEvent::new(
+                    KeyCode::Esc,
+                    KeyModifiers::NONE,
+                ))));
+            }
+            if matches!(event, Some(Event::Resize(..))) {
+                pointer.borrow_mut().reset();
+            }
+            Ok(event)
+        },
+        |(done, total), canceled| {
+            redraw_after_worker_resume(terminal, &resumed)?;
+            terminal.draw(|frame| {
+                let area = frame.area();
+                if area == background.area {
+                    frame.buffer_mut().clone_from(&background);
+                } else {
+                    frame.render_widget(Block::default().style(BYTE_BODY), area);
+                }
+                let close = draw_checksum(frame, area, progress_lines(done, total, canceled));
+                pointer.borrow_mut().frame(Rect::default(), 0, 0, close);
+            })?;
+            Ok(())
+        },
+    )?;
+    redraw_after_worker_resume(terminal, &resumed)?;
+    ui.complete_checksum(result);
+    Ok(())
+}
+
+pub(super) fn calculate<S: ByteSource + Send>(
+    editor: &mut Editor<S>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    redraw: impl FnMut((u64, u64), bool) -> io::Result<()>,
+) -> io::Result<Result<PeChecksumProposal, SaveError>> {
+    let mut run = None;
+    let mut proposal = None;
+    let outcome = staging::with_events(
+        (0, editor.document().len()),
+        || {
+            let current = match run.take() {
+                Some(run) => run,
+                None => editor.begin_pe_checksum()?,
+            };
+            match editor.step_pe_checksum(current)? {
+                PeChecksumProgress::Pending(next) => {
+                    let position = next.position();
+                    run = Some(next);
+                    Ok(Some(position))
+                }
+                PeChecksumProgress::Ready(ready) => {
+                    proposal = Some(ready);
+                    Ok(None)
+                }
+            }
+        },
+        next_event,
+        redraw,
+    )?;
+    Ok(outcome.map(|()| proposal.expect("completed checksum scan returns a proposal")))
+}
+
 impl ChecksumDialog {
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, read_only: bool) {
-        let lines = match &self.phase {
-            PeChecksumProgress::Pending(run) => progress_lines(run),
-            PeChecksumProgress::Ready(proposal) => review_lines(proposal, read_only),
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        read_only: bool,
+        length: u64,
+    ) {
+        let lines = match &self.proposal {
+            Some(proposal) => review_lines(proposal, read_only),
+            None => progress_lines(0, length, false),
         };
-        let surface = dialog_surface_layout(frame, area, 68, 11, " PE CheckSum ", PANEL);
-        self.pointer.frame(Rect::default(), 0, 0, surface.close);
-        frame.render_widget(
-            Paragraph::new(lines)
-                .style(PANEL)
-                .wrap(Wrap { trim: false }),
-            surface.content,
-        );
+        let close = draw_checksum(frame, area, lines);
+        self.pointer.frame(Rect::default(), 0, 0, close);
     }
 }
 
-fn progress_lines(run: &PeChecksumRun) -> Vec<Line<'static>> {
-    let (done, total) = run.position();
+fn draw_checksum(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'static>>) -> Rect {
+    let surface = dialog_surface_layout(frame, area, 68, 11, " PE CheckSum ", PANEL);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .style(PANEL)
+            .wrap(Wrap { trim: false }),
+        surface.content,
+    );
+    surface.close
+}
+
+fn progress_lines(done: u64, total: u64, canceled: bool) -> Vec<Line<'static>> {
     vec![
-        Line::raw("Calculating checksum of the logical PE file"),
+        Line::raw(if canceled {
+            "Canceling checksum. Waiting for pending file I/O."
+        } else {
+            "Calculating checksum of the logical PE file"
+        }),
         Line::raw(format!("Scanned {done} / {total} bytes")),
-        Line::raw("Esc cancels"),
+        Line::raw(if canceled { "" } else { "Esc cancels" }),
     ]
 }
 
 fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'static>> {
     let old = proposal.stored();
     let new = proposal.proposed();
-    let signature = if proposal.has_certificate() {
-        "PE certificate table declared. Authenticode excludes CheckSum."
-    } else {
-        "CheckSum is excluded from the Authenticode image hash."
-    };
     let action = if read_only {
         "Read-only | Esc closes"
     } else if old == new {
@@ -143,7 +240,7 @@ fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'sta
     } else {
         "Enter stages the four-byte field | F9 saves | Esc cancels"
     };
-    vec![
+    let mut lines = vec![
         Line::raw(format!(
             "{} | folded LE words plus file length",
             proposal.format()
@@ -161,7 +258,13 @@ fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'sta
             "Coverage: {} bytes, CheckSum treated as zero",
             proposal.length()
         )),
-        Line::raw(signature),
-        Line::raw(action),
-    ]
+        Line::raw("CheckSum is outside the Authenticode image hash."),
+    ];
+    if proposal.has_certificate() {
+        lines.push(Line::raw(
+            "Certificate present. Other edits may invalidate its signature.",
+        ));
+    }
+    lines.push(Line::raw(action));
+    lines
 }

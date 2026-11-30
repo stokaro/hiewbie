@@ -51,6 +51,16 @@ impl ScreenDestination {
     /// Save through a sibling temporary file. A file created after preparation
     /// remains untouched. Existing outputs must still be the confirmed file.
     pub fn write(self, output: impl AsRef<[u8]>, confirmed: bool) -> Result<(), SaveError> {
+        self.write_with_publication(output, confirmed, &Publication::default())
+    }
+
+    pub fn write_with_publication(
+        self,
+        output: impl AsRef<[u8]>,
+        confirmed: bool,
+        publication: &Publication,
+    ) -> Result<(), SaveError> {
+        publication.check_canceled()?;
         let output = output.as_ref();
         if output.is_empty() || output.len() > MAX_SCREEN_BYTES {
             return Err(SaveError::Unsupported(
@@ -90,14 +100,16 @@ impl ScreenDestination {
         )?;
         if let Some(previous) = &self.previous {
             previous.check_save_policy()?;
-            commit_temporary(temporary, &self.path)?;
+            publication.perform(|| commit_temporary(temporary, &self.path))?;
         } else {
-            save_io(
-                "creating the screen output without replacing another file",
-                temporary
-                    .persist_noclobber(&self.path)
-                    .map_err(|error| error.error),
-            )?;
+            publication.perform(|| {
+                save_io(
+                    "creating the screen output without replacing another file",
+                    temporary
+                        .persist_noclobber(&self.path)
+                        .map_err(|error| error.error),
+                )
+            })?;
         }
         Ok(())
     }

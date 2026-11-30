@@ -1,6 +1,6 @@
 use std::fs;
 
-use hiewbie::file::{FileSource, ScreenDestination};
+use hiewbie::file::{FileSource, Publication, SaveError, ScreenDestination};
 
 #[test]
 fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
@@ -24,8 +24,15 @@ fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
     let attempted = ScreenDestination::prepare(&source, &output).unwrap();
     assert!(attempted.requires_confirmation());
     assert!(attempted.write("changed\n", false).is_err());
+    let legacy = b"\x82\x7f    \r\n";
     let canceled = ScreenDestination::prepare(&source, &output).unwrap();
-    drop(canceled);
+    let publication = Publication::default();
+    assert!(publication.cancel());
+    assert!(matches!(
+        canceled.write_with_publication(legacy, true, &publication),
+        Err(SaveError::Canceled)
+    ));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
     assert_eq!(fs::read(&output).unwrap(), b"previous");
 
     let text = "╔═ café 界\n";
@@ -37,10 +44,10 @@ fn screen_output_requires_confirmation_and_never_overwrites_the_source() {
     assert_eq!(fs::read(&source_path).unwrap(), b"source");
     assert_eq!(fs::read(&alias).unwrap(), b"source");
 
-    let legacy = b"\x82\x7f    \r\n";
+    let publication = Publication::default();
     ScreenDestination::prepare(&source, &output)
         .unwrap()
-        .write(legacy, true)
+        .write_with_publication(legacy, true, &publication)
         .unwrap();
     assert_eq!(fs::read(&output).unwrap(), legacy);
 }

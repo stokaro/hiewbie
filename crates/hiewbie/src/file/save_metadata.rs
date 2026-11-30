@@ -16,7 +16,7 @@ use std::os::unix::fs::PermissionsExt;
 #[cfg(windows)]
 use std::os::windows::{fs::MetadataExt, io::AsHandle};
 use std::{
-    fs::{self, File, Metadata, Permissions},
+    fs::{File, Metadata, Permissions},
     io,
     path::Path,
 };
@@ -241,15 +241,17 @@ impl ReplacementMetadata {
         Ok(())
     }
 
-    pub(super) fn rename(&self, file: &File, from: &Path, to: &Path) -> io::Result<()> {
+    pub(super) fn rename(
+        &self,
+        file: &File,
+        rename: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         #[cfg(windows)]
-        return self
-            .security
-            .publish(file.as_handle(), || fs::rename(from, to));
+        return self.security.publish(file.as_handle(), rename);
         #[cfg(not(windows))]
         {
             let _ = file;
-            fs::rename(from, to)
+            rename()
         }
     }
 

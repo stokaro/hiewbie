@@ -3,7 +3,9 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use hiewbie_core::{BlockImportPlan, BlockPlacement, EditSnapshot, Editor, formats::FileRange};
+use hiewbie_core::{
+    BlockImportPlan, BlockPlacement, DocumentRevision, EditSnapshot, Editor, formats::FileRange,
+};
 
 use super::*;
 
@@ -184,51 +186,98 @@ impl BlockImport {
     /// Stage one chunk. The following tick after the last chunk is the only
     /// point at which the editor can be changed.
     pub fn step(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
-        let result = self.advance(editor);
+        if self.is_staged() {
+            self.apply(editor)?;
+            return Ok(true);
+        }
+        self.stage_step(editor)?;
+        Ok(false)
+    }
+
+    /// The private snapshot is complete and can be reviewed before applying it.
+    pub const fn is_staged(&self) -> bool {
+        self.staging.is_some() && self.copied == self.range.len
+    }
+
+    pub fn stage_step(&mut self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
+        let result = self
+            .check_destination(editor)
+            .and_then(|()| self.copy_chunk());
         if result.is_err() {
             self.staging = None;
         }
         result
     }
 
-    fn advance(&mut self, editor: &mut Editor<FileSource>) -> Result<bool, SaveError> {
+    fn check_destination(&self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
         let destination = editor.document().source();
         if destination.handle != self.destination_handle
             || destination.fingerprint != self.destination_fingerprint
         {
             return Err(SaveError::Unsupported("The import destination changed"));
         }
+        Ok(())
+    }
+
+    fn copy_chunk(&mut self) -> Result<(), SaveError> {
         let staging = self
             .staging
             .as_mut()
             .ok_or(SaveError::Unsupported("No active block import"))?;
         let count = (self.range.len - self.copied).min(staging.buffer.len() as u64) as usize;
-        if count != 0 {
-            let mut read = 0;
-            while read < count {
-                let offset = FileOffset::new(self.range.offset.get() + self.copied + read as u64);
-                let size = save_io(
-                    "reading the import range",
-                    self.source
-                        .read_at(offset, &mut staging.buffer[read..count]),
-                )?;
-                if size == 0 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::UnexpectedEof,
-                        "the import source was truncated",
-                    )
-                    .into());
-                }
-                read += size;
-            }
-            save_io(
-                "writing the temporary import snapshot",
-                staging.file.write_all(&staging.buffer[..count]),
+        let mut read = 0;
+        while read < count {
+            let offset = FileOffset::new(self.range.offset.get() + self.copied + read as u64);
+            let size = save_io(
+                "reading the import range",
+                self.source
+                    .read_at(offset, &mut staging.buffer[read..count]),
             )?;
-            self.copied += count as u64;
-            return Ok(false);
+            if size == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the import source was truncated",
+                )
+                .into());
+            }
+            read += size;
         }
+        save_io(
+            "writing the temporary import snapshot",
+            staging.file.write_all(&staging.buffer[..count]),
+        )?;
+        self.copied += count as u64;
+        Ok(())
+    }
 
+    /// Apply a complete snapshot on the same editor that reviewed it.
+    pub fn apply(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        let prepared = self.prepare_apply(editor)?;
+        prepared.apply(editor)
+    }
+
+    /// Verify the completed snapshot before handing it back to the editor.
+    /// Dropping the result releases its disk reservation without editing.
+    pub fn prepare_apply(
+        &mut self,
+        editor: &Editor<FileSource>,
+    ) -> Result<PreparedBlockImport, SaveError> {
+        if !self.is_staged() {
+            return Err(SaveError::Unsupported("The import snapshot is incomplete"));
+        }
+        let result = self.prepare_staged(editor);
+        if result.is_err() {
+            self.staging = None;
+        }
+        result
+    }
+
+    fn prepare_staged(
+        &mut self,
+        editor: &Editor<FileSource>,
+    ) -> Result<PreparedBlockImport, SaveError> {
+        self.check_destination(editor)?;
+        let destination = editor.document().source();
         save_io(
             "checking the source before staging the edit",
             self.source.check_unchanged(),
@@ -241,15 +290,37 @@ impl BlockImport {
             .staging
             .take()
             .ok_or(SaveError::Unsupported("No active block import"))?;
-        editor.apply_block_import(
-            self.plan,
-            Arc::new(Snapshot {
+        Ok(PreparedBlockImport {
+            plan: self.plan,
+            revision: editor.document().revision()?,
+            snapshot: Arc::new(Snapshot {
                 file: Mutex::new(staging.file),
                 len: self.range.len,
                 _reservation: staging.reservation,
             }),
-        )?;
-        Ok(true)
+        })
+    }
+}
+
+pub struct PreparedBlockImport {
+    plan: BlockImportPlan,
+    revision: DocumentRevision,
+    snapshot: Arc<Snapshot>,
+}
+
+impl PreparedBlockImport {
+    pub fn imported_bytes(&self) -> u64 {
+        self.snapshot.len
+    }
+
+    /// Adopt the snapshot without revisiting the filesystem. The logical
+    /// revision includes the document identity as well as its generation.
+    pub fn apply(self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
+        if !self.revision.matches(editor.document()) {
+            return Err(SaveError::Unsupported("The import destination changed"));
+        }
+        editor.apply_block_import(self.plan, self.snapshot)?;
+        Ok(())
     }
 }
 

@@ -205,34 +205,36 @@ impl ScreenPrompt {
         }
     }
 
-    pub(super) fn save(
-        &mut self,
+    pub(super) fn prepare_destination(
+        &self,
         source: &FileSource,
-        paths: &mut History<String>,
-    ) -> Result<bool, SaveError> {
-        let bytes = self
-            .snapshot
-            .bytes(self.format)
-            .map_err(SaveError::Unsupported)?;
-        let path = self.path.text();
-        if let Some(confirmed) = self.overwrite.take() {
-            confirmed.write(bytes, true)?;
-        } else {
-            if path.is_empty() {
-                return Err(SaveError::Unsupported("enter an output file path"));
-            }
-            if path == "*" {
-                return Err(SaveError::Unsupported("Clipboard export is unavailable"));
-            }
-            let destination = ScreenDestination::prepare(source, Path::new(&path))?;
-            if destination.requires_confirmation() {
-                self.overwrite = Some(destination);
-                return Ok(false);
-            }
-            destination.write(bytes, false)?;
+    ) -> Result<ScreenDestination, SaveError> {
+        let path = self.destination_path();
+        if path.is_empty() {
+            return Err(SaveError::Unsupported("enter an output file path"));
         }
-        paths.remember(path);
-        Ok(true)
+        if path == "*" {
+            return Err(SaveError::Unsupported("Clipboard export is unavailable"));
+        }
+        ScreenDestination::prepare(source, Path::new(&path))
+    }
+
+    pub(super) fn confirm_destination(&mut self, destination: ScreenDestination) {
+        self.overwrite = Some(destination);
+    }
+
+    pub(super) fn take_confirmed_destination(&mut self) -> Option<ScreenDestination> {
+        self.overwrite.take()
+    }
+
+    pub(super) fn destination_path(&self) -> String {
+        self.path.text()
+    }
+
+    pub(super) fn bytes(&self) -> Result<&[u8], SaveError> {
+        self.snapshot
+            .bytes(self.format)
+            .map_err(SaveError::Unsupported)
     }
 
     pub(super) fn report_failure(&mut self, error: SaveError) {

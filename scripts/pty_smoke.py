@@ -20,6 +20,7 @@ import codecs
 from collections.abc import Iterator
 import contextlib
 import errno
+import hashlib
 import json
 from itertools import count
 import os
@@ -106,16 +107,19 @@ def file_stat(path: Path) -> os.stat_result | None:
 
 
 def publication_redrawn(output: bytearray, start: int) -> bool:
-    """Wait for the frame after the finishing dialog when it was displayed.
+    """Wait for the settled frame after all observed publication notices.
 
-    The Crossterm backend sets cursor visibility at the end of each frame.
-    During an action with no further input or resize, the next frame after
-    the finishing dialog is drawn only after the scoped writer has joined.
+    Cursor visibility marks the end of a frame. With no further input or
+    resize, a finishing or published notice is followed by either the next
+    notice or the settled frame after the scoped writer has joined.
     """
-    finishing = output.find(b"Finishing", start)
-    if finishing < 0:
+    notice = max(
+        output.rfind(marker, start)
+        for marker in (b"Finishing", b"cancel this phase", b"Published")
+    )
+    if notice < 0:
         return True
-    frame_end = CURSOR_VISIBILITY.search(output, finishing)
+    frame_end = CURSOR_VISIBILITY.search(output, notice)
     return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
 
 
@@ -158,6 +162,9 @@ def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> i
             ready, _, _ = select.select([release_fd], [], [], 0.025)
             if ready:
                 command = os.read(release_fd, 1)
+                if command == b"K" and not reported:
+                    editor.kill()
+                    continue
                 if command in EDITOR_SIGNALS and not reported:
                     with contextlib.suppress(ProcessLookupError):
                         editor.send_signal(EDITOR_SIGNALS[command])
@@ -568,21 +575,39 @@ class PtySession:
             if returncode is not None:
                 return returncode
 
-    def finish(self, expected_status: int = 0, *, check_shell: bool = False) -> None:
+    def wait_for_editor_exit(self) -> int:
         deadline = min(self.deadline, time.monotonic() + 5.0)
-        while self.poll_editor() is None:
+        while (returncode := self.poll_editor()) is None:
             if time.monotonic() >= deadline:
                 self.fail("exit deadline expired")
             self.read_available(0.05)
         self.read_available()
-        if self.editor_returncode != expected_status:
-            self.fail(f"expected editor exit {expected_status}, received {self.editor_returncode}")
+        return returncode
+
+    def finish(self, expected_status: int = 0, *, check_shell: bool = False) -> None:
+        returncode = self.wait_for_editor_exit()
+        if returncode != expected_status:
+            self.fail(f"expected editor exit {expected_status}, received {returncode}")
         # Keep the controlling session leader alive through this exact assertion.
         # Skipping ENOTTY would hide both harness errors and failed restoration.
         self.verify_termios_restored()
         for entered, restored, name in TERMINAL_MODES:
             if self.output.rfind(restored) <= self.output.rfind(entered):
                 self.fail(f"missing final {name} restoration sequence")
+        self.finish_supervisor(check_shell=check_shell)
+
+    def crash_editor(self) -> None:
+        """Crash the owned editor and require its exact signal exit status."""
+        if self.poll_editor() is not None:
+            self.fail("cannot crash an editor that has already exited")
+        self.steps.append("Kill the owned editor")
+        os.write(self.release_writer, b"K")
+        returncode = self.wait_for_editor_exit()
+        if returncode != -signal.SIGKILL:
+            self.fail(f"expected editor SIGKILL, received {returncode}")
+        self.finish_supervisor()
+
+    def finish_supervisor(self, *, check_shell: bool = False) -> None:
         os.write(self.release_writer, b"Q" if check_shell else b"V")
         if check_shell:
             os.write(self.master, b"lifecycle\n")
@@ -947,6 +972,31 @@ def quit_with_saved_timestamp(binary: Path, directory: Path) -> None:
         session.expect_file(expected, mtime_ns=saved_mtime)
 
 
+def configured_mtime_on_close(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for enabled in (True, False):
+        choice = "On" if enabled else "Off"
+        path, original_mtime = fixture(directory / choice)
+        config = path.parent / "timestamp.ini"
+        config_data = f"[HiewIni 5.03]\nRestoreMtime = {choice}\n"
+        config.write_text(config_data, encoding="ascii")
+        expected = b"Z" + FIXTURE_BYTES[1:]
+        with PtySession(
+            binary, path, f"Escape with RestoreMtime {choice}",
+            editor_options=("--ini", config.name),
+        ) as session:
+            session.send(F3 + b"5A", "Change the first byte in Hex edit")
+            session.send(F9, "Save from Hex edit", commit_path=path)
+            saved_mtime = path.stat().st_mtime_ns
+            if saved_mtime == original_mtime:
+                session.fail("F9 did not advance the modification time")
+            session.send(ESC, "Exit through view Escape", expect_exit=True)
+            session.finish()
+            session.expect_file(expected, mtime_ns=original_mtime if enabled else saved_mtime)
+            if config.read_text(encoding="ascii") != config_data:
+                session.fail("the editor changed the INI file")
+
+
 def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "structural.bin"
@@ -1053,14 +1103,14 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
         while time.monotonic() < deadline:
-            if session.output.find(b"Esc cancels", before) >= 0 and any(
+            if session.output.find(b"Syncing", before) >= 0 and any(
                 (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
                 for stage in directory.glob(".hiewbie-save-*")
             ):
                 break
             session.read_available(0.025)
         else:
-            session.fail("save staging did not publish cancellable progress with data already staged")
+            session.fail("save did not report checkpoint sync and then write staging data")
         cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
         cancel_elapsed = time.monotonic() - cancel_started
@@ -1087,6 +1137,115 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         f"PASS: Escape cancels native save staging beyond 4 GiB in {cancel_elapsed:.3f}s "
         "including PTY settling; a retry retains the edit"
     )
+
+
+def recover_interrupted_save(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = directory / "interrupted.bin"
+    output = directory / "recovered.bin"
+    prefix = b"ABCD"
+    tail = b"end"
+    gap = 256 * 1024 * 1024
+    zeros = bytes(1024 * 1024)
+
+    with source.open("wb") as file:
+        file.write(prefix)
+        file.seek(gap, os.SEEK_CUR)
+        file.write(tail)
+    opened = source.stat()
+    if opened.st_blocks * 512 >= opened.st_size:
+        print("SKIP: interrupted-save fixture requires a sparse filesystem")
+        return
+
+    def expected_digest(start: bytes) -> bytes:
+        digest = hashlib.sha256(start)
+        for _ in range(gap // len(zeros)):
+            digest.update(zeros)
+        digest.update(tail)
+        return digest.digest()
+
+    def file_digest(path: Path) -> bytes:
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            while chunk := file.read(len(zeros)):
+                digest.update(chunk)
+        return digest.digest()
+
+    def recovery_command(*args: str, message: bytes, succeeds: bool = True) -> None:
+        result = subprocess.run(
+            [str(binary), *args, "--", source.name],
+            cwd=directory,
+            capture_output=True,
+            timeout=SESSION_SECONDS,
+        )
+        response = result.stdout if succeeds else result.stderr
+        if (result.returncode == 0) != succeeds or message not in response:
+            raise SmokeFailure(
+                f"interrupted-save CLI returned {result.returncode} for {args[0]}: "
+                f"{bytes(response[-FAILURE_TAIL_BYTES:])!r}"
+            )
+
+    with PtySession(binary, source, "crash an actual F9 save during staging") as session:
+        session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
+        session.send(F3 + b"\x02" + b"58", "Insert X with the Ctrl+B mode toggle")
+        session.steps.append("Start F9 replacement")
+        if os.write(session.master, F9) != len(F9):
+            session.fail("incomplete F9 write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while time.monotonic() < deadline:
+            records = tuple(directory.glob(".hiewbie-recovery-*.json"))
+            stages = tuple(directory.glob(".hiewbie-save-*"))
+            metadata = file_stat(stages[0]) if len(stages) == 1 else None
+            if len(records) == 1 and metadata is not None and 0 < metadata.st_size < opened.st_size:
+                journal, stage = records[0], stages[0]
+                session.crash_editor()
+                break
+            session.read_available(0.025)
+        else:
+            session.fail("did not observe a checkpoint alongside a partially written stage")
+
+    current = source.stat()
+    if not os.path.samestat(opened, current) or current.st_mtime_ns != opened.st_mtime_ns:
+        raise SmokeFailure("the interrupted precommit save changed the named source or its mtime")
+    if file_digest(source) != expected_digest(prefix):
+        raise SmokeFailure("the interrupted save changed the opening source bytes")
+
+    recovery_command("--recovery", message=b"checkpoint can reconstruct")
+    record = journal.read_bytes()
+    corrupt = record[:-1] + bytes([record[-1] ^ 1])
+    journal.write_bytes(corrupt)
+    recovery_command("--recover-copy", output.name, message=b"digest", succeeds=False)
+    recovery_command("--clear-recovery", message=b"digest", succeeds=False)
+    if output.exists() or not stage.exists() or not journal.exists():
+        raise SmokeFailure("corrupt recovery unexpectedly published bytes or removed the stage")
+    journal.write_bytes(record)
+
+    with PtySession(binary, source, "startup recognizes the interrupted save") as session:
+        if b"Save recovery record found" not in session.output:
+            session.fail("restart did not report the recovery record")
+        session.send(F3, "Refuse editing the unresolved source", expect_output=b"reopen.")
+        session.send(ESC, "Leave the source unchanged", expect_exit=True)
+        session.finish()
+
+    recovery_command("--recover-copy", source.name, message=b"separate recovery output", succeeds=False)
+    recovery_command("--recover-copy", output.name, message=b"Recovery copy published")
+    recovery_command("--recover-copy", output.name, message=b"already exists", succeeds=False)
+    expected = expected_digest(b"ABXCD")
+    if output.stat().st_size != opened.st_size + 1 or file_digest(output) != expected:
+        raise SmokeFailure("recovered bytes differ from the single intended insertion")
+    recovery_command("--clear-recovery", message=b"Recovery record cleared")
+    if journal.exists() or stage.exists():
+        raise SmokeFailure("clearing recovery left the checkpoint or partial stage")
+
+    with PtySession(binary, output, "adopt the recovered file as a new source") as session:
+        session.send(F4 + F2 + F5 + b"2\r", "Go to the recovered inserted byte")
+        session.send(F3 + b"59" + BACKSPACE, "Overwrite X and restore it from the recovered baseline")
+        session.send(F9, "Finish the clean edit")
+        session.send(F10, "Close the recovered file", expect_exit=True)
+        session.finish()
+    if file_digest(output) != expected or file_digest(source) != expected_digest(prefix):
+        raise SmokeFailure("reopening recovery changed bytes or reapplied the insertion")
+    print("PASS: process crash during F9, CLI recovery, corruption refusal, and exact reopen")
 
 
 def recovery_copy(binary: Path, directory: Path) -> None:
@@ -1225,6 +1384,62 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(bytes(expected))
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def cancel_sparse_scans(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "scans.bin"
+    size = (1 << 32) + 17
+    with path.open("wb") as file:
+        file.truncate(size)
+    original = path.stat()
+    if original.st_blocks * 512 >= size:
+        print("SKIP: scan cancellation requires a sparse filesystem")
+        return
+
+    for label, command in [("byte search", b"FF\r"), ("reference search", F6), ("strings", b"\x1b[17;3~")]:
+        with PtySession(binary, path, f"cancel {label} beyond 4 GiB", read_only=True) as session:
+            session.send(F4 + F2, "Select Hex")
+            if label == "byte search":
+                session.send(F7, "Open Search")
+            def wait_for_progress(keys: bytes) -> None:
+                before = len(session.output)
+                marker = b"Scanning" if label == "strings" else b"Processing..."
+                if os.write(session.master, keys) != len(keys):
+                    session.fail("incomplete scan command write to the PTY")
+                deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+                while session.output.find(marker, before) < 0:
+                    if time.monotonic() >= deadline:
+                        session.fail("did not see scan progress")
+                    session.read_available(0.025)
+
+            wait_for_progress(command)
+            if label == "strings":
+                session.send(F9, "Open Filter during the scan", expect_output=b"Filter")
+                wait_for_progress(ESC)
+
+            started = time.monotonic()
+            if label == "strings":
+                session.send(ESC, "Cancel collection")
+            else:
+                session.send(ESC, "Cancel search", expect_output=b"Aborted by hacker")
+            elapsed = time.monotonic() - started
+            if elapsed > NATIVE_CANCEL_SECONDS:
+                session.fail(f"{label} cancellation took {elapsed:.3f}s on the sparse fixture")
+            if label != "strings":
+                session.send(ESC, "Dismiss the cancellation notice")
+            session.send(F10, "Exit Hex without changing the source", expect_exit=True)
+            session.finish()
+        print(f"PASS: Escape cancels native {label} beyond 4 GiB in {elapsed:.3f}s")
+
+    current = path.stat()
+    if (
+        not os.path.samestat(original, current)
+        or current.st_size != size
+        or current.st_mtime_ns != original.st_mtime_ns
+        or current.st_blocks != original.st_blocks
+    ):
+        raise SmokeFailure("a canceled scan changed the sparse fixture")
 
 
 def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -1373,10 +1588,10 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
-def cancel_large_block_transfer(binary: Path, directory: Path) -> None:
+def cancel_large_block_edits(binary: Path, directory: Path) -> None:
     directory.mkdir()
-    path = directory / "sparse-copy.bin"
-    length = 1 << 32
+    path = directory / "sparse-block.bin"
+    length = (1 << 32) + 1
     destination = length + 16
     with path.open("wb") as fixture:
         fixture.write(b"AB")
@@ -1385,45 +1600,54 @@ def cancel_large_block_transfer(binary: Path, directory: Path) -> None:
         fixture.truncate(destination + length)
     original = path.stat()
     if original.st_blocks * 512 >= original.st_size:
-        print("SKIP: block transfer cancellation requires a sparse filesystem")
+        print("SKIP: block cancellation requires a sparse filesystem")
         return
 
-    with PtySession(binary, path, "cancel a block copy with a destination beyond 4 GiB") as session:
-        session.settle(require_output=False, output_marker=(0, b"sparse-copy.bin"))
-        session.send(b"*", "Mark the first source byte")
-        session.send(F5 + f"{length - 1:X}\r".encode(), "Goto the last source byte")
-        session.send(b"*", "Finish marking the sparse block")
-        session.send(F5 + f"{destination:X}\r".encode(), "Goto the destination beyond 4 GiB")
-        session.send(b"\x1b[15;2~", "Open block copy confirmation", expect_output=b"Copy and overwrite block")
-        before = len(session.output)
-        # Read the first progress frame without waiting for quiet output.
-        if os.write(session.master, b"y") != 1:
-            session.fail("incomplete confirmation write to the PTY")
-        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-        while session.output.find(b"Checked ", before) < 0:
-            if time.monotonic() >= deadline:
-                session.fail("block copy did not show checked bytes before publication")
-            session.read_available(0.025)
-        started = time.monotonic()
-        session.send(ESC, "Cancel the active block copy", expect_output=b"Block transfer canceled")
-        elapsed = time.monotonic() - started
-        if elapsed > NATIVE_CANCEL_SECONDS:
-            session.fail(f"block copy cancellation took {elapsed:.3f}s on the native sparse fixture")
-        session.send(ESC, "Exit with no edit transaction", expect_exit=True)
-        session.finish()
-        current = path.stat()
-        with path.open("rb") as fixture:
-            source_bytes = fixture.read(2)
-            fixture.seek(destination)
-            destination_bytes = fixture.read(2)
-        if (
-            not os.path.samestat(original, current)
-            or original.st_size != current.st_size
-            or original.st_mtime_ns != current.st_mtime_ns
-            or (source_bytes, destination_bytes) != (b"AB", b"XY")
-        ):
-            session.fail("canceled block copy changed the source file")
-    print(f"PASS: Escape cancels an active sparse block copy beyond 4 GiB in {elapsed:.3f}s")
+    operations = [
+        ("fill", b"\x1b[1;3Q", b"Hex:", b"\r", b"Block fill canceled"),
+        ("copy", b"\x1b[15;2~", b"Copy and overwrite block", b"y", b"Block transfer canceled"),
+        ("move", b"\x1b[17;2~", b"Move and overwrite block", b"y", b"Block transfer canceled"),
+    ]
+    for name, key, prompt, confirm, canceled in operations:
+        with PtySession(binary, path, f"cancel a sparse block {name} beyond 4 GiB") as session:
+            session.send(F4 + F2, "Select Hex")
+            session.send(b"*", "Mark the first source byte")
+            session.send(F5 + f"{length - 1:X}\r".encode(), "Goto the last source byte")
+            session.send(b"*", "Finish marking the sparse block")
+            session.send(F5 + f"{destination:X}\r".encode(), "Goto the destination beyond 4 GiB")
+            session.send(key, f"Open block {name}", expect_output=prompt)
+            if name == "fill":
+                session.send(b"5A", "Draft a replacement pattern")
+            before = len(session.output)
+            # Read the first progress frame without waiting for quiet output.
+            if os.write(session.master, confirm) != len(confirm):
+                session.fail("incomplete confirmation write to the PTY")
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while session.output.find(b"Checked ", before) < 0:
+                if time.monotonic() >= deadline:
+                    session.fail(f"block {name} did not show checked bytes before publication")
+                session.read_available(0.025)
+            started = time.monotonic()
+            session.send(ESC, f"Cancel the active block {name}", expect_output=canceled)
+            elapsed = time.monotonic() - started
+            if elapsed > NATIVE_CANCEL_SECONDS:
+                session.fail(f"block {name} cancellation took {elapsed:.3f}s on the sparse fixture")
+            session.send(ESC, "Exit with no edit transaction", expect_exit=True)
+            session.finish()
+            current = path.stat()
+            with path.open("rb") as fixture:
+                source_bytes = fixture.read(2)
+                fixture.seek(destination)
+                destination_bytes = fixture.read(2)
+            if (
+                not os.path.samestat(original, current)
+                or original.st_size != current.st_size
+                or original.st_mtime_ns != current.st_mtime_ns
+                or original.st_blocks != current.st_blocks
+                or (source_bytes, destination_bytes) != (b"AB", b"XY")
+            ):
+                session.fail(f"canceled block {name} changed the source file")
+        print(f"PASS: Escape cancels an active sparse block {name} beyond 4 GiB in {elapsed:.3f}s")
 
 
 def block_import(binary: Path, directory: Path) -> None:
@@ -2624,6 +2848,55 @@ def pe_checksum_repair(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def cancel_sparse_pe_checksum(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "sparse.exe"
+    prefix = pe_fixture_bytes()
+    tail_offset = (1 << 32) + 2
+    with path.open("wb") as file:
+        file.write(prefix)
+        file.seek(tail_offset)
+        file.write(b"END")
+    original = path.stat()
+    if original.st_blocks * 512 >= original.st_size:
+        print("SKIP: checksum cancellation requires a sparse filesystem")
+        return
+
+    with PtySession(binary, path, "cancel checksum on a sparse PE beyond 4 GiB") as session:
+        session.send(F8, "Open PE header", expect_output=b"Count of sections")
+        # Progress updates may arrive more often than the harness's quiet
+        # period, so wait for the progress frame without settling the job.
+        before = len(session.output)
+        if os.write(session.master, b"c") != 1:
+            session.fail("incomplete checksum command write to the PTY")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while session.output.find(b"Scanned", before) < 0:
+            if time.monotonic() >= deadline:
+                session.fail("did not see native checksum progress")
+            session.read_available(0.025)
+        started = time.monotonic()
+        session.send(ESC, "Cancel the active checksum and restore the PE header")
+        elapsed = time.monotonic() - started
+        if elapsed > NATIVE_CANCEL_SECONDS:
+            session.fail(f"checksum cancellation took {elapsed:.3f}s on the native sparse fixture")
+        session.send(ESC, "Close the restored PE header")
+        session.send(F10, "Exit without entering an edit", expect_exit=True)
+        session.finish()
+        current = path.stat()
+        with path.open("rb") as file:
+            header = file.read(len(prefix))
+            file.seek(tail_offset)
+            tail = file.read()
+        if (
+            not os.path.samestat(original, current)
+            or current.st_size != original.st_size
+            or current.st_mtime_ns != original.st_mtime_ns
+            or (header, tail) != (prefix, b"END")
+        ):
+            session.fail("canceled checksum changed the file")
+    print(f"PASS: Escape cancels a native PE checksum beyond 4 GiB in {elapsed:.3f}s")
+
+
 def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "assembly.exe"
@@ -3242,11 +3515,14 @@ def main() -> int:
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_job_control(binary, root / "job-control")
             print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
+            configured_mtime_on_close(binary, root / "timestamp-setting")
+            print("PASS: RestoreMtime On and Off preserve exact bytes and choose the Escape timestamp policy")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
             structural_restore(binary, root / "structural-restore")
             print("PASS: F3/Backspace distinguish a pending insertion from a saved source byte")
             cancel_staged_save(binary, root / "save-cancel")
+            recover_interrupted_save(binary, root / "interrupted-save")
             recovery_copy(binary, root / "save-copy")
             linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
@@ -3255,7 +3531,7 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after cursor movement")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
-            cancel_large_block_transfer(binary, root / "block-transfer-cancel")
+            cancel_large_block_edits(binary, root / "block-edit-cancel")
             block_import(binary, root / "block-import")
             print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
@@ -3298,6 +3574,7 @@ def main() -> int:
             print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            cancel_sparse_scans(binary, root / "scan-cancel")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
             read_only(binary, root / "readonly")
@@ -3346,6 +3623,7 @@ def main() -> int:
             print("PASS: PE resource and certificate navigation, exact payload edit, and untouched overlay")
             pe_checksum_repair(binary, root / "pe-checksum")
             print("PASS: PE checksum preview, cancellation, exact staged save, and terminal restoration")
+            cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)

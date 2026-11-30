@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::document::DocumentRevision;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 /// Maximum search pattern size and prefix-table length.
@@ -264,6 +265,7 @@ fn prefix_match(pattern: &[u8], prefixes: &[usize], mut matched: usize, byte: u8
 pub(crate) struct SearchSession {
     completed: Option<CompletedSearch>,
     pending: Option<(SearchRequest, Search)>,
+    ready: Option<(SearchRequest, SearchProgress, DocumentRevision)>,
     last_hit: Option<(FileOffset, u64)>,
 }
 
@@ -282,11 +284,12 @@ impl SearchSession {
     }
 
     pub(crate) fn is_pending(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.ready.is_some()
     }
 
     pub(crate) fn cancel(&mut self) {
         self.pending = None;
+        self.ready = None;
     }
 
     pub(crate) fn reset(&mut self, cursor: FileOffset, generation: u64) {
@@ -299,6 +302,7 @@ impl SearchSession {
     pub(crate) fn start(&mut self, request: SearchRequest, cursor: FileOffset, generation: u64) {
         let search = Search::from_request(&request, cursor, generation);
         self.pending = Some((request, search));
+        self.ready = None;
     }
 
     pub(crate) fn repeat(&mut self, cursor: FileOffset, generation: u64, len: u64) -> SearchRepeat {
@@ -317,37 +321,63 @@ impl SearchSession {
         SearchRepeat::Started
     }
 
-    pub(crate) fn step<S: ByteSource>(
+    pub(crate) fn scan<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
         budget: usize,
     ) -> Result<Option<SearchProgress>, Error> {
+        if let Some((_, progress, _)) = &self.ready {
+            return Ok(Some(*progress));
+        }
         let Some((request, mut search)) = self.pending.take() else {
             return Ok(None);
         };
         let progress = search.step(document, budget)?;
-        if let SearchProgress::Found(hit) = progress {
-            self.last_hit = Some((hit, document.generation()));
-        }
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search)),
             SearchProgress::Found(_) | SearchProgress::NotFound => {
-                let next_start = match (progress, request.direction) {
-                    (SearchProgress::Found(hit), SearchDirection::Forward) => {
-                        hit.get().checked_add(1).map(FileOffset::new)
-                    }
-                    (SearchProgress::Found(hit), SearchDirection::Backward) => {
-                        hit.get().checked_sub(1).map(FileOffset::new)
-                    }
-                    _ => None,
-                };
-                self.completed = Some(CompletedSearch {
-                    request,
-                    next_start,
-                    generation: document.generation(),
-                });
+                self.ready = Some((request, progress, document.revision()?));
             }
         }
+        Ok(Some(progress))
+    }
+
+    pub(crate) fn accept<S: ByteSource>(
+        &mut self,
+        document: &Document<S>,
+    ) -> Result<Option<SearchProgress>, Error> {
+        let Some((request, progress, revision)) = self.ready.take() else {
+            return Ok(None);
+        };
+        let generation = document.generation();
+        if revision.generation() != generation {
+            return Err(Error::StaleSearch {
+                expected: revision.generation(),
+                actual: generation,
+            });
+        }
+        if !revision.matches(document) {
+            return Err(Error::Analysis(
+                "document was replaced during search".into(),
+            ));
+        }
+        if let SearchProgress::Found(hit) = progress {
+            self.last_hit = Some((hit, generation));
+        }
+        let next_start = match (progress, request.direction) {
+            (SearchProgress::Found(hit), SearchDirection::Forward) => {
+                hit.get().checked_add(1).map(FileOffset::new)
+            }
+            (SearchProgress::Found(hit), SearchDirection::Backward) => {
+                hit.get().checked_sub(1).map(FileOffset::new)
+            }
+            _ => None,
+        };
+        self.completed = Some(CompletedSearch {
+            request,
+            next_start,
+            generation,
+        });
         Ok(Some(progress))
     }
 }

@@ -241,8 +241,10 @@ A successful replacement save from Hex or Code returns to view and leaves
 the file's new modification time visible to other tools. View Esc restores
 the opening modification time of the current file visit. View F10 keeps
 the current modification time. A clean or discarded edit visit does not
-write timestamps. Switching files ends the current visit and keeps its
-saved modification time. Access time follows the filesystem. If revision
+write timestamps. Set `RestoreMtime = Off` in `hiew8.ini` or the file
+selected by `--ini` to keep the new modification time on Escape as well.
+`RestoreMtime` defaults to `On`. Switching files ends the current visit
+and keeps its saved modification time. Access time follows the filesystem. If revision
 checks or write permissions prevent restoration, the editor reports the
 failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
 
@@ -263,7 +265,8 @@ When a file has multiple links, a symbolic-link entry, or read-only
 permissions, the terminal shows the save restriction on open and when editing
 starts. Alt+S opens Save Copy As from view or edit mode. Type a new path and press
 Enter. The copy includes pending byte and length changes and leaves the source
-transaction open. Escape cancels the prompt or staging. Open the resulting file
+transaction open. Escape cancels the prompt or the save before publication
+starts. Open the resulting file
 to work from its saved bytes. This is an additive hiewbie command.
 
 A path conflict can be recovered when the open source object still matches its
@@ -272,7 +275,10 @@ original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for 
 source checks and commit behavior.
 
 After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
-record and reports what reached the source path. Use
+record and reports what reached the source path. During staging, an early edit
+checkpoint can reconstruct the intended output when its unchanged source
+ranges are still available from the verified original revision. Once complete
+staging is recorded, the copy is independent of the original source. Use
 `hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
 Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
 and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
@@ -577,7 +583,9 @@ replace it or N to edit the path. Esc cancels. The source file and its aliases
 are refused as destinations. The path field supports the shared caret and
 editing keys. Page Down recalls successfully written paths. Recall fills the
 field, and Enter submits that path for the usual checks. Validated paste
-accepts Unicode path text as data.
+accepts Unicode path text as data. Path validation and output publication run
+on workers. Esc cancels before publication starts, and resize keeps the
+captured frame intact. The path enters history after successful publication.
 
 The default HIEW format writes only the body, including visible dialog cells.
 It omits the title, function-key row, scrollbar, and native cursor. It preserves
@@ -1029,7 +1037,7 @@ case-insensitive, and Cyrillic keys such as Й and Ы use their QWERTY equivalen
 Backspace retains its view-specific role. The value accepts 1 to 36 distinct
 ASCII letters or digits. An absent setting uses the default. Malformed settings
 report an error at startup. The loader accepts comments and legacy bytes in
-unrelated entries, reads only `JumpTable`, and limits the file to 64 KiB.
+unrelated entries and limits the file to 64 KiB.
 
 [Native JumpTable recording](evidence/native-jump-table.cast)
 

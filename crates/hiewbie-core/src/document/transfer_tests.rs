@@ -26,16 +26,13 @@ fn transfer_cannot_publish_after_a_new_document_revision() {
         .prepare_transfer(range(0, selected), at(selected + 1), Move, Insert)
         .unwrap()
         .unwrap();
-    assert!(matches!(
-        transfer.step(&mut document),
-        Ok(TransferAdvance::Checking)
-    ));
+    assert!(matches!(transfer.check_chunk(&mut document), Ok(false)));
     assert_eq!(transfer.progress(), (MAX_READ_BYTES as u64, selected));
     assert!(!document.is_dirty());
     document.overwrite(at(selected), &[9]).unwrap();
 
     assert!(matches!(
-        transfer.step(&mut document),
+        transfer.check_chunk(&mut document),
         Err(Error::Block("The document changed during block transfer")),
     ));
     assert_eq!(document.len(), selected + 1);

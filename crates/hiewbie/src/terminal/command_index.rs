@@ -117,7 +117,7 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking);
         match id {
-            "edit.begin" if self.recovery_on_open => Some("Resolve the save recovery and reopen"),
+            "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
             "edit.begin" if editing => Some("An edit transaction is already active"),
             "edit.begin" | "edit.insert-fill" | "block.delete" | "block.copy" | "block.move"
             | "block.fill" | "block.import" | "repair.pe-checksum"

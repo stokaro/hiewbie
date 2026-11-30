@@ -409,10 +409,30 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn cancel_active_search(&mut self, references: bool) {
+        self.editor.cancel_search();
+        self.scan_position = None;
+        if !references || !self.return_from_string_reference() {
+            self.hint("Search canceled; cursor unchanged");
+            self.dialog = Some(Dialog::SearchNotice("Aborted by hacker"));
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn advance_search(&mut self) {
         let references = self.editor.is_searching_references();
         let previous_mode = self.editor.mode();
-        match self.editor.step_search(SEARCH_STEP_BYTES) {
+        let result = self.editor.step_search(SEARCH_STEP_BYTES);
+        self.report_search_progress(references, previous_mode, result.map_err(Into::into));
+    }
+
+    pub(super) fn report_search_progress(
+        &mut self,
+        references: bool,
+        previous_mode: ViewMode,
+        progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
+    ) {
+        match progress {
             Ok(Some(SearchProgress::Pending { next })) => {
                 self.scan_position = Some(next);
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
@@ -440,7 +460,10 @@ impl<S: ByteSource> Ui<S> {
                 });
             }
             Ok(None) => {}
-            Err(error) => self.notice(format!("Search stopped: {error}")),
+            Err(error) => {
+                self.editor.cancel_search();
+                self.notice(format!("Search stopped: {error}"));
+            }
         }
     }
 }
