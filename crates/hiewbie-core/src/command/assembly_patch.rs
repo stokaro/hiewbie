@@ -72,7 +72,7 @@ impl<S: ByteSource> Editor<S> {
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         let row = self
             .analysis
-            .rows(&mut self.document, self.cursor, 1, false)?
+            .rows(&mut self.document, self.cursor, 1, false, false)?
             .pop()
             .filter(|row| row.mapped)
             .ok_or_else(|| analysis_error("Current instruction has no file-backed address"))?;

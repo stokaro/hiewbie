@@ -350,6 +350,7 @@ pub struct Executable {
     pub records: Vec<StructureRecord>,
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
+    pe_image_end: Option<VirtualAddress>,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     compressed_sections: Vec<compressed::CompressedSection>,
@@ -414,6 +415,7 @@ impl Executable {
             records: Vec::new(),
             notes: Vec::new(),
             signature: None,
+            pe_image_end: None,
             elf_dynamic: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
             compressed_sections: Vec::new(),
@@ -498,14 +500,57 @@ impl Executable {
         }
     }
 
+    /// Resolve the VA shown by a file viewer. PE includes checked raw section
+    /// padding in this coordinate system. Loader metadata uses `file_to_va`.
+    pub fn file_view_va(&self, offset: FileOffset) -> Result<VirtualAddress, AddressError> {
+        if self.pe_image_end.is_none() {
+            return self.file_to_va(offset);
+        }
+        let address = self.file_to_va_with(offset, |region| self.file_view_size(region))?;
+        if self.va_to_file_with(address, |region| self.file_view_size(region))? != offset {
+            return Err(AddressError::Ambiguous);
+        }
+        Ok(address)
+    }
+
+    pub(crate) fn file_view_offset(
+        &self,
+        address: VirtualAddress,
+    ) -> Result<FileOffset, AddressError> {
+        if self.pe_image_end.is_none() {
+            return self.va_to_file(address);
+        }
+        let offset = self.va_to_file_with(address, |region| self.file_view_size(region))?;
+        if self.file_to_va_with(offset, |region| self.file_view_size(region))? != address {
+            return Err(AddressError::Ambiguous);
+        }
+        Ok(offset)
+    }
+
+    fn file_view_size(&self, region: &Region) -> u64 {
+        let Some(end) = self.pe_image_end else {
+            return region.memory_size;
+        };
+        let available = end.get().saturating_sub(region.address.get());
+        region.memory_size.max(region.file.len.min(available))
+    }
+
     pub fn file_to_va(&self, offset: FileOffset) -> Result<VirtualAddress, AddressError> {
+        self.file_to_va_with(offset, |region| region.memory_size)
+    }
+
+    fn file_to_va_with(
+        &self,
+        offset: FileOffset,
+        extent: impl Fn(&Region) -> u64,
+    ) -> Result<VirtualAddress, AddressError> {
         let mut result = None;
         for region in &self.regions {
             if !region.file.contains(offset) {
                 continue;
             }
             let delta = offset.get() - region.file.offset.get();
-            if delta >= region.memory_size {
+            if delta >= extent(region) {
                 continue;
             }
             let address = region
@@ -521,12 +566,20 @@ impl Executable {
     }
 
     pub fn va_to_file(&self, address: VirtualAddress) -> Result<FileOffset, AddressError> {
+        self.va_to_file_with(address, |region| region.memory_size)
+    }
+
+    fn va_to_file_with(
+        &self,
+        address: VirtualAddress,
+        extent: impl Fn(&Region) -> u64,
+    ) -> Result<FileOffset, AddressError> {
         let mut result = None;
         for region in &self.regions {
             let Some(delta) = address.get().checked_sub(region.address.get()) else {
                 continue;
             };
-            if delta >= region.memory_size {
+            if delta >= extent(region) {
                 continue;
             }
             let mapped = if delta >= region.file.len {

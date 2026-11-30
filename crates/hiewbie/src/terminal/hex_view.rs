@@ -113,7 +113,7 @@ impl<S: ByteSource> Ui<S> {
         if scan.is_none()
             && let Some(image) = self.editor.executable()
             && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
-            && let Ok(va) = image.file_to_va(offset)
+            && let Ok(va) = image.file_view_va(offset)
         {
             let format = if image.format == BinaryFormat::Pe64 {
                 "PE+"

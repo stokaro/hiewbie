@@ -230,8 +230,16 @@ impl Analysis {
     }
 
     pub fn address_at(&self, offset: FileOffset) -> Result<(VirtualAddress, bool), Error> {
+        self.address_at_with(offset, Executable::file_to_va)
+    }
+
+    fn address_at_with(
+        &self,
+        offset: FileOffset,
+        map: impl Fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>,
+    ) -> Result<(VirtualAddress, bool), Error> {
         if let Some(image) = &self.executable {
-            return Ok(match image.file_to_va(offset) {
+            return Ok(match map(image, offset) {
                 Ok(address) => (address, true),
                 Err(_) => (VirtualAddress::new(offset.get()), false),
             });
@@ -268,14 +276,7 @@ impl Analysis {
                 })?;
             FileOffset::new(offset)
         };
-        if offset.get() >= len {
-            return Err(Error::OutOfBounds {
-                offset: offset.get(),
-                length: 1,
-                document_len: len,
-            });
-        }
-        Ok(offset)
+        check_target_offset(offset, len)
     }
 
     pub fn dotted_offset(
@@ -284,28 +285,29 @@ impl Analysis {
         value: u64,
         len: u64,
     ) -> Result<FileOffset, Error> {
-        if let Some(image) = &self.executable
-            && let Some(offset) = image
-                .pe_local_offset(cursor, value)
-                .map_err(analysis_error)?
+        let address = VirtualAddress::new(value);
+        let Some(image) = &self.executable else {
+            return self.virtual_offset(address, len);
+        };
+        let offset = match image
+            .pe_local_offset(cursor, value)
+            .map_err(analysis_error)?
         {
-            return Ok(offset);
-        }
-        self.virtual_offset(VirtualAddress::new(value), len)
+            Some(offset) => offset,
+            None => image.file_view_offset(address).map_err(analysis_error)?,
+        };
+        check_target_offset(offset, len)
     }
 
     pub fn branch_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
+        if let Some(image) = &self.executable {
+            let offset = image.file_view_offset(address).map_err(analysis_error)?;
+            return check_target_offset(offset, len);
+        }
         if !self.automatic_raw() {
             return self.virtual_offset(address, len);
         }
-        if address.get() >= len {
-            return Err(Error::OutOfBounds {
-                offset: address.get(),
-                length: 1,
-                document_len: len,
-            });
-        }
-        Ok(FileOffset::new(address.get()))
+        check_target_offset(FileOffset::new(address.get()), len)
     }
 
     pub fn operand_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
@@ -419,6 +421,7 @@ impl Analysis {
         start: FileOffset,
         limit: usize,
         group_padding: bool,
+        file_view: bool,
     ) -> Result<Vec<CodeRow>, Error> {
         if limit > MAX_CODE_ROWS {
             return Err(Error::LimitExceeded {
@@ -445,8 +448,13 @@ impl Analysis {
         let mut offset = start;
         let target_count = self.jump_table.target_keys().len();
         let mut branch_destinations = Vec::with_capacity(target_count);
+        let map_address = if file_view {
+            Executable::file_view_va
+        } else {
+            Executable::file_to_va
+        };
         for _ in 0..limit {
-            let (address, mapped) = self.address_at(offset)?;
+            let (address, mapped) = self.address_at_with(offset, map_address)?;
             let mut buffer = [0u8; 15];
             let mut read_len = mode.max_instruction_len().min(buffer.len());
             if let Some(image) = &self.executable {
@@ -454,7 +462,7 @@ impl Analysis {
                 // describe unrelated virtual memory or ambiguous mappings.
                 for byte in 1..read_len {
                     let contiguous = offset.get().checked_add(byte as u64).is_some_and(|file| {
-                        let next = image.file_to_va(FileOffset::new(file));
+                        let next = map_address(image, FileOffset::new(file));
                         if mapped {
                             address
                                 .get()
@@ -601,6 +609,17 @@ impl Analysis {
         }
         self.walk.push_back((from, to));
     }
+}
+
+fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error> {
+    if offset.get() >= len {
+        return Err(Error::OutOfBounds {
+            offset: offset.get(),
+            length: 1,
+            document_len: len,
+        });
+    }
+    Ok(offset)
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

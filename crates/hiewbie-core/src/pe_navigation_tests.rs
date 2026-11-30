@@ -89,6 +89,75 @@ fn pe_section_goto_does_not_cross_zero_fill_padding_or_the_overlay() {
 }
 
 #[test]
+fn pe_file_view_and_dotted_goto_include_backed_padding_only() {
+    use crate::formats::AddressError;
+
+    let mut original = fixture::pe32();
+    original[0x4ff..0x503].copy_from_slice(&[0xeb, 1, 0x90, 0xc3]);
+    let mut editor = editor(original.clone());
+    let address = VirtualAddress::new(0x402100);
+    let padding = FileOffset::new(0x500);
+    goto(&mut editor, ".402100", padding.get());
+    let image = editor.executable().unwrap();
+    assert_eq!(image.file_view_va(padding), Ok(address));
+    assert_eq!(image.file_to_va(padding), Err(AddressError::Unmapped));
+    assert_eq!(image.va_to_file(address), Err(AddressError::Unmapped));
+    assert!(editor.dispatch(Command::GotoVirtual(address)).is_err());
+    reject(&mut editor, ".401200", "zero-fill");
+    reject(&mut editor, ".402200", "no file-backed mapping");
+    goto(&mut editor, ".4021FF", 0x5ff);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), padding);
+
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    goto(&mut editor, ".4020FF", 0x4ff);
+    let rows = editor.code_viewport(editor.cursor(), 2).unwrap();
+    assert_eq!(rows[0].instruction.bytes[..2], [0xeb, 1]);
+    assert_eq!(
+        rows[0].instruction.direct_branch.unwrap().address.get(),
+        0x402102
+    );
+    assert_eq!(rows[1].instruction.address.get(), 0x402101);
+    editor
+        .dispatch(Command::FollowBranch(rows[0].branch_number.unwrap()))
+        .unwrap();
+    assert_eq!(editor.cursor().get(), 0x502);
+    assert_eq!(editor.document().generation(), 0);
+    let mut unchanged = vec![0; original.len()];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut unchanged)
+        .unwrap();
+    assert_eq!(unchanged, original);
+}
+
+#[test]
+fn pe_file_view_refuses_ambiguous_padding_and_respects_the_image_end() {
+    use crate::formats::AddressError;
+
+    for (field, value) in [(12, 0x2100), (20, 0x500)] {
+        let mut bytes = fixture::pe32();
+        bytes.resize(0x720, 0);
+        put32(&mut bytes, TEXT_HEADER + field, value);
+        let mut editor = editor(bytes);
+        reject(&mut editor, ".402100", "overlapping mappings");
+        assert_eq!(
+            editor
+                .executable()
+                .unwrap()
+                .file_view_va(FileOffset::new(0x500)),
+            Err(AddressError::Ambiguous),
+        );
+    }
+    let mut bytes = fixture::pe32();
+    put32(&mut bytes, OPTIONAL + 56, 0x2140);
+    let mut editor = editor(bytes);
+    goto(&mut editor, ".40213F", 0x53f);
+    reject(&mut editor, ".402140", "no file-backed mapping");
+    assert_eq!(editor.view_address(FileOffset::new(0x540)), (0x540, false));
+}
+
+#[test]
 fn pe_section_goto_uses_a_strict_alignment_boundary_without_absolute_fallback() {
     let mut bytes = fixture::pe32();
     put32(&mut bytes, OPTIONAL + 28, 0);

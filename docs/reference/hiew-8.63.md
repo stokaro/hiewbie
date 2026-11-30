@@ -443,8 +443,18 @@ captures do not establish font rendering or caret shape.
 
 A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
 all 48 body rows in Text, Hex edit, Decode, and Decode edit. In Hex view, 34
-of 48 rows matched. HIEW extended the section's virtual addresses through 14
-rows of on-disk alignment padding. Hiewbie displayed file offsets there.
+of 48 rows matched in the initial run. HIEW extended the section's virtual
+addresses through 14 rows of on-disk alignment padding. On a marked fixture
+HIEW's full dotted Goto selected the matching byte through the last byte of
+the declared raw section, and the first address beyond that range left the
+selection in place. The file offset was visible in edit. The Text title and
+Decode rows used the dotted address in view. Hiewbie maps those backed
+bytes to the same file-view addresses and keeps overlays and zero-fill out of
+that mapping. After this change the Windows x64, macOS ARM64, and Linux x64
+replays matched all 48 Hex rows, including the visible glyph colors and
+backgrounds. The marked fixture also matched the view title and edit file
+offset on all three platforms. Windows ConPTY confirmed the full dotted Goto
+boundary.
 The unmodified main baseline matched 0 of 23, 6 of 33, and 6 of 48 Decode
 rows on the same fixture at 80x25, 100x35, and 160x50, respectively.
 
@@ -534,7 +544,11 @@ declared `SectionAlignment` and applies this rule independently of display
 base. The generated PE32 fixture maps raw `220`, absolute `.401020` and local
 `.20` to the same byte from the current code section. Paired original runtime
 evidence is still needed for the exact boundary, invalid inputs, and dialog
-diagnostics.
+diagnostics. In a Windows Hex replay with the supplied profile, `.20` at file
+offset 20Fh on the generated PE32+ set the cursor to image-base plus 20h in
+the headers. The Hiewbie section-relative interpretation still follows the
+documented rule. The settings and key state that distinguish these behaviors
+need paired observation.
 
 [Native PE Goto recording](../evidence/native-pe-goto.cast)
 

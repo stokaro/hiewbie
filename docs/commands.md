@@ -88,6 +88,9 @@ For example, in a section whose file start is 200h and VA is 401000h, `220`,
 `.20`, and `.401020` all reach the same byte. The section-local form requires
 a uniquely backed source and destination. A header, overlay, zero-fill,
 padding, or overlapping mapping can leave the input open with a diagnostic.
+The full dotted VA can also address raw PE section padding shown in the
+file viewer. Overlays, zero-fill and ambiguous ranges remain unavailable in
+that address domain. The separate `navigate.virtual` command uses load mappings.
 At CLI startup the cursor is at the beginning of the file, so the local
 form requires subsequent navigation into a section. Explicit raw addressing
 uses absolute dotted values.

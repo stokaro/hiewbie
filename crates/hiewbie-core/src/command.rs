@@ -813,7 +813,7 @@ impl<S: ByteSource> Editor<S> {
                 || matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
         }) {
             return image
-                .file_to_va(offset)
+                .file_view_va(offset)
                 .map_or((offset.get(), false), |va| (va.get(), true));
         }
         let context = self.decode_context();
@@ -938,9 +938,10 @@ impl<S: ByteSource> Editor<S> {
         limit: usize,
         group_padding: bool,
     ) -> Result<Vec<CodeRow>, Error> {
-        let rows = self
-            .analysis
-            .rows(&mut self.document, start, limit, group_padding)?;
+        let file_view = !self.is_editing();
+        let rows =
+            self.analysis
+                .rows(&mut self.document, start, limit, group_padding, file_view)?;
         let selected_row = rows.iter().find_map(|row| {
             let end = row.offset.get() + row.instruction.length as u64;
             (row.offset <= self.cursor && self.cursor.get() < end).then_some((row.offset, end))
@@ -2115,11 +2116,16 @@ impl<S: ByteSource> Editor<S> {
         {
             self.cursor = start;
         }
+        let file_view = !self.is_editing();
         for _ in 0..count.unsigned_abs() {
             if count > 0 {
-                let rows =
-                    self.analysis
-                        .rows(&mut self.document, self.cursor, 1, window.is_some())?;
+                let rows = self.analysis.rows(
+                    &mut self.document,
+                    self.cursor,
+                    1,
+                    window.is_some(),
+                    file_view,
+                )?;
                 let Some(row) = rows.first() else {
                     break;
                 };

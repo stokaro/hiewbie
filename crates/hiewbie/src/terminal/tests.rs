@@ -2051,6 +2051,58 @@ fn hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit() {
 }
 
 #[test]
+fn pe_padding_uses_the_displayed_va_until_the_raw_section_ends() {
+    let mut original = pe_fixture();
+    original.resize(0x420, 0);
+    original[0x220] = 0x52;
+    original[0x3ff] = 0x54;
+    original[0x400] = 0x55;
+    let mut ui = ui(&original);
+    screen(&mut ui, 160, 50);
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".140001020");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x220));
+    ui.top = 0x200;
+    let hex = screen(&mut ui, 160, 50);
+    assert!(
+        hex.lines()
+            .next()
+            .unwrap()
+            .contains("PE+.00000001`40001020│")
+    );
+    assert!(hex.contains(".00000001`40001020:  52 "));
+    assert!(hex.contains(".00000001`400011F0:"));
+    assert!(hex.contains(" 00000000`00000400:  55 "));
+
+    key(&mut ui, KeyCode::F(3));
+    let edit = screen(&mut ui, 160, 50);
+    assert!(
+        edit.lines()
+            .next()
+            .unwrap()
+            .contains("PE+ 00000000`00000220│")
+    );
+    assert!(edit.contains(" 00000000`00000220:  52 "));
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let code = screen(&mut ui, 160, 50);
+    assert!(code.contains(".00000001`40001020: 52"));
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let text = screen(&mut ui, 160, 50);
+    assert!(
+        text.lines()
+            .next()
+            .unwrap()
+            .contains("PE+.00000001`40001020│")
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x220));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn hex_marks_only_the_selected_and_changed_cells_in_the_reference_columns() {
     use ratatui::style::Color;
 

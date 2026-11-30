@@ -329,7 +329,7 @@ fn dotted_goto_and_unmapped_failure_preserve_the_cursor() {
     assert_eq!(editor.cursor().get(), 0x206);
     editor.goto_expression(".4198402t").unwrap();
     assert_eq!(editor.cursor().get(), 0x202);
-    for input in [".401100", ".FFFFFFFFFFFFFFFF", ".+1", ".", ".1.2"] {
+    for input in [".401200", ".FFFFFFFFFFFFFFFF", ".+1", ".", ".1.2"] {
         let original = editor.cursor();
         assert!(editor.goto_expression(input).is_err(), "accepted {input}");
         assert_eq!(editor.cursor(), original);
@@ -637,20 +637,20 @@ fn restoring_branch_bytes_refreshes_code_and_targets_without_reverting_other_edi
 }
 
 #[test]
-fn unmapped_padding_does_not_fabricate_followable_virtual_branches() {
+fn unmapped_overlay_does_not_fabricate_followable_virtual_branches() {
     let mut bytes = pe32();
-    bytes[0x300..0x302].copy_from_slice(&[0xeb, 0xfe]);
+    bytes.extend_from_slice(&[0xeb, 0xfe]);
     let mut editor = editor(bytes);
     editor
-        .dispatch(Command::Goto(FileOffset::new(0x300)))
+        .dispatch(Command::Goto(FileOffset::new(0x400)))
         .unwrap();
     let row = editor.code_rows(1).unwrap().remove(0);
     assert!(!row.mapped);
-    assert_eq!(row.instruction.address.get(), 0x300);
+    assert_eq!(row.instruction.address.get(), 0x400);
     assert_eq!(row.branch_number, None);
     assert_eq!(row.instruction.direct_branch, None);
     assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
-    assert_eq!(editor.cursor().get(), 0x300);
+    assert_eq!(editor.cursor().get(), 0x400);
 }
 
 #[test]
