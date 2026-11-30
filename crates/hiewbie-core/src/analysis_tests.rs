@@ -166,6 +166,10 @@ fn a_ready_reference_hit_is_not_published_after_changing_decode_profile() {
     assert_eq!(editor.cursor(), FileOffset::new(0));
     assert_eq!(editor.mode(), ViewMode::Hex);
     assert!(!editor.is_searching());
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
 }
 
 #[test]

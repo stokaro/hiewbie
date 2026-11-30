@@ -2,6 +2,7 @@ use crate::analysis::{Analysis, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, Executable, VirtualAddress};
 use crate::instructions::{InstructionProfile, MAX_INSTRUCTION_BYTES, scan_references};
+use crate::navigation::NavigationPosition;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
@@ -12,6 +13,7 @@ pub(crate) struct ReferenceSearch {
     pub pending: Option<ReferenceScan>,
     pub ready: Option<(ReferenceScan, SearchProgress, DocumentRevision)>,
     pub resume: Option<ReferenceScan>,
+    pub origin: Option<NavigationPosition>,
     pub bytewise: bool,
 }
 
@@ -19,6 +21,7 @@ impl ReferenceSearch {
     pub(crate) fn cancel(&mut self) {
         self.pending = None;
         self.ready = None;
+        self.origin = None;
     }
 }
 
@@ -82,7 +85,7 @@ impl ReferenceScan {
         }
         let (target, mapped) = analysis.address_at(cursor)?;
         if !mapped
-            || len == 0
+            || cursor.get() >= len
             || analysis
                 .executable
                 .as_ref()

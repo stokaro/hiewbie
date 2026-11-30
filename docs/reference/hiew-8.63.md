@@ -643,12 +643,14 @@ separately at line 337. The numbered screen slots in `hiew_en.txt` lines
 
 Hiewbie restores the cursor, viewport, mode, and interpretation after a
 successful Goto, literal search, or jump from executable metadata. It retains
-up to 256 origins per document and invalidates them after byte or image changes.
-When a direct branch or reference hit is the latest eligible transition,
-Backspace preserves the observed Code return behavior. The configured return key remains available
-for Code branches and the reference hit cycle. Mixed Goto/search/reference
-sequences, exact viewport restoration in the original, and configurable
-JumpTable labels still need paired observations.
+up to 256 origins per document and invalidates them after byte or image
+changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
+observed both Backspace and `0` cycling among references in Decode. Hiewbie
+preserves that cycle and also lets Backspace recover the original reference
+target and viewport after switching back to Hex. The native regression
+checks both paths together with the earlier Goto return. Exact mixed-history
+ordering, viewport restoration, and custom JumpTable labels in the original
+still need paired observations.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 

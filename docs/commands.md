@@ -253,10 +253,12 @@ retained per document. Byte changes, saving or replacing the document, and
 selecting a container member invalidate earlier origins. The
 numbered bookmarks and byte search continuation stay independent.
 
-Backspace uses the latest eligible transition when a Code branch or reference
-hit and a general jump coexist. In Code, `0` continues to use the branch and
-reference history directly. Opening a string result keeps its existing
-Backspace return to the results list.
+A successful F6 search from Hex also records the original Hex viewport.
+After switching back to Hex, Backspace can restore that viewport. While in
+Code, Backspace preserves the observed reference-hit cycle. The JumpTable
+return key (default `0`) uses the Code branch and reference-hit history
+directly. Reference hits expire when the byte revision changes. Opening a
+string result keeps its Backspace return to the results list.
 
 ### Bits and fixed-width values
 

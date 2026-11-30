@@ -1150,15 +1150,22 @@ impl<S: ByteSource> Editor<S> {
         if let Some(mut scan) = self.references.pending.take() {
             self.refresh_analysis();
             if !scan.is_current(&self.analysis, self.document.generation()) {
+                self.references.cancel();
                 return Err(analysis_error(
                     "document or decode profile changed during reference search",
                 ));
             }
-            let progress = scan.step(&self.analysis, &mut self.document, budget)?;
+            let progress = scan
+                .step(&self.analysis, &mut self.document, budget)
+                .inspect_err(|_| self.references.cancel())?;
             match progress {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
                 SearchProgress::Found(_) | SearchProgress::NotFound => {
-                    self.references.ready = Some((scan, progress, self.document.revision()?));
+                    let revision = self
+                        .document
+                        .revision()
+                        .inspect_err(|_| self.references.cancel())?;
+                    self.references.ready = Some((scan, progress, revision));
                 }
             }
             return Ok(Some(progress));
@@ -1173,6 +1180,7 @@ impl<S: ByteSource> Editor<S> {
     /// Publish the completed scan on its unchanged document and interpretation.
     pub fn accept_search_result(&mut self) -> Result<Option<SearchProgress>, Error> {
         if let Some((scan, progress, revision)) = self.references.ready.take() {
+            let origin = self.references.origin.take();
             if !revision.matches(&self.document)
                 || !scan.is_current(&self.analysis, self.document.generation())
             {
@@ -1185,6 +1193,9 @@ impl<S: ByteSource> Editor<S> {
                 self.set_mode(ViewMode::Code);
                 self.analysis.walk.clear();
                 self.cursor = offset;
+                if let Some(origin) = origin {
+                    self.remember_navigation(origin);
+                }
                 self.remember_code_location(LocationKind::ReferenceHit);
             }
             return Ok(Some(progress));
@@ -2111,6 +2122,13 @@ impl<S: ByteSource> Editor<S> {
         self.search.cancel();
         self.navigation.search_origin = None;
         self.references.cancel();
+        // In Decode, Backspace and the JumpTable key both cycle through hits.
+        // Save the Hex view separately so it can be recovered from Hex.
+        self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
+            let mut origin = self.navigation_position();
+            origin.hex_reference = true;
+            origin
+        });
         self.references.pending = Some(scan);
         Ok(())
     }
@@ -2129,7 +2147,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Update the adapter's logical viewport at the current cursor. It will be
-    /// captured with the origin of a jump, or at invocation of a byte search.
+    /// captured with the origin of a jump or search.
     pub fn set_navigation_viewport(&mut self, viewport: BookmarkViewport) {
         self.navigation.viewport = Some((self.mode, self.cursor, viewport));
     }
@@ -2158,6 +2176,7 @@ impl<S: ByteSource> Editor<S> {
                 .symbol_mode
                 .filter(|_| self.analysis.is_current(generation)),
             generation,
+            hex_reference: false,
         }
     }
 
@@ -2187,19 +2206,23 @@ impl<S: ByteSource> Editor<S> {
         {
             self.navigation.returns.pop_back();
         }
-        let jump_order = self.navigation.returns.back().map(|&(order, _)| order);
+        let index = self.navigation.returns.iter().rposition(|(_, origin)| {
+            current(origin.generation) && (self.mode != ViewMode::Code || !origin.hex_reference)
+        });
+        let jump_order = index.map(|index| self.navigation.returns[index].0);
         if let Some(location) = self.analysis.history.back()
             && (self.mode == ViewMode::Code
                 || (self.mode == ViewMode::Hex && self.has_data_operand_return()))
-            // A branch origin is a physical coordinate. Reference hits
-            // describe decoded bytes and expire when those bytes change.
+            // Branch origins remain usable as physical coordinates. Reference
+            // hits describe decoded bytes and expire when those bytes change.
             && (current(location.generation) || !matches!(location.kind, LocationKind::ReferenceHit))
             && location.interpretation.slice == self.analysis.interpretation.slice
             && jump_order.is_none_or(|order| location.order > order)
         {
             return self.return_code();
         }
-        let Some((_, origin)) = self.navigation.returns.pop_back() else {
+        let Some((_, origin)) = index.and_then(|index| self.navigation.returns.remove(index))
+        else {
             return Ok(Effect::None);
         };
         if self.analysis.interpretation == origin.interpretation {
@@ -2218,6 +2241,13 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn return_code(&mut self) -> Result<Effect, Error> {
+        let generation = self.document.generation();
+        // The configured branch key may still return to a physical origin.
+        // A reference hit describes decoded bytes from a specific revision.
+        self.analysis.history.retain(|location| {
+            !matches!(location.kind, LocationKind::ReferenceHit)
+                || (generation != u64::MAX && location.generation == generation)
+        });
         let location = self
             .analysis
             .history

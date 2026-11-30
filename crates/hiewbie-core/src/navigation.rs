@@ -13,6 +13,7 @@ pub(crate) struct NavigationPosition {
     pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
+    pub hex_reference: bool,
 }
 
 #[derive(Debug, Default)]

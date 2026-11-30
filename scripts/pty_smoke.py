@@ -759,6 +759,33 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
         return session.events
 
 
+def reference_navigation_return(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "references.bin"
+    target = 0x980
+    generated = bytearray(b"\xcc" * 0xB00)
+    generated[0x20:0x25] = b"\xe9" + struct.pack("<i", target - 0x25)
+    generated[0x460:0x465] = b"\xe8" + struct.pack("<i", target - 0x465)
+    marker = b"REFERENCE-HOME"
+    generated[target + 1:target + 1 + len(marker)] = marker
+    original = bytes(generated)
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "reference navigation return", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
+        session.send(F6, "Find the first reference and open Decode", expect_output=b"jmp")
+        session.send(b"\x1b[17;5~", "Find the next reference", expect_output=b"call")
+        session.send(BACKSPACE, "Begin the Decode hit cycle at the latest hit", require_output=False)
+        session.send(BACKSPACE, "Cycle to the earlier reference", expect_output=b"jmp")
+        session.send(b"0", "Use the same hit cycle with the JumpTable key", expect_output=b"call")
+        session.send(F4 + F2, "Go back to Hex without changing its saved reference origin")
+        session.send(BACKSPACE, "Recover the original Hex viewport", expect_output=marker)
+        session.send(BACKSPACE, "Return from Goto to the opening Hex viewport")
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "decode.bin"
@@ -3066,6 +3093,8 @@ def main() -> int:
                 binary, root / "return", record=options.record_navigation_return is not None
             )
             print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
+            reference_navigation_return(binary, root / "reference-return")
+            print("PASS: Decode reference cycling and Hex viewport return preserve source bytes and mtime")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:
