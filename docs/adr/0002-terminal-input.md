@@ -198,8 +198,16 @@ opened the license in the native macOS editor. The PTY regression covers
 press, release, focus loss, and keyboard-stack restoration. A user
 separately confirmed physical modifiers in their Windows console. Legacy
 VT sessions use F1
-then Tab for the layers. Broader terminal and multiplexer coverage remains
-open.
+then Tab for the layers.
+
+The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
+OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose
+Shift+F1 from the menu. Each session opened Decoder and raw addressing and
+returned to the document and shell on successive Escape presses. Compare
+`stty -g` before and after the editor inside the pane or SSH session and on
+the outer terminal. The replay checked equality for both PTYs and preserved
+the generated four-byte fixture and its modification time. Broader terminal
+and multiplexer coverage remains open.
 
 Use Ctrl+T to switch typing between insertion and overwrite in native text and
 pattern fields when the keyboard lacks Insert. This is a field command. In
