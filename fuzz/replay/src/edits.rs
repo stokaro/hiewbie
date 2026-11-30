@@ -27,6 +27,10 @@ impl Model {
         }
     }
 
+    fn last_byte(&self) -> usize {
+        self.bytes.len().saturating_sub(1)
+    }
+
     fn discard(&mut self) {
         self.generation += u64::from(self.bytes != self.original);
         self.bytes.clone_from(&self.original);
@@ -49,6 +53,7 @@ impl Model {
                 if self.editing {
                     self.discard();
                     self.editing = false;
+                    self.cursor = self.cursor.min(self.last_byte());
                 }
             }
             Command::WriteByte(_)
@@ -62,14 +67,19 @@ impl Model {
                 return false;
             }
             Command::WriteByte(value) => {
-                if self.bytes.is_empty() {
+                if self.cursor >= self.bytes.len() {
                     return false;
                 }
                 self.replace(self.cursor, value);
-                self.cursor = (self.cursor + 1).min(self.bytes.len() - 1);
+                let next = self.cursor + 1;
+                self.cursor = if self.mode == ViewMode::Hex {
+                    next
+                } else {
+                    next.min(self.last_byte())
+                };
             }
             Command::RestoreByte => {
-                if self.bytes.is_empty() {
+                if self.cursor >= self.bytes.len() {
                     return false;
                 }
                 self.replace(self.cursor, self.original[self.cursor]);
@@ -93,15 +103,19 @@ impl Model {
                 }
             }
             Command::Goto(offset) => {
-                self.cursor = offset.get().min(self.bytes.len().saturating_sub(1) as u64) as usize;
+                self.cursor = offset.get().min(self.last_byte() as u64) as usize;
             }
             Command::Move(delta) => {
                 self.cursor = (self.cursor as i128 + i128::from(delta))
-                    .clamp(0, self.bytes.len().saturating_sub(1) as i128)
-                    as usize;
+                    .clamp(0, self.last_byte() as i128) as usize;
             }
             Command::BrowseFiles if self.editing => return false,
-            Command::SetMode(mode) => self.mode = mode,
+            Command::SetMode(mode) => {
+                self.mode = mode;
+                if mode != ViewMode::Hex {
+                    self.cursor = self.cursor.min(self.last_byte());
+                }
+            }
             Command::Save | Command::BrowseFiles => {}
             _ => panic!("operation is outside the bounded edit model"),
         }
@@ -227,6 +241,7 @@ pub(crate) fn check(data: &[u8]) {
             model.undo.clear();
             model.redo.clear();
             model.editing = false;
+            model.cursor = model.cursor.min(model.last_byte());
             model.generation += 1;
             model.verify(&mut editor);
         }
