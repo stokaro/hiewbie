@@ -1002,7 +1002,7 @@ struct Ui<S: ByteSource> {
     search_history: History<search::SearchQuery>,
     screen_history: History<String>,
     save_copy_history: History<String>,
-    pending_copy_prompt: Option<save::CopyPrompt>,
+    pending_copy_prompt: Option<Box<save::CopyPrompt>>,
     block_read_histories: [History<String>; 3],
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
@@ -1224,7 +1224,7 @@ impl<S: ByteSource> Ui<S> {
             Effect::Save => UiAction::Save,
             Effect::SaveCopy => {
                 self.clear_dialog_pointer();
-                self.save_display = Some(SaveDisplay::CopyPath(save::CopyPrompt::default()));
+                self.save_display = Some(SaveDisplay::CopyPath(Box::default()));
                 UiAction::Continue
             }
             Effect::ExportBlock(range) => {

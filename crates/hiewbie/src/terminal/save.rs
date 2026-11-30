@@ -74,7 +74,7 @@ impl CopyPrompt {
 }
 
 pub(super) enum SaveDisplay {
-    CopyPath(CopyPrompt),
+    CopyPath(Box<CopyPrompt>),
     DenseChoice {
         bytes: u64,
         revision: DocumentRevision,
