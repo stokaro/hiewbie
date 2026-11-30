@@ -249,7 +249,13 @@ impl CodePageInput {
         }
     }
 
-    fn render(&self, frame: &mut Frame<'_>, area: Rect, history: &History<String>) {
+    fn render(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        history: &History<String>,
+        has_caret: bool,
+    ) {
         let display = dialog_surface_with_tinted_shadow(frame, area, 31, 5, "", PANEL).content;
         let label = "  Unicode codepage:";
         if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
@@ -262,9 +268,7 @@ impl CodePageInput {
                 .style(PANEL),
                 row(display, 0),
             );
-            if self.error.is_none()
-                && let Some(caret) = self.field.active_caret()
-            {
+            if has_caret && let Some(caret) = self.field.active_caret() {
                 frame.set_cursor_position((display.x + (label.len() + caret) as u16, display.y));
             }
         }
@@ -694,7 +698,7 @@ impl<S: ByteSource> Ui<S> {
             );
         }
         if let Some(input) = &picker.code_page {
-            input.render(frame, area, &self.code_page_history);
+            input.render(frame, area, &self.code_page_history, picker.has_caret());
         }
     }
 }

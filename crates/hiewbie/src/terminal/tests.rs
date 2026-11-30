@@ -1422,6 +1422,64 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
 }
 
 #[test]
+fn integer_help_runs_bit_actions_and_value_update_without_saving() {
+    let fixture = [0x01, 2, 3, 4, 5, 6, 7, 8];
+    let mut physical = ui(&fixture);
+    let mut fallback = ui(&fixture);
+    for terminal in [&mut physical, &mut fallback] {
+        key(terminal, KeyCode::F(3));
+        type_text(terminal, "A");
+        key(terminal, KeyCode::F(4));
+    }
+
+    let run_help = |terminal: &mut Ui<MemorySource>, selection, expected: &str| {
+        key(terminal, KeyCode::F(1));
+        for _ in 0..selection {
+            key(terminal, KeyCode::Down);
+        }
+        assert!(screen(terminal, 100, 25).contains(expected));
+        terminal.key(KeyEvent::new_with_kind(
+            KeyCode::Char(' '),
+            KeyModifiers::NONE,
+            ratatui::crossterm::event::KeyEventKind::Repeat,
+        ));
+        assert!(!terminal.has_input_caret());
+        assert_eq!(key(terminal, KeyCode::Char(' ')), UiAction::Continue);
+    };
+
+    for (slot, choice, description) in [
+        (2, 2, "Invert the selected bit"),
+        (3, 3, "Restore the selected bit"),
+        (2, 2, "Invert the selected bit"),
+        (9, 4, "Apply the bits to the pending edit"),
+    ] {
+        key(&mut physical, KeyCode::F(slot));
+        run_help(&mut fallback, choice, description);
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut physical, 80, 25),);
+        assert_eq!(fallback.pending_nibble, physical.pending_nibble);
+        assert!(fallback.editor.is_editing());
+        assert_eq!(bytes(&mut fallback), bytes(&mut physical));
+    }
+    assert_eq!(bytes(&mut fallback), [0x81, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(fallback.editor.document().generation(), 1);
+
+    for terminal in [&mut physical, &mut fallback] {
+        terminal.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+        terminal.paste("FE");
+    }
+    key(&mut physical, KeyCode::Enter);
+    run_help(&mut fallback, 1, "Apply this value to the pending edit");
+    assert_eq!(bytes(&mut fallback), [0xfe, 0, 0, 0, 5, 6, 7, 8]);
+    assert_eq!(bytes(&mut fallback), bytes(&mut physical));
+    assert_eq!(fallback.editor.document().generation(), 2);
+    assert!(fallback.editor.is_editing());
+    assert!(fallback.dialog.is_none());
+    control(&mut fallback, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut fallback), [0x81, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(key(&mut fallback, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
 fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context() {
     let original = [0xa5; 10];
     let mut ui = ui(&original);
@@ -2568,6 +2626,22 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
         (fill.symbol(), fill.fg, fill.bg),
         ("░", Color::White, Color::Cyan)
     );
+    type_text(&mut ui, "1251");
+    key(&mut ui, KeyCode::Left);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert!(terminal.backend().cursor_visible());
+    let draft_caret = terminal.get_cursor_position().unwrap();
+    let draft = terminal.backend().buffer().clone();
+    key(&mut ui, KeyCode::F(1));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert!(!terminal.backend().cursor_visible());
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(*terminal.backend().buffer(), draft);
+    assert!(terminal.backend().cursor_visible());
+    assert_eq!(terminal.get_cursor_position().unwrap(), draft_caret);
+    control(&mut ui, KeyCode::Char('u'));
     type_text(&mut ui, "99999");
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Invalid codepage"));

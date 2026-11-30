@@ -42,13 +42,16 @@ pub(super) enum Function {
 }
 
 const HELP: Binding<Function> = Binding::new(1, "Help", Function::Help);
-const UPDATE: Binding<Function> = Binding::new(9, "Update", Function::Update);
-const VALUE_KEYS: &[Binding<Function>] = &[HELP, UPDATE];
+const VALUE_KEYS: &[Binding<Function>] = &[
+    HELP,
+    Binding::new(9, "Update", Function::Update)
+        .documented("Apply this value to the pending edit (also Enter or Ctrl-S)"),
+];
 const BITS_KEYS: &[Binding<Function>] = &[
     HELP,
-    Binding::new(2, "Not", Function::Toggle),
-    Binding::new(3, "Undo", Function::Restore),
-    UPDATE,
+    Binding::new(2, "Not", Function::Toggle).documented("Invert the selected bit"),
+    Binding::new(3, "Undo", Function::Restore).documented("Restore the selected bit"),
+    Binding::new(9, "Update", Function::Update).documented("Apply the bits to the pending edit"),
 ];
 
 impl IntegerPanel {
@@ -257,13 +260,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn integer_key(&mut self, mut input: Box<IntegerPanel>, key: KeyEvent) -> UiAction {
+        let Some(key) = Help::route_key(&mut input.help, key) else {
+            self.dialog = Some(Dialog::Integer(input));
+            return UiAction::Continue;
+        };
         let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         let history_index = input.history_index();
-        if let Some(help) = &mut input.help {
-            if help.closes(key) {
-                input.help = None;
-            }
-        } else if let Some(index) = history_index
+        if let Some(index) = history_index
             && let Draft::Value(field) = &mut input.draft
             && field.history_key(key, &self.integer_value_histories[index])
         {
@@ -271,11 +274,15 @@ impl<S: ByteSource> Ui<S> {
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         } else if matches!(function, Some(Function::Help)) {
-            input.help = Some(Help::new(if input.is_bits() {
+            let topic = if input.is_bits() {
                 HelpTopic::BitsEdit
             } else {
                 HelpTopic::IntegerValue
-            }));
+            };
+            input.help = Some(
+                Help::new(topic)
+                    .with_function_rows(input.functions().iter().filter_map(Binding::help)),
+            );
         } else if matches!(function, Some(Function::Update))
             || (key.modifiers.is_empty() && key.code == KeyCode::Enter)
             || is_control_char(key, 's')

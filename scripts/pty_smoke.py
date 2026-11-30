@@ -1443,7 +1443,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F5, "Open the Word bit editor", b"16 bits LE")
         session.send(F2, "Toggle bit 15 in the draft")
         expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
-        session.send(ESC, "Return to the bit draft")
+        session.send(DOWN * 3 + b" ", "Restore bit 15 through Help", expect_output=b"0302h")
         session.send(ESC, "Cancel the bit draft")
         session.expect_file(source, mtime_ns=mtime)
 
@@ -1455,8 +1455,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(bracketed_paste(b"\x1b[20~\r"), "Reject a control sequence in the value",
                      expect_output=b"control")
         session.send(F1, "Help still belongs to the unsubmitted value", expect_output=b"[IntegerEdit]")
-        session.send(ESC, "Restore the value draft")
-        session.send(b"\r", "Stage a little-endian Dword")
+        session.send(DOWN + b" ", "Stage the little-endian Dword from Help")
         session.send(b"\x144" + PAGE_DOWN, "Recall a Dword from its own history", expect_output=b"History")
         session.send(b"\r", "Pick the value without applying it")
         session.send(ESC, "Cancel the recalled value")
@@ -1970,8 +1969,22 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Apply page and alignment", expect_output="╞eê-".encode())
         session.send(F8 + F4 + PAGE_DOWN, "Open accepted CodePg history", expect_output=b"History")
         session.send(b"\r", "Recall 1251 without changing the outer selection")
+        before = len(session.output)
+        session.send(LEFT, "Move the caret inside the recalled code page")
+        moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
+        if not moves:
+            session.fail("CodePg did not move its native caret")
+        caret = moves[-1]
+        before = len(session.output)
         session.send(F1, "Help still belongs to CodePg", expect_output=b"[StringEdit]")
-        session.send(ESC, "Restore the caret in CodePg")
+        visibility = CURSOR_VISIBILITY.findall(session.output[before:])
+        if not visibility or visibility[-1] != b"\x1b[?25l":
+            session.fail("CodePg left its caret visible over Help")
+        before = len(session.output)
+        session.send(ESC, "Restore the same caret in CodePg")
+        moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
+        if not moves or moves[-1] != caret:
+            session.fail("closing Help moved the CodePg caret")
         session.send(ESC, "Cancel the recalled code page")
         session.send(ESC, "Close the table picker")
         session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())

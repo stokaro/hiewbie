@@ -443,6 +443,7 @@ try {
         Expect-Screen 'History'
         Send-Key Enter 13
         Expect-Screen 'codepage:1251' 'History'
+        Check-FieldHelp '[StringEdit]' 'codepage:1251'
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged
     }
@@ -489,6 +490,23 @@ try {
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged
     }
+    $savedBits = [byte[]](130,3,4)
+    Exercise 'integer-bits.bin' ([byte[]](2,3,4)) {
+        Send-Key F4; Send-Key F2; Send-Key F3; Send-Key F4
+        Expect-Screen '8 bits LE'
+        Send-Key F1; Expect-Screen '[BitsEdit]'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen '82h' '[BitsEdit]'
+        Assert-Unchanged
+        Send-Key F1; Expect-Screen '[BitsEdit]'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key DownArrow; Send-Key DownArrow
+        Send-Key Spacebar 32
+        Expect-Screen '82 03 04' '8 bits LE'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+        Assert-Bytes $savedBits
+    } $savedBits
     $savedInteger = [byte[]](26,0,0,0,5,6,7,8)
     Exercise 'integer.bin' ([byte[]](165,2,3,4,5,6,7,8)) {
         Send-Key F3; Send-Key F 70 # F3, pending Hex nibble F
@@ -500,7 +518,8 @@ try {
         Reject-ControlPaste
         Check-FieldHelp '[IntegerEdit]' '1A'
         Assert-Unchanged
-        Send-Key Enter 13
+        Send-Key F1; Expect-Screen '[IntegerEdit]'
+        Send-Key DownArrow; Send-Key Spacebar 32
         Expect-Screen '1A 00 00 00-05 06 07 08' '32 bits LE'
         Send-Key F3 0 $alt; Send-Key PageDown
         Expect-Screen 'History'

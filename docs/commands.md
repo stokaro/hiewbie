@@ -429,7 +429,9 @@ until the original key and numeric syntax can be captured.
 F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
 F9 from Hex edit to save the pending transaction. Esc closes the field without
 applying it. F1 opens contextual Help and closing it restores the active
-field and caret. Failed reads, invalid values, cancel, and no-op confirmations
+field and caret. Space on a selected Not, Undo, or Update row runs its
+dialog action. Update stages the draft in the transaction. Failed reads,
+invalid values, cancel, and no-op confirmations
 preserve any incomplete Hex nibble. A changed field clears that nibble.
 
 ### Decode assembler
@@ -715,6 +717,8 @@ In the Text table pickers, this includes CodePg and alignment when the
 highlighted format supports them, plus Next and eligible byte charts. In the
 Code assembler, the Select row toggles the encoding-choice list and returns
 to the current source and caret. Enter still closes Help.
+CodePg hides the field caret while its Help is open and restores it at the
+same digit when Help closes.
 
 A paired byte highlight marks the current byte while viewing. An underline
 marks the next Hex digit, ASCII byte, active search field, or Goto entry.

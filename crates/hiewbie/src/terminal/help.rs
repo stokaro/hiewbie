@@ -970,7 +970,11 @@ const BITS_EDIT: &[Entry] = &[
 
 const INTEGER_VALUE: &[Entry] = &[
     key("Escape", "Cancel this edit"),
-    key("Enter, F9, Ctrl-S", "Apply this value to the pending edit"),
+    function(
+        "F9",
+        "Update",
+        "Apply this value to the pending edit (also Enter or Ctrl-S)",
+    ),
     key("Ctrl-U", "Clear the value field"),
     key("Hex", "Use bare hexadecimal or a 0x prefix"),
     key("Decimal", "Use the t suffix, for example 100t"),
