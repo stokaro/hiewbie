@@ -79,7 +79,7 @@ pub(super) fn browse(
                         && picker.help.is_none()
                         && input.has_caret()
                     {
-                        input.paste(&text);
+                        input.paste(Ok(&text));
                         break Action::Continue;
                     }
                 }
@@ -345,6 +345,12 @@ impl FilePicker {
             return Action::Continue;
         }
         self.pointer.reset();
+        if self.help.is_none()
+            && let Some(input) = &mut self.filter_input
+            && input.clipboard_key(key)
+        {
+            return Action::Continue;
+        }
         if let Some(help) = &mut self.help {
             if help.closes(key) {
                 self.help = None;

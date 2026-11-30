@@ -34,6 +34,7 @@ mod text_view;
 #[cfg(windows)]
 mod windows_cursor;
 
+mod clipboard;
 mod field;
 mod file_history;
 mod file_picker;
@@ -1202,7 +1203,36 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
+    fn clipboard_key(
+        &mut self,
+        key: KeyEvent,
+        read: impl FnOnce(usize) -> Result<String, &'static str>,
+    ) -> bool {
+        if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
+            return false;
+        }
+        let limit = match &self.dialog {
+            Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
+                Some(PROMPT_LIMIT)
+            }
+            Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
+            Some(Dialog::Calculator) if self.calculator.has_caret() => {
+                Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
+            }
+            _ => None,
+        };
+        let Some(result) = clipboard::request(key, limit, read) else {
+            return false;
+        };
+        self.paste_data(result.as_deref().map_err(|&error| error));
+        true
+    }
+
     fn paste(&mut self, text: &str) {
+        self.paste_data(Ok(text));
+    }
+
+    fn paste_data(&mut self, data: Result<&str, &'static str>) {
         self.mouse_map.reset_block_clicks();
         if self.screen_export.is_some() || self.save_display.is_some() || self.reopen_required {
             self.reject_paste();
@@ -1210,8 +1240,9 @@ impl<S: ByteSource> Ui<S> {
         }
         match &mut self.dialog {
             Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
-                prompt.error = check_paste(text, PROMPT_LIMIT)
-                    .and_then(|()| {
+                prompt.error = data
+                    .and_then(|text| {
+                        check_paste(text, PROMPT_LIMIT)?;
                         if !text.is_ascii() {
                             return Err("Paste requires ASCII address or length input");
                         }
@@ -1220,8 +1251,8 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
-            Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(text),
-            Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(text),
+            Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
+            Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
             _ => self.reject_paste(),
         }
@@ -1386,7 +1417,11 @@ impl<S: ByteSource> Ui<S> {
             };
         }
         if self.dialog.is_some() {
-            return self.dialog_key(key);
+            return if self.clipboard_key(key, clipboard::read) {
+                UiAction::Continue
+            } else {
+                self.dialog_key(key)
+            };
         }
         if key.modifiers.is_empty()
             && let Some(action) = self.plain_function(key.code)

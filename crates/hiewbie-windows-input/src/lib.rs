@@ -1,6 +1,10 @@
-//! Read modifier transitions from the attached console input queue.
+//! Read Windows console modifier transitions and explicit clipboard text.
 
 #![cfg(windows)]
+
+mod clipboard;
+
+pub use clipboard::{ClipboardError, read_clipboard_text};
 
 use std::{fs::File, io, os::windows::io::AsRawHandle, time::Duration};
 

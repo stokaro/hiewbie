@@ -807,6 +807,11 @@ const FILE_PICKER: &[Entry] = &[
     key("Home / End", "Select the first or last row"),
 ];
 
+#[cfg(windows)]
+const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");
+#[cfg(not(windows))]
+const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text without submitting.");
+
 const FIELD_KEYS: &[Entry] = &[
     key("Enter", "Apply the field"),
     key("Escape", "Cancel the field"),
@@ -816,7 +821,7 @@ const FIELD_KEYS: &[Entry] = &[
     key("PgDn", "Recall a previous input"),
     key("Insert", "Toggle overwrite or insert"),
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
-    Entry::Text("Use terminal paste to insert text without submitting."),
+    CLIPBOARD_HELP,
 ];
 
 const FILE_FILTER: &[Entry] = &[
@@ -826,7 +831,7 @@ const FILE_FILTER: &[Entry] = &[
     key("PgDn", "Recall an accepted filename mask"),
     key("Insert", "Toggle overwrite or insert"),
     key("Ctrl-End, Alt-X", "Erase from the caret to the end"),
-    Entry::Text("Use terminal paste for text. Native clipboard access is unavailable."),
+    CLIPBOARD_HELP,
     section(14, "Wildcard symbols"),
     key("?", "Match one character"),
     key("*", "Match any number of characters"),
@@ -858,7 +863,7 @@ const FIND: &[Entry] = &[
     key("PgDn", "Browse recent patterns"),
     key("Insert", "Toggle overwrite or insert in the field"),
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
-    Entry::Text("Use terminal paste for the active field."),
+    CLIPBOARD_HELP,
 ];
 
 const PE_HEADER: &[Entry] = &[
@@ -938,5 +943,5 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Insert toggles replacement and insertion."),
     Entry::Text("Page Up clears input. Page Down recalls a calculation."),
     Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
-    Entry::Text("Terminal paste inserts ASCII into the expression field."),
+    CLIPBOARD_HELP,
 ];

@@ -58,9 +58,21 @@ impl FilterInput {
         }
     }
 
-    pub(super) fn paste(&mut self, text: &str) {
-        self.error = check_paste(text, MAX_PATTERN)
-            .and_then(|()| {
+    pub(super) fn clipboard_key(&mut self, key: KeyEvent) -> bool {
+        use crate::terminal::clipboard;
+
+        let limit = self.has_caret().then_some(MAX_PATTERN);
+        let Some(result) = clipboard::request(key, limit, clipboard::read) else {
+            return false;
+        };
+        self.paste(result.as_deref().map_err(|&error| error));
+        true
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        self.error = data
+            .and_then(|text| {
+                check_paste(text, MAX_PATTERN)?;
                 if !text.chars().all(mask_character) {
                     return Err("Paste requires an ASCII filename mask");
                 }

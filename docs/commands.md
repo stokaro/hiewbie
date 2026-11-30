@@ -504,8 +504,9 @@ usual validation.
 
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.
-On terminal transports that deliver bracketed paste, use the terminal's
-configured Paste command. The native editor does not read a system clipboard.
+On Windows, Ctrl+V and Shift+Insert request Unicode clipboard text from
+the active field. If the terminal intercepts those keys, use Alt+V. On
+Unix, use the Paste command of a terminal that delivers bracketed paste.
 Control characters and data exceeding the active limit leave the draft and
 caret intact. Browser Goto and Search use the browser's explicit paste event
 and validate it without submitting the form. The

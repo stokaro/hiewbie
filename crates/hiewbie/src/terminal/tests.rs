@@ -786,6 +786,50 @@ fn search_field_edits_one_query_and_paste_never_submits_it() {
 }
 
 #[test]
+fn clipboard_routes_text_only_to_the_active_field_and_preserves_pending_input() {
+    let mut ui = ui(b"ABCD");
+    let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    let no_read = |_| panic!("clipboard must stay unread behind this modal");
+    assert!(!ui.clipboard_key(paste, no_read));
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "12");
+    key(&mut ui, KeyCode::F(1));
+    assert!(!ui.clipboard_key(paste, no_read));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert_eq!(limit, PROMPT_LIMIT);
+        Ok("\x1b[21~\r3".into())
+    }));
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input))
+        if input.input.text() == "12" && input.input.caret() == 2));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+
+    assert!(ui.clipboard_key(paste, |_| Err("Clipboard unavailable")));
+    assert!(screen(&mut ui, 80, 25).contains("Clipboard unavailable"));
+    assert!(ui.clipboard_key(paste, |_| Ok("3".into())));
+    assert!(matches!(&ui.dialog, Some(Dialog::Input(input))
+        if input.input.text() == "123" && input.error.is_none()));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "A");
+    control(&mut ui, KeyCode::Char('l'));
+    let shift_insert = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    assert!(ui.clipboard_key(shift_insert, |_| Ok("1+2".into())));
+    let calculator = screen(&mut ui, 80, 25);
+    assert!(calculator.contains("1+2"));
+    assert!(ui.clipboard_key(shift_insert, |_| Ok("3\n".into())));
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     use super::screen_export::{Format, snapshot};
 

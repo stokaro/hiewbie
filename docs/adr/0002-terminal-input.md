@@ -67,6 +67,13 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   mutation. Paste cannot submit the prompt or dispatch keys. Other native
   contexts reject or ignore paste. Non-bracketed legacy input cannot
   inherently be distinguished from typing.
+- Windows Ctrl+V, Shift+Insert, and Alt+V request Unicode clipboard text only
+  when an eligible field is active. The adapter copies bounded UTF-16 while the
+  clipboard-owned memory is locked and closes the clipboard before validating
+  it as field input. Help, history overlays, and byte entry never read the
+  clipboard. On Unix, use a terminal that sends bracketed paste. Clipboard
+  transport support and terminal-delivered paste are separate capabilities.
+  [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
 The contextual function bar marks unavailable commands with a dash. The initial
 help dialog lists commands and fallbacks. The

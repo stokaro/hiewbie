@@ -219,13 +219,17 @@ impl SearchDialog {
         }
     }
 
-    pub(super) fn paste(&mut self, text: &str) {
-        let limit = match self.field {
+    pub(super) fn paste_limit(&self) -> usize {
+        match self.field {
             SearchField::Hex => MAX_SEARCH_PATTERN_BYTES * 3,
             SearchField::Text => MAX_SEARCH_PATTERN_BYTES,
-        };
-        self.error = check_paste(text, limit)
-            .and_then(|()| {
+        }
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        self.error = data
+            .and_then(|text| {
+                check_paste(text, self.paste_limit())?;
                 if self.field == SearchField::Hex
                     && !text.chars().all(|ch| ch == ' ' || ch.is_ascii_hexdigit())
                 {

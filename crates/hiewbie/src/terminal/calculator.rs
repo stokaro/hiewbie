@@ -54,9 +54,10 @@ impl Calculator {
         self.help.is_none() && self.menu.is_none()
     }
 
-    pub(super) fn paste(&mut self, text: &str) {
-        self.error = check_paste(text, MAX_EXPRESSION_BYTES)
-            .and_then(|()| {
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        self.error = data
+            .and_then(|text| {
+                check_paste(text, MAX_EXPRESSION_BYTES)?;
                 if !text.chars().all(calculator_character) {
                     return Err("Paste requires ASCII calculator input");
                 }
