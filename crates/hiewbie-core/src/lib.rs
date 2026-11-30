@@ -40,7 +40,8 @@ pub use command::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, Editor, Effect, FileNavigation, IntegerEditor,
     IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress,
-    PeChecksumProposal, PeChecksumRun, ViewMode, command_info, resolve_command,
+    PeChecksumProposal, PeChecksumRun, ScriptPlayback, ScriptStep, ViewMode, command_info,
+    resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

@@ -2,9 +2,10 @@ use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::extensions::Catalog;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command, Document,
-    Editor, Effect, FileOffset, MAX_READ_BYTES, SearchCase, SearchDirection, SearchProgress,
-    SearchRequest, ViewMode, resolve_command,
+    AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
+    CommandScript, Document, Editor, Effect, FileOffset, MAX_READ_BYTES, ScriptPlayback,
+    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest, ViewMode,
+    resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -59,6 +60,8 @@ pub(crate) enum Request {
     },
     SearchStep,
     SearchCancel,
+    MacroStep,
+    MacroCancel,
     MarkBlock,
     RegisterExtension {
         input: String,
@@ -102,6 +105,7 @@ pub(crate) struct Frame {
     generation: String,
     ascii_input: bool,
     searching: bool,
+    replaying: bool,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
@@ -128,6 +132,7 @@ pub(crate) struct Session<S: ByteSource> {
     ascii_input: bool,
     status: String,
     extensions: Catalog,
+    replay: Option<ScriptPlayback>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -141,6 +146,7 @@ impl<S: ByteSource> Session<S> {
             ascii_input: false,
             status: String::new(),
             extensions: Catalog::default(),
+            replay: None,
         }
     }
 
@@ -153,14 +159,20 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request_screen(&mut self) -> bool {
-        matches!(
-            self.editor.dispatch(Command::ExportScreen),
-            Ok(Effect::ExportScreen)
-        )
+        self.replay.is_none()
+            && matches!(
+                self.editor.dispatch(Command::ExportScreen),
+                Ok(Effect::ExportScreen)
+            )
     }
 
     /// A packed list of the shared document's sorted overwrite ranges.
     pub(crate) fn export(&mut self) -> Result<Vec<u8>, hiewbie_core::Error> {
+        if self.replay.is_some() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Finish or cancel the macro first".into(),
+            ));
+        }
         if self.nibble.is_some() {
             return Err(hiewbie_core::Error::Analysis(
                 "Complete the pending hex byte or press Backspace".into(),
@@ -179,7 +191,18 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
-        if !matches!(request, Request::SearchStep | Request::Resize { .. }) {
+        if self.replay.is_some()
+            && !matches!(
+                request,
+                Request::MacroStep | Request::MacroCancel | Request::Resize { .. }
+            )
+        {
+            return;
+        }
+        if !matches!(
+            request,
+            Request::SearchStep | Request::MacroStep | Request::Resize { .. }
+        ) {
             self.status.clear();
         }
         if let Err(error) = self.apply(request) {
@@ -187,8 +210,91 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
+    pub(crate) fn start_macro(&mut self, input: &[u8]) {
+        if self.replay.is_some() {
+            return;
+        }
+        match self.prepare_macro(input) {
+            Ok(replay) => {
+                self.replay = Some(replay);
+                self.status = "Replaying macro · Esc cancels".into();
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    fn prepare_macro(&mut self, input: &[u8]) -> Result<ScriptPlayback, String> {
+        if self.editor.is_editing() || self.editor.is_searching() || self.nibble.is_some() {
+            return Err("Finish the current edit or search before replaying the macro".into());
+        }
+        let script = CommandScript::decode(input)?;
+        let commands = script.prepare()?;
+        if script.read_only && !self.editor.is_read_only() {
+            return Err("This macro requires a read-only editor".into());
+        }
+        for (index, command) in commands.iter().enumerate() {
+            if let Support::Unsupported(reason) = support(command.id()) {
+                return Err(format!(
+                    "command {} ({}): {reason}",
+                    index + 1,
+                    command.id()
+                ));
+            }
+        }
+        if let Some(initial) = &script.initial {
+            let (mode, offset) = initial.validate(&mut self.editor)?;
+            for command in [Command::SetMode(mode), Command::Goto(offset)] {
+                self.dispatch(command).map_err(|error| error.to_string())?;
+            }
+        }
+        Ok(ScriptPlayback::new(commands))
+    }
+
+    fn step_macro(&mut self) {
+        let Some(mut replay) = self.replay.take() else {
+            return;
+        };
+        let step = replay.step(&mut self.editor).and_then(|step| match step {
+            ScriptStep::Advance(command) => {
+                self.dispatch(command)
+                    .map_err(|error| replay.error(error))?;
+                Ok(false)
+            }
+            ScriptStep::Pending => Ok(false),
+            ScriptStep::Finished => Ok(true),
+        });
+        match step {
+            Ok(false) => {
+                self.replay = Some(replay);
+                self.status = "Replaying macro · Esc cancels".into();
+            }
+            Ok(true) => {
+                self.status = format!("Replayed {} commands; source unchanged", replay.executed());
+            }
+            Err(error) => {
+                replay.cancel(&mut self.editor);
+                self.status = format!("{error}; earlier edits remain pending");
+            }
+        }
+    }
+
+    fn cancel_macro(&mut self) {
+        if let Some(replay) = self.replay.take() {
+            replay.cancel(&mut self.editor);
+            self.status = "Macro canceled; earlier edits remain pending".into();
+        }
+    }
+
     fn apply(&mut self, request: Request) -> Result<(), hiewbie_core::Error> {
         let command = match request {
+            Request::MacroStep => {
+                self.step_macro();
+                return Ok(());
+            }
+            Request::MacroCancel => {
+                self.cancel_macro();
+                return Ok(());
+            }
             Request::Named { id, arguments } => {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
@@ -459,7 +565,8 @@ impl<S: ByteSource> Session<S> {
             dirty: self.dirty(),
             generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
-            searching: self.editor.is_searching(),
+            searching: self.editor.is_searching() && self.replay.is_none(),
+            replaying: self.replay.is_some(),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
@@ -660,6 +767,88 @@ mod tests {
 
     fn request(session: &mut Session<MemorySource>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    #[test]
+    fn plays_a_native_recording_and_checks_preconditions_before_dispatch() {
+        let source = b"ABCD";
+        let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
+        native.begin_recording().unwrap();
+        for command in [
+            Command::GotoFileTarget(FileOffset::new(1)),
+            Command::BeginEdit,
+            Command::WriteByte(0xfe),
+        ] {
+            native.dispatch(command).unwrap();
+        }
+        let macro_file = serde_json::to_vec(&native.finish_recording().unwrap()).unwrap();
+
+        let mut stale = Session::new(MemorySource::new(b"ABCE".to_vec()));
+        stale.start_macro(&macro_file);
+        assert!(stale.frame().status.contains("sampled bytes"));
+        assert_eq!(stale.editor.cursor(), FileOffset::new(0));
+        assert!(!stale.dirty());
+        assert!(!stale.frame().replaying);
+
+        let mut browser = Session::new(MemorySource::new(source.to_vec()));
+        browser.start_macro(&macro_file);
+        assert!(browser.frame().replaying);
+        assert!(browser.export().is_err());
+        request(
+            &mut browser,
+            r#"{"action":"move","direction":1,"row":true,"page":true}"#,
+        );
+        assert_eq!(browser.editor.cursor(), FileOffset::new(0));
+        for _ in 0..4 {
+            browser.request(Request::MacroStep);
+        }
+        assert!(!browser.frame().replaying);
+        assert_eq!(browser.editor.cursor(), native.cursor());
+        assert_eq!(
+            browser.editor.document().generation(),
+            native.document().generation()
+        );
+        assert!(browser.dirty());
+        assert_eq!(
+            browser.editor.document().patches(),
+            native.document().patches()
+        );
+        assert_eq!(browser.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
+    fn validates_every_browser_step_and_cancels_without_discarding_earlier_steps() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        session.start_macro(
+            br#"{
+            "schema_version":1, "commands":[
+                {"id":"navigate.goto","arguments":{"offset":1}},
+                {"id":"edit.delete-bytes","arguments":{"length":1}}
+            ]
+        }"#,
+        );
+        assert!(session.frame().status.contains("fixed-length"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.frame().replaying);
+
+        session.start_macro(
+            br#"{
+            "schema_version":1, "commands":[
+                {"id":"edit.begin"},
+                {"id":"edit.write-byte","arguments":{"byte":254}},
+                {"id":"edit.write-byte","arguments":{"byte":255}}
+            ]
+        }"#,
+        );
+        session.request(Request::MacroStep);
+        session.request(Request::MacroStep);
+        session.request(Request::MacroCancel);
+        assert!(session.frame().status.contains("Macro canceled"));
+        assert!(!session.frame().replaying);
+        assert!(session.editor.is_editing());
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+        assert_eq!(session.editor.document().patches()[0].bytes, &[254]);
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
     }
 
     #[test]

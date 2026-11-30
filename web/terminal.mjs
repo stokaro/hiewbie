@@ -41,7 +41,7 @@ function invalidateDownload() {
 }
 
 function send(action, args = {}) {
-    if (!frame || exporting) return;
+    if (!frame || exporting || (frame.replaying && action !== "resize")) return;
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "discard", "begin", "run_extension"].includes(action)) {
         invalidateDownload();
     }
@@ -61,7 +61,7 @@ fileInput.addEventListener("change", () => {
 });
 
 function chooseFile() {
-    if (ready && !exporting) fileInput.click();
+    if (ready && !exporting && !frame?.replaying) fileInput.click();
 }
 
 function renderFrame(next, name, id) {
@@ -466,6 +466,31 @@ function showCommands() {
     };
 }
 
+function showMacro() {
+    if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
+    const selectedFile = document.createElement("input");
+    selectedFile.type = "file";
+    selectedFile.accept = ".json,application/json";
+    const label = document.createElement("label");
+    label.append("Local macro", selectedFile);
+    const play = button("Play", null, "submit");
+    play.disabled = true;
+    selectedFile.addEventListener("change", () => {
+        play.disabled = selectedFile.files.length === 0;
+    });
+    const version = documentVersion;
+    openPanel("Play macro", [label, play, button("Esc", closePanel)]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        const file = selectedFile.files[0];
+        if (!file || version !== documentVersion || frame.editing || frame.searching ||
+            frame.replaying || exporting) return;
+        closePanel();
+        invalidateDownload();
+        worker.postMessage({ kind: "macro", file });
+    };
+}
+
 function showHelp() {
     const descriptions = [
         "F9 Files · Open a local file",
@@ -493,12 +518,14 @@ function showHelp() {
     });
     capture.disabled = !frame || exporting;
     const commands = button("Commands", showCommands);
-    commands.disabled = !frame || frame.searching || exporting;
-    openPanel("Help", [list, capture, commands, button("Esc", closePanel)]);
+    commands.disabled = !frame || frame.searching || frame.replaying || exporting;
+    const macro = button("Play macro", showMacro);
+    macro.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
+    openPanel("Help", [list, capture, commands, macro, button("Esc", closePanel)]);
 }
 
 function startExport() {
-    if (!frame?.editing || exporting) return;
+    if (!frame?.editing || frame.replaying || exporting) return;
     invalidateDownload();
     exporting = true;
     exportCanceled = false;
@@ -513,7 +540,7 @@ function cancelOperation() {
 }
 
 function keySlots() {
-    if (exporting || frame?.searching) {
+    if (exporting || frame?.searching || frame?.replaying) {
         return [...Array.from({ length: 9 }, () => ["", false]),
             ["Cancel", cancelOperation]];
     }
@@ -537,7 +564,7 @@ function keySlots() {
 }
 
 function updateKeys() {
-    extensionMenu.disabled = !frame || frame.editing || frame.searching || exporting;
+    extensionMenu.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
     keySlots().forEach(([label, action], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
@@ -565,7 +592,7 @@ terminal.addEventListener("keydown", (event) => {
     const { key } = event;
     if (event.altKey) {
         if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "p"
-            && frame && !exporting && popup.hidden) {
+            && frame && !frame.replaying && !exporting && popup.hidden) {
             event.preventDefault();
             saveScreen();
         }
@@ -589,7 +616,7 @@ terminal.addEventListener("keydown", (event) => {
         action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)) {
         action = keySlots()[Number(key.slice(1)) - 1][1];
-    } else if (exporting || frame?.searching) {
+    } else if (exporting || frame?.searching || frame?.replaying) {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && event.target === terminal) {
         if (key === "Escape" && frame.editing) action = () => send("discard");

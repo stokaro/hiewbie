@@ -5140,7 +5140,7 @@ fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
             assert!(ui.message.contains("Macro canceled"));
         } else {
             ui.advance_macro();
-            assert!(ui.message.contains("Command 3 (edit.delete-bytes)"));
+            assert!(ui.message.contains("command 3 (edit.delete-bytes)"));
         }
         assert!(ui.macro_replay.is_none());
         assert!(ui.editor.is_editing());

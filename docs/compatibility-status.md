@@ -69,7 +69,7 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | KEY-001 | Implemented | [C], [A], [SN], [Commands]: Stable IDs include source-byte restores, block selection/export, profiles, mappings, branches and separate symbol-target/record navigation. |
-| KEY-002 | Partial | [A], [T], [ACLI], [Web test]: Native and browser command catalogs and headless replay validate named requests against one versioned schema. Native PTY covers argument rejection, named editing, and exact persistence. Browser replay covers supported fixed-length edits. Native macro recording and replay use the same schema. Browser macro playback and fallback coverage for frontend-only actions remain open. |
+| KEY-002 | Partial | [A], [T], [ACLI], [Web test]: Native and browser command catalogs and headless replay validate named requests against one versioned schema. Native PTY covers argument rejection, named editing, and exact persistence. Browser replay covers supported fixed-length edits. Native macro recording and replay use the same schema. Browser and native playback accept the same scripts within their supported command sets. Fallback coverage for frontend-only actions remains open. |
 | KEY-003 | Partial | [C], [A], [T], [ACLI], [PE Goto tests], [PE Goto replay]: hexadecimal, decimal t, relative, absolute dotted VA, and checked PE current-section dotted use. Paired original boundary behavior and additional legacy formats remain open. |
 | KEY-004 | Partial | [A], [T], [Navigation return tests], [Navigation return replay], [JumpTable replay]: bounded Backspace return from Goto, byte search, and executable targets restores view, interpretation, and viewport without changing search continuation or the independent [Bookmark observation] slots. Native PercentBar clicks use the same return path and have [P] coverage. JumpTable configures the Code destination and return keys. Original mixed-history ordering, exact PercentBar offset mapping, paired measurements of custom keys, and cursor offset commands remain open. |
 | KEY-005 | Partial | [C], [T], [P], [Reference], [Observation]: observed Hex input is nibble-oriented and F3 restores the current source byte then advances; Decode assembly and prior-byte restore have regressions. F4–F6 and Alt+F3/Alt+F4 invoke the documented Hex edit commands. H05 observed F9 leaving edit and distinct view Esc/F10 modification-time behavior. Native PTY and persistence regressions cover both exit choices. Confirmed truncation remains reversible until F9 in hiewbie. Exact original integer-dialog and additional buffer behavior remain open. |
@@ -222,8 +222,8 @@ remain outside the measured parity scope in [#35](https://github.com/stokaro/hie
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| MACRO-001 | Partial | [Commands], [P]: native record, inspect, save/load, clear, and play use portable JSON. Browser playback, interactive startup playback, management rename/reorder, and HIEW format observation remain open. |
-| MACRO-002 | Partial | [C], [ACLI], [P]: schema and sampled-source checks run before playback. Completed edits stay in the ordinary transaction and require an explicit save. Cross-frontend coverage and complete target/context preconditions remain open. |
+| MACRO-001 | Partial | [Commands], [P]: native record, inspect, save/load, clear, startup playback, and browser playback use portable JSON. Management rename/reorder, HIEW format observation, and unsupported recorded actions remain open. |
+| MACRO-002 | Partial | [C], [ACLI], [P]: schema and sampled-source checks run before playback. Completed edits stay in the ordinary transaction and require an explicit save. Native PTY and browser playback verify committed or downloaded bytes after an explicit save action. Complete target/context preconditions and the platform matrix remain open. |
 
 ## TERM
 

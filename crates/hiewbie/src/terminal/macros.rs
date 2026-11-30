@@ -2,9 +2,10 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::vec::IntoIter;
 
-use hiewbie_core::{ByteSource, Command, MAX_SCRIPT_BYTES, ViewMode};
+use hiewbie_core::{
+    ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep, ViewMode,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -18,8 +19,6 @@ use super::{
 };
 
 const PATH_LIMIT: usize = 4096;
-const BACKGROUND_LIMIT: usize = 256;
-const SCAN_BYTES: usize = 64 * 1024;
 
 pub(super) enum MacroPanel {
     Manage,
@@ -50,9 +49,8 @@ impl MacroPanel {
 }
 
 pub(super) struct Replay {
-    commands: IntoIter<Command>,
-    executed: usize,
-    background_left: usize,
+    playback: ScriptPlayback,
+    startup: bool,
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -91,7 +89,7 @@ impl<S: ByteSource> Ui<S> {
                     self.toggle_recording();
                     return UiAction::Continue;
                 }
-                KeyCode::Char('p') => match self.start_macro_replay() {
+                KeyCode::Char('p') => match self.start_macro_replay(None) {
                     Ok(()) => return UiAction::Continue,
                     Err(error) => self.notice(error),
                 },
@@ -186,11 +184,18 @@ impl<S: ByteSource> Ui<S> {
         Ok(())
     }
 
-    fn start_macro_replay(&mut self) -> Result<(), String> {
+    pub(super) fn start_macro_replay(
+        &mut self,
+        startup: Option<CommandScript>,
+    ) -> Result<(), String> {
+        let starting_up = startup.is_some();
         if self.editor.is_recording() || self.editor.is_editing() || self.recovery_on_open {
             return Err("Finish the current recording, edit, or recovery first".into());
         }
-        let script = self.recorded_macro.as_ref().ok_or("No macro is loaded")?;
+        let script = startup
+            .as_ref()
+            .or(self.recorded_macro.as_ref())
+            .ok_or("No macro is loaded")?;
         if script.read_only && !self.editor.is_read_only() {
             return Err("Open the input read-only to replay this recording".into());
         }
@@ -202,20 +207,20 @@ impl<S: ByteSource> Ui<S> {
                     .map_err(|error| error.to_string())?;
             }
         }
+        if let Some(script) = startup {
+            self.recorded_macro = Some(script);
+        }
         self.macro_replay = Some(Replay {
-            commands: commands.into_iter(),
-            executed: 0,
-            background_left: BACKGROUND_LIMIT,
+            playback: ScriptPlayback::new(commands),
+            startup: starting_up,
         });
         self.notice("Replaying macro | Esc cancels");
         Ok(())
     }
 
     pub(super) fn cancel_macro(&mut self) {
-        if self.macro_replay.take().is_some() {
-            self.editor.cancel_search();
-            self.editor.cancel_block_fill();
-            self.editor.cancel_block_transfer();
+        if let Some(replay) = self.macro_replay.take() {
+            replay.playback.cancel(&mut self.editor);
             self.notice("Macro canceled; earlier edits remain pending");
         }
     }
@@ -225,7 +230,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let was_editing = self.editor.is_editing();
-        let result = self.replay_step(&mut replay);
+        let result = self.replay_step(&mut replay.playback);
         if !was_editing && self.editor.is_editing() {
             self.file_access = FileAccess::Write;
             self.entry_column = if self.editor.mode() == ViewMode::Text {
@@ -239,48 +244,25 @@ impl<S: ByteSource> Ui<S> {
             Ok(true) => self.macro_replay = Some(replay),
             Ok(false) => self.notice(format!(
                 "Replayed {} commands; source unchanged",
-                replay.executed
+                replay.playback.executed()
             )),
             Err(error) => {
-                self.editor.cancel_search();
-                self.editor.cancel_block_fill();
-                self.editor.cancel_block_transfer();
-                self.notice(format!("{error}; earlier edits remain pending"));
+                replay.playback.cancel(&mut self.editor);
+                if replay.startup {
+                    self.startup_macro_error = Some(error);
+                } else {
+                    self.notice(format!("{error}; earlier edits remain pending"));
+                }
             }
         }
     }
 
-    fn replay_step(&mut self, replay: &mut Replay) -> Result<bool, String> {
-        if self.editor.is_searching()
-            || self.editor.block_fill_position().is_some()
-            || self.editor.block_transfer_position().is_some()
-        {
-            let Some(remaining) = replay.background_left.checked_sub(1) else {
-                self.editor.cancel_search();
-                self.editor.cancel_block_fill();
-                self.editor.cancel_block_transfer();
-                return Err("Macro background limit exceeded".into());
-            };
-            replay.background_left = remaining;
-            if self.editor.is_searching() {
-                self.editor
-                    .step_search(SCAN_BYTES)
-                    .map_err(|error| error.to_string())?;
-            } else if self.editor.block_fill_position().is_some() {
-                self.editor
-                    .advance_block_fill()
-                    .map_err(|error| error.to_string())?;
-            } else {
-                self.editor
-                    .advance_block_transfer()
-                    .map_err(|error| error.to_string())?;
-            }
-            return Ok(true);
-        }
-        let Some(command) = replay.commands.next() else {
-            return Ok(false);
+    fn replay_step(&mut self, playback: &mut ScriptPlayback) -> Result<bool, String> {
+        let command = match playback.step(&mut self.editor)? {
+            ScriptStep::Advance(command) => command,
+            ScriptStep::Pending => return Ok(true),
+            ScriptStep::Finished => return Ok(false),
         };
-        replay.executed += 1;
         self.capture_navigation_viewport();
         let outcome = match command {
             Command::TransferBlock {
@@ -289,8 +271,7 @@ impl<S: ByteSource> Ui<S> {
             } => self.editor.start_block_transfer(transfer, placement),
             _ => self.dispatch_checked(command).map(|_| ()),
         };
-        outcome
-            .map_err(|error| format!("Command {} ({}): {error}", replay.executed, command.id()))?;
+        outcome.map_err(|error| playback.error(error))?;
         Ok(true)
     }
 

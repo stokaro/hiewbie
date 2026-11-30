@@ -165,6 +165,86 @@ impl CommandScript {
     }
 }
 
+/// A bounded replay cursor. The frontend applies each command through its
+/// regular dispatcher and yields between calls when it has an event loop.
+pub struct ScriptPlayback {
+    commands: std::vec::IntoIter<Command>,
+    active: Option<Command>,
+    executed: usize,
+    remaining_background: usize,
+}
+
+pub enum ScriptStep {
+    Advance(Command),
+    Pending,
+    Finished,
+}
+
+impl ScriptPlayback {
+    #[must_use]
+    pub fn new(commands: Vec<Command>) -> Self {
+        Self {
+            commands: commands.into_iter(),
+            active: None,
+            executed: 0,
+            remaining_background: 256,
+        }
+    }
+
+    #[must_use]
+    pub const fn executed(&self) -> usize {
+        self.executed
+    }
+
+    /// Advance a pending search, fill, or transfer one bounded step.
+    /// Otherwise yield the next command to the owning frontend.
+    pub fn step<S: ByteSource>(&mut self, editor: &mut Editor<S>) -> Result<ScriptStep, String> {
+        if editor.is_searching()
+            || editor.block_fill_position().is_some()
+            || editor.block_transfer_position().is_some()
+        {
+            self.remaining_background = self
+                .remaining_background
+                .checked_sub(1)
+                .ok_or_else(|| self.error("command script background limit exceeded"))?;
+            let result = if editor.is_searching() {
+                editor.step_search(64 * 1024).map(|_| ())
+            } else if editor.block_fill_position().is_some() {
+                editor.advance_block_fill().map(|_| ())
+            } else {
+                editor.advance_block_transfer().map(|_| ())
+            };
+            result.map_err(|error| self.error(error))?;
+            return Ok(ScriptStep::Pending);
+        }
+        let Some(command) = self.commands.next() else {
+            return Ok(ScriptStep::Finished);
+        };
+        self.active = Some(command);
+        self.executed += 1;
+        Ok(ScriptStep::Advance(command))
+    }
+
+    pub fn error(&self, error: impl std::fmt::Display) -> String {
+        match self.active {
+            Some(command) => format!("command {} ({}): {error}", self.executed, command.id()),
+            None => error.to_string(),
+        }
+    }
+
+    pub fn cancel<S: ByteSource>(self, editor: &mut Editor<S>) {
+        if editor.is_searching() {
+            editor.cancel_search();
+        }
+        if editor.block_fill_position().is_some() {
+            editor.cancel_block_fill();
+        }
+        if editor.block_transfer_position().is_some() {
+            editor.cancel_block_transfer();
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Recording {
     script: CommandScript,

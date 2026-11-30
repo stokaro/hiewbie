@@ -210,10 +210,24 @@ validation. Escape cancels pending work. If playback fails or is canceled,
 completed steps stay pending under the normal undo and discard rules. Use F9
 explicitly to save pending edits. The headless driver never writes the binary.
 
-Portable recording files are hiewbie JSON. Legacy HIEW macro serialization,
-startup playback inside the interactive editor, browser macro playback,
-renaming and reordering in the manager, and recording committed assembly,
-checksum repair, file import, and byte searches remain open.
+Launch the native editor with `hiewbie --macro recording.json input.bin`.
+The editor reads only the supplied script. It opens the file, applies the
+command-line interpretation and starting address, and loads the selected
+configuration before playback. When present, the recording's initial mode and
+offset take precedence over the startup mode and position. On a playback error
+the terminal is restored and the process exits with an error without saving
+any staged edits. Escape cancels playback and lets you inspect or discard the
+completed steps in the editor.
+
+In the browser, open the target in view mode and choose F1 → Play macro. Pick
+the same JSON file and press Play. The browser checks every step against its
+local capabilities before playback and keeps the source unchanged. F9 prepares
+a separate patched download. Escape stops after the completed steps.
+
+Portable recordings use hiewbie JSON. Legacy HIEW macro serialization
+and `/MACRO0` remain unverified. Renaming and reordering in the manager,
+and recording committed assembly, checksum repair, file import, and byte
+searches remain open.
 
 ### Modification time on exit
 

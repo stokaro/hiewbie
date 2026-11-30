@@ -41,3 +41,9 @@ first byte or stage the bitwise complement of up to 64 KiB. The manifest
 picker loads local descriptors into the current document session. A
 transformation shares the worker's edit transaction and patched-copy export.
 [Manifest format and limits](../docs/commands.md#portable-extensions)
+
+To replay a portable hiewbie macro, open the local target and choose **F1 →
+Play macro**. The worker reads the JSON file locally and validates each step
+against the shared schema and the browser's supported commands. Use Esc to
+stop playback. Completed edits stay pending until you discard them or prepare
+a separate patched download with F9.

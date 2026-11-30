@@ -110,6 +110,7 @@ pub(crate) fn run(
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
     text_tables: crate::hiew_xlt::TextTables,
+    startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> io::Result<()> {
     lifecycle::finish(run_session(
         start,
@@ -117,6 +118,7 @@ pub(crate) fn run(
         additional_paths,
         settings,
         text_tables,
+        startup_macro,
     ))
 }
 
@@ -132,6 +134,7 @@ fn run_session(
     additional_paths: Vec<PathBuf>,
     settings: crate::hiew_ini::Settings,
     text_tables: crate::hiew_xlt::TextTables,
+    startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> io::Result<()> {
     let mut guard = TerminalGuard::enter(settings.mouse)?;
     let backend = CrosstermBackend::new(io::stdout());
@@ -155,6 +158,10 @@ fn run_session(
     ui.editor.set_jump_table(settings.jump_table);
     ui.text.encoding.set_tables(text_tables);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only);
+    if startup_macro.is_some() {
+        ui.start_macro_replay(startup_macro)
+            .map_err(|error| io::Error::other(format!("startup macro: {error}")))?;
+    }
     let mut export: Option<BlockExport> = None;
     let mut import: Option<BlockImport> = None;
     let import_budget = ImportBudget::default();
@@ -164,6 +171,9 @@ fn run_session(
     let mut last_background_frame = Instant::now();
 
     'draw: loop {
+        if let Some(error) = ui.startup_macro_error.take() {
+            return Err(io::Error::other(format!("startup macro: {error}")));
+        }
         guard.set_input_caret(ui.has_input_caret())?;
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
@@ -868,6 +878,7 @@ struct Ui<S: ByteSource> {
     pending_nibble: Option<u8>,
     recorded_macro: Option<hiewbie_core::CommandScript>,
     macro_replay: Option<macros::Replay>,
+    startup_macro_error: Option<String>,
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
     held_modifiers: KeyModifiers,
@@ -925,6 +936,7 @@ impl<S: ByteSource> Ui<S> {
             pending_nibble: None,
             recorded_macro: None,
             macro_replay: None,
+            startup_macro_error: None,
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
             held_modifiers: KeyModifiers::empty(),

@@ -364,8 +364,12 @@ The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed
 background edits. Replay validates the script and its recorded source sample up
 front, dispatches commands through the editor, and retains completed steps in
-the ordinary edit transaction. Native playback yields to the event loop between
-steps. File saving remains an explicit action outside the script.
+the ordinary edit transaction. Native and browser playback both use the shared
+background budget and yield to input between bounded groups of steps. Browser
+playback preflights its supported command set before applying the recorded
+position. Native startup playback uses an explicit file after the startup
+configuration and position are applied. File saving remains an explicit action
+outside the script.
 
 The terminal adapter owns raw mode, alternate screen, cursor, mouse capture,
 paste protocol, and negotiated keyboard enhancements. Restore every acquired

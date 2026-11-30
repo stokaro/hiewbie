@@ -1,5 +1,6 @@
 const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
+const MAX_MACRO_BYTES = 512 * 1024;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -7,7 +8,8 @@ const cache = new Map();
 let source;
 let wasm;
 let reader;
-let searchTimer;
+let operationTimer;
+let macroActive = false;
 let exportTask;
 let frameId = 0;
 
@@ -80,12 +82,14 @@ function publish() {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
     postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId });
-    if (frame.searching && searchTimer === undefined) {
-        searchTimer = setTimeout(() => {
-            searchTimer = undefined;
+    macroActive = frame.replaying;
+    if ((frame.searching || macroActive) && operationTimer === undefined) {
+        const action = macroActive ? "macro_step" : "search_step";
+        operationTimer = setTimeout(() => {
+            operationTimer = undefined;
             try {
                 // Yield after a bounded group so Esc can reach the worker.
-                for (let step = 0; step < 8; step++) request({ action: "search_step" });
+                for (let step = 0; step < 8; step++) request({ action });
                 publish();
             } catch (error) {
                 postMessage({ kind: "error", text: String(error.message ?? error) });
@@ -160,6 +164,7 @@ self.onmessage = async ({ data: message }) => {
         }
         switch (message.kind) {
         case "open": {
+            if (macroActive) throw new Error("Finish or cancel the macro before opening another file.");
             const file = message.file;
             if (!(file instanceof File) || !Number.isSafeInteger(file.size) ||
                 BigInt(file.size) > MAX_FILE_BYTES) throw new Error("The local file exceeds the browser offset limit.");
@@ -168,8 +173,8 @@ self.onmessage = async ({ data: message }) => {
                 return;
             }
             if (!wasm.hx_open(BigInt(file.size))) throw new Error("The editor could not open the local file.");
-            clearTimeout(searchTimer);
-            searchTimer = undefined;
+            clearTimeout(operationTimer);
+            operationTimer = undefined;
             source = file;
             cache.clear();
             postMessage({ kind: "opened" });
@@ -181,6 +186,20 @@ self.onmessage = async ({ data: message }) => {
             request(message.command);
             publish();
             break;
+        case "macro": {
+            if (!source || macroActive) return;
+            const file = message.file;
+            if (!(file instanceof File) || file.size > MAX_MACRO_BYTES) {
+                throw new Error("Choose a local macro of at most 512 KiB.");
+            }
+            const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
+            const pointer = wasm.hx_reserve_macro(bytes.length) >>> 0;
+            if (!pointer) throw new Error("The macro exceeds the input limit.");
+            new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            if (!wasm.hx_start_macro()) throw new Error("Open a local file first.");
+            publish();
+            break;
+        }
         case "export":
             await prepareDownload();
             break;
@@ -197,10 +216,10 @@ self.onmessage = async ({ data: message }) => {
             });
             break;
         case "cancel":
-            if (searchTimer !== undefined) {
-                clearTimeout(searchTimer);
-                searchTimer = undefined;
-                request({ action: "search_cancel" });
+            if (operationTimer !== undefined) {
+                clearTimeout(operationTimer);
+                operationTimer = undefined;
+                request({ action: macroActive ? "macro_cancel" : "search_cancel" });
                 publish();
             }
             break;

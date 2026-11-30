@@ -6,12 +6,9 @@ use std::path::Path;
 use hiewbie::file::FileSource;
 use hiewbie_core::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
-    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES,
+    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep,
 };
 use serde::Serialize;
-
-const BACKGROUND_STEP_BYTES: usize = 64 * 1024;
-const MAX_BACKGROUND_STEPS: usize = 256;
 
 #[derive(Serialize)]
 struct Catalog {
@@ -83,29 +80,6 @@ pub(super) fn read_script(path: &Path) -> Result<CommandScript, String> {
     CommandScript::decode(&input)
 }
 
-fn advance_background(
-    editor: &mut Editor<FileSource>,
-    remaining: &mut usize,
-) -> Result<(), String> {
-    while editor.is_searching()
-        || editor.block_fill_position().is_some()
-        || editor.block_transfer_position().is_some()
-    {
-        *remaining = remaining
-            .checked_sub(1)
-            .ok_or("command script background limit exceeded")?;
-        let progress = if editor.is_searching() {
-            editor.step_search(BACKGROUND_STEP_BYTES).map(|_| ())
-        } else if editor.block_fill_position().is_some() {
-            editor.advance_block_fill().map(|_| ())
-        } else {
-            editor.advance_block_transfer().map(|_| ())
-        };
-        progress.map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
-
 pub(super) fn replay(
     script_path: &Path,
     source_path: &Path,
@@ -129,9 +103,13 @@ pub(super) fn replay(
                 .map_err(|error| error.to_string())?;
         }
     }
-    let mut remaining = MAX_BACKGROUND_STEPS;
-    for (index, &command) in commands.iter().enumerate() {
-        let at = index + 1;
+    let mut playback = ScriptPlayback::new(commands);
+    loop {
+        let command = match playback.step(&mut editor)? {
+            ScriptStep::Advance(command) => command,
+            ScriptStep::Pending => continue,
+            ScriptStep::Finished => break,
+        };
         let effect = match command {
             Command::TransferBlock {
                 transfer,
@@ -140,24 +118,17 @@ pub(super) fn replay(
                 .start_block_transfer(transfer, placement)
                 .map(|()| Effect::None),
             _ => editor.dispatch(command),
-        };
-        match effect {
-            Ok(
-                Effect::None
+        }
+        .map_err(|error| playback.error(error))?;
+        if !matches!(
+            effect,
+            Effect::None
                 | Effect::RestoreBookmark(_)
                 | Effect::RestoreNavigation(_)
-                | Effect::PositionViewport(_),
-            ) => {}
-            Ok(_) => {
-                return Err(format!(
-                    "command {at} ({}): requires a frontend effect",
-                    command.id()
-                ));
-            }
-            Err(error) => return Err(format!("command {at} ({}): {error}", command.id())),
+                | Effect::PositionViewport(_)
+        ) {
+            return Err(playback.error("requires a frontend effect"));
         }
-        advance_background(&mut editor, &mut remaining)
-            .map_err(|error| format!("command {at} ({}): {error}", command.id()))?;
     }
     let bytes = if let Some(inspect) = script.inspect {
         let mut bytes = vec![0; inspect.length];
@@ -172,7 +143,7 @@ pub(super) fn replay(
     };
     let report = ReplayReport {
         schema_version: COMMAND_SCHEMA_VERSION,
-        commands_run: commands.len(),
+        commands_run: playback.executed(),
         mode: editor.mode().to_string(),
         cursor: editor.cursor().get().to_string(),
         length: editor.document().len().to_string(),

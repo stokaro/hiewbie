@@ -193,6 +193,7 @@ class PtySession:
         editor_options: tuple[str, ...] = (),
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
+        wait_for_startup: bool = True,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -204,6 +205,7 @@ class PtySession:
         self.editor_options = editor_options
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
+        self.wait_for_startup = wait_for_startup
         self.keyboard_query_answered = False
         self.master: int | None = None
         self.slave: int | None = None
@@ -260,7 +262,8 @@ class PtySession:
             finally:
                 os.close(status_writer)
                 os.close(release_reader)
-            self.wait_started()
+            if self.wait_for_startup:
+                self.wait_started()
             return self
         except BaseException:
             self.close()
@@ -1726,6 +1729,38 @@ def macro_recording(binary: Path, directory: Path) -> None:
         raise SmokeFailure("headless replay differs from the terminal recording")
 
 
+    # Start at a different explicit offset. The saved initial state takes
+    # precedence and the first interactive F9 is still the only disk write.
+    startup = directory / "startup.json"
+    # Remove the leading Goto so only the recorded initial offset can
+    # override --offset and choose the byte written below.
+    startup.write_text(json.dumps({**script, "commands": script["commands"][1:]}))
+    with PtySession(
+        binary, identical, "startup macro",
+        editor_options=("--offset", "3", "--macro", startup.name),
+    ) as session:
+        if b"2 commands" not in session.output:
+            session.fail("the explicit startup macro did not run")
+        session.expect_file(original)
+        session.send(F9, "Save the startup macro edit explicitly", commit_path=identical)
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(b"\xfeBCD")
+
+    failed = directory / "startup-fail.bin"
+    failed.write_bytes(original)
+    script["commands"].append({"id": "edit.delete-bytes", "arguments": {"length": 100}})
+    destination.write_text(json.dumps(script))
+    with PtySession(
+        binary, failed, "failed startup macro",
+        editor_options=("--macro", destination.name), wait_for_startup=False,
+    ) as session:
+        session.finish(expected_status=1)
+        if b"startup macro: command 4 (edit.delete-bytes)" not in session.output:
+            session.fail("startup macro error did not identify the failed step")
+        session.expect_file(original)
+
+
 def kitty_modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
@@ -3072,7 +3107,7 @@ def main() -> int:
             modifier_help(binary, root / "modifier-help")
             named_command_index(binary, root / "named-command-index")
             macro_recording(binary, root / "macro-recording")
-            print("PASS: native macro recording, reloadable schema, and exact headless and terminal replay")
+            print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")

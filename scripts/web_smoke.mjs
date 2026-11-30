@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -172,6 +173,19 @@ try {
             document.querySelector("#dialog-form").requestSubmit();
         `);
     };
+    async function selectFile(selector, path) {
+        const { root } = await cdp("DOM.getDocument");
+        const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
+        await cdp("DOM.setFileInputFiles", { nodeId, files: [path] });
+    }
+    async function playMacro(path) {
+        await key("F1");
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Play macro").click()`);
+        await poll("the macro picker", async () => (await text("#dialog-title")) === "Play macro");
+        await selectFile("#dialog-form input[type=file]", path);
+        await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    }
     await cdp("Page.enable");
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
@@ -179,6 +193,51 @@ try {
     await poll("the editor's initial status", () => evaluate(
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
+
+    const macroInput = Buffer.from("ABCD");
+    const macroFixture = join(directory, "macro.bin");
+    const macroFile = join(directory, "portable.json");
+    await writeFile(macroFixture, macroInput);
+    await selectFile("#file", macroFixture);
+    await poll("the macro target", async () => (await text("#filename")) === "macro.bin");
+    const portable = {
+        schema_version: 1,
+        commands: [
+            { id: "navigate.goto", arguments: { offset: "1" } },
+            { id: "edit.begin" },
+            { id: "edit.delete-bytes", arguments: { length: "1" } },
+        ],
+    };
+    await writeFile(macroFile, JSON.stringify(portable));
+    await playMacro(macroFile);
+    await waitStatus("command 3 (edit.delete-bytes)");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("EDITMODE"));
+
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64LE(BigInt(macroInput.length));
+    const zero = Buffer.alloc(8);
+    const fingerprint = [...createHash("sha256").update(length)
+        .update(zero).update(macroInput).update(zero).update(macroInput).digest()];
+    portable.initial = {
+        length: "4", offset: "0", fingerprint,
+        mode: { id: "view.set-mode", arguments: { mode: "hex" } },
+    };
+    portable.commands[2] = { id: "edit.write-byte", arguments: { byte: "254" } };
+    await writeFile(macroFile, JSON.stringify(portable));
+    await playMacro(macroFile);
+    await waitStatus("Replayed 3 commands");
+    await waitPosition("0000000000000002");
+    assert((await text("#position")).includes("EDITMODE *"));
+    assert.deepEqual(await readFile(macroFixture), macroInput);
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const macroOutput = await poll("the macro's patched copy", () =>
+        readFile(join(downloads, "macro.bin.patched")).catch(() => null));
+    assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
+    await key("Escape");
+    await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"));
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
@@ -429,6 +488,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium preflighted and replayed a portable macro, kept the source unchanged, and downloaded exact patched bytes.");
     console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");
 } catch (error) {
     process.stderr.write(stderr);

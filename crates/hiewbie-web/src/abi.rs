@@ -3,7 +3,7 @@
 
 use std::{cell::RefCell, io};
 
-use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
 use crate::session::{Frame, Request, Session};
 
@@ -77,7 +77,17 @@ pub extern "C" fn hx_dirty() -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_reserve(length: usize) -> *mut u8 {
-    if length > MAX_REQUEST_BYTES {
+    reserve(length, MAX_REQUEST_BYTES)
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_macro(length: usize) -> *mut u8 {
+    reserve(length, MAX_SCRIPT_BYTES)
+}
+
+fn reserve(length: usize, limit: usize) -> *mut u8 {
+    if length > limit {
         return std::ptr::null_mut();
     }
     INPUT.with_borrow_mut(|input| {
@@ -88,9 +98,25 @@ pub extern "C" fn hx_reserve(length: usize) -> *mut u8 {
 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
+pub extern "C" fn hx_start_macro() -> u32 {
+    with_session(|session| {
+        INPUT.with_borrow(|input| session.start_macro(input));
+        1
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn hx_request() -> u32 {
     with_session(|session| {
-        let request = INPUT.with_borrow(|input| serde_json::from_slice::<Request>(input));
+        let request = INPUT.with_borrow(|input| {
+            if input.len() > MAX_REQUEST_BYTES {
+                session.error("Browser command exceeds the input limit");
+                return None;
+            }
+            Some(serde_json::from_slice::<Request>(input))
+        });
+        let Some(request) = request else { return 1 };
         match request {
             Ok(request) => session.request(request),
             Err(error) => session.error(format_args!("Invalid browser command ({error})")),
