@@ -4974,3 +4974,70 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     ui.editor.dispatch(Command::Undo).unwrap();
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
+    let mut original = vec![0; 0x400];
+    original[0x20] = 0x40;
+    original[0x80..0x84].copy_from_slice(&[0xf0, 0xff, 0xff, 0xff]);
+    original[0x40..0x44].copy_from_slice(b"TEST");
+    let mut ui = ui(&original);
+    ui.dispatch(Command::Goto(FileOffset::new(0x20)));
+    let shift_f = |ui: &mut Ui<MemorySource>, number| {
+        ui.key(KeyEvent::new(KeyCode::F(number), KeyModifiers::SHIFT));
+    };
+
+    shift_f(&mut ui, 9);
+    let table = screen(&mut ui, 80, 25);
+    assert_eq!(table.lines().nth(3).unwrap().chars().nth(19), Some('╔'));
+    assert!(table.lines().nth(4).unwrap().contains("00000020: 00000040"));
+    assert!(
+        table
+            .lines()
+            .nth(12)
+            .unwrap()
+            .contains("00000040: 54534554")
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x40);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0x20);
+
+    shift_f(&mut ui, 10);
+    let go = screen(&mut ui, 80, 25);
+    assert_eq!(go.lines().nth(10).unwrap().chars().nth(25), Some('╔'));
+    assert!(go.lines().nth(10).unwrap().contains(" Go to "));
+    assert!(go.lines().nth(11).unwrap().contains("0040 │ Hex"));
+    assert!(go.lines().nth(12).unwrap().contains("0040 │ Code"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        (ui.editor.mode(), ui.editor.cursor().get()),
+        (ViewMode::Code, 0x40)
+    );
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(
+        (ui.editor.mode(), ui.editor.cursor().get()),
+        (ViewMode::Hex, 0x20)
+    );
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x80)));
+    shift_f(&mut ui, 11);
+    let jump = screen(&mut ui, 80, 25);
+    assert_eq!(jump.lines().nth(9).unwrap().chars().nth(33), Some('╔'));
+    for (index, digits) in ["F0", "FFF0", "F0FF", "FFFFFFF0", "F0FFFFFF"]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(jump.lines().nth(10 + index).unwrap().contains(digits));
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Jump out of file"));
+    assert_eq!(ui.editor.cursor().get(), 0x80);
+    key(&mut ui, KeyCode::Esc);
+    shift_f(&mut ui, 11);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x170);
+    assert_eq!(bytes(&mut ui), original);
+}

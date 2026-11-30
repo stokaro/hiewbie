@@ -50,6 +50,7 @@ mod assembly_patch;
 mod block_fill;
 mod block_import;
 mod block_transfer;
+mod cursor_offsets;
 mod integer_edit;
 mod pe_checksum;
 
@@ -58,6 +59,7 @@ use block_transfer::PendingTransfer;
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblySpan};
 pub use block_import::BlockImportPlan;
+pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 
@@ -117,6 +119,11 @@ pub enum Command {
     GotoEntry,
     GotoRegion(usize),
     GotoFileTarget(FileOffset),
+    OpenCursorOffsets(CursorOffsetMenu),
+    FollowCursorOffset {
+        source: FileOffset,
+        target: CursorOffsetTarget,
+    },
     GotoLastSearchHit,
     GotoSymbol(usize),
     GotoSymbolRecord(usize),
@@ -215,6 +222,10 @@ impl Command {
             Self::GotoEntry => "navigate.entry",
             Self::GotoRegion(_) => "navigate.region",
             Self::GotoFileTarget(_) => "navigate.file-target",
+            Self::OpenCursorOffsets(CursorOffsetMenu::Table) => "navigate.offset-table",
+            Self::OpenCursorOffsets(CursorOffsetMenu::Absolute) => "navigate.offset-absolute",
+            Self::OpenCursorOffsets(CursorOffsetMenu::Relative) => "navigate.offset-relative",
+            Self::FollowCursorOffset { .. } => "navigate.follow-offset",
             Self::GotoLastSearchHit => "navigate.last-search-hit",
             Self::GotoSymbol(_) => "navigate.symbol",
             Self::GotoSymbolRecord(_) => "navigate.symbol-record",
@@ -458,6 +469,22 @@ pub const COMMANDS: &[CommandInfo] = &[
         description: "Go to a selected file-backed section or segment",
     },
     CommandInfo {
+        id: "navigate.offset-table",
+        description: "Browse checked pointer values near the cursor",
+    },
+    CommandInfo {
+        id: "navigate.offset-absolute",
+        description: "Choose an offset value and destination view",
+    },
+    CommandInfo {
+        id: "navigate.offset-relative",
+        description: "Choose an unsigned displacement to add to the cursor",
+    },
+    CommandInfo {
+        id: "navigate.follow-offset",
+        description: "Read and follow a value through the shared navigation history",
+    },
+    CommandInfo {
         id: "navigate.file-target",
         description: "Visit a checked file offset and keep the view origin",
     },
@@ -588,6 +615,7 @@ pub enum Effect {
     SaveCopy,
     ExportBlock(FileRange),
     OpenBlockImport,
+    OpenCursorOffsets(CursorOffsetMenu),
     ExportScreen,
     ReviewPatches,
     PreviewPeChecksum,
@@ -1217,6 +1245,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::GotoEntry
                 | Command::GotoRegion(_)
                 | Command::GotoFileTarget(_)
+                | Command::FollowCursorOffset { .. }
                 | Command::GotoLastSearchHit
                 | Command::GotoSymbol(_)
                 | Command::GotoSymbolRecord(_)
@@ -1552,6 +1581,13 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
                 self.cursor = offset;
+            }
+            Command::OpenCursorOffsets(menu) => {
+                self.require_cursor_offsets(menu == CursorOffsetMenu::Relative)?;
+                return Ok(Effect::OpenCursorOffsets(menu));
+            }
+            Command::FollowCursorOffset { source, target } => {
+                return self.follow_cursor_offset(source, target);
             }
             Command::GotoFileTarget(offset) => {
                 let document_len = self.document.len();

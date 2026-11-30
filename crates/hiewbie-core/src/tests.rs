@@ -830,6 +830,16 @@ fn command_registry_contains_every_stable_command_once() {
         Command::GotoEntry,
         Command::GotoRegion(0),
         Command::GotoFileTarget(offset(0)),
+        Command::OpenCursorOffsets(crate::CursorOffsetMenu::Table),
+        Command::OpenCursorOffsets(crate::CursorOffsetMenu::Absolute),
+        Command::OpenCursorOffsets(crate::CursorOffsetMenu::Relative),
+        Command::FollowCursorOffset {
+            source: offset(0),
+            target: crate::CursorOffsetTarget::Absolute {
+                width: crate::IntegerWidth::Word,
+                mode: ViewMode::Hex,
+            },
+        },
         Command::GotoLastSearchHit,
         Command::GotoSymbol(0),
         Command::GotoSymbolRecord(0),

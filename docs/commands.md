@@ -99,6 +99,15 @@ The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
 See the [PE Goto recording](evidence/native-pe-goto.cast).
 
+In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
+at the cursor stride. Enter follows the selected value in the current view.
+Shift+F10 (GoCurs) lists word and dword values, plus qword where available,
+with separate Hex and Code destinations. On PE, an absolute destination
+uses a checked VA or image-relative RVA. In Hex view, Shift+F11 (Jump) adds
+the selected unsigned byte, little- or big-endian word, or little- or
+big-endian dword to the source file offset. Escape cancels a chooser.
+Backspace after a successful jump uses the general navigation history.
+
 The [README key table](../README.md#current-controls) lists physical bindings.
 F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views

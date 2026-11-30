@@ -464,20 +464,27 @@ const HEX: &[Entry] = &[
 const COPY_BLOCK: Entry = function("Shift-F5", "CpyBlk", "Copy the fixed block at the cursor");
 const MOVE_BLOCK: Entry = function("Shift-F6", "MovBlk", "Move the fixed block to the cursor");
 
+const OFFSET_TABLE: Entry = function(
+    "Shift-F9",
+    "OffTbl",
+    "Browse offsets stored near the cursor",
+);
+const GO_UNDER_CURSOR: Entry = function(
+    "Shift-F10",
+    "GoCurs",
+    "Choose an offset width and destination view",
+);
+
 const HEX_MORE: &[Entry] = &[
     COPY_BLOCK,
     MOVE_BLOCK,
     NEXT_SEARCH,
-    function("Shift-F9", "OffTbl", "Show offsets at the cursor (planned)"),
-    function(
-        "Shift-F10",
-        "GoCurs",
-        "Follow an offset at the cursor (planned)",
-    ),
+    OFFSET_TABLE,
+    GO_UNDER_CURSOR,
     function(
         "Shift-F11",
         "Jump",
-        "Follow a relative offset at the cursor (planned)",
+        "Follow an unsigned displacement at the cursor",
     ),
     function("Shift-F12", "AddNam", "Name the current offset (planned)"),
     key("Alt-M", "Color a marked range (planned)"),
@@ -593,6 +600,8 @@ const CODE: &[Entry] = &[
 
 const CODE_MORE: &[Entry] = &[
     NEXT_SEARCH,
+    OFFSET_TABLE,
+    GO_UNDER_CURSOR,
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,

@@ -6,6 +6,7 @@ mod block;
 mod block_read;
 mod calculator;
 mod code_view;
+mod cursor_offsets;
 mod extensions;
 mod fill;
 mod help;
@@ -46,7 +47,8 @@ use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::patch::PatchProgress;
 use hiewbie_core::{
     BlockBoundary, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport, ByteSource,
-    Command, Document, Editor, Effect, FileNavigation, FileOffset, IntegerEditor, ViewMode,
+    Command, CursorOffsetMenu, CursorOffsetTarget, Document, Editor, Effect, FileNavigation,
+    FileOffset, IntegerEditor, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -843,6 +845,7 @@ enum Dialog {
     Assembly(Box<assembly::AssemblyInput>),
     Integer(Box<integer_edit::IntegerPanel>),
     IntegerChoice(usize),
+    CursorOffsets(cursor_offsets::OffsetDialog),
     Extensions(extensions::ExtensionPicker),
     Help(Help),
     Mode(ModePicker),
@@ -1081,6 +1084,11 @@ impl<S: ByteSource> Ui<S> {
                 ))));
                 UiAction::Continue
             }
+            Ok(Effect::OpenCursorOffsets(menu)) => {
+                let dialog = cursor_offsets::OffsetDialog::new(&mut self.editor, menu);
+                self.dialog = Some(Dialog::CursorOffsets(dialog));
+                UiAction::Continue
+            }
             Ok(Effect::OpenAssembly) => {
                 match assembly::AssemblyInput::at(&mut self.editor) {
                     Ok(input) => self.dialog = Some(Dialog::Assembly(Box::new(input))),
@@ -1089,7 +1097,19 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Err(error) => {
-                self.notice(error.to_string());
+                if let Command::FollowCursorOffset { target, .. } = command
+                    && matches!(
+                        error,
+                        hiewbie_core::Error::Analysis(_) | hiewbie_core::Error::OutOfBounds { .. }
+                    )
+                {
+                    self.dialog = Some(Dialog::SearchNotice(match target {
+                        CursorOffsetTarget::Absolute { .. } => "Offset is out of file",
+                        CursorOffsetTarget::Relative { .. } => "Jump out of file",
+                    }));
+                } else {
+                    self.notice(error.to_string());
+                }
                 UiAction::Continue
             }
         }
@@ -1511,6 +1531,17 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.editor.mode() != ViewMode::Text && key.modifiers == KeyModifiers::SHIFT {
             match key.code {
+                KeyCode::F(9) if !self.editor.is_editing() => {
+                    return self.dispatch(Command::OpenCursorOffsets(CursorOffsetMenu::Table));
+                }
+                KeyCode::F(10) if !self.editor.is_editing() => {
+                    return self.dispatch(Command::OpenCursorOffsets(CursorOffsetMenu::Absolute));
+                }
+                KeyCode::F(11)
+                    if !self.editor.is_editing() && self.editor.mode() == ViewMode::Hex =>
+                {
+                    return self.dispatch(Command::OpenCursorOffsets(CursorOffsetMenu::Relative));
+                }
                 KeyCode::F(2) if !self.editor.is_editing() => return self.confirm_delete_block(),
                 KeyCode::F(5) if !self.editor.is_editing() => {
                     return self.confirm_block_transfer(BlockTransfer::Copy);
@@ -2157,6 +2188,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 return UiAction::Continue;
             }
+            Dialog::CursorOffsets(dialog) => return self.cursor_offset_key(dialog, key),
             Dialog::Input(input) => input,
             Dialog::Help(mut help) => {
                 if !help.closes(key) {

@@ -533,9 +533,24 @@ returns in the generated fixture. The exact behavior of customized and
 invalid tables in the original Windows 8.63 runtime still needs observation.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
-The separate OffTbl, GoCurs, and Jump commands use offsets under the cursor
-(`hiew8.hlp` lines 296–298 and 410–411). The field widths, address rules, and
-dialog geometry require original runtime observation.
+Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump
+using generated raw and PE32+ files. OffTbl opened a 41-column double border
+with 17 visible rows. It read dwords in the raw fixture and qwords in PE32+.
+At EOF it displayed the last complete values at the cursor's stride. Enter
+navigated to the selected row's stored value in the current Hex or Code view.
+GoCurs showed paired Hex and Code destinations for each width in a 29-column
+double frame. The PE32+ word value 1040h was interpreted as an RVA and the
+qword 140001040h as a full VA. The dword 40001040h and the word 0240h both
+raised an out-of-file message. The latter was a valid file offset on the
+fixture. In Hex, Jump showed five choices in a 14-column double frame. Its
+unsigned byte F0h at file offset 80h reached 170h. Choosing the wider FFF0h
+left the cursor at 80h and showed an out-of-file message.
+
+The native Windows replay matched the border, row text, and cell attributes
+for the raw OffTbl, raw and PE32+ GoCurs, and raw Jump. Hiewbie routes all
+successful selections through its bounded return history. It rejects partial
+reads and keeps table selections local until Enter. Pointer widths for additional formats and the original table's Help,
+Backspace, and mouse interactions remain unverified.
 
 For H16, the original manual describes using an offset below PE object
 alignment relative to the current section and gives an absolute VA example

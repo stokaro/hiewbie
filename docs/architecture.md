@@ -358,7 +358,9 @@ to the same checked section records and excludes the synthetic header mapping.
 The PE file viewer and explicit dotted navigation share checked addresses
 for raw section padding. Those addresses round-trip through a unique file
 range within the declared image end. Loader metadata, data operands, and
-assembly use the load mappings.
+assembly use the load mappings. The cursor-offset dialogs use shared
+bounded integer reads and resolve the selected target before changing the
+mode or recording a return position.
 
 Render only the required viewport and coalesce redraws. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,

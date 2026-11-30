@@ -312,6 +312,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area);
             return;
         }
+        if let Some(Dialog::CursorOffsets(picker)) = &mut self.dialog {
+            picker.render(frame, area, &mut self.editor);
+            return;
+        }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             render_mode_picker(frame, area, picker);
             return;
@@ -394,6 +398,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
+                | Dialog::CursorOffsets(_)
                 | Dialog::BlockWrite(_)
                 | Dialog::TextEncoding(_)
                 | Dialog::Extensions(_),
@@ -632,6 +637,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&self, frame: &mut Frame<'_>, area: Rect) {
+        if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
+            render_full_function_bar(frame, area, &[""; 12], &[]);
+            return;
+        }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
             && self.editor.executable().is_some_and(pe_header::is_pe)
         {
@@ -1160,6 +1169,25 @@ enum DialogFrame<'a> {
     ByteChart(Line<'a>),
 }
 
+pub(super) fn centered_offset_menu(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'_>,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        HEADER,
+        DialogFrame::LowerCenter,
+    )
+    .content
+}
+
 fn draw_dialog<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1219,7 +1247,7 @@ fn draw_dialog<'a>(
             || (surface.width >= 6
                 && matches!(
                     frame_style,
-                    DialogFrame::TintedShadow | DialogFrame::TextTable
+                    DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::LowerCenter
                 ))
         {
             2
