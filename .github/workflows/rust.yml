@@ -77,7 +77,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    # The Intel macOS build can leave less than five minutes for the PTY suite.
+    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 20 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
@@ -212,7 +213,7 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
       - name: Exercise Unix terminal editing and cleanup
         if: ${{ matrix.pty }}
-        run: python3 scripts/pty_smoke.py --binary target/debug/hiewbie
+        run: python3 -u scripts/pty_smoke.py --binary target/debug/hiewbie
       - name: Inject native terminal and save failures
         if: ${{ matrix.pty && (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu') }}
         run: python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie
