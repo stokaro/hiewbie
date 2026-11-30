@@ -675,7 +675,7 @@ usual validation.
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. | The original import binding is documented. Its field behavior remains unmeasured. |
 | Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. Patch export is a hiewbie workflow. |
 | Command filter and JSON arguments | Help and Page Down are available in both fields. Filter history keeps accepted queries. Argument history keeps up to 32 accepted entries across command IDs and recalls entries for the selected command. Paste accepts up to 80 UTF-8 bytes in the filter and 32 KiB in JSON. | Hiewbie command catalog. |
-| CodePg | History records applied output codepages. The field accepts up to five decimal digits. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
+| CodePg | History records applied output codepages. The field accepts up to five decimal digits. | The Windows reference accepts Shift+Insert and opens a separate list with Page Down. Hiewbie also accepts Ctrl+V as an explicit clipboard shortcut. |
 | Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
 | Extension manifest path | From the extension list, choose Load with F2 or from Help with Space. History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. | Hiewbie manifest workflow. |
 | Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
@@ -703,6 +703,10 @@ of the previous page. Home and End select the first and last entries. Enter and
 Esc dismiss Help and restore the previous caret or prompt state. In dialog Help,
 Space runs the highlighted action when its binding is available. Commands marked
 `(planned)` describe the original binding.
+In the Text table pickers, this includes CodePg and alignment when the
+highlighted format supports them, plus Next and eligible byte charts. In the
+Code assembler, the Select row toggles the encoding-choice list and returns
+to the current source and caret. Enter still closes Help.
 
 A paired byte highlight marks the current byte while viewing. An underline
 marks the next Hex digit, ASCII byte, active search field, or Goto entry.

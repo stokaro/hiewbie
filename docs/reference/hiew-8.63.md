@@ -756,6 +756,14 @@ glyph map, including all three bytes of the source BOM. The captured
 source lines. The odd profile advanced the origin to byte 1 of a generated
 file with a single-byte prefix.
 
+A Windows ConPTY CodePg run used the generated UTF-16LE fixture and a
+clipboard containing `1251`. Shift+Insert populated the field. The Ctrl+V
+key record cleared the initial digit without inserting the clipboard text.
+Page Down over a typed value opened a separate list. Enter returned to the
+field, and the next Enter staged `1251` in the table picker. Reopening
+the field before and after applying the table showed `1251`. Source bytes
+and modification time were unchanged when checked in the session.
+
 Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
 As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
 all hosts. A numeric selection can override those aliases. The direct
@@ -877,9 +885,9 @@ are hiewbie workflows. HIEW import field editing and file-field history
 remain unmeasured.
 
 CodePg, the extracted-strings filter, the extension manifest path, and typed
-integer values also use the shared native field editor. These are hiewbie
-results. Original editing, history, and clipboard behavior in these four
-prompts still need matched captures.
+integer values also use the shared native field editor. The CodePg observation
+covers clipboard insertion and the nested Page Down interaction. Its list
+appearance and the original field behavior of the other prompts remain open.
 
 | Field | Input and initial edit mode | When history records a value |
 | --- | --- | --- |

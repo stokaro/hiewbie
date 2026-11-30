@@ -60,7 +60,27 @@ fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     );
     assert!(frame.lines().last().unwrap().contains("4Select"));
 
-    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 30);
+    assert!(help.contains("[Assembler]"));
+    assert_eq!(help.matches("Toggle the encoding-choice list").count(), 1);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Up);
+    ui.key(KeyEvent::new_with_kind(
+        KeyCode::Char(' '),
+        KeyModifiers::NONE,
+        KeyEventKind::Repeat,
+    ));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 100, 30).contains("CommandSelect: On"));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(
+        terminal.backend_mut().get_cursor_position().unwrap(),
+        Position::new(21, 15)
+    );
+    assert_eq!(bytes(&mut ui), [0x90; 64]);
     key(&mut ui, KeyCode::Enter);
     assert!(!ui.has_input_caret());
     terminal.draw(|frame| ui.render(frame)).unwrap();

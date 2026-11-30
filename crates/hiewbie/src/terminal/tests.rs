@@ -2490,6 +2490,58 @@ fn text_explicit_profiles_switch_between_legacy_and_multibyte_display() {
 }
 
 #[test]
+fn table_help_runs_available_functions_in_the_existing_rows() {
+    let mut fixture = vec![b'!'];
+    fixture.extend(utf16_fixture("First\r\nЖé", Endian::Little));
+    let mut direct = ui(&fixture);
+    let mut fallback = ui(&fixture);
+    for editor in [&mut direct, &mut fallback] {
+        editor.dispatch(Command::SetMode(ViewMode::Text));
+        key(editor, KeyCode::F(8));
+    }
+    let original_picker = screen(&mut direct, 80, 25);
+    key(&mut fallback, KeyCode::F(1));
+    let blocked = screen(&mut fallback, 100, 25);
+    assert!(blocked.contains("Code page is available for Unicode OEM"));
+    assert!(blocked.contains("Alignment is available for UTF-16"));
+    key(&mut fallback, KeyCode::Char(' '));
+    assert_eq!(screen(&mut fallback, 100, 25), blocked);
+    key(&mut fallback, KeyCode::End);
+    key(&mut fallback, KeyCode::Char(' '));
+    key(&mut direct, KeyCode::F(9));
+    assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+    for editor in [&mut direct, &mut fallback] {
+        key(editor, KeyCode::Esc);
+        assert_eq!(screen(editor, 80, 25), original_picker);
+        key(editor, KeyCode::Down);
+    }
+
+    key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Down);
+    assert!(screen(&mut fallback, 100, 25).contains("F6       - Odd"));
+    key(&mut fallback, KeyCode::Char(' '));
+    key(&mut direct, KeyCode::F(6));
+    assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Char(' '));
+    key(&mut direct, KeyCode::F(4));
+    for editor in [&mut direct, &mut fallback] {
+        assert!(editor.has_input_caret());
+        editor.paste("1251");
+        key(editor, KeyCode::Enter);
+        assert!(screen(editor, 80, 25).contains("1251/Odd"));
+        assert_eq!(editor.editor.cursor().get(), 0);
+    }
+    assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut fallback, KeyCode::Esc);
+    key(&mut direct, KeyCode::Esc);
+    assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+    assert_eq!(bytes(&mut fallback), fixture);
+    assert_eq!(fallback.editor.document().generation(), 0);
+    assert!(!fallback.editor.document().is_dirty());
+}
+
+#[test]
 fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
     use ratatui::style::Color;

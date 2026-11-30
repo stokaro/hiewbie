@@ -535,7 +535,7 @@ impl<S: ByteSource> Ui<S> {
                 });
                 let help = super::Help::new(topic)
                     .with_jump_table(self.editor.jump_table())
-                    .with_document_bindings(bindings);
+                    .with_function_rows(bindings);
                 self.dialog = Some(Dialog::Help(help));
             }
             Mode => {

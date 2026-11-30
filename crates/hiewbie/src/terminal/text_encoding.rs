@@ -368,15 +368,12 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn text_encoding_key(&mut self, mut picker: EncodingPicker, key: KeyEvent) {
-        let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         picker.pointer.reset();
-        if let Some(help) = &mut picker.help {
-            if help.closes(key) {
-                picker.help = None;
-            }
+        let Some(key) = Help::route_key(&mut picker.help, key) else {
             self.dialog = Some(Dialog::TextEncoding(picker));
             return;
-        }
+        };
+        let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if let Some(input) = &mut picker.code_page {
             if input.error.is_some() {
                 if cancel || key.code == KeyCode::Enter {
@@ -456,13 +453,18 @@ impl<S: ByteSource> Ui<S> {
             let row = picker.selected_row();
             let last = picker.choices.len() - 1;
             let mut highlighted = row;
-            match modal_keys::action(&self.text_encoding_functions(&picker), key) {
+            let functions = self.text_encoding_functions(&picker);
+            match modal_keys::action(&functions, key) {
                 Some(Ok(PickerFunction::Help)) => {
-                    picker.help = Some(Help::new(if picker.extended {
+                    let topic = if picker.extended {
                         HelpTopic::TextEncoding
                     } else {
                         HelpTopic::TextTable
-                    }));
+                    };
+                    picker.help = Some(
+                        Help::new(topic)
+                            .with_function_rows(functions.iter().filter_map(Binding::help)),
+                    );
                 }
                 Some(Ok(PickerFunction::CodePage)) => {
                     picker.code_page = Some(CodePageInput::new(picker.selected.page));
@@ -562,6 +564,7 @@ impl<S: ByteSource> Ui<S> {
         [
             Binding::new(1, "Help", Help),
             Binding::new(4, if picker.extended { "" } else { "CodePg" }, CodePage)
+                .documented("Edit the Unicode output code page")
                 .disabled_if(!legacy, "Code page is available for Unicode OEM"),
             Binding::new(
                 6,
@@ -572,8 +575,13 @@ impl<S: ByteSource> Ui<S> {
                 },
                 Alignment,
             )
+            .documented("Set Unicode byte alignment")
             .disabled_if(!utf16, "Alignment is available for UTF-16"),
-            Binding::new(8, "Next", Next),
+            Binding::new(8, "Next", Next).documented(if picker.extended {
+                "Apply the encoding after the current one"
+            } else {
+                "Apply the table after the current one"
+            }),
             Binding::new(
                 9,
                 if picker.extended && decoder.is_unicode() {
@@ -583,6 +591,7 @@ impl<S: ByteSource> Ui<S> {
                 },
                 Table,
             )
+            .documented("Inspect a single-byte table")
             .disabled_if(
                 decoder.is_unicode(),
                 "The byte chart requires a single-byte table",

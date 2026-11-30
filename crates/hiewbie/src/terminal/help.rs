@@ -209,7 +209,7 @@ impl HelpTopic {
 pub(super) struct Help {
     topic: HelpTopic,
     commands: Vec<HelpBinding>,
-    document_bindings: Vec<HelpBinding>,
+    function_rows: Vec<HelpBinding>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -228,7 +228,7 @@ impl Help {
         Self {
             topic,
             commands: Vec::new(),
-            document_bindings: Vec::new(),
+            function_rows: Vec::new(),
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -247,11 +247,11 @@ impl Help {
         self
     }
 
-    pub(super) fn with_document_bindings(
+    pub(super) fn with_function_rows(
         mut self,
         bindings: impl IntoIterator<Item = HelpBinding>,
     ) -> Self {
-        self.document_bindings = bindings.into_iter().collect();
+        self.function_rows = bindings.into_iter().collect();
         self
     }
 
@@ -261,7 +261,7 @@ impl Help {
                 .sections()
                 .into_iter()
                 .flatten()
-                .map(|entry| entry.with_document_binding(&self.document_bindings)),
+                .map(|entry| entry.with_function_binding(&self.function_rows)),
         )
     }
 
@@ -294,7 +294,7 @@ impl Help {
     fn action(&mut self, key: KeyEvent) -> HelpAction {
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()
-            && let Some(binding) = self.commands.get(self.selected)
+            && let Some(Entry::Binding(binding)) = self.entries().nth(self.selected)
         {
             return if binding.available && key.kind == KeyEventKind::Press {
                 HelpAction::Run(binding.key)
@@ -462,7 +462,7 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 }
 
 impl Entry {
-    fn with_document_binding(self, bindings: &[HelpBinding]) -> Self {
+    fn with_function_binding(self, bindings: &[HelpBinding]) -> Self {
         let Self::Function(chord, label, description) = self else {
             return self;
         };
@@ -472,8 +472,15 @@ impl Entry {
         let Some(key) = function_key(chord) else {
             return self;
         };
-        if let Some(binding) = bindings.iter().find(|binding| binding.key == key) {
-            Self::Function(chord, binding.label, binding.description)
+        if let Some(&binding) = bindings.iter().find(|binding| binding.key == key) {
+            Self::Binding(HelpBinding {
+                label: if binding.label.is_empty() {
+                    label
+                } else {
+                    binding.label
+                },
+                ..binding
+            })
         } else if description.ends_with("(planned)") {
             self
         } else {

@@ -1920,8 +1920,11 @@ def text_code_page(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "Text CodePg") as session:
         session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
         session.send(F8 + DOWN, "Highlight legacy Unicode", expect_output=b"CodePg")
-        session.send(F6, "Stage odd alignment", expect_output=b"Odd")
-        session.send(F4, "Open the numeric code page", expect_output=b"Unicode codepage:")
+        session.send(F1, "Open the table's contextual Help", expect_output=b"XlatTable")
+        session.send(DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
+        session.send(F1, "Reopen Help at the selected table", expect_output=b"XlatTable")
+        session.send(b" ", "Open the numeric code page through Help",
+                     expect_output=b"Unicode codepage:")
         session.send(b"99999\r", "Reject the unrecognized page", expect_output=b"Invalid codepage")
         session.send(b"\r", "Return to the input", expect_output=b"Unicode codepage:")
         session.send(ESC, "Cancel the invalid entry", expect_output=b"CodePg")
@@ -3198,7 +3201,8 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
         step(b"\x15badopcode\r", "Reject an invalid instruction in a nested alert", b"Illegal instruction")
         step(ESC, "Dismiss the error and restore typed source", b"badopcode")
         step(b"\x15nop", "Enter a shorter replacement")
-        step(F4, "Enable encoding selection")
+        step(F1, "Open assembler Help", b"[Assembler]")
+        step(b"\x1b[F" + UP + b" ", "Enable encoding selection through Help")
         step(b"\r", "Show the candidate encodings before accepting one", b"Select command", b"6690")
         session.send(DOWN * 2, "Select the three-byte NOP")
         session.expect_file(bytes(original), mtime_ns=mtime_ns)

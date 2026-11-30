@@ -421,10 +421,14 @@ try {
         Expect-Screen 'LnFeed'
         Send-Key F8; Send-Key DownArrow # F8, Down
         Expect-Screen 'CodePg'
-        Send-Key F6; Send-Key F4 # F6 odd alignment, F4 CodePg
+        Send-Key F1; Expect-Screen '[XlatTable]'
+        Send-Key DownArrow; Send-Key Spacebar 32 # Stage odd alignment from Help.
+        Expect-Screen 'Unicode OEM/Odd' '[XlatTable]'
+        Send-Key F1; Expect-Screen '[XlatTable]'
+        Send-Key Spacebar 32 # Open CodePg from Help.
         Expect-Screen 'Unicode codepage:'
         [PromptConsole]::Clipboard('1251')
-        Send-Key V 22 $control
+        Send-Key Insert 0 $shift
         Expect-Screen 'codepage:1251'
         [PromptConsole]::Clipboard('1' + [char]13)
         Send-Key V 22 $control
