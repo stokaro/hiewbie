@@ -37,3 +37,6 @@ parser for keyboard and mouse escape decoding. The frontend owns bracketed
 paste framing and limits. The Windows VT entry point recognizes the modified
 F3 sequence, while the Win32 reader handles the remaining native records.
 Native mouse acquisition preserves the VT input bit.
+
+The Windows adapter uses the same shortcut eligibility filter for the opt-in
+key report. It reconstructs the bytes from console UTF-16 packets.

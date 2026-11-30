@@ -119,7 +119,6 @@
 //! them (`event-*`).
 
 pub(crate) mod filter;
-#[cfg(unix)]
 mod key_wire;
 pub(crate) mod read;
 pub(crate) mod source;
@@ -134,6 +133,8 @@ use derive_more::derive::IsVariant;
 pub use stream::EventStream;
 #[cfg(unix)]
 pub use key_wire::{read_with_key_wire, track_key_wire};
+#[cfg(windows)]
+pub use key_wire::reportable_key_wire;
 
 use crate::event::{
     filter::{EventFilter, Filter},

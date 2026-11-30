@@ -247,6 +247,44 @@ function Send-VtFixture([int] $Number, [string] $Text) {
     [IO.File]::WriteAllBytes("$path.tmp", [Text.Encoding]::UTF8.GetBytes($Text))
     [IO.File]::Move("$path.tmp", $path)
 }
+function Check-KeyReport {
+    $inheritedInputMode = [PromptConsole]::InputMode()
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $Binary
+    $start.Arguments = '--key-report'
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $editor = [Diagnostics.Process]::Start($start)
+    try {
+        Expect-Screen 'Windows console input with VT'
+        $esc = [string][char]27
+        $privateText = [string][char]0xE9
+        $privatePaste = 'private-paste-fixture'
+        Send-VtFixture 4 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
+            $esc + '[1;3R' + $esc + 'p')
+        Expect-Screen "modifiers=KeyModifiers(ALT)"
+        Send-Key Escape 27
+        Send-Key Escape 27
+        if (!$editor.WaitForExit(5000)) { throw 'Key report did not exit.' }
+        if ($editor.ExitCode -ne 0) { throw "Key report exited with $($editor.ExitCode)." }
+        $report = [PromptConsole]::Screen().Replace($newline, '')
+        foreach ($entry in @('VT bytes 1B 5B 31 3B 33 52', 'VT bytes 1B 70',
+                'text key (content omitted)', 'bracketed paste (content omitted)')) {
+            if (!$report.Contains($entry)) { throw "Key report lacks '$entry'. $report" }
+        }
+        if ($report.Contains($privateText) -or $report.Contains($privatePaste) -or
+                $report.Contains('VT bytes C3 A9')) {
+            throw 'Key report exposed private input.'
+        }
+        if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
+            throw 'Key report did not restore the original console input mode.'
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+    Write-Output 'PASS VT KEY REPORT'
+}
 function Reject-ControlPaste {
     [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
     Send-Key V 22 $control # Ctrl+V
@@ -499,6 +537,7 @@ try {
         } until ($saved -or $deadline.Elapsed.TotalSeconds -ge 5)
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
+    if ($VtInputDirectory) { Check-KeyReport }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }

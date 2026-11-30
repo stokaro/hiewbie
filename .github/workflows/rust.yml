@@ -161,7 +161,7 @@ jobs:
             $record.prompt = 'failed'
             $vtInputs = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
             try {
-              $inputFiles = @(0..3 | ForEach-Object { Join-Path $vtInputs.FullName "input-${_}.bin" })
+              $inputFiles = @(0..4 | ForEach-Object { Join-Path $vtInputs.FullName "input-${_}.bin" })
               ./scripts/run_conpty.ps1 -Executable $windowsPowerShell -Arguments @(
                 '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
                 '-VtInputDirectory', $vtInputs.FullName

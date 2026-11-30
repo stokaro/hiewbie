@@ -38,7 +38,6 @@ pub(super) enum InputEvent {
 
 pub(super) struct ReportedInput {
     pub(super) event: Option<InputEvent>,
-    #[cfg(unix)]
     pub(super) wire: Option<Box<[u8]>>,
     #[cfg(windows)]
     pub(super) key: Option<DiagnosticKey>,
@@ -48,7 +47,6 @@ impl From<InputEvent> for ReportedInput {
     fn from(event: InputEvent) -> Self {
         Self {
             event: Some(event),
-            #[cfg(unix)]
             wire: None,
             #[cfg(windows)]
             key: None,
@@ -92,18 +90,12 @@ impl Input {
                 let now = Instant::now();
                 let remaining = timeout.saturating_sub(now.duration_since(start));
                 if !console.wait(self.vt.wait_for(now, remaining))? {
-                    return Ok(self.vt.expire(Instant::now()).map(ReportedInput::from));
+                    return Ok(self.vt.expire(Instant::now(), report));
                 }
                 let head = console.inspect_head(report, self.vt_enabled)?;
                 if let Some(unit) = head.vt_unit {
-                    if let Some(event) = self.vt.push(unit, Instant::now()) {
-                        let key = matches!(&event, InputEvent::Terminal(Event::Key(key))
-                            if matches!(key.code, event::KeyCode::Char(_)))
-                        .then_some(DiagnosticKey::Text);
-                        return Ok(Some(ReportedInput {
-                            event: Some(event),
-                            key,
-                        }));
+                    if let Some(input) = self.vt.push(unit, Instant::now(), report) {
+                        return Ok(Some(input));
                     }
                 } else if let Some(transition) = head.modifier {
                     if !self.vt.is_pasting() {
@@ -117,6 +109,7 @@ impl Input {
                                 pressed: transition.pressed,
                             }),
                             key: head.diagnostic,
+                            wire: None,
                         }));
                     }
                 } else {
@@ -140,13 +133,14 @@ impl Input {
                         let input = ReportedInput {
                             event,
                             key: head.diagnostic,
+                            wire: None,
                         };
                         if matches!(&input.event, Some(InputEvent::Terminal(Event::Key(key)))
                             if key.kind != event::KeyEventKind::Release)
-                            && let Some(escape) = self.vt.finish_escape()
+                            && let Some(escape) = self.vt.finish_escape(report)
                         {
                             self.deferred = Some(input);
-                            return Ok(Some(escape.into()));
+                            return Ok(Some(escape));
                         }
                         return Ok(Some(input));
                     }

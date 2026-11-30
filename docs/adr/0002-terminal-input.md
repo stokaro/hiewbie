@@ -248,8 +248,13 @@ virtual key, scan code, repeat count, control flags, down/up flag, and control
 UTF-16 unit when present. A record the decoder discards still appears with
 `no decoded event`. This uses the same queue and decoder as the editor and
 does not inspect global keyboard state or clipboard contents. Windows console
-input reports Win32 records after terminal translation, so a ConPTY session
-exposes the delivered console record.
+input reports Win32 records after terminal translation. When the console
+delivers a VT shortcut as UTF-16 packets, the report pairs the decoded key with
+up to 64 UTF-8 bytes reconstructed from those units. The Windows x64 input-pipe
+replay checks the bytes for Alt+F3 and Alt+P and verifies redaction of typing
+and bracketed paste. VT character shortcuts with Ctrl and Alt together and
+non-ASCII characters are omitted because those packets lack Win32 composition
+flags.
 The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
 Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
 input stay redacted and that the original console input mode is restored.

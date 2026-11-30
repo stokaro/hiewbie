@@ -1,8 +1,11 @@
 use std::time::{Duration, Instant};
 
-use ratatui::crossterm::event::{Event, KeyCode, parse_windows_vt_event};
+use hiewbie_windows_input::DiagnosticKey;
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyModifiers, parse_windows_vt_event, reportable_key_wire,
+};
 
-use super::InputEvent;
+use super::{InputEvent, ReportedInput};
 
 const ESCAPE_WAIT: Duration = Duration::from_millis(35);
 const MAX_SEQUENCE_BYTES: usize = 64;
@@ -36,30 +39,30 @@ impl WindowsVt {
         })
     }
 
-    pub(super) fn expire(&mut self, now: Instant) -> Option<InputEvent> {
+    pub(super) fn expire(&mut self, now: Instant, report: bool) -> Option<ReportedInput> {
         if self.escape_deadline.is_some_and(|end| now >= end) {
-            return self.finish_escape();
+            return self.finish_escape(report);
         }
         None
     }
 
-    pub(super) fn finish_escape(&mut self) -> Option<InputEvent> {
+    pub(super) fn finish_escape(&mut self, report: bool) -> Option<ReportedInput> {
         self.escape_deadline.take()?;
         self.sequence.clear();
-        Some(InputEvent::Terminal(Event::Key(KeyCode::Esc.into())))
+        Some(vt_event(Event::Key(KeyCode::Esc.into()), b"\x1b", report))
     }
 
-    pub(super) fn push(&mut self, unit: u16, now: Instant) -> Option<InputEvent> {
+    pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
         if let Some(paste) = &mut self.paste {
             if !paste.push(unit) {
                 return None;
             }
-            return self.paste.take().map(PasteFrame::finish);
+            return self.paste.take().map(|frame| frame.finish().into());
         }
 
         let scalar = self.decode_unit(unit)?;
         if scalar == '\x1b' {
-            let previous = self.finish_escape();
+            let previous = self.finish_escape(report);
             self.sequence.clear();
             self.sequence.push(0x1b);
             self.escape_deadline = Some(now + ESCAPE_WAIT);
@@ -79,8 +82,9 @@ impl WindowsVt {
             Ok(event) => event,
             Err(_) => None,
         };
+        let input = event.map(|event| vt_event(event, &self.sequence, report));
         self.sequence.clear();
-        event.map(InputEvent::Terminal)
+        input
     }
 
     fn decode_unit(&mut self, unit: u16) -> Option<char> {
@@ -93,6 +97,29 @@ impl WindowsVt {
             0xdc00..=0xdfff => char::decode_utf16([high?, unit]).next()?.ok(),
             _ => char::from_u32(u32::from(unit)),
         }
+    }
+}
+
+fn vt_event(event: Event, bytes: &[u8], report: bool) -> ReportedInput {
+    let mut wire = None;
+    let mut diagnostic = None;
+    if let Event::Key(key) = &event
+        && report
+    {
+        // VT character packets do not carry the AltGr/composition flags from
+        // Win32. Only explicit ASCII shortcut characters are reportable.
+        let private_character = matches!(key.code, KeyCode::Char(ch)
+            if !ch.is_ascii() || key.modifiers.contains(KeyModifiers::CONTROL | KeyModifiers::ALT));
+        if !private_character && reportable_key_wire(key, bytes) {
+            wire = Some(bytes.into());
+        } else if matches!(key.code, KeyCode::Char(_)) {
+            diagnostic = Some(DiagnosticKey::Text);
+        }
+    }
+    ReportedInput {
+        event: Some(InputEvent::Terminal(event)),
+        wire,
+        key: diagnostic,
     }
 }
 
@@ -148,7 +175,7 @@ mod tests {
 
     fn feed(vt: &mut WindowsVt, text: &str, now: Instant) -> Vec<InputEvent> {
         text.encode_utf16()
-            .filter_map(|unit| vt.push(unit, now))
+            .filter_map(|unit| vt.push(unit, now, false)?.event)
             .collect()
     }
 
@@ -157,7 +184,11 @@ mod tests {
         let mut vt = WindowsVt::default();
         let now = Instant::now();
         assert!(feed(&mut vt, "\x1b[200", now).is_empty());
-        assert!(vt.expire(now + ESCAPE_WAIT).is_none());
+        assert!(
+            vt.expire(now + ESCAPE_WAIT, false)
+                .and_then(|input| input.event)
+                .is_none()
+        );
         assert!(feed(&mut vt, "~🦀\r\x1b[21~\x1b[201", now).is_empty());
         let events = feed(&mut vt, "~\x1bOP", now);
         assert!(matches!(events.as_slice(), [
@@ -172,7 +203,7 @@ mod tests {
         let now = Instant::now();
         assert!(feed(&mut vt, "\x1b[200~", now).is_empty());
         for _ in 0..=MAX_PASTE_UNITS {
-            assert!(vt.push(u16::from(b'x'), now).is_none());
+            assert!(vt.push(u16::from(b'x'), now, false).is_none());
         }
         assert!(feed(&mut vt, "\r\x1b[21~", now).is_empty());
         assert!(matches!(
@@ -181,7 +212,7 @@ mod tests {
         ));
 
         assert!(feed(&mut vt, "\x1b[200~", now).is_empty());
-        assert!(vt.push(0xd800, now).is_none());
+        assert!(vt.push(0xd800, now, false).is_none());
         assert!(matches!(
             feed(&mut vt, "\x1b[201~", now).as_slice(),
             [InputEvent::PasteRejected("Paste contains invalid UTF-16")]
@@ -202,12 +233,67 @@ mod tests {
     }
 
     #[test]
+    fn report_pairs_split_shortcuts_and_escapes_with_their_bytes() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        for unit in "\x1b[1;3".encode_utf16() {
+            assert!(vt.push(unit, now, true).is_none());
+        }
+        let shortcut = vt.push(u16::from(b'R'), now, true).unwrap();
+        assert!(
+            matches!(shortcut.event, Some(InputEvent::Terminal(Event::Key(key)))
+            if key.code == KeyCode::F(3) && key.modifiers == KeyModifiers::ALT)
+        );
+        assert_eq!(shortcut.wire.as_deref(), Some(b"\x1b[1;3R".as_slice()));
+
+        assert!(vt.push(0x1b, now, true).is_none());
+        let escape = vt.expire(now + ESCAPE_WAIT, true).unwrap();
+        assert_eq!(escape.wire.as_deref(), Some(b"\x1b".as_slice()));
+
+        let chord = "\x1bp"
+            .encode_utf16()
+            .find_map(|unit| vt.push(unit, now, true))
+            .unwrap();
+        assert_eq!(chord.wire.as_deref(), Some(b"\x1bp".as_slice()));
+        for unit in "\x1b[1;3".encode_utf16() {
+            assert!(vt.push(unit, now, false).is_none());
+        }
+        assert!(vt.push(u16::from(b'R'), now, false).unwrap().wire.is_none());
+    }
+
+    #[test]
+    fn report_omits_typing_paste_and_composed_or_associated_text() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        for text in ["a", "é", "\x1bé", "\x1b[64;7u", "\x1b[97;3;987u"] {
+            let input = text
+                .encode_utf16()
+                .find_map(|unit| vt.push(unit, now, true))
+                .unwrap();
+            assert_eq!(input.key, Some(DiagnosticKey::Text), "{text:?}");
+            assert!(input.wire.is_none(), "{text:?}");
+        }
+        let paste = "\x1b[200~private\r\x1b[1;3R\x1b[201~";
+        let input = paste
+            .encode_utf16()
+            .find_map(|unit| vt.push(unit, now, true))
+            .unwrap();
+        assert!(matches!(
+            input.event,
+            Some(InputEvent::Terminal(Event::Paste(_)))
+        ));
+        assert!(input.wire.is_none());
+    }
+
+    #[test]
     fn a_lone_escape_and_the_following_paste_are_independent() {
         let mut vt = WindowsVt::default();
         let now = Instant::now();
         assert!(feed(&mut vt, "\x1b", now).is_empty());
-        assert!(matches!(vt.expire(now + ESCAPE_WAIT),
-            Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::Esc));
+        assert!(
+            matches!(vt.expire(now + ESCAPE_WAIT, false).and_then(|input| input.event),
+            Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::Esc)
+        );
         let events = feed(&mut vt, "\x1b\x1b[200~abc\x1b[201~", now);
         assert!(matches!(events.as_slice(), [
             InputEvent::Terminal(Event::Key(key)),
