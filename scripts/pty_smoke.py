@@ -1191,6 +1191,43 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
 
 
+def decode_eof_context(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "decode-eof.bin"
+    source = b"\x90" * 1800
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode context at EOF", editor_options=("/Oc=END",)) as session:
+        if b"000005BD:" not in session.output or b"00000707:" not in session.output:
+            session.fail("Decode startup did not show the full final page")
+        session.send(LEFT * 2, "Move into the previous instruction row")
+        session.send(PAGE_DOWN, "Select the final instruction")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"000005BD:" not in session.output[before:]:
+            session.fail("Decode Page Down replaced the current final page")
+        session.resize(WIDTH, HEIGHT)
+        session.send(b"\x1b[1;5H", "Return to the first byte")
+        session.send(F5 + b"707\r", "Go to the last byte")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"00000662:" not in session.output[before:]:
+            session.fail("Decode Goto did not put the selected byte halfway down")
+        session.send(BACKSPACE, "Restore the first page")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000000:" not in session.output[before:]:
+            session.fail("Decode Backspace did not recover the viewport before Goto")
+        session.send(b"\x1b[18;5~", "Find a different byte and reach EOF")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"00000662:" not in session.output[before:]:
+            session.fail("Decode Other did not open the same centered EOF viewport")
+        session.send(ESC, "Exit Decode", expect_exit=True)
+        session.finish()
+        session.expect_file(source, mtime_ns=mtime)
+
+
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "decode.bin"
@@ -4879,6 +4916,8 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     decode_events = decode_x86(binary, demo / "decode", record=True)
             print("PASS: automatic x86 Decode, lettered branches, return, and bitness")
+            decode_eof_context(binary, root / "decode-eof-context")
+            print("PASS: Decode final page, centered Goto and Other, and exact viewport return")
             jump_table_events = jump_table_navigation(binary, root / "jump-table", record=options.record_jump_table is not None)
             print("PASS: default and explicit JumpTable configuration, Cyrillic follow, return, and file switching")
             pe_goto_events = pe_section_goto(binary, root / "pe-goto", record=options.record_pe_goto is not None)

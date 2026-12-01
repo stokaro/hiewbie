@@ -847,6 +847,10 @@ impl<S: ByteSource> Ui<S> {
             (ViewMode::Text, InitialPosition::TextEnd | InitialPosition::TextOffset(_)) => {
                 self.apply_text_startup(position, area);
             }
+            (ViewMode::Code, InitialPosition::End) => {
+                self.update_viewport(area);
+                self.place_code_context(self.visible_rows - 1);
+            }
             (ViewMode::Hex, InitialPosition::Offset(_)) => {
                 // If the initial page had to scroll, open on the target row.
                 self.update_viewport(area);

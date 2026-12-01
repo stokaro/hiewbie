@@ -24,6 +24,12 @@ pub(super) struct CodeViewport {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn place_code_context(&mut self, preceding: usize) {
+        if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
+            self.top = origin.get();
+        }
+    }
+
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
         self.mouse_map.begin(body);
         let length = self.editor.document().len();

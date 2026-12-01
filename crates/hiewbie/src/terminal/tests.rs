@@ -4235,6 +4235,127 @@ fn text_goto_centers_the_requested_row_and_switches_modes_at_the_viewport_origin
 }
 
 #[test]
+fn decode_end_places_the_exact_byte_in_the_last_page() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let nops = vec![0x90; 0x708];
+    let mixed = [0x90, 0x83, 0xC0, 0x01, 0xCC, 0xCD, 0x21].repeat(257);
+    let interrupt = [0xCD, 0x21].repeat(900);
+    let mut padded = interrupt.clone();
+    padded.push(0x90);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Code),
+        position: InitialPosition::End,
+        ..FileStartup::default()
+    };
+    for (source, width, height, top, last_instruction) in [
+        (nops.as_slice(), 80, 25, 0x5BD, 0x707),
+        (nops.as_slice(), 100, 35, 0x527, 0x707),
+        (&nops[..180], 80, 25, 0, 0xA5),
+        (mixed.as_slice(), 80, 25, 0x6E1, 0x705),
+        (interrupt.as_slice(), 80, 25, 0x6DC, 0x706),
+        (padded.as_slice(), 80, 25, 0x6DD, 0x708),
+    ] {
+        let mut ui = ui(source);
+        startup.apply(&mut ui.editor).unwrap();
+        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+        let frame = screen(&mut ui, width, height);
+        assert_eq!(ui.editor.cursor().get(), source.len() as u64 - 1);
+        assert_eq!(ui.top, top);
+        assert!(
+            frame
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{top:08X}:"))
+        );
+        control(&mut ui, KeyCode::Home);
+        screen(&mut ui, width, height);
+        control(&mut ui, KeyCode::End);
+        assert_eq!(screen(&mut ui, width, height), frame);
+        for _ in 0..3 {
+            key(&mut ui, KeyCode::Left);
+            screen(&mut ui, width, height);
+        }
+        for _ in 0..2 {
+            key(&mut ui, KeyCode::PageDown);
+            screen(&mut ui, width, height);
+            assert_eq!(ui.editor.cursor().get(), last_instruction);
+            assert_eq!(ui.top, top);
+        }
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(bytes(&mut ui), source);
+    }
+}
+
+#[test]
+fn decode_goto_and_search_center_rows_and_keep_the_exact_return() {
+    let source = [0x90; 0x708];
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    let first = screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::F(5));
+    type_text(&mut app, "707");
+    key(&mut app, KeyCode::Enter);
+    let centered = screen(&mut app, 80, 25);
+    assert!(centered.lines().nth(1).unwrap().contains("00000662:"));
+    assert!(centered.lines().nth(12).unwrap().contains("00000707:"));
+    assert_eq!(app.editor.cursor().get(), 0x707);
+    key(&mut app, KeyCode::Left);
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::Left);
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::Up);
+    assert_eq!(app.editor.cursor().get(), 0x6E9);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(screen(&mut app, 80, 25), first);
+    control(&mut app, KeyCode::F(7));
+    app.advance_search();
+    assert_eq!(screen(&mut app, 80, 25), centered);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(screen(&mut app, 80, 25), first);
+    assert_eq!(bytes(&mut app), source);
+
+    let mut source = source;
+    source[700] = b'A';
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "41");
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    assert_eq!(app.editor.cursor().get(), 700);
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("00000217:")
+    );
+    control(&mut app, KeyCode::F(7));
+    app.advance_search();
+    assert_eq!(app.editor.cursor().get(), 701);
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("00000227:")
+    );
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 700);
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("00000217:")
+    );
+    assert_eq!(bytes(&mut app), source);
+}
+
+#[test]
 fn hex_startup_keeps_the_first_page_or_anchors_the_selected_row() {
     use crate::startup::{FileStartup, InitialPosition};
 

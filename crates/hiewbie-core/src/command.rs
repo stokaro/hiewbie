@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::{collections::VecDeque, fmt, sync::Arc};
 
 use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
 use crate::assembly::{self, AssemblyError};
@@ -706,6 +706,53 @@ impl<S: ByteSource> Editor<S> {
         self.decode_window(start, limit, true)
     }
 
+    /// Decode from a bounded x86 lookbehind and retain the requested rows
+    /// whose first byte precedes the cursor, including its containing row
+    /// when the cursor selects a later byte in that instruction.
+    pub fn code_context_origin(&mut self, preceding: usize) -> Result<Option<FileOffset>, Error> {
+        if preceding >= MAX_CODE_ROWS {
+            return Err(Error::LimitExceeded {
+                resource: "code viewport rows",
+                limit: MAX_CODE_ROWS,
+            });
+        }
+        self.refresh_analysis();
+        let Some(mode) = self.decode_context().mode.filter(|mode| mode.is_x86()) else {
+            return Ok(None);
+        };
+        let target = self.cursor;
+        if preceding == 0 {
+            return Ok(Some(target));
+        }
+        // x86 has no unambiguous reverse decoder. Start one maximum-width
+        // row earlier than the requested context and decode forward.
+        let lookbehind = (preceding + 1) * mode.max_instruction_len();
+        let mut start = target.get().saturating_sub(lookbehind as u64);
+        let mut offsets = VecDeque::with_capacity(preceding);
+        while start < target.get() {
+            let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
+            let rows = self.analysis.rows(
+                &mut self.document,
+                FileOffset::new(start),
+                limit,
+                true,
+                true,
+                Some(target),
+            )?;
+            let Some(last) = rows.last() else {
+                break;
+            };
+            start = last.offset.get() + last.instruction.length as u64;
+            for row in rows {
+                if offsets.len() == preceding {
+                    offsets.pop_front();
+                }
+                offsets.push_back(row.offset);
+            }
+        }
+        Ok(Some(offsets.front().copied().unwrap_or(target)))
+    }
+
     fn decode_window(
         &mut self,
         start: FileOffset,
@@ -713,12 +760,22 @@ impl<S: ByteSource> Editor<S> {
         group_padding: bool,
     ) -> Result<Vec<CodeRow>, Error> {
         let file_view = !self.is_editing();
-        let rows =
-            self.analysis
-                .rows(&mut self.document, start, limit, group_padding, file_view)?;
+        let rows = self.analysis.rows(
+            &mut self.document,
+            start,
+            limit,
+            group_padding,
+            file_view,
+            None,
+        )?;
+        let mut previous_row = None;
         let selected_row = rows.iter().find_map(|row| {
             let end = row.offset.get() + row.instruction.length as u64;
-            (row.offset <= self.cursor && self.cursor.get() < end).then_some((row.offset, end))
+            if row.offset <= self.cursor && self.cursor.get() < end {
+                return Some((row.offset, end));
+            }
+            previous_row = Some(row.offset);
+            None
         });
         self.analysis.numbered_window = Some(CodeWindow {
             start,
@@ -726,6 +783,7 @@ impl<S: ByteSource> Editor<S> {
             group_padding,
             generation: self.document.generation(),
             selected_row,
+            previous_row: selected_row.and(previous_row),
         });
         Ok(rows)
     }
@@ -2249,6 +2307,13 @@ impl<S: ByteSource> Editor<S> {
             && start <= self.cursor
             && self.cursor.get() < end
         {
+            if count == -1
+                && let Some(previous) = window.and_then(|value| value.previous_row)
+            {
+                self.analysis.walk.clear();
+                self.cursor = previous;
+                return Ok(());
+            }
             self.cursor = start;
         }
         let file_view = !self.is_editing();
@@ -2260,6 +2325,7 @@ impl<S: ByteSource> Editor<S> {
                     1,
                     window.is_some(),
                     file_view,
+                    None,
                 )?;
                 let Some(row) = rows.first() else {
                     break;

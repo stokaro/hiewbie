@@ -2168,7 +2168,9 @@ impl<S: ByteSource> Ui<S> {
         if forward {
             let origin = self.editor.cursor();
             let action = self.dispatch(Command::MoveCode(page - selected));
-            if self.editor.cursor() != origin {
+            if self.editor.cursor() != origin
+                && self.code_viewport.end < self.editor.document().len()
+            {
                 self.top = self.editor.cursor().get();
             }
             return action;
@@ -2586,6 +2588,9 @@ impl<S: ByteSource> Ui<S> {
                     self.hex_unaligned = false;
                 }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
+                if key.code == KeyCode::End && self.code_navigation() {
+                    self.place_code_context(self.visible_rows - 1);
+                }
                 self.editor.restart_search_at_boundary();
                 action
             }
@@ -2944,6 +2949,8 @@ impl<S: ByteSource> Ui<S> {
                     let first = self.editor.cursor().get().saturating_sub(half_page);
                     self.top = first - first % stride;
                     self.hex_unaligned = false;
+                } else if self.code_navigation() {
+                    self.place_code_context(self.visible_rows / 2);
                 }
                 self.hint(format!("File offset {:016X}", target.get()));
                 Ok(())

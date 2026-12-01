@@ -260,6 +260,14 @@ move to EOF. Text moved its origin at a hit with the regular body style.
 On a 1,800-byte file at 80×25, both Other and pattern search displayed an
 offscreen hit at `5D1h` with the Hex viewport starting at `510h`.
 
+A registered Windows replay captured a separate forward Other miss when the
+selected byte was zero. In Hex, Text, and Decode on a generated 1,800-byte
+zero-filled file, HIEW displayed `None` and the logical EOF `708h` in the
+title. Dismissing it restored the previous position without executing the
+key. In Hex and Text this also happened after Other moved from `41` to the
+first zero in a `41 00…` file. An empty Text file showed `None` at offset zero.
+Hiewbie's forward path still moves to the endpoint without this notification.
+
 F4 switched to Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
 and continuation active. HIEW reopened Search with the last completed query
@@ -785,8 +793,19 @@ preceding row. Ctrl+End produced the same start. At 100×35 the first row was
 `527h`. In the same file, F5 Goto and Ctrl+F7 Other put `707h` halfway down
 at 80×25, with the first row at `662h`. Other at 100×35 began at `617h`.
 The two-byte and mixed fixtures started at `6DCh` and `6E1h` with `/Oc=END`.
-Hiewbie selected the expected final byte but began the viewport at that byte
-in these cases. Bytes and modification time stayed unchanged in both programs.
+Page Down retained those origins and selected the first byte of the final
+instruction at `706h` and `705h`, respectively. On a short file of 16 two-byte
+instructions, Page Down retained origin zero and selected `1Eh`. An ordinary
+Page Down with more rows beyond the viewport opened the next page.
+Goto to `6BFh` and `6C0h` in the mixed file retained the exact byte and placed
+the first row at `6ACh` and `6ADh`. Search to `2BCh` in a NOP run interrupted by
+`41` began at `217h`, then Other found byte `2BDh` and began at `227h`.
+Bytes and modification time stayed unchanged in both programs. The final paired
+Windows run matched the cursor and first row in all 22 scenarios, and the
+address and opcode rows in 102 of 109 frames. The remaining frames differ
+under the Search dialog and at a truncated instruction. There, HIEW showed
+`21 90` as one `and` row, while hiewbie displayed the truncated `21` and a
+separate NOP.
 
 On a generated PE32+ image, mapped memory and MOV literal operands had
 numbered arrows. Their shortcuts opened Hex at the data byte. A near

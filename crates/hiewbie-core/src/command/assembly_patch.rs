@@ -90,7 +90,7 @@ impl<S: ByteSource> Editor<S> {
         let mode = self.check_assembly_site()?;
         let row = self
             .analysis
-            .rows(&mut self.document, self.cursor, 1, false, false)?
+            .rows(&mut self.document, self.cursor, 1, false, false, None)?
             .pop()
             .filter(|row| row.mapped)
             .ok_or(Error::Unavailable(

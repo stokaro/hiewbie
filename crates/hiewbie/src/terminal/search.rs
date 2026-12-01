@@ -1084,6 +1084,8 @@ impl<S: ByteSource> Ui<S> {
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {
                 if previous_mode == ViewMode::Hex {
                     self.place_hex_search_position(offset);
+                } else if previous_mode == ViewMode::Code {
+                    self.place_code_context(self.visible_rows / 2);
                 }
                 self.hint(format!("Different byte at {:016X}", offset.get()));
             }
@@ -1092,6 +1094,8 @@ impl<S: ByteSource> Ui<S> {
                     self.place_text_search_hit(offset);
                 } else if previous_mode == ViewMode::Hex {
                     self.place_hex_search_position(offset);
+                } else if previous_mode == ViewMode::Code {
+                    self.place_code_context(self.visible_rows / 2);
                 }
                 self.hint(format!(
                     "Found at {:016X}; Shift+F7/Ctrl+R repeats",
@@ -1103,6 +1107,8 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::OtherMiss);
                 } else if previous_mode == ViewMode::Hex {
                     self.place_hex_search_position(self.editor.cursor());
+                } else if previous_mode == ViewMode::Code {
+                    self.place_code_context(self.visible_rows / 2);
                 }
             }
             Ok(Some(SearchProgress::NotFound)) => {

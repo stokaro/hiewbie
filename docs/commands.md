@@ -712,7 +712,9 @@ and `END` and `OEP` keywords are case-insensitive. A short or empty Text file
 starts at zero with `/Ot=END`. Numeric offsets use the existing address grammar.
 Hex keeps the first page when it contains a numeric startup offset. Otherwise
 it puts the row containing that byte at the top, even near EOF. `/Oh=END`
-shows the last page and selects its final byte.
+shows the last page and selects its final byte. `/Oc=END` and Ctrl+End
+show the last page in x86 Decode. In x86 Decode, Goto and byte-search results
+show preceding decoded rows around the exact selected byte.
 A numeric `/Ot=` opens at the surrounding physical line when its start is in
 the Text read window. If the address points at a line ending, it opens at the
 next line. Native `--offset` selects the exact byte.

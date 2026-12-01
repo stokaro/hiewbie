@@ -54,6 +54,10 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   For numeric Hex startup, keep the first page when it contains the selected
   byte. Otherwise start on the selected byte's row. Explicit legacy `/O`
   argument opens reapply the specified mode and position.
+  For x86 Decode, End on startup and Ctrl+End show the last page. Page Down
+  in the last viewport selects the start of its final instruction and retains
+  the viewport. Goto and byte-search results place the selected byte around
+  the middle row without changing its physical offset.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.
