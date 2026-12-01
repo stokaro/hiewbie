@@ -26,7 +26,9 @@ use super::render::{
 };
 use super::text_encoding::EncodingSelection;
 use super::text_view::TextViewport;
-use super::{TerminalGuard, Ui, escaped_text, is_control_char, ui_for_picked_file};
+use super::{
+    TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char, ui_for_picked_file,
+};
 
 const MAX_RECENT: usize = 64;
 const BODY: Style = HEADER.fg(Color::Blue);
@@ -92,7 +94,7 @@ impl Argument {
     fn new(path: &Path) -> Self {
         Self {
             path: std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
-            label: escaped_text(&path.to_string_lossy()),
+            label: escaped_native_name(path.as_os_str()),
         }
     }
 }
@@ -202,10 +204,7 @@ impl FileSession {
         argument: Option<usize>,
     ) -> Result<(), String> {
         let source = FileSource::open(path).map_err(|error| {
-            let name = path
-                .file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy();
+            let name = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
             format!("Cannot open {name}. {error}")
         })?;
         self.switch(ui, source, promote, argument)
@@ -255,7 +254,12 @@ impl FileSession {
         } else {
             Ok(())
         };
-        result.map_err(|error| format!("Cannot open {}: {error}", path.display()))?;
+        result.map_err(|error| {
+            format!(
+                "Cannot open {}: {error}",
+                escaped_native_name(path.as_os_str())
+            )
+        })?;
         self.update(ui);
         let switched_path = path != active_path(ui);
         if switched_path {
@@ -784,7 +788,7 @@ fn history_row(entry: &Visit, full_path: bool) -> String {
     } else {
         entry.path.file_name().unwrap_or(entry.path.as_os_str())
     };
-    let path = escaped_text(&path.to_string_lossy());
+    let path = escaped_native_name(path);
     let mode = match entry.position.mode {
         ViewMode::Text => "Text",
         ViewMode::Hex => "Hex ",

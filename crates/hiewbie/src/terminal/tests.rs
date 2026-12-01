@@ -33,6 +33,37 @@ fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     )
 }
 
+#[test]
+fn native_filename_labels_preserve_undecodable_units_and_escape_controls() {
+    #[cfg(unix)]
+    let (name, expected) = {
+        use std::os::unix::ffi::OsStringExt;
+        (
+            OsString::from_vec(b"bad-\xfe\xff-\x1b.bin".to_vec()),
+            r"bad-\xFE\xFF-\u{1b}.bin",
+        )
+    };
+    #[cfg(windows)]
+    let (name, expected) = {
+        use std::os::windows::ffi::OsStringExt;
+        (
+            OsString::from_wide(&['x' as u16, 0xD800, '\u{001b}' as u16, 'z' as u16]),
+            r"x\u{D800}\u{1b}z",
+        )
+    };
+    let path = Path::new("folder").join(&name);
+    let document = Document::new(MemorySource::new(b"text".to_vec()));
+    let ui = Ui::new(Editor::new(document, false), path.into_os_string());
+    assert_eq!(ui.short_label, expected);
+    assert!(ui.label.ends_with(expected));
+    assert!(!ui.label.contains('\u{001b}'));
+    #[cfg(unix)]
+    assert_eq!(
+        escaped_native_name(OsStr::new(r"literal-\xFE")),
+        r"literal-\\xFE"
+    );
+}
+
 fn key<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
     ui.key(KeyEvent::new(code, KeyModifiers::NONE))
 }

@@ -8,7 +8,7 @@ use ratatui::widgets::Paragraph;
 
 use crate::terminal::key_hints::LicenseReturn;
 use crate::terminal::render::{PANEL, dialog_surface_layout};
-use crate::terminal::{Ui, escaped_text, is_control_char};
+use crate::terminal::{Ui, escaped_native_name, escaped_text, is_control_char};
 
 pub(in crate::terminal) struct FileInformation {
     pub(in crate::terminal) origin: LicenseReturn,
@@ -26,7 +26,7 @@ impl FileInformation {
             (false, false) => "View",
         };
         let mut lines = vec![
-            Line::raw(escaped_text(&source.path().to_string_lossy())),
+            Line::raw(escaped_native_name(source.path().as_os_str())),
             Line::raw(format!("Access        {access}")),
             Line::raw(format!("Position      {:X}h", ui.editor.cursor().get())),
         ];

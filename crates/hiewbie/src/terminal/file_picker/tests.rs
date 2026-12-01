@@ -388,6 +388,137 @@ fn filename_mask_counts_source_characters_and_opens_the_native_name() {
     assert_eq!(fs::metadata(dotted_i).unwrap().modified().unwrap(), before);
 }
 
+#[test]
+fn file_picker_keeps_the_reverse_direction_when_changing_sort_keys() {
+    let root = tempfile::tempdir().unwrap();
+    let fixtures: [(&str, u64, usize); 5] = [
+        ("abc", 11, 8),
+        ("a_", 9, 6),
+        ("a.TXT", 0, 3),
+        ("b.bin", 2, 1),
+        (".note", 5, 2),
+    ];
+    for (name, seconds, len) in fixtures {
+        let path = root.path().join(name);
+        fs::write(&path, vec![0; len]).unwrap();
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(1_750_000_000 + seconds))
+            .unwrap();
+    }
+    for name in ["A-dir.txt", "Z-dir.bin"] {
+        fs::create_dir(root.path().join(name)).unwrap();
+    }
+
+    let selected = root.path().join("b.bin");
+    let mut picker = FilePicker::new(root.path().into(), Some(&selected));
+    picker.reload();
+    press(&mut picker, KeyCode::F(2));
+    assert_eq!(
+        names(&picker),
+        [
+            "..",
+            "A-dir.txt",
+            "Z-dir.bin",
+            ".note",
+            "a.TXT",
+            "abc",
+            "a_",
+            "b.bin"
+        ]
+    );
+    press(&mut picker, KeyCode::F(8));
+    press(&mut picker, KeyCode::F(4));
+    assert_eq!(
+        names(&picker),
+        [
+            "..",
+            "A-dir.txt",
+            "Z-dir.bin",
+            "a.TXT",
+            ".note",
+            "b.bin",
+            "a_",
+            "abc"
+        ]
+    );
+    press(&mut picker, KeyCode::F(5));
+    assert_eq!(
+        names(&picker)[3..],
+        ["a.TXT", "b.bin", ".note", "a_", "abc"]
+    );
+    press(&mut picker, KeyCode::F(6));
+    assert_eq!(
+        names(&picker),
+        [
+            "..",
+            "Z-dir.bin",
+            "A-dir.txt",
+            "abc",
+            "a_",
+            "a.TXT",
+            ".note",
+            "b.bin"
+        ]
+    );
+    press(&mut picker, KeyCode::F(7));
+    let native_order = names(&picker)
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    press(&mut picker, KeyCode::F(8));
+    assert_eq!(names(&picker), native_order);
+    press(&mut picker, KeyCode::F(3));
+    assert_eq!(
+        names(&picker),
+        [
+            "..",
+            "A-dir.txt",
+            "Z-dir.bin",
+            ".note",
+            "a.TXT",
+            "abc",
+            "a_",
+            "b.bin"
+        ]
+    );
+    assert_eq!(picker.selected_name(), selected.file_name());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn file_picker_displays_and_opens_distinct_names_with_invalid_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let first = OsStr::from_bytes(b"native-\xff.bin");
+    let second = OsStr::from_bytes(b"native-\xfe.bin");
+    let path = root.path().join(first);
+    fs::write(&path, b"first").unwrap();
+    fs::write(root.path().join(second), b"second").unwrap();
+    let before = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&path));
+    picker.reload();
+    assert!(
+        picker
+            .entries
+            .iter()
+            .any(|entry| entry.name == first && entry.display == r"native-\xFF.bin")
+    );
+    assert!(
+        picker
+            .entries
+            .iter()
+            .any(|entry| entry.name == second && entry.display == r"native-\xFE.bin")
+    );
+    let Action::Open(opened) = press(&mut picker, KeyCode::Enter) else {
+        panic!("selected native filename should open");
+    };
+    assert_eq!(opened, path);
+    assert_eq!(fs::read(opened).unwrap(), b"first");
+    assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), before);
+}
+
 #[cfg(unix)]
 #[test]
 fn unix_file_picker_shows_modes_and_link_type_and_can_reveal_dotfiles() {

@@ -7,7 +7,7 @@ use ratatui::text::Line;
 
 use crate::terminal::field::TextField;
 use crate::terminal::render::file_prompt_surface;
-use crate::terminal::{clipboard, escaped_text, is_control_char};
+use crate::terminal::{clipboard, escaped_native_name, escaped_text, is_control_char};
 
 pub(super) enum Action {
     Continue,
@@ -97,7 +97,7 @@ impl AlternateOpen {
         } else {
             self.original
                 .parent()
-                .map_or_else(String::new, |path| escaped_text(&path.to_string_lossy()))
+                .map_or_else(String::new, |path| escaped_native_name(path.as_os_str()))
         };
         let surface = file_prompt_surface(frame, area, 70, Line::raw(footer).centered());
         let body = surface.content.inner(Margin::new(1, 0));

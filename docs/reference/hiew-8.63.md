@@ -789,6 +789,18 @@ case-insensitive extension wildcard included the uppercase fixture.
 The files checked before and after the replay retained their bytes and
 modification times.
 
+An additional registered replay at 100×35 used five directories and
+mixed-case files with controlled sizes and times. Sorted lists kept
+directories before files. Case-insensitive name sorting ordered `abc`
+before `a_`. The extension sort used the final dot, including the leading
+dot in `.ignore`. It also sorted directory extensions. Time started newest
+first and size started smallest first. F8 reversed the active sort and
+that direction carried over when switching the sort key with F3–F6.
+F7 restored filesystem order. F8 kept that order and reversed the direction
+used by the next sorted view. The paired replay matched the primary ordering
+in all 33 list frames. The full row order matched in 22 frames. The other
+frames differed only among equal sort keys. Hiewbie breaks ties by name.
+
 On the same Windows console, HIEW displayed `İ-x.txt` as `I-x.txt` and
 `中-x.txt` as `?-x.txt`. Its mask `I*-x.txt` matched the former and
 `IX-x.txt`. Hiewbie displays the Unicode names and applies the mask to
@@ -796,6 +808,9 @@ that spelling. `?-x.txt` matched both one-character names in both editors,
 and `??-x.txt` matched only `IX-x.txt`. The native regression verifies
 that selecting the dotted-I filename passes its original path to the
 file opener and leaves bytes and modification time intact.
+Hiewbie displays a hexadecimal escape for each undecodable Unix filename
+byte or unpaired Windows UTF-16 unit. The displayed label never supplies
+the path used to open a selected row.
 
 With controlled NTFS timestamps in the Windows test zone, winter times
 used the local standard offset and summer times subtracted the daylight

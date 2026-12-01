@@ -636,14 +636,22 @@ odd seconds upward and display two-second units. The file information panel
 reports its modification time in UTC with whole-second precision.
 
 F2 toggles hidden entries. F3 through F7 select name, extension,
-modification time, size, or filesystem listing order. F8 reverses the
-active sort. Alt+F4 reloads the current directory from the beginning.
+modification time, size, or filesystem listing order. In sorted views
+directories precede files. Name and extension sort by uppercase keys, time
+starts newest first, and size starts smallest first. The final dot introduces
+the extension even when it begins the name. F8 reverses the active sort, and
+selecting another sort keeps its direction. F7 keeps filesystem order.
+F8 in filesystem order changes the direction of the next sorted view.
+Equal keys are ordered by name. Alt+F4 reloads from the beginning.
 F10 edits a single filename mask while keeping directories available.
 `*` matches zero or more characters, `?` matches one Unicode scalar, and
 ASCII letters match without regard to case. The match covers the full name.
 A dot is literal, so `*.*` matches only names containing a dot. Commas,
 semicolons, and spaces are literal. Opening a match uses its original native
-path. In Files, History, Search, and Strings,
+path. Files, History, the argument list, and editor titles show undecodable
+native bytes or UTF-16 units with visible hexadecimal escapes. On Unix they
+also escape literal backslashes to keep those labels distinct.
+In Files, History, Search, and Strings,
 F1 opens the current topic. Use the arrows and Space to run a listed action.
 For example, select ReRead in Files Help when the terminal intercepts Alt+F4.
 Unavailable rows display their reason. Enter or Esc closes Help.

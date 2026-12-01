@@ -8,7 +8,7 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use crate::terminal::escaped_text;
+use crate::terminal::escaped_native_name;
 use crate::terminal::mouse::{ListGesture, ListPointer};
 use crate::terminal::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, file_prompt_surface,
@@ -194,7 +194,7 @@ impl Chooser {
             };
             let line = Rect::new(body.x, body.y + row as u16, body.width, 1);
             frame.render_widget(
-                Paragraph::new(escaped_text(&path.to_string_lossy())).style(style),
+                Paragraph::new(escaped_native_name(path.as_os_str())).style(style),
                 line,
             );
         }
@@ -261,12 +261,12 @@ fn drive_targets(roots: &[PathBuf]) -> Vec<String> {
             else {
                 return String::new();
             };
-            let mapping = mapping.to_string_lossy();
+            let mapping = escaped_native_name(&mapping);
             let target = mapping
                 .strip_prefix(r"\Device\")
                 .or_else(|| mapping.strip_prefix(r"\??\"))
                 .unwrap_or(&mapping);
-            escaped_text(target)
+            target.to_owned()
         })
         .collect()
 }

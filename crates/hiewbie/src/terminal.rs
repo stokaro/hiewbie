@@ -54,6 +54,7 @@ mod modal_keys;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -104,12 +105,49 @@ pub(crate) fn printable(byte: u8) -> char {
 
 /// Untrusted filenames and I/O errors must never become terminal instructions.
 pub(crate) fn escaped_text(text: &str) -> String {
+    escape_characters(text, false)
+}
+
+fn escape_characters(text: &str, escape_backslash: bool) -> String {
     let mut result = String::with_capacity(text.len());
     for character in text.chars() {
-        if unsafe_terminal_character(character) {
+        if unsafe_terminal_character(character) || (escape_backslash && character == '\\') {
             result.extend(character.escape_default());
         } else {
             result.push(character);
+        }
+    }
+    result
+}
+
+fn escaped_native_name(name: &OsStr) -> String {
+    if let Some(text) = name.to_str() {
+        return escape_characters(text, cfg!(unix));
+    }
+
+    use std::fmt::Write as _;
+    let mut result = String::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        for chunk in name.as_bytes().utf8_chunks() {
+            result.push_str(&escape_characters(chunk.valid(), true));
+            for byte in chunk.invalid() {
+                let _ = write!(result, "\\x{byte:02X}");
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        for character in char::decode_utf16(name.encode_wide()) {
+            match character {
+                Ok(ch) if unsafe_terminal_character(ch) => result.extend(ch.escape_default()),
+                Ok(ch) => result.push(ch),
+                Err(error) => {
+                    let _ = write!(result, "\\u{{{:04X}}}", error.unpaired_surrogate());
+                }
+            }
         }
     }
     result
@@ -204,12 +242,7 @@ fn run_session(
             startup,
             ..
         }) => {
-            let label = editor
-                .document()
-                .source()
-                .path()
-                .to_string_lossy()
-                .into_owned();
+            let label = editor.document().source().path().as_os_str().to_owned();
             let mut ui = Ui::new(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             (ui, startup)
@@ -931,7 +964,7 @@ impl Ui<FileSource> {
 }
 
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
-    let label = source.path().to_string_lossy().into_owned();
+    let label = source.path().as_os_str().to_owned();
     let (editor, recovery_pending) = open_document(source, read_only);
     let mut ui = Ui::new(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
@@ -1168,17 +1201,14 @@ enum FileAccess {
 }
 
 impl<S: ByteSource> Ui<S> {
-    fn new(editor: Editor<S>, label: String) -> Self {
+    fn new(editor: Editor<S>, label: OsString) -> Self {
         let mut editor = editor.with_hiew_x86_decode();
         editor.refresh_analysis();
-        let short_label = Path::new(&label)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&label);
+        let short_label = Path::new(&label).file_name().unwrap_or(&label);
         Self {
             editor,
-            label: escaped_text(&label),
-            short_label: escaped_text(short_label),
+            label: escaped_native_name(&label),
+            short_label: escaped_native_name(short_label),
             top: 0,
             hex_unaligned: false,
             hex_edit_origin: None,
