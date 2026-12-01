@@ -506,6 +506,27 @@ try {
     assert.deepEqual(await readFile(smeFixture), smeBytes);
     console.log("PASS: Chromium decoded AArch64 matrix and streaming-length instructions.");
 
+    const orderedFixture = join(directory, "aarch64-ordered-memory.bin");
+    const orderedBytes = Buffer.from("FE33F319FE0B5FD9FE0B1FD9FFFBCF1DFF87414D5F102119", "hex");
+    await writeFile(orderedFixture, orderedBytes);
+    await selectFile("#file", orderedFixture);
+    await poll("the ordered-memory fixture", async () => (await text("#filename")) === "aarch64-ordered-memory.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 LSE128 and RCpc3 in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "ldsetpal x30, x19, [sp]",
+            "ldiapp x30, xzr, [sp], #16",
+            "stilp x30, xzr, [sp, #-16]!",
+            "ldapur q31, [sp, #255]",
+            "ldap1 { v31.d }[1], [sp]",
+            "unallocated AArch64 LSE128 data register",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(orderedFixture), orderedBytes);
+    console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
+
     const authFixture = join(directory, "arm64e-auth.bin");
     const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
     await writeFile(authFixture, authBytes);

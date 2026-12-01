@@ -10,6 +10,7 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
+mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
@@ -468,6 +469,13 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
+    if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
+        let (text, status) = match supplement {
+            Ok(text) => (text, DecodeStatus::Decoded),
+            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+        };
+        return instruction(bytes, address, text, status, None);
+    }
     if render_text && let Some(text) = a64_extensions::decode(word) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }

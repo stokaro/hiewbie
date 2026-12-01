@@ -410,6 +410,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "In-tree decoding covers BTI, selected SVE arithmetic, SVE memory and prefetch, SVE2 non-temporal transfers and selected arithmetic, and SME mode forms.",
+            "Versioned LSE, LSE128, and RCpc memory fixtures cover baseline atomics, ordered pairs, writeback, and SIMD operands. Static Decode does not infer a CPU's execution features.",
             "PAuth_LR signing addresses are checked display operands. Authenticated returns require runtime state.",
             "A64 instruction bytes are always little-endian, including in big-endian images.",
             "Coverage of remaining SVE, SVE2, SME and other extensions is incomplete.",
