@@ -938,6 +938,142 @@ fn arm_blx_follow_and_return_restore_instruction_mode_and_raw_base() {
 }
 
 #[test]
+fn arm_to_thumb_exchange_starts_with_inactive_it_state() {
+    let mut bytes = vec![0; 0x42];
+    bytes[..4].copy_from_slice(&[0x0e, 0, 0, 0xfa]); // BLX to byte 0x40.
+    bytes[0x40..].copy_from_slice(&[0x40, 0x1c]); // ADD encoding sets flags outside IT.
+    let mut editor = raw(bytes, DecodeMode::Arm);
+    editor.code_rows(1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x40));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "adds r0, r0, 0x1"
+    );
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+}
+
+// LLVM MC 23.1.6, thumbv7-none-eabi: ittee ne; addne r0,r0,#1;
+// movne.w r1,#0x80; lsreq r3,r3,#1; beq.n next; next: nop.
+const THUMB_IT: &[u8] = &[
+    0x19, 0xbf, 0x40, 0x1c, 0x4f, 0xf0, 0x80, 0x01, 0x5b, 0x08, 0xff, 0xe7, 0x00, 0xbf,
+];
+
+#[test]
+fn thumb_it_follows_the_mask_across_mixed_widths_and_recovers_from_a_mapped_entry() {
+    let mut raw = raw(THUMB_IT.to_vec(), DecodeMode::Thumb);
+    let rows = raw.code_rows(6).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.instruction.text.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "ittee ne",
+            "addne r0, r0, 0x1",
+            "movne.w r1, 0x80",
+            "lsreq r3, r3, 0x1",
+            "beq 0xc",
+            "nop"
+        ]
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.instruction.length)
+            .collect::<Vec<_>>(),
+        [2, 2, 4, 2, 2, 2]
+    );
+    assert_eq!(
+        rows[4].branch_target().unwrap().address,
+        VirtualAddress::new(0xc)
+    );
+    let mut pe = pe32();
+    put16(&mut pe, 0x84, 0x1c4);
+    pe[0x200..0x200 + THUMB_IT.len()].copy_from_slice(THUMB_IT);
+    let mut mapped = editor(pe);
+    let rows = mapped.code_viewport(FileOffset::new(0x208), 3).unwrap();
+    assert_eq!(rows[0].instruction.text, "lsreq r3, r3, 0x1");
+    assert_eq!(rows[1].instruction.text, "beq 0x40100c");
+    assert_eq!(
+        rows[1].branch_target().unwrap().address,
+        VirtualAddress::new(0x40100c)
+    );
+    assert_eq!(rows[2].instruction.text, "nop");
+}
+
+#[test]
+fn thumb_it_keeps_a_known_boundary_between_pages_and_discards_it_on_resync_or_edit() {
+    let mut bytes = vec![0; 0x400];
+    bytes.extend_from_slice(THUMB_IT);
+    let mut editor = raw(bytes, DecodeMode::Thumb);
+    let start = FileOffset::new(0x402);
+    let rows = editor.code_viewport(start, 1).unwrap();
+    assert_eq!(rows[0].instruction.text, "adds r0, r0, 0x1");
+    assert!(rows[0].thumb_it_unknown);
+    let it = FileOffset::new(0x400);
+    let first = editor.code_viewport(it, 1).unwrap();
+    assert_eq!(first[0].instruction.text, "ittee ne");
+    let rows = editor.code_viewport(start, 2).unwrap();
+    assert_eq!(rows[0].instruction.text, "addne r0, r0, 0x1");
+    assert_eq!(rows[1].instruction.text, "movne.w r1, 0x80");
+    let last = editor.code_viewport(FileOffset::new(0x408), 3).unwrap();
+    assert_eq!(last[0].instruction.text, "lsreq r3, r3, 0x1");
+    assert_eq!(last[2].instruction.text, "nop");
+    assert_eq!(
+        editor.code_viewport(start, 1).unwrap()[0].instruction.text,
+        "addne r0, r0, 0x1"
+    );
+
+    editor.dispatch(Command::ResyncCode).unwrap();
+    assert!(editor.code_viewport(start, 1).unwrap()[0].thumb_it_unknown);
+    editor.code_viewport(it, 1).unwrap();
+    editor.document_mut().overwrite(it, &[0]).unwrap(); // Replace IT with NOP.
+    let after_edit = editor.code_viewport(start, 1).unwrap();
+    assert!(after_edit[0].thumb_it_unknown);
+    assert!(editor.document_mut().undo().unwrap());
+    editor.code_viewport(it, 1).unwrap();
+    assert_eq!(
+        editor.code_viewport(start, 1).unwrap()[0].instruction.text,
+        "addne r0, r0, 0x1"
+    );
+    editor
+        .dispatch(Command::SetEndian(Some(Endian::Big)))
+        .unwrap();
+    let rows = editor.code_viewport(start, 1).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+    assert_eq!(rows[0].instruction.bytes(), &[0x40, 0x1c]);
+    editor.dispatch(Command::SetEndian(None)).unwrap();
+    assert!(editor.code_viewport(start, 1).unwrap()[0].thumb_it_unknown);
+}
+
+#[test]
+fn malformed_thumb_it_does_not_invent_conditions_or_branch_targets() {
+    for (bytes, problem) in [
+        (&[0x0c, 0xbf, 0x08, 0xbf, 0x40, 0x1c][..], "nested Thumb IT"),
+        (
+            &[0x0c, 0xbf, 0x00, 0xe0, 0x40, 0x1c][..],
+            "before the final",
+        ),
+    ] {
+        let mut editor = raw(bytes.to_vec(), DecodeMode::Thumb);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[1].instruction.bytes(), &bytes[2..4]);
+        assert!(rows[1].instruction.text.contains(problem));
+        assert!(rows[1].branch_target().is_none());
+        assert_eq!(rows[2].instruction.text, "adds r0, r0, 0x1");
+        assert!(rows[2].thumb_it_unknown);
+    }
+
+    let mut editor = raw(THUMB_IT.to_vec(), DecodeMode::Thumb);
+    let rows = editor.code_viewport(FileOffset::new(6), 1).unwrap();
+    assert!(rows[0].thumb_it_unknown);
+    assert_ne!(rows[0].instruction.text, "movne.w r1, 0x80");
+}
+
+#[test]
 fn code_view_at_a_large_offset_only_reads_bounded_instruction_windows() {
     #[derive(Debug)]
     struct LargeSource {

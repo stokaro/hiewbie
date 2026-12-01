@@ -1453,6 +1453,18 @@ or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
 Code-view branch return command.
 
+### ARM and Thumb Decode
+
+Thumb Decode carries the conditions from an IT instruction through its block,
+including mixed 16- and 32-bit instructions. After a jump, it can recover the
+context from a known instruction start up to 18 contiguous bytes earlier. If
+the context cannot be recovered, the first decoded row is marked `IT?`.
+The headless report spells out `Thumb IT context unknown`.
+Start at the IT instruction and decode forward to see its conditions. Byte
+edits, profile changes, and resynchronization invalidate remembered context.
+Explicit big-endian ARM and Thumb decoding displays the unsupported diagnostic
+and preserves the raw bytes.
+
 ### Configure Decode keys
 
 In the native editor, use `--ini PATH` or HIEW's `/INI=PATH` to select an INI

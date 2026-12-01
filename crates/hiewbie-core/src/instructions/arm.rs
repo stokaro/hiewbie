@@ -10,12 +10,78 @@ use super::{
 use crate::formats::VirtualAddress;
 
 mod a64_extensions;
+mod armv6_media;
+
+fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
+    use armv7::ConditionCode::*;
+    const CONDITIONS: [armv7::ConditionCode; 16] = [
+        EQ, NE, HS, LO, MI, PL, VS, VC, HI, LS, GE, LT, GT, LE, AL, AL,
+    ];
+    CONDITIONS[usize::from(bits & 0x0f)]
+}
+
+/// ITSTATE before a Thumb instruction. Zero denotes a proven inactive block.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ThumbItState(u8);
+
+impl ThumbItState {
+    fn active(self) -> bool {
+        self.0 != 0
+    }
+
+    fn last(self) -> bool {
+        self.0 & 7 == 0
+    }
+
+    fn advance(self) -> Self {
+        if self.last() {
+            Self::default()
+        } else {
+            Self(self.0 & 0xe0 | (self.0 << 1) & 0x1f)
+        }
+    }
+
+    fn condition(self) -> armv7::ConditionCode {
+        condition_from_bits(self.0 >> 4)
+    }
+}
 
 pub(super) fn decode_arm(
     bytes: &[u8],
     address: VirtualAddress,
     mode: DecodeMode,
 ) -> DecodedInstruction {
+    decode_arm_inner(bytes, address, mode, None)
+}
+
+pub(crate) fn decode_thumb_with_it(
+    bytes: &[u8],
+    address: VirtualAddress,
+    state: &mut Option<ThumbItState>,
+) -> DecodedInstruction {
+    let decoded = decode_arm_inner(bytes, address, DecodeMode::Thumb, Some(state));
+    if decoded.status != DecodeStatus::Decoded {
+        *state = None;
+    }
+    decoded
+}
+
+fn decode_arm_inner(
+    bytes: &[u8],
+    address: VirtualAddress,
+    mode: DecodeMode,
+    thumb_it: Option<&mut Option<ThumbItState>>,
+) -> DecodedInstruction {
+    if mode == DecodeMode::Arm
+        && let Ok(word) = <[u8; 4]>::try_from(bytes)
+        && let Some(media) = armv6_media::decode(u32::from_le_bytes(word))
+    {
+        let (text, status) = match media {
+            Ok(text) => (text, DecodeStatus::Decoded),
+            Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
+        };
+        return instruction(bytes, address, text, status, None);
+    }
     let mut reader = U8Reader::new(bytes);
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
@@ -23,7 +89,7 @@ pub(super) fn decode_arm(
     let decoder = armv7::InstDecoder::default()
         .with_thumb_mode(mode == DecodeMode::Thumb)
         .allow_nonconforming(false);
-    let decoded = match decoder.decode(&mut reader) {
+    let mut decoded = match decoder.decode(&mut reader) {
         Ok(value) => value,
         Err(error) => {
             let status = if error == armv7::DecodeError::ExhaustedInput {
@@ -43,6 +109,17 @@ pub(super) fn decode_arm(
     } else {
         thumb_branch(&decoded, bytes, address)
     };
+    if let Some(state) = thumb_it
+        && let Err(reason) = apply_thumb_it(state, &mut decoded, bytes[0], length, branch.is_some())
+    {
+        return instruction(
+            &bytes[..length],
+            address,
+            reason.to_owned(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
+    }
     let mut text = TextBuffer::new();
     let _ = write!(text, "{decoded}");
     let text = pc_relative_text(
@@ -56,6 +133,50 @@ pub(super) fn decode_arm(
         DecodeStatus::Decoded,
         branch.flatten(),
     )
+}
+
+fn apply_thumb_it(
+    state: &mut Option<ThumbItState>,
+    decoded: &mut armv7::Instruction,
+    first_byte: u8,
+    length: usize,
+    direct_branch: bool,
+) -> Result<(), &'static str> {
+    use armv7::{ConditionCode, Opcode};
+
+    let active = state.filter(|state| state.active());
+    if decoded.opcode == Opcode::IT {
+        let first = first_byte >> 4;
+        let mask = first_byte & 0x0f;
+        if active.is_some() {
+            return Err("nested Thumb IT instruction");
+        }
+        if mask == 0 || first == 0x0f || (first == 0x0e && mask.count_ones() != 1) {
+            return Err("invalid Thumb IT condition or mask");
+        }
+        *state = Some(ThumbItState(first_byte));
+        return Ok(());
+    }
+    let Some(active) = active else {
+        return Ok(());
+    };
+    if decoded.condition != ConditionCode::AL
+        || matches!(decoded.opcode, Opcode::CBZ | Opcode::CBNZ)
+    {
+        return Err("explicitly conditional instruction inside Thumb IT block");
+    }
+    if (direct_branch || matches!(decoded.opcode, Opcode::BX | Opcode::BLX)) && !active.last() {
+        return Err("branch before the final instruction of a Thumb IT block");
+    }
+    // BKPT is unconditional even when it occupies a slot in an IT block.
+    if decoded.opcode != Opcode::BKPT {
+        decoded.condition = active.condition();
+    }
+    if length == 2 && !matches!(decoded.opcode, Opcode::CMP | Opcode::CMN | Opcode::TST) {
+        decoded.s = false;
+    }
+    *state = Some(active.advance());
+    Ok(())
 }
 
 pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {

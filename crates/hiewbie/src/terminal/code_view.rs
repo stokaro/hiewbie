@@ -328,7 +328,11 @@ fn instruction_spans(
         ))];
     }
     if !mode.is_some_and(DecodeMode::is_x86) {
-        let mut spans = vec![Span::raw(escaped_text(&instruction.text))];
+        let mut spans = Vec::new();
+        if row.thumb_it_unknown {
+            spans.push(Span::styled("IT? ", MODIFIED_BYTE));
+        }
+        spans.push(Span::raw(escaped_text(&instruction.text)));
         append_branch_indicator(&mut spans, row);
         return spans;
     }
@@ -483,8 +487,7 @@ fn instruction_spans(
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
     if let Some(label) = row.branch_label
         && let Some(address) = row
-            .instruction
-            .direct_branch
+            .branch_target()
             .map(|branch| branch.address)
             .or_else(|| row.operand.map(AddressOperand::address))
     {

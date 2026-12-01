@@ -1,16 +1,18 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::formats::{
     self, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, BranchTarget, DecodeMode, DecodedInstruction, InstructionProfile, X86FarBranch,
-    decode_in_profile,
+    AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
+    ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it,
 };
 use crate::symbols::{self, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
+
+mod thumb_it;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
@@ -53,6 +55,8 @@ pub struct CodeRow {
     pub operand: Option<AddressOperand>,
     /// Address marked at the destination row after resolving an indirect slot.
     pub indirect_target: Option<VirtualAddress>,
+    /// Marks the first valid row in a span whose Thumb IT context is unknown.
+    pub thumb_it_unknown: bool,
     pub(crate) dos_far_target: Option<DosAddress>,
     pub(crate) branch_problem: Option<&'static str>,
 }
@@ -113,6 +117,7 @@ pub(crate) struct Analysis {
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
+    thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
 }
 
 impl Analysis {
@@ -135,6 +140,7 @@ impl Analysis {
     pub fn reset_code_window(&mut self) {
         self.numbered_window = None;
         self.walk.clear();
+        self.thumb_boundaries.clear();
     }
 
     pub fn refresh<S: ByteSource>(&mut self, document: &mut Document<S>) {
@@ -531,6 +537,14 @@ impl Analysis {
         } else {
             Executable::file_to_va
         };
+        let thumb = mode == DecodeMode::Thumb && context.endian == Endian::Little;
+        let mut thumb_state = if thumb {
+            self.thumb_it_at(document, start, map_address)?
+        } else {
+            None
+        };
+        let mut next_thumb_address = None;
+        let mut reported_unknown_thumb_it = false;
         for _ in 0..limit {
             let (address, mapped) = self.address_at_with(offset, map_address)?;
             let mut buffer = [0u8; 15];
@@ -586,15 +600,39 @@ impl Analysis {
             }
             let count = document.read_at(offset, &mut buffer[..read_len])?;
             let decode_address = segment_ip.map_or(address, |(_, ip)| VirtualAddress::new(ip));
-            let Some(mut instruction) =
+            if count == 0 {
+                break;
+            }
+            let thumb_boundary = thumb && mapped && address.get() & 1 == 0;
+            if !thumb_boundary || next_thumb_address.is_some_and(|next| next != address.get()) {
+                thumb_state = None;
+            }
+            let state_at_row = thumb_state;
+            let mut instruction = if thumb_boundary {
+                decode_thumb_with_it(&buffer[..count], address, &mut thumb_state)
+            } else if let Some(instruction) =
                 decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
-            else {
+            {
+                instruction
+            } else {
                 break;
             };
             if instruction.length == 0 || instruction.length > count {
                 return Err(Error::Analysis(
                     "decoder returned a non-progressing or out-of-range instruction".into(),
                 ));
+            }
+            let thumb_it_unknown = thumb
+                && !reported_unknown_thumb_it
+                && thumb_state.is_none()
+                && instruction.status == DecodeStatus::Decoded;
+            if thumb {
+                reported_unknown_thumb_it =
+                    thumb_state.is_none() && (reported_unknown_thumb_it || thumb_it_unknown);
+                next_thumb_address = address.get().checked_add(instruction.length as u64);
+                if next_thumb_address.is_none() {
+                    thumb_state = None;
+                }
             }
             if segmented.is_some() {
                 instruction.address = address;
@@ -686,6 +724,20 @@ impl Analysis {
                 .get()
                 .checked_add(instruction.length as u64)
                 .ok_or_else(|| Error::Analysis("instruction file offset overflow".into()))?;
+            if let Some(state) = state_at_row {
+                self.remember_thumb_it(offset, address, state);
+            }
+            if rows.len() + 1 == limit
+                && let (Some(state), Some(va)) = (thumb_state, next_thumb_address)
+                && next < document.len()
+            {
+                let next_offset = FileOffset::new(next);
+                let next_address = VirtualAddress::new(va);
+                if self.address_at_with(next_offset, map_address).ok() == Some((next_address, true))
+                {
+                    self.remember_thumb_it(next_offset, next_address, state);
+                }
+            }
             rows.push(CodeRow {
                 offset,
                 instruction,
@@ -694,6 +746,7 @@ impl Analysis {
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                 operand,
                 indirect_target,
+                thumb_it_unknown,
                 dos_far_target,
                 branch_problem,
             });

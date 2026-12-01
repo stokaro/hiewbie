@@ -2078,11 +2078,20 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.remember_code_location(LocationKind::Branch);
         }
+        let origin_mode = self.decode_context().mode;
         if let Some(target_mode) = target_mode
-            && self.decode_context().mode != Some(target_mode)
+            && origin_mode != Some(target_mode)
         {
             self.analysis.interpretation.mode = Some(target_mode);
             self.analysis.symbol_mode = None;
+            self.analysis.reset_code_window();
+            if origin_mode == Some(DecodeMode::Arm)
+                && target_mode == DecodeMode::Thumb
+                && let Some(branch) = row.branch_target()
+            {
+                self.analysis
+                    .remember_thumb_it(offset, branch.address, Default::default());
+            }
         }
         self.analysis.walk.clear();
         self.cursor = offset;

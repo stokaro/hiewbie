@@ -426,7 +426,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["arm"],
         byte_orders: &["little"],
         limitations: &[
-            "ARM revision filtering and Thumb IT-state propagation are incomplete.",
+            "The decoder does not enforce a strict ARMv6-only instruction set.",
             "Big-endian instructions are unsupported.",
         ],
         evidence: &[
@@ -514,11 +514,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["thumb"],
         byte_orders: &["little"],
         limitations: &[
-            "ARM revision filtering and Thumb IT-state propagation are incomplete.",
+            "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
+            "The decoder does not enforce a strict ARM revision.",
             "Big-endian instructions are unsupported.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
+            "crates/hiewbie-core/src/analysis_tests.rs",
             "docs/adr/0004-analysis-backends.md",
         ],
     },

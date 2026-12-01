@@ -4696,7 +4696,7 @@ def dos_far_navigation(binary: Path, directory: Path) -> None:
     mtime = path.stat().st_mtime_ns
     with PtySession(binary, path, "relocated DOS far branch") as session:
         session.send(F8 + F5, "Select DOS entry")
-        session.send(F4 + F3, "Decode the far jump", expect_output=b"jmp")
+        session.send(F4 + F3, "Decode the far jump and show its label", expect_output="--↑".encode())
         session.send(b"1", "Follow the relocated segment", expect_output=b"retn")
         session.send(b"1", "Follow the near branch within the new segment")
         session.send(BACKSPACE, "Return to the near branch")
@@ -4704,6 +4704,30 @@ def dos_far_navigation(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(bytes(data), mtime_ns=mtime)
+
+
+def thumb_it_decode(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "thumb.bin"
+    # LLVM MC: ittee ne; addne; movne.w; lsreq; beq; nop.
+    data = bytes(0x400) + bytes.fromhex("19 BF 40 1C 4F F0 80 01 5B 08 FF E7 00 BF")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Thumb IT state",
+                    editor_options=("--mode", "code", "--arch", "thumb", "--raw")) as session:
+        session.send(F5 + b"408\r", "Jump into a block without an observed boundary",
+                     expect_output=b"IT?")
+        session.send(F5 + b"400\r", "Decode the observed IT block", expect_output=b"ittee")
+        snapshot = directory / "thumb-screen.txt"
+        session.send(b"\x1bp", "Capture the settled instruction rows")
+        session.send(b"thumb-screen.txt\r", "Save the captured rows", commit_path=snapshot)
+        frame = snapshot.read_bytes()
+        for token in (b"addne", b"movne.w", b"lsreq", b"beq"):
+            if token not in frame:
+                session.fail(f"Thumb Decode did not render {token!r}")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
 
 
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -5081,6 +5105,8 @@ def main() -> int:
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             dos_far_navigation(binary, root / "dos-far")
             print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
+            thumb_it_decode(binary, root / "thumb-it")
+            print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)

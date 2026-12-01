@@ -67,7 +67,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | Raw read and overwrite | hiewbie-core | Bounded logical bytes, pending overwrite, undo/redo | Device persistence |
 | Native regular-file save | hiewbie native adapter | Same-directory replacement, Save Copy As, supported host metadata, and view Esc/F10 modification-time choices | Host and filesystem limits are listed by `raw.native-save`. Power-loss qualification is pending. |
 | x86-16/32/64 decoding | iced-x86 1.22.0 | Little-endian bounded decoding | Exhaustive versioned extension qualification |
-| ARM and Thumb decoding | yaxpeax-arm 0.5.0 | Little-endian bounded decoding and selected direct branches | Revision filtering, complete IT-state handling, instruction byte-order variants |
+| ARM and Thumb decoding | yaxpeax-arm 0.5.0 | Little-endian bounded decoding, selected direct branches, and Thumb IT state from checked nearby boundaries | Revision filtering and instruction byte-order variants. Jumps without a known Thumb boundary report unknown IT context. |
 | AArch64 decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian A64 instructions in either container data order, checked PC-relative operands, and versioned scalar and extension families | Wider scalable-vector, matrix and other extension coverage |
 | x86 textual assembly | iced-x86 1.22.0 and hiewbie-core | Little-endian x86-16/32/64 core API and [native Decode assembler](commands.md#decode-assembler) | Full HIEW grammar |
 | AArch64 textual assembly | hiewbie-core | [One checked little-endian A64 word](aarch64-text-assembly.md) with explicit scalar and extension forms and native patch review | Wider ISA coverage |

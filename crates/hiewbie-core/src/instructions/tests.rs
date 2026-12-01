@@ -791,6 +791,69 @@ fn strict_arm_mode_rejects_upstream_permissive_panic_fixture() {
 }
 
 #[test]
+fn armv6_baseline_decodes_independently_assembled_arm_and_thumb_forms() {
+    // LLVM MC 23.1.6, armv6-none-eabi with .arch armv6.
+    for (mode, bytes, expected) in [
+        (DecodeMode::Arm, &[0x31, 0x0f, 0xbf, 0xe6][..], "rev r0, r1"),
+        (
+            DecodeMode::Arm,
+            &[0x73, 0x20, 0xaf, 0xe6][..],
+            "sxtb r2, r3",
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x96, 0x47, 0x45, 0xe0][..],
+            "umaal r4, r5, r6, r7",
+        ),
+        (DecodeMode::Thumb, &[0x08, 0xba][..], "rev r0, r1"),
+        (DecodeMode::Thumb, &[0x1a, 0xb2][..], "sxth r2, r3"),
+        (DecodeMode::Thumb, &[0x70, 0x47][..], "bx lr"),
+    ] {
+        let row = decode(bytes, mode, 0x200);
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.text, expected);
+    }
+}
+
+#[test]
+fn armv6_media_preserves_conditions_rotates_and_encoding_boundaries() {
+    // LLVM MC 23.1.6, armv6-none-eabi with .arch armv6.
+    for (word, expected) in [
+        (0x16bf_2fb3_u32, "rev16ne r2, r3"),
+        (0xe6ff_4fb5, "revsh r4, r5"),
+        (0xe68f_6477, "sxtb16 r6, r7, ror 0x8"),
+        (0xe689_887a, "sxtab16 r8, r9, r10, ror 0x10"),
+        (0xe6bf_0c71, "sxth r0, r1, ror 0x18"),
+        (0xe6b3_2074, "sxtah r2, r3, r4"),
+        (0xe6cf_4075, "uxtb16 r4, r5"),
+        (0xe6c7_6078, "uxtab16 r6, r7, r8"),
+        (0xe6ef_0071, "uxtb r0, r1"),
+        (0xe6e3_2074, "uxtab r2, r3, r4"),
+        (0xe6ff_0071, "uxth r0, r1"),
+        (0xe6f3_2074, "uxtah r2, r3, r4"),
+    ] {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{word:08x}");
+        assert_eq!(decoded.text, expected);
+        assert_eq!(decoded.bytes(), &bytes);
+        assert_eq!(
+            decode(&bytes[..3], DecodeMode::Arm, 0).status,
+            DecodeStatus::Truncated
+        );
+    }
+
+    for word in [0xe6bf_ff31_u32, 0xe6af_207f] {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(decoded.bytes(), &bytes);
+        assert!(decoded.direct_branch.is_none());
+    }
+}
+
+#[test]
 fn aarch64_scalar_and_direct_branches_use_current_pc() {
     let nop = decode(&[0x1f, 0x20, 3, 0xd5], DecodeMode::Aarch64, 0);
     assert_eq!(nop.text, "nop");

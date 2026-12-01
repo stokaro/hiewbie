@@ -732,8 +732,12 @@ impl<S: ByteSource> Session<S> {
                 } else {
                     Style::Plain
                 };
+                let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![cell(
-                    format!(" {address:08X}: {bytes:<16} {label}  {}", instruction.text),
+                    format!(
+                        " {address:08X}: {bytes:<16} {label}  {context}{}",
+                        instruction.text
+                    ),
                     style,
                 )]
             })
@@ -953,6 +957,41 @@ mod tests {
         request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
         assert_eq!(session.export().unwrap(), patch);
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+    }
+
+    #[test]
+    fn browser_thumb_decode_reports_unknown_context_and_renders_proven_it_conditions() {
+        let mut bytes = vec![0; 0x400];
+        bytes.extend_from_slice(&[0x08, 0xbf, 0x40, 0x1c, 0, 0xbf]); // it eq; addeq; nop
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"thumb"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x402"}}"#,
+        );
+        let unknown = session.frame();
+        assert_eq!(unknown.profile, "thumb");
+        assert!(
+            unknown.lines[0]
+                .iter()
+                .any(|cell| cell.text.contains("IT? adds"))
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x400"}}"#,
+        );
+        let known = session.frame();
+        assert!(
+            known.lines[1]
+                .iter()
+                .any(|cell| cell.text.contains("addeq"))
+        );
+        assert!(!known.lines[1].iter().any(|cell| cell.text.contains("IT?")));
+        assert!(!known.dirty);
     }
 
     #[test]

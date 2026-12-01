@@ -1156,6 +1156,9 @@ fn write_disassembly<S: ByteSource>(
             "  {}",
             terminal::escaped_text(&row.instruction.text)
         )?;
+        if row.thumb_it_unknown {
+            write!(output, " ; Thumb IT context unknown")?;
+        }
         if let Some(target) = row.branch_target() {
             write!(
                 output,

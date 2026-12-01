@@ -11,6 +11,7 @@ use std::str::FromStr;
 use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
+pub(crate) use arm::{ThumbItState, decode_thumb_with_it};
 mod x86;
 
 pub(crate) use x86::scan_references;

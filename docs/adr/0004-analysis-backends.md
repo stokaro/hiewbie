@@ -102,9 +102,16 @@ data byte order. Covering ARM BE8/BE32 remains separate work.
 [AArch64 Decode coverage](../aarch64-decode-coverage.md)
 
 Decoding may start at an unaligned byte address for deliberate resynchronization
-while inspecting a file. A recognized row does not assert that a CPU could execute
-that instruction at the supplied address. The adapter also does not maintain
-Thumb IT-block condition state between rows.
+while inspecting a file. A recognized row does not assert CPU executability at
+the supplied address. Thumb Decode carries IT conditions across instruction
+rows and suppresses implicit flag-setting suffixes on the affected 16-bit
+forms. Its shared analysis can recover state by decoding up to 18 contiguous
+bytes from a known instruction start, including a declared Thumb entry.
+Without that evidence the first row reports unknown context. Changes to bytes,
+interpretation, or synchronization clear retained boundaries. An ARM-to-Thumb
+mode exchange starts with inactive IT state.
+
+[Arm conditional execution](https://support.arm.com/documentation/den0013/0400/ARM-Thumb-Unified-Assembly-Language-Instructions/Instruction-set-basics/Conditional-execution)
 
 ### Direct targets and navigation
 
@@ -200,9 +207,12 @@ not an exhaustive proof of decoder safety or ISA coverage.
 ## Capability gaps and alternatives
 
 yaxpeax-arm's ARM revision filters are not enforced by the selected release.
-Common ARMv6 encodings can be decoded through its ARMv7 implementation, but the
-adapter does not promise strict ARMv6-only validation. ARMv7 NEON and AArch64
-SVE/SVE2 remain upstream gaps. Thumb IT state, segmented x86 address resolution,
+Generated ARMv6 fixtures verify byte-reversal, sign- and zero-extension,
+multiply, and branch-exchange encodings. The adapter supplements missing A32
+reversal and extension forms with explicit opcode and register checks.
+Strict ARMv6-only
+validation remains unavailable. ARMv7 NEON and AArch64 SVE/SVE2 remain upstream
+gaps. Broader segmented x86 address resolution,
 indirect targets, complete cross references, and the unimplemented executable
 structures remain explicit work in the compatibility ledger. This selection
 does not remove them from the baseline.
