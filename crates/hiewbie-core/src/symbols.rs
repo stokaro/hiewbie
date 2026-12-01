@@ -7,7 +7,8 @@ use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
 
 use crate::formats::{
-    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Rva, VirtualAddress,
+    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, PointerRelocation, Rva,
+    VirtualAddress,
 };
 use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
@@ -126,6 +127,13 @@ pub(crate) struct ArmMapping {
     pub kind: ArmMappingKind,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct DyldReferenceSources {
+    pointers: Vec<PointerRelocation>,
+    incomplete: bool,
+    classic_bindings_incomplete: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -135,6 +143,7 @@ pub struct SymbolTable {
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
+    dyld_reference_sources: Option<DyldReferenceSources>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
 }
@@ -157,6 +166,7 @@ impl SymbolTable {
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
             arm_mappings: Vec::new(),
+            dyld_reference_sources: None,
             notes: Vec::new(),
         }
     }
@@ -193,6 +203,32 @@ pub fn inspect<S: ByteSource>(
         BinaryFormat::Te32 | BinaryFormat::Te64 | BinaryFormat::TeUnknown => {
             Err(FormatError::Unsupported("TE symbol/import/export tables"))
         }
+    }
+}
+
+/// Load candidate pointer slots from loader metadata on the reference worker.
+/// Format inspection already owns the PE, TE, and ELF section records.
+pub(crate) fn inspect_loader_relocations<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    if image.generation == u64::MAX || image.generation != document.generation() {
+        return Err(FormatError::Unsupported(
+            "relocations from stale executable metadata",
+        ));
+    }
+    let mut reader = Reader {
+        document,
+        slice: image.slice,
+        read_bytes: 0,
+        text_bytes: 0,
+    };
+    match image.format {
+        BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
+            macho::relocation_references(&mut reader, image)
+        }
+        BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::relocation_references(&mut reader, image),
+        _ => Ok((Vec::new(), false)),
     }
 }
 

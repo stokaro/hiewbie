@@ -11,7 +11,7 @@ use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
 use crate::formats::elf::sections::Section;
 use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
-use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine};
+use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine, PointerRelocation};
 use crate::{ByteSource, FileOffset};
 
 mod arm_mapping;
@@ -306,6 +306,38 @@ pub(super) fn parse<S: ByteSource>(
     }
     result.arm_mappings = arm_mapping::ranges(reader, image, &mut targets, file_type);
     Ok(result)
+}
+
+pub(super) fn relocation_references<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    let table = match &image.elf_dynamic {
+        Some(DynamicMetadata::Table(table)) => table,
+        Some(DynamicMetadata::Unavailable) => return Ok((Vec::new(), true)),
+        None => return Ok((Vec::new(), false)),
+    };
+    let compressed = merged_spans(
+        image
+            .compressed_sections()
+            .iter()
+            .filter_map(|section| {
+                let start = section
+                    .compression_header
+                    .offset
+                    .get()
+                    .checked_sub(image.slice.offset.get())?;
+                let end = section
+                    .payload
+                    .end()
+                    .ok()?
+                    .get()
+                    .checked_sub(image.slice.offset.get())?;
+                Some((start, end))
+            })
+            .collect(),
+    );
+    dynamic::relocation_references(reader, image, table, &compressed)
 }
 
 // GNU .zdebug markers live in the section name table. Unavailable section

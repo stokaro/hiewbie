@@ -142,6 +142,7 @@ pub(crate) struct Analysis {
     pub symbols: Option<SymbolTable>,
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
+    loader_relocations_loaded: bool,
     generation: Option<u64>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -168,6 +169,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.generation = None;
         self.executable = None;
+        self.loader_relocations_loaded = false;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -185,6 +187,7 @@ impl Analysis {
         }
         self.symbol_mode = None;
         self.executable = None;
+        self.loader_relocations_loaded = false;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -220,6 +223,30 @@ impl Analysis {
             Ok(symbols) => self.symbols = Some(symbols),
             Err(error) => self.symbol_problem = Some(error.to_string()),
         }
+    }
+
+    pub(crate) fn load_reference_relocations<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.loader_relocations_loaded {
+            return Ok(());
+        }
+        if let Some(image) = &mut self.executable {
+            match symbols::inspect_loader_relocations(document, image) {
+                Ok((mut pointers, incomplete)) => {
+                    let sort_required = !pointers.is_empty();
+                    image.pointer_relocations.append(&mut pointers);
+                    let overlaps = sort_required
+                        && formats::finalize_pointer_relocations(&mut image.pointer_relocations);
+                    image.pointer_relocations_incomplete |= incomplete || overlaps;
+                }
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(_) => image.pointer_relocations_incomplete = true,
+            }
+        }
+        self.loader_relocations_loaded = true;
+        Ok(())
     }
 
     pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {

@@ -49,6 +49,7 @@ impl Payload {
 pub(crate) struct Metadata {
     pub(crate) payloads: Vec<Payload>,
     pub(crate) pointer_fixups: bool,
+    pub(crate) rebase_descriptors_incomplete: bool,
 }
 
 pub(super) fn describe<S: ByteSource>(
@@ -80,7 +81,9 @@ pub(super) fn describe<S: ByteSource>(
     };
     record.name.push_str(&format!(" {name}"));
     if size != expected {
-        image.mach_o_dyld.pointer_fixups |= command != LC_DYLD_EXPORTS_TRIE;
+        let may_describe_rebases = command != LC_DYLD_EXPORTS_TRIE;
+        image.mach_o_dyld.pointer_fixups |= may_describe_rebases;
+        image.mach_o_dyld.rebase_descriptors_incomplete |= may_describe_rebases;
         record.status = StructureStatus::Unsupported;
         record.detail = format!(
             "Invalid {name} size {size}, expected {expected}; raw command remains available"
@@ -122,6 +125,10 @@ pub(super) fn describe<S: ByteSource>(
         if let Some(previous) = payloads.iter_mut().find(|previous| previous.kind == kind) {
             if command == LC_DYLD_EXPORTS_TRIE {
                 *previous = payload;
+            } else if kind != Kind::Exports
+                && (previous.offset, previous.length) != (payload.offset, payload.length)
+            {
+                image.mach_o_dyld.rebase_descriptors_incomplete = true;
             }
         } else {
             payloads.push(payload);

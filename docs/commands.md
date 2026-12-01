@@ -1559,15 +1559,20 @@ uses the current decoder profile. A relocation hit opens the validated source
 bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
-The destination is a unique file-backed preferred address. Backspace restores
-the preceding view and position. Malformed, overlapping, or capped relocation
-metadata produces an incomplete-scan notice when the search exhausts its scope.
-Dynamic loader state, sectionless ELF relocation tables, and general pointer
-tables are outside this scan's scope.
+The destination is a unique file-backed preferred address. On-demand ELF
+loader coverage includes DT_REL, DT_RELA, and DT_RELR in PT_DYNAMIC, including
+sectionless files. Mach-O covers classic pointer rebases and supported untagged,
+unauthenticated chained rebases. The record offset is the emitting opcode for
+classic rebases and the encoded word for chained rebases. Unresolved binds,
+runtime resolvers, and general pointer tables are outside the search's scope.
+Backspace restores the preceding view and position. Malformed, overlapping, or
+capped relocation metadata produces an incomplete-scan notice when the search
+exhausts its scope.
 
-[Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types)
-and the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
-define the recorded field and addend encodings.
+[Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
+the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),
+and [Apple's chained fixup layouts](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+define the recorded fields and addends.
 
 Parsed metadata is tied to the logical document generation. Edits, undo, discard,
 save, and slice changes cause fresh interpretation before use. A malformed

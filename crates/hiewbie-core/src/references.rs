@@ -1,6 +1,8 @@
 use crate::analysis::{Analysis, Interpretation};
 use crate::document::DocumentRevision;
-use crate::formats::{Endian, Executable, FileRange, VirtualAddress, u32_at, u64_at};
+use crate::formats::{
+    Endian, Executable, FileRange, RelocatedValue, VirtualAddress, u32_at, u64_at,
+};
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
     decode_reference_candidate, scan_references,
@@ -379,12 +381,14 @@ fn relocation_match(
         let Some(source) = bytes.get(offset..offset + length) else {
             continue;
         };
-        let value = entry.explicit.unwrap_or_else(|| {
-            VirtualAddress::new(match length {
+        let value = match entry.value {
+            RelocatedValue::Preferred(address) => address,
+            RelocatedValue::Stored => VirtualAddress::new(match length {
                 4 => u64::from(u32_at(source, 0, image.endian)),
                 _ => u64_at(source, 0, image.endian),
-            })
-        });
+            }),
+            RelocatedValue::RuntimeDependent => continue,
+        };
         if value == target {
             let mut backing = [0; 8];
             backing[..length].copy_from_slice(source);

@@ -3,7 +3,7 @@
 use super::{Layout, sections};
 use crate::ByteSource;
 use crate::formats::{
-    Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, Reader, StructureKind,
+    Endian, Executable, FormatError, MAX_ELF_STRUCTURE_READ_BYTES, Machine, Reader, StructureKind,
     StructureRecord, StructureStatus, u32_at, u64_at,
 };
 
@@ -22,6 +22,9 @@ pub(crate) const DT_RELSZ: u64 = 18;
 pub(crate) const DT_RELENT: u64 = 19;
 pub(crate) const DT_PLTREL: u64 = 20;
 pub(crate) const DT_JMPREL: u64 = 23;
+pub(crate) const DT_RELRSZ: u64 = 35;
+pub(crate) const DT_RELR: u64 = 36;
+pub(crate) const DT_RELRENT: u64 = 37;
 pub(crate) const DT_GNU_HASH: u64 = 0x6fff_fef5;
 pub(crate) const DT_VERSYM: u64 = 0x6fff_fff0;
 pub(crate) const DT_VERDEF: u64 = 0x6fff_fffc;
@@ -49,6 +52,9 @@ pub(crate) const fn name(kind: u64) -> &'static str {
         DT_RELENT => "DT_RELENT",
         DT_PLTREL => "DT_PLTREL",
         DT_JMPREL => "DT_JMPREL",
+        DT_RELRSZ => "DT_RELRSZ",
+        DT_RELR => "DT_RELR",
+        DT_RELRENT => "DT_RELRENT",
         DT_GNU_HASH => "DT_GNU_HASH",
         DT_VERSYM => "DT_VERSYM",
         DT_VERDEF => "DT_VERDEF",
@@ -57,6 +63,16 @@ pub(crate) const fn name(kind: u64) -> &'static str {
         DT_VERNEEDNUM => "DT_VERNEEDNUM",
         _ => "unknown",
     }
+}
+
+pub(crate) fn is_relative_pointer(machine: Machine, bits: u8, kind: u32) -> bool {
+    matches!(
+        (machine, bits, kind),
+        (Machine::X86, 32, 8)
+            | (Machine::X86_64, 32 | 64, 8)
+            | (Machine::Arm, 32, 23)
+            | (Machine::Aarch64, 64, 1027)
+    )
 }
 
 pub(super) fn word(bytes: &[u8], at: usize, width: usize, endian: Endian) -> u64 {

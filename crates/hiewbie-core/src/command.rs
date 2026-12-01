@@ -1038,6 +1038,11 @@ impl<S: ByteSource> Editor<S> {
                     "document or decode profile changed during reference search",
                 ));
             }
+            if budget != 0 {
+                self.analysis
+                    .load_reference_relocations(&mut self.document)
+                    .inspect_err(|_| self.references.cancel())?;
+            }
             let progress = scan
                 .step(&self.analysis, &mut self.document, budget)
                 .inspect_err(|_| self.references.cancel())?;

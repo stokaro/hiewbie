@@ -6,10 +6,12 @@ use std::collections::BTreeMap;
 use super::{Entry, SHN_ABS, SHN_COMMON, binding_name, read_entry, type_name, visibility_name};
 use crate::ByteSource;
 use crate::formats::elf::dynamic::{
-    DT_GNU_HASH, DT_HASH, DT_JMPREL, DT_NEEDED, DT_REL, DT_RELA, DT_STRSZ, DT_STRTAB, DT_SYMENT,
-    DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, DynamicTable, DynamicTag, name,
+    DT_GNU_HASH, DT_HASH, DT_JMPREL, DT_NEEDED, DT_REL, DT_RELA, DT_RELR, DT_STRSZ, DT_STRTAB,
+    DT_SYMENT, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, DynamicTable, DynamicTag, name,
 };
-use crate::formats::{Executable, FileRange, FormatError, Machine, VirtualAddress};
+use crate::formats::{
+    Executable, FileRange, FormatError, Machine, PointerRelocation, VirtualAddress,
+};
 use crate::symbols::{
     MAX_SYMBOLS, Reader, Symbol, SymbolDependency, SymbolKind, SymbolTable, SymbolTarget, u16_at,
     u32_at, u64_at,
@@ -74,6 +76,7 @@ impl Loader<'_> {
             DT_SYMTAB,
             DT_RELA,
             DT_REL,
+            DT_RELR,
             DT_JMPREL,
             DT_VERSYM,
             DT_VERDEF,
@@ -159,6 +162,39 @@ fn recover<S: ByteSource, T>(
             Ok(None)
         }
     }
+}
+
+pub(super) fn relocation_references<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    table: &DynamicTable,
+    compressed: &[(u64, u64)],
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    let mut loader = Loader {
+        image,
+        table,
+        tags: BTreeMap::new(),
+        compressed,
+        mapping_checks: Cell::new(0),
+    };
+    if loader.mapped(reader, table.address, table.length)? != table.offset {
+        return Err(reader.invalid(
+            "ELF PT_DYNAMIC load mapping disagrees with its file offset",
+            table.offset,
+        ));
+    }
+    for &tag in &table.tags {
+        if tag.kind != DT_NEEDED
+            && name(tag.kind) != "unknown"
+            && loader.tags.insert(tag.kind, tag).is_some()
+        {
+            return Err(reader.invalid(
+                "duplicate ELF dynamic tag for relocation search",
+                tag.offset,
+            ));
+        }
+    }
+    relocations::pointers(&loader, reader)
 }
 
 /// Return whether the loader inventory should replace section-backed DYNSYM.

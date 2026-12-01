@@ -132,14 +132,21 @@ impl FileRange {
     }
 }
 
-/// A pointer-sized relocation that can identify its preferred in-image VA.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RelocatedValue {
+    /// The logical source bytes encode a preferred address in the data order.
+    Stored,
+    Preferred(VirtualAddress),
+    /// A binding or resolver can rewrite the slot with a runtime-only address.
+    RuntimeDependent,
+}
+
+/// A pointer-sized relocation and its physical provenance.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PointerRelocation {
     pub source: FileRange,
     pub record: FileRange,
-    // ELF RELA supplies an explicit link-time value. Other supported records
-    // use the logical source bytes in the file's data order.
-    pub explicit: Option<VirtualAddress>,
+    pub value: RelocatedValue,
 }
 
 /// The image's machine declaration, not a selected decoder or host CPU.
@@ -754,7 +761,7 @@ pub fn inspect<S: ByteSource>(
     Ok(image)
 }
 
-fn finalize_pointer_relocations(relocations: &mut Vec<PointerRelocation>) -> bool {
+pub(crate) fn finalize_pointer_relocations(relocations: &mut Vec<PointerRelocation>) -> bool {
     relocations.sort_unstable_by_key(|r| (r.source.offset, r.source.len, r.record.offset));
     relocations.dedup();
     // Discard all candidates in an overlapping group. Applying multiple
@@ -762,6 +769,7 @@ fn finalize_pointer_relocations(relocations: &mut Vec<PointerRelocation>) -> boo
     let end_of = |r: &PointerRelocation| r.source.offset.get().saturating_add(r.source.len);
     let mut next = 0;
     let mut retained = 0;
+    let mut incomplete = false;
     while next < relocations.len() {
         let start = next;
         let mut end = end_of(&relocations[next]);
@@ -770,12 +778,19 @@ fn finalize_pointer_relocations(relocations: &mut Vec<PointerRelocation>) -> boo
             end = end.max(end_of(&relocations[next]));
             next += 1;
         }
-        if next == start + 1 {
-            relocations[retained] = relocations[start];
-            retained += 1;
+        let candidates = &relocations[start..next];
+        if let Some(first) = candidates
+            .iter()
+            .find(|r| r.value != RelocatedValue::RuntimeDependent)
+        {
+            if candidates.len() == 1 {
+                relocations[retained] = *first;
+                retained += 1;
+            } else {
+                incomplete = true;
+            }
         }
     }
-    let incomplete = retained < relocations.len();
     relocations.truncate(retained);
     incomplete
 }

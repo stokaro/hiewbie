@@ -27,7 +27,7 @@ pub(super) fn pointer_relocation(
         image.pointer_relocations.push(super::PointerRelocation {
             source,
             record,
-            explicit: None,
+            value: super::RelocatedValue::Stored,
         });
     }
 }

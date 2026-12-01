@@ -14,7 +14,8 @@ use crate::ByteSource;
 use crate::formats::compressed::LogicalLocation;
 use crate::formats::{
     Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, PointerRelocation, Reader,
-    StructureKind, StructureRecord, StructureStatus, VirtualAddress, u16_at, u32_at, u64_at,
+    RelocatedValue, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u16_at,
+    u32_at, u64_at,
 };
 
 #[derive(Clone, Copy)]
@@ -475,10 +476,7 @@ fn ordinary<S: ByteSource>(
         )?;
         if matches!(layout.file_type, 2 | 3)
             && symbol == 0
-            && matches!(
-                (layout.raw_machine, layout.bitness, kind),
-                (3, 32, 8) | (62, 32 | 64, 8) | (40, 32, 23) | (183, 64, 1027)
-            )
+            && super::dynamic::is_relative_pointer(image.machine, layout.bitness, kind)
             && logical_record.is_none()
             && let Some(source) = target
             && !tables.intersects_tls(offset, offset.saturating_add(source.len))
@@ -486,7 +484,9 @@ fn ordinary<S: ByteSource>(
             image.pointer_relocations.push(PointerRelocation {
                 source,
                 record,
-                explicit: raw_addend.map(VirtualAddress::new),
+                value: raw_addend.map_or(RelocatedValue::Stored, |address| {
+                    RelocatedValue::Preferred(VirtualAddress::new(address))
+                }),
             });
         }
         if logical_record.is_none() {
@@ -1040,7 +1040,7 @@ fn relr_record<S: ByteSource>(
         image.pointer_relocations.push(PointerRelocation {
             source,
             record,
-            explicit: None,
+            value: RelocatedValue::Stored,
         });
     }
     Ok(())
