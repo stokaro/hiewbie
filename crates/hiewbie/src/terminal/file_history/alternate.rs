@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
-use ratatui::widgets::Paragraph;
+use ratatui::text::Line;
 
 use crate::terminal::field::TextField;
-use crate::terminal::render::{PANEL, dialog_surface_layout, row};
+use crate::terminal::render::file_prompt_surface;
 use crate::terminal::{clipboard, escaped_text, is_control_char};
 
 pub(super) enum Action {
@@ -90,21 +90,19 @@ impl AlternateOpen {
     }
 
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) -> Rect {
-        let surface = dialog_surface_layout(frame, area, 70, 7, " Open path ", PANEL);
+        let footer = if let Some(error) = &self.error {
+            error.clone()
+        } else if self.uses_native_fallback && self.field.is_empty() {
+            "Enter opens the selected native path".into()
+        } else {
+            self.original
+                .parent()
+                .map_or_else(String::new, |path| escaped_text(&path.to_string_lossy()))
+        };
+        let surface = file_prompt_surface(frame, area, 70, Line::raw(footer).centered());
         let body = surface.content.inner(Margin::new(1, 0));
-        if body.height > 0 {
-            self.field.render(frame, row(body, 0), true, false);
-        }
-        if body.height > 1 {
-            let notice = self
-                .error
-                .as_deref()
-                .unwrap_or(if self.uses_native_fallback {
-                    "Leave the field empty to open the selected native path"
-                } else {
-                    "Enter opens  Esc cancels"
-                });
-            frame.render_widget(Paragraph::new(notice).style(PANEL), row(body, 1));
+        if !body.is_empty() {
+            self.field.render(frame, body, true, true);
         }
         surface.close
     }
@@ -126,4 +124,30 @@ fn alternate_open_preserves_a_native_name_that_cannot_fit_a_text_field() {
     input.paste(Ok("safe.bin\n"));
     assert!(input.field.is_empty());
     assert!(input.error.is_some());
+}
+
+#[cfg(test)]
+#[test]
+fn alternate_path_matches_the_short_history_field() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::style::Color;
+
+    let input = AlternateOpen::new(PathBuf::from("fixture").join("one.bin"));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal
+        .draw(|frame| {
+            input.render(frame, frame.area());
+        })
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(72, 10)].symbol(), "[");
+    assert_eq!(buffer[(7, 11)].symbol(), "╔");
+    assert_eq!(buffer[(72, 13)].symbol(), "╝");
+    assert_eq!(buffer[(9, 12)].symbol(), "f");
+    assert_eq!(buffer[(9, 12)].fg, Color::White);
+    assert_eq!(buffer[(9, 12)].bg, Color::Cyan);
+    assert_eq!(buffer[(25, 12)].symbol(), "░");
+    let footer: String = (8..72).map(|x| buffer[(x, 13)].symbol()).collect();
+    assert!(footer.contains("fixture"));
 }

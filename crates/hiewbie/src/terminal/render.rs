@@ -296,6 +296,7 @@ fn render_processing(frame: &mut Frame<'_>, area: Rect) {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
+        self.viewport_area = frame.area();
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
         self.capture_navigation_viewport();
@@ -1401,6 +1402,23 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
     .content
 }
 
+pub(super) fn file_prompt_surface(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    footer: Line<'_>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        5,
+        footer,
+        PANEL,
+        DialogFrame::FilePrompt,
+    )
+}
+
 pub(super) fn byte_chart_surface<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1446,6 +1464,7 @@ enum DialogFrame<'a> {
     LowerCenter,
     Base,
     BottomTitle,
+    FilePrompt,
     WithoutClose,
     TintedShadow,
     TextTable,
@@ -1524,12 +1543,16 @@ fn draw_dialog_at<'a>(
         DialogFrame::TintedShadow
             | DialogFrame::TextTable
             | DialogFrame::ByteChart(_)
+            | DialogFrame::FilePrompt
             | DialogFrame::Base
     ) {
         frame.render_widget(Clear, shadow);
     }
     let shadow_style = Style::new().bg(Color::Black);
-    let shadow_style = if matches!(frame_style, DialogFrame::TextTable | DialogFrame::Base) {
+    let shadow_style = if matches!(
+        frame_style,
+        DialogFrame::TextTable | DialogFrame::Base | DialogFrame::FilePrompt
+    ) {
         shadow_style.fg(Color::Cyan)
     } else {
         shadow_style
@@ -1573,7 +1596,7 @@ fn draw_dialog_at<'a>(
         .border_type(BorderType::Double)
         .style(style);
     let border = match frame_style {
-        DialogFrame::BottomTitle => border.title_bottom(title),
+        DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
         DialogFrame::ByteChart(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };

@@ -832,7 +832,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     program.write_bytes(program_data)
     for path, option, expected in (
         (raw, "/Oh=0", (b"00000000:", b"41 41")),
-        (raw, "/Ot=END", (b"00000020", b"Wrap")),
+        (raw, "/Ot=END", (b"00000000", b"Wrap", b"A" * 20)),
         (program, "/Oc=OEP", (b"40001000", b"jmps")),
     ):
         mtime = path.stat().st_mtime_ns
@@ -846,7 +846,8 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
             session.expect_file(program_data if path == program else raw_data, mtime_ns=mtime)
 
     newer = directory / "second.bin"
-    newer.write_bytes(b"C" * 64 + b"D")
+    lines = b"".join(f"LINE-{number}\r\n".encode() for number in range(41))
+    newer.write_bytes(lines)
     first_mtime, second_mtime = raw.stat().st_mtime_ns, newer.stat().st_mtime_ns
     with PtySession(binary, raw, "Apply startup to a file already opened through Files", read_only=True,
                     editor_options=("/Ot=END",), additional_files=(newer.name,)) as session:
@@ -854,18 +855,18 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(F10, "Open the Files mask", expect_output=b"Enter filter")
         session.send(PAGE_UP + b"second.bin\r", "Select a mask for the second file")
         session.send(DOWN, "Select the second file")
-        session.send(b"\r", "Open the second file through Files at zero", expect_output=b"CCCCCCCC")
+        session.send(b"\r", "Open the second file through Files at zero", expect_output=b"LINE-0")
         session.send(b"\x1b[20;5~", "Open the argument list with the current file selected",
                      expect_output=b"2 files")
         session.send(b"\r", "Select the same path through the argument list")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000040" not in session.output[before:]:
+        if b"LINE-18" not in session.output[before:] or b"00000098" not in session.output[before:]:
             session.fail("explicit argument selection did not apply startup to the active file")
         session.send(ESC, "Exit the Files and arguments session", expect_exit=True)
         session.finish()
         session.expect_file(raw_data, mtime_ns=first_mtime)
-        if newer.read_bytes() != b"C" * 64 + b"D" or newer.stat().st_mtime_ns != second_mtime:
+        if newer.read_bytes() != lines or newer.stat().st_mtime_ns != second_mtime:
             session.fail("explicit argument selection changed the active source")
 
     with PtySession(binary, raw, "Text at EOF for each argument", read_only=True, record=record,
@@ -874,17 +875,23 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(b"\x1b[24;5~", "Open the next argument at its own EOF", expect_output=b"second.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000040" not in session.output[before:]:
-            session.fail("the next argument did not reach its own EOF")
-        session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
+        if b"LINE-18" not in session.output[before:] or b"00000098" not in session.output[before:]:
+            session.fail("the next argument did not open on its last full Text page")
+        session.send(F4 + F2, "Switch from the last Text page to Hex")
         before = len(session.output)
         session.resize(WIDTH, HEIGHT)
+        frame = session.output[before:]
+        if b"00000090:" not in frame or b"00000000:" in frame:
+            session.fail("Hex did not start on the aligned row of the previous Text viewport")
+        session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
         if b"00000010" not in session.output[before:]:
             session.fail("the first argument did not recover its saved position")
         session.send(ESC, "Exit the argument session", expect_exit=True)
         session.finish()
         session.expect_file(raw_data, mtime_ns=first_mtime)
-        if newer.read_bytes() != b"C" * 64 + b"D" or newer.stat().st_mtime_ns != second_mtime:
+        if newer.read_bytes() != lines or newer.stat().st_mtime_ns != second_mtime:
             session.fail("startup or argument navigation changed the second source")
         return sanitized_events(session.events, str(directory.resolve()))
 
@@ -921,8 +928,12 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
         if b"eplacement-HERE" not in session.output[before:]:
             session.fail("ReLoad did not display the replacement contents")
         session.send(b"\x1b[21;3~", "Leave the current file and return to the last visit", expect_output=b"prior.bin")
-        session.send(b"\x1b[21;3~", "Leave the last file and open Files", expect_output=b">UP---DIR<")
-        session.send(ESC, "Cancel the now-empty session", expect_exit=True)
+        session.send(b"\x1b[21;3~", "Leave keeps the last file open", require_output=False)
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"prior.bin" not in session.output[before:] or b">UP---DIR<" in session.output[before:]:
+            session.fail("Leave changed the last open file")
+        session.send(F10, "Exit the last visit without changing its timestamp", expect_exit=True)
         session.finish()
         session.expect_file(b"replacement-HERE", mtime_ns=replacement_mtime)
         if moved.read_bytes() != b"reread-HERE!data" or prior.read_bytes() != b"prior-source-data":
@@ -986,9 +997,9 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(b"\x1b[24;5~", "Visit prior.bin", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the initial file")
         session.send(b"\x08" + DOWN, "Select the prior visit in History", expect_output=b"Mode  Offset")
-        session.send(b"\x1b[13;5u", "Open the alternate field with Ctrl+Enter", expect_output=b"Open path")
+        session.send(b"\x1b[13;5u", "Open the alternate field with Ctrl+Enter", expect_output="░".encode())
         session.send(ESC, "Cancel the alternate field and keep the selected visit")
-        session.send(F4, "Reopen the field with the legacy fallback", expect_output=b"Open path")
+        session.send(F4, "Reopen the field with the legacy fallback", expect_output="░".encode())
         session.send(CTRL_U + bracketed_paste(b"missing.bin") + b"\r", "Reject a missing alternate target", expect_output=b"Cannot open")
         session.send(CTRL_U + bracketed_paste(b"alternate.bin"), "Replace the invalid draft")
         session.send(b"\r", "Open the confirmed alternate file", expect_output=b"new target")
@@ -4676,7 +4687,7 @@ def main() -> int:
                     file_events = file_picker(binary, demo / "files", record=True)
             print("PASS: startup and F9 file picker, directory and mask, cancel, exact save to selected file")
             startup_modes(binary, root / "startup-modes")
-            print("PASS: /O startup modes, entry point, EOF, and per-argument position")
+            print("PASS: /O startup modes, entry point, last Text page, and retained Hex position")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             if options.record_history is None:
@@ -4686,7 +4697,7 @@ def main() -> int:
                     history_events = file_history(binary, demo / "history", record=True)
             print("PASS: command-line selection, history cycling, exact offset and mode restoration")
             file_lifecycle(binary, root / "file-lifecycle")
-            print("PASS: file reread, replacement reload, dirty guard, and leaving to History or Files")
+            print("PASS: file reread, replacement reload, dirty guard, and retaining the last visit")
             stored_file_paths(binary, root / "stored-file-paths")
             print("PASS: native Files root chooser, stored directories, and cancellation")
             history_alternate_and_file_information(binary, root / "history-alternate-info")

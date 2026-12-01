@@ -449,6 +449,7 @@ pub(super) struct ListPointer {
     rows: Rect,
     close: Rect,
     first: usize,
+    column_step: Option<u16>,
     pressed: Option<(ListTarget, Position)>,
     clicked: Option<(usize, Position, std::time::Instant)>,
 }
@@ -456,10 +457,20 @@ pub(super) struct ListPointer {
 impl ListPointer {
     pub(super) fn frame(&mut self, mut rows: Rect, first: usize, count: usize, close: Rect) {
         rows.height = usize::from(rows.height).min(count.saturating_sub(first)) as u16;
-        if (rows, first, close) != (self.rows, self.first, self.close) {
+        self.set_frame(rows, first, close, None);
+    }
+
+    pub(super) fn columns(&mut self, area: Rect, first: usize, close: Rect, step: u16) {
+        self.set_frame(area, first, close, Some(step));
+    }
+
+    fn set_frame(&mut self, area: Rect, first: usize, close: Rect, column_step: Option<u16>) {
+        if (area, first, close, column_step)
+            != (self.rows, self.first, self.close, self.column_step)
+        {
             self.reset();
         }
-        (self.rows, self.first, self.close) = (rows, first, close);
+        (self.rows, self.first, self.close, self.column_step) = (area, first, close, column_step);
     }
 
     pub(super) fn reset(&mut self) {
@@ -480,9 +491,10 @@ impl ListPointer {
         let target = if self.close.contains(at) {
             Some(ListTarget::Close)
         } else if self.rows.contains(at) {
-            Some(ListTarget::Row(
-                self.first + usize::from(at.y - self.rows.y),
-            ))
+            let index = self
+                .column_step
+                .map_or(at.y - self.rows.y, |step| (at.x - self.rows.x) / step);
+            Some(ListTarget::Row(self.first + usize::from(index)))
         } else {
             None
         };

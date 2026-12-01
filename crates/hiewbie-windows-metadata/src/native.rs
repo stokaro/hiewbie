@@ -1,7 +1,9 @@
 use crate::stream_info::{StreamInfo, parse};
 use std::{
+    ffi::OsString,
     fs::File,
     io,
+    os::windows::ffi::OsStringExt,
     os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
     ptr,
 };
@@ -15,7 +17,7 @@ use windows_sys::Win32::{
         BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_COMPRESSION_INFO,
         FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo,
         FileCompressionInfo, FileStreamInfo, GetFileInformationByHandleEx, GetLogicalDrives,
-        GetVolumeInformationByHandleW, ReOpenFile,
+        GetVolumeInformationByHandleW, QueryDosDeviceW, ReOpenFile,
     },
     System::{
         IO::DeviceIoControl,
@@ -37,6 +39,26 @@ pub fn logical_drive_mask() -> io::Result<u32> {
         return Err(io::Error::last_os_error());
     }
     Ok(mask)
+}
+
+/// Return the current native target of an assigned drive letter.
+pub fn drive_target(letter: u8) -> io::Result<OsString> {
+    if !letter.is_ascii_alphabetic() {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    let name = [u16::from(letter.to_ascii_uppercase()), u16::from(b':'), 0];
+    let mut buffer = vec![0_u16; 32_768];
+    // SAFETY: name is NUL terminated and buffer has room for the declared WCHAR count.
+    let length =
+        unsafe { QueryDosDeviceW(name.as_ptr(), buffer.as_mut_ptr(), buffer.len() as u32) };
+    if length == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let length = buffer[..length as usize]
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(length as usize);
+    Ok(OsString::from_wide(&buffer[..length]))
 }
 
 pub fn streams(handle: BorrowedHandle<'_>) -> io::Result<Vec<StreamInfo>> {

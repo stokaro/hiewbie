@@ -626,10 +626,12 @@ For example, select ReRead in Files Help when the terminal intercepts Alt+F4.
 Unavailable rows display their reason. Enter or Esc closes Help.
 `--read-only` applies to every file opened by the session.
 
-Alt+F1 or Alt+F2 opens the root chooser. Windows lists drive letters assigned
-by the host, including mapped drives. Unix exposes `/`, with mounted
-filesystems reached through their normal paths. Select a root with the arrow
-keys and Enter, or double-click it. Escape returns to the unchanged listing.
+Alt+F1 or Alt+F2 opens the root chooser. Windows lists the host's assigned
+drive letters, including mapped drives, and shows the selected drive's native
+target. Use Left or Right and Enter, type a drive letter, or double-click it.
+On Unix, the chooser exposes `/`. Select it with Enter or double-click it.
+Mounted filesystems are accessible through their normal paths. Escape returns
+to the unchanged listing.
 
 Ctrl+F1, Ctrl+F3, Ctrl+F5, and Ctrl+F7 store the current directory and selected
 name in slots 1 through 4. Ctrl+F2, Ctrl+F4, Ctrl+F6, and Ctrl+F8 restore the
@@ -665,8 +667,10 @@ all other history entries and unmarks the current one. The argument list is
 independent of History.
 File reads still use the native file adapter and the session's read-only setting.
 
-Ctrl+Enter opens an input with the selected History path. F4 opens the same
-input when a terminal sends Ctrl+Enter as Enter. Edit the path, then press
+Ctrl+Enter opens a shaded input with the selected History path and its
+parent directory in the bottom border. Windows VT can send LF for Ctrl+Enter,
+which History accepts through the same Ctrl+J action. F4 opens the same input
+on terminals that send Ctrl+Enter as plain Enter. Edit the path, then press
 Enter to open a regular file. Relative paths resolve from the selected file's
 directory. When a native name cannot be represented in the text field, the
 blank field opens its original native path. Escape returns to the selected
@@ -690,10 +694,9 @@ With no startup options, additional arguments also start in Text at zero.
 On-disk history, bookmarks, and other per-file analysis state remain separate
 compatibility work.
 
-`/Oh=0` starts in Hex at zero, `/Ot=END` starts in Text at the last byte,
+`/Oh=0` starts in Hex at zero, `/Ot=END` starts at the first row of the last Text page,
 and `/Oc=OEP` starts in Decode at the executable entry point. The letters
-and `END` and `OEP` keywords are case-insensitive. An empty file starts at
-zero with `END`. A numeric offset also accepts the existing address grammar.
+and `END` and `OEP` keywords are case-insensitive. A short or empty Text file starts at zero with `/Ot=END`. A numeric offset also accepts the existing address grammar.
 These options and `--mode text|hex|decode` require interactive viewing and an
 explicit file. Native `--offset`, `--entry`, and `--end` are mutually exclusive.
 A legacy `/O` option supplies both the mode and position, so it conflicts with
@@ -715,8 +718,8 @@ the saved position, the cursor moves to the last available byte. Both commands
 reset revision-dependent navigation and analysis state. A failed refresh keeps the current visit.
 Alt+F10 (Leave) closes the current file and returns to the last active visit.
 If the previous file cannot be opened, the current visit stays open. Leaving
-the last file opens Files, where Esc ends the session. Leaving keeps saved
-modification times as they are.
+the last file keeps it open. Use F9 to browse or F10 to quit. Leaving keeps
+saved modification times as they are.
 
 Finish an edit with F9 or discard it with Esc before using file lifecycle
 commands. Alt+F4 in Hex edit still opens the Qword value editor. If a terminal

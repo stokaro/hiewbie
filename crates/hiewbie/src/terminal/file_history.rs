@@ -13,7 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
-use crate::startup::FileStartup;
+use crate::startup::{FileStartup, InitialPosition};
 
 use super::EditorBackend;
 use super::help::{Help, HelpTopic};
@@ -177,8 +177,7 @@ impl FileSession {
         }
     }
 
-    /// Return true when the terminal should open Files for the last document.
-    pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) -> bool {
+    pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) {
         let current = active_path(ui).to_path_buf();
         let Some(previous) = self
             .recent
@@ -187,26 +186,12 @@ impl FileSession {
             .max_by_key(|visit| visit.activation)
             .map(|visit| visit.path.clone())
         else {
-            return true;
+            return;
         };
         match self.open_path(ui, &previous, true, None) {
             Ok(()) => self.recent.retain(|visit| visit.path != current),
             Err(error) => ui.notice(error),
         }
-        false
-    }
-
-    pub(super) fn open_after_close(
-        &mut self,
-        ui: &mut Ui<FileSource>,
-        source: FileSource,
-    ) -> Result<(), String> {
-        let current = active_path(ui).to_path_buf();
-        self.open_source(ui, source)?;
-        if active_path(ui) != current {
-            self.recent.retain(|visit| visit.path != current);
-        }
-        Ok(())
     }
 
     fn open_path(
@@ -286,6 +271,9 @@ impl FileSession {
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
+        if apply_startup && self.startup.position == InitialPosition::TextEnd {
+            next.start_at_last_text_page(ui.viewport_area);
+        }
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);
         next.screen_history = std::mem::take(&mut ui.screen_history);
@@ -634,11 +622,13 @@ impl List {
             }
             return ListAction::Continue;
         }
+        // Windows VT can encode Ctrl+Enter as the same LF it sends for Ctrl+J.
         if self.kind == ListKind::Recent
-            && matches!(
-                (key.code, key.modifiers),
-                (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
-            )
+            && (is_control_char(key, 'j')
+                || matches!(
+                    (key.code, key.modifiers),
+                    (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
+                ))
             && let Some(entry) = files.recent.get(self.selected)
         {
             self.alternate = Some(alternate::AlternateOpen::new(entry.path.clone()));

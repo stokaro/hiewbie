@@ -54,6 +54,21 @@ fn alternate_open_preserves_the_list_and_uses_the_checked_open_path() {
     assert!(list.alternate.is_none());
     assert_eq!(list.selected, selected);
 
+    assert!(matches!(
+        list.key(
+            &mut files,
+            &current,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL)
+        ),
+        ListAction::Continue
+    ));
+    assert!(list.alternate.is_some());
+    list.key(
+        &mut files,
+        &current,
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+    );
+
     list.key(
         &mut files,
         &current,
@@ -163,7 +178,7 @@ fn close_uses_the_previous_active_file_and_retains_current_on_failure() {
     files.advance(&mut ui, FileNavigation::NextRecent);
     assert_eq!(active_path(&ui), first);
     fs::remove_file(&second).unwrap();
-    assert!(!files.close(&mut ui));
+    files.close(&mut ui);
     assert_eq!(active_path(&ui), first);
     assert!(ui.message.contains("Cannot open"));
     assert_eq!(ui.editor.cursor(), FileOffset::new(3));
@@ -171,11 +186,12 @@ fn close_uses_the_previous_active_file_and_retains_current_on_failure() {
     assert_eq!(files.recent.len(), 2);
 
     fs::write(&second, b"67890").unwrap();
-    assert!(!files.close(&mut ui));
+    files.close(&mut ui);
     assert_eq!(active_path(&ui), second);
     assert_eq!(files.argument_index, Some(1));
     assert_eq!(files.recent.len(), 1);
-    assert!(files.close(&mut ui));
+    files.close(&mut ui);
+    assert_eq!(files.recent.len(), 1);
     assert_eq!(fs::read(first).unwrap(), b"12345");
 }
 

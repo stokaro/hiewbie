@@ -71,12 +71,13 @@ fn filesystem_root_choice_is_modal_and_uses_the_host_namespace() {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>();
-    let title = if cfg!(windows) {
-        "Select drive"
+    if cfg!(windows) {
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(6, 11)].symbol(), "╔");
+        assert_eq!(buffer[(73, 11)].symbol(), "╗");
     } else {
-        "Select root"
-    };
-    assert!(frame.contains(title), "{frame}");
+        assert!(frame.contains("Select root"), "{frame}");
+    }
     press(&mut picker, KeyCode::Esc);
     assert!(picker.roots.is_none());
     assert_eq!(picker.directory, root.path());

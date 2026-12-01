@@ -359,7 +359,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         }
                         set_once(
                             &mut legacy_start,
-                            (legacy_mode, InitialPosition::from_legacy(value)),
+                            (
+                                legacy_mode,
+                                InitialPosition::from_legacy(legacy_mode, value),
+                            ),
                             "/O startup option",
                         )?;
                         continue;
@@ -1352,7 +1355,7 @@ mod tests {
             (
                 vec!["/oT=end", "one.bin", "two.bin"],
                 ViewMode::Text,
-                InitialPosition::End,
+                InitialPosition::TextEnd,
             ),
             (
                 vec!["/OC=Oep", "one.bin", "two.bin"],

@@ -22,14 +22,18 @@ pub(crate) enum InitialPosition {
     Offset(String),
     Entry,
     End,
+    TextEnd,
 }
 
 impl InitialPosition {
-    pub(crate) fn from_legacy(value: &str) -> Self {
+    pub(crate) fn from_legacy(mode: ViewMode, value: &str) -> Self {
         if value.eq_ignore_ascii_case("OEP") {
             Self::Entry
         } else if value.eq_ignore_ascii_case("END") {
-            Self::End
+            match mode {
+                ViewMode::Text => Self::TextEnd,
+                _ => Self::End,
+            }
         } else {
             Self::Offset(value.into())
         }
@@ -70,7 +74,7 @@ impl FileStartup {
 
     fn apply_position_and_mode<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         match &self.position {
-            InitialPosition::Default => {}
+            InitialPosition::Default | InitialPosition::TextEnd => {}
             InitialPosition::Entry => {
                 editor
                     .dispatch(Command::GotoEntry)

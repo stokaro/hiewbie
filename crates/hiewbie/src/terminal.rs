@@ -72,8 +72,9 @@ use ratatui::Terminal;
 use ratatui::backend::Backend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::layout::Rect;
 
-use crate::startup::FileStartup;
+use crate::startup::{FileStartup, InitialPosition};
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use backend::EditorBackend;
@@ -224,6 +225,9 @@ fn run_session(
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
+    if startup.position == InitialPosition::TextEnd {
+        ui.start_at_last_text_page(terminal.size()?.into());
+    }
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)
@@ -573,16 +577,7 @@ fn run_session(
             }
             UiAction::NavigateFile(FileNavigation::Close) => {
                 ui.clear_held_modifiers();
-                if files.close(&mut ui) {
-                    match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
-                        BrowseOutcome::Open(source) => {
-                            if let Err(error) = files.open_after_close(&mut ui, source) {
-                                ui.notice(error);
-                            }
-                        }
-                        BrowseOutcome::Close | BrowseOutcome::History => break,
-                    }
-                }
+                files.close(&mut ui);
             }
             UiAction::NavigateFile(navigation) => {
                 let list = match navigation {
@@ -1109,6 +1104,7 @@ struct Ui<S: ByteSource> {
     hex_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
+    viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
     code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
@@ -1189,6 +1185,7 @@ impl<S: ByteSource> Ui<S> {
             hex_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
+            viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
@@ -1346,6 +1343,9 @@ impl<S: ByteSource> Ui<S> {
             Effect::None => {
                 if previous_mode != self.editor.mode() {
                     self.hex_unaligned = false;
+                    if previous_mode == ViewMode::Text && self.editor.mode() == ViewMode::Hex {
+                        self.top = self.text.top(self.editor.cursor().get());
+                    }
                 }
                 if self.editor.document().len() != previous_len {
                     self.reset_structural_view();

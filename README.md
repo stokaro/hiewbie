@@ -57,8 +57,8 @@ starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
 Use `hiewbie /Oh=0 file.bin`, `hiewbie /Ot=END file.txt`, or
-`hiewbie /Oc=OEP program.exe` to open Hex at offset zero, Text at the last
-byte, or Decode at the executable entry point. The native options are
+`hiewbie /Oc=OEP program.exe` to open Hex at offset zero, Text on the last
+full page, or Decode at the executable entry point. The native options are
 `--mode text|hex|decode` and one of `--offset`, `--end`, or `--entry`.
 
 The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.

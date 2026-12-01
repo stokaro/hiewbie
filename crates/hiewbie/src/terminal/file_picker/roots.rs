@@ -10,7 +10,9 @@ use ratatui::widgets::Paragraph;
 
 use crate::terminal::escaped_text;
 use crate::terminal::mouse::{ListGesture, ListPointer};
-use crate::terminal::render::{FOCUSED_ROW, HEADER, dialog_surface_layout};
+use crate::terminal::render::{
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, file_prompt_surface,
+};
 
 #[cfg(unix)]
 fn host_roots() -> io::Result<Vec<PathBuf>> {
@@ -59,6 +61,8 @@ pub(super) enum Selection {
 
 pub(super) struct Chooser {
     roots: Vec<PathBuf>,
+    drive_letters: bool,
+    drive_targets: Vec<String>,
     selected: usize,
     first: usize,
     rows: usize,
@@ -73,7 +77,9 @@ impl Chooser {
             .position(|root| contains_root(root, current))
             .unwrap_or(0);
         Ok(Self {
+            drive_targets: drive_targets(&roots),
             roots,
+            drive_letters: cfg!(windows),
             selected,
             first: 0,
             rows: 1,
@@ -90,6 +96,17 @@ impl Chooser {
         if crate::terminal::is_control_char(key, 'c') {
             return Selection::Cancel;
         }
+        if self.drive_letters
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && let KeyCode::Char(letter) = key.code
+            && let Some(index) = self
+                .roots
+                .iter()
+                .position(|path| drive_letter(path) == letter.to_ascii_uppercase())
+        {
+            self.selected = index;
+            return self.open_selected();
+        }
         if !key.modifiers.is_empty() {
             return Selection::Continue;
         }
@@ -97,8 +114,10 @@ impl Chooser {
         match key.code {
             KeyCode::Esc => return Selection::Cancel,
             KeyCode::Enter => return self.open_selected(),
-            KeyCode::Up => self.selected = self.selected.saturating_sub(1),
-            KeyCode::Down => self.selected = (self.selected + 1).min(last),
+            KeyCode::Left if self.drive_letters => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Right if self.drive_letters => self.selected = (self.selected + 1).min(last),
+            KeyCode::Up if !self.drive_letters => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Down if !self.drive_letters => self.selected = (self.selected + 1).min(last),
             KeyCode::Home => self.selected = 0,
             KeyCode::End => self.selected = last,
             KeyCode::PageUp => self.selected = self.selected.saturating_sub(self.rows),
@@ -123,7 +142,12 @@ impl Chooser {
                 return Some(self.open_selected());
             }
             ListGesture::Scroll(down) => {
-                let code = if down { KeyCode::Down } else { KeyCode::Up };
+                let code = match (self.drive_letters, down) {
+                    (true, true) => KeyCode::Right,
+                    (true, false) => KeyCode::Left,
+                    (false, true) => KeyCode::Down,
+                    (false, false) => KeyCode::Up,
+                };
                 return Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)));
             }
             ListGesture::Close => return Some(Selection::Cancel),
@@ -132,14 +156,19 @@ impl Chooser {
     }
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
-        let title = if cfg!(windows) {
-            "Select drive"
-        } else {
-            "Select root"
-        };
+        if self.drive_letters {
+            self.render_drives(frame, area);
+            return;
+        }
         let height = (self.roots.len() as u16 + 4).min(area.height.saturating_sub(2));
-        let surface =
-            dialog_surface_layout(frame, area, 26, height, Line::raw(title).centered(), HEADER);
+        let surface = dialog_surface_layout(
+            frame,
+            area,
+            26,
+            height,
+            Line::raw("Select root").centered(),
+            HEADER,
+        );
         let body = surface.content.inner(Margin::new(1, 0));
         self.rows = usize::from(body.height).max(1);
         self.first = self
@@ -170,6 +199,81 @@ impl Chooser {
             );
         }
     }
+
+    fn render_drives(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let surface = file_prompt_surface(frame, area, 72, Line::default());
+        let body = surface.content;
+        let capacity = usize::from(body.width.saturating_sub(2).div_ceil(2));
+        let count = self.roots.len().min(capacity);
+        self.rows = count.max(1);
+        if count == 0 || body.is_empty() {
+            self.pointer.columns(Rect::default(), 0, surface.close, 2);
+            return;
+        }
+        self.first = self
+            .first
+            .clamp(self.selected.saturating_sub(count - 1), self.selected)
+            .min(self.roots.len() - count);
+        if let Some(target) = self.drive_targets.get(self.selected)
+            && body.bottom() + 1 < area.bottom().saturating_sub(1)
+        {
+            frame.render_widget(
+                Paragraph::new(target.as_str()).centered().style(PANEL),
+                Rect::new(body.x, body.bottom() + 1, body.width, 1),
+            );
+        }
+        let width = count as u16 * 2 - 1;
+        let start = body.x + (body.width - width) / 2;
+        self.pointer.columns(
+            Rect::new(start, body.y, width, 1),
+            self.first,
+            surface.close,
+            2,
+        );
+        for (index, path) in self.roots.iter().enumerate().skip(self.first).take(count) {
+            let letter = drive_letter(path);
+            let x = start + (index - self.first) as u16 * 2;
+            if index == self.selected {
+                frame.render_widget(
+                    Paragraph::new(format!(" {letter} ")).style(ACTIVE_SEARCH_FIELD),
+                    Rect::new(x - 1, body.y, 3, 1),
+                );
+            } else {
+                frame.render_widget(
+                    Paragraph::new(letter.to_string()),
+                    Rect::new(x, body.y, 1, 1),
+                );
+            }
+        }
+    }
+}
+
+fn drive_letter(path: &Path) -> char {
+    char::from(path.as_os_str().as_encoded_bytes()[0])
+}
+
+#[cfg(windows)]
+fn drive_targets(roots: &[PathBuf]) -> Vec<String> {
+    roots
+        .iter()
+        .map(|path| {
+            let Ok(mapping) = hiewbie_windows_metadata::drive_target(drive_letter(path) as u8)
+            else {
+                return String::new();
+            };
+            let mapping = mapping.to_string_lossy();
+            let target = mapping
+                .strip_prefix(r"\Device\")
+                .or_else(|| mapping.strip_prefix(r"\??\"))
+                .unwrap_or(&mapping);
+            escaped_text(target)
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+fn drive_targets(_: &[PathBuf]) -> Vec<String> {
+    Vec::new()
 }
 
 #[cfg(test)]
@@ -183,5 +287,70 @@ mod tests {
             [PathBuf::from("C:\\"), PathBuf::from("Z:\\")]
         );
         assert!(drive_roots(0).is_empty());
+    }
+
+    #[test]
+    fn drive_popup_matches_the_three_letter_reference_and_mouse_targets() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        use ratatui::style::Color;
+
+        let mut chooser = Chooser {
+            roots: drive_roots((1 << 2) | (1 << 13) | (1 << 23)),
+            drive_letters: true,
+            drive_targets: vec!["Volume".into(), "Mapped N".into(), "Mapped X".into()],
+            selected: 0,
+            first: 0,
+            rows: 1,
+            pointer: ListPointer::default(),
+        };
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        let press =
+            |chooser: &mut Chooser, code| chooser.key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut chooser, KeyCode::Right);
+        press(&mut chooser, KeyCode::Up);
+        terminal
+            .draw(|frame| chooser.render(frame, frame.area()))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(73, 10)].symbol(), "[");
+        assert_eq!(buffer[(6, 11)].symbol(), "╔");
+        assert_eq!(buffer[(73, 13)].symbol(), "╝");
+        assert_eq!(buffer[(37, 12)].symbol(), "C");
+        assert_eq!(buffer[(39, 12)].symbol(), "N");
+        assert_eq!(buffer[(41, 12)].symbol(), "X");
+        assert_eq!(buffer[(37, 12)].bg, Color::Gray);
+        let caption: String = (7..73).map(|x| buffer[(x, 14)].symbol()).collect();
+        assert_eq!(caption.trim(), "Mapped N");
+        for col in 38..41 {
+            assert_eq!(buffer[(col, 12)].fg, Color::White);
+            assert_eq!(buffer[(col, 12)].bg, Color::Cyan);
+        }
+
+        let event = |kind| MouseEvent {
+            kind,
+            column: 41,
+            row: 12,
+            modifiers: KeyModifiers::NONE,
+        };
+        let now = Instant::now();
+        for _ in 0..2 {
+            assert!(matches!(
+                chooser.mouse(event(MouseEventKind::Down(MouseButton::Left)), now),
+                Some(Selection::Continue)
+            ));
+            if let Some(Selection::Open(path)) =
+                chooser.mouse(event(MouseEventKind::Up(MouseButton::Left)), now)
+            {
+                assert_eq!(path, Path::new("X:\\"));
+                assert!(matches!(
+                    press(&mut chooser, KeyCode::Char('n')),
+                    Selection::Open(path) if path == Path::new("N:\\")
+                ));
+                return;
+            }
+        }
+        panic!("double click did not open the selected drive");
     }
 }

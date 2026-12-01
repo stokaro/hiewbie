@@ -790,6 +790,11 @@ impl<S: ByteSource> Ui<S> {
         self.prepare_text_options();
     }
 
+    pub(super) fn start_at_last_text_page(&mut self, area: Rect) {
+        self.prepare_text(area);
+        self.text_end();
+    }
+
     pub(super) fn restore_text_viewport(&mut self, viewport: TextViewport) {
         let mut options = self.text_options();
         options.line_feed_override = viewport.line_feed_override;

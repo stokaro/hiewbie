@@ -654,6 +654,15 @@ full paths. F5 places a bullet before the mode, and Tab then cycles the
 marked entries. Without marks, Tab walks all visited files and wraps
 without reordering the list. Choosing a visited file restores its view and
 position. F8 removes the highlighted inactive row and leaves the file intact.
+The registered replay confirmed that Ctrl+F5 marks both visited files,
+Alt+F5 removes those marks, and Ctrl+F8 then keeps only the active visit.
+
+Ctrl+Enter in the registered Windows replay opened a 70×5 gray alternate-path
+field, with the selected visit prefilled, its directory in the lower border,
+and Escape returning to History. The physical Enter key carried LF with Ctrl
+held. A plain Enter record with CR opened the selected file at its stored
+offset. Windows VT converts the LF press to Ctrl+J. Hiewbie accepts it as
+Ctrl+Enter in History and also accepts the directly reported chord.
 
 Ctrl+F9 presents a separate compact menu of the names as passed on the
 command line. Its footer counts the arguments. Ctrl+F11 and Ctrl+F12
@@ -1162,26 +1171,33 @@ The supplied profile has `KbdFlush=On`, which discards buffered typeahead before
 reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
-The `startup_modes` PTY scenario verifies hiewbie's `/Oh=0`, `/Ot=END`,
-`/Oc=OEP`, and argument view restoration using generated files. It also opens
-the same path first through Files and then from the argument list to verify
-that the explicit startup position applies on the second route. The original
-startup modes, conflict precedence, and subsequent-argument position remain
-unobserved in a matched HIEW 8.63 runtime scenario. The public Hiew32 demo
-showed command-line usage when launched with these `/O` arguments, so it
-provided no startup-position evidence.
+The registered 80×25 Windows replay opened Hex at zero with `/Oh=0` and
+the PE32+ entry point with `/Oc=OEP`. On 41 generated CRLF lines,
+`/Ot=END` opened on line 18 at byte `98` hexadecimal and displayed through
+line 40. Changing to Hex kept byte `98` selected. Hiewbie uses the same
+last-page layout and checks its first argument activation through Files and
+the argument list in the native PTY. Original conflict precedence and
+per-argument startup with nonzero positions remain open.
 
-The original Help distinguishes Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10
-Leave. Hiewbie's candidate policy preserves the view position on successful
-refresh, requires explicit ReLoad for a replaced path identity, and refuses
-lifecycle commands in an edit transaction. The matching original runtime
-behavior with changed files and edit state remains open.
+Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10 Leave were replayed on two
+generated Hex files. ReRead and ReLoad each adopted an in-place byte change
+and kept the position at offset two. Leave returned from the second file at
+offset four to the previous file at offset two. A second Leave kept that
+last file open. Hiewbie additionally distinguishes replacement identity from
+in-place edits and guards all three commands during edit transactions.
+Original behavior with a replaced file and pending edits remains open.
 
-The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection.
-Four pairs of Ctrl function keys store and recall directories. Hiewbie uses
-assigned Windows drive letters or the Unix filesystem root, and retains each
-stored path and selected native name for the current session. The original
-drive chooser cells and path recall across sessions remain unobserved.
+The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection
+and documents four pairs of Ctrl function keys for directory slots. In the
+registered 80×25 Windows replay, Alt+F1 opened a titleless gray 72×5 popup.
+The three assigned letters C, N, and X occupied one row. Left and Right
+moved the highlight without wrapping. Enter opened the selected root, and
+typing N opened that root immediately. The lower margin showed the native
+device target or mapped directory. In six paired frames, hiewbie matched
+all 1,728 cells covering the frame and active letter. Both programs opened
+the assigned directory through a direct letter and through Enter. Hiewbie
+exposes the Unix filesystem root on Unix. Original stored-path
+persistence across sessions remains unobserved.
 
 The original `[HistoryFiles]` Help assigns Ctrl+Enter to an alternate input
 for the selected entry. The candidate opens an editable path and preserves the
