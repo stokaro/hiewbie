@@ -1513,6 +1513,9 @@ including mixed 16- and 32-bit instructions. After a jump, it can recover the
 context from a known instruction start up to 18 contiguous bytes earlier. If
 the context cannot be recovered, the first decoded row is marked `IT?`.
 The headless report spells out `Thumb IT context unknown`.
+A PC-writing instruction in a nonfinal slot is rejected. `CPS` and `SETEND`
+are rejected in any slot. A stack, register, or indexed table branch without a
+proven destination reports that runtime state is required.
 Start at the IT instruction and decode forward to see its conditions. Byte
 edits, profile changes, and resynchronization invalidate remembered context.
 For ARM and Thumb, inferred order uses the selected image's data byte order.

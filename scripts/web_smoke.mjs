@@ -527,6 +527,30 @@ try {
     assert.deepEqual(await readFile(armFixture), armBytes);
     console.log("PASS: Chromium opened an ARM literal slot and followed and returned from its Thumb target.");
 
+    const thumbPcFixture = join(directory, "thumb-pc-writes.bin");
+    // ITT EQ with POP {pc} in its first slot, then IT EQ with a final TBB.
+    const thumbPcBytes = Buffer.from("04BF00BD013708BFDFE802F008BF62B60137", "hex");
+    await writeFile(thumbPcFixture, thumbPcBytes);
+    await selectFile("#file", thumbPcFixture);
+    await poll("the Thumb PC fixture", async () => (await text("#filename")) === "thumb-pc-writes.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Decode");
+    await poll("Thumb IT branch restrictions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "branch before the final instruction of a Thumb IT block",
+            "IT? adds r7",
+            "tbbeq [pc, r2]",
+            "not permitted in a Thumb IT block",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    await runNamed("navigate.goto", '{"offset":8}');
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("requires runtime register state");
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(thumbPcFixture), thumbPcBytes);
+    console.log("PASS: Chromium enforced Thumb IT branch restrictions and kept a table branch unresolved.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

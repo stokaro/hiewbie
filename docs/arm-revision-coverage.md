@@ -47,3 +47,27 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 #0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
+
+## PC writes and Thumb IT
+
+Decode treats register branches, register-list loads into PC, data-processing
+writes to PC, exception returns, and table branches as control flow. A
+destination that depends on runtime state remains unresolved. Reference
+analysis uses the same instruction boundaries and IT rules.
+
+An otherwise permitted Thumb instruction that writes PC belongs in the final IT slot.
+`CPS` and `SETEND` are prohibited in every slot. A rejected row keeps its
+original bytes, emits no destination, and clears the known condition for the
+next row. The TBB and TBH checks enforce the Armv7 fixed bits and register
+constraints. The table index still requires a runtime register value when
+the base is PC.
+[Armv7 ITSTATE](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=52) ·
+[Armv7 TBB and TBH](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=737) ·
+[Armv7 CPS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1964) ·
+[Armv7 SETEND](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=605)
+
+The [PC-write fixture](../tests/fixtures/arm-pc-write.tsv) includes LLVM MC
+encodings, ordinary instructions that read PC, and reserved table-branch
+neighbors. Native and WASM replay exercise little-endian and BE32 storage,
+both IT positions, and failed branch navigation with an unchanged cursor
+and history.

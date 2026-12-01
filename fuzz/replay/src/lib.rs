@@ -11,6 +11,8 @@ mod source;
 
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
+#[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
+mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
 mod x86_decode_conformance;
 
@@ -73,6 +75,7 @@ pub fn replay(target: Target) -> usize {
             + x86_decode_conformance::check_branch_widths()
             + aarch64_decode_conformance::check_versioned_corpus()
             + aarch64_decode_conformance::check_pc_relative_corpus()
+            + arm_pc_write_conformance::check()
     } else {
         0
     };

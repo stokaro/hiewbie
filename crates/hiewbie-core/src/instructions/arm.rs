@@ -174,20 +174,24 @@ fn decode_arm_inner(
     {
         return revision_rejected(&bytes[..length], address, revision);
     }
+    if matches!(decoded.opcode, armv7::Opcode::TBB | armv7::Opcode::TBH)
+        && !valid_thumb_table_branch(&input[..length])
+    {
+        return instruction(
+            &bytes[..length],
+            address,
+            "invalid Thumb table branch encoding or operands".into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
+    }
     let branch = if mode == DecodeMode::Arm {
         arm_branch(&decoded, input, address)
     } else {
         thumb_branch(&decoded, input, address)
     };
     let operand = arm32_address_operand(&input[..length], address, mode);
-    let load_pc = decoded.opcode == armv7::Opcode::LDR
-        && decoded.operands[0] == armv7::Operand::Reg(armv7::Reg::from_u8(15));
-    let indirect = branch.is_none()
-        && (load_pc
-            || matches!(
-                decoded.opcode,
-                armv7::Opcode::BX | armv7::Opcode::BXJ | armv7::Opcode::BLX
-            ));
+    let indirect = branch.is_none() && arm32_writes_pc(&decoded);
     if let Some(state) = thumb_it
         && let Err(reason) = apply_thumb_it(
             state,
@@ -225,6 +229,35 @@ fn decode_arm_inner(
     row.address_operand = operand;
     row.indirect_branch = indirect;
     row
+}
+
+fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
+    use armv7::{Opcode::*, Operand, Reg};
+
+    match decoded.opcode {
+        BX | BXJ | BLX | TBB | TBH | RFE(..) | ERET => true,
+        POP | LDM(..) => decoded
+            .operands
+            .iter()
+            .any(|operand| matches!(operand, Operand::RegList(mask) if mask & 0x8000 != 0)),
+        LDR | AND | EOR | SUB | RSB | ADD | ADC | SBC | RSC | ORR | MOV | BIC | MVN | LSL | LSR
+        | ASR | RRX | ROR => decoded.operands[0] == Operand::Reg(Reg::from_u8(15)),
+        _ => false,
+    }
+}
+
+fn valid_thumb_table_branch(input: &[u8]) -> bool {
+    let [a, b, c, d] = input else {
+        return false;
+    };
+    let first = u16::from_le_bytes([*a, *b]);
+    let second = u16::from_le_bytes([*c, *d]);
+    // The backend leaves some fixed bits and ARMv7 register restrictions
+    // unchecked for TBB and TBH. The table base may be PC, but not SP.
+    first & 0xfff0 == 0xe8d0
+        && second & 0xffe0 == 0xf000
+        && first & 15 != 13
+        && !matches!(second & 15, 13 | 15)
 }
 
 // ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
@@ -356,6 +389,12 @@ fn apply_thumb_it(
     let Some(active) = active else {
         return Ok(());
     };
+    if matches!(
+        decoded.opcode,
+        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND
+    ) {
+        return Err("instruction is not permitted in a Thumb IT block");
+    }
     if decoded.condition != ConditionCode::AL
         || matches!(decoded.opcode, Opcode::CBZ | Opcode::CBNZ)
     {

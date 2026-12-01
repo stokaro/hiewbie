@@ -369,6 +369,10 @@ and checks the complete minimum destination instruction span and any
 automatic ARM mapping-symbol boundary. This works for explicitly interpreted
 raw files and static ARM ELF32 executables. A loader-dependent value remains
 unresolved while the checked slot stays available for inspection.
+The ARM/Thumb decoder classifies PC writes through register operations,
+multiple loads, table branches, and exception returns as control flow. The
+same classification limits those instructions to the final Thumb IT slot
+and leaves runtime destinations unresolved.
 [Arm interworking instructions](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/branch-and-call-sequences-explained)
 
 The instruction reference scan runs on demand against the same logical bytes, selected
