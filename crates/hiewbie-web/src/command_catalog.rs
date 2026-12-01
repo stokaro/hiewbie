@@ -113,6 +113,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.symbol"
         | "navigate.symbol-record"
         | "navigate.structure-target"
+        | "navigate.structure-decode"
         | "navigate.structure-record"
         | "analysis.select-slice"
         | "analysis.set-architecture"
