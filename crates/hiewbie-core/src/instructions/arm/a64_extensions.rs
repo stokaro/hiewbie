@@ -89,6 +89,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
         .or_else(|| super::a64_sve_indexed::decode(word))
         .or_else(|| super::a64_sve_memory::decode(word))
+        .or_else(|| super::a64_sme::decode(word))
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];

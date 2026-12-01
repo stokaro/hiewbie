@@ -50,7 +50,8 @@ and architecture-revision filtering remain separate work.
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
 | SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
-| SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
+| SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
+| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
 reports an unimplemented encoding class, the status is `Unsupported`
@@ -200,6 +201,31 @@ fields in the two major groups and used three pairs of vector registers.
 The shared portable replay exercises the fixture and the browser viewport
 checks representative floating-point, complex, widening, BF16, and dot
 product instructions.
+
+## SME matrix and streaming-length instructions
+
+The predicated outer products display the tile width, both source-vector
+widths, and both predicates independently. The decoded forms include
+floating-point, BF16, binary, signed, unsigned, and mixed-signedness
+arithmetic. The decoder rejects unallocated tile numbers and FP8 subtract
+selectors. `ADDHA` and `ADDVA` name the row or column direction and retain
+both predicates. [Arm SME instruction guide](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/arm-scalable-matrix-extension-introduction-p2)
+
+Tile moves and predicated loads and stores show the horizontal or vertical
+slice, W12–W15 selector, and immediate element from byte through quadword.
+`LDR` and `STR` show the ZA array-vector number and its vector-length-scaled
+memory displacement. All these memory operands depend on runtime state.
+`ZERO` uses the architectural tile aliases. `RDSVL`, `ADDSVL`, and
+`ADDSPL` retain the signed six-bit multiplier and distinguish SP from
+the zero-register encoding.
+
+The [matrix fixture](../tests/fixtures/aarch64-sme.tsv) contains 216
+LLVM MC 23.1.6 encodings and 12 reserved words. Its header records the
+assembly flags. The shared corpus verifies the instruction bytes,
+decoded operands, and truncation at each short length. A sweep of 107,456
+words through the native CLI matched 21,938 in-scope instructions against
+LLVM objdump with the same flags. It covers all ZERO masks and varies
+tile numbers, reserved selectors, predicates, sizes, and register indices.
 
 ## Reproduce the corpus
 

@@ -18,6 +18,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
+        .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
     {
         if row.starts_with('#') {
@@ -58,6 +59,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-gather-scatter"
                 | "sve-prefetch-non-temporal"
                 | "sve-indexed"
+                | "sme-matrix"
                 | "pauth-boundaries"
         ) {
             for length in 1..4 {

@@ -481,6 +481,31 @@ try {
     assert.deepEqual(await readFile(sveFixture), sveBytes);
     console.log("PASS: Chromium decoded SVE and SVE2 scalable-vector memory and indexed arithmetic.");
 
+    const smeFixture = join(directory, "sme-matrix.bin");
+    const smeBytes = Buffer.from(
+        "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
+        "hex",
+    );
+    await writeFile(smeFixture, smeBytes);
+    await selectFile("#file", smeFixture);
+    await poll("the SME fixture", async () => (await text("#filename")) === "sme-matrix.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SME matrix instructions in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "fmopa za3.s, p7/m, p6/m, z31.s, z30.s",
+            "sumops za7.d, p7/m, p6/m, z31.h, z30.h",
+            "movaz z31.q, za15v.q[w15, 0]",
+            "ld1q {za15v.q[w15, 0]}, p7/z, [sp, x30, lsl #4]",
+            "str za[w15, 15], [sp, #15, mul vl]",
+            "zero {za1.h}",
+            "rdsvl xzr, #-32",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(smeFixture), smeBytes);
+    console.log("PASS: Chromium decoded AArch64 matrix and streaming-length instructions.");
+
     const authFixture = join(directory, "arm64e-auth.bin");
     const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
     await writeFile(authFixture, authBytes);

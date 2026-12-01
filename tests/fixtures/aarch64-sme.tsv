@@ -1,0 +1,231 @@
+# family	bytes in file order	LLVM MC 23.1.6 input	expected hiewbie Decode text
+# llvm-mc -triple=aarch64-none-elf -mattr=+sme2p1,+sme-f64f64,+sme-i16i64,+sme-f16f16,+sme-b16b16,+sme-f8f16,+sme-f8f32 -show-encoding
+# Reserved rows were verified with llvm-objdump 23.1.6 and the same feature flags.
+sme-matrix	00208180	fmopa za0.s, p0/m, p1/m, z0.s, z1.s	fmopa za0.s, p0/m, p1/m, z0.s, z1.s
+sme-matrix	e1aa8c80	fmopa za1.s, p2/m, p5/m, z23.s, z12.s	fmopa za1.s, p2/m, p5/m, z23.s, z12.s
+sme-matrix	e3df9e80	fmopa za3.s, p7/m, p6/m, z31.s, z30.s	fmopa za3.s, p7/m, p6/m, z31.s, z30.s
+sme-matrix	10208180	fmops za0.s, p0/m, p1/m, z0.s, z1.s	fmops za0.s, p0/m, p1/m, z0.s, z1.s
+sme-matrix	f1aa8c80	fmops za1.s, p2/m, p5/m, z23.s, z12.s	fmops za1.s, p2/m, p5/m, z23.s, z12.s
+sme-matrix	f3df9e80	fmops za3.s, p7/m, p6/m, z31.s, z30.s	fmops za3.s, p7/m, p6/m, z31.s, z30.s
+sme-matrix	0020a181	fmopa za0.s, p0/m, p1/m, z0.h, z1.h	fmopa za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e1aaac81	fmopa za1.s, p2/m, p5/m, z23.h, z12.h	fmopa za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e3dfbe81	fmopa za3.s, p7/m, p6/m, z31.h, z30.h	fmopa za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1020a181	fmops za0.s, p0/m, p1/m, z0.h, z1.h	fmops za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f1aaac81	fmops za1.s, p2/m, p5/m, z23.h, z12.h	fmops za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f3dfbe81	fmops za3.s, p7/m, p6/m, z31.h, z30.h	fmops za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	0020c180	fmopa za0.d, p0/m, p1/m, z0.d, z1.d	fmopa za0.d, p0/m, p1/m, z0.d, z1.d
+sme-matrix	e2aacc80	fmopa za2.d, p2/m, p5/m, z23.d, z12.d	fmopa za2.d, p2/m, p5/m, z23.d, z12.d
+sme-matrix	e7dfde80	fmopa za7.d, p7/m, p6/m, z31.d, z30.d	fmopa za7.d, p7/m, p6/m, z31.d, z30.d
+sme-matrix	1020c180	fmops za0.d, p0/m, p1/m, z0.d, z1.d	fmops za0.d, p0/m, p1/m, z0.d, z1.d
+sme-matrix	f2aacc80	fmops za2.d, p2/m, p5/m, z23.d, z12.d	fmops za2.d, p2/m, p5/m, z23.d, z12.d
+sme-matrix	f7dfde80	fmops za7.d, p7/m, p6/m, z31.d, z30.d	fmops za7.d, p7/m, p6/m, z31.d, z30.d
+sme-matrix	08208181	fmopa za0.h, p0/m, p1/m, z0.h, z1.h	fmopa za0.h, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e8aa8c81	fmopa za0.h, p2/m, p5/m, z23.h, z12.h	fmopa za0.h, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e9df9e81	fmopa za1.h, p7/m, p6/m, z31.h, z30.h	fmopa za1.h, p7/m, p6/m, z31.h, z30.h
+sme-matrix	18208181	fmops za0.h, p0/m, p1/m, z0.h, z1.h	fmops za0.h, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f8aa8c81	fmops za0.h, p2/m, p5/m, z23.h, z12.h	fmops za0.h, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f9df9e81	fmops za1.h, p7/m, p6/m, z31.h, z30.h	fmops za1.h, p7/m, p6/m, z31.h, z30.h
+sme-matrix	00208181	bfmopa za0.s, p0/m, p1/m, z0.h, z1.h	bfmopa za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e1aa8c81	bfmopa za1.s, p2/m, p5/m, z23.h, z12.h	bfmopa za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e3df9e81	bfmopa za3.s, p7/m, p6/m, z31.h, z30.h	bfmopa za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	10208181	bfmops za0.s, p0/m, p1/m, z0.h, z1.h	bfmops za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f1aa8c81	bfmops za1.s, p2/m, p5/m, z23.h, z12.h	bfmops za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f3df9e81	bfmops za3.s, p7/m, p6/m, z31.h, z30.h	bfmops za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	0820a181	bfmopa za0.h, p0/m, p1/m, z0.h, z1.h	bfmopa za0.h, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e8aaac81	bfmopa za0.h, p2/m, p5/m, z23.h, z12.h	bfmopa za0.h, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e9dfbe81	bfmopa za1.h, p7/m, p6/m, z31.h, z30.h	bfmopa za1.h, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1820a181	bfmops za0.h, p0/m, p1/m, z0.h, z1.h	bfmops za0.h, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f8aaac81	bfmops za0.h, p2/m, p5/m, z23.h, z12.h	bfmops za0.h, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f9dfbe81	bfmops za1.h, p7/m, p6/m, z31.h, z30.h	bfmops za1.h, p7/m, p6/m, z31.h, z30.h
+sme-matrix	08208180	bmopa za0.s, p0/m, p1/m, z0.s, z1.s	bmopa za0.s, p0/m, p1/m, z0.s, z1.s
+sme-matrix	e9aa8c80	bmopa za1.s, p2/m, p5/m, z23.s, z12.s	bmopa za1.s, p2/m, p5/m, z23.s, z12.s
+sme-matrix	ebdf9e80	bmopa za3.s, p7/m, p6/m, z31.s, z30.s	bmopa za3.s, p7/m, p6/m, z31.s, z30.s
+sme-matrix	18208180	bmops za0.s, p0/m, p1/m, z0.s, z1.s	bmops za0.s, p0/m, p1/m, z0.s, z1.s
+sme-matrix	f9aa8c80	bmops za1.s, p2/m, p5/m, z23.s, z12.s	bmops za1.s, p2/m, p5/m, z23.s, z12.s
+sme-matrix	fbdf9e80	bmops za3.s, p7/m, p6/m, z31.s, z30.s	bmops za3.s, p7/m, p6/m, z31.s, z30.s
+sme-matrix	082081a0	smopa za0.s, p0/m, p1/m, z0.h, z1.h	smopa za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e9aa8ca0	smopa za1.s, p2/m, p5/m, z23.h, z12.h	smopa za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	ebdf9ea0	smopa za3.s, p7/m, p6/m, z31.h, z30.h	smopa za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	182081a0	smops za0.s, p0/m, p1/m, z0.h, z1.h	smops za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f9aa8ca0	smops za1.s, p2/m, p5/m, z23.h, z12.h	smops za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	fbdf9ea0	smops za3.s, p7/m, p6/m, z31.h, z30.h	smops za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	082081a1	umopa za0.s, p0/m, p1/m, z0.h, z1.h	umopa za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e9aa8ca1	umopa za1.s, p2/m, p5/m, z23.h, z12.h	umopa za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	ebdf9ea1	umopa za3.s, p7/m, p6/m, z31.h, z30.h	umopa za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	182081a1	umops za0.s, p0/m, p1/m, z0.h, z1.h	umops za0.s, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f9aa8ca1	umops za1.s, p2/m, p5/m, z23.h, z12.h	umops za1.s, p2/m, p5/m, z23.h, z12.h
+sme-matrix	fbdf9ea1	umops za3.s, p7/m, p6/m, z31.h, z30.h	umops za3.s, p7/m, p6/m, z31.h, z30.h
+sme-matrix	002081a0	smopa za0.s, p0/m, p1/m, z0.b, z1.b	smopa za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e1aa8ca0	smopa za1.s, p2/m, p5/m, z23.b, z12.b	smopa za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e3df9ea0	smopa za3.s, p7/m, p6/m, z31.b, z30.b	smopa za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	102081a0	smops za0.s, p0/m, p1/m, z0.b, z1.b	smops za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	f1aa8ca0	smops za1.s, p2/m, p5/m, z23.b, z12.b	smops za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	f3df9ea0	smops za3.s, p7/m, p6/m, z31.b, z30.b	smops za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	0020c1a0	smopa za0.d, p0/m, p1/m, z0.h, z1.h	smopa za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e2aacca0	smopa za2.d, p2/m, p5/m, z23.h, z12.h	smopa za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e7dfdea0	smopa za7.d, p7/m, p6/m, z31.h, z30.h	smopa za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1020c1a0	smops za0.d, p0/m, p1/m, z0.h, z1.h	smops za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f2aacca0	smops za2.d, p2/m, p5/m, z23.h, z12.h	smops za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f7dfdea0	smops za7.d, p7/m, p6/m, z31.h, z30.h	smops za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	0020a1a1	umopa za0.s, p0/m, p1/m, z0.b, z1.b	umopa za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e1aaaca1	umopa za1.s, p2/m, p5/m, z23.b, z12.b	umopa za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e3dfbea1	umopa za3.s, p7/m, p6/m, z31.b, z30.b	umopa za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	1020a1a1	umops za0.s, p0/m, p1/m, z0.b, z1.b	umops za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	f1aaaca1	umops za1.s, p2/m, p5/m, z23.b, z12.b	umops za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	f3dfbea1	umops za3.s, p7/m, p6/m, z31.b, z30.b	umops za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	0020e1a1	umopa za0.d, p0/m, p1/m, z0.h, z1.h	umopa za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e2aaeca1	umopa za2.d, p2/m, p5/m, z23.h, z12.h	umopa za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e7dffea1	umopa za7.d, p7/m, p6/m, z31.h, z30.h	umopa za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1020e1a1	umops za0.d, p0/m, p1/m, z0.h, z1.h	umops za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f2aaeca1	umops za2.d, p2/m, p5/m, z23.h, z12.h	umops za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f7dffea1	umops za7.d, p7/m, p6/m, z31.h, z30.h	umops za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	0020a1a0	sumopa za0.s, p0/m, p1/m, z0.b, z1.b	sumopa za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e1aaaca0	sumopa za1.s, p2/m, p5/m, z23.b, z12.b	sumopa za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e3dfbea0	sumopa za3.s, p7/m, p6/m, z31.b, z30.b	sumopa za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	1020a1a0	sumops za0.s, p0/m, p1/m, z0.b, z1.b	sumops za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	f1aaaca0	sumops za1.s, p2/m, p5/m, z23.b, z12.b	sumops za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	f3dfbea0	sumops za3.s, p7/m, p6/m, z31.b, z30.b	sumops za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	0020e1a0	sumopa za0.d, p0/m, p1/m, z0.h, z1.h	sumopa za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e2aaeca0	sumopa za2.d, p2/m, p5/m, z23.h, z12.h	sumopa za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e7dffea0	sumopa za7.d, p7/m, p6/m, z31.h, z30.h	sumopa za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1020e1a0	sumops za0.d, p0/m, p1/m, z0.h, z1.h	sumops za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f2aaeca0	sumops za2.d, p2/m, p5/m, z23.h, z12.h	sumops za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f7dffea0	sumops za7.d, p7/m, p6/m, z31.h, z30.h	sumops za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	002081a1	usmopa za0.s, p0/m, p1/m, z0.b, z1.b	usmopa za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e1aa8ca1	usmopa za1.s, p2/m, p5/m, z23.b, z12.b	usmopa za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e3df9ea1	usmopa za3.s, p7/m, p6/m, z31.b, z30.b	usmopa za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	102081a1	usmops za0.s, p0/m, p1/m, z0.b, z1.b	usmops za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	f1aa8ca1	usmops za1.s, p2/m, p5/m, z23.b, z12.b	usmops za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	f3df9ea1	usmops za3.s, p7/m, p6/m, z31.b, z30.b	usmops za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	0020c1a1	usmopa za0.d, p0/m, p1/m, z0.h, z1.h	usmopa za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	e2aacca1	usmopa za2.d, p2/m, p5/m, z23.h, z12.h	usmopa za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	e7dfdea1	usmopa za7.d, p7/m, p6/m, z31.h, z30.h	usmopa za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	1020c1a1	usmops za0.d, p0/m, p1/m, z0.h, z1.h	usmops za0.d, p0/m, p1/m, z0.h, z1.h
+sme-matrix	f2aacca1	usmops za2.d, p2/m, p5/m, z23.h, z12.h	usmops za2.d, p2/m, p5/m, z23.h, z12.h
+sme-matrix	f7dfdea1	usmops za7.d, p7/m, p6/m, z31.h, z30.h	usmops za7.d, p7/m, p6/m, z31.h, z30.h
+sme-matrix	0020a180	fmopa za0.s, p0/m, p1/m, z0.b, z1.b	fmopa za0.s, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e1aaac80	fmopa za1.s, p2/m, p5/m, z23.b, z12.b	fmopa za1.s, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e3dfbe80	fmopa za3.s, p7/m, p6/m, z31.b, z30.b	fmopa za3.s, p7/m, p6/m, z31.b, z30.b
+sme-matrix	0820a180	fmopa za0.h, p0/m, p1/m, z0.b, z1.b	fmopa za0.h, p0/m, p1/m, z0.b, z1.b
+sme-matrix	e8aaac80	fmopa za0.h, p2/m, p5/m, z23.b, z12.b	fmopa za0.h, p2/m, p5/m, z23.b, z12.b
+sme-matrix	e9dfbe80	fmopa za1.h, p7/m, p6/m, z31.b, z30.b	fmopa za1.h, p7/m, p6/m, z31.b, z30.b
+sme-matrix	002090c0	addha za0.s, p0/m, p1/m, z0.s	addha za0.s, p0/m, p1/m, z0.s
+sme-matrix	e3df90c0	addha za3.s, p7/m, p6/m, z31.s	addha za3.s, p7/m, p6/m, z31.s
+sme-matrix	0020d0c0	addha za0.d, p0/m, p1/m, z0.d	addha za0.d, p0/m, p1/m, z0.d
+sme-matrix	e7dfd0c0	addha za7.d, p7/m, p6/m, z31.d	addha za7.d, p7/m, p6/m, z31.d
+sme-matrix	002091c0	addva za0.s, p0/m, p1/m, z0.s	addva za0.s, p0/m, p1/m, z0.s
+sme-matrix	e3df91c0	addva za3.s, p7/m, p6/m, z31.s	addva za3.s, p7/m, p6/m, z31.s
+sme-matrix	0020d1c0	addva za0.d, p0/m, p1/m, z0.d	addva za0.d, p0/m, p1/m, z0.d
+sme-matrix	e7dfd1c0	addva za7.d, p7/m, p6/m, z31.d	addva za7.d, p7/m, p6/m, z31.d
+sme-matrix	000002c0	mova z0.b, p0/m, za0h.b[w12, 0]	mov z0.b, p0/m, za0h.b[w12, 0]
+sme-matrix	000000c0	mova za0h.b[w12, 0], p0/m, z0.b	mov za0h.b[w12, 0], p0/m, z0.b
+sme-matrix	000202c0	movaz z0.b, za0h.b[w12, 0]	movaz z0.b, za0h.b[w12, 0]
+sme-matrix	00001fe0	ld1b {za0h.b[w12, 0]}, p0/z, [x0]	ld1b {za0h.b[w12, 0]}, p0/z, [x0]
+sme-matrix	00003fe0	st1b {za0h.b[w12, 0]}, p0, [x0]	st1b {za0h.b[w12, 0]}, p0, [x0]
+sme-matrix	fffd02c0	mova z31.b, p7/m, za0v.b[w15, 15]	mov z31.b, p7/m, za0v.b[w15, 15]
+sme-matrix	efff00c0	mova za0v.b[w15, 15], p7/m, z31.b	mov za0v.b[w15, 15], p7/m, z31.b
+sme-matrix	ffe302c0	movaz z31.b, za0v.b[w15, 15]	movaz z31.b, za0v.b[w15, 15]
+sme-matrix	efff1ee0	ld1b {za0v.b[w15, 15]}, p7/z, [sp, x30]	ld1b {za0v.b[w15, 15]}, p7/z, [sp, x30]
+sme-matrix	efff3ee0	st1b {za0v.b[w15, 15]}, p7, [sp, x30]	st1b {za0v.b[w15, 15]}, p7, [sp, x30]
+sme-matrix	132d02c0	mova z19.b, p3/m, za0h.b[w13, 8]	mov z19.b, p3/m, za0h.b[w13, 8]
+sme-matrix	682e00c0	mova za0h.b[w13, 8], p3/m, z19.b	mov za0h.b[w13, 8], p3/m, z19.b
+sme-matrix	132302c0	movaz z19.b, za0h.b[w13, 8]	movaz z19.b, za0h.b[w13, 8]
+sme-matrix	082f00e0	ld1b {za0h.b[w13, 8]}, p3/z, [x24, x0]	ld1b {za0h.b[w13, 8]}, p3/z, [x24, x0]
+sme-matrix	082f20e0	st1b {za0h.b[w13, 8]}, p3, [x24, x0]	st1b {za0h.b[w13, 8]}, p3, [x24, x0]
+sme-matrix	000042c0	mova z0.h, p0/m, za0h.h[w12, 0]	mov z0.h, p0/m, za0h.h[w12, 0]
+sme-matrix	000040c0	mova za0h.h[w12, 0], p0/m, z0.h	mov za0h.h[w12, 0], p0/m, z0.h
+sme-matrix	000242c0	movaz z0.h, za0h.h[w12, 0]	movaz z0.h, za0h.h[w12, 0]
+sme-matrix	00005fe0	ld1h {za0h.h[w12, 0]}, p0/z, [x0]	ld1h {za0h.h[w12, 0]}, p0/z, [x0]
+sme-matrix	00007fe0	st1h {za0h.h[w12, 0]}, p0, [x0]	st1h {za0h.h[w12, 0]}, p0, [x0]
+sme-matrix	fffd42c0	mova z31.h, p7/m, za1v.h[w15, 7]	mov z31.h, p7/m, za1v.h[w15, 7]
+sme-matrix	efff40c0	mova za1v.h[w15, 7], p7/m, z31.h	mov za1v.h[w15, 7], p7/m, z31.h
+sme-matrix	ffe342c0	movaz z31.h, za1v.h[w15, 7]	movaz z31.h, za1v.h[w15, 7]
+sme-matrix	efff5ee0	ld1h {za1v.h[w15, 7]}, p7/z, [sp, x30, lsl #1]	ld1h {za1v.h[w15, 7]}, p7/z, [sp, x30, lsl #1]
+sme-matrix	efff7ee0	st1h {za1v.h[w15, 7]}, p7, [sp, x30, lsl #1]	st1h {za1v.h[w15, 7]}, p7, [sp, x30, lsl #1]
+sme-matrix	932d42c0	mova z19.h, p3/m, za1h.h[w13, 4]	mov z19.h, p3/m, za1h.h[w13, 4]
+sme-matrix	6c2e40c0	mova za1h.h[w13, 4], p3/m, z19.h	mov za1h.h[w13, 4], p3/m, z19.h
+sme-matrix	932342c0	movaz z19.h, za1h.h[w13, 4]	movaz z19.h, za1h.h[w13, 4]
+sme-matrix	0c2f40e0	ld1h {za1h.h[w13, 4]}, p3/z, [x24, x0, lsl #1]	ld1h {za1h.h[w13, 4]}, p3/z, [x24, x0, lsl #1]
+sme-matrix	0c2f60e0	st1h {za1h.h[w13, 4]}, p3, [x24, x0, lsl #1]	st1h {za1h.h[w13, 4]}, p3, [x24, x0, lsl #1]
+sme-matrix	000082c0	mova z0.s, p0/m, za0h.s[w12, 0]	mov z0.s, p0/m, za0h.s[w12, 0]
+sme-matrix	000080c0	mova za0h.s[w12, 0], p0/m, z0.s	mov za0h.s[w12, 0], p0/m, z0.s
+sme-matrix	000282c0	movaz z0.s, za0h.s[w12, 0]	movaz z0.s, za0h.s[w12, 0]
+sme-matrix	00009fe0	ld1w {za0h.s[w12, 0]}, p0/z, [x0]	ld1w {za0h.s[w12, 0]}, p0/z, [x0]
+sme-matrix	0000bfe0	st1w {za0h.s[w12, 0]}, p0, [x0]	st1w {za0h.s[w12, 0]}, p0, [x0]
+sme-matrix	fffd82c0	mova z31.s, p7/m, za3v.s[w15, 3]	mov z31.s, p7/m, za3v.s[w15, 3]
+sme-matrix	efff80c0	mova za3v.s[w15, 3], p7/m, z31.s	mov za3v.s[w15, 3], p7/m, z31.s
+sme-matrix	ffe382c0	movaz z31.s, za3v.s[w15, 3]	movaz z31.s, za3v.s[w15, 3]
+sme-matrix	efff9ee0	ld1w {za3v.s[w15, 3]}, p7/z, [sp, x30, lsl #2]	ld1w {za3v.s[w15, 3]}, p7/z, [sp, x30, lsl #2]
+sme-matrix	efffbee0	st1w {za3v.s[w15, 3]}, p7, [sp, x30, lsl #2]	st1w {za3v.s[w15, 3]}, p7, [sp, x30, lsl #2]
+sme-matrix	532d82c0	mova z19.s, p3/m, za2h.s[w13, 2]	mov z19.s, p3/m, za2h.s[w13, 2]
+sme-matrix	6a2e80c0	mova za2h.s[w13, 2], p3/m, z19.s	mov za2h.s[w13, 2], p3/m, z19.s
+sme-matrix	532382c0	movaz z19.s, za2h.s[w13, 2]	movaz z19.s, za2h.s[w13, 2]
+sme-matrix	0a2f80e0	ld1w {za2h.s[w13, 2]}, p3/z, [x24, x0, lsl #2]	ld1w {za2h.s[w13, 2]}, p3/z, [x24, x0, lsl #2]
+sme-matrix	0a2fa0e0	st1w {za2h.s[w13, 2]}, p3, [x24, x0, lsl #2]	st1w {za2h.s[w13, 2]}, p3, [x24, x0, lsl #2]
+sme-matrix	0000c2c0	mova z0.d, p0/m, za0h.d[w12, 0]	mov z0.d, p0/m, za0h.d[w12, 0]
+sme-matrix	0000c0c0	mova za0h.d[w12, 0], p0/m, z0.d	mov za0h.d[w12, 0], p0/m, z0.d
+sme-matrix	0002c2c0	movaz z0.d, za0h.d[w12, 0]	movaz z0.d, za0h.d[w12, 0]
+sme-matrix	0000dfe0	ld1d {za0h.d[w12, 0]}, p0/z, [x0]	ld1d {za0h.d[w12, 0]}, p0/z, [x0]
+sme-matrix	0000ffe0	st1d {za0h.d[w12, 0]}, p0, [x0]	st1d {za0h.d[w12, 0]}, p0, [x0]
+sme-matrix	fffdc2c0	mova z31.d, p7/m, za7v.d[w15, 1]	mov z31.d, p7/m, za7v.d[w15, 1]
+sme-matrix	efffc0c0	mova za7v.d[w15, 1], p7/m, z31.d	mov za7v.d[w15, 1], p7/m, z31.d
+sme-matrix	ffe3c2c0	movaz z31.d, za7v.d[w15, 1]	movaz z31.d, za7v.d[w15, 1]
+sme-matrix	efffdee0	ld1d {za7v.d[w15, 1]}, p7/z, [sp, x30, lsl #3]	ld1d {za7v.d[w15, 1]}, p7/z, [sp, x30, lsl #3]
+sme-matrix	effffee0	st1d {za7v.d[w15, 1]}, p7, [sp, x30, lsl #3]	st1d {za7v.d[w15, 1]}, p7, [sp, x30, lsl #3]
+sme-matrix	332dc2c0	mova z19.d, p3/m, za4h.d[w13, 1]	mov z19.d, p3/m, za4h.d[w13, 1]
+sme-matrix	692ec0c0	mova za4h.d[w13, 1], p3/m, z19.d	mov za4h.d[w13, 1], p3/m, z19.d
+sme-matrix	3323c2c0	movaz z19.d, za4h.d[w13, 1]	movaz z19.d, za4h.d[w13, 1]
+sme-matrix	092fc0e0	ld1d {za4h.d[w13, 1]}, p3/z, [x24, x0, lsl #3]	ld1d {za4h.d[w13, 1]}, p3/z, [x24, x0, lsl #3]
+sme-matrix	092fe0e0	st1d {za4h.d[w13, 1]}, p3, [x24, x0, lsl #3]	st1d {za4h.d[w13, 1]}, p3, [x24, x0, lsl #3]
+sme-matrix	0000c3c0	mova z0.q, p0/m, za0h.q[w12, 0]	mov z0.q, p0/m, za0h.q[w12, 0]
+sme-matrix	0000c1c0	mova za0h.q[w12, 0], p0/m, z0.q	mov za0h.q[w12, 0], p0/m, z0.q
+sme-matrix	0002c3c0	movaz z0.q, za0h.q[w12, 0]	movaz z0.q, za0h.q[w12, 0]
+sme-matrix	0000dfe1	ld1q {za0h.q[w12, 0]}, p0/z, [x0]	ld1q {za0h.q[w12, 0]}, p0/z, [x0]
+sme-matrix	0000ffe1	st1q {za0h.q[w12, 0]}, p0, [x0]	st1q {za0h.q[w12, 0]}, p0, [x0]
+sme-matrix	fffdc3c0	mova z31.q, p7/m, za15v.q[w15, 0]	mov z31.q, p7/m, za15v.q[w15, 0]
+sme-matrix	efffc1c0	mova za15v.q[w15, 0], p7/m, z31.q	mov za15v.q[w15, 0], p7/m, z31.q
+sme-matrix	ffe3c3c0	movaz z31.q, za15v.q[w15, 0]	movaz z31.q, za15v.q[w15, 0]
+sme-matrix	efffdee1	ld1q {za15v.q[w15, 0]}, p7/z, [sp, x30, lsl #4]	ld1q {za15v.q[w15, 0]}, p7/z, [sp, x30, lsl #4]
+sme-matrix	effffee1	st1q {za15v.q[w15, 0]}, p7, [sp, x30, lsl #4]	st1q {za15v.q[w15, 0]}, p7, [sp, x30, lsl #4]
+sme-matrix	132dc3c0	mova z19.q, p3/m, za8h.q[w13, 0]	mov z19.q, p3/m, za8h.q[w13, 0]
+sme-matrix	682ec1c0	mova za8h.q[w13, 0], p3/m, z19.q	mov za8h.q[w13, 0], p3/m, z19.q
+sme-matrix	1323c3c0	movaz z19.q, za8h.q[w13, 0]	movaz z19.q, za8h.q[w13, 0]
+sme-matrix	082fc0e1	ld1q {za8h.q[w13, 0]}, p3/z, [x24, x0, lsl #4]	ld1q {za8h.q[w13, 0]}, p3/z, [x24, x0, lsl #4]
+sme-matrix	082fe0e1	st1q {za8h.q[w13, 0]}, p3, [x24, x0, lsl #4]	st1q {za8h.q[w13, 0]}, p3, [x24, x0, lsl #4]
+sme-matrix	000000e1	ldr za[w12, 0], [x0]	ldr za[w12, 0], [x0]
+sme-matrix	c12300e1	ldr za[w13, 1], [x30, #1, mul vl]	ldr za[w13, 1], [x30, #1, mul vl]
+sme-matrix	ef6300e1	ldr za[w15, 15], [sp, #15, mul vl]	ldr za[w15, 15], [sp, #15, mul vl]
+sme-matrix	000020e1	str za[w12, 0], [x0]	str za[w12, 0], [x0]
+sme-matrix	c12320e1	str za[w13, 1], [x30, #1, mul vl]	str za[w13, 1], [x30, #1, mul vl]
+sme-matrix	ef6320e1	str za[w15, 15], [sp, #15, mul vl]	str za[w15, 15], [sp, #15, mul vl]
+sme-matrix	000008c0	zero {}	zero {}
+sme-matrix	ff0008c0	zero {za}	zero {za}
+sme-matrix	550008c0	zero {za0.h}	zero {za0.h}
+sme-matrix	aa0008c0	zero {za1.h}	zero {za1.h}
+sme-matrix	110008c0	zero {za0.s}	zero {za0.s}
+sme-matrix	660008c0	zero {za1.s, za2.s}	zero {za1.s, za2.s}
+sme-matrix	850008c0	zero {za0.d, za2.d, za7.d}	zero {za0.d, za2.d, za7.d}
+sme-matrix	0058bf04	rdsvl x0, #0	rdsvl x0, #0
+sme-matrix	fe5fbf04	rdsvl x30, #-1	rdsvl x30, #-1
+sme-matrix	1f5cbf04	rdsvl xzr, #-32	rdsvl xzr, #-32
+sme-matrix	e35bbf04	rdsvl x3, #31	rdsvl x3, #31
+sme-matrix	00582104	addsvl x0, x1, #0	addsvl x0, x1, #0
+sme-matrix	1f5c3e04	addsvl sp, x30, #-32	addsvl sp, x30, #-32
+sme-matrix	fe5f3f04	addsvl x30, sp, #-1	addsvl x30, sp, #-1
+sme-matrix	ff5b3f04	addsvl sp, sp, #31	addsvl sp, sp, #31
+sme-matrix	00586104	addspl x0, x1, #0	addspl x0, x1, #0
+sme-matrix	1f5c7e04	addspl sp, x30, #-32	addspl sp, x30, #-32
+sme-matrix	fe5f7f04	addspl x30, sp, #-1	addspl x30, sp, #-1
+sme-matrix	ff5b7f04	addspl sp, sp, #31	addspl sp, sp, #31
+sme-matrix	04008080	single-precision outer product has only four tiles	-
+sme-matrix	1000a080	FP8 subtract selector is unallocated	-
+sme-matrix	0800a0a0	mixed-sign widening halfword form is unallocated here	-
+sme-matrix	040090c0	single-precision tile adds have only four tiles	-
+sme-matrix	000092c0	unallocated tile add selector	-
+sme-matrix	100000c0	reserved bit in vector-to-tile move	-
+sme-matrix	000041c0	quadword selector combined with halfword size	-
+sme-matrix	100000e0	reserved bit in predicated tile memory	-
+sme-matrix	000040e1	reserved tile memory width	-
+sme-matrix	000400e1	reserved bit in array-vector transfer	-
+sme-matrix	0a008081	non-widening half-precision outer product has only two tiles	-
+sme-matrix	000602c0	reserved predicate field in MOVAZ	-

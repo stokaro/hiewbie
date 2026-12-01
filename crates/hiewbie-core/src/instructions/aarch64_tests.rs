@@ -19,10 +19,10 @@ fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
             "encoding class",
         ), // reserved halfword-width predicated SDIV
         (
-            &[0x60, 0x20, 0x84, 0x80],
+            &[0x00, 0x04, 0x86, 0xc0],
             DecodeStatus::Unsupported,
             "encoding class",
-        ), // SME FMOPA
+        ), // SME2 four-vector MOVA
         (
             &[0x00, 0x40, 0x20, 0x45],
             DecodeStatus::Unsupported,
