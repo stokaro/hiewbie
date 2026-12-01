@@ -1258,7 +1258,7 @@ impl<S: ByteSource> Editor<S> {
             .copied()
             .ok_or(Error::Unavailable("The reference is unavailable or stale"))?;
         let origin = NavigationPosition {
-            kind: NavigationKind::Analysis,
+            kind: NavigationKind::ReferenceList,
             ..self.navigation_position()
         };
         self.analysis.walk.clear();
@@ -1408,7 +1408,9 @@ impl<S: ByteSource> Editor<S> {
                     | Command::SetRaw(_)
             )
         {
-            self.navigation.discard_analysis_origins();
+            let (interpretation, symbol_mode) = self.analysis.reference_context();
+            self.navigation
+                .invalidate_analysis_origins(interpretation, symbol_mode);
             self.analysis.history.clear();
         }
         if result.is_ok()

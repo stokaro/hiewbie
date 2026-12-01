@@ -438,7 +438,7 @@ return history. Duplicate positions are coalesced. Ordinary movement and
 failed or canceled jumps leave the cycle intact. Byte changes, saving or
 replacing the document, and selecting a container member invalidate earlier
 positions. Explicit changes to the architecture, ARM revision, instruction byte
-order, raw mode, or raw base also retire recorded branch, operand, and
+order, raw mode, or raw base retire recorded branch, operand, and F6
 reference positions. Goto and byte search retain their own return positions.
 Numbered bookmarks and byte search continuation stay independent.
 
@@ -1678,7 +1678,9 @@ at different offsets, both keep their own source bytes and navigation target.
 
 Page Down and Page Up move through the results. Enter opens the selected
 source in Decode for instructions or Hex for data. Backspace restores the
-query target, page, and selected row. Esc closes the list. The scanner keeps
+query target, page, and selected row. After an explicit interpretation change,
+Backspace returns to the query's file position and viewport under the new
+interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
 relocation metadata. Edits and analysis-context changes invalidate results.

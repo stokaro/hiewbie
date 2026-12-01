@@ -287,7 +287,7 @@ fn explicit_decode_changes_retire_branch_returns_but_keep_goto_history() {
 }
 
 #[test]
-fn reference_origins_expire_when_an_explicit_profile_changes_and_changes_back() {
+fn decoder_profile_changes_expire_reference_hits_but_keep_the_list_query_position() {
     for from_list in [false, true] {
         let data = [0xeb, 2, 0xcc, 0xcc, 0xcc];
         let mut editor = editor(&data).with_hiew_x86_decode();
@@ -314,16 +314,22 @@ fn reference_origins_expire_when_an_explicit_profile_changes_and_changes_back() 
         editor
             .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
             .unwrap();
-        editor.dispatch(Command::SetDecodeMode(None)).unwrap();
         assert!(editor.reference_list().is_none());
         assert!(editor.dispatch(Command::NextReference).is_err());
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
-        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-        assert_eq!(
-            editor.dispatch(Command::ReturnNavigation).unwrap(),
-            Effect::None
-        );
-        assert_eq!(editor.cursor(), offset(0));
+        if from_list {
+            return_to(&mut editor, ViewMode::Hex, 4, viewport(4, 0));
+            assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));
+            assert!(editor.reference_list().is_none());
+        } else {
+            editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            assert_eq!(
+                editor.dispatch(Command::ReturnNavigation).unwrap(),
+                Effect::None
+            );
+            assert_eq!(editor.cursor(), offset(0));
+        }
     }
 }
 

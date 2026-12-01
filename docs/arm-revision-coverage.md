@@ -200,7 +200,9 @@ recording history. Return restores the source interpretation.
 
 Changing the explicit architecture, ARM revision, instruction byte order,
 raw mode, or raw base invalidates the branch labels, reference results, and
-return positions derived from the previous analysis context. A branch-driven
-mode exchange keeps its return position, and ordinary Goto and byte search
-retain their history. The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
+branch, operand, and F6 reference return positions derived from the previous
+analysis context. A branch-driven mode exchange keeps its return position,
+and ordinary Goto and byte search retain their history. The reference-list
+query position remains available under the new interpretation.
+The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
 checks both return keys before and after an instruction byte-order change.

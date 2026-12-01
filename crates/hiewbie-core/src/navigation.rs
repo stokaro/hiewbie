@@ -7,6 +7,7 @@ pub(crate) enum NavigationKind {
     Position,
     Analysis,
     HexReference,
+    ReferenceList,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -137,9 +138,21 @@ impl NavigationHistory {
         self.returns.iter().position(|(saved, _)| *saved == order)
     }
 
-    pub fn discard_analysis_origins(&mut self) {
+    pub fn invalidate_analysis_origins(
+        &mut self,
+        interpretation: Interpretation,
+        symbol_mode: Option<DecodeMode>,
+    ) {
         self.returns
-            .retain(|(_, position)| position.kind == NavigationKind::Position);
+            .retain_mut(|(_, position)| match position.kind {
+                NavigationKind::Position => true,
+                NavigationKind::Analysis | NavigationKind::HexReference => false,
+                NavigationKind::ReferenceList => {
+                    position.interpretation = interpretation;
+                    position.symbol_mode = symbol_mode;
+                    true
+                }
+            });
     }
 
     pub fn clear(&mut self) {
