@@ -317,7 +317,32 @@ pub(super) fn relocation_references<S: ByteSource>(
         Some(DynamicMetadata::Unavailable) => return Ok((Vec::new(), true)),
         None => return Ok((Vec::new(), false)),
     };
-    let compressed = merged_spans(
+    dynamic::relocation_references(reader, image, table, &relocation_compressed_spans(image))
+}
+
+pub(super) fn branch_pointer<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    slot: VirtualAddress,
+    width: usize,
+) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+    let Some(DynamicMetadata::Table(table)) = &image.elf_dynamic else {
+        return Err(FormatError::Unsupported(
+            "ELF dynamic relocation metadata is unavailable",
+        ));
+    };
+    dynamic::branch_pointer(
+        reader,
+        image,
+        table,
+        &relocation_compressed_spans(image),
+        slot,
+        width,
+    )
+}
+
+fn relocation_compressed_spans(image: &Executable) -> Vec<(u64, u64)> {
+    merged_spans(
         image
             .compressed_sections()
             .iter()
@@ -336,8 +361,7 @@ pub(super) fn relocation_references<S: ByteSource>(
                 Some((start, end))
             })
             .collect(),
-    );
-    dynamic::relocation_references(reader, image, table, &compressed)
+    )
 }
 
 // GNU .zdebug markers live in the section name table. Unavailable section

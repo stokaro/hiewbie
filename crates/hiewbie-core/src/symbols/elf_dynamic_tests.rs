@@ -126,6 +126,140 @@ fn conflicting_elf_loader_records_make_the_reference_search_incomplete() {
     assert_eq!(editor.cursor(), at);
 }
 
+#[test]
+fn x86_indirect_elf_branch_uses_preferred_addend_and_revalidates_edited_records() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    let mut file = indirect_branch_fixture(64);
+    let preferred = TEXT + 0x10;
+    file.relocate(REL, 0, 8, address(SLOT + 8)); // R_X86_64_RELATIVE
+    file.word(REL + 16, address(preferred));
+
+    let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+    let at = FileOffset::new(TEXT as u64);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(at)).unwrap();
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(row.branch_number, Some(1));
+    assert_eq!(row.indirect_target, None);
+
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), at);
+
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(preferred as u64));
+    assert_eq!(editor.mode(), ViewMode::Code);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), at);
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(
+            FileOffset::new((REL + 8) as u64),
+            &((1_u64 << 32) | 6).to_le_bytes(), // R_X86_64_GLOB_DAT
+        )
+        .unwrap();
+    let history = editor.navigation_order();
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(
+        error.to_string().contains("runtime loader state"),
+        "{error}"
+    );
+    assert_eq!(editor.cursor(), at);
+    assert_eq!(editor.navigation_order(), history);
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(preferred as u64));
+}
+
+#[test]
+fn x86_indirect_elf_branch_keeps_runtime_or_conflicting_slots_in_hex() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    for (kind, slot_delta, problem) in [
+        (7, 0, "overlapping ELF dynamic relocations"),
+        (10, 4, "overlapping ELF dynamic relocations"),
+        (u64::from(u32::MAX), 0, "unsupported ELF dynamic relocation"),
+        (0, 0, "proven ELF pointer relocation"),
+    ] {
+        let mut file = indirect_branch_fixture(64);
+        if kind != 0 {
+            file.relocate(REL, 0, 8, address(SLOT + 8));
+            file.word(REL + 16, address(TEXT + 0x10));
+            file.relocate(JMPREL, 1, kind, address(SLOT + 8 + slot_delta));
+        } else {
+            file.relocate(REL, 0, 0, 0);
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        let at = FileOffset::new(TEXT as u64);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(at)).unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(problem), "{error}");
+        assert_eq!(editor.cursor(), at);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), at);
+    }
+}
+
+#[test]
+fn x86_indirect_elf_branch_reads_stored_rel_and_relr_addends() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    for bits in [32, 64] {
+        let mut file = indirect_branch_fixture(bits);
+        if bits == 32 {
+            file.relocate(REL, 0, 8, address(SLOT + 8)); // R_386_RELATIVE
+        } else {
+            file.relocate(REL, 0, 0, 0);
+            let word = file.word_size();
+            let packed = REL + 0x40;
+            file.program(2, 2, DYNAMIC, 23 * 2 * word);
+            file.dynamic_tag(19, DT_RELR, address(packed));
+            file.dynamic_tag(20, DT_RELRSZ, (2 * word) as u64);
+            file.dynamic_tag(21, DT_RELRENT, word as u64);
+            file.dynamic_tag(22, 0, 0);
+            file.word(packed, address(SLOT)); // Put the relative pointer in a bitmap.
+            file.word(packed + word, 3);
+            // The unrelated original binding cannot overlap the first RELR slot.
+            file.relocate(JMPREL, 1, 7, address(SLOT + 0x18));
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(TEXT as u64)))
+            .unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((TEXT + 8) as u64));
+    }
+}
+
+fn indirect_branch_fixture(bits: u8) -> Fixture {
+    let mut file = fixture(bits, Endian::Little, true, false);
+    file.strip_sections();
+    file.half(16, 3); // ET_DYN
+    file.bytes[TEXT..TEXT + 2].copy_from_slice(&[0xff, 0x25]);
+    let operand = if bits == 64 {
+        (SLOT + 8 - (TEXT + 6)) as u32 // jmp [RIP + disp32]
+    } else {
+        address(SLOT + 8) as u32 // jmp [disp32]
+    };
+    file.scalar(TEXT + 2, operand);
+    file.bytes[TEXT + 8] = 0xc3;
+    file.bytes[TEXT + 0x10] = 0xc3;
+    file.word(SLOT + 8, address(TEXT + 8));
+    file
+}
+
 fn address(at: usize) -> u64 {
     BASE + at as u64
 }

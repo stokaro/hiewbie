@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::formats::{
     self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress,
-    VirtualAddress,
+    RelocatedValue, VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
@@ -585,6 +585,7 @@ impl Analysis {
         slot: VirtualAddress,
         width: usize,
         mode: DecodeMode,
+        resolve_loader: bool,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if self.has_macho_loader_pointers() {
             return Err(analysis_error(
@@ -595,18 +596,47 @@ impl Analysis {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
         let len = document.len();
-        let start = self.indirect_pointer_span(slot, width, len)?;
+        let start = self.branch_pointer_span(slot, width, mode, len)?;
         if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
             if width != 4 {
                 return Err(analysis_error("an ARM literal pointer requires one word"));
             }
             return self.arm_literal_destination(document, slot, start);
         }
-        let mut bytes = [0; 8];
-        if document.read_at(start, &mut bytes[..width])? != width {
-            return Err(analysis_error("indirect pointer is truncated"));
-        }
-        let address = VirtualAddress::new(u64::from_le_bytes(bytes));
+        let value = if let Some(image) = &self.executable
+            && image.elf_dynamic.is_some()
+        {
+            if !resolve_loader {
+                return Err(analysis_error(
+                    "ELF pointer relocation is checked on follow",
+                ));
+            }
+            symbols::inspect_elf_branch_pointer(document, image, slot, width)
+                .map_err(|error| match error {
+                    formats::FormatError::Document(error) => error,
+                    other => analysis_error(other),
+                })?
+                .ok_or_else(|| {
+                    analysis_error("indirect branch requires a proven ELF pointer relocation")
+                })?
+        } else {
+            RelocatedValue::Stored
+        };
+        let address = match value {
+            RelocatedValue::Stored => {
+                let mut bytes = [0; 8];
+                if document.read_at(start, &mut bytes[..width])? != width {
+                    return Err(analysis_error("indirect pointer is truncated"));
+                }
+                VirtualAddress::new(u64::from_le_bytes(bytes))
+            }
+            RelocatedValue::Preferred(address) => address,
+            RelocatedValue::RuntimeDependent => {
+                return Err(analysis_error(
+                    "ELF pointer destination requires runtime loader state",
+                ));
+            }
+        };
         let offset = self.operand_offset(address, len)?;
         Ok((BranchTarget { address, mode }, offset))
     }
@@ -671,6 +701,26 @@ impl Analysis {
             ));
         }
         Ok((BranchTarget { address, mode }, offset))
+    }
+
+    pub(crate) fn branch_pointer_span(
+        &self,
+        slot: VirtualAddress,
+        width: usize,
+        mode: DecodeMode,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
+        if mode == DecodeMode::X86_32
+            && slot
+                .get()
+                .checked_add(width as u64)
+                .is_none_or(|end| end > 1_u64 << 32)
+        {
+            return Err(analysis_error(
+                "indirect pointer exceeds the 32-bit address space",
+            ));
+        }
+        self.indirect_pointer_span(slot, width, len)
     }
 
     pub(crate) fn indirect_pointer_span(
@@ -937,7 +987,15 @@ impl Analysis {
                 instruction.length = length;
                 instruction.bytes[..length].fill(first);
             }
-            let raw_x86_slot = mode == DecodeMode::X86_64 && self.interpretation.base.is_some();
+            let raw_x86_slot = self.interpretation.base.is_some()
+                && match mode {
+                    DecodeMode::X86_32 => address
+                        .get()
+                        .checked_add(instruction.length as u64)
+                        .is_some_and(|end| end <= 1_u64 << 32),
+                    DecodeMode::X86_64 => true,
+                    _ => false,
+                };
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some()
@@ -1019,7 +1077,7 @@ impl Analysis {
                 });
             let resolved_indirect = match (numbered, operand, dos_far_target, branch_problem) {
                 (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                    .indirect_destination(document, slot, width, mode)
+                    .indirect_destination(document, slot, width, mode, false)
                     .ok()
                     .map(|(target, _)| target),
                 _ => None,

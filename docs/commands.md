@@ -1414,12 +1414,22 @@ viewport. The import dialog can follow the same slot, and R follows its source
 metadata. F6 searches for x86 operands referencing the slot under the existing
 reference-scan profile.
 
-With an explicit raw virtual base in x86-64 Decode, statically addressed
+With an explicit flat raw virtual base in x86-32 or x86-64 Decode, statically addressed
 near indirect operands can open the pointer slot in Hex or follow the value
 stored in the slot to Code. Both actions check the file mapping, and return
-restores the original Decode viewport. FS/GS-relative and register-indirect
-destinations still require runtime state.
+restores the original Decode viewport. An x86-32 pointer cannot wrap across
+the 32-bit address limit. FS/GS-relative and register-indirect destinations
+still require runtime state.
 [Intel 64 address calculations](https://cdrdv2-public.intel.com/812382/253665-sdm-vol-1.pdf#page=72)
+
+In x86 ELF images with loader metadata, the Decode label identifies the slot.
+Following the label checks the dynamic relocations on demand. A full-width
+relative relocation uses the explicit RELA addend or the value stored at a
+REL or RELR slot. Bindings and resolver slots require runtime loader state.
+Incomplete, overlapping, and unsupported relocation metadata can prevent
+following a slot. The pointer remains separately available in Hex. These
+checks use the logical bytes and preferred virtual addresses.
+[ELF gABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
 
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation

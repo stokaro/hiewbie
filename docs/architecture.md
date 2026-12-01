@@ -412,11 +412,15 @@ In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
 retains its encoded slot address. The analysis layer checks the complete
 pointer span and destination against the current image and logical bytes.
-For raw x86-64 with an explicit virtual base, near indirect operands also
-use those checks. FS/GS-relative and other register-dependent memory operands
-require runtime state. Both actions for a Mach-O loader slot require its
-complete file-backed span. Frontends preserve the originating viewport on
-return from a data operand or a checked indirect code destination.
+Raw x86-32 and x86-64 near indirect operands use those checks with an explicit
+flat virtual base, including the x86-32 address-space limit. FS/GS-relative and
+other register-dependent memory operands require runtime state. Both actions for
+a Mach-O loader slot require its complete file-backed span. An x86 ELF indirect
+branch with PT_DYNAMIC inspects bounded loader relocations on follow, including
+writes that overlap only part of the slot. Only a proven full-width relative
+relocation supplies a preferred destination. Code rendering and Hex inspection
+of the slot leave that metadata work to the follow action. Frontends preserve the
+originating viewport on return from a data operand or a checked code destination.
 
 ## 6. Frontend behavior
 

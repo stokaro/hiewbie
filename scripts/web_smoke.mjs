@@ -647,29 +647,39 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
-    const rawBranchFixture = join(directory, "raw-rip-branch.bin");
-    const rawBranchBytes = Buffer.alloc(0x28, 0x90);
-    Buffer.from("FF1506000000", "hex").copy(rawBranchBytes, 4);
-    rawBranchBytes.writeBigUInt64LE(0x100000020n, 0x10);
-    rawBranchBytes[0x20] = 0xc3;
-    await writeFile(rawBranchFixture, rawBranchBytes);
-    await selectFile("#file", rawBranchFixture);
-    await poll("the raw x86-64 branch fixture", async () => (await text("#filename")) === "raw-rip-branch.bin");
-    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
-    await runNamed("analysis.set-raw-base", '{"address":"0x100000000"}');
-    await mode("Decode");
-    await runNamed("navigate.goto", '{"offset":4}');
-    await waitPosition("0000000000000004");
-    await runNamed("navigate.open-branch-slot", '{"index":1}');
-    await waitPosition("0000000000000010");
-    await key("Backspace");
-    await waitPosition("0000000000000004");
-    await runNamed("navigate.follow-branch", '{"index":1}');
-    await waitPosition("0000000000000020");
-    await key("Backspace");
-    await waitPosition("0000000000000004");
-    assert.deepEqual(await readFile(rawBranchFixture), rawBranchBytes);
-    console.log("PASS: Chromium opened an explicit-base raw x86-64 slot, followed the target, and returned.");
+    for (const [modeName, rawBase, callBytes] of [
+        ["x86-32", 0x401000n, "FF1510104000"],
+        ["x86-64", 0x100000000n, "FF1506000000"],
+    ]) {
+        const name = `raw-${modeName}-branch.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(0x28, 0x90);
+        Buffer.from(callBytes, "hex").copy(bytes, 4);
+        if (modeName === "x86-32") {
+            bytes.writeUInt32LE(Number(rawBase + 0x20n), 0x10);
+        } else {
+            bytes.writeBigUInt64LE(rawBase + 0x20n, 0x10);
+        }
+        bytes[0x20] = 0xc3;
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the raw ${modeName} branch fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", JSON.stringify({ mode: modeName }));
+        await runNamed("analysis.set-raw-base", JSON.stringify({ address: `0x${rawBase.toString(16)}` }));
+        await mode("Decode");
+        await runNamed("navigate.goto", '{"offset":4}');
+        await waitPosition("0000000000000004");
+        await runNamed("navigate.open-branch-slot", '{"index":1}');
+        await waitPosition("0000000000000010");
+        await key("Backspace");
+        await waitPosition("0000000000000004");
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitPosition("0000000000000020");
+        await key("Backspace");
+        await waitPosition("0000000000000004");
+        assert.deepEqual(await readFile(fixture), bytes);
+        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, followed the target, and returned.`);
+    }
 
     const overlapFixture = join(directory, "overlap.bin");
     const overlapBytes = Buffer.alloc(0x1704, 0x90);

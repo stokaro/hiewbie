@@ -224,17 +224,7 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
 ) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
-    if image.generation == u64::MAX || image.generation != document.generation() {
-        return Err(FormatError::Unsupported(
-            "relocations from stale executable metadata",
-        ));
-    }
-    let mut reader = Reader {
-        document,
-        slice: image.slice,
-        read_bytes: 0,
-        text_bytes: 0,
-    };
+    let mut reader = relocation_reader(document, image)?;
     match image.format {
         BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
             macho::relocation_references(&mut reader, image)
@@ -242,6 +232,31 @@ pub(crate) fn inspect_loader_relocations<S: ByteSource>(
         BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::relocation_references(&mut reader, image),
         _ => Ok((Vec::new(), false)),
     }
+}
+pub(crate) fn inspect_elf_branch_pointer<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    slot: VirtualAddress,
+    width: usize,
+) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+    elf::branch_pointer(&mut relocation_reader(document, image)?, image, slot, width)
+}
+
+fn relocation_reader<'a, S: ByteSource>(
+    document: &'a mut Document<S>,
+    image: &Executable,
+) -> Result<Reader<'a, S>, FormatError> {
+    if image.generation == u64::MAX || image.generation != document.generation() {
+        return Err(FormatError::Unsupported(
+            "relocations from stale executable metadata",
+        ));
+    }
+    Ok(Reader {
+        document,
+        slice: image.slice,
+        read_bytes: 0,
+        text_bytes: 0,
+    })
 }
 
 struct Reader<'a, S: ByteSource> {

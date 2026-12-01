@@ -170,6 +170,35 @@ pub(super) fn relocation_references<S: ByteSource>(
     table: &DynamicTable,
     compressed: &[(u64, u64)],
 ) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    let loader = relocation_loader(reader, image, table, compressed)?;
+    relocations::pointers(&loader, reader)
+}
+
+pub(super) fn branch_pointer<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    table: &DynamicTable,
+    compressed: &[(u64, u64)],
+    slot: VirtualAddress,
+    width: usize,
+) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+    // Older Android packed forms can contain loader writes outside the
+    // standard DT_REL, DT_RELA, DT_JMPREL, and DT_RELR tables.
+    if table.tags.iter().any(|tag| {
+        matches!(tag.kind, 0x6000_000f..=0x6000_0012 | 0x6fff_e000..=0x6fff_e003 | 0x6fff_e005)
+    }) {
+        return Err(FormatError::Unsupported("Android ELF packed relocation format"));
+    }
+    let loader = relocation_loader(reader, image, table, compressed)?;
+    relocations::branch_pointer(&loader, reader, slot, width)
+}
+
+fn relocation_loader<'a, S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &'a Executable,
+    table: &'a DynamicTable,
+    compressed: &'a [(u64, u64)],
+) -> Result<Loader<'a>, FormatError> {
     let mut loader = Loader {
         image,
         table,
@@ -188,13 +217,10 @@ pub(super) fn relocation_references<S: ByteSource>(
             && name(tag.kind) != "unknown"
             && loader.tags.insert(tag.kind, tag).is_some()
         {
-            return Err(reader.invalid(
-                "duplicate ELF dynamic tag for relocation search",
-                tag.offset,
-            ));
+            return Err(reader.invalid("duplicate ELF dynamic tag for relocations", tag.offset));
         }
     }
-    relocations::pointers(&loader, reader)
+    Ok(loader)
 }
 
 /// Return whether the loader inventory should replace section-backed DYNSYM.
