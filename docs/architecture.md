@@ -430,9 +430,11 @@ same file identity. Reload explicitly follows the current path. Leave uses the
 order in which files were last active and keeps the last document open. Tab
 keeps the History order and mark filtering. A failed transition preserves the
 current visit and argument. Text startup at END uses the same bounded last-page
-layout as Ctrl+End. Legacy numeric Text startup aligns to the physical line,
-and interactive Text Goto adds preceding context. These native choices use the
-current layout and bounded reads after resolving the requested address.
+layout as Ctrl+End. Legacy numeric startup and entry from Hex or Decode use the
+bounded Text line lookup. The native viewport remembers the exact entry offset
+and the binary viewport separately from the visible Text position. A Text
+navigation command clears the saved entry. Interactive Text Goto adds preceding
+context according to the current layout.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and

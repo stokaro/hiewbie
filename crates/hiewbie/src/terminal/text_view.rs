@@ -613,12 +613,21 @@ impl TextLayout<'_> {
         &self,
         document: &mut Document<S>,
         target: u64,
-        rows: usize,
+        preceding_rows: Option<usize>,
     ) -> Result<u64, Error> {
         if target == 0 {
             return Ok(target);
         }
-        let lookback = target.min(self.row_bytes() as u64) as usize;
+        let context_bytes = if preceding_rows.is_none() {
+            if self.options.wrap {
+                self.columns
+            } else {
+                LINE_COLUMNS
+            }
+        } else {
+            self.row_bytes()
+        };
+        let lookback = target.min(context_bytes as u64) as usize;
         let start = target - lookback as u64;
         let mut sample = vec![0; lookback + ROW_LOOKAHEAD];
         let size = document.read_at(FileOffset::new(start), &mut sample)?;
@@ -638,6 +647,7 @@ impl TextLayout<'_> {
             (ending != 0).then_some(index + ending)
         });
         let line = line.or_else(|| (start == 0).then_some(0));
+        let rows = preceding_rows.unwrap_or(0);
         if rows == 0 {
             return Ok(start + line.unwrap_or(target) as u64);
         }
@@ -890,8 +900,32 @@ impl<S: ByteSource> Ui<S> {
             InitialPosition::TextEnd => {
                 self.text_end();
             }
-            InitialPosition::TextOffset(_) => self.place_text_context(self.editor.cursor(), 0),
+            InitialPosition::TextOffset(_) => self.align_text_entry(self.editor.cursor()),
             _ => {}
+        }
+    }
+
+    pub(super) fn align_text_entry(&mut self, entry: FileOffset) {
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let document = self.editor.document_mut();
+        let result = layout
+            .goto_context(document, entry.get(), None)
+            .and_then(|origin| {
+                if origin == self.editor.cursor().get() {
+                    return Ok(());
+                }
+                let position = if origin != 0 && origin == self.editor.document().len() {
+                    Command::GotoTextEof
+                } else {
+                    Command::Goto(FileOffset::new(origin))
+                };
+                self.editor.dispatch(position).map(|_| ())
+            });
+        self.text.placed = None;
+        match result {
+            Ok(_) => self.mode_viewports.set_text_entry(entry),
+            Err(error) => self.notice_view_error(format!("Cannot read Text line: {error}")),
         }
     }
 
@@ -1003,9 +1037,11 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Left if options.wrap => return self.dispatch(Command::Move(1)),
             KeyCode::Right if options.wrap => return self.dispatch(Command::Move(-1)),
             KeyCode::Left => {
+                self.mode_viewports.forget_text_entry();
                 self.text.horizontal = self.text.horizontal.saturating_sub(COLUMN_SHIFT);
             }
             KeyCode::Right => {
+                self.mode_viewports.forget_text_entry();
                 self.text.horizontal =
                     (self.text.horizontal + COLUMN_SHIFT).min(self.text.last_column());
             }
@@ -1015,6 +1051,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn toggle_text_wrap(&mut self) -> UiAction {
+        self.mode_viewports.forget_text_entry();
         let mut options = self.text_options();
         options.wrap = !options.wrap;
         self.text.horizontal = 0;
@@ -1033,6 +1070,12 @@ impl<S: ByteSource> Ui<S> {
         let options = self.text_options();
         let last_column = self.text.last_column();
         let column = &mut self.text.horizontal;
+        if matches!(
+            code,
+            KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End
+        ) {
+            self.mode_viewports.forget_text_entry();
+        }
         match code {
             KeyCode::F(3) => {}
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
@@ -1121,13 +1164,14 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn place_text_goto(&mut self, target: FileOffset) {
+        self.mode_viewports.forget_text_entry();
         self.place_text_context(target, self.visible_rows / 2);
     }
 
     fn place_text_context(&mut self, target: FileOffset, rows: usize) {
         let options = self.text_options();
         let layout = self.text.layout(options);
-        match layout.goto_context(self.editor.document_mut(), target.get(), rows) {
+        match layout.goto_context(self.editor.document_mut(), target.get(), Some(rows)) {
             Ok(top) if top != target.get() => {
                 self.dispatch(Command::Goto(FileOffset::new(top)));
             }
@@ -1138,6 +1182,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {
+        self.mode_viewports.forget_text_entry();
         let cursor = hit.get();
         let top = if self.text.rendered.contains(&cursor) {
             self.text.rendered.start

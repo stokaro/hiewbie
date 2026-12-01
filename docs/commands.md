@@ -514,6 +514,14 @@ ending uses the following row. The displayed file position is the first row of
 the resulting page, which also becomes the position when switching to Hex or
 Decode. Backspace restores the previous Text position and horizontal scroll.
 
+Entering Text from Hex or Decode, or opening with a numeric `/Ot=` offset,
+starts at the physical line when its beginning is within the backward scan
+limit. The limit is the visible Text width in bytes with wrapping on and 512
+bytes with wrapping off. Switching directly to Hex or Decode restores the exact
+entry byte and the saved viewport for that byte, when available. Moving or
+scrolling in Text, changing Wrap, using Goto, or finding a Search hit clears
+that return position.
+
 ### Display base
 
 Press Ctrl+F5 in Hex or Decode to open the eight Base presets. Ctrl+X is

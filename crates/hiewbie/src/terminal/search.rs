@@ -1090,6 +1090,8 @@ impl<S: ByteSource> Ui<S> {
                     self.center_hex_position(offset);
                 } else if previous_mode == ViewMode::Code {
                     self.place_code_context(self.visible_rows / 2);
+                } else {
+                    self.mode_viewports.forget_text_entry();
                 }
                 self.hint(format!("Different byte at {:016X}", offset.get()));
             }

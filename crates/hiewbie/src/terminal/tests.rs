@@ -1470,7 +1470,7 @@ fn mode_and_search_dialogs_center_on_the_middle_row() {
 }
 
 #[test]
-fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
+fn mode_picker_cancels_and_restores_the_binary_offset_after_text() {
     let mut ui = ui(b"0123456789");
     key(&mut ui, KeyCode::Right);
     key(&mut ui, KeyCode::F(4));
@@ -1524,9 +1524,10 @@ fn mode_picker_cancels_and_selects_all_views_without_moving_or_editing() {
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.mode(), ViewMode::Text);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     key(&mut ui, KeyCode::Enter);
@@ -4335,6 +4336,103 @@ fn text_control_shift_uses_columns_or_the_wrapped_byte_origin() {
 }
 
 #[test]
+fn text_mode_shows_the_line_and_restores_the_binary_position_on_return() {
+    let source = b"01234567890123456789012345678901234567\r\n".repeat(60);
+    let offset = FileOffset::new(0x241);
+    let line = FileOffset::new(0x230);
+    for (mode, choice) in [(ViewMode::Hex, 2), (ViewMode::Code, 3)] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(mode));
+        screen(&mut ui, 80, 25);
+        ui.dispatch(Command::Goto(offset));
+        let binary = screen(&mut ui, 80, 25);
+        let binary_top = ui.top;
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::F(1));
+        assert_eq!(ui.editor.mode(), ViewMode::Text);
+        assert_eq!(ui.editor.cursor(), line);
+        let text = screen(&mut ui, 80, 25);
+        assert!(text.lines().next().unwrap().contains("00000230"));
+        assert!(text.lines().nth(1).unwrap().contains("0123456789"));
+
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::F(choice));
+        assert_eq!(ui.editor.mode(), mode);
+        assert_eq!(ui.editor.cursor(), offset);
+        assert_eq!(ui.top, binary_top);
+        let returned = screen(&mut ui, 80, 25);
+        assert_eq!(returned.lines().nth(1), binary.lines().nth(1));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn text_mode_uses_the_view_width_or_unwrapped_limit_to_find_the_line_start() {
+    let wrapped = [0; 1500];
+    let unwrapped = [b'Y'; 1500];
+    for (source, width, offset, origin) in [
+        (&wrapped, 80, 79, 0),
+        (&wrapped, 80, 80, 80),
+        (&wrapped, 100, 80, 0),
+        (&wrapped, 100, 100, 100),
+        (&unwrapped, 80, 512, 0),
+        (&unwrapped, 80, 513, 513),
+    ] {
+        let mut ui = ui(source);
+        ui.dispatch(Command::SetMode(ViewMode::Hex));
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        screen(&mut ui, width, 25);
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::F(1));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(origin));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+    }
+}
+
+#[test]
+fn text_navigation_clears_the_remembered_binary_byte() {
+    for key_code in [KeyCode::Up, KeyCode::Right, KeyCode::F(2)] {
+        let mut ui = ui(&[b'x'; 800]);
+        ui.dispatch(Command::SetMode(ViewMode::Hex));
+        ui.dispatch(Command::Goto(FileOffset::new(0x180)));
+        screen(&mut ui, 80, 25);
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::F(1));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        key(&mut ui, key_code);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn text_search_starts_at_the_aligned_line_after_a_mode_change() {
+    let mut source = [b'x'; 200];
+    source[0x20..0x25].copy_from_slice(b"HELLO");
+    source[0xa0..0xa5].copy_from_slice(b"HELLO");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x50)));
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "HELLO");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn text_goto_centers_the_requested_row_and_switches_modes_at_the_viewport_origin() {
     let source: Vec<u8> = (0..120)
         .flat_map(|line| format!("row-{line:03}-{}\r\n", "x".repeat(30)).into_bytes())
@@ -4539,16 +4637,19 @@ fn legacy_text_startup_aligns_numeric_offsets_to_the_physical_line() {
 
     let source = b"01234567890123456789012345678901234567\r\n".repeat(10);
     let area = Rect::new(0, 0, 80, 25);
-    for (expression, origin) in [("18", 0), ("27", 40), ("30", 40)] {
+    for (offset, origin) in [(0x18, 0), (0x27, 40), (0x30, 40)] {
         let mut ui = ui(&source);
         let startup = FileStartup {
             mode: Some(ViewMode::Text),
-            position: InitialPosition::TextOffset(expression.into()),
+            position: InitialPosition::TextOffset(format!("{offset:X}")),
             ..FileStartup::default()
         };
         startup.apply(&mut ui.editor).unwrap();
         ui.apply_text_startup(&startup.position, area);
         assert_eq!(ui.editor.cursor(), FileOffset::new(origin));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
         assert_eq!(bytes(&mut ui), source);
     }
 }
@@ -7715,7 +7816,7 @@ fn native_caret_follows_hex_nibbles_ascii_and_focused_search_field() {
 }
 
 #[test]
-fn picker_keys_and_help_select_without_moving_the_file_cursor() {
+fn picker_help_keeps_the_visible_row_and_remembered_binary_offset() {
     use ratatui::style::Color;
 
     let mut ui = ui(b"abcdefgh");
@@ -7745,7 +7846,10 @@ fn picker_keys_and_help_select_without_moving_the_file_cursor() {
         key(&mut ui, KeyCode::F(choice));
         assert_eq!(ui.editor.mode(), mode);
         assert!(ui.dialog.is_none());
-        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new(u64::from(mode != ViewMode::Text))
+        );
         key(&mut ui, KeyCode::F(4));
     }
     key(&mut ui, KeyCode::Esc);
@@ -7758,7 +7862,7 @@ fn picker_keys_and_help_select_without_moving_the_file_cursor() {
     assert!(screen(&mut ui, 55, 12).contains("Exit this view"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     let text_view = screen(&mut ui, 80, 25);
     assert!(text_view.lines().last().unwrap().contains("2Wrap"));
     key(&mut ui, KeyCode::F(2));
@@ -8029,7 +8133,11 @@ fn display_base_shifts_hex_decode_and_interactive_goto() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.mode(), ViewMode::Text);
     let text = screen(&mut ui, 80, 25);
-    assert!(text.lines().next().unwrap().contains("00000000"));
+    let title = text.lines().next().unwrap();
+    assert!(title.contains("-00000006"), "{title}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(6));
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
 }

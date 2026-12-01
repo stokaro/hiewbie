@@ -51,6 +51,10 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-002**: Use a HIEW-style keymap and compact function-key bar by default.
 - **UI-003**: Keep current address, bitness, architecture, mode, and dirty state visible.
 - **UI-004**: Preserve useful position and navigation state across mode switches.
+  Entering Text uses the start of the physical line when it is within the
+  backward scan limit. Keep the exact entry byte for an immediate return to
+  Hex or Decode. Text scrolling, Goto, and successful Search establish a new
+  position for the return.
   For numeric Hex startup, keep the first page when it contains the selected
   byte. Otherwise start on the selected byte's row. The last legacy `/O`
   option in the launch supplies the effective mode and position, and

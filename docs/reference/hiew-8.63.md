@@ -650,8 +650,18 @@ opened at file offset `180h` in Hex or Decode. Switching to Text aligned
 its first row and title at zero. Leaving Text without moving recovered the
 exact `180h` byte. On a longer CR/LF fixture at `241h`, Text began at the
 physical line at `17Ch`, and returning to Hex restored `241h` with its earlier
-viewport. Hiewbie still conflates the Text row origin with the byte to
-recover on mode changes.
+viewport. With wrapping on, the maximum backward scan distance was 79 bytes
+at 80 columns and 99 bytes at 100 columns. With wrapping off, the start of an
+unbroken line was recovered from byte 512. Byte 513 stayed as the starting
+position. Down and horizontal scrolling cleared the return position. A new
+F7 search started at the visible Text position and the subsequent mode
+switch kept the hit.
+
+A paired Windows console replay matched the displayed position, Text body,
+and first binary row address in 24 transitions across nine generated cases.
+These included a numeric Text startup, a PE32+ entry point, wrapping at both
+widths, and movement and search before returning to Hex. Both editors
+preserved the fixture bytes and modification times.
 
 The follow-up Text replay included the scrollbar, adding short uniform
 files and a narrow replay of the variable-length file. It compared 137

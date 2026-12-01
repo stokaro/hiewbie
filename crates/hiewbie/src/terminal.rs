@@ -23,6 +23,7 @@ mod key_report;
 mod lifecycle;
 mod logical_section;
 mod macros;
+mod mode_view;
 mod mouse;
 mod patches;
 mod pe_checksum;
@@ -1134,6 +1135,7 @@ struct Ui<S: ByteSource> {
     short_label: String,
     top: u64,
     hex_unaligned: bool,
+    mode_viewports: mode_view::ModeViewports,
     hex_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
@@ -1211,6 +1213,7 @@ impl<S: ByteSource> Ui<S> {
             short_label: escaped_native_name(short_label),
             top: 0,
             hex_unaligned: false,
+            mode_viewports: mode_view::ModeViewports::default(),
             hex_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
@@ -1351,6 +1354,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let previous_mode = self.editor.mode();
+        let previous_cursor = self.editor.cursor();
         let previous_len = self.editor.document().len();
         let previous_generation = self.editor.document().generation();
         let effect = if command == Command::ReturnNavigation
@@ -1371,13 +1375,30 @@ impl<S: ByteSource> Ui<S> {
         if matches!(command, Command::WriteByte(_)) {
             self.clear_hex_entry();
         }
+        if self.editor.document().generation() != previous_generation
+            || matches!(command, Command::SelectSlice(_))
+        {
+            self.mode_viewports = mode_view::ModeViewports::default();
+        } else if previous_mode == ViewMode::Text
+            && self.editor.mode() == ViewMode::Text
+            && (self.editor.cursor() != previous_cursor
+                || matches!(
+                    command,
+                    Command::Goto(_)
+                        | Command::GotoTextEof
+                        | Command::GotoFileTarget(_)
+                        | Command::Move(_)
+                ))
+        {
+            self.mode_viewports.forget_text_entry();
+        }
         Ok(match effect {
             Effect::None => {
-                if previous_mode != self.editor.mode() {
+                let changed_mode = previous_mode != self.editor.mode();
+                if changed_mode && !self.editor.is_editing() {
+                    self.switch_viewport(previous_mode, previous_cursor);
+                } else if changed_mode {
                     self.hex_unaligned = false;
-                    if previous_mode == ViewMode::Text && self.editor.mode() == ViewMode::Hex {
-                        self.top = self.text.top(self.editor.cursor().get());
-                    }
                 }
                 if self.editor.document().len() != previous_len {
                     self.reset_structural_view();
@@ -1401,7 +1422,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if self.editor.mode() == ViewMode::Code {
                     let cursor = self.editor.cursor().get();
-                    if previous_mode != ViewMode::Code || matches!(command, Command::ResyncCode) {
+                    if (changed_mode && self.editor.is_editing())
+                        || matches!(command, Command::ResyncCode)
+                    {
                         self.top = cursor;
                     } else if matches!(command, Command::MoveCode(1))
                         && cursor >= self.code_viewport.end
@@ -1413,6 +1436,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                self.mode_viewports.forget_text_entry();
                 self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
@@ -1508,6 +1532,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn reset_structural_view(&mut self) {
         self.top = self.top.min(self.editor.cursor().get());
+        self.mode_viewports = mode_view::ModeViewports::default();
         self.string_return = None;
         self.patch_return = None;
         self.scan_position = None;

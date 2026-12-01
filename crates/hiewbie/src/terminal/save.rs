@@ -285,6 +285,7 @@ impl Ui<FileSource> {
                     && self.editor.cursor().get() == self.editor.document().len()
                     && self.editor.document().len() == source.len();
                 self.editor.complete_save(source);
+                self.mode_viewports = super::mode_view::ModeViewports::default();
                 self.hex_edit_origin = None;
                 self.file_access = FileAccess::Updated;
                 self.clear_hex_entry();
