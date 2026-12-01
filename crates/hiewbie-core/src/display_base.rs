@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(editor.presentation_address(offset), (0x100, false));
         assert_eq!(editor.cursor(), offset);
         assert_eq!(editor.decode_context(), context);
-        assert_eq!(editor.view_address(offset), (address, true));
+        assert_eq!(editor.view_address(offset), (offset.get(), false));
         editor.dispatch(Command::FollowBranch(1)).unwrap();
         assert_eq!(editor.cursor().get(), offset.get() + 6);
         editor.dispatch(Command::ReturnBranch).unwrap();
@@ -179,7 +179,14 @@ mod tests {
             assert_eq!(editor.cursor().get(), offset.get() + 6);
         }
         editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
-        assert_eq!(editor.view_address(offset), (address, true));
+        assert_eq!(editor.view_address(offset), (offset.get(), false));
+        assert_eq!(editor.presentation_address(offset), (0x100, false));
+        editor.dispatch(Command::ToggleFileOffsets).unwrap();
+        assert_eq!(
+            editor.presentation_address(offset),
+            (i128::from(address), true)
+        );
+        editor.dispatch(Command::ToggleFileOffsets).unwrap();
         assert_eq!(editor.presentation_address(offset), (0x100, false));
         editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
         assert_eq!(editor.view_address(offset), (offset.get(), false));

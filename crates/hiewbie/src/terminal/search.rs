@@ -1087,7 +1087,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {
                 if previous_mode == ViewMode::Hex {
-                    self.place_hex_search_position(offset);
+                    self.center_hex_position(offset);
                 } else if previous_mode == ViewMode::Code {
                     self.place_code_context(self.visible_rows / 2);
                 }
@@ -1097,7 +1097,7 @@ impl<S: ByteSource> Ui<S> {
                 if previous_mode == ViewMode::Text {
                     self.place_text_search_hit(offset);
                 } else if previous_mode == ViewMode::Hex {
-                    self.place_hex_search_position(offset);
+                    self.center_hex_position(offset);
                 } else if previous_mode == ViewMode::Code {
                     self.place_code_context(self.visible_rows / 2);
                 }

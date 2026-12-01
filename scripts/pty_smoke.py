@@ -3315,7 +3315,11 @@ def hex_eof_cursor(binary: Path, directory: Path) -> None:
         session.send(F4 + F2 + F5 + b"4\r", "Select the last byte of the file")
         session.send(RIGHT, "Select the blank cells beyond the final byte")
         session.send(F3, "Begin edit at EOF", expect_output=b"\x1b[2;29H")
-        session.send(b"G", "Reject a non-hex digit at EOF", expect_output=b"Hex entry requires digits")
+        before = len(session.output)
+        session.send(b"G", "Ignore a non-hex digit at EOF", require_output=False)
+        if len(session.output) != before:
+            session.fail("non-hex input changed the EOF caret or screen")
+        session.expect_file(original, mtime_ns=mtime)
         session.send(LEFT, "Move back to the final low digit", expect_output=b"\x1b[2;27H")
         session.send(b"9", "Overwrite the final low digit and move to EOF", expect_output=b"\x1b[2;29H")
         session.send(BACKSPACE, "Restore the last byte from EOF", expect_output=b"\x1b[2;26H")
@@ -4521,6 +4525,57 @@ def elf_structure_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def executable_navigation_return(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+
+    def expect_offset(session: PtySession, name: str, offset: int) -> None:
+        frame = directory / name
+        session.send(b"\x1bp", "Capture the editor frame")
+        session.send(F2, "Include the title in the screen capture")
+        session.send(name.encode() + b"\r", "Write the captured frame", commit_path=frame)
+        title = frame.read_bytes().split(b"\n", 1)[0]
+        if f"{offset:08X}".encode() not in title:
+            session.fail(f"expected file offset {offset:X} in {title!r}")
+
+    elf = directory / "navigation.elf"
+    elf_source = elf_structure_fixture_bytes()
+    elf.write_bytes(elf_source)
+    mtime = elf.stat().st_mtime_ns
+    with PtySession(binary, elf, "ELF entry and symbol return", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"170\r", "Select an ELF file offset in Hex")
+        session.send(F8 + F5, "Goto the mapped ELF entry point")
+        expect_offset(session, "elf-entry.txt", 0x200)
+        session.send(F8 + b"n", "Open ELF symbols", expect_output=b"target")
+        session.send(b"\r", "Follow the file-backed symbol")
+        expect_offset(session, "elf-symbol.txt", 0x288)
+        session.send(BACKSPACE, "Return from the symbol to the entry point")
+        expect_offset(session, "elf-return-entry.txt", 0x200)
+        session.send(BACKSPACE, "Return from the entry point to the earlier file offset")
+        expect_offset(session, "elf-return-origin.txt", 0x170)
+        session.send(F10, "Exit the ELF view", expect_exit=True)
+        session.finish()
+        session.expect_file(elf_source, mtime_ns=mtime)
+
+    macho = directory / "navigation.macho"
+    macho_source = fat_structure_fixture_bytes()
+    macho.write_bytes(macho_source)
+    mtime = macho.stat().st_mtime_ns
+    with PtySession(binary, macho, "Mach-O member changes invalidate previous returns", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"80\r", "Save an origin before changing the universal member")
+        session.send(F8 + b"s" + DOWN + b"\r", "Select the second Mach-O member")
+        session.send(ESC, "Close the selected member's header")
+        expect_offset(session, "macho-member.txt", 0x200)
+        session.send(BACKSPACE, "Do not return to a position from the previous member", require_output=False)
+        expect_offset(session, "macho-cleared.txt", 0x200)
+        session.send(F8 + b"tr", "Follow the second member's first load-command record")
+        expect_offset(session, "macho-record.txt", 0x21c)
+        session.send(BACKSPACE, "Return to the beginning of the current member")
+        expect_offset(session, "macho-return.txt", 0x200)
+        session.send(F10, "Exit the Mach-O view", expect_exit=True)
+        session.finish()
+        session.expect_file(macho_source, mtime_ns=mtime)
+
+
 def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "relocations.elf"
@@ -4951,6 +5006,8 @@ def main() -> int:
             print("PASS: Backspace cycles Goto origins and Search hits across modes without writes")
             reference_navigation_return(binary, root / "reference-return")
             print("PASS: Decode reference keys and catalog, hit cycling, and Hex viewport return preserve bytes and mtime")
+            executable_navigation_return(binary, root / "executable-return")
+            print("PASS: ELF symbol and entry returns and Mach-O member resets preserve source bytes and mtime")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:

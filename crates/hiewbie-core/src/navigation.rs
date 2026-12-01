@@ -8,7 +8,6 @@ pub(crate) struct NavigationPosition {
     pub mode: ViewMode,
     pub viewport: BookmarkViewport,
     pub interpretation: Interpretation,
-    pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
     pub hex_reference: bool,
@@ -19,7 +18,6 @@ impl NavigationPosition {
         self.offset == other.offset
             && self.mode == other.mode
             && self.interpretation == other.interpretation
-            && self.show_file_offsets == other.show_file_offsets
             && self.symbol_mode == other.symbol_mode
             && self.generation == other.generation
             && self.hex_reference == other.hex_reference

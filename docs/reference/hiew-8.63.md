@@ -267,6 +267,12 @@ file. Backspace returned from both a successful Other move and the forward
 move to EOF. Text moved its origin at a hit with the regular body style.
 On a 1,800-byte file at 80×25, both Other and pattern search displayed an
 offscreen hit at `5D1h` with the Hex viewport starting at `510h`.
+The registered replay also centered hits that were already visible. At
+80×25, a hit at `12Ch` moved the first row from zero to `70h`. From a
+viewport beginning at `400h`, a hit at `405h` from Search or Other moved
+the first row back to `340h`. At 100×35, the already visible hit at
+`1C0h` put the first row at `B0h`. A hit near the start keeps the first
+row at zero. Hiewbie uses the same placement.
 
 A registered Windows replay captured a separate forward Other miss when the
 selected byte was zero. In Hex, Text, and Decode on a generated 1,800-byte
@@ -639,6 +645,14 @@ through single-row movements, ordinary paging, wrapping changes, and
 Ctrl+Home/End. That comparison did not include the scrollbar or modifier
 function-key labels.
 
+In a registered Windows mode-switch replay, a single-line text fixture
+opened at file offset `180h` in Hex or Decode. Switching to Text aligned
+its first row and title at zero. Leaving Text without moving recovered the
+exact `180h` byte. On a longer CR/LF fixture at `241h`, Text began at the
+physical line at `17Ch`, and returning to Hex restored `241h` with its earlier
+viewport. Hiewbie still conflates the Text row origin with the byte to
+recover on mode changes.
+
 The follow-up Text replay included the scrollbar, adding short uniform
 files and a narrow replay of the variable-length file. It compared 137
 frames across 13 generated scenarios at 80×25 and 100×35. Per platform,
@@ -1004,6 +1018,17 @@ physical offset 310h through the PE mapping. The title marked Base with a
 signed address and the Hex rows switched from dotted VAs to displaced file
 offsets.
 
+With a registered PE32+ image in Hex and Decode, applying Base selected
+file-offset display. Alt+F1 switched to virtual addresses and hid Base.
+Another Alt+F1 restored the same displacement. While it was hidden,
+unsigned Goto still applied the saved displacement. With Base `100h`,
+Goto `210h` selected header byte `110h`, displayed as `.140000110`.
+Applying a preset again, including zero, selected file-offset display.
+Alt+F1 had no effect on a flat file with no mapped addresses.
+Across the paired Base, Global, Backspace, and Hex Search runs, the title
+address and first data row matched in all 124 compared frames over 19
+scenarios. Both editors preserved the fixture bytes and modification times.
+
 Candidate tests exercise the interactive projection in raw files and PE,
 including rejection before moving the cursor and preservation of the decoder
 and actual branch targets. Preset recall reapplies the resolved displacement
@@ -1050,6 +1075,14 @@ scenarios. A rejected or canceled Goto leaves the cycle intact. The saved Hex
 position includes the first visible row.
 [Registered navigation history observations](../evidence/hiew-8.63-windows-navigation-history.json)
 
+In additional registered console runs at 80×25 and 100×35, the first
+Goto after `/Oh=40` saved `40h` as its sole origin. Repeated Backspace
+never added an earlier visit at zero. Changing Base to `200h` before
+returning displayed that same file offset as `+00000240`. With a generated
+PE32+ image, changing Global with Alt+F1 after a Goto kept the latest
+address display on Backspace in either direction. A nonzero Base and
+Global change the display of the returned physical position.
+
 Hiewbie restores the cursor, viewport, mode, and interpretation from its
 cycle of successful Goto origins, literal search hits, branch origins, and
 executable metadata jumps. It retains up to 256 positions per document and
@@ -1063,7 +1096,8 @@ search continuation after mixed Goto and Search returns. A native x64 Windows
 console replay matched the registered Goto and Goto/Search cycles, the Code
 branch sequence, the custom JumpTable returns, and the restored first Hex row
 at `450h`. The macOS PTY replay checks cross-mode viewports and preserves the
-source bytes and timestamp.
+source bytes and timestamp. Generated ELF and Mach-O files also verify
+return from symbol and entry jumps and invalidation on a member change.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 

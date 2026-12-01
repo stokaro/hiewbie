@@ -532,9 +532,15 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Return the displacement used in the current address presentation.
+    /// Virtual display hides a saved Base until file offsets are shown again.
     #[must_use]
-    pub const fn display_base(&self) -> DisplayBase {
-        self.display_base
+    pub fn display_base(&self) -> DisplayBase {
+        if self.show_file_offsets || self.executable().is_none() {
+            self.display_base
+        } else {
+            DisplayBase::default()
+        }
     }
 
     /// Whether the viewer is presenting file offsets for the interpreted image.
@@ -573,8 +579,9 @@ impl<S: ByteSource> Editor<S> {
     /// projects physical positions into a signed display coordinate.
     #[must_use]
     pub fn presentation_address(&self, offset: FileOffset) -> (i128, bool) {
-        if self.display_base.delta() != 0 {
-            (self.display_base.apply(offset.get()), false)
+        let base = self.display_base();
+        if base.delta() != 0 {
+            (base.apply(offset.get()), false)
         } else {
             let (address, mapped) = self.view_address(offset);
             (i128::from(address), mapped)
@@ -856,18 +863,18 @@ impl<S: ByteSource> Editor<S> {
         Ok(Effect::None)
     }
 
-    /// Resolve a Goto prompt entry in the displayed domain. Dotted, segmented,
-    /// and relative expressions retain their explicit navigation domains.
+    /// Resolve an unsigned Goto prompt entry using the saved Base, even when
+    /// virtual addresses hide it. Dotted, segmented, and relative expressions
+    /// retain their explicit navigation domains.
     pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         let expression = expression.trim();
-        if self.display_base.delta() == 0
-            || expression.starts_with(['.', '+', '-'])
-            || expression.contains(':')
+        let base = self.display_base;
+        if base.delta() == 0 || expression.starts_with(['.', '+', '-']) || expression.contains(':')
         {
             return self.goto_expression(expression);
         }
         let address = crate::offset::parse_number(expression)?;
-        let offset = self.display_base.file_offset(address)?;
+        let offset = base.file_offset(address)?;
         self.dispatch(Command::GotoFileTarget(offset))
     }
 
@@ -1660,8 +1667,7 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::SelectSlice(index) => {
                 self.cursor = self.analysis.select_slice(&mut self.document, index)?;
-                self.navigation.clear();
-                self.analysis.history.clear();
+                self.clear_navigation_history();
             }
             Command::GotoStructure(selection) | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
@@ -1760,6 +1766,7 @@ impl<S: ByteSource> Editor<S> {
             Command::OpenDisplayBase => return Ok(Effect::OpenDisplayBase),
             Command::SetDisplayBase(request) => {
                 self.display_base = request.resolve(self.cursor.get());
+                self.show_file_offsets = true;
             }
             Command::ToggleFileOffsets => {
                 if self.is_editing() || self.mode == ViewMode::Text {
@@ -2142,6 +2149,13 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.order()
     }
 
+    /// Begin a navigation history at the current position. Use after applying
+    /// an initial position or selecting a different executable image.
+    pub fn clear_navigation_history(&mut self) {
+        self.navigation.clear();
+        self.analysis.history.clear();
+    }
+
     /// Return through a newer core navigation before restoring local state.
     /// Reference hits owned by the local target are covered through the given order.
     pub fn return_navigation_after(
@@ -2176,7 +2190,6 @@ impl<S: ByteSource> Editor<S> {
             mode: self.mode,
             viewport,
             interpretation: self.analysis.interpretation,
-            show_file_offsets: self.show_file_offsets,
             symbol_mode: self
                 .analysis
                 .symbol_mode
@@ -2246,7 +2259,6 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         self.analysis.symbol_mode = origin.symbol_mode;
-        self.show_file_offsets = origin.show_file_offsets;
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);

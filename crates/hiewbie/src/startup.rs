@@ -47,7 +47,9 @@ impl InitialPosition {
 impl FileStartup {
     pub(crate) fn apply<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         self.apply_interpretation(editor)?;
-        self.apply_position_and_mode(editor)
+        self.apply_position_and_mode(editor)?;
+        editor.clear_navigation_history();
+        Ok(())
     }
 
     pub(crate) fn apply_interpretation<S: ByteSource>(

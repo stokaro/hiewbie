@@ -206,14 +206,6 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn place_hex_search_position(&mut self, offset: FileOffset) {
-        let page = self.visible_rows as u64 * self.bytes_per_row as u64;
-        let end = self.top.saturating_add(page);
-        if !(self.top..end).contains(&offset.get()) {
-            self.center_hex_position(offset);
-        }
-    }
-
     pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
         let stride = self.bytes_per_row as u64;
         let half_page = self.visible_rows as u64 * stride / 2;

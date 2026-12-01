@@ -128,15 +128,17 @@ one overwrite or piece-table change per character.
   image scope when applicable, and the backing source before navigating.
 - The editor holds one signed display displacement per open document separately
   from its raw decoder base and executable mappings. The Base prompt resolves
-  its current-position form against the unshifted address used by the active
-  view. Rendering applies the adjustment after address selection. Navigation,
-  instruction decoding, and the document generation use unchanged coordinates.
+  its current-position form against the physical file offset. Rendering uses
+  that displacement when Base is active. Navigation, instruction decoding,
+  and the document generation use unchanged coordinates.
 - The editor holds eight screen bookmarks per view independently of the search
   resume point and navigation histories. Goto, byte search, and executable
   target commands retain up to 256 origins. Each origin captures the cursor,
   view, interpretation, and logical viewport supplied by the adapter. Failed and
   canceled operations add no entry. Successful jumps only retain an origin
-  when they change the view position or interpretation. Return rejects origins
+  when they change the view position or interpretation. Startup positions set
+  the initial view without an origin. General returns use the current Base
+  and Global address display. Return rejects origins
   from earlier document generations. Save, file replacement, and member
   selection prevent return to a stale image. The adapter reapplies the saved
   viewport to the current terminal dimensions. Code branches and the reference

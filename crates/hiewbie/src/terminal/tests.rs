@@ -4527,6 +4527,8 @@ fn hex_startup_keeps_the_first_page_or_anchors_the_selected_row() {
                 .unwrap()
                 .contains(&format!("{top:08X}:"))
         );
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(screen(&mut ui, width, height), frame);
         assert!(!ui.editor.document().is_dirty());
     }
 }
@@ -8369,6 +8371,144 @@ fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.editor.cursor().get(), 0x40);
     assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn navigation_return_keeps_the_current_base_and_address_presentation() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let source = pe_fixture();
+    for raw_at_start in [false, true] {
+        let mut ui = ui(&source);
+        let startup = FileStartup {
+            mode: Some(ViewMode::Hex),
+            position: InitialPosition::Entry,
+            ..FileStartup::default()
+        };
+        startup.apply(&mut ui.editor).unwrap();
+        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, 80, 25));
+        if raw_at_start {
+            ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+        }
+        let entry = screen(&mut ui, 80, 25);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(screen(&mut ui, 80, 25), entry);
+
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, ".140001020");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x220));
+        control(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, "100");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.display_base().delta(), 0x100);
+        assert!(ui.editor.shows_file_offsets());
+        if raw_at_start {
+            ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+        }
+
+        for _ in 0..2 {
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+            assert_eq!(ui.editor.shows_file_offsets(), !raw_at_start);
+            let address = if raw_at_start {
+                ".00000001`40001000"
+            } else {
+                "+00000000`00000300"
+            };
+            let frame = screen(&mut ui, 80, 25);
+            assert!(frame.lines().next().unwrap().contains(address));
+        }
+        if raw_at_start {
+            ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+            assert_eq!(ui.editor.display_base().delta(), 0x100);
+            assert!(ui.editor.shows_file_offsets());
+        }
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn global_switch_temporarily_hides_base_but_goto_retains_it() {
+    let source = pe_fixture();
+    let mut ui = ui(&source);
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+    let set_base = |ui: &mut Ui<MemorySource>, text| {
+        control(ui, KeyCode::F(5));
+        type_text(ui, text);
+        key(ui, KeyCode::Enter);
+    };
+    let global = KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT);
+    let check_title = |ui: &mut Ui<MemorySource>, text| {
+        assert!(screen(ui, 100, 35).lines().next().unwrap().contains(text));
+    };
+
+    set_base(&mut ui, "100");
+    check_title(&mut ui, "+00000000`00000300");
+    ui.key(global);
+    check_title(&mut ui, ".00000001`40001000");
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "210");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x110);
+    check_title(&mut ui, ".00000001`40000110");
+    ui.key(global);
+    check_title(&mut ui, "+00000000`00000210");
+    ui.key(global);
+    set_base(&mut ui, "0");
+    check_title(&mut ui, "00000000`00000110");
+    ui.key(global);
+    check_title(&mut ui, ".00000001`40000110");
+    assert!(!ui.editor.decode_context().raw);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn hex_search_centers_even_when_the_hit_is_already_visible() {
+    for (width, height, start, hit, top, other) in [
+        (80, 25, 0, 0xC1, 0, false),
+        (80, 25, 0, 0x12C, 0x70, false),
+        (100, 35, 0, 0x1C0, 0xB0, false),
+        (80, 25, 0x400, 0x405, 0x340, false),
+        (80, 25, 0x400, 0x4D1, 0x410, false),
+        (80, 25, 0x400, 0x405, 0x340, true),
+    ] {
+        let mut source = [0x58; 0x800];
+        source[hit] = 0x81;
+        let mut ui = ui(&source);
+        ui.dispatch(Command::Goto(FileOffset::new(start)));
+        ui.top = start;
+        screen(&mut ui, width, height);
+        if other {
+            control(&mut ui, KeyCode::F(7));
+        } else {
+            key(&mut ui, KeyCode::F(7));
+            type_text(&mut ui, "81");
+            key(&mut ui, KeyCode::Enter);
+        }
+        ui.advance_search();
+        let found = screen(&mut ui, width, height);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(hit as u64));
+        assert_eq!(ui.top, top);
+        assert!(
+            found
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{top:08X}:"))
+        );
+        key(&mut ui, KeyCode::Backspace);
+        if other {
+            assert_eq!(ui.editor.cursor(), FileOffset::new(start));
+            assert_eq!(ui.top, start);
+        } else {
+            assert_eq!(screen(&mut ui, width, height), found);
+        }
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }
 
 #[test]

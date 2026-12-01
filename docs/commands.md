@@ -97,9 +97,11 @@ has no file target. The separate `navigate.virtual` command
 uses load mappings. Explicit raw addressing uses absolute dotted values.
 
 In Hex or Decode view, Alt+F1 (Global) toggles virtual addresses and file
-offsets. The setting is shared with the Text title and preserved in the
-document's navigation returns and bookmarks. Dotted Goto keeps the same
-address semantics in either display state.
+offsets. The setting is shared with the Text title. Backspace through
+the general position history uses the current setting. Explicit
+numbered bookmarks and the Decode reference cycle recall their saved
+address presentation. Dotted Goto keeps the same address semantics in
+either display state.
 
 The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
@@ -424,10 +426,13 @@ Backspace in Text, Hex, or Code cycles through up to 256 saved positions.
 Successful Goto, branch, and executable-metadata jumps remember their origins.
 Byte Search and its repeat remember the hit, so the first Backspace after a
 search can stay on that hit. Other remembers the origin of its one-off scan.
-A return restores the cursor, view, decoder, address interpretation, and
-viewport. Duplicate positions are coalesced. Ordinary movement and failed or
-canceled jumps leave the cycle intact. Byte changes, saving or replacing the
-document, and selecting a container member invalidate earlier positions.
+A return restores the cursor, view, decoder, executable interpretation, and
+viewport. It keeps the current Base and Global display choices. A document
+opened at an explicit offset, its entry point, or its end begins with empty
+return history. Duplicate positions are coalesced. Ordinary movement and
+failed or canceled jumps leave the cycle intact. Byte changes, saving or
+replacing the document, and selecting a container member invalidate earlier
+positions.
 Numbered bookmarks and byte search continuation stay independent.
 
 A successful F6 search from Hex also records the original Hex viewport.
@@ -533,8 +538,13 @@ coordinate for its file position. Decode applies the displacement to displayed
 direct branch targets with known file offsets. Labels beyond the 64-bit display
 range show `!?` instead of wrapping.
 
-While Base is active, F5 Goto interprets an unsigned number in the displayed
-domain. With Base `100`, Goto `106` selects file offset `6`. Dotted and
+On interpreted images, applying any Base preset selects file-offset display.
+Alt+F1 switches to virtual addresses and temporarily hides the displacement.
+Switching back to file offsets uses the same saved Base. Applying zero clears
+the displacement and shows ordinary file offsets.
+
+F5 Goto applies a saved Base to unsigned input even when virtual addresses
+hide it. With Base `100`, Goto `106` selects file offset `6`. Dotted and
 segmented Goto keep their mapping rules, and `+` or `-` still moves relative
 to the cursor. Bookmarks, branch following, the decoder, and explicit raw-file
 commands retain their underlying addresses. The displacement lasts for the
@@ -1172,8 +1182,8 @@ The last accepted match uses blue text on a gray background in Text, both Hex
 columns, and the Decode byte column. It covers the matched byte range,
 including wildcards. Text keeps the visible lines in place when a match is
 already on screen and shows surrounding lines near the middle for an offscreen
-hit. Hex also keeps visible hits in place and centers offscreen hits. Other
-uses the view's ordinary cursor or Text origin. When forward Other centers
+hit. Hex centers successful Search and Other hits even if already visible.
+Other uses the view's ordinary cursor or Text origin. When forward Other centers
 the final nonzero Hex byte, Backspace restores the previous window even if
 the selected byte stayed the same. GoLast restores the saved
 pattern highlight. Editing hides the highlight. Changing bytes or reopening
