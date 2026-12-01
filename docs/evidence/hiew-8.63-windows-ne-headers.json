@@ -409,5 +409,164 @@
     "sort": "F2 sorts as 1, 2, 4 by ordinal. F3 sorts as 2, 4, 1 by file offset in Hex. F4 sorts as 4, 2, 1 by name. Each sort keeps the same selected export.",
     "filter": "The default * matches all three entries. Both Z* and z* match only Zebra. Escape from the filter keeps the current mask and selection. Escape from the list returns to the NE summary.",
     "navigation": "Rows carry r for resident or n for nonresident names. Enter followed ordinal 2 at file offset 0x204 and switched to Decode at NE address 0001:0004. Reopening kept the corresponding row selected and displayed packed NE addresses instead of file offsets."
+  },
+  "export_native_replay": {
+    "candidate_commit": "c01936401ed3c0d9d22ac40a08bbf4a9973ba48c",
+    "candidate_target": "x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "terminal": "Windows Server Core 2022 x64 console with native Windows key records",
+    "scope": "Compare glyphs and foreground/background colors inside the export inner frame, including the nested filter when shown. Secondary measurements compare filter caret positions. The top-level title, command strip, font, and shadow outside that rectangle are outside the cell counts.",
+    "sort_keys": [
+      "Enter",
+      "F8",
+      "F9",
+      "Down",
+      "F3",
+      "F4",
+      "F2",
+      "Home",
+      "Down",
+      "Enter",
+      "F8",
+      "F9",
+      "Esc",
+      "Esc"
+    ],
+    "filter_keys": [
+      "Enter",
+      "F8",
+      "F9",
+      "F9",
+      "Z",
+      "*",
+      "Enter",
+      "F9",
+      "Home",
+      "Delete",
+      "z",
+      "*",
+      "Enter",
+      "F9",
+      "Home",
+      "Delete",
+      "*",
+      "Enter",
+      "F9",
+      "Esc",
+      "Esc"
+    ],
+    "samples": [
+      {
+        "terminal_size": [
+          80,
+          25
+        ],
+        "scenario": "sort",
+        "states": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          12
+        ],
+        "frames": 8,
+        "cells": 10336,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "terminal_size": [
+          80,
+          25
+        ],
+        "scenario": "filter",
+        "states": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "frames": 18,
+        "cells": 23256,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "terminal_size": [
+          100,
+          35
+        ],
+        "scenario": "sort",
+        "states": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          12
+        ],
+        "frames": 8,
+        "cells": 20416,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "terminal_size": [
+          100,
+          35
+        ],
+        "scenario": "filter",
+        "states": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "frames": 18,
+        "cells": 45936,
+        "glyph_differences": 0,
+        "style_differences": 0
+      }
+    ],
+    "totals": {
+      "frames": 52,
+      "cells": 99944,
+      "glyph_differences": 0,
+      "style_differences": 0,
+      "matching_filter_caret_positions": 26
+    },
+    "navigation": "The exported entry at file offset 0x204 reached Decode at packed NE address 00010004 and showed bytes EB04 in both programs. Reopening kept ordinal 2 selected at both sizes."
   }
 }
