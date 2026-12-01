@@ -209,6 +209,8 @@ The decoder target includes the native test suite's known-answer checks for
 the portable x86 corpus. Both runtimes check exact bytes, lengths, mnemonic
 and operand text, truncated and mode-invalid status, and wrapped branch
 destinations. [x86 decode corpus](x86-decode-coverage.md)
+The replay also checks the HIEW-profile x87 instruction spans and rejection
+diagnostics against the Windows observations.
 It also checks the AArch64 baseline, extension text, contiguous SVE memory
 families, structure, replicate, gather and scatter forms, prefetch, whole-register
 transfers, SVE2 non-temporal transfers, pointer authentication, and PC-relative

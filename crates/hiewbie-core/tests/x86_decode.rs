@@ -7,6 +7,11 @@ fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
 }
 
 #[test]
+fn hiew_x87_rows_preserve_observed_boundaries_and_diagnostics() {
+    assert!(conformance::check_hiew_x87_boundaries() > 0);
+}
+
+#[test]
 fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
     assert!(conformance::check_legacy_mode_diagnostics() > 0);
 }

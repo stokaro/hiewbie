@@ -391,23 +391,17 @@ fn instruction_spans(
     } else {
         None
     };
-    let sized_operand = if name == "fld" {
-        operands = operands.strip_prefix("st,").unwrap_or(operands);
-        Some(operands)
-    } else if long_mode
-        || immediate.is_some()
-        || !lock.is_empty()
-        || (matches!(name, "jmp" | "call")
-            && matches!(
-                instruction.address_operand,
-                Some(AddressOperand::Indirect { .. })
-            ))
-    {
-        Some(operands)
-    } else {
-        None
-    };
-    let memory_size = sized_operand.and_then(|memory| {
+    let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or_else(|| {
+        long_mode
+            || immediate.is_some()
+            || !lock.is_empty()
+            || (matches!(name, "jmp" | "call")
+                && matches!(
+                    instruction.address_operand,
+                    Some(AddressOperand::Indirect { .. })
+                ))
+    });
+    let memory_size = qualify_memory.then_some(operands).and_then(|memory| {
         [
             ("byte ptr ", "b,"),
             ("word ptr ", "w,"),
@@ -424,7 +418,7 @@ fn instruction_spans(
         })
     });
     let mut selector = None;
-    let (name, operands) = match name {
+    let (name, operands) = x87_stack_spelling(name, bytes).unwrap_or_else(|| match name {
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
         "je" => ("jz", operands),
@@ -440,7 +434,7 @@ fn instruction_spans(
         }
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
         _ => (name, operands),
-    };
+    });
     let mnemonic_style = if name == "retn" {
         BYTE_BODY.fg(Color::Cyan)
     } else {
@@ -523,6 +517,57 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         spans.push(Span::raw(format!(" --{arrow}")));
         spans.push(Span::styled(label.to_string(), BRANCH));
     }
+}
+
+fn x87_memory_size(name: &str, operands: &mut &str) -> Option<bool> {
+    if !operands.contains('[') {
+        return None;
+    }
+    let show_size = match name {
+        "fldenv" | "fldcw" | "fnstenv" | "fstenv" | "fnstcw" | "fstcw" | "frstor" | "fnsave"
+        | "fsave" | "fnstsw" | "fstsw" => false,
+        "fisttp" if operands.starts_with("word ptr ") => false,
+        "fld" | "fst" | "fstp" | "fild" | "fist" | "fistp" | "fisttp" | "fbld" | "fbstp"
+        | "fadd" | "fmul" | "fcom" | "fcomp" | "fsub" | "fsubr" | "fdiv" | "fdivr" | "fiadd"
+        | "fimul" | "ficom" | "ficomp" | "fisub" | "fisubr" | "fidiv" | "fidivr" => true,
+        _ => return None,
+    };
+    for register in ["st,", "st(0),"] {
+        *operands = operands.strip_prefix(register).unwrap_or(operands);
+    }
+    for register in [",st", ",st(0)"] {
+        *operands = operands.strip_suffix(register).unwrap_or(operands);
+    }
+    if !show_size && let Some((_, address)) = operands.split_once(" ptr ") {
+        *operands = address;
+    }
+    Some(show_size)
+}
+
+fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'static str)> {
+    let &[.., escape @ 0xd8..=0xdf, modrm @ 0xc0..=0xff] = bytes else {
+        return None;
+    };
+    let mnemonic = match (escape, modrm & 0xf8, name) {
+        (0xd8, 0xd0 | 0xd8, "fcom" | "fcomp")
+        | (0xd9, 0xc0, "fld")
+        | (0xd9, 0xc8, "fxch")
+        | (0xdd, 0xd0 | 0xd8 | 0xe0 | 0xe8, "fst" | "fstp" | "fucom" | "fucomp") => name,
+        // These are reference-view labels for alternate encodings.
+        (0xd9, 0xd8, "fstpnce") => "fstp1",
+        (0xdc, 0xd0, "fcom") => "fcom2",
+        (0xdc, 0xd8, "fcomp") => "fcomp3",
+        (0xdd, 0xc8, "fxch") => "fxch4",
+        (0xde, 0xd0, "fcomp") => "fcomp5",
+        (0xdf, 0xc8, "fxch") => "fxch7",
+        (0xdf, 0xd0, "fstp") => "fstp8",
+        (0xdf, 0xd8, "fstp") => "fstp9",
+        _ => return None,
+    };
+    const STACK: [&str; 8] = [
+        "st(0)", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)",
+    ];
+    Some((mnemonic, STACK[usize::from(modrm & 7)]))
 }
 
 fn string_io(name: &str) -> bool {

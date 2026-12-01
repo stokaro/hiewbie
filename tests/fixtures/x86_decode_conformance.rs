@@ -1,6 +1,7 @@
-//! Run the same portable decoder checks in native Cargo tests and WASM replay.
+//! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
+    Command, Document, Editor, MemorySource,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -54,6 +55,51 @@ pub fn check_portable_corpus() -> usize {
         }
     }
     cases + check_extension_profile_neighbors()
+}
+
+pub fn check_hiew_x87_boundaries() -> usize {
+    let rows = [
+        include_str!("x87-wait-hiew-8.63.tsv"),
+        include_str!("x87-opcodes-hiew-8.63.tsv"),
+    ]
+    .into_iter()
+    .flat_map(str::lines)
+    .filter(|row| !row.starts_with('#'));
+    let mut cases = 0;
+    for row in rows {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        assert!(input.starts_with(shown), "{row}");
+        let mut bytes = vec![0x90; 16];
+        for (index, byte) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *byte = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let expected_bytes = bytes[..shown.len() / 2].to_vec();
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        let decoded = &rows[0].instruction;
+        assert_eq!(decoded.bytes(), expected_bytes, "{row}");
+        assert!(rows[0].branch_target().is_none(), "{row}");
+        if expected.starts_with("#UD") {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{row}");
+            assert_eq!(decoded.text, *expected, "{row}");
+            assert!(decoded.address_operand.is_none(), "{row}");
+        } else {
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
+        }
+        cases += 1;
+    }
+
+    let legacy = decode(&[0xdb, 0xe4], DecodeMode::X86_16, 0);
+    assert_eq!(legacy.status, DecodeStatus::Decoded);
+    assert_eq!(legacy.bytes(), &[0xdb, 0xe4]);
+    assert_eq!(legacy.text, "fnsetpm");
+    cases + 1
 }
 
 fn check_extension_profile_neighbors() -> usize {

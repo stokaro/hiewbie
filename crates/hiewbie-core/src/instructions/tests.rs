@@ -1385,6 +1385,40 @@ fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
 }
 
 #[test]
+fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1009);
+    let mut bytes = [0xd9, 0x8d, 0xe8, 0x02, 0, 0, 0, 0x90, 0x90, 0xc3];
+    let rejected = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(rejected.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rejected.bytes(), &bytes[..2]);
+    assert_eq!(rejected.text, "#UD");
+    assert!(rejected.address_operand.is_none());
+    assert!(rejected.direct_branch.is_none());
+
+    let (next, found) = scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+    assert_eq!(next, 7);
+    let hit = found.unwrap();
+    assert_eq!((hit.start, hit.len), (2, 5));
+
+    bytes[1] = 0x85; // The adjacent FLD selector consumes the full displacement.
+    let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), &bytes[..6]);
+    let shortened = decode_in_profile(&bytes[..5], address, profile, Endian::Little).unwrap();
+    assert_eq!(shortened.status, DecodeStatus::Truncated);
+    assert_eq!(shortened.bytes(), &bytes[..1]);
+    let (next, found) = scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+    assert_eq!(next, bytes.len());
+    assert!(found.is_none());
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,

@@ -230,8 +230,8 @@ table does not imply that a selected backend implements every extension.
   For HIEW x86 LOCK rows, preserve the observed byte boundary for Decode and
   aligned reference search. Display spellings for invalid encodings carry no
   branch or operand reference metadata.
-  The HIEW profile also shares the observed x87 WAIT boundaries between
-  Decode and aligned reference search.
+  The HIEW profile also shares the observed x87 WAIT and rejected-selector
+  boundaries between Decode and aligned reference search.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.

@@ -5984,6 +5984,13 @@ fn decode_x87_wait_rows_match_observed_instruction_cells() {
     ));
 }
 
+#[test]
+fn decode_x87_opcode_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x87-opcodes-hiew-8.63.tsv"
+    ));
+}
+
 fn assert_observed_instruction_cells(corpus: &str) {
     let mut differences = Vec::new();
     for record in corpus.lines() {

@@ -30,7 +30,7 @@ file at the offsets in its rows.
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
-| x87 | `fld1`, `fld` with 64-bit and 80-bit memory, and `fwait` sequences | 16/32/64 | HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. Other sampled sequences show a standalone `fwait`. |
+| x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, `xgetbv`, `xsetbv`, VMX, SVM, XSAVE, and XRSTOR | 16/32/64 | Sampled VMX, SVM and XSAVE forms decode in all three views. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, `pfadd` | 16/32/64 | Decoded in all three modes. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
@@ -77,7 +77,26 @@ mnemonic and the full encoded length for addressing. The sampled XSAVE and
 XRSTOR forms consume the complete memory operand and show `#UD()`.
 The portable adapter interprets valid modern encodings using iced-x86.
 
-### x87 WAIT boundaries
+### x87 boundaries and operands
+
+The [opcode corpus](../tests/fixtures/x87-opcodes-hiew-8.63.tsv) captures 1,968
+rows in the three x86 views of licensed HIEW 8.63 at 100×58 on the Windows
+console. Each view covers all 512 register ModR/M bytes for the eight escapes,
+128 memory cases (each selector with and without a displacement), and 16
+prefix cases. Each file group uses the recorded offset, input bytes, and NOP
+padding to fill each 16-byte slot. Rejected selectors consume the opcode and
+ModR/M and leave any displacement for the following row. The sampled
+LOCK-prefixed rejections stop at the opcode and leave ModR/M. A valid memory
+form missing part of its address is still truncated. Aligned F6 uses the same
+boundaries and rejects reference metadata from invalid rows.
+The original shows `#UD` for `DB E4` in all three views. The portable decoder
+retains the historical `fnsetpm` interpretation.
+
+HIEW uses short `w`, `d`, `q`, and `t` width labels for the applicable memory
+operands, omits implicit stack operands where observed, and shows both
+registers for the sampled stack-pop arithmetic. Names such as `fstp1` and
+`fcomp5` describe the observed HIEW spelling of alternate encodings. CPU
+model applicability and quirks are tracked in [#181](https://github.com/stokaro/hiewbie/issues/181).
 
 The [WAIT corpus](../tests/fixtures/x87-wait-hiew-8.63.tsv) captures 54 rows
 in the three x86 views of licensed HIEW 8.63 at 100×58 on the Windows console.
@@ -89,6 +108,10 @@ A truncated following instruction also leaves WAIT intact. The core reference
 test checks the combined byte span and the RIP-relative slot address. The
 portable profile decodes WAIT on its own and reports the slot reference at the
 following instruction.
+
+Native and WASM replay check both corpora for exact byte spans, decode status,
+and the absence of branch targets. The native TUI compares opcode and
+instruction cells against the recorded Windows reference.
 
 ### ModR/M opcode groups
 

@@ -41,6 +41,7 @@ pub(super) fn rejected_row(
         )
     } else {
         group_rejection(opcode, prefixes)
+            .or_else(|| x87_rejection(opcode, prefixes, profile.mode))
             .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
             .or_else(|| {
                 (profile.mode != DecodeMode::X86_16)
@@ -50,6 +51,35 @@ pub(super) fn rejected_row(
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
+}
+
+fn x87_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let &[escape @ 0xd8..=0xdf, modrm, ..] = opcode else {
+        return None;
+    };
+    if active_lock(prefixes) {
+        return Some((1, "#UD(lock)"));
+    }
+    // The register forms are complete after ModR/M. Memory forms can still
+    // need SIB or displacement bytes, so classify their reserved selectors
+    // directly and preserve truncation for valid selectors.
+    let invalid = if modrm >= 0xc0 {
+        // HIEW rejects the historical FNSETPM encoding.
+        (escape, modrm) == (0xdb, 0xe4)
+            || Decoder::new(mode.bitness(), &opcode[..2], DecoderOptions::NONE)
+                .decode()
+                .is_invalid()
+    } else {
+        matches!(
+            (escape, (modrm >> 3) & 7),
+            (0xd9, 1) | (0xdb, 4 | 6) | (0xdd, 5)
+        )
+    };
+    invalid.then_some((2, "#UD"))
 }
 
 fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {

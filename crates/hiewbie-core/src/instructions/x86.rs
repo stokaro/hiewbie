@@ -76,7 +76,19 @@ pub(super) fn decode(
             .set_memory_size_options(MemorySizeOptions::Never);
     }
     let mut text = TextBuffer::new();
-    if profile.hiew_x86 && decoded.mnemonic() == Mnemonic::Vpclmulqdq {
+    if profile.hiew_x86
+        && matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vpclmulqdq
+                | Mnemonic::Faddp
+                | Mnemonic::Fmulp
+                | Mnemonic::Fsubp
+                | Mnemonic::Fsubrp
+                | Mnemonic::Fdivp
+                | Mnemonic::Fdivrp
+        )
+    {
+        // HIEW shows the immediate or stack operands even for pseudo-op encodings.
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile);
