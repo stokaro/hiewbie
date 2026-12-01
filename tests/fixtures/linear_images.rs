@@ -194,3 +194,27 @@ fn fixups(mut bytes: Vec<u8>, backed_page: usize) -> Vec<u8> {
     dword(&mut bytes, backed_page + 0x28, (0xfff << 20) | 0x34);
     bytes
 }
+
+#[allow(dead_code)]
+pub fn lx_packed(exepack2: bool) -> Vec<u8> {
+    packed_page(with_fixups(true), SECOND_PAGE, exepack2)
+}
+
+#[allow(dead_code)]
+pub fn compact_lx_packed(exepack2: bool) -> Vec<u8> {
+    packed_page(compact_with_fixups(true), DATA, exepack2)
+}
+
+fn packed_page(mut bytes: Vec<u8>, at: usize, exepack2: bool) -> Vec<u8> {
+    let (kind, packed) = if exepack2 {
+        // Four literal bytes, then a distance-four long match copying 32 bytes.
+        (5, [16, 0xc3, 0x90, 0x90, 0x90, 3, 0x48, 0, 0, 0])
+    } else {
+        // Nine repetitions of the same four-byte pattern.
+        (1, [9, 0, 4, 0, 0xc3, 0x90, 0x90, 0x90, 0, 0])
+    };
+    word(&mut bytes, PAGES + 4, packed.len() as u16);
+    word(&mut bytes, PAGES + 6, kind);
+    bytes[at..at + packed.len()].copy_from_slice(&packed);
+    bytes
+}

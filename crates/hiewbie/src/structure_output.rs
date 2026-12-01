@@ -74,10 +74,25 @@ pub(crate) fn write<S: ByteSource>(
                 target.offset.get(),
                 target.len
             )?,
-            _ => writeln!(
+            _ if image.logical_target(index).is_none() => writeln!(
                 output,
                 "    Target: unavailable (metadata record remains inspectable)"
             )?,
+            _ => {}
+        }
+        if let Some(logical) = image.logical_target(index) {
+            let flag = if image.format == hiewbie_core::formats::BinaryFormat::Lx {
+                "--lx-page"
+            } else {
+                "--elf-section"
+            };
+            writeln!(
+                output,
+                "    Logical target: {flag} {} L+{:X}+{:X}",
+                logical.section,
+                logical.offset.get(),
+                logical.len
+            )?;
         }
         writeln!(output, "    Detail: {}", escaped_text(&record.detail))?;
     }
@@ -93,7 +108,7 @@ pub(crate) fn write<S: ByteSource>(
     }
     writeln!(
         output,
-        "Scope: metadata and checked file spans only; no relocation, repair, loading, or execution is performed."
+        "Scope: metadata, checked file spans, and logical byte locations. No relocation, repair, loading, or execution is performed."
     )
 }
 

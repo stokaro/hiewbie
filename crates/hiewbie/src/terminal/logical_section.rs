@@ -1,4 +1,4 @@
-//! A separate read-only view for section-relative decoded ELF positions.
+//! Read-only decoded byte positions with stored-byte provenance.
 
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use ratatui::Frame;
@@ -23,6 +23,7 @@ enum State {
 
 pub(super) struct LogicalSectionDialog {
     origin: AnalysisDialog,
+    lx: bool,
     state: State,
     top: usize,
     pub(super) help: Option<Help>,
@@ -64,16 +65,25 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(origin));
             return;
         };
+        let lx = self
+            .editor
+            .executable()
+            .is_some_and(|image| image.format == hiewbie_core::formats::BinaryFormat::Lx);
         let state = match self.editor.start_compressed_section(reference) {
             Ok(job) => State::Decoding(job),
             Err(error) => State::Failed(error.to_string()),
         };
         self.dialog = Some(Dialog::LogicalSection(Box::new(LogicalSectionDialog {
             origin,
+            lx,
             state,
             top: (offset.get() as usize) / ROW_BYTES,
             help: None,
         })));
+    }
+
+    pub(super) fn logical_section_is_lx(&self) -> bool {
+        matches!(&self.dialog, Some(Dialog::LogicalSection(section)) if section.lx)
     }
 
     pub(super) fn logical_section_decoding(&self) -> bool {
@@ -124,7 +134,11 @@ impl<S: ByteSource> Ui<S> {
             && key.modifiers.is_empty()
             && !matches!(section.state, State::Decoding(_))
         {
-            section.help = Some(Help::new(HelpTopic::LogicalSection));
+            section.help = Some(Help::new(if section.lx {
+                HelpTopic::LogicalPage
+            } else {
+                HelpTopic::LogicalSection
+            }));
             self.dialog = Some(Dialog::LogicalSection(section));
             return;
         }
@@ -153,14 +167,12 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         section: &LogicalSectionDialog,
     ) {
-        let content = dialog_surface(
-            frame,
-            area,
-            100,
-            24,
-            " ELF logical section (read-only) ",
-            PANEL,
-        );
+        let title = if section.lx {
+            " LX logical page (read-only) "
+        } else {
+            " ELF logical section (read-only) "
+        };
+        let content = dialog_surface(frame, area, 100, 24, title, PANEL);
         let mut lines = vec![Line::raw(if matches!(section.state, State::Decoding(_)) {
             "Esc cancels"
         } else {
@@ -176,7 +188,11 @@ impl<S: ByteSource> Ui<S> {
                     progress.output_ready,
                     progress.output_len
                 )));
-                lines.push(Line::raw("Decoding section. Esc cancels."));
+                lines.push(Line::raw(if section.lx {
+                    "Decoding page. Esc cancels."
+                } else {
+                    "Decoding section. Esc cancels."
+                }));
             }
             State::Failed(error) => lines.push(Line::raw(escaped_text(error))),
             State::Ready(view) => {
@@ -184,14 +200,19 @@ impl<S: ByteSource> Ui<S> {
                     view.is_current(self.editor.document().generation(), image)
                 }) {
                     let source = view.source();
+                    let (label, container, header) = if section.lx {
+                        ("Page", "Object record", "page map record")
+                    } else {
+                        ("Section", "Section header", "compression header")
+                    };
                     lines.push(Line::raw(format!(
-                        "Section [{}]  {}  {} logical bytes",
+                        "{label} [{}]  {}  {} logical bytes",
                         source.index,
                         source.encoding,
                         view.len()
                     )));
                     lines.push(Line::raw(format!(
-                        "Section header FO {:X}+{:X} / compression header FO {:X}+{:X}",
+                        "{container} FO {:X}+{:X} / {header} FO {:X}+{:X}",
                         source.section_header.offset.get(),
                         source.section_header.len,
                         source.compression_header.offset.get(),
@@ -219,7 +240,11 @@ impl<S: ByteSource> Ui<S> {
                         lines.push(Line::raw(line));
                     }
                 } else {
-                    lines.push(Line::raw("Logical section is stale. Esc returns."));
+                    lines.push(Line::raw(if section.lx {
+                        "Logical page is stale. Esc returns."
+                    } else {
+                        "Logical section is stale. Esc returns."
+                    }));
                 }
             }
         }

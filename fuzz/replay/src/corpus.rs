@@ -211,6 +211,8 @@ pub fn seeds() -> Vec<Seed> {
             "lx-pages-and-fixups",
             linear_fixture::compact_with_fixups(true),
         ),
+        ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
+        ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
         ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),
         ("netware-lan", netware_fixture::netware(1)),

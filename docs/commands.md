@@ -1354,6 +1354,13 @@ returns to the selected row. Use
 `--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
 command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
 
+For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
+target. The read-only view opens the row containing the selected decoded
+offset and shows the raw payload separately. **R** follows the exact metadata record from the
+structure list. Use `--lx-page N --section-page P` for CLI output. `N` is the
+one-based LX page number and `P` selects the decoded output page, starting at
+zero. See [LX records and packed pages](format-records.md#linear-executables-le-and-lx).
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature

@@ -531,3 +531,33 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
         );
     }
 }
+
+#[test]
+fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("lx-packed.exe");
+    for (exepack2, encoding) in [(false, "EXEPACK:1"), (true, "EXEPACK:2")] {
+        let original = linear::lx_packed(exepack2);
+        fs::write(&path, &original).unwrap();
+        let dump = text(invoke(&path, &["--lx-page", "1"]));
+        assert!(dump.contains(&format!(
+            "LX page [1], read-only logical bytes ({encoding})"
+        )));
+        assert!(dump.contains("page map record FO 0000000000000234+8"));
+        assert!(dump.contains("payload FO 0000000000001400+A"));
+        assert!(dump.contains("L +00000010  C3 90 90 90"));
+        let page = text(invoke(&path, &["--lx-page", "1", "--section-page", "15"]));
+        assert!(page.contains("L +00000FF0  00 00 00 00"));
+        assert!(!invoke(&path, &["--lx-page", "2"]).status.success());
+        assert!(!invoke(&path, &["--elf-section", "1"]).status.success());
+        assert!(!invoke(&path, &["--lx-page", "0"]).status.success());
+        assert!(
+            !invoke(&path, &["--lx-page", "1", "--offset", "0"])
+                .status
+                .success()
+        );
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains("Logical target: --lx-page 1 L+10+1"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}

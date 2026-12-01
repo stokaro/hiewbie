@@ -43,6 +43,7 @@ Options:
       --header-page N Select a zero-based page of 64 fields, regions and slices
       --range-page N  Select a zero-based page of 64 image ranges
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
+      --lx-page N     Inspect a read-only decoded LX page (one-based decimal)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
       --symbols       Print at most 64 parsed symbols, imports, and exports
@@ -134,6 +135,7 @@ enum OutputMode {
     Ranges,
     PeChecksum,
     ElfSection(usize),
+    LxPage(usize),
     Disassemble,
     Symbols,
     Imports,
@@ -410,6 +412,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--header-page"
                         | "--range-page"
                         | "--elf-section"
+                        | "--lx-page"
                         | "--section-page"
                 ) {
                     let value = match inline {
@@ -477,7 +480,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                             )?;
                         }
                         "--structure-page" | "--header-page" | "--range-page"
-                        | "--section-page" | "--elf-section" => {
+                        | "--section-page" | "--elf-section" | "--lx-page" => {
                             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit())
                             {
                                 return Err(format!(
@@ -493,7 +496,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 "--range-page" => set_once(&mut range_page, index, flag)?,
                                 "--section-page" => set_once(&mut section_page, index, flag)?,
                                 _ => {
-                                    if output.replace(OutputMode::ElfSection(index)).is_some() {
+                                    let mode = if flag == "--lx-page" {
+                                        if index == 0 {
+                                            return Err(
+                                                "--lx-page uses one-based page numbers".into()
+                                            );
+                                        }
+                                        OutputMode::LxPage(index)
+                                    } else {
+                                        OutputMode::ElfSection(index)
+                                    };
+                                    if output.replace(mode).is_some() {
                                         return Err(
                                             "noninteractive output modes are mutually exclusive"
                                                 .into(),
@@ -602,13 +615,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if range_page.is_some() && output != Some(OutputMode::Ranges) {
         return Err("--range-page requires --ranges".into());
     }
-    if section_page.is_some() && !matches!(output, Some(OutputMode::ElfSection(_))) {
-        return Err("--section-page requires --elf-section".into());
+    let logical_output = match output {
+        Some(OutputMode::ElfSection(_)) => Some("--elf-section"),
+        Some(OutputMode::LxPage(_)) => Some("--lx-page"),
+        _ => None,
+    };
+    if section_page.is_some() && logical_output.is_none() {
+        return Err("--section-page requires --elf-section or --lx-page".into());
     }
-    if matches!(output, Some(OutputMode::ElfSection(_)))
+    if let Some(flag) = logical_output
         && (position_requested || raw || dos_com || base.is_some() || slice.is_some())
     {
-        return Err("--elf-section uses section-relative positions; use --section-page".into());
+        return Err(format!(
+            "{flag} uses relative positions. Use --section-page."
+        ));
     }
     if usize::from(entry) + usize::from(end) + usize::from(offset.is_some()) > 1 {
         return Err("--entry, --end, and --offset are mutually exclusive".into());
@@ -806,9 +826,13 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::Ranges => {
                 structure_output::write_ranges(&mut editor, options.range_page, &mut output)
             }
-            OutputMode::ElfSection(index) => {
-                logical_output::write(&mut editor, index, options.section_page, &mut output)
-            }
+            OutputMode::ElfSection(index) | OutputMode::LxPage(index) => logical_output::write(
+                &mut editor,
+                index,
+                options.section_page,
+                matches!(options.output, OutputMode::LxPage(_)),
+                &mut output,
+            ),
             OutputMode::PeChecksum => write_pe_checksum(&mut editor, &mut output),
             OutputMode::Disassemble => write_disassembly(&mut editor, &mut output),
             OutputMode::Symbols => symbol_output::write(&mut editor, None, &mut output),

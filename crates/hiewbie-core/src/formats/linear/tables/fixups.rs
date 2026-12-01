@@ -148,17 +148,20 @@ struct SourcePage<'a> {
 }
 
 impl SourcePage<'_> {
-    fn slot(self, image: &Executable, offset: i16, width: u64) -> Option<FileRange> {
+    fn slot_delta(self, offset: i16, width: u64) -> Option<u64> {
         let relative = i64::from(offset);
         if relative >= self.size as i64 || relative + width as i64 <= 0 {
             return None;
         }
-        checked_target(
-            image,
-            self.object,
-            self.base.checked_add_signed(relative)?,
-            width,
-        )
+        self.base.checked_add_signed(relative)
+    }
+
+    fn slot(self, image: &Executable, offset: i16, width: u64) -> Option<FileRange> {
+        checked_target(image, self.object, self.slot_delta(offset, width)?, width)
+    }
+
+    fn logical_slot(self, image: &Executable, offset: i16, width: u64) -> Option<LogicalLocation> {
+        logical_target(image, self.object, self.slot_delta(offset, width)?, width)
     }
 }
 
@@ -376,7 +379,12 @@ impl Context<'_> {
                 }
             }
         }
-        reader.record(
+        let logical = (!fixup.chain)
+            .then_some(local)
+            .flatten()
+            .and_then(|(object, offset)| logical_target(image, object, offset, 1));
+        record_targeted(
+            reader,
             image,
             StructureRecord {
                 name: id.clone(),
@@ -386,10 +394,14 @@ impl Context<'_> {
                 status,
                 detail,
             },
+            logical,
         )?;
         for (index, source) in fixup.sources.iter().enumerate() {
             let target = page.and_then(|page| page.slot(image, source.offset, fixup.width));
-            reader.record(
+            let logical =
+                page.and_then(|page| page.logical_slot(image, source.offset, fixup.width));
+            record_targeted(
+                reader,
                 image,
                 StructureRecord {
                     name: format!("{id}.Source[{index}]"),
@@ -402,6 +414,7 @@ impl Context<'_> {
                         source.offset, fixup.width
                     ),
                 },
+                logical,
             )?;
         }
         for row in links {

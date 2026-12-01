@@ -316,8 +316,9 @@ optional table is reported without removing the checked page map.
 The fixup page records link each logical page to its fixup stream. A relocation
 row retains the complete record and can follow a local object or entry target.
 External modules and procedures remain unresolved. Source rows retain the
-encoded offset and navigate only when the entire slot has contiguous backing,
-including a signed offset for a slot crossing a page boundary. An internal
+encoded offset and navigate when the entire slot has contiguous backing or
+fits in a single decoded LX page. Signed source offsets describe slots crossing
+a page boundary. An internal
 chain also shows the exact stored word for each link and the checked local
 target it describes. Malformed chains, unsupported source types, and exceeded
 budgets leave the underlying bytes and other format metadata available.
@@ -325,12 +326,20 @@ Inspection never applies a fixup or resolves an external through the loader.
 
 Use F8 then T or `--structures` for the records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
-and `--disassemble --entry` follows a checked entry. Raw encoded LX page
-payloads remain available through their page records. LE encoded page
-records retain their source table entries. Logical expansion and original
-dialog parity remain open under
+and `--disassemble --entry` follows a checked file-backed entry. For an LX
+page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
+object and page-map records, stored bytes, and decoded page-relative offsets.
+`--lx-page N --section-page P` exposes the same view using a one-based LX
+page number and zero-based output page index. Entry, name, resource, and
+fixup rows can link to a range within one decoded page. The stored page bytes
+and numeric header remain independently inspectable. Decode holds one page,
+validates token and output bounds, and invalidates previews after changes.
+
+LE packed variants retain their page-table records. Multi-page logical spans,
+chains stored in packed pages, and original dialog parity remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
+[EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).
 
 ## NetWare/x86 NLM, LAN, and DSK

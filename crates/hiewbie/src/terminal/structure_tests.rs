@@ -633,3 +633,43 @@ fn linear_fixup_browser_follows_record_source_and_target_independently() {
     }
     assert_eq!(bytes(&mut ui), original);
 }
+
+#[test]
+fn lx_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry() {
+    let original = linear::lx_packed(true);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    let start = ui
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .iter()
+        .position(|row| row.name == "LX.Start")
+        .unwrap();
+    for _ in 0..start {
+        key(&mut ui, KeyCode::Down);
+    }
+    let selected = screen(&mut ui, 100, 28);
+    assert!(selected.contains("Logical target L +10+1"));
+    key(&mut ui, KeyCode::Char('d'));
+    for _ in 0..4 {
+        if !ui.logical_section_decoding() {
+            break;
+        }
+        ui.advance_logical_section();
+    }
+    let view = screen(&mut ui, 100, 28);
+    assert!(view.contains("LX logical page (read-only)"));
+    assert!(view.contains("page map record FO 234+8"));
+    assert!(view.contains("Stored payload FO 1400+A"));
+    assert!(view.contains("L +00000010  C3 90 90 90"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 100, 28).contains("[LX logical page]"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 100, 28), selected);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), original);
+}

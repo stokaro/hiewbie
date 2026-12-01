@@ -10,6 +10,21 @@ struct LocalEntry {
     object: u64,
     offset: u64,
     target: Option<FileRange>,
+    logical: Option<LogicalLocation>,
+}
+
+fn record_targeted(
+    reader: &Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    record: StructureRecord,
+    logical: Option<LogicalLocation>,
+) -> Result<(), FormatError> {
+    let index = image.records.len();
+    reader.record(image, record)?;
+    if let Some(target) = logical {
+        image.logical_targets.insert(index, target);
+    }
+    Ok(())
 }
 
 struct Table {
@@ -180,7 +195,7 @@ fn entry_table(
         let object_id = u64::from(word(&table.read::<2>(reader, at + 2)?, 0));
         at += 4;
         for ordinal in ordinal..next {
-            let (target, detail, status) = if kind == 4 {
+            let (target, logical, detail, status) = if kind == 4 {
                 let row = table.read::<7>(reader, at)?;
                 let module = word(&row, 1);
                 let value = dword(&row, 3);
@@ -191,6 +206,7 @@ fn entry_table(
                 };
                 (
                     None,
+                    None,
                     format!("Unresolved forwarder to import module {module}, {domain} {value:X}"),
                     StructureStatus::Unsupported,
                 )
@@ -200,26 +216,30 @@ fn entry_table(
                 } else {
                     u64::from(word(&table.read::<3>(reader, at)?, 1))
                 };
-                let target = object_id
+                let object = object_id
                     .checked_sub(1)
-                    .and_then(|index| objects.get(index as usize))
-                    .and_then(|object| checked_target(image, object, offset, 1));
+                    .and_then(|index| objects.get(index as usize));
+                let target = object.and_then(|object| checked_target(image, object, offset, 1));
+                let logical = object.and_then(|object| logical_target(image, object, offset, 1));
                 entries.insert(
                     ordinal,
                     LocalEntry {
                         object: object_id,
                         offset,
                         target,
+                        logical,
                     },
                 );
                 (
                     target,
+                    logical,
                     format!("entry type {kind}, object {object_id}:{offset:X}"),
                     StructureStatus::Interpreted,
                 )
             };
             table.check(reader, at, size)?;
-            reader.record(
+            record_targeted(
+                reader,
                 image,
                 StructureRecord {
                     name: format!("{format}.Entry[{ordinal}]"),
@@ -229,6 +249,7 @@ fn entry_table(
                     status,
                     detail,
                 },
+                logical,
             )?;
             at += size;
         }
@@ -253,16 +274,19 @@ fn names(
         let text = table.text(reader, at + 1, usize::from(len))?;
         let ordinal = u64::from(word(&table.read::<2>(reader, at + 1 + u64::from(len))?, 0));
         let size = u64::from(len) + 3;
-        reader.record(
+        let entry = entries.get(&ordinal);
+        record_targeted(
+            reader,
             image,
             StructureRecord {
                 name: format!("{format}.{label} {text}"),
                 kind: StructureKind::Name,
                 record: reader.range(at, size)?,
-                target: entries.get(&ordinal).and_then(|entry| entry.target),
+                target: entry.and_then(|entry| entry.target),
                 status: StructureStatus::Interpreted,
                 detail: format!("entry ordinal {ordinal}"),
             },
+            entry.and_then(|entry| entry.logical),
         )?;
         at += size;
     }
@@ -285,18 +309,26 @@ fn resources(
         let len = dword(&row, 4);
         let object_id = word(&row, 8);
         let delta = dword(&row, 10);
-        let target = object_id
+        let object = object_id
             .checked_sub(1)
-            .and_then(|index| objects.get(usize::from(index)))
-            .and_then(|object| checked_target(image, object, delta, len));
-        reader.record(image, StructureRecord {
-            name: format!("{format}.Resource[{index}] type {kind} ID {id}"),
-            kind: StructureKind::Resource,
-            record: reader.range(at, 14)?,
-            target,
-            status: StructureStatus::Interpreted,
-            detail: format!("object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes"),
-        })?;
+            .and_then(|index| objects.get(usize::from(index)));
+        let target = object.and_then(|object| checked_target(image, object, delta, len));
+        let logical = object.and_then(|object| logical_target(image, object, delta, len));
+        record_targeted(
+            reader,
+            image,
+            StructureRecord {
+                name: format!("{format}.Resource[{index}] type {kind} ID {id}"),
+                kind: StructureKind::Resource,
+                record: reader.range(at, 14)?,
+                target,
+                status: StructureStatus::Interpreted,
+                detail: format!(
+                    "object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes or one logical page"
+                ),
+            },
+            logical,
+        )?;
     }
     Ok(())
 }

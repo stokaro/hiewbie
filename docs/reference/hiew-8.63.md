@@ -1449,8 +1449,11 @@ reported an error on these fixtures. Dismissing it exposed the entry at
 linear address `00010010`. The follow-up fixtures with encoded fixup
 records produced the same error. After dismissal, the first displayed byte
 at that address was `90` in the LE run and `C3` in the LX run. Hiewbie uses
-the checked page map and exposes the fixup records separately. A linker-built
-baseline and paired summary and object-table comparison remain open.
+the checked page map and exposes the fixup records separately. In a third
+run with two Open Watcom-linked fixtures, F5 reached `00010000` in both
+formats without a persistent error dialog. Hiewbie's CLI showed the same
+entry bytes and agreed with `wdump` on both fixup records. Paired summary
+and object-table comparison remains open.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

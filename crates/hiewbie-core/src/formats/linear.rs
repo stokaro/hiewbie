@@ -5,7 +5,9 @@ use super::{
     Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::ByteSource;
+use crate::formats::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
 
+pub(super) mod packed;
 mod tables;
 
 const HEADER_SIZE: usize = 0xb0;
@@ -116,18 +118,39 @@ pub(super) fn parse<S: ByteSource>(
     let page_end = logical_page_count(&objects).map_or(object_end, |count| {
         header.relative(0x48) + count * header.layout.page_record_size()
     });
-    tables::inspect(reader, &mut result, &header, &objects, page_end..loader_end)?;
+    let mut logical_entry = false;
     if let Some(object) = header
         .get(0x18)
         .checked_sub(1)
         .and_then(|index| objects.get(index as usize))
     {
         let delta = header.get(0x1c);
-        if checked_target(&result, object, delta, 1).is_some() && object.flags & 4 != 0 {
-            result.entry = Some(VirtualAddress::new(object.address + delta));
+        if object.flags & 4 != 0 {
+            if checked_target(&result, object, delta, 1).is_some() {
+                result.entry = Some(VirtualAddress::new(object.address + delta));
+            } else if let Some(target) = logical_target(&result, object, delta, 1) {
+                let index = result.records.len();
+                reader.record(
+                    &mut result,
+                    StructureRecord {
+                        name: "LX.Start".into(),
+                        kind: StructureKind::EntryPoint,
+                        record: reader.range(header.base + 0x18, 8)?,
+                        target: None,
+                        status: StructureStatus::Interpreted,
+                        detail: format!(
+                            "entry linear {:08X}; D opens the logical page",
+                            object.address + delta
+                        ),
+                    },
+                )?;
+                result.logical_targets.insert(index, target);
+                logical_entry = true;
+            }
         }
     }
-    if header.get(0x18) != 0 && result.entry.is_none() {
+    tables::inspect(reader, &mut result, &header, &objects, page_end..loader_end)?;
+    if header.get(0x18) != 0 && result.entry.is_none() && !logical_entry {
         reader.note(
             &mut result,
             "The declared entry has no unambiguous executable file byte.",
@@ -135,7 +158,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     reader.note(
         &mut result,
-        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Expanded pages require further interpretation.",
+        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LX pages use a separate logical byte view.",
     )?;
     Ok(result)
 }
@@ -420,13 +443,38 @@ fn populate_pages<S: ByteSource>(
                     format!("{name} page {}", i + 1),
                 )?;
             }
+            let encoding = match (header.layout, kind) {
+                (Layout::Lx, 1) => Some(Compression::LxIterated(size as u32)),
+                (Layout::Lx, 5) => Some(Compression::LxExepack2(size as u32)),
+                _ => None,
+            };
+            let expanded = if let (Some(encoding), Some(payload)) = (encoding, raw) {
+                if payload.len <= size {
+                    image.compressed_sections.push(CompressedSection {
+                        index: page_number as usize + 1,
+                        encoding,
+                        section_header: object.header,
+                        compression_header: record,
+                        payload,
+                        decoded_len: memory,
+                        decoded_alignment: size,
+                    });
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
             let state = match kind {
                 0 => "stored page",
-                1 => "iterated data; logical expansion unavailable",
+                1 if expanded => "iterated data; D opens the logical page",
+                1 => "iterated data; no checked packed span",
                 2 => "invalid page; no target",
                 3 => "zero-fill; no file bytes",
                 4 => "page range interpretation unavailable",
-                5 => "compressed data; logical expansion unavailable",
+                5 if expanded => "EXEPACK2 data; D opens the logical page",
+                5 => "compressed data; no checked packed span",
                 _ => "unknown page attributes; no target",
             };
             reader.record(
@@ -436,7 +484,7 @@ fn populate_pages<S: ByteSource>(
                     kind: StructureKind::Page,
                     record,
                     target: raw,
-                    status: if matches!(kind, 0 | ZEROED) {
+                    status: if expanded || matches!(kind, 0 | ZEROED) {
                         StructureStatus::Interpreted
                     } else {
                         StructureStatus::Unsupported
@@ -474,6 +522,9 @@ fn populate_pages<S: ByteSource>(
             detail: format!("preferred linear {:08X}+{:X}; flags {:08X}; {} page records; target is the first backed page", object.address, object.size, object.flags, object.pages),
         })?;
     }
+    image
+        .compressed_sections
+        .sort_unstable_by_key(|page| page.index);
     Ok(())
 }
 
@@ -545,6 +596,34 @@ fn checked_target(image: &Executable, object: &Object, delta: u64, len: u64) -> 
     }
     Some(FileRange {
         offset: crate::FileOffset::new(file_start?),
+        len,
+    })
+}
+
+fn logical_target(
+    image: &Executable,
+    object: &Object,
+    delta: u64,
+    len: u64,
+) -> Option<LogicalLocation> {
+    let object_page_size = image.compressed_sections.first()?.decoded_alignment;
+    let object_page = delta / object_page_size;
+    if len == 0 || object_page >= object.pages {
+        return None;
+    }
+    let number = (object.first_page + object_page + 1) as usize;
+    let index = image
+        .compressed_sections
+        .binary_search_by_key(&number, |page| page.index)
+        .ok()?;
+    let page = image.compressed_sections[index];
+    let offset = delta % object_page_size;
+    if offset.checked_add(len)? > page.decoded_len {
+        return None;
+    }
+    Some(LogicalLocation {
+        section: number,
+        offset: LogicalOffset::new(offset),
         len,
     })
 }
