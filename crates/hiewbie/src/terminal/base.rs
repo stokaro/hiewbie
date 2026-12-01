@@ -79,12 +79,19 @@ impl BaseDialog {
         }
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, presets: &BasePresets) {
-        let wide = presets
-            .saved
-            .iter()
-            .any(|base| wide_display_address(base.delta()));
-        let surface = base_surface(frame, area, if wide { 26 } else { 18 });
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        presets: &BasePresets,
+        wide_address: bool,
+    ) {
+        let wide = wide_address
+            || presets
+                .saved
+                .iter()
+                .any(|base| wide_display_address(base.delta()));
+        let surface = base_surface(frame, area, if wide { 27 } else { 18 });
         let body = surface.content.inner(Margin::new(1, 0));
         let visible = usize::from(body.height).min(PRESET_COUNT);
         let first = (self.selected + 1).saturating_sub(visible);

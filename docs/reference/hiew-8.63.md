@@ -94,7 +94,7 @@ The remaining analysis and parity requirements stay in
 
 | Command | Baseline behavior | Refined hiewbie behavior and evidence |
 | --- | --- | --- |
-| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. A pending first hex digit is cancelled separately. Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
+| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. Hex overwrite retains a pending high digit (see the registered observation below). Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
 | Edit F3 | Reports byte restore as unavailable | Restore the byte at the cursor to its source value, preserving other edits. Documented: `[HexEdit]`, line 323. |
 | View F4 | Shares Enter's immediate mode cycle | Hiewbie implements an explicit Text/Hex/Code chooser using the shared `view.set-mode` command; Enter cycles all three. Observed Hiew 8.63 opens a centered Text/Hex/Decode chooser with the current mode selected and F1-F4 shortcuts for Text/Hex/Decode/Next. |
 | View Shift+F7 | Rejected as an unsupported modified key | Invoke the same repeat-search path as Ctrl+Enter and Ctrl+R. Documented: `[Text]`, line 232; `[Hex]`, line 295. Original search continuation semantics remain a separate gap. |
@@ -234,8 +234,10 @@ and its active field. A completed miss also prefilled the next prompt. The
 first typed digit replaced a carried Hex query, while moving the caret first
 allowed editing in place. Page Up cleared the draft. Hiewbie prefills
 compatible queries using the same rules. A scoped prefill requires the
-same live marked range. One unfinished Hex digit still requires completion
-before hiewbie can run a search.
+same live marked range. A registered one-digit Hex query `4` previewed `40`,
+and Enter selected the exact byte `40` at offset three in `41 04 42 40`.
+The native dialog projects that zero until the user types a second digit.
+Confirming it records `40` for repeat and reopening.
 
 The registered HIEW 8.63 console ran at 80 by 25 and 140 by 35 with generated
 CRLF and UTF-16 samples. A visible Text hit kept the first row in place.
@@ -363,10 +365,22 @@ In the registered 8.63 Windows run, entering only the high digit `F` over
 `00` moved the caret to the low nibble. F9 saved `F0`. Right followed by
 F9 also saved `F0`. Opening and closing Help kept the low-nibble caret,
 and typing `1` before saving produced `F1`. At file offset zero Backspace
-left the low-nibble caret active. Hiewbie previews the high digit until the
+left both the `F0` preview and the low-nibble caret in place. Typing `1` and
+saving afterward produced `F1`. Hiewbie previews the high digit until the
 other digit, caret movement, or a save applies it. F9 preserves the current
-low digit if the user enters only the high one. Help keeps the current caret
-and preview intact. Backspace still cancels a previewed high digit in hiewbie.
+low digit if the user enters only the high one. Help and Backspace at offset
+zero keep the caret and preview intact in Hex overwrite. In a second
+registered replay, changing byte one to `AA` and typing `F` at byte two,
+followed by Backspace, restored `01` at byte one and kept `F2` at byte two.
+The caret returned to the low digit of byte one. Hiewbie applies both changes
+as one undoable command after checking that the preceding source byte can be
+restored.
+
+A separate 80×25 Windows console replay saved one high digit with F9 on a
+generated 1,024-byte file. In both registered HIEW and hiewbie, all 23 Hex
+address rows stayed visible in all 30 samples during the first 453 ms. No
+sample showed a Save dialog, and the first byte changed from `93` to `53` on
+disk with all other bytes intact.
 
 In Decode edit mode, the supplied Windows screenshot shows Tab opening the
 assembler with the selected instruction in the input and `CommandSelect: Off`
@@ -791,8 +805,12 @@ shows the earlier preset and anchoring workflow. On Windows Server Core
 10.0.20348.5499, a native x64 console run of candidate `87dc62e` reproduced
 the raw and PE32+ title addresses after unsigned, relative, and dotted Goto
 at 80×25. It verified that the file bytes and modification time were unchanged
-and that exiting restored the primary console. The complete visual comparison
-of the Base panel remains open under [#32](https://github.com/stokaro/hiewbie/issues/32).
+and that exiting restored the primary console. A paired 80×25 replay compared
+all glyphs and DOS attributes inside the compact 18×12 Base panel and the
+PE32+ 27×12 panel, including the selected preset and the close control. All
+216 compact cells and 324 wide cells matched. The wide panel starts with
+split 64-bit zero presets. The shadow preserves the underlying glyphs.
+Wider terminal and caret comparisons remain open.
 
 ### Navigation state is richer than a single cursor
 
@@ -825,16 +843,20 @@ scenarios. A rejected or canceled Goto leaves the cycle intact. The saved Hex
 position includes the first visible row.
 [Registered navigation history observations](../evidence/hiew-8.63-windows-navigation-history.json)
 
-Hiewbie restores the cursor, viewport, mode, and interpretation after a
-successful Goto, literal search, or jump from executable metadata. It retains
-up to 256 origins per document and invalidates them after byte or image
-changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
+Hiewbie restores the cursor, viewport, mode, and interpretation from its
+cycle of successful Goto origins, literal search hits, branch origins, and
+executable metadata jumps. It retains up to 256 positions per document and
+invalidates them after byte or image changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
 observed both Backspace and `0` cycling among references in Decode. Hiewbie
 preserves that cycle and also lets Backspace recover the original reference
 target and viewport after switching back to Hex. The native regression
-checks both paths together with the earlier Goto return. The general hiewbie
-history consumes entries as it returns and records Search origins. The
-registered cycle and mixed Search placement remain implementation gaps.
+checks both paths together with Goto and Search. Core regressions cover
+wrapping, duplicate coalescing, inserting an origin inside the cycle, and
+search continuation after mixed Goto and Search returns. A native x64 Windows
+console replay matched the registered Goto and Goto/Search cycles, the Code
+branch sequence, the custom JumpTable returns, and the restored first Hex row
+at `450h`. The macOS PTY replay checks cross-mode viewports and preserves the
+source bytes and timestamp.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 

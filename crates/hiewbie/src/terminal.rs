@@ -2345,6 +2345,11 @@ impl<S: ByteSource> Ui<S> {
                 });
                 UiAction::Continue
             }
+            KeyCode::Backspace
+                if self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation() =>
+            {
+                self.restore_edit_byte(true)
+            }
             KeyCode::Backspace if self.pending_nibble.is_some() => {
                 self.clear_hex_entry();
                 self.hint("Pending hex digit cancelled; document unchanged");
@@ -2369,11 +2374,15 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         let at_start = self.editor.cursor().get() == 0;
-        let low = previous && self.hex_digit_navigation() && self.pointed_low_nibble;
-        let command = if previous {
-            Command::RestorePreviousByte
-        } else {
-            Command::RestoreByte
+        let hex_overwrite = self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation();
+        if previous && hex_overwrite && at_start {
+            return UiAction::Continue;
+        }
+        let low = previous && self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+        let command = match (previous, self.pending_nibble.filter(|_| hex_overwrite)) {
+            (true, Some(digit)) => Command::RestorePreviousByteWithHighDigit(digit),
+            (true, None) => Command::RestorePreviousByte,
+            (false, _) => Command::RestoreByte,
         };
         match self.editor.dispatch(command) {
             Ok(_) => {

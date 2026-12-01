@@ -41,15 +41,16 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   as mode selection; the explicit chooser is a hiewbie design decision, not
   observed original behavior.
 - Edit F3 restores the source byte at the cursor. Backspace restores the
-  preceding source byte and moves there, except that a pending first hex digit
-  is cancelled without moving or restoring. Previous-byte restore at offset
-  zero is a no-op. Both restore commands are available in the portable core,
+  preceding source byte and moves there. Hex overwrite at offset zero keeps the
+  caret and digit preview. At other offsets Hex overwrite keeps the previewed
+  high digit while restoring the previous source byte, as one undoable command.
+  Insert and Decode still cancel a previewed first digit on Backspace. Both restore commands are available in the portable core,
   validate before mutation, and participate in hiewbie's additional undo/redo
   history. A successful save resets the source baseline.
 - Overwrite applies to either digit of an existing byte. Moving the caret or
   saving applies a changed high digit with the current low digit. A directly
-  entered pair remains one byte command. Backspace cancels a previewed high
-  digit. Insert keeps two-digit entry for a new byte.
+  entered pair remains one byte command. Insert keeps two-digit entry for a
+  new byte.
 - In Hex edit, Tab switches between hex and printable ASCII entry. In Decode
   edit, Tab opens the assembler with the selected instruction. The terminal
   backend flushes changed cells with the final caret position and updates

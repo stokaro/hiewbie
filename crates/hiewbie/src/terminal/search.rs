@@ -314,7 +314,7 @@ impl SearchDialog {
                 SearchQuery::Text(self.input.values().to_vec(), self.text_profile)
             }
             (SearchField::Hex, _) => SearchQuery::Hex(
-                HexSearchPattern::parse(&self.input()).map_err(|error| error.to_string())?,
+                HexSearchPattern::parse(&self.hex_input()).map_err(|error| error.to_string())?,
             ),
         };
         let mut request = match &query {
@@ -347,8 +347,28 @@ impl SearchDialog {
     pub(super) fn input(&self) -> String {
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => input.display(input.bytes.values()),
-            _ => display_characters(self.input.values()),
+            (SearchField::Text, None) => display_characters(self.input.values()),
+            (SearchField::Hex, _) => self.hex_input(),
         }
+    }
+
+    fn hex_input(&self) -> String {
+        let mut input = display_characters(self.input.values());
+        let end = input.trim_ascii_end().len();
+        // HIEW previews an unset final low digit as zero and searches that
+        // byte on Enter. Keep the actual input open for another digit.
+        if input.as_bytes()[..end]
+            .last()
+            .is_some_and(u8::is_ascii_hexdigit)
+            && !input
+                .bytes()
+                .filter(|byte| !byte.is_ascii_whitespace())
+                .count()
+                .is_multiple_of(2)
+        {
+            input.insert(end, '0');
+        }
+        input
     }
 
     pub(super) fn caret(&self) -> usize {
@@ -384,7 +404,7 @@ impl SearchDialog {
         if self.input.values().is_empty() {
             return Ok(Vec::new());
         }
-        HexSearchPattern::parse(&self.input())
+        HexSearchPattern::parse(&self.hex_input())
             .map_err(|error| error.to_string())?
             .whole_bytes()
             .ok_or_else(|| "Wildcard masks require the Hex field; Ctrl+U clears it".into())

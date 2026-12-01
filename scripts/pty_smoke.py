@@ -1060,7 +1060,7 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
     data = bytes(generated)
     path.write_bytes(data)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "view Backspace restores nested navigation", record=record) as session:
+    with PtySession(binary, path, "view Backspace cycles Goto origins and Search hits", record=record) as session:
         def expect_text(action: bytes, label: str, expected: bytes, *, ready: bytes | None = None) -> None:
             before = len(session.output)
             session.send(action, label, expect_output=ready)
@@ -1075,12 +1075,12 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
         expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence",
                     b"NEEDLE", ready=b"DatRef")
         session.send(F4 + F3, "Switch to Decode at the search result")
-        expect_text(BACKSPACE, "Backspace restores the Hex view before Search", b"SEARCH-ORIGIN")
+        expect_text(BACKSPACE, "Backspace restores the saved Hex Search hit", b"NEEDLE")
         session.send(F5, "Open Goto without selecting another destination")
         session.send(ESC, "Cancel Goto without adding another history entry")
         expect_text(BACKSPACE, "Backspace restores the first Hex viewport", b"FIRST-ORIGIN")
         expect_text(BACKSPACE, "Backspace reaches the opening screen", b"OPEN-ORIGIN")
-        session.send(BACKSPACE, "Leave the cursor in place when the return history is empty", require_output=False)
+        expect_text(BACKSPACE, "Backspace wraps to the newest Search hit", b"NEEDLE")
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
@@ -1741,7 +1741,14 @@ def search_masks(binary: Path, directory: Path, *, record: bool = False) -> list
     with PtySession(binary, path, "whole-byte masks in both search fields", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F7, "Open the Hex field")
-        session.send(b"41 \x1b? 41", "Show the wildcard in the character preview", expect_output=b"A?A")
+        before = len(session.output)
+        preview = b"\x1b[38;5;0;48;5;7m"
+        session.send(b"41 \x1b? 41", "Show the wildcard in the character preview",
+                     expect_output=b"\x1b[12;16H" + preview + b"A")
+        updates = session.output[before:]
+        if any(f"\x1b[12;{column}H".encode() + preview + glyph not in updates
+               for column, glyph in ((14, b"A"), (15, b"?"))):
+            session.fail("the bridged Hex mask did not render A?A in the ASCII field")
         session.send(b"\t", "Focus the character field and enable case folding", expect_output=b"noCase")
         session.send(b"\t\t", "Round-trip the mask through Hex", require_output=False)
         session.send(b"\r", "Find the first match using character case folding")
@@ -1778,7 +1785,15 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
         session.resize(WIDTH, HEIGHT)
         if b"line 24 plain text" not in session.output[phase:]:
             session.fail("the offscreen hit did not retain the preceding lines")
+        phase = len(session.output)
+        session.send(BACKSPACE, "The current hit is the first history entry", require_output=False)
+        if len(session.output) != phase:
+            session.fail("returning to the current hit changed the viewport")
         session.send(BACKSPACE, "Return to the first result and its viewport")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 00 plain text" not in session.output[phase:]:
+            session.fail("returning to the earlier hit lost its saved viewport")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
@@ -2782,6 +2797,11 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 if b"\x1b[?25h" in delta or b"\x1b[?25l" in delta:
                     session.fail("editing one nibble reset the active caret's visibility")
                 session.expect_file(original)
+                if mode == "hex" and not low:
+                    before = len(session.output)
+                    session.send(BACKSPACE, "Keep the pending high digit at offset zero", require_output=False)
+                    if len(session.output) != before:
+                        session.fail("Backspace at offset zero changed the preview or caret")
                 before = len(session.output)
                 session.send(F9, "Save without typing the other digit", commit_path=path)
                 saved = session.output[before:]
@@ -2793,6 +2813,40 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 session.expect_file((b"\x92" if low else b"\x53") + original[1:])
                 session.send(F10, "Exit from view", expect_exit=True)
                 session.finish()
+
+
+def hex_backspace_pending_digit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "nibble-return.bin"
+    original = bytes(range(16))
+    path.write_bytes(original)
+    with PtySession(binary, path, "Backspace retains the current high digit and restores the previous byte",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"1\r" + F3 + b"AAF", "Change byte one and the high digit at byte two")
+        session.send(BACKSPACE, "Restore byte one and keep the high digit at byte two", expect_output=b"\x1b[2;18H")
+        session.send(b"1", "Confirm the unchanged low digit at byte one")
+        session.expect_file(original)
+        session.send(F9, "Save the single retained digit", commit_path=path)
+        session.expect_file(original[:2] + b"\xf2" + original[3:])
+        session.send(F10, "Exit the view", expect_exit=True)
+        session.finish()
+
+
+def search_single_digit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "search-digit.bin"
+    original = b"A\x04B@@"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex Search zero fills a final low digit",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F7, "Open Hex Search")
+        session.send(b"4", "Preview 40 while the low digit is still editable", expect_output=b"40")
+        session.send(b"\r", "Find the first exact byte at offset three", expect_output=b"\x1b[1;61H\x1b[38;5;0;48;5;7m3")
+        session.send(SHIFT_F7, "Repeat the same byte at offset four", expect_output=b"\x1b[1;61H\x1b[38;5;0;48;5;7m4")
+        session.send(F10, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
 
 
 def tab_assembly(binary: Path, directory: Path) -> None:
@@ -4508,7 +4562,9 @@ def main() -> int:
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             overwrite_nibbles(binary, root / "overwrite-nibbles")
-            print("PASS: individual nibble saves and incremental output in Hex and Decode")
+            hex_backspace_pending_digit(binary, root / "backspace-nibble")
+            search_single_digit(binary, root / "search-digit")
+            print("PASS: individual nibble saves, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
             print("PASS: Decode Tab loads, replaces, and saves an instruction")
             if sys.platform == "darwin":
@@ -4646,7 +4702,7 @@ def main() -> int:
             return_events = navigation_return(
                 binary, root / "return", record=options.record_navigation_return is not None
             )
-            print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
+            print("PASS: Backspace cycles Goto origins and Search hits across modes without writes")
             reference_navigation_return(binary, root / "reference-return")
             print("PASS: Decode reference keys and catalog, hit cycling, and Hex viewport return preserve bytes and mtime")
             if options.record_decode is None:

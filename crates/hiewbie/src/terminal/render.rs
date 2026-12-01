@@ -1,5 +1,5 @@
 use hiewbie::file::PublicationPhase;
-use hiewbie_core::formats::FileRange;
+use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::{
     ByteSource, FileOffset, MAX_CODE_ROWS, MAX_READ_BYTES, SearchDirection, ViewMode,
 };
@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
 use super::calculator::render_calculator;
-use super::hex_view::BYTE_BODY;
+use super::hex_view::{BYTE_BODY, wide_display_address};
 use super::modal_keys::{self, Bar};
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
@@ -298,6 +298,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
+        self.capture_navigation_viewport();
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
@@ -641,7 +642,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Base(base)) = &mut self.dialog {
-            base.render(frame, area, &self.base_presets);
+            let cursor = self.editor.cursor();
+            let wide = self
+                .editor
+                .executable()
+                .is_some_and(|image| image.format == BinaryFormat::Pe64)
+                || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+                || wide_display_address(self.editor.presentation_address(cursor).0);
+            base.render(frame, area, &self.base_presets, wide);
             return;
         }
         match self.dialog.as_ref() {
@@ -1513,7 +1521,10 @@ fn draw_dialog_at<'a>(
     .intersection(available);
     if !matches!(
         frame_style,
-        DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::ByteChart(_)
+        DialogFrame::TintedShadow
+            | DialogFrame::TextTable
+            | DialogFrame::ByteChart(_)
+            | DialogFrame::Base
     ) {
         frame.render_widget(Clear, shadow);
     }

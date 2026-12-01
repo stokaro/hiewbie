@@ -464,7 +464,8 @@ try {
     }
     Exercise 'hex-high.bin' ([byte[]](147,144,144)) {
         Send-Key F4; Send-Key F2; Send-Key F3
-        Send-Key D5 53
+        Send-Key D5 53; Send-Key Backspace 8
+        Expect-Screen '53 90 90'
         Assert-Unchanged
         Send-Key F9
         Expect-Screen 'FUO' 'EDITMODE'

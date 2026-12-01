@@ -1313,21 +1313,19 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
     key(&mut ui, KeyCode::Char('a'));
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.pending_nibble, None);
-    assert_eq!(bytes(&mut ui), [0x11, 0xCC, 0x33]);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
-    key(&mut ui, KeyCode::Backspace);
-    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0x33]);
+    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0xA3]);
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
-    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.hex_caret_on_low_digit());
+    assert!(ui.editor.document().is_dirty());
     assert!(ui.editor.is_editing());
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), [0x11, 0xCC, 0x33]);
     control(&mut ui, KeyCode::Char('y'));
-    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0x33]);
+    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0xA3]);
     key(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
-    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0x33]);
+    assert_eq!(bytes(&mut ui), [0x11, 0x22, 0xA3]);
 }
 
 #[test]
@@ -2385,6 +2383,9 @@ fn text_search_keeps_visible_context_and_centers_the_next_offscreen_hit() {
         source.match_indices("NEEDLE").nth(1).unwrap().0
     );
 
+    key(&mut ui, KeyCode::Backspace);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert!(row_text(terminal.backend().buffer(), 1).starts_with("line 24 plain text"));
     key(&mut ui, KeyCode::Backspace);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let restored = terminal.backend().buffer();
@@ -3586,6 +3587,33 @@ fn high_hex_digit_survives_help_and_can_be_saved_without_a_second_digit() {
     assert_eq!(bytes(&mut ui), [0xF0, 0x01, 0x02]);
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn hex_backspace_at_zero_keeps_the_high_digit_and_low_caret() {
+    let source = [0x00, 0x01, 0x02];
+    let mut ui = ui(&source);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('F'));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let preview = terminal.backend().buffer().clone();
+    key(&mut ui, KeyCode::Backspace);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer(), &preview);
+    terminal.backend_mut().assert_cursor_position((14, 1));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.pending_nibble, Some(0xF));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::Char('1'));
+    assert_eq!(bytes(&mut ui), [0xF1, 0x01, 0x02]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.editor.document().is_dirty());
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -5216,7 +5244,7 @@ fn code_pe64_operand_labels_open_hex_at_the_byte_and_restore_the_code_window() {
 }
 
 #[test]
-fn code_edit_restore_keys_preserve_the_view_branch_return_history() {
+fn code_edit_restore_keys_leave_the_explicit_physical_branch_return_available() {
     let original = pe_fixture();
     let mut ui = code_at_entry();
     screen(&mut ui, 80, 25);
@@ -5244,6 +5272,8 @@ fn code_edit_restore_keys_preserve_the_view_branch_return_history() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Backspace);
     assert!(!ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor().get(), 0x206);
+    key(&mut ui, KeyCode::Char('0'));
     assert_eq!(ui.editor.cursor().get(), 0x200);
     assert_eq!(bytes(&mut ui), original);
 }
@@ -5684,6 +5714,36 @@ fn text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy() {
         assert!(!ui.editor.document().is_dirty());
         assert_eq!(bytes(&mut ui), fixture);
     }
+}
+
+#[test]
+fn a_single_search_high_nibble_previews_and_accepts_a_zero_low_nibble() {
+    let source = [0x41, 0x04, 0x42, 0x40, 0x40];
+    let mut ui = ui(&source);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Char('4'));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let frame = terminal.backend().buffer();
+    assert_eq!(
+        (frame[(13, 13)].symbol(), frame[(14, 13)].symbol()),
+        ("4", "0")
+    );
+    terminal.backend_mut().assert_cursor_position((14, 13));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(3)));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    key(&mut ui, KeyCode::F(7));
+    assert!(
+        matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input().trim_end() == "40")
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(4)));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -7047,6 +7107,46 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
 }
 
 #[test]
+fn pe64_base_opens_with_wide_zero_presets_and_keeps_glyphs_under_the_shadow() {
+    use ratatui::style::Color;
+
+    let original = pe_fixture();
+    let mut ui = ui(&original);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let before = terminal.backend().buffer().clone();
+    control(&mut ui, KeyCode::F(5));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    let row = |y, first, last| {
+        (first..last)
+            .map(|x| cells[(x, y)].symbol())
+            .collect::<String>()
+    };
+    assert_eq!(row(7, 50, 53), "[x]");
+    assert_eq!(row(8, 28, 51), "╔═══════ Base ════════╗");
+    for y in 9..17 {
+        assert_eq!(row(y, 30, 48), "+00000000`00000000");
+    }
+    assert_eq!(
+        (cells[(30, 9)].fg, cells[(30, 9)].bg),
+        (Color::White, Color::Black)
+    );
+    assert_eq!(
+        (cells[(30, 10)].fg, cells[(30, 10)].bg),
+        (Color::Blue, Color::Cyan)
+    );
+    assert_eq!(cells[(53, 8)].symbol(), before[(53, 8)].symbol());
+    assert_eq!(
+        (cells[(53, 8)].fg, cells[(53, 8)].bg),
+        (Color::Cyan, Color::Black)
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn display_base_preset_cells_and_resolved_anchor_survive_mode_switches() {
     use ratatui::crossterm::event::{MouseButton, MouseEventKind};
     use ratatui::style::Color;
@@ -7215,21 +7315,22 @@ fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "600");
     key(&mut ui, KeyCode::Enter);
-    let before_search = screen(&mut ui, 80, 25);
-    let before_search_top = ui.top;
+    screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "E74B");
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor().get(), 0x738);
+    let match_frame = screen(&mut ui, 80, 25);
+    let match_top = ui.top;
     key(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::F(3));
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     key(&mut ui, KeyCode::Backspace);
-    assert_eq!(ui.editor.cursor().get(), 0x600);
+    assert_eq!(ui.editor.cursor().get(), 0x738);
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
-    assert_eq!(ui.top, before_search_top);
-    assert_eq!(screen(&mut ui, 80, 25), before_search);
+    assert_eq!(ui.top, match_top);
+    assert_eq!(screen(&mut ui, 80, 25), match_frame);
 
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, ".99999999");
@@ -7257,6 +7358,7 @@ fn navigation_return_recovers_the_previous_hex_cells_and_edit_backspace() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Backspace);
     assert_eq!(ui.editor.cursor().get(), 0x40);
+    assert_eq!(bytes(&mut ui), fixture);
 }
 
 #[test]

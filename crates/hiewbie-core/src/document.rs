@@ -565,6 +565,60 @@ impl<S: ByteSource> Document<S> {
         }))
     }
 
+    pub(crate) fn retain_high_digit_and_restore_previous(
+        &mut self,
+        offset: FileOffset,
+        digit: u8,
+    ) -> Result<(), Error> {
+        let Some(previous) = offset.get().checked_sub(1) else {
+            return Ok(());
+        };
+        let start = FileOffset::new(previous);
+        self.check_range(start, 2)?;
+        let source = self
+            .layout
+            .source_offset(previous)
+            .ok_or(Error::NoSourceOrigin)?;
+        let mut original = [0];
+        Self::read_source_exact(&mut self.source, source, &mut original)?;
+        let mut baseline = [0];
+        self.read_baseline(offset, &mut baseline)?;
+        let current = self
+            .overlay
+            .get(&offset.get())
+            .copied()
+            .unwrap_or(baseline[0]);
+        let replacement = (digit << 4) | (current & 0x0f);
+        if !self.layout.is_modified(previous) {
+            return self.overwrite(start, &[original[0], replacement]);
+        }
+
+        // The preceding byte may have a replacement piece. Restore its source
+        // origin and change the adjacent overlay as one same-length edit.
+        let layout = self.layout.splice(previous, 1, 1, Origin::Source(source))?;
+        let removed_patches = self.patches_in(previous..previous + 2)?;
+        let inserted_patches: Vec<_> = (replacement != baseline[0])
+            .then_some((offset.get(), replacement))
+            .into_iter()
+            .collect();
+        if self.overlay.len() - removed_patches.len() + inserted_patches.len() > MAX_PENDING_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "pending edited bytes",
+                limit: MAX_PENDING_BYTES,
+            });
+        }
+        self.commit_edit(Edit::Splice(Splice {
+            offset: previous,
+            removed_len: 2,
+            inserted_len: 2,
+            before: Arc::clone(&self.layout),
+            after: Arc::new(layout),
+            removed_patches,
+            inserted_patches,
+            literal_bytes: 0,
+        }))
+    }
+
     /// Undo one pending command. Returns false when no command can be undone.
     pub fn undo(&mut self) -> Result<bool, Error> {
         if self.undo.is_empty() {

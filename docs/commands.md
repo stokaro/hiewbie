@@ -165,10 +165,13 @@ open a destination picker.
 
 Edit F3 and Backspace use the shared source-byte restore commands. In Hex
 overwrite, F3 advances to the next byte after a successful restore. Backspace
-restores the previous byte and preserves the active digit. With an incomplete
-first hex digit, Backspace cancels the draft and keeps the current byte
-selected. Restores participate in undo/redo history and use the transaction's
-source, rebased after each save. After a structural edit, they follow the
+restores the previous byte and preserves the active digit. At offset zero in
+Hex overwrite, Backspace preserves both the digit selection and any previewed
+high digit. At other offsets Hex overwrite keeps the current high digit,
+restores the previous source byte, and moves to its low digit in one undoable
+command. Insert and Decode cancel a previewed first digit on Backspace.
+Restores participate in undo/redo history and use the transaction's source,
+rebased after each save. After a structural edit, they follow the
 original source offset of a surviving byte. An inserted byte gains a source
 origin after save.
 
@@ -412,14 +415,15 @@ byte edits and F9 save use the existing storage path.
 
 ### Navigation return
 
-Backspace in Text, Hex, or Code returns from a successful F5 Goto, a byte
-search hit including repeats, or navigation to an executable's entry, region,
-field, structure target, or symbol. A return restores the cursor, view,
-decoder and address interpretation, and saved viewport. Ordinary movement
-and failed or canceled jumps add no stop. Up to 256 general origins are
-retained per document. Byte changes, saving or replacing the document, and
-selecting a container member invalidate earlier origins. The
-numbered bookmarks and byte search continuation stay independent.
+Backspace in Text, Hex, or Code cycles through up to 256 saved positions.
+Successful Goto, branch, and executable-metadata jumps remember their origins.
+Byte Search and its repeat remember the hit, so the first Backspace after a
+search can stay on that hit. Other remembers the origin of its one-off scan.
+A return restores the cursor, view, decoder, address interpretation, and
+viewport. Duplicate positions are coalesced. Ordinary movement and failed or
+canceled jumps leave the cycle intact. Byte changes, saving or replacing the
+document, and selecting a container member invalidate earlier positions.
+Numbered bookmarks and byte search continuation stay independent.
 
 A successful F6 search from Hex also records the original Hex viewport.
 After switching back to Hex, Backspace can restore that viewport. While in
@@ -908,9 +912,9 @@ displayed row, Page Up and Page Down leave the position in place, and Esc
 restores the cursor and viewport from the start of editing.
 
 During Hex overwrite, Left and Right traverse both digits of a byte in the
-hexadecimal column. Up and Down preserve the active digit. Leaving a byte
-with an incomplete first digit discards its preview. Tab switches to the
-character column, where Left and Right move one byte. Switching back to the
+hexadecimal column. Up and Down preserve the active digit. Moving away with
+a changed high digit applies it with the existing low digit. Tab switches to
+the character column, where Left and Right move one byte. Switching back to the
 hexadecimal column selects the high digit.
 
 F3 in native Hex overwrite restores the byte from the transaction's source
@@ -1039,9 +1043,9 @@ assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
-Hex compares raw bytes, with `?`
-matching any value in one nibble. For example, `A? ?? ?F` matches three
-bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
+Hex compares raw bytes. A lone final hex digit supplies the high digit of a
+byte whose low digit is zero. For example, `4` previews and searches for `40`.
+`?` matches any value in one nibble. For example, `A? ?? ?F` matches three bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
 shows it as `??`. A plain `?` typed in ASCII represents the literal character.
 Tab preserves the wildcard and exact bytes when the character encoding can
 represent them. Nibble masks and UTF-16 byte masks stay in Hex. Confirming
@@ -1318,9 +1322,9 @@ also open Hex when the checked target has file backing.
 
 The configured return key (0 by default) returns from a branch or the Hex
 view opened by a data operand and cycles through reference hits. Returning
-from that Hex view restores the previous Decode window. Backspace follows
-the latest eligible navigation and uses the same Code behavior when a Code
-transition is latest. Windows contain at most 256 rows.
+from that Hex view restores the previous Decode window. The configured
+branch key still follows a physical branch origin after an ordinary byte edit.
+Backspace uses the general history and cycles through current Decode references. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded
 to 256 entries. Backward movement retraces known boundaries; without history it
 falls back to the preceding byte or ISA minimum alignment, which need not be a

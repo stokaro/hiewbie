@@ -521,6 +521,8 @@ command_catalog! {
         [] => Command::RestoreByte;
     Command::RestorePreviousByte => "edit.restore-previous-byte", "Restore the previous source byte and move back to it", Editor,
         [] => Command::RestorePreviousByte;
+    Command::RestorePreviousByteWithHighDigit(digit) => "edit.restore-previous-byte-with-high-digit", "Keep a high digit in Hex overwrite and restore the preceding source byte", Editor,
+        [digit: u8 => digit] => Command::RestorePreviousByteWithHighDigit(digit);
     Command::Undo => "edit.undo", "Undo one pending byte edit", Editor,
         [] => Command::Undo;
     Command::Redo => "edit.redo", "Redo one pending byte edit", Editor,

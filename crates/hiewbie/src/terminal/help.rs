@@ -971,7 +971,10 @@ const HEX_EDIT: &[Entry] = &[
     key("Shift-F3", "Stage a run of bytes at the cursor"),
     key("Delete", "Remove the cursor byte in Insert mode"),
     PATCHES,
-    RESTORE_PREVIOUS,
+    key(
+        "Backspace",
+        "Restore the prior byte and keep the typed high digit in overwrite",
+    ),
 ];
 
 const BITS_EDIT: &[Entry] = &[

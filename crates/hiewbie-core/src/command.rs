@@ -121,6 +121,7 @@ pub enum Command {
     },
     RestoreByte,
     RestorePreviousByte,
+    RestorePreviousByteWithHighDigit(u8),
     Undo,
     Redo,
     ToggleBlock,
@@ -826,7 +827,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn start_search(&mut self, request: SearchRequest) {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
-        self.navigation.search_origin = Some(self.navigation_position());
+        self.navigation.different_byte_origin = None;
         self.search
             .start(request, self.cursor, self.document.generation());
     }
@@ -834,13 +835,9 @@ impl<S: ByteSource> Editor<S> {
     pub fn repeat_search(&mut self) -> SearchRepeat {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
-        let repeat =
-            self.search
-                .repeat(self.cursor, self.document.generation(), self.document.len());
-        if repeat == SearchRepeat::Started {
-            self.navigation.search_origin = Some(self.navigation_position());
-        }
-        repeat
+        self.navigation.different_byte_origin = None;
+        self.search
+            .repeat(self.cursor, self.document.generation(), self.document.len())
     }
 
     #[must_use]
@@ -871,7 +868,9 @@ impl<S: ByteSource> Editor<S> {
         let mut request = SearchRequest::different_byte(byte[0]);
         request.direction = self.search_direction();
         request.scope = scope;
+        let origin = self.navigation_position();
         self.start_search(request);
+        self.navigation.different_byte_origin = Some(origin);
         Ok(true)
     }
 
@@ -890,7 +889,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn cancel_search(&mut self) {
-        self.navigation.search_origin = None;
+        self.navigation.different_byte_origin = None;
         self.search.cancel();
         self.references.cancel();
     }
@@ -952,11 +951,7 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        self.search
-            .scan(&mut self.document, budget)
-            .inspect_err(|_| {
-                self.navigation.search_origin = None;
-            })
+        self.search.scan(&mut self.document, budget)
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.
@@ -984,11 +979,14 @@ impl<S: ByteSource> Editor<S> {
         }
         let progress = self.search.accept(&self.document);
         if !matches!(progress, Ok(None)) {
-            let origin = self.navigation.search_origin.take();
+            let different_byte_origin = self.navigation.different_byte_origin.take();
             if let Ok(Some(SearchProgress::Found(offset))) = progress {
                 self.dispatch(Command::Goto(offset))?;
-                if let Some(origin) = origin {
+                if let Some(origin) = different_byte_origin {
                     self.remember_navigation(origin);
+                } else if !self.is_editing() && self.document.generation() != u64::MAX {
+                    self.navigation
+                        .remember_search_hit(self.navigation_position());
                 }
             }
         }
@@ -1317,6 +1315,15 @@ impl<S: ByteSource> Editor<S> {
                     self.cursor = offset;
                 }
             }
+            Command::RestorePreviousByteWithHighDigit(digit) => {
+                self.require_editing()?;
+                if self.mode != ViewMode::Hex || self.insert_mode || digit > 0x0f {
+                    return Err(analysis_error("a high hex digit requires Hex overwrite"));
+                }
+                self.document
+                    .retain_high_digit_and_restore_previous(self.cursor, digit)?;
+                self.cursor = FileOffset::new(self.cursor.get().saturating_sub(1));
+            }
             Command::Undo | Command::Redo => {
                 self.require_editing()?;
                 let layout_changed = self
@@ -1554,6 +1561,7 @@ impl<S: ByteSource> Editor<S> {
             Command::SelectSlice(index) => {
                 self.cursor = self.analysis.select_slice(&mut self.document, index)?;
                 self.navigation.clear();
+                self.analysis.history.clear();
             }
             Command::GotoStructure(selection) | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
@@ -1988,9 +1996,7 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(resume, target)?;
         self.refresh_analysis();
         let scan = self.prepare_reference_scan(resume, target)?;
-        self.search.cancel();
-        self.navigation.search_origin = None;
-        self.references.cancel();
+        self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
@@ -2003,7 +2009,15 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
-        let order = self.navigation.next_order();
+        let order = match kind {
+            LocationKind::ReferenceHit => self.navigation.next_order(),
+            LocationKind::Branch => self.navigation.remember(self.navigation_position()),
+            LocationKind::DataOperand { top } => {
+                let mut position = self.navigation_position();
+                position.viewport.top = top;
+                self.navigation.remember(position)
+            }
+        };
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
@@ -2018,7 +2032,8 @@ impl<S: ByteSource> Editor<S> {
     /// Update the adapter's logical viewport at the current cursor. It will be
     /// captured with the origin of a jump or search.
     pub fn set_navigation_viewport(&mut self, viewport: BookmarkViewport) {
-        self.navigation.viewport = Some((self.mode, self.cursor, viewport));
+        self.navigation
+            .set_viewport(self.mode, self.cursor, viewport);
     }
 
     /// Capture the ordering position of an adapter's local return target.
@@ -2034,7 +2049,7 @@ impl<S: ByteSource> Editor<S> {
         order: u64,
         local_references_through: u64,
     ) -> Result<Option<Effect>, Error> {
-        let effect = self.pop_navigation_return(order, local_references_through)?;
+        let effect = self.navigate_back(false, order, local_references_through)?;
         if effect.is_some()
             && let Some(recording) = &mut self.recording
         {
@@ -2084,11 +2099,12 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn return_navigation(&mut self) -> Result<Effect, Error> {
-        Ok(self.pop_navigation_return(0, 0)?.unwrap_or(Effect::None))
+        Ok(self.navigate_back(true, 0, 0)?.unwrap_or(Effect::None))
     }
 
-    fn pop_navigation_return(
+    fn navigate_back(
         &mut self,
+        wrap: bool,
         order: u64,
         local_references_through: u64,
     ) -> Result<Option<Effect>, Error> {
@@ -2097,48 +2113,23 @@ impl<S: ByteSource> Editor<S> {
         }
         let generation = self.document.generation();
         let current = |saved| generation != u64::MAX && saved == generation;
-        while self
-            .navigation
-            .returns
-            .back()
-            .is_some_and(|(_, origin)| !current(origin.generation))
-        {
-            self.navigation.returns.pop_back();
-        }
-        let index = self.navigation.returns.iter().rposition(|(saved, origin)| {
-            *saved > order
+        let position = self.navigation.next_return(wrap, |saved, origin| {
+            saved > order
                 && current(origin.generation)
                 && (self.mode != ViewMode::Code || !origin.hex_reference)
         });
-        let jump_order = index.map(|index| self.navigation.returns[index].0);
-        let branch = self
-            .analysis
-            .history
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, location)| {
-                !matches!(location.kind, LocationKind::ReferenceHit)
-                    || location.order > local_references_through
-            });
-        if let Some((index, location)) = branch
-            && location.order > order
-            && (self.mode == ViewMode::Code
-                || (self.mode == ViewMode::Hex
-                    && matches!(location.kind, LocationKind::DataOperand { .. })))
-            // Branch origins remain usable as physical coordinates. Reference
-            // hits describe decoded bytes and expire when those bytes change.
-            && (current(location.generation) || !matches!(location.kind, LocationKind::ReferenceHit))
-            && location.interpretation.slice == self.analysis.interpretation.slice
-            && jump_order.is_none_or(|order| location.order > order)
+        if self.mode == ViewMode::Code
+            && let Some(index) = self.analysis.history.iter().rposition(|location| {
+                matches!(location.kind, LocationKind::ReferenceHit)
+                    && location.order > order.max(local_references_through)
+                    && current(location.generation)
+                    && location.interpretation.slice == self.analysis.interpretation.slice
+            })
+            && position.is_none_or(|(saved, _)| self.analysis.history[index].order > saved)
         {
-            if index + 1 == self.analysis.history.len() {
-                return self.return_code().map(Some);
-            }
             return self.restore_code_location(index).map(Some);
         }
-        let Some((_, origin)) = index.and_then(|index| self.navigation.returns.remove(index))
-        else {
+        let Some((saved, origin)) = position else {
             return Ok(None);
         };
         if self.analysis.interpretation == origin.interpretation {
@@ -2153,6 +2144,7 @@ impl<S: ByteSource> Editor<S> {
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
+        self.navigation.visited(saved);
         Ok(Some(Effect::RestoreNavigation(origin.viewport)))
     }
 
