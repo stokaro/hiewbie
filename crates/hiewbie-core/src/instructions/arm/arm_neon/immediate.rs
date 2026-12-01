@@ -5,6 +5,7 @@ use std::fmt::{self, Write};
 use yaxpeax_arm::armv7::ConditionCode;
 
 use super::super::TextBuffer;
+use super::{VectorRegister, encoded_registers};
 
 pub(in crate::instructions::arm) struct ImmediateOperation {
     mnemonic: &'static str,
@@ -27,30 +28,6 @@ impl fmt::Display for Immediate {
             Self::Float(value) => write!(out, "#{value:?}"),
             Self::Count(value) => write!(out, "#{value}"),
         }
-    }
-}
-
-struct VectorRegister {
-    number: u32,
-    quad: bool,
-}
-
-impl VectorRegister {
-    fn new(encoded: u32, quad: bool) -> Result<Self, &'static str> {
-        if quad && encoded & 1 != 0 {
-            return Err("invalid Advanced SIMD Q register encoding");
-        }
-        Ok(Self {
-            number: encoded >> u32::from(quad),
-            quad,
-        })
-    }
-}
-
-impl fmt::Display for VectorRegister {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let prefix = if self.quad { 'q' } else { 'd' };
-        write!(out, "{prefix}{}", self.number)
     }
 }
 
@@ -77,7 +54,7 @@ impl ImmediateOperation {
 
 pub(super) fn decode(word: u32, u: u32) -> Option<Result<ImmediateOperation, &'static str>> {
     let imm7 = (word >> 16 & 63) | (word >> 1 & 64);
-    let destination = (word >> 12 & 15) | (word >> 18 & 16);
+    let [destination, _, source] = encoded_registers(word);
     let selector = word & 0x40 != 0;
     let opcode = word >> 8 & 15;
     if imm7 < 8 {
@@ -85,7 +62,6 @@ pub(super) fn decode(word: u32, u: u32) -> Option<Result<ImmediateOperation, &'s
         let op = word >> 5 & 1;
         return Some(decode_modified(opcode, op, imm8, destination, selector));
     }
-    let source = (word & 15) | (word >> 1 & 16);
     decode_shift(opcode, u, imm7, destination, source, selector)
 }
 

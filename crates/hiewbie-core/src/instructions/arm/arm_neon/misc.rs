@@ -202,6 +202,8 @@ pub(super) fn decode(word: u32) -> Option<Result<MiscOperation, &'static str>> {
         immediate,
         same_register_shuffle: registers[0] == registers[1]
             && matches!(mnemonic, "vswp" | "vtrn" | "vuzp" | "vzip"),
-        allowed_in_thumb_it,
+        allowed_in_thumb_it: allowed_in_thumb_it
+            && suffix != ".f16"
+            && !(group == 3 && size == 1 && opcode >= 24),
     }))
 }

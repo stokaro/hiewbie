@@ -147,17 +147,30 @@ fn check_it_and_references() -> usize {
         assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
         assert_eq!(rows[2].offset.get(), 6);
 
-        // A branch-looking tail of either a wide unknown or invalid row is
-        // visible only to byte-stepping. The aligned branch starts at offset 4.
-        for first in [[0x80, 0xff], [0xff, 0xff], [0x03, 0xfa]] {
-            let stream = [first[0], first[1], 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
+        // A branch-looking tail of a wide unknown, invalid, or unsupported row
+        // is independently decoded in byte-stepping only. Both branches
+        // target the same file byte using different displacements.
+        for (prefix, status) in [
+            ([0xb0, 0xff, 0x80, 0xe1], DecodeStatus::Unknown),
+            ([0xff, 0xff, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x03, 0xfa, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x80, 0xff, 0x80, 0xe1], DecodeStatus::Unsupported),
+        ] {
+            let mut stream = [0; 0x308];
+            stream[..4].copy_from_slice(&prefix);
+            stream[4..8].copy_from_slice(&[0x7f, 0xe1, 0x00, 0xbf]);
             for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
                 let mut editor =
                     code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
+                let first = &editor.code_rows(1).unwrap()[0].instruction;
+                assert_eq!(first.status, status);
+                assert_eq!(first.bytes(), storage(&prefix, endian));
                 if bytewise {
                     editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
                 }
-                editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+                editor
+                    .dispatch(Command::Goto(FileOffset::new(0x306)))
+                    .unwrap();
                 editor
                     .dispatch(Command::OpenReferenceList {
                         scope: None,
@@ -183,7 +196,7 @@ fn check_it_and_references() -> usize {
             }
         }
     }
-    16
+    20
 }
 
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {

@@ -16,6 +16,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 | Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
+| Advanced SIMD mixed register widths, lane multiplication, and register permutations | Outside profile | Outside profile |
 | Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
 | Advanced SIMD modified immediates and shifts by immediate | Outside profile | Outside profile |
 | Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
@@ -61,8 +62,9 @@ floating-point operations in the three-register, same-length encoding class.
 This includes FP16, SHA-1 and SHA-256 rounds, Armv8.1 rounding multiply,
 and floating-point numeric minimum and maximum. The decoder checks register
 width and element size, formats the `VMOV` alias for identical `VORR`
-sources, and consumes one IT slot per permitted T32 operation. SHA rounds
-and numeric floating-point minimum and maximum are invalid inside Thumb IT.
+sources, and consumes one IT slot per permitted T32 operation. SHA rounds,
+FP16 arithmetic, rounding multiply-accumulate, and numeric floating-point
+minimum and maximum are invalid inside Thumb IT.
 Both qualified integer profiles report known encodings in this class as unsupported and retain the
 full four-byte instruction. These register-only operations produce no
 branch or memory reference.
@@ -86,8 +88,9 @@ separate D/Q widths for narrowing, widening, and FP16/BF16 conversions. It
 retains the mnemonic with a diagnostic when identical shuffle operands give an
 unpredictable result. Raw bytes remain visible for invalid Q register fields
 and reserved sizes. T32 accepts an IT condition on permitted operations,
-and reports a four-byte invalid row when AES, SHA, or unpredicable rounding
-forms occur inside IT.
+and reports a four-byte invalid row when AES, SHA, unpredicable rounding, or
+FP16 arithmetic and integer-conversion forms occur inside IT. FP16/FP32
+format conversions keep their conditions.
 [Arm two-register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=265) ·
 [Arm A32/T32 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0597/latest/SIMD-FP-Instructions)
 
@@ -123,6 +126,29 @@ constraint. Native and WASM replay check both storage orders, rejection
 under the qualified integer profiles, exact byte spans, and T32 IT
 conditions.
 
+## Advanced SIMD mixed widths, lanes, and permutations
+
+The mixed-width forms cover widening and narrowing add and subtract,
+absolute differences, multiply and accumulate, saturation, and polynomial
+multiplication. The lane forms distinguish 16-bit lanes of D0 through D7
+from 32-bit lanes of D0 through D15. The decoder checks Q register pairs in
+each operand and handles FP16, 64-bit polynomial multiply, and rounding
+doubling multiply-accumulate as invalid inside Thumb IT.
+
+`VEXT` shows the encoded byte displacement in the largest equivalent
+element width. `VTBL` and `VTBX` display the table registers explicitly and
+diagnose a list that crosses D31. Lane `VDUP` shows the element width and
+index encoded by the selector.
+[Arm Advanced SIMD data processing](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
+[Arm polynomial multiply](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/vmull_i.html)
+
+The [mixed-width and permutation matrix](../tests/fixtures/arm-neon-mixed-and-permute.tsv)
+checks 427 patterns per mode. LLVM MC 23.1.6 targeting Armv8.6-A decoded and
+exactly reassembled 308 patterns in each mode. Native and WASM replay cover
+both storage orders, truncation, integer-profile rejection, and conditional
+lane and permutation forms. Forbidden Thumb IT encodings retain their four
+bytes and give the following row unknown IT state.
+
 ## Advanced SIMD element and structure transfers
 
 Unrestricted A32 and T32 Decode render `VLD1`–`VLD4` and
@@ -142,8 +168,8 @@ all 1,024 allocation and operand-field combinations in each mode. LLVM MC
 decoded and reassembled 510 allocated combinations per mode. Additional
 cases check register-list boundaries, alignment, and writeback. The native
 and WASM replay check both storage orders, the integer profiles, and the
-conditions of T32 lane and replicate transfers inside IT. Other Advanced SIMD
-data-processing families remain open.
+conditions of T32 lane and replicate transfers inside IT. Optional extension
+and SIMD register-transfer coverage remain incomplete.
 
 ## System instruction revision boundaries
 

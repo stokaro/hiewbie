@@ -52,6 +52,24 @@ pub fn check_immediates() -> usize {
         )
 }
 
+pub fn check_mixed_and_permute() -> usize {
+    check_matrix(include_str!("arm-neon-mixed-and-permute.tsv"))
+        + check_thumb_it(
+            [
+                0x0c, 0xbf, 0xd8, 0xff, 0xae, 0x01, 0xe8, 0xef, 0xee, 0x02, 9, 0x20,
+            ],
+            "vaddweq.u16 q8, q12, d30",
+            "vmlalne.s32 q8, d24, d14[1]",
+        )
+        + check_thumb_it(
+            [
+                0x0c, 0xbf, 0xf8, 0xef, 0xee, 0x08, 0xfe, 0xff, 0x6e, 0x0c, 9, 0x20,
+            ],
+            "vexteq.64 q8, q12, q15, #1",
+            "vdupne.16 q8, d30[3]",
+        )
+}
+
 fn check_forbidden_it_forms() -> usize {
     let mut cases = 0;
     for instruction in [
@@ -60,6 +78,13 @@ fn check_forbidden_it_forms() -> usize {
         [0xbb, 0xff, 0x42, 0x00], // vcvta.s32.f32 q0, q1
         [0x02, 0xff, 0x44, 0x0c], // sha256h.32 q0, q1, q2
         [0x02, 0xff, 0x54, 0x0f], // vmaxnm.f32 q0, q1, q2
+        [0xe8, 0xef, 0xae, 0x0e], // vmull.p64 q8, d24, d30
+        [0xd8, 0xef, 0xee, 0x09], // vmul.f16 d16, d24, d6[3]
+        [0xd8, 0xff, 0xee, 0x0e], // vqrdmlah.s16 q8, q12, d6[3]
+        [0x58, 0xff, 0xfe, 0x0b], // vqrdmlah.s16 q8, q12, q15
+        [0x58, 0xef, 0xee, 0x0d], // vadd.f16 q8, q12, q15
+        [0xf5, 0xff, 0x2e, 0x07], // vabs.f16 d16, d30
+        [0xf7, 0xff, 0x2e, 0x07], // vcvt.s16.f16 d16, d30
     ] {
         for endian in [Endian::Little, Endian::Big] {
             let mut bytes = vec![0x0c, 0xbf]; // ITE EQ, with a second slot after the rejected row.

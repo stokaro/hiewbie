@@ -429,7 +429,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little", "big"],
         limitations: &[
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers same-length three-register and miscellaneous two-register Advanced SIMD operations, modified immediates and immediate shifts, and element or structure transfers. Other vector families remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD same- and mixed-width arithmetic, lane multiplication and permutation, miscellaneous operations, immediates, and element or structure transfers. Optional extensions and register transfers remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
@@ -437,6 +437,7 @@ const BUILT_INS: &[Capability<'static>] = &[
             "tests/fixtures/arm-neon-three-same.tsv",
             "tests/fixtures/arm-neon-misc.tsv",
             "tests/fixtures/arm-neon-immediates.tsv",
+            "tests/fixtures/arm-neon-mixed-and-permute.tsv",
             "tests/fixtures/arm-neon-structures.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],
@@ -523,7 +524,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers same-length three-register and miscellaneous two-register Advanced SIMD operations, modified immediates and immediate shifts, and element or structure transfers. Other vector families remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD same- and mixed-width arithmetic, lane multiplication and permutation, miscellaneous operations, immediates, and element or structure transfers. Optional extensions and register transfers remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
@@ -532,6 +533,7 @@ const BUILT_INS: &[Capability<'static>] = &[
             "tests/fixtures/arm-neon-three-same.tsv",
             "tests/fixtures/arm-neon-misc.tsv",
             "tests/fixtures/arm-neon-immediates.tsv",
+            "tests/fixtures/arm-neon-mixed-and-permute.tsv",
             "tests/fixtures/arm-neon-structures.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],

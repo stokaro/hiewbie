@@ -1,16 +1,22 @@
 //! A32 and T32 Advanced SIMD data processing and structure transfers.
 //! See Arm DDI 0406C.d, sections A7.4 and A7.7.
 
+use std::fmt;
+
 use yaxpeax_arm::armv7::ConditionCode;
 
 mod immediate;
 mod misc;
+mod mixed;
+mod permute;
 mod structure;
 
 pub(super) enum NeonInstruction {
     Vector(VectorOperation),
     Immediate(immediate::ImmediateOperation),
     Misc(misc::MiscOperation),
+    Mixed(mixed::MixedOperation),
+    Permute(permute::Permutation),
     Structure(structure::StructureTransfer),
 }
 
@@ -20,6 +26,8 @@ impl NeonInstruction {
             Self::Vector(operation) => operation.render(condition),
             Self::Immediate(operation) => operation.render(condition),
             Self::Misc(operation) => operation.render(condition),
+            Self::Mixed(operation) => operation.render(condition),
+            Self::Permute(operation) => operation.render(condition),
             Self::Structure(transfer) => transfer.render(condition),
         }
     }
@@ -28,12 +36,49 @@ impl NeonInstruction {
         match self {
             Self::Vector(operation) => {
                 !operation.mnemonic.starts_with("sha")
-                    && !matches!(operation.mnemonic, "vmaxnm" | "vminnm")
+                    && operation.suffix != ".f16"
+                    && !matches!(
+                        operation.mnemonic,
+                        "vmaxnm" | "vminnm" | "vqrdmlah" | "vqrdmlsh"
+                    )
             }
             Self::Misc(operation) => operation.allowed_in_thumb_it,
-            Self::Immediate(_) | Self::Structure(_) => true,
+            Self::Mixed(operation) => operation.allowed_in_thumb_it,
+            Self::Immediate(_) | Self::Permute(_) | Self::Structure(_) => true,
         }
     }
+}
+
+pub(super) struct VectorRegister {
+    number: u32,
+    quad: bool,
+}
+
+impl VectorRegister {
+    fn new(encoded: u32, quad: bool) -> Result<Self, &'static str> {
+        if quad && encoded & 1 != 0 {
+            return Err("invalid Advanced SIMD Q register encoding");
+        }
+        Ok(Self {
+            number: encoded >> u32::from(quad),
+            quad,
+        })
+    }
+}
+
+impl fmt::Display for VectorRegister {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let prefix = if self.quad { 'q' } else { 'd' };
+        write!(out, "{prefix}{}", self.number)
+    }
+}
+
+fn encoded_registers(word: u32) -> [u32; 3] {
+    [
+        (word >> 12 & 15) | (word >> 18 & 16),
+        (word >> 16 & 15) | (word >> 3 & 16),
+        (word & 15) | (word >> 1 & 16),
+    ]
 }
 
 pub(super) struct VectorOperation {
@@ -70,35 +115,34 @@ pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction
     if word & 0xff10_0000 == transfer_prefix {
         return structure::decode(word).map(|result| result.map(NeonInstruction::Structure));
     }
-    let misc_prefix = if thumb { 0xffb0_0000 } else { 0xf3b0_0000 };
-    if word & 0xffb0_0810 == misc_prefix {
-        return misc::decode(word).map(|result| result.map(NeonInstruction::Misc));
-    }
-    let (immediate_mask, immediate_prefix) = if thumb {
-        (0xef80_0010, 0xef80_0010)
+    let (data_mask, data_prefix, u_bit) = if thumb {
+        (0xef00_0000, 0xef00_0000, 28)
     } else {
-        (0xfe80_0010, 0xf280_0010)
+        (0xfe00_0000, 0xf200_0000, 24)
     };
-    if word & immediate_mask == immediate_prefix {
-        let u = word >> if thumb { 28 } else { 24 } & 1;
-        return immediate::decode(word, u).map(|result| result.map(NeonInstruction::Immediate));
+    if word & data_mask != data_prefix {
+        return None;
     }
-    decode_same_length(word, thumb).map(|result| result.map(NeonInstruction::Vector))
+    let u = word >> u_bit & 1;
+    let size = (word >> 20 & 3) as usize;
+    match (word >> 23 & 1, word >> 4 & 1, size, u) {
+        (0, _, _, _) => {
+            decode_same_length(word, u).map(|result| result.map(NeonInstruction::Vector))
+        }
+        (1, 1, _, _) => {
+            immediate::decode(word, u).map(|result| result.map(NeonInstruction::Immediate))
+        }
+        (1, 0, 0..=2, _) => {
+            mixed::decode(word, u, size).map(|result| result.map(NeonInstruction::Mixed))
+        }
+        (1, 0, 3, 1) if word & 0x800 == 0 => {
+            misc::decode(word).map(|result| result.map(NeonInstruction::Misc))
+        }
+        _ => permute::decode(word, u).map(|result| result.map(NeonInstruction::Permute)),
+    }
 }
 
-fn decode_same_length(word: u32, thumb: bool) -> Option<Result<VectorOperation, &'static str>> {
-    let unsigned = if thumb {
-        if word & 0xef80_0000 != 0xef00_0000 {
-            return None;
-        }
-        word >> 28 & 1
-    } else {
-        if word & 0xfe80_0000 != 0xf200_0000 {
-            return None;
-        }
-        word >> 24 & 1
-    };
-
+fn decode_same_length(word: u32, unsigned: u32) -> Option<Result<VectorOperation, &'static str>> {
     let opcode = word >> 8 & 15;
     let secondary = word >> 4 & 1;
     let size = (word >> 20 & 3) as usize;
@@ -191,11 +235,7 @@ fn decode_same_length(word: u32, thumb: bool) -> Option<Result<VectorOperation, 
         return Some(Err("invalid Advanced SIMD element size"));
     };
     let quad = word & 0x40 != 0;
-    let mut operands = [
-        (word >> 12 & 15) | (word >> 18 & 16),
-        (word >> 16 & 15) | (word >> 3 & 16),
-        (word & 15) | (word >> 1 & 16),
-    ];
+    let mut operands = encoded_registers(word);
     if quad {
         if operands.iter().any(|operand| operand & 1 != 0) {
             return Some(Err("invalid Advanced SIMD Q register encoding"));

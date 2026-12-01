@@ -701,6 +701,47 @@ try {
     assert.deepEqual(await readFile(immediateThumb), immediateThumbBytes);
     console.log("PASS: Chromium decoded NEON modified immediates, shifts and fixed-point conversions.");
 
+    const mixedArm = join(directory, "arm-neon-mixed.bin");
+    const mixedArmBytes = Buffer.from("AE01D8F3AE0EE8F2AFFBFCF3", "hex");
+    await writeFile(mixedArm, mixedArmBytes);
+    await selectFile("#file", mixedArm);
+    await poll("A32 mixed-width NEON fixture", async () =>
+        (await text("#filename")) === "arm-neon-mixed.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 mixed-width arithmetic and register tables", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vaddw.u16 q8, q12, d30",
+            "vmull.p64 q8, d24, d30",
+            "vtbl.8 d31, {d28, d29, d30, d31}, d31",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(mixedArm), mixedArmBytes);
+
+    const mixedThumb = join(directory, "thumb-neon-permute-be32.bin");
+    const mixedThumbBytes = Buffer.from("BF0CFFD801AEEFE802EEBF0CEFF808EEFFFE0C6EBF08EFE80EAE2009", "hex");
+    await writeFile(mixedThumb, mixedThumbBytes);
+    await selectFile("#file", mixedThumb);
+    await poll("T32 lane and permutation fixture", async () =>
+        (await text("#filename")) === "thumb-neon-permute-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 lane decode, permitted IT and forbidden polynomial multiply", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vaddweq.u16 q8, q12, d30",
+            "vmlalne.s32 q8, d24, d14[1]",
+            "vexteq.64 q8, q12, q15, #1",
+            "vdupne.16 q8, d30[3]",
+            "not permitted in a Thumb IT block",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(mixedThumb), mixedThumbBytes);
+    console.log("PASS: Chromium decoded mixed-width NEON, vector lanes and register tables, and checked Thumb IT.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

@@ -1,0 +1,432 @@
+# A32 and T32 little-endian bytes, followed by expected canonical disassembly.
+# LLVM MC 23.1.6 Armv8.6-A +neon,+fullfp16,+aes plus architectural negative cases.
+# Arm DDI 0406C.d Tables A7-8, A7-10 and A7-11. DDI 0597 for later extensions.
+# Mixed widths and lane multiplication.
+00e080f3	80ff00e0	vaddl.u8 q7, d0, d0
+ae00c8f2	c8efae00	vaddl.s8 q8, d24, d30
+ee00c8f2	c8efee00	invalid
+ae00d8f2	d8efae00	vaddl.s16 q8, d24, d30
+ee00d8f2	d8efee00	vmla.i16 d16, d24, d6[3]
+ae00e8f2	e8efae00	vaddl.s32 q8, d24, d30
+ee00e8f2	e8efee00	vmla.i32 d16, d24, d14[1]
+ae00c8f3	c8ffae00	vaddl.u8 q8, d24, d30
+ee00c8f3	c8ffee00	invalid
+ae00d8f3	d8ffae00	vaddl.u16 q8, d24, d30
+ee00d8f3	d8ffee00	vmla.i16 q8, q12, d6[3]
+ae00e8f3	e8ffae00	vaddl.u32 q8, d24, d30
+ee00e8f3	e8ffee00	vmla.i32 q8, q12, d14[1]
+ae01c8f2	c8efae01	vaddw.s8 q8, q12, d30
+ee01c8f2	c8efee01	invalid
+ae01d8f2	d8efae01	vaddw.s16 q8, q12, d30
+ee01d8f2	d8efee01	vmla.f16 d16, d24, d6[3]
+ae01e8f2	e8efae01	vaddw.s32 q8, q12, d30
+ee01e8f2	e8efee01	vmla.f32 d16, d24, d14[1]
+ae01c8f3	c8ffae01	vaddw.u8 q8, q12, d30
+ee01c8f3	c8ffee01	invalid
+ae01d8f3	d8ffae01	vaddw.u16 q8, q12, d30
+ee01d8f3	d8ffee01	vmla.f16 q8, q12, d6[3]
+ae01e8f3	e8ffae01	vaddw.u32 q8, q12, d30
+ee01e8f3	e8ffee01	vmla.f32 q8, q12, d14[1]
+ae02c8f2	c8efae02	vsubl.s8 q8, d24, d30
+ee02c8f2	c8efee02	invalid
+ae02d8f2	d8efae02	vsubl.s16 q8, d24, d30
+ee02d8f2	d8efee02	vmlal.s16 q8, d24, d6[3]
+ae02e8f2	e8efae02	vsubl.s32 q8, d24, d30
+ee02e8f2	e8efee02	vmlal.s32 q8, d24, d14[1]
+ae02c8f3	c8ffae02	vsubl.u8 q8, d24, d30
+ee02c8f3	c8ffee02	invalid
+ae02d8f3	d8ffae02	vsubl.u16 q8, d24, d30
+ee02d8f3	d8ffee02	vmlal.u16 q8, d24, d6[3]
+ae02e8f3	e8ffae02	vsubl.u32 q8, d24, d30
+ee02e8f3	e8ffee02	vmlal.u32 q8, d24, d14[1]
+ae03c8f2	c8efae03	vsubw.s8 q8, q12, d30
+ee03c8f2	c8efee03	invalid
+ae03d8f2	d8efae03	vsubw.s16 q8, q12, d30
+ee03d8f2	d8efee03	vqdmlal.s16 q8, d24, d6[3]
+ae03e8f2	e8efae03	vsubw.s32 q8, q12, d30
+ee03e8f2	e8efee03	vqdmlal.s32 q8, d24, d14[1]
+ae03c8f3	c8ffae03	vsubw.u8 q8, q12, d30
+ee03c8f3	c8ffee03	invalid
+ae03d8f3	d8ffae03	vsubw.u16 q8, q12, d30
+ee03d8f3	d8ffee03	-
+ae03e8f3	e8ffae03	vsubw.u32 q8, q12, d30
+ee03e8f3	e8ffee03	-
+ae04c8f2	c8efae04	vaddhn.i16 d16, q12, q15
+ee04c8f2	c8efee04	invalid
+ae04d8f2	d8efae04	vaddhn.i32 d16, q12, q15
+ee04d8f2	d8efee04	vmls.i16 d16, d24, d6[3]
+ae04e8f2	e8efae04	vaddhn.i64 d16, q12, q15
+ee04e8f2	e8efee04	vmls.i32 d16, d24, d14[1]
+ae04c8f3	c8ffae04	vraddhn.i16 d16, q12, q15
+ee04c8f3	c8ffee04	invalid
+ae04d8f3	d8ffae04	vraddhn.i32 d16, q12, q15
+ee04d8f3	d8ffee04	vmls.i16 q8, q12, d6[3]
+ae04e8f3	e8ffae04	vraddhn.i64 d16, q12, q15
+ee04e8f3	e8ffee04	vmls.i32 q8, q12, d14[1]
+ae05c8f2	c8efae05	vabal.s8 q8, d24, d30
+ee05c8f2	c8efee05	invalid
+ae05d8f2	d8efae05	vabal.s16 q8, d24, d30
+ee05d8f2	d8efee05	vmls.f16 d16, d24, d6[3]
+ae05e8f2	e8efae05	vabal.s32 q8, d24, d30
+ee05e8f2	e8efee05	vmls.f32 d16, d24, d14[1]
+ae05c8f3	c8ffae05	vabal.u8 q8, d24, d30
+ee05c8f3	c8ffee05	invalid
+ae05d8f3	d8ffae05	vabal.u16 q8, d24, d30
+ee05d8f3	d8ffee05	vmls.f16 q8, q12, d6[3]
+ae05e8f3	e8ffae05	vabal.u32 q8, d24, d30
+ee05e8f3	e8ffee05	vmls.f32 q8, q12, d14[1]
+ae06c8f2	c8efae06	vsubhn.i16 d16, q12, q15
+ee06c8f2	c8efee06	invalid
+ae06d8f2	d8efae06	vsubhn.i32 d16, q12, q15
+ee06d8f2	d8efee06	vmlsl.s16 q8, d24, d6[3]
+ae06e8f2	e8efae06	vsubhn.i64 d16, q12, q15
+ee06e8f2	e8efee06	vmlsl.s32 q8, d24, d14[1]
+ae06c8f3	c8ffae06	vrsubhn.i16 d16, q12, q15
+ee06c8f3	c8ffee06	invalid
+ae06d8f3	d8ffae06	vrsubhn.i32 d16, q12, q15
+ee06d8f3	d8ffee06	vmlsl.u16 q8, d24, d6[3]
+ae06e8f3	e8ffae06	vrsubhn.i64 d16, q12, q15
+ee06e8f3	e8ffee06	vmlsl.u32 q8, d24, d14[1]
+ae07c8f2	c8efae07	vabdl.s8 q8, d24, d30
+ee07c8f2	c8efee07	invalid
+ae07d8f2	d8efae07	vabdl.s16 q8, d24, d30
+ee07d8f2	d8efee07	vqdmlsl.s16 q8, d24, d6[3]
+ae07e8f2	e8efae07	vabdl.s32 q8, d24, d30
+ee07e8f2	e8efee07	vqdmlsl.s32 q8, d24, d14[1]
+ae07c8f3	c8ffae07	vabdl.u8 q8, d24, d30
+ee07c8f3	c8ffee07	invalid
+ae07d8f3	d8ffae07	vabdl.u16 q8, d24, d30
+ee07d8f3	d8ffee07	-
+ae07e8f3	e8ffae07	vabdl.u32 q8, d24, d30
+ee07e8f3	e8ffee07	-
+ae08c8f2	c8efae08	vmlal.s8 q8, d24, d30
+ee08c8f2	c8efee08	invalid
+ae08d8f2	d8efae08	vmlal.s16 q8, d24, d30
+ee08d8f2	d8efee08	vmul.i16 d16, d24, d6[3]
+ae08e8f2	e8efae08	vmlal.s32 q8, d24, d30
+ee08e8f2	e8efee08	vmul.i32 d16, d24, d14[1]
+ae08c8f3	c8ffae08	vmlal.u8 q8, d24, d30
+ee08c8f3	c8ffee08	invalid
+ae08d8f3	d8ffae08	vmlal.u16 q8, d24, d30
+ee08d8f3	d8ffee08	vmul.i16 q8, q12, d6[3]
+ae08e8f3	e8ffae08	vmlal.u32 q8, d24, d30
+ee08e8f3	e8ffee08	vmul.i32 q8, q12, d14[1]
+ae09c8f2	c8efae09	-
+ee09c8f2	c8efee09	invalid
+ae09d8f2	d8efae09	vqdmlal.s16 q8, d24, d30
+ee09d8f2	d8efee09	vmul.f16 d16, d24, d6[3]
+ae09e8f2	e8efae09	vqdmlal.s32 q8, d24, d30
+ee09e8f2	e8efee09	vmul.f32 d16, d24, d14[1]
+ae09c8f3	c8ffae09	-
+ee09c8f3	c8ffee09	invalid
+ae09d8f3	d8ffae09	-
+ee09d8f3	d8ffee09	vmul.f16 q8, q12, d6[3]
+ae09e8f3	e8ffae09	-
+ee09e8f3	e8ffee09	vmul.f32 q8, q12, d14[1]
+ae0ac8f2	c8efae0a	vmlsl.s8 q8, d24, d30
+ee0ac8f2	c8efee0a	invalid
+ae0ad8f2	d8efae0a	vmlsl.s16 q8, d24, d30
+ee0ad8f2	d8efee0a	vmull.s16 q8, d24, d6[3]
+ae0ae8f2	e8efae0a	vmlsl.s32 q8, d24, d30
+ee0ae8f2	e8efee0a	vmull.s32 q8, d24, d14[1]
+ae0ac8f3	c8ffae0a	vmlsl.u8 q8, d24, d30
+ee0ac8f3	c8ffee0a	invalid
+ae0ad8f3	d8ffae0a	vmlsl.u16 q8, d24, d30
+ee0ad8f3	d8ffee0a	vmull.u16 q8, d24, d6[3]
+ae0ae8f3	e8ffae0a	vmlsl.u32 q8, d24, d30
+ee0ae8f3	e8ffee0a	vmull.u32 q8, d24, d14[1]
+ae0bc8f2	c8efae0b	-
+ee0bc8f2	c8efee0b	invalid
+ae0bd8f2	d8efae0b	vqdmlsl.s16 q8, d24, d30
+ee0bd8f2	d8efee0b	vqdmull.s16 q8, d24, d6[3]
+ae0be8f2	e8efae0b	vqdmlsl.s32 q8, d24, d30
+ee0be8f2	e8efee0b	vqdmull.s32 q8, d24, d14[1]
+ae0bc8f3	c8ffae0b	-
+ee0bc8f3	c8ffee0b	invalid
+ae0bd8f3	d8ffae0b	-
+ee0bd8f3	d8ffee0b	-
+ae0be8f3	e8ffae0b	-
+ee0be8f3	e8ffee0b	-
+ae0cc8f2	c8efae0c	vmull.s8 q8, d24, d30
+ee0cc8f2	c8efee0c	invalid
+ae0cd8f2	d8efae0c	vmull.s16 q8, d24, d30
+ee0cd8f2	d8efee0c	vqdmulh.s16 d16, d24, d6[3]
+ae0ce8f2	e8efae0c	vmull.s32 q8, d24, d30
+ee0ce8f2	e8efee0c	vqdmulh.s32 d16, d24, d14[1]
+ae0cc8f3	c8ffae0c	vmull.u8 q8, d24, d30
+ee0cc8f3	c8ffee0c	invalid
+ae0cd8f3	d8ffae0c	vmull.u16 q8, d24, d30
+ee0cd8f3	d8ffee0c	vqdmulh.s16 q8, q12, d6[3]
+ae0ce8f3	e8ffae0c	vmull.u32 q8, d24, d30
+ee0ce8f3	e8ffee0c	vqdmulh.s32 q8, q12, d14[1]
+ae0dc8f2	c8efae0d	-
+ee0dc8f2	c8efee0d	invalid
+ae0dd8f2	d8efae0d	vqdmull.s16 q8, d24, d30
+ee0dd8f2	d8efee0d	vqrdmulh.s16 d16, d24, d6[3]
+ae0de8f2	e8efae0d	vqdmull.s32 q8, d24, d30
+ee0de8f2	e8efee0d	vqrdmulh.s32 d16, d24, d14[1]
+ae0dc8f3	c8ffae0d	-
+ee0dc8f3	c8ffee0d	invalid
+ae0dd8f3	d8ffae0d	-
+ee0dd8f3	d8ffee0d	vqrdmulh.s16 q8, q12, d6[3]
+ae0de8f3	e8ffae0d	-
+ee0de8f3	e8ffee0d	vqrdmulh.s32 q8, q12, d14[1]
+ae0ec8f2	c8efae0e	vmull.p8 q8, d24, d30
+ee0ec8f2	c8efee0e	invalid
+ae0ed8f2	d8efae0e	-
+ee0ed8f2	d8efee0e	vqrdmlah.s16 d16, d24, d6[3]
+ae0ee8f2	e8efae0e	vmull.p64 q8, d24, d30
+ee0ee8f2	e8efee0e	vqrdmlah.s32 d16, d24, d14[1]
+ae0ec8f3	c8ffae0e	-
+ee0ec8f3	c8ffee0e	invalid
+ae0ed8f3	d8ffae0e	-
+ee0ed8f3	d8ffee0e	vqrdmlah.s16 q8, q12, d6[3]
+ae0ee8f3	e8ffae0e	-
+ee0ee8f3	e8ffee0e	vqrdmlah.s32 q8, q12, d14[1]
+ae0fc8f2	c8efae0f	-
+ee0fc8f2	c8efee0f	invalid
+ae0fd8f2	d8efae0f	-
+ee0fd8f2	d8efee0f	vqrdmlsh.s16 d16, d24, d6[3]
+ae0fe8f2	e8efae0f	-
+ee0fe8f2	e8efee0f	vqrdmlsh.s32 d16, d24, d14[1]
+ae0fc8f3	c8ffae0f	-
+ee0fc8f3	c8ffee0f	invalid
+ae0fd8f3	d8ffae0f	-
+ee0fd8f3	d8ffee0f	vqrdmlsh.s16 q8, q12, d6[3]
+ae0fe8f3	e8ffae0f	-
+ee0fe8f3	e8ffee0f	vqrdmlsh.s32 q8, q12, d14[1]
+aef0c8f2	c8efaef0	invalid
+ae00cff2	cfefae00	vaddl.s8 q8, d31, d30
+af00c8f2	c8efaf00	vaddl.s8 q8, d24, d31
+aef1d8f3	d8ffaef1	invalid
+ae01dff3	dfffae01	invalid
+af01d8f3	d8ffaf01	vaddw.u16 q8, q12, d31
+aef4e8f3	e8ffaef4	vraddhn.i64 d31, q12, q15
+ae04eff3	efffae04	invalid
+af04e8f3	e8ffaf04	invalid
+aefee8f2	e8efaefe	invalid
+ae0eeff2	efefae0e	vmull.p64 q8, d31, d30
+af0ee8f2	e8efaf0e	vmull.p64 q8, d24, d31
+eef0d8f3	d8ffeef0	invalid
+ee00dff3	dfffee00	invalid
+ef00d8f3	d8ffef00	vmla.i16 q8, q12, d7[3]
+eef8e8f3	e8ffeef8	invalid
+ee08eff3	efffee08	invalid
+ef08e8f3	e8ffef08	vmul.i32 q8, q12, d15[1]
+eef2e8f2	e8efeef2	invalid
+ee02eff2	efefee02	vmlal.s32 q8, d31, d14[1]
+ef02e8f2	e8efef02	vmlal.s32 q8, d24, d15[1]
+eefcd8f2	d8efeefc	vqdmulh.s16 d31, d24, d6[3]
+ee0cdff2	dfefee0c	vqdmulh.s16 d16, d31, d6[3]
+ef0cd8f2	d8efef0c	vqdmulh.s16 d16, d24, d7[3]
+c0089ff2	9fefc008	vmul.i16 d0, d31, d0[0]
+c1089ff2	9fefc108	vmul.i16 d0, d31, d1[0]
+c2089ff2	9fefc208	vmul.i16 d0, d31, d2[0]
+c3089ff2	9fefc308	vmul.i16 d0, d31, d3[0]
+c4089ff2	9fefc408	vmul.i16 d0, d31, d4[0]
+c5089ff2	9fefc508	vmul.i16 d0, d31, d5[0]
+c6089ff2	9fefc608	vmul.i16 d0, d31, d6[0]
+c7089ff2	9fefc708	vmul.i16 d0, d31, d7[0]
+c8089ff2	9fefc808	vmul.i16 d0, d31, d0[1]
+c9089ff2	9fefc908	vmul.i16 d0, d31, d1[1]
+ca089ff2	9fefca08	vmul.i16 d0, d31, d2[1]
+cb089ff2	9fefcb08	vmul.i16 d0, d31, d3[1]
+cc089ff2	9fefcc08	vmul.i16 d0, d31, d4[1]
+cd089ff2	9fefcd08	vmul.i16 d0, d31, d5[1]
+ce089ff2	9fefce08	vmul.i16 d0, d31, d6[1]
+cf089ff2	9fefcf08	vmul.i16 d0, d31, d7[1]
+e0089ff2	9fefe008	vmul.i16 d0, d31, d0[2]
+e1089ff2	9fefe108	vmul.i16 d0, d31, d1[2]
+e2089ff2	9fefe208	vmul.i16 d0, d31, d2[2]
+e3089ff2	9fefe308	vmul.i16 d0, d31, d3[2]
+e4089ff2	9fefe408	vmul.i16 d0, d31, d4[2]
+e5089ff2	9fefe508	vmul.i16 d0, d31, d5[2]
+e6089ff2	9fefe608	vmul.i16 d0, d31, d6[2]
+e7089ff2	9fefe708	vmul.i16 d0, d31, d7[2]
+e8089ff2	9fefe808	vmul.i16 d0, d31, d0[3]
+e9089ff2	9fefe908	vmul.i16 d0, d31, d1[3]
+ea089ff2	9fefea08	vmul.i16 d0, d31, d2[3]
+eb089ff2	9fefeb08	vmul.i16 d0, d31, d3[3]
+ec089ff2	9fefec08	vmul.i16 d0, d31, d4[3]
+ed089ff2	9fefed08	vmul.i16 d0, d31, d5[3]
+ef089ff2	9fefef08	vmul.i16 d0, d31, d7[3]
+c008aff2	afefc008	vmul.i32 d0, d31, d0[0]
+c108aff2	afefc108	vmul.i32 d0, d31, d1[0]
+c208aff2	afefc208	vmul.i32 d0, d31, d2[0]
+c308aff2	afefc308	vmul.i32 d0, d31, d3[0]
+c408aff2	afefc408	vmul.i32 d0, d31, d4[0]
+c508aff2	afefc508	vmul.i32 d0, d31, d5[0]
+c608aff2	afefc608	vmul.i32 d0, d31, d6[0]
+c708aff2	afefc708	vmul.i32 d0, d31, d7[0]
+c808aff2	afefc808	vmul.i32 d0, d31, d8[0]
+c908aff2	afefc908	vmul.i32 d0, d31, d9[0]
+ca08aff2	afefca08	vmul.i32 d0, d31, d10[0]
+cb08aff2	afefcb08	vmul.i32 d0, d31, d11[0]
+cc08aff2	afefcc08	vmul.i32 d0, d31, d12[0]
+cd08aff2	afefcd08	vmul.i32 d0, d31, d13[0]
+ce08aff2	afefce08	vmul.i32 d0, d31, d14[0]
+cf08aff2	afefcf08	vmul.i32 d0, d31, d15[0]
+e008aff2	afefe008	vmul.i32 d0, d31, d0[1]
+e108aff2	afefe108	vmul.i32 d0, d31, d1[1]
+e208aff2	afefe208	vmul.i32 d0, d31, d2[1]
+e308aff2	afefe308	vmul.i32 d0, d31, d3[1]
+e408aff2	afefe408	vmul.i32 d0, d31, d4[1]
+e508aff2	afefe508	vmul.i32 d0, d31, d5[1]
+e608aff2	afefe608	vmul.i32 d0, d31, d6[1]
+e708aff2	afefe708	vmul.i32 d0, d31, d7[1]
+e808aff2	afefe808	vmul.i32 d0, d31, d8[1]
+e908aff2	afefe908	vmul.i32 d0, d31, d9[1]
+ea08aff2	afefea08	vmul.i32 d0, d31, d10[1]
+eb08aff2	afefeb08	vmul.i32 d0, d31, d11[1]
+ec08aff2	afefec08	vmul.i32 d0, d31, d12[1]
+ed08aff2	afefed08	vmul.i32 d0, d31, d13[1]
+ef08aff2	afefef08	vmul.i32 d0, d31, d15[1]
+# VEXT, VTBL, VTBX, and VDUP (scalar).
+ae00f8f2	f8efae00	vext.32 d16, d24, d30, #0
+ee00f8f2	f8efee00	vext.64 q8, q12, q15, #0
+ae01f8f2	f8efae01	vext.8 d16, d24, d30, #1
+ee01f8f2	f8efee01	vext.8 q8, q12, q15, #1
+ae02f8f2	f8efae02	vext.16 d16, d24, d30, #1
+ee02f8f2	f8efee02	vext.16 q8, q12, q15, #1
+ae03f8f2	f8efae03	vext.8 d16, d24, d30, #3
+ee03f8f2	f8efee03	vext.8 q8, q12, q15, #3
+ae04f8f2	f8efae04	vext.32 d16, d24, d30, #1
+ee04f8f2	f8efee04	vext.32 q8, q12, q15, #1
+ae05f8f2	f8efae05	vext.8 d16, d24, d30, #5
+ee05f8f2	f8efee05	vext.8 q8, q12, q15, #5
+ae06f8f2	f8efae06	vext.16 d16, d24, d30, #3
+ee06f8f2	f8efee06	vext.16 q8, q12, q15, #3
+ae07f8f2	f8efae07	vext.8 d16, d24, d30, #7
+ee07f8f2	f8efee07	vext.8 q8, q12, q15, #7
+ae08f8f2	f8efae08	invalid
+ee08f8f2	f8efee08	vext.64 q8, q12, q15, #1
+ae09f8f2	f8efae09	invalid
+ee09f8f2	f8efee09	vext.8 q8, q12, q15, #9
+ae0af8f2	f8efae0a	invalid
+ee0af8f2	f8efee0a	vext.16 q8, q12, q15, #5
+ae0bf8f2	f8efae0b	invalid
+ee0bf8f2	f8efee0b	vext.8 q8, q12, q15, #11
+ae0cf8f2	f8efae0c	invalid
+ee0cf8f2	f8efee0c	vext.32 q8, q12, q15, #3
+ae0df8f2	f8efae0d	invalid
+ee0df8f2	f8efee0d	vext.8 q8, q12, q15, #13
+ae0ef8f2	f8efae0e	invalid
+ee0ef8f2	f8efee0e	vext.16 q8, q12, q15, #7
+ae0ff8f2	f8efae0f	invalid
+ee0ff8f2	f8efee0f	vext.8 q8, q12, q15, #15
+aef0f8f2	f8efaef0	vext.32 d31, d24, d30, #0
+ae00fff2	ffefae00	vext.32 d16, d31, d30, #0
+af00f8f2	f8efaf00	vext.32 d16, d24, d31, #0
+eef0f8f2	f8efeef0	invalid
+ee00fff2	ffefee00	invalid
+ef00f8f2	f8efef00	invalid
+aef7f8f2	f8efaef7	vext.8 d31, d24, d30, #7
+ae07fff2	ffefae07	vext.8 d16, d31, d30, #7
+af07f8f2	f8efaf07	vext.8 d16, d24, d31, #7
+eef7f8f2	f8efeef7	invalid
+ee07fff2	ffefee07	invalid
+ef07f8f2	f8efef07	invalid
+aff8fbf3	fbffaff8	vtbl.8 d31, {d27}, d31
+aff8fcf3	fcffaff8	vtbl.8 d31, {d28}, d31
+aff8fdf3	fdffaff8	vtbl.8 d31, {d29}, d31
+aff8fef3	feffaff8	vtbl.8 d31, {d30}, d31
+aff8fff3	ffffaff8	vtbl.8 d31, {d31}, d31
+eff8fbf3	fbffeff8	vtbx.8 d31, {d27}, d31
+eff8fcf3	fcffeff8	vtbx.8 d31, {d28}, d31
+eff8fdf3	fdffeff8	vtbx.8 d31, {d29}, d31
+eff8fef3	feffeff8	vtbx.8 d31, {d30}, d31
+eff8fff3	ffffeff8	vtbx.8 d31, {d31}, d31
+aff9fbf3	fbffaff9	vtbl.8 d31, {d27, d28}, d31
+aff9fcf3	fcffaff9	vtbl.8 d31, {d28, d29}, d31
+aff9fdf3	fdffaff9	vtbl.8 d31, {d29, d30}, d31
+aff9fef3	feffaff9	vtbl.8 d31, {d30, d31}, d31
+aff9fff3	ffffaff9	invalid
+eff9fbf3	fbffeff9	vtbx.8 d31, {d27, d28}, d31
+eff9fcf3	fcffeff9	vtbx.8 d31, {d28, d29}, d31
+eff9fdf3	fdffeff9	vtbx.8 d31, {d29, d30}, d31
+eff9fef3	feffeff9	vtbx.8 d31, {d30, d31}, d31
+eff9fff3	ffffeff9	invalid
+affafbf3	fbffaffa	vtbl.8 d31, {d27, d28, d29}, d31
+affafcf3	fcffaffa	vtbl.8 d31, {d28, d29, d30}, d31
+affafdf3	fdffaffa	vtbl.8 d31, {d29, d30, d31}, d31
+affafef3	feffaffa	invalid
+affafff3	ffffaffa	invalid
+effafbf3	fbffeffa	vtbx.8 d31, {d27, d28, d29}, d31
+effafcf3	fcffeffa	vtbx.8 d31, {d28, d29, d30}, d31
+effafdf3	fdffeffa	vtbx.8 d31, {d29, d30, d31}, d31
+effafef3	feffeffa	invalid
+effafff3	ffffeffa	invalid
+affbfbf3	fbffaffb	vtbl.8 d31, {d27, d28, d29, d30}, d31
+affbfcf3	fcffaffb	vtbl.8 d31, {d28, d29, d30, d31}, d31
+affbfdf3	fdffaffb	invalid
+affbfef3	feffaffb	invalid
+affbfff3	ffffaffb	invalid
+effbfbf3	fbffeffb	vtbx.8 d31, {d27, d28, d29, d30}, d31
+effbfcf3	fcffeffb	vtbx.8 d31, {d28, d29, d30, d31}, d31
+effbfdf3	fdffeffb	invalid
+effbfef3	feffeffb	invalid
+effbfff3	ffffeffb	invalid
+2e0cf0f3	f0ff2e0c	invalid
+2ffcf0f3	f0ff2ffc	invalid
+6e0cf0f3	f0ff6e0c	invalid
+6ffcf0f3	f0ff6ffc	invalid
+2e0cf1f3	f1ff2e0c	vdup.8 d16, d30[0]
+2ffcf1f3	f1ff2ffc	vdup.8 d31, d31[0]
+6e0cf1f3	f1ff6e0c	vdup.8 q8, d30[0]
+6ffcf1f3	f1ff6ffc	invalid
+2e0cf2f3	f2ff2e0c	vdup.16 d16, d30[0]
+2ffcf2f3	f2ff2ffc	vdup.16 d31, d31[0]
+6e0cf2f3	f2ff6e0c	vdup.16 q8, d30[0]
+6ffcf2f3	f2ff6ffc	invalid
+2e0cf3f3	f3ff2e0c	vdup.8 d16, d30[1]
+2ffcf3f3	f3ff2ffc	vdup.8 d31, d31[1]
+6e0cf3f3	f3ff6e0c	vdup.8 q8, d30[1]
+6ffcf3f3	f3ff6ffc	invalid
+2e0cf4f3	f4ff2e0c	vdup.32 d16, d30[0]
+2ffcf4f3	f4ff2ffc	vdup.32 d31, d31[0]
+6e0cf4f3	f4ff6e0c	vdup.32 q8, d30[0]
+6ffcf4f3	f4ff6ffc	invalid
+2e0cf5f3	f5ff2e0c	vdup.8 d16, d30[2]
+2ffcf5f3	f5ff2ffc	vdup.8 d31, d31[2]
+6e0cf5f3	f5ff6e0c	vdup.8 q8, d30[2]
+6ffcf5f3	f5ff6ffc	invalid
+2e0cf6f3	f6ff2e0c	vdup.16 d16, d30[1]
+2ffcf6f3	f6ff2ffc	vdup.16 d31, d31[1]
+6e0cf6f3	f6ff6e0c	vdup.16 q8, d30[1]
+6ffcf6f3	f6ff6ffc	invalid
+2e0cf7f3	f7ff2e0c	vdup.8 d16, d30[3]
+2ffcf7f3	f7ff2ffc	vdup.8 d31, d31[3]
+6e0cf7f3	f7ff6e0c	vdup.8 q8, d30[3]
+6ffcf7f3	f7ff6ffc	invalid
+2e0cf8f3	f8ff2e0c	invalid
+2ffcf8f3	f8ff2ffc	invalid
+6e0cf8f3	f8ff6e0c	invalid
+6ffcf8f3	f8ff6ffc	invalid
+2e0cf9f3	f9ff2e0c	vdup.8 d16, d30[4]
+2ffcf9f3	f9ff2ffc	vdup.8 d31, d31[4]
+6e0cf9f3	f9ff6e0c	vdup.8 q8, d30[4]
+6ffcf9f3	f9ff6ffc	invalid
+2e0cfaf3	faff2e0c	vdup.16 d16, d30[2]
+2ffcfaf3	faff2ffc	vdup.16 d31, d31[2]
+6e0cfaf3	faff6e0c	vdup.16 q8, d30[2]
+6ffcfaf3	faff6ffc	invalid
+2e0cfbf3	fbff2e0c	vdup.8 d16, d30[5]
+2ffcfbf3	fbff2ffc	vdup.8 d31, d31[5]
+6e0cfbf3	fbff6e0c	vdup.8 q8, d30[5]
+6ffcfbf3	fbff6ffc	invalid
+2e0cfcf3	fcff2e0c	vdup.32 d16, d30[1]
+2ffcfcf3	fcff2ffc	vdup.32 d31, d31[1]
+6e0cfcf3	fcff6e0c	vdup.32 q8, d30[1]
+6ffcfcf3	fcff6ffc	invalid
+2e0cfdf3	fdff2e0c	vdup.8 d16, d30[6]
+2ffcfdf3	fdff2ffc	vdup.8 d31, d31[6]
+6e0cfdf3	fdff6e0c	vdup.8 q8, d30[6]
+6ffcfdf3	fdff6ffc	invalid
+2e0cfef3	feff2e0c	vdup.16 d16, d30[3]
+2ffcfef3	feff2ffc	vdup.16 d31, d31[3]
+6e0cfef3	feff6e0c	vdup.16 q8, d30[3]
+6ffcfef3	feff6ffc	invalid
+2e0cfff3	ffff2e0c	vdup.8 d16, d30[7]
+2ffcfff3	ffff2ffc	vdup.8 d31, d31[7]
+6e0cfff3	ffff6e0c	vdup.8 q8, d30[7]
+6ffcfff3	ffff6ffc	invalid
