@@ -16,6 +16,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 | Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
+| Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -61,7 +62,7 @@ width and element size, formats the `VMOV` alias for identical `VORR`
 sources, and consumes one IT slot per T32 operation. Both qualified integer
 profiles report known encodings in this class as unsupported and retain the
 full four-byte instruction. These register-only operations produce no
-branch or memory reference. Other NEON families remain open.
+branch or memory reference.
 [Arm same-length SIMD encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
 [Armv8.1 rounding multiply](https://support.arm.com/documentation/ddi0487/mc/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-2-Armv8-A-architecture-extensions/-A2-2-2-The-Armv8-1-architecture-extension?lang=en)
 
@@ -72,6 +73,28 @@ combinations per mode were independently assembled and decoded with
 LLVM MC 23.1.6 targeting `armv8.6a-none-eabi` and `thumbv8.6a-none-eabi`
 with `+neon,+fullfp16,+sha2,+dotprod,+bf16,+i8mm`. The native and WASM replay
 check both byte orders, truncated tails, and Thumb IT polarity.
+
+## Advanced SIMD element and structure transfers
+
+Unrestricted A32 and T32 Decode render `VLD1`–`VLD4` and
+`VST1`–`VST4` for whole-register lists, one lane per register, and
+loads replicated across lanes. The renderer shows the encoded register
+spacing, alignment, and address update. Reserved sizes and alignments
+produce four-byte diagnostics. A PC base or a list that runs past D31
+is reported as unpredictable. The underlying addresses depend on
+runtime registers, so these encodings contribute no static reference.
+The qualified integer profiles report the supported transfer forms as
+unsupported with their original four bytes.
+[Arm transfer classes and addressing modes](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=273)
+
+The [transfer matrix](../tests/fixtures/arm-neon-structures.tsv) enumerates
+all 1,024 allocation and operand-field combinations in each mode. LLVM MC
+23.1.6 targeting `armv7a-none-eabi` and `thumbv7a-none-eabi` with `+neon`
+decoded and reassembled 510 allocated combinations per mode. Additional
+cases check register-list boundaries, alignment, and writeback. The native
+and WASM replay check both storage orders, the integer profiles, and the
+conditions of T32 lane and replicate transfers inside IT. Other Advanced
+SIMD data-processing families remain open.
 
 ## System instruction revision boundaries
 

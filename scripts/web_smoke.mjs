@@ -595,6 +595,44 @@ try {
     assert.deepEqual(await readFile(neonThumb), neonThumbBytes);
     console.log("PASS: Chromium decoded A32 and T32 Advanced SIMD, including Thumb IT and ARMv6T2 rejection.");
 
+    const structureArm = join(directory, "arm-neon-structures.bin");
+    const structureArmBytes = Buffer.from("42E86DF48DA526F4ED0A04F4", "hex");
+    await writeFile(structureArm, structureArmBytes);
+    await selectFile("#file", structureArm);
+    await poll("A32 structure fixture", async () =>
+        (await text("#filename")) === "arm-neon-structures.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 Advanced SIMD structure transfers", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vld2.16 {d30, d31}, [sp], r2",
+            "vld3.32 {d10, d12, d14}, [r6]!",
+            "vst1.64 {d0, d1}, [r4:128]!",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(structureArm), structureArmBytes);
+
+    const structureThumb = join(directory, "thumb-neon-structures-be32.bin");
+    const structureThumbBytes = Buffer.from("BF0CF9E78FDDF98585D62009", "hex");
+    await writeFile(structureThumb, structureThumbBytes);
+    await selectFile("#file", structureThumb);
+    await poll("T32 BE32 structure fixture", async () =>
+        (await text("#filename")) === "thumb-neon-structures-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 BE32 Advanced SIMD structure transfers in IT", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vld4eq.32 {d24[], d25[], d26[], d27[]}, [r7:128]!",
+            "vst2ne.16 {d8[3], d9[3]}, [r5:32], r6",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(structureThumb), structureThumbBytes);
+    console.log("PASS: Chromium decoded A32 and BE32 T32 Advanced SIMD structure, lane, and replicate transfers.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

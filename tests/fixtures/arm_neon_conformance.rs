@@ -5,9 +5,32 @@ use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus, decode_o
 use hiewbie_core::{Command, Document, Editor, MemorySource, ViewMode};
 
 pub fn check() -> usize {
+    check_matrix(include_str!("arm-neon-three-same.tsv"))
+        + check_thumb_it(
+            // ite eq; vaddeq.i8 d0,d1,d2; vandne q0,q1,q2; movs r0,#9.
+            [
+                0x0c, 0xbf, 0x01, 0xef, 0x02, 0x08, 0x02, 0xef, 0x54, 0x01, 9, 0x20,
+            ],
+            "vaddeq.i8 d0, d1, d2",
+            "vandne q0, q1, q2",
+        )
+}
+
+pub fn check_structure_transfers() -> usize {
+    check_matrix(include_str!("arm-neon-structures.tsv"))
+        + check_thumb_it(
+            [
+                0x0c, 0xbf, 0xe7, 0xf9, 0xdd, 0x8f, 0x85, 0xf9, 0xd6, 0x85, 9, 0x20,
+            ],
+            "vld4eq.32 {d24[], d25[], d26[], d27[]}, [r7:128]!",
+            "vst2ne.16 {d8[3], d9[3]}, [r5:32], r6",
+        )
+}
+
+fn check_matrix(corpus: &str) -> usize {
     let address = VirtualAddress::new(0);
     let mut cases = 0;
-    for row in include_str!("arm-neon-three-same.tsv").lines() {
+    for row in corpus.lines() {
         if row.starts_with('#') {
             continue;
         }
@@ -73,11 +96,13 @@ pub fn check() -> usize {
         }
     }
 
+    cases
+}
+
+fn check_thumb_it(bytes: [u8; 12], then: &str, otherwise: &str) -> usize {
+    let mut cases = 0;
     for endian in [Endian::Little, Endian::Big] {
-        // LLVM MC: ite eq; vaddeq.i8 d0,d1,d2; vandne q0,q1,q2; movs r0,#9.
-        let mut bytes = [
-            0x0c, 0xbf, 0x01, 0xef, 0x02, 0x08, 0x02, 0xef, 0x54, 0x01, 9, 0x20,
-        ];
+        let mut bytes = bytes;
         if endian == Endian::Big {
             for halfword in bytes.chunks_exact_mut(2) {
                 halfword.reverse();
@@ -86,15 +111,16 @@ pub fn check() -> usize {
         let mut editor = code_editor(&bytes, DecodeMode::Thumb, endian);
         let rows = editor.code_rows(4).unwrap();
         assert_eq!(rows.len(), 4);
-        for (row, (offset, text)) in rows.iter().skip(1).zip([
-            (2, "vaddeq.i8 d0, d1, d2"),
-            (6, "vandne q0, q1, q2"),
-            (10, "movs r0, 0x9"),
-        ]) {
+        for (row, (offset, text)) in
+            rows.iter()
+                .skip(1)
+                .zip([(2, then), (6, otherwise), (10, "movs r0, 0x9")])
+        {
             assert_eq!(row.offset.get(), offset);
             assert_eq!(row.instruction.status, DecodeStatus::Decoded);
             assert_eq!(row.instruction.text, text);
             assert_eq!(row.branch_number, None);
+            assert_eq!(row.operand, None);
             assert!(!row.thumb_it_unknown);
             cases += 1;
         }

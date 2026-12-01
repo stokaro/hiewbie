@@ -5,3 +5,8 @@ mod conformance;
 fn arm_neon_same_length_matrix_and_thumb_it_state() {
     assert!(conformance::check() > 0);
 }
+
+#[test]
+fn arm_neon_structure_transfer_matrix_and_thumb_it_state() {
+    assert!(conformance::check_structure_transfers() > 0);
+}

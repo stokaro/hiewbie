@@ -1,7 +1,23 @@
-//! A32 and T32 Advanced SIMD with three registers of the same length.
-//! See Arm DDI 0406C.d, table A7-9, and the A32/T32 ISA extension encodings.
+//! A32 and T32 Advanced SIMD data processing and structure transfers.
+//! See Arm DDI 0406C.d, sections A7.4 and A7.7.
 
 use yaxpeax_arm::armv7::ConditionCode;
+
+mod structure;
+
+pub(super) enum NeonInstruction {
+    Vector(VectorOperation),
+    Structure(structure::StructureTransfer),
+}
+
+impl NeonInstruction {
+    pub(super) fn render(&self, condition: ConditionCode) -> String {
+        match self {
+            Self::Vector(operation) => operation.render(condition),
+            Self::Structure(transfer) => transfer.render(condition),
+        }
+    }
+}
 
 pub(super) struct VectorOperation {
     mnemonic: &'static str,
@@ -30,19 +46,27 @@ impl VectorOperation {
     }
 }
 
-pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<VectorOperation, &'static str>> {
+pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction, &'static str>> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
-    let (word, unsigned) = if thumb {
-        let word = word.rotate_left(16);
+    let word = if thumb { word.rotate_left(16) } else { word };
+    let transfer_prefix = if thumb { 0xf900_0000 } else { 0xf400_0000 };
+    if word & 0xff10_0000 == transfer_prefix {
+        return structure::decode(word).map(|result| result.map(NeonInstruction::Structure));
+    }
+    decode_same_length(word, thumb).map(|result| result.map(NeonInstruction::Vector))
+}
+
+fn decode_same_length(word: u32, thumb: bool) -> Option<Result<VectorOperation, &'static str>> {
+    let unsigned = if thumb {
         if word & 0xef80_0000 != 0xef00_0000 {
             return None;
         }
-        (word, word >> 28 & 1)
+        word >> 28 & 1
     } else {
         if word & 0xfe80_0000 != 0xf200_0000 {
             return None;
         }
-        (word, word >> 24 & 1)
+        word >> 24 & 1
     };
 
     let opcode = word >> 8 & 15;

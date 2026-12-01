@@ -429,12 +429,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little", "big"],
         limitations: &[
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers Advanced SIMD operations with three registers of the same length. Other vector families remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD operations with three registers of the same length and element or structure transfers. Other vector families remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
             "tests/fixtures/arm-neon-three-same.tsv",
+            "tests/fixtures/arm-neon-structures.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],
     },
@@ -520,13 +521,14 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
             "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
-            "Unrestricted Decode covers Advanced SIMD operations with three registers of the same length. Other vector families remain incomplete.",
+            "Unrestricted Decode covers Advanced SIMD operations with three registers of the same length and element or structure transfers. Other vector families remain incomplete.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
             "crates/hiewbie-core/src/analysis_tests.rs",
             "tests/fixtures/arm-neon-three-same.tsv",
+            "tests/fixtures/arm-neon-structures.tsv",
             "docs/adr/0004-analysis-backends.md",
         ],
     },

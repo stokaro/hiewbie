@@ -163,9 +163,9 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
-    if let Some(vector) = arm_neon::decode(input, thumb) {
-        let vector = match vector {
-            Ok(vector) => vector,
+    if let Some(neon) = arm_neon::decode(input, thumb) {
+        let neon = match neon {
+            Ok(neon) => neon,
             Err(reason) => {
                 return instruction(
                     bytes,
@@ -188,7 +188,7 @@ fn decode_arm_inner(
             armv7::ConditionCode::AL
         };
         let text = if render_text {
-            vector.render(condition)
+            neon.render(condition)
         } else {
             String::new()
         };
