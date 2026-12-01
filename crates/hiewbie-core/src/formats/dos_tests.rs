@@ -274,6 +274,108 @@ fn near_branch_wraps_within_initial_cs_and_unbacked_entry_does_not_move() {
     );
 }
 
+fn far_jump_mz() -> Vec<u8> {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 1);
+    put16(&mut bytes, 0x1c, 7); // Relocate the selector of the jump at 0003:0004.
+    bytes[ENTRY..ENTRY + 5].copy_from_slice(&[0xea, 4, 0, 1, 0]);
+    bytes[LOAD + 0x14..LOAD + 0x16].copy_from_slice(&[0xeb, 2]);
+    bytes
+}
+
+#[test]
+fn dos_relocation_follows_a_far_jump_and_establishes_its_code_segment() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(far_jump_mz())), false);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let viewport = crate::BookmarkViewport {
+        top: offset(ENTRY - 1),
+        column: 0,
+    };
+    editor.set_navigation_viewport(viewport);
+    let rows = editor.code_viewport(offset(ENTRY), 1).unwrap();
+    assert_eq!(rows[0].branch_number, Some(1));
+    assert_eq!(rows[0].branch_target().unwrap().address.get(), 0x14);
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x14));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));
+    let rows = editor.code_viewport(editor.cursor(), 1).unwrap();
+    assert_eq!(rows[0].branch_target().unwrap().address.get(), 0x18);
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x18));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x14));
+    assert_eq!(
+        editor.dispatch(Command::ReturnBranch).unwrap(),
+        crate::Effect::RestoreNavigation(viewport)
+    );
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn far_jump_refuses_missing_ambiguous_or_unbacked_dos_targets() {
+    for (count, extra_relocation, target_segment, reason) in [
+        (0, 0, 1, "no load relocation"),
+        (2, 7, 1, "overlapping relocations"),
+        (2, 8, 1, "overlapping relocations"),
+        (1, 0, 0x10, "outside the backed load module"),
+    ] {
+        let mut bytes = far_jump_mz();
+        put16(&mut bytes, 6, count);
+        put16(&mut bytes, 0x20, extra_relocation);
+        put16(&mut bytes, 0x22, 3);
+        put16(&mut bytes, ENTRY + 3, target_segment);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let rows = editor.code_viewport(offset(ENTRY), 1).unwrap();
+        assert!(rows[0].instruction.x86_far_branch.is_some());
+        assert_eq!(rows[0].branch_target(), None);
+        let problem = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(problem.to_string().contains(reason), "{problem}");
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        assert!(!editor.document().is_dirty());
+    }
+
+    let mut editor = Editor::new(Document::new(MemorySource::new(far_jump_mz())), false);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    assert!(
+        editor.code_viewport(offset(ENTRY), 1).unwrap()[0]
+            .branch_target()
+            .is_some()
+    );
+    editor.document_mut().overwrite(offset(0x1c), &[8]).unwrap();
+    let rows = editor.code_viewport(offset(ENTRY), 1).unwrap();
+    assert_eq!(rows[0].branch_target(), None);
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor(), offset(ENTRY));
+}
+
+#[test]
+fn raw_far_and_register_branches_report_unavailable_runtime_state() {
+    for (bytes, reason) in [
+        (&[0xea, 4, 0, 1, 0][..], "known segment mapping"),
+        (&[0xff, 0xe0][..], "runtime register or segment state"),
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+            .unwrap();
+        let rows = editor.code_viewport(offset(0), 1).unwrap();
+        assert_eq!(rows[0].branch_number, None);
+        let problem = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(problem.to_string().contains(reason), "{problem}");
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        assert_eq!(editor.cursor(), offset(0));
+    }
+}
+
 #[test]
 fn navigation_return_uses_the_origin_of_a_dos_segment_jump() {
     let mut editor = Editor::new(Document::new(MemorySource::new(mz())), false);

@@ -4681,6 +4681,31 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def dos_far_navigation(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "far-dos.exe"
+    data = bytearray(0x140)
+    data[:2] = b"MZ"
+    for offset, word in [(2, len(data)), (4, 1), (6, 1), (8, 4), (20, 4), (22, 3),
+                         (24, 0x1C), (0x1C, 7), (0x1E, 3)]:
+        data[offset:offset + 2] = word.to_bytes(2, "little")
+    data[0x74:0x79] = b"\xEA\x04\x00\x01\x00"
+    data[0x54:0x56] = b"\xEB\x02"
+    data[0x58] = 0xC3
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "relocated DOS far branch") as session:
+        session.send(F8 + F5, "Select DOS entry")
+        session.send(F4 + F3, "Decode the far jump", expect_output=b"jmp")
+        session.send(b"1", "Follow the relocated segment", expect_output=b"retn")
+        session.send(b"1", "Follow the near branch within the new segment")
+        session.send(BACKSPACE, "Return to the near branch")
+        session.send(BACKSPACE, "Restore the viewport at the far jump")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "segmented.exe"
@@ -5054,6 +5079,8 @@ def main() -> int:
             cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            dos_far_navigation(binary, root / "dos-far")
+            print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)

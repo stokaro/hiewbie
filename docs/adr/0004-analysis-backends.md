@@ -109,7 +109,9 @@ Thumb IT-block condition state between rows.
 ### Direct targets and navigation
 
 x86 direct near targets retain the decoder's architectural 16/32/64-bit address
-semantics. Far and register-indirect targets are not resolved. The ARM/Thumb
+semantics. DOS immediate far branches can use an unambiguous load relocation
+and a file-backed destination. Other selectors and register-indirect targets
+still need runtime state. The ARM/Thumb
 adapter independently extracts direct-branch fields from the original bytes,
 applies the ARM PC+8 or Thumb PC+4 bias, handles Thumb BLX PC alignment, and records
 mode exchange. This avoids relying on inconsistent relative-operand biases in

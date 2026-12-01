@@ -2,9 +2,12 @@
 
 use std::collections::VecDeque;
 
-use crate::formats::{self, Endian, EntryMode, Executable, Machine, NeAddress, VirtualAddress};
+use crate::formats::{
+    self, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress, VirtualAddress,
+};
 use crate::instructions::{
-    AddressOperand, DecodeMode, DecodedInstruction, InstructionProfile, decode_in_profile,
+    AddressOperand, BranchTarget, DecodeMode, DecodedInstruction, InstructionProfile, X86FarBranch,
+    decode_in_profile,
 };
 use crate::symbols::{self, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -50,6 +53,18 @@ pub struct CodeRow {
     pub operand: Option<AddressOperand>,
     /// Address marked at the destination row after resolving an indirect slot.
     pub indirect_target: Option<VirtualAddress>,
+    pub(crate) dos_far_target: Option<DosAddress>,
+    pub(crate) branch_problem: Option<&'static str>,
+}
+
+impl CodeRow {
+    /// A branch destination resolved in the selected file interpretation.
+    #[must_use]
+    pub fn branch_target(&self) -> Option<BranchTarget> {
+        self.dos_far_target
+            .map(dos_branch_target)
+            .or(self.instruction.direct_branch)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -59,6 +74,8 @@ pub(crate) struct Interpretation {
     pub base: Option<VirtualAddress>,
     pub raw: bool,
     pub slice: Option<usize>,
+    /// A far jump establishes a DOS code segment only for the decoded revision.
+    pub dos_code_segment: Option<(u16, u64)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -75,6 +92,7 @@ pub(crate) struct Location {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LocationKind {
     Branch,
+    DosFarBranch(crate::BookmarkViewport),
     ReferenceHit,
     DataOperand { top: FileOffset },
 }
@@ -337,6 +355,54 @@ impl Analysis {
             .is_some_and(|image| image.mach_o_dyld.pointer_fixups)
     }
 
+    fn dos_far_destination(
+        &self,
+        start: FileOffset,
+        length: usize,
+        branch: X86FarBranch,
+        len: u64,
+    ) -> Result<DosAddress, &'static str> {
+        let (image, dos) = self
+            .executable
+            .as_ref()
+            .and_then(|image| image.dos.map(|dos| (image, dos)))
+            .ok_or("far branch requires a known segment mapping")?;
+        if image.records.len() != usize::from(dos.relocation_count) {
+            return Err("DOS far branch requires a complete relocation table");
+        }
+        let overflow = "DOS far instruction exceeds the file offset range";
+        let selector = start
+            .get()
+            .checked_add(branch.segment_byte as u64)
+            .ok_or(overflow)?;
+        let end = start.get().checked_add(length as u64).ok_or(overflow)?;
+        // The DOS loader adds the load segment to each listed word. Exactly
+        // one relocation must cover the selector and none may change the rest
+        // of this instruction. A literal selector has no known load segment.
+        let mut relocated = false;
+        for record in &image.records {
+            let range = record
+                .target
+                .ok_or("DOS relocation has no complete target word")?;
+            if range.offset.get() < end && range.end().map_err(|_| overflow)? > start {
+                if range.offset.get() != selector || relocated {
+                    return Err("DOS far instruction has overlapping relocations");
+                }
+                relocated = true;
+            }
+        }
+        if !relocated {
+            return Err("DOS far branch segment has no load relocation");
+        }
+        let target = DosAddress {
+            segment: branch.segment,
+            offset: u16::try_from(branch.offset).map_err(|_| "DOS far offset exceeds 16 bits")?,
+        };
+        self.operand_offset(target.linear(), len)
+            .map_err(|_| "DOS far destination is outside the backed load module")?;
+        Ok(target)
+    }
+
     pub fn indirect_destination<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -497,10 +563,17 @@ impl Analysis {
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
                 .and_then(|image| {
-                    // DOS only declares the initial CS. NE supplies the ordinal
-                    // for every mapped file byte.
+                    // A resolved DOS far jump establishes CS for its revision.
+                    // NE instead supplies the ordinal for every mapped byte.
                     let base = if let Some(dos) = image.dos {
-                        u64::from(dos.entry.segment) * 16
+                        let segment = self
+                            .interpretation
+                            .dos_code_segment
+                            .filter(|&(_, generation)| {
+                                generation != u64::MAX && generation == document.generation()
+                            })
+                            .map_or(dos.entry.segment, |(segment, _)| segment);
+                        u64::from(segment) * 16
                     } else {
                         let ne = NeAddress::from_packed(address)?;
                         NeAddress { offset: 0, ..ne }.packed().get()
@@ -562,7 +635,29 @@ impl Analysis {
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
             });
-            let branch = instruction.direct_branch;
+            let (dos_far_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch
+            {
+                let result = if mapped && mode == DecodeMode::X86_16 {
+                    self.dos_far_destination(offset, instruction.length, branch, document.len())
+                } else {
+                    Err("far branch requires a known segment mapping")
+                };
+                match result {
+                    Ok(target) => (Some(target), None),
+                    Err(problem) => (None, Some(problem)),
+                }
+            } else {
+                (
+                    None,
+                    instruction
+                        .x86_unresolved_indirect
+                        .then_some("indirect branch requires runtime register or segment state"),
+                )
+            };
+            let branch = dos_far_target
+                .map(dos_branch_target)
+                .or(instruction.direct_branch)
+                .map(|branch| (branch, dos_far_target.map(|target| target.segment)));
             let numbered = branch
                 .and_then(|target| {
                     branch_destinations
@@ -599,6 +694,8 @@ impl Analysis {
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                 operand,
                 indirect_target,
+                dos_far_target,
+                branch_problem,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
                 break;
@@ -620,6 +717,13 @@ impl Analysis {
             self.walk.pop_front();
         }
         self.walk.push_back((from, to));
+    }
+}
+
+fn dos_branch_target(address: DosAddress) -> BranchTarget {
+    BranchTarget {
+        address: address.linear(),
+        mode: DecodeMode::X86_16,
     }
 }
 

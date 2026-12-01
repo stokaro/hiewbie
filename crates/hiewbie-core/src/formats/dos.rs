@@ -40,6 +40,7 @@ pub struct DosHeader {
     pub overlay: Option<FileRange>,
     pub entry: DosAddress,
     pub stack: DosAddress,
+    pub relocation_count: u16,
     pub newer_header: Option<FileOffset>,
 }
 
@@ -191,6 +192,7 @@ fn parse_dos<S: ByteSource>(
             segment: word(14),
             offset: word(16),
         },
+        relocation_count: word(6),
         newer_header: None,
     };
     let mut result = image(

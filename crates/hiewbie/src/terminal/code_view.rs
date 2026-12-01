@@ -269,7 +269,7 @@ fn code_window_end(rows: &[CodeRow]) -> u64 {
 }
 
 fn destination_address(row: &CodeRow) -> Option<VirtualAddress> {
-    if let Some(target) = row.instruction.direct_branch {
+    if let Some(target) = row.branch_target() {
         return Some(target.address);
     }
     match row.operand? {

@@ -585,6 +585,34 @@ fn indirect_and_far_x86_branches_are_not_invented() {
     let far = decode(&[0xea, 0x34, 0x12, 0x78, 0x56], DecodeMode::X86_16, 0x1000);
     assert_eq!(far.status, DecodeStatus::Decoded);
     assert_eq!(far.direct_branch, None);
+    assert_eq!(
+        far.x86_far_branch,
+        Some(X86FarBranch {
+            segment: 0x5678,
+            offset: 0x1234,
+            segment_byte: 3,
+        })
+    );
+    let bytes = [0x9a, 0xef, 0xcd, 0xab, 0x89, 0x78, 0x56];
+    let far = decode(&bytes, DecodeMode::X86_32, 0);
+    assert_eq!(
+        far.x86_far_branch,
+        Some(X86FarBranch {
+            segment: 0x5678,
+            offset: 0x89ab_cdef,
+            segment_byte: 5,
+        })
+    );
+    assert!(
+        decode(&bytes[..6], DecodeMode::X86_32, 0)
+            .x86_far_branch
+            .is_none()
+    );
+    assert!(
+        decode(&bytes, DecodeMode::X86_64, 0)
+            .x86_far_branch
+            .is_none()
+    );
 }
 
 #[test]

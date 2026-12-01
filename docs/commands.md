@@ -1347,6 +1347,13 @@ unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked
 addresses leave the cursor in place.
 
+In Decode, a DOS far jump or call gets a JumpTable label when exactly one
+relocation identifies its immediate segment word, the rest of the instruction
+has no relocations, and its target is backed by the load module. After following
+the label, near branches use that code segment. Backspace or the JumpTable
+return key restores the origin and viewport. An edit clears the inferred
+segment, and Entry restores the initial CS.
+
 In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
 the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the
 table bytes directly. H opens exact header fields. Outside the dialog, F5

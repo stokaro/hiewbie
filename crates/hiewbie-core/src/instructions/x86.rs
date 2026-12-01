@@ -5,7 +5,7 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, fallback, instruction,
+    MAX_INSTRUCTION_BYTES, TextBuffer, X86FarBranch, fallback, instruction,
 };
 use crate::formats::VirtualAddress;
 
@@ -101,10 +101,25 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
+    let constants = decoder.get_constant_offsets(&decoded);
     if status == DecodeStatus::Decoded {
         result.address_operand = address_operand(&decoded);
+        result.x86_unresolved_indirect = result.address_operand.is_none()
+            && (decoded.is_call_near_indirect()
+                || decoded.is_jmp_near_indirect()
+                || decoded.is_call_far_indirect()
+                || decoded.is_jmp_far_indirect());
+        result.x86_far_branch = match decoded.op0_kind() {
+            OpKind::FarBranch16 => Some(u32::from(decoded.far_branch16())),
+            OpKind::FarBranch32 => Some(decoded.far_branch32()),
+            _ => None,
+        }
+        .map(|offset| X86FarBranch {
+            segment: decoded.far_branch_selector(),
+            offset,
+            segment_byte: prefix.ignored + constants.immediate_offset2(),
+        });
     }
-    let constants = decoder.get_constant_offsets(&decoded);
     result.x86_displacement_bytes = constants.displacement_size();
     result.x86_immediate_bytes = constants.immediate_size();
     result

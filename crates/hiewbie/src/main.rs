@@ -1156,7 +1156,7 @@ fn write_disassembly<S: ByteSource>(
             "  {}",
             terminal::escaped_text(&row.instruction.text)
         )?;
-        if let Some(target) = row.instruction.direct_branch {
+        if let Some(target) = row.branch_target() {
             write!(
                 output,
                 "  -> {mapped_domain} {:016X} ({})",

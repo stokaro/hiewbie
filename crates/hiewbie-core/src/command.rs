@@ -1623,7 +1623,17 @@ impl<S: ByteSource> Editor<S> {
                 self.refresh_analysis();
                 let offset = self.analysis.entry_offset(self.document.len())?;
                 self.analysis.symbol_mode = None;
-                self.analysis.walk.clear();
+                if self
+                    .analysis
+                    .interpretation
+                    .dos_code_segment
+                    .take()
+                    .is_some()
+                {
+                    self.analysis.reset_code_window();
+                } else {
+                    self.analysis.walk.clear();
+                }
                 self.cursor = offset;
             }
             Command::GotoRegion(index) => {
@@ -1751,11 +1761,13 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::SetDecodeMode(mode) => {
                 self.analysis.interpretation.mode = mode;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
             }
             Command::SetEndian(endian) => {
                 self.analysis.interpretation.endian = endian;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.reset_code_window();
             }
             Command::OpenDisplayBase | Command::SetDisplayBase(_)
@@ -1782,10 +1794,12 @@ impl<S: ByteSource> Editor<S> {
             Command::SetRawBase(base) => {
                 self.analysis.interpretation.base = Some(base);
                 self.analysis.interpretation.raw = true;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.invalidate();
             }
             Command::SetRaw(raw) => {
                 self.analysis.interpretation.raw = raw;
+                self.analysis.interpretation.dos_code_segment = None;
                 if !raw {
                     self.analysis.interpretation.base = None;
                 }
@@ -2019,8 +2033,17 @@ impl<S: ByteSource> Editor<S> {
         let row = rows
             .iter()
             .find(|row| row.branch_number == Some(number))
-            .ok_or_else(|| Error::Analysis("no such destination in this code window".into()))?;
-        let (offset, target_mode) = if let Some(branch) = row.instruction.direct_branch {
+            .ok_or_else(|| {
+                let selected = rows.iter().find(|row| {
+                    self.cursor
+                        .get()
+                        .checked_sub(row.offset.get())
+                        .is_some_and(|byte| byte < row.instruction.length as u64)
+                });
+                let problem = selected.and_then(|row| row.branch_problem);
+                analysis_error(problem.unwrap_or("no such destination in this code window"))
+            })?;
+        let (offset, target_mode) = if let Some(branch) = row.branch_target() {
             let offset = self
                 .analysis
                 .branch_offset(branch.address, self.document.len())?;
@@ -2046,7 +2069,15 @@ impl<S: ByteSource> Editor<S> {
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };
-        self.remember_code_location(LocationKind::Branch);
+        if let Some(target) = row.dos_far_target {
+            let viewport = self.navigation_position().viewport;
+            self.remember_code_location(LocationKind::DosFarBranch(viewport));
+            self.analysis.interpretation.dos_code_segment =
+                Some((target.segment, self.document.generation()));
+            self.analysis.reset_code_window();
+        } else {
+            self.remember_code_location(LocationKind::Branch);
+        }
         if let Some(target_mode) = target_mode
             && self.decode_context().mode != Some(target_mode)
         {
@@ -2303,6 +2334,11 @@ impl<S: ByteSource> Editor<S> {
         if let LocationKind::DataOperand { top } = location.kind {
             self.set_mode(ViewMode::Code);
             return Ok(Effect::PositionViewport(top));
+        }
+        if let LocationKind::DosFarBranch(viewport) = location.kind {
+            self.set_mode(ViewMode::Code);
+            self.set_navigation_viewport(viewport);
+            return Ok(Effect::RestoreNavigation(viewport));
         }
         if matches!(location.kind, LocationKind::ReferenceHit) {
             // HIEW cycles through reference hits, starting with the most recent hit.

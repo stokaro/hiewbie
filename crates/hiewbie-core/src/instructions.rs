@@ -136,6 +136,16 @@ pub struct BranchTarget {
     pub mode: DecodeMode,
 }
 
+/// An encoded immediate far pointer. Interpreting its segment requires the
+/// executable's loader metadata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct X86FarBranch {
+    pub segment: u16,
+    pub offset: u32,
+    /// Byte offset of the segment word within the complete instruction.
+    pub segment_byte: usize,
+}
+
 /// An address encoded by an instruction operand. A memory-indirect control
 /// transfer encodes a pointer slot whose contents require a separate mapping check.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -164,6 +174,8 @@ pub struct DecodedInstruction {
     pub status: DecodeStatus,
     /// Direct near branches only. Indirect/far destinations remain unresolved.
     pub direct_branch: Option<BranchTarget>,
+    pub x86_far_branch: Option<X86FarBranch>,
+    pub(crate) x86_unresolved_indirect: bool,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
@@ -241,6 +253,8 @@ fn instruction(
         text,
         status,
         direct_branch,
+        x86_far_branch: None,
+        x86_unresolved_indirect: false,
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,
