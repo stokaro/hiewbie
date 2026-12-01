@@ -2,7 +2,7 @@ use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, Virtu
 use crate::instructions::{DecodeStatus, ThumbItState, decode_thumb_with_it};
 use crate::{ByteSource, Document, Error, FileOffset};
 
-use super::{Analysis, MAX_CODE_ROWS};
+use super::{Analysis, ArmMappingKind, ArmMappingWindow, MAX_CODE_ROWS};
 
 // One 16-bit IT instruction and up to four 32-bit instructions in its block.
 const LOOK_BEHIND: u64 = 18;
@@ -15,12 +15,13 @@ impl Analysis {
         offset: FileOffset,
         map: fn(&Executable, FileOffset) -> Result<VirtualAddress, AddressError>,
         endian: Endian,
+        mapping: ArmMappingWindow,
     ) -> Result<Option<ThumbItState>, Error> {
         let (address, mapped) = self.address_at_with(offset, map)?;
-        if !mapped || address.get() & 1 != 0 {
+        if !mapping.thumb_aligned(offset, address, mapped) {
             return Ok(None);
         }
-        let floor = FileOffset::new(offset.get().saturating_sub(LOOK_BEHIND));
+        let floor = FileOffset::new(offset.get().saturating_sub(LOOK_BEHIND)).max(mapping.start);
         let cached = self
             .thumb_boundaries
             .range(floor..=offset)
@@ -30,7 +31,9 @@ impl Analysis {
             })
             .map(|(&start, &(_, state))| (start, state));
         let anchor = cached.or_else(|| {
-            self.thumb_entry(document.len())
+            (mapping.kind == Some(ArmMappingKind::Thumb))
+                .then_some(mapping.start)
+                .or_else(|| self.thumb_entry(document.len()))
                 .filter(|start| *start >= floor && *start <= offset)
                 .map(|start| (start, ThumbItState::default()))
         });
@@ -46,7 +49,7 @@ impl Analysis {
         };
         for i in 0..len as u64 {
             let physical = FileOffset::new(start.get() + i);
-            if self.address_at_with(physical, map)? != (VirtualAddress::new(base + i), true) {
+            if self.address_at_with(physical, map)? != (VirtualAddress::new(base + i), mapped) {
                 return Ok(None);
             }
         }

@@ -3,17 +3,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader,
-    Symbol, SymbolKind, SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
+    ArmMapping, ArmMappingKind, BinaryFormat, Endian, Executable, FormatError,
+    MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    VirtualAddress, u16_at, u32_at, u64_at,
 };
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
 use crate::formats::elf::sections::Section;
 use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
-use crate::formats::{MAX_FORMAT_ENTRIES, Machine};
+use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine};
 use crate::{ByteSource, FileOffset};
 
+mod arm_mapping;
 mod dynamic;
+
+use arm_mapping::Marker;
 
 const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
@@ -39,6 +43,7 @@ struct TargetSections<'a> {
     metadata: Metadata,
     decoded_names: Option<Contents>,
     loader_records: BTreeSet<FileOffset>,
+    arm_markers: Vec<Marker>,
     encodings: BTreeMap<usize, SectionEncoding>,
 }
 
@@ -165,6 +170,7 @@ pub(super) fn parse<S: ByteSource>(
         metadata: Metadata::default(),
         decoded_names: None,
         loader_records: BTreeSet::new(),
+        arm_markers: Vec::new(),
     };
     if let Some(names) = targets
         .names
@@ -251,11 +257,12 @@ pub(super) fn parse<S: ByteSource>(
                     );
             }
 
-            let (entries_start, text_start, notes_start, records_start) = (
+            let (entries_start, text_start, notes_start, records_start, markers_start) = (
                 result.entries.len(),
                 reader.text_bytes,
                 result.notes.len(),
                 records,
+                targets.arm_markers.len(),
             );
             let parsed = parse_table(
                 reader,
@@ -270,6 +277,7 @@ pub(super) fn parse<S: ByteSource>(
                 Ok(()) => {}
                 Err(error @ FormatError::Document(_)) => return Err(error),
                 Err(error) if has_loader || encoded => {
+                    targets.arm_markers.truncate(markers_start);
                     result.entries.truncate(entries_start);
                     result.logical_records.retain(|&row, _| row < entries_start);
                     result.logical_targets.retain(|&row, _| row < entries_start);
@@ -296,6 +304,7 @@ pub(super) fn parse<S: ByteSource>(
             "ELF symbol tables contain no available named records.",
         )?;
     }
+    result.arm_mappings = arm_mapping::ranges(reader, image, &mut targets, file_type);
     Ok(result)
 }
 
@@ -588,6 +597,14 @@ fn parse_table<S: ByteSource>(
         }
         let (target, interpretation) =
             target(reader, image, targets, section_index, entry, file_type)?;
+        if image.format == BinaryFormat::Elf32
+            && image.machine == Machine::Arm
+            && section.kind == SHT_SYMTAB
+            && let Some(section_index) = section_index
+            && let Some(marker) = Marker::new(image, section_index, entry, &name, target)
+        {
+            targets.arm_markers.push(marker);
+        }
         let table_name = if section.kind == SHT_DYNSYM {
             "dynsym"
         } else {

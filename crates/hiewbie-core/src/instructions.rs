@@ -115,6 +115,8 @@ impl FromStr for DecodeMode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DecodeStatus {
     Decoded,
+    /// A format record marks these file bytes as data.
+    Data,
     /// Rejected or unknown to this backend; not a definitive ISA-validity claim.
     Unknown,
     /// A recognized encoding is unavailable in the selected instruction mode.
@@ -258,6 +260,10 @@ fn instruction(
     }
 }
 
+pub(crate) fn mapped_arm_data(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
+    fallback(bytes, address, DecodeMode::Arm, DecodeStatus::Data)
+}
+
 fn fallback(
     bytes: &[u8],
     address: VirtualAddress,
@@ -266,6 +272,7 @@ fn fallback(
 ) -> DecodedInstruction {
     let reason = match status {
         DecodeStatus::Decoded => "",
+        DecodeStatus::Data => "ELF $d mapping",
         DecodeStatus::Unknown => "unknown to backend",
         DecodeStatus::InvalidForMode => "invalid in this instruction mode",
         DecodeStatus::InvalidEncoding => "invalid encoding",

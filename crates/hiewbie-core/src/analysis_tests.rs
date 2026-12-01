@@ -1156,6 +1156,161 @@ fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
     }
 }
 
+// LLVM MC 23.1.6 and LLD emit these four mapping boundaries for a mixed
+// .text section. The inline word retains its big-endian data order in BE8.
+fn arm_elf_with_mapping_symbols(file_type: u16) -> Vec<u8> {
+    const STRINGS: &[u8] = b"\0$a\0$t.thumb\0$d\0$a.end\0";
+    let (mut code, suffix, flags) = if file_type == 1 {
+        (
+            ARM_BE32.to_vec(),
+            [0xbf, 0x00, 0xe7, 0xff, 0xbf, 0x00, 0xe3, 0x20, 0xf0, 0],
+            0x0500_0200,
+        )
+    } else {
+        (
+            ARM_BE8.to_vec(),
+            [0x00, 0xbf, 0xe7, 0xff, 0xbf, 0x00, 0x00, 0xf0, 0x20, 0xe3],
+            0x0580_0200,
+        )
+    };
+    code.extend_from_slice(&suffix);
+    let mut bytes = arm_msb_elf(&code, flags, 0x10000, file_type);
+    bytes.resize(0x2a0, 0);
+    let base = if file_type == 1 { 0u32 } else { 0x10000 };
+    if file_type == 1 {
+        bytes[24..32].fill(0); // No entry or program-header table in the object.
+        bytes[44..46].fill(0);
+    }
+    bytes[32..36].copy_from_slice(&0x200u32.to_be_bytes());
+    bytes[46..48].copy_from_slice(&40u16.to_be_bytes());
+    bytes[48..50].copy_from_slice(&4u16.to_be_bytes());
+    for (section, fields) in [
+        (1, [1u32, 6, base, 0x100, code.len() as u32, 0, 0, 4, 0]),
+        (2, [2, 0, 0, 0x130, 80, 3, 5, 4, 16]),
+        (3, [3, 0, 0, 0x180, STRINGS.len() as u32, 0, 0, 1, 0]),
+    ] {
+        for (index, field) in fields.into_iter().enumerate() {
+            let at = 0x200 + section * 40 + (index + 1) * 4;
+            bytes[at..at + 4].copy_from_slice(&field.to_be_bytes());
+        }
+    }
+    for (index, (name, value)) in [(1u32, 0), (4, 0x10), (13, 0x20), (16, 0x24)]
+        .into_iter()
+        .enumerate()
+    {
+        let at = 0x140 + index * 16;
+        bytes[at..at + 4].copy_from_slice(&name.to_be_bytes());
+        bytes[at + 4..at + 8].copy_from_slice(&(base + value).to_be_bytes());
+        bytes[at + 14..at + 16].copy_from_slice(&1u16.to_be_bytes());
+    }
+    bytes[0x180..0x180 + STRINGS.len()].copy_from_slice(STRINGS);
+    bytes
+}
+
+#[test]
+fn arm_elf_mapping_symbols_select_rows_and_never_decode_inline_data() {
+    for file_type in [1, 2] {
+        let specimen = arm_elf_with_mapping_symbols(file_type);
+        let mut editor = editor(specimen);
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x100)))
+            .unwrap();
+        let rows = editor.code_rows(14).unwrap();
+        assert_eq!(rows[0].mode, Some(DecodeMode::Arm));
+        assert_eq!(rows[0].instruction.text, "rev r0, r1");
+        assert_eq!(rows[4].offset, FileOffset::new(0x110));
+        assert_eq!(rows[4].mode, Some(DecodeMode::Thumb));
+        assert_eq!(rows[4].instruction.text, "ittee ne");
+        assert_eq!(rows[5].instruction.text, "addne r0, r0, 0x1");
+        assert_eq!(rows[6].instruction.text, "movne.w r1, 0x80");
+        assert_eq!(rows[7].instruction.text, "lsreq r3, r3, 0x1");
+        assert_eq!(rows[11].offset, FileOffset::new(0x120));
+        assert_eq!(rows[11].mode, None);
+        assert_eq!(rows[11].instruction.status, DecodeStatus::Data);
+        assert_eq!(rows[11].instruction.bytes(), &[0xe7, 0xff, 0xbf, 0]);
+        assert_eq!(rows[11].branch_target(), None);
+        assert_eq!(rows[12].mode, Some(DecodeMode::Arm));
+        assert_eq!(rows[12].instruction.text, "nop");
+        assert_eq!(rows[13].offset, FileOffset::new(0x128));
+        assert_ne!(rows[13].instruction.status, DecodeStatus::Data);
+    }
+}
+
+#[test]
+fn arm_elf_decode_does_not_read_an_instruction_through_a_data_boundary() {
+    let mut specimen = arm_elf_with_mapping_symbols(2);
+    // Put the data marker between the halfwords of a Thumb32 MOV. The first
+    // halfword is truncated code and the second belongs to the data span.
+    specimen[0x167] = 0x16;
+    let mut editor = editor(specimen);
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x114)))
+        .unwrap();
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+    assert_eq!(rows[0].instruction.bytes(), &[0x4f, 0xf0]);
+    assert_eq!(rows[1].offset, FileOffset::new(0x116));
+    assert_eq!(rows[1].instruction.status, DecodeStatus::Data);
+    assert_eq!(&rows[1].instruction.bytes()[..2], &[0x80, 0x01]);
+    assert_eq!(rows[0].branch_target(), None);
+    assert_eq!(rows[1].branch_target(), None);
+}
+
+#[test]
+fn arm_elf_mapping_context_honors_overrides_and_refreshes_after_edits() {
+    let specimen = arm_elf_with_mapping_symbols(2);
+    let mut editor = editor(specimen);
+    let arm_start = FileOffset::new(0x100);
+    let thumb_start = FileOffset::new(0x110);
+    let thumb_inside = FileOffset::new(0x118);
+    editor.dispatch(Command::Goto(arm_start)).unwrap();
+    editor.code_rows(4).unwrap();
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::PositionViewport(thumb_start)
+    );
+    assert_eq!(editor.decode_mode_override(), None);
+    let rows = editor.code_rows(10).unwrap();
+    assert_eq!(rows[7].instruction.status, DecodeStatus::Data);
+    assert_eq!(rows[8].mode, Some(DecodeMode::Arm));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), arm_start);
+    editor.dispatch(Command::Goto(thumb_inside)).unwrap();
+    let rows = editor.code_rows(1).unwrap();
+    assert_eq!(rows[0].instruction.text, "lsreq r3, r3, 0x1");
+    assert!(!rows[0].thumb_it_unknown);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
+        .unwrap();
+    let rows = editor.code_rows(3).unwrap();
+    assert!(rows.iter().all(|row| row.mode == Some(DecodeMode::Arm)));
+    assert!(
+        rows.iter()
+            .all(|row| row.instruction.status != DecodeStatus::Data)
+    );
+    editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].mode,
+        Some(DecodeMode::Thumb)
+    );
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    // Move the Thumb marker onto the first ARM marker. The conflicting section
+    // then has no trustworthy mapping partition, even for later bytes.
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x157), &[0])
+        .unwrap();
+    assert_eq!(editor.code_rows(1).unwrap()[0].mode, Some(DecodeMode::Arm));
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "lsreq r3, r3, 0x1"
+    );
+    assert!(!editor.document().is_dirty());
+}
+
 #[test]
 fn editing_and_undoing_elf_be8_flags_refreshes_instruction_order() {
     let mut editor = editor(arm_msb_elf(ARM_BE8, 0x0580_0200, 0x10000, 2));

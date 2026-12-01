@@ -1157,6 +1157,9 @@ fn write_disassembly<S: ByteSource>(
             "  {}",
             terminal::escaped_text(&row.instruction.text)
         )?;
+        if let Some(row_mode) = row.mode.filter(|&row_mode| row_mode != mode) {
+            write!(output, " ; {row_mode}")?;
+        }
         if row.thumb_it_unknown {
             write!(output, " ; Thumb IT context unknown")?;
         }

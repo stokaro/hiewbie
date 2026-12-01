@@ -1,7 +1,7 @@
 //! On-demand, bounded symbol/import/export metadata over logical document bytes.
 //!
-//! This is separate from opening an executable or rendering Code. Table failures
-//! leave the existing image mappings and raw-byte editing available.
+//! Tables are loaded on demand, including for automatic ARM ELF Decode.
+//! Table failures leave the existing image mappings and raw-byte editing available.
 
 use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use crate::formats::{
     AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Rva, VirtualAddress,
 };
+use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
@@ -102,6 +103,29 @@ pub struct SymbolDependency {
     pub record: FileRange,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ArmMappingKind {
+    Arm,
+    Thumb,
+    Data,
+}
+
+impl ArmMappingKind {
+    pub(crate) fn mode(self) -> Option<DecodeMode> {
+        match self {
+            Self::Arm => Some(DecodeMode::Arm),
+            Self::Thumb => Some(DecodeMode::Thumb),
+            Self::Data => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ArmMapping {
+    pub range: FileRange,
+    pub kind: ArmMappingKind,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -110,6 +134,7 @@ pub struct SymbolTable {
     pub dependencies: Vec<SymbolDependency>,
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
+    pub(crate) arm_mappings: Vec<ArmMapping>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
 }
@@ -131,6 +156,7 @@ impl SymbolTable {
             dependencies: Vec::new(),
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
+            arm_mappings: Vec::new(),
             notes: Vec::new(),
         }
     }

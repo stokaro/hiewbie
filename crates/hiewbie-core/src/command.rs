@@ -378,7 +378,11 @@ impl<S: ByteSource> Editor<S> {
 
     /// Inspect the current logical generation; parser failures preserve raw access.
     pub fn refresh_analysis(&mut self) {
-        self.analysis.refresh(&mut self.document);
+        if self.mode == ViewMode::Code {
+            self.analysis.refresh_code(&mut self.document);
+        } else {
+            self.analysis.refresh(&mut self.document);
+        }
     }
 
     pub fn start_compressed_section(
@@ -410,7 +414,7 @@ impl<S: ByteSource> Editor<S> {
         job.step(&mut self.document)
     }
 
-    /// Read bounded symbol tables only when requested, independently of Code.
+    /// Read bounded symbol tables explicitly for symbol navigation.
     pub fn refresh_symbols(&mut self) {
         self.analysis.refresh_symbols(&mut self.document);
     }
@@ -456,7 +460,8 @@ impl<S: ByteSource> Editor<S> {
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
-        self.analysis.context_at(self.document.generation())
+        self.analysis
+            .context_at(self.document.generation(), self.cursor)
     }
 
     /// Reason an interactive control is unavailable in the current editor state.
@@ -2071,7 +2076,12 @@ impl<S: ByteSource> Editor<S> {
         };
         let origin_mode = self.decode_context().mode;
         let exchanged_mode = target_mode.filter(|mode| Some(*mode) != origin_mode);
-        let changes_context = row.dos_far_target.is_some() || exchanged_mode.is_some();
+        let interworking = row
+            .mode
+            .zip(target_mode)
+            .is_some_and(|(source, target)| source != target);
+        let changes_context =
+            row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
         let kind = if changes_context {
             LocationKind::DecodeContextBranch(self.navigation_position().viewport)
         } else {
@@ -2084,16 +2094,20 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.reset_code_window();
         }
         if let Some(target_mode) = exchanged_mode {
-            self.analysis.interpretation.mode = Some(target_mode);
-            self.analysis.symbol_mode = None;
-            self.analysis.reset_code_window();
-            if origin_mode == Some(DecodeMode::Arm)
-                && target_mode == DecodeMode::Thumb
-                && let Some(branch) = row.branch_target()
-            {
-                self.analysis
-                    .remember_thumb_it(offset, branch.address, Default::default());
+            if self.analysis.interpretation.mode.is_some() {
+                self.analysis.interpretation.mode = Some(target_mode);
+                self.analysis.symbol_mode = None;
+            } else {
+                self.analysis.symbol_mode = Some(target_mode);
             }
+            self.analysis.reset_code_window();
+        }
+        if interworking
+            && target_mode == Some(DecodeMode::Thumb)
+            && let Some(branch) = row.branch_target()
+        {
+            self.analysis
+                .remember_thumb_it(offset, branch.address, Default::default());
         }
         self.analysis.walk.clear();
         self.cursor = offset;

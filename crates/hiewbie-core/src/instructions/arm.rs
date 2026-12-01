@@ -92,9 +92,9 @@ fn decode_arm_inner(
     };
     if mode == DecodeMode::Arm
         && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some(media) = armv6_media::decode(u32::from_le_bytes(word))
+        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word))
     {
-        let (text, status) = match media {
+        let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
             Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
         };
@@ -151,6 +151,18 @@ fn decode_arm_inner(
         DecodeStatus::Decoded,
         branch.flatten(),
     )
+}
+
+fn decode_a32_supplement(word: u32) -> Option<Result<String, &'static str>> {
+    let condition = (word >> 28) as u8;
+    if condition != 0xf && word & 0x0fff_ff00 == 0x0320_f000 {
+        // Named A32 hints. Other immediates can name extensions or share the
+        // hint space. Leave those to the normal decoder.
+        const HINTS: [&str; 6] = ["nop", "yield", "wfe", "wfi", "sev", "sevl"];
+        let name = HINTS.get(usize::from(word as u8))?;
+        return Some(Ok(format!("{name}{}", condition_from_bits(condition))));
+    }
+    armv6_media::decode(word)
 }
 
 fn apply_thumb_it(

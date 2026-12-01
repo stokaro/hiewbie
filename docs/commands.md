@@ -1456,6 +1456,13 @@ Code-view branch return command.
 
 ### ARM and Thumb Decode
 
+In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
+and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
+instructions, and `$d` displays raw `db` rows for inline data. A row is bounded
+by the next marker or the section end. The headless report names instruction
+modes that differ from its opening profile. Selecting an explicit architecture
+uses that mode throughout. Stripped files use entry and navigation hints.
+
 Thumb Decode carries the conditions from an IT instruction through its block,
 including mixed 16- and 32-bit instructions. After a jump, it can recover the
 context from a known instruction start up to 18 contiguous bytes earlier. If
@@ -1469,7 +1476,11 @@ when ELF headers and data are big-endian. Set `--endian big` or select B to
 interpret raw input as BE32. Thumb32 keeps its two halfwords in instruction
 order. The byte column shows the original file order. A followed ARM/Thumb
 mode exchange anchors Decode at the checked destination boundary. Branch return
-restores the originating instruction mode and viewport.
+restores the originating instruction mode and viewport. The [mixed source
+fixture](../tests/fixtures/arm-mapping.s) assembles with LLVM MC 23.1.6 and
+`-triple=armebv7-none-eabi -filetype=obj`. Link with LLD `-m armelfb --be8`
+and one executable `PT_LOAD` at `0x10000` to check the linked route. The
+assembler's `.o` exercises the section-relative route.
 
 ### Configure Decode keys
 

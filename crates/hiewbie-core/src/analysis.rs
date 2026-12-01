@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::formats::{
-    self, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress, VirtualAddress,
+    self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress,
+    VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it,
+    ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it, mapped_arm_data,
 };
-use crate::symbols::{self, SymbolTable};
+use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
 
 mod thumb_it;
@@ -45,6 +46,8 @@ pub struct DecodeContext {
 pub struct CodeRow {
     pub offset: FileOffset,
     pub instruction: DecodedInstruction,
+    /// Effective mode of this row. ELF data rows have no instruction mode.
+    pub mode: Option<DecodeMode>,
     /// True when the instruction address is a mapped or explicitly based VA.
     /// False marks raw file-offset interpretation of an unmapped image region.
     pub mapped: bool,
@@ -99,6 +102,24 @@ pub(crate) enum LocationKind {
     DecodeContextBranch(crate::BookmarkViewport),
     ReferenceHit,
     DataOperand { top: FileOffset },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ArmMappingWindow {
+    start: FileOffset,
+    end: Option<FileOffset>,
+    kind: Option<ArmMappingKind>,
+}
+
+impl ArmMappingWindow {
+    fn thumb_aligned(self, offset: FileOffset, address: VirtualAddress, mapped: bool) -> bool {
+        if mapped {
+            address.get().is_multiple_of(2)
+        } else {
+            self.kind == Some(ArmMappingKind::Thumb)
+                && (offset.get() - self.start.get()).is_multiple_of(2)
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -186,19 +207,62 @@ impl Analysis {
         }
     }
 
+    pub fn refresh_code<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        self.refresh(document);
+        if self.interpretation.mode.is_none()
+            && self.executable.as_ref().is_some_and(|image| {
+                image.format == BinaryFormat::Elf32 && image.machine == Machine::Arm
+            })
+        {
+            self.refresh_symbols(document);
+        }
+    }
+
     pub fn is_current(&self, generation: u64) -> bool {
         generation != u64::MAX && self.generation == Some(generation)
     }
 
-    pub fn context_at(&self, generation: u64) -> DecodeContext {
+    pub fn context_at(&self, generation: u64, offset: FileOffset) -> DecodeContext {
         if self.is_current(generation) {
-            self.context()
+            let mut context = self.context();
+            if let Some(mode) = self
+                .arm_mapping_window(offset)
+                .kind
+                .and_then(ArmMappingKind::mode)
+            {
+                context.mode = Some(mode);
+            }
+            context
         } else {
             Self {
                 interpretation: self.interpretation,
                 ..Self::default()
             }
             .context()
+        }
+    }
+
+    fn arm_mapping_window(&self, offset: FileOffset) -> ArmMappingWindow {
+        let spans = self
+            .symbols
+            .as_ref()
+            .filter(|_| self.interpretation.mode.is_none())
+            .map_or(&[][..], |symbols| symbols.arm_mappings.as_slice());
+        let index = spans.partition_point(|span| span.range.offset <= offset);
+        let previous = index.checked_sub(1).map(|i| spans[i]);
+        if let Some(span) = previous.filter(|span| span.range.contains(offset)) {
+            return ArmMappingWindow {
+                start: span.range.offset,
+                end: span.range.end().ok(),
+                kind: Some(span.kind),
+            };
+        }
+        ArmMappingWindow {
+            start: previous
+                .and_then(|span| span.range.end().ok())
+                .unwrap_or_default(),
+            end: spans.get(index).map(|span| span.range.offset),
+            kind: None,
         }
     }
 
@@ -517,17 +581,16 @@ impl Analysis {
                 limit: MAX_CODE_ROWS,
             });
         }
-        self.refresh(document);
+        self.refresh_code(document);
         if start.get() >= document.len() || limit == 0 {
             return Ok(Vec::new());
         }
         let context = self.context();
-        let mode = context.mode.ok_or_else(|| {
+        let default_mode = context.mode.ok_or_else(|| {
             Error::Analysis(
                 "select an instruction architecture; no supported ISA was inferred".into(),
             )
         })?;
-        let profile = self.instruction_profile(mode);
         let netware = self
             .executable
             .as_ref()
@@ -541,18 +604,34 @@ impl Analysis {
         } else {
             Executable::file_to_va
         };
-        let thumb = mode == DecodeMode::Thumb;
-        let mut thumb_state = if thumb {
-            self.thumb_it_at(document, start, map_address, context.endian)?
-        } else {
-            None
-        };
+        let mut previous_mapping = None;
+        let mut thumb_state = None;
         let mut next_thumb_address = None;
         let mut reported_unknown_thumb_it = false;
         for _ in 0..limit {
+            let mapping = self.arm_mapping_window(offset);
+            let mode = mapping
+                .kind
+                .and_then(ArmMappingKind::mode)
+                .unwrap_or(default_mode);
+            let data = mapping.kind == Some(ArmMappingKind::Data);
+            let thumb = !data && mode == DecodeMode::Thumb;
+            if previous_mapping != Some(mapping) {
+                thumb_state = if thumb {
+                    self.thumb_it_at(document, offset, map_address, context.endian, mapping)?
+                } else {
+                    None
+                };
+                next_thumb_address = None;
+                reported_unknown_thumb_it = false;
+                previous_mapping = Some(mapping);
+            }
             let (address, mapped) = self.address_at_with(offset, map_address)?;
             let mut buffer = [0u8; 15];
-            let mut read_len = mode.max_instruction_len().min(buffer.len());
+            let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
+            if let Some(end) = mapping.end {
+                read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
+            }
             if let Some(image) = &self.executable {
                 // Decode only a contiguous VA span. File-adjacent regions can
                 // describe unrelated virtual memory or ambiguous mappings.
@@ -607,16 +686,21 @@ impl Analysis {
             if count == 0 {
                 break;
             }
-            let thumb_boundary = thumb && mapped && address.get() & 1 == 0;
+            let thumb_boundary = thumb && mapping.thumb_aligned(offset, address, mapped);
             if !thumb_boundary || next_thumb_address.is_some_and(|next| next != address.get()) {
                 thumb_state = None;
             }
             let state_at_row = thumb_state;
-            let mut instruction = if thumb_boundary {
+            let mut instruction = if data {
+                mapped_arm_data(&buffer[..count], address)
+            } else if thumb_boundary {
                 decode_thumb_with_it(&buffer[..count], address, context.endian, &mut thumb_state)
-            } else if let Some(instruction) =
-                decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
-            {
+            } else if let Some(instruction) = decode_in_profile(
+                &buffer[..count],
+                decode_address,
+                self.instruction_profile(mode),
+                context.endian,
+            ) {
                 instruction
             } else {
                 break;
@@ -737,7 +821,9 @@ impl Analysis {
             {
                 let next_offset = FileOffset::new(next);
                 let next_address = VirtualAddress::new(va);
-                if self.address_at_with(next_offset, map_address).ok() == Some((next_address, true))
+                if self.arm_mapping_window(next_offset) == mapping
+                    && self.address_at_with(next_offset, map_address).ok()
+                        == Some((next_address, mapped))
                 {
                     self.remember_thumb_it(next_offset, next_address, state);
                 }
@@ -745,6 +831,7 @@ impl Analysis {
             rows.push(CodeRow {
                 offset,
                 instruction,
+                mode: (!data).then_some(mode),
                 mapped,
                 branch_number: numbered,
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),

@@ -817,6 +817,41 @@ fn armv6_baseline_decodes_independently_assembled_arm_and_thumb_forms() {
 }
 
 #[test]
+fn a32_named_hints_preserve_conditions_and_storage_order() {
+    // LLVM MC 23.1.6, armv8a-none-eabi, independently expected encodings.
+    for (word, want) in [
+        (0xe320_f000u32, "nop"),
+        (0x1320_f000, "nopne"),
+        (0xe320_f001, "yield"),
+        (0xe320_f002, "wfe"),
+        (0xe320_f003, "wfi"),
+        (0xe320_f004, "sev"),
+        (0xe320_f005, "sevl"),
+    ] {
+        for (bytes, order) in [
+            (word.to_le_bytes(), Endian::Little),
+            (word.to_be_bytes(), Endian::Big),
+        ] {
+            let row = decode_one(&bytes, VirtualAddress::new(0), DecodeMode::Arm, order).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.text, want);
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.direct_branch, None);
+        }
+    }
+    for other in [0xf320_f000u32, 0xe320_f006] {
+        let row = decode_one(
+            &other.to_le_bytes(),
+            VirtualAddress::new(0),
+            DecodeMode::Arm,
+            Endian::Little,
+        )
+        .unwrap();
+        assert_ne!(row.text, "nop");
+    }
+}
+
+#[test]
 fn armv6_media_preserves_conditions_rotates_and_encoding_boundaries() {
     // LLVM MC 23.1.6, armv6-none-eabi with .arch armv6.
     for (word, expected) in [

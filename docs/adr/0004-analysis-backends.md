@@ -75,8 +75,12 @@ Metadata is derived from the current logical document, including pending edits,
 and guarded by its generation. Editing, undoing, or discarding bytes invalidates
 stale interpretation. The parsed machine is separate from an explicit decoder
 override. PE Thumb/ARMNT machine values infer Thumb directly; generic ARM metadata
-can use an odd entry address to indicate Thumb. Per-region ARM mapping symbols
-and exhaustive mixed ARM/Thumb analysis remain future work.
+can use an odd entry address to indicate Thumb. Automatic ARM ELF32 Decode
+loads the existing bounded symbol reader on demand. A checked section becomes
+half-open spans from its local `$a`, `$t`, and `$d` symbols. Decode switches mode
+at those boundaries and displays `$d` bytes as data. A manual mode uses the
+chosen decoder throughout. A stripped or unqualified section falls back to
+its other mode hints. See [Arm ELF ABI](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols).
 
 ### Decoder contract and progress
 
@@ -90,7 +94,8 @@ An empty input returns no row. Every nonempty input makes positive progress,
 including a truncated tail or an encoding the backend rejects. Fallback consumes
 one byte for x86, up to two for Thumb, and up to four for ARM/AArch64, limited by
 the available input. Status distinguishes `Decoded`, `Unknown`, `Truncated`, and
-`Unsupported`. `Unknown` means unknown or rejected by the selected backend; it
+`Unsupported`. A checked `$d` region yields `Data` with its raw bytes.
+`Unknown` means unknown or rejected by the selected backend; it
 does not prove that the bytes are invalid for every CPU revision.
 
 ARM and Thumb accept little-endian and BE32 instruction storage. The adapter
@@ -109,7 +114,8 @@ while inspecting a file. A recognized row does not assert CPU executability at
 the supplied address. Thumb Decode carries IT conditions across instruction
 rows and suppresses implicit flag-setting suffixes on the affected 16-bit
 forms. Its shared analysis can recover state by decoding up to 18 contiguous
-bytes from a known instruction start, including a declared Thumb entry.
+bytes from a known instruction start, including a declared Thumb entry or the
+start of a checked `$t` span.
 Without that evidence the first row reports unknown context. Changes to bytes,
 interpretation, or synchronization clear retained boundaries. An ARM-to-Thumb
 mode exchange starts with inactive IT state.

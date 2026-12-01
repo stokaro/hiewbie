@@ -207,15 +207,8 @@ impl<S: ByteSource> Ui<S> {
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
             ));
-            let mut instruction = instruction_spans(
-                row,
-                context.mode,
-                mapped,
-                wide,
-                base,
-                self.code_colors,
-                offsets,
-            );
+            let mut instruction =
+                instruction_spans(row, row.mode, mapped, wide, base, self.code_colors, offsets);
             if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
@@ -316,6 +309,7 @@ fn instruction_spans(
         }
         let state = match instruction.status {
             DecodeStatus::Decoded => unreachable!(),
+            DecodeStatus::Data => "",
             DecodeStatus::Unknown => "unknown: ",
             DecodeStatus::InvalidForMode => "invalid mode: ",
             DecodeStatus::InvalidEncoding => "",
