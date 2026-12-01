@@ -3,7 +3,7 @@ use crate::{Command, Editor, MemorySource, ViewMode, instructions::DecodeMode, p
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod fixtures;
-use fixtures::{BRANCH, ENTRY, LOAD, OVERLAY, WORD, mz, put16, put32};
+use fixtures::{BRANCH, ENTRY, LOAD, OVERLAY, WORD, far_slot_mz, mz, put16, put32};
 
 fn offset(n: usize) -> FileOffset {
     FileOffset::new(n as u64)
@@ -385,6 +385,192 @@ fn raw_far_and_register_branches_report_unavailable_runtime_state() {
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
         assert_eq!(editor.cursor(), offset(0));
     }
+}
+
+#[test]
+fn dos_far_pointer_slot_and_final_code_target_are_separate_destinations() {
+    use crate::{Effect, instructions::AddressOperand};
+
+    for wide in [false, true] {
+        for call in [false, true] {
+            let bytes = far_slot_mz(wide, call);
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+            editor.dispatch(Command::GotoEntry).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let top = offset(ENTRY - 1);
+            let viewport = crate::BookmarkViewport { top, column: 0 };
+            editor.set_navigation_viewport(viewport);
+            let slot = offset(LOAD + 0x50);
+            let code = offset(LOAD + 0x14);
+            let row = &editor.code_viewport(offset(ENTRY), 1).unwrap()[0];
+            assert_eq!(row.branch_number, Some(1));
+            assert_eq!(row.branch_target().unwrap().address.get(), 0x14);
+            assert_eq!(row.branch_target().unwrap().mode, DecodeMode::X86_16);
+            assert_eq!(
+                row.operand,
+                Some(AddressOperand::Indirect {
+                    slot: VirtualAddress::new(0x50),
+                    width: if wide { 6 } else { 4 },
+                })
+            );
+
+            assert_eq!(
+                editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+                Effect::PositionViewport(slot)
+            );
+            assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Hex, slot));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(
+                (editor.mode(), editor.cursor()),
+                (ViewMode::Code, offset(ENTRY))
+            );
+
+            editor.set_navigation_viewport(viewport);
+            assert_eq!(
+                editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                Effect::PositionViewport(code)
+            );
+            assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, code));
+            let row = &editor.code_viewport(code, 1).unwrap()[0];
+            assert_eq!(row.branch_target().unwrap().address.get(), 0x18);
+            assert_eq!(
+                editor.dispatch(Command::ReturnBranch).unwrap(),
+                Effect::RestoreNavigation(viewport)
+            );
+            assert_eq!(editor.cursor(), offset(ENTRY));
+            assert_eq!(editor.document().generation(), 0);
+            let mut observed = vec![0; bytes.len()];
+            editor
+                .document_mut()
+                .read_at(offset(0), &mut observed)
+                .unwrap();
+            assert_eq!(observed, bytes);
+        }
+    }
+}
+
+#[test]
+fn dos_far_pointer_requires_static_segment_complete_backing_and_unambiguous_relocation() {
+    let cases = [
+        (6, 0, true, "no load relocation"),
+        (0x1c, 0x21, true, "overlapping relocations"),
+        (0x1c, 0x07, false, "overlapping relocations"),
+        (ENTRY + 3, 0xfffd, false, "exceeds the code segment"),
+        (ENTRY + 3, 0x00cd, false, "not fully backed"),
+        (LOAD + 0x52, 0x40, true, "outside the backed load module"),
+    ];
+    for (at, field, slot_available, reason) in cases {
+        let mut bytes = far_slot_mz(false, false);
+        put16(&mut bytes, at, field);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let row = &editor.code_viewport(offset(ENTRY), 1).unwrap()[0];
+        assert_eq!(row.branch_number, slot_available.then_some(1));
+        assert!(row.branch_target().is_none());
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(reason), "{at:X}: {error}");
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        if slot_available {
+            editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+            assert_eq!(editor.cursor(), offset(LOAD + 0x50));
+            assert_eq!(editor.mode(), ViewMode::Hex);
+        } else {
+            assert!(editor.dispatch(Command::OpenBranchSlot(1)).is_err());
+            assert_eq!(editor.cursor(), offset(ENTRY));
+        }
+    }
+
+    for (bytes, slot_available, reason) in [
+        (
+            {
+                let mut bytes = far_slot_mz(true, true);
+                put32(&mut bytes, LOAD + 0x50, 0x10000);
+                bytes
+            },
+            true,
+            "exceeds 16 bits",
+        ),
+        (
+            {
+                let mut bytes = far_slot_mz(false, false);
+                bytes[ENTRY] = 0x3e; // Explicit DS override needs a runtime register value.
+                bytes
+            },
+            false,
+            "requires runtime register or segment state",
+        ),
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        assert_eq!(
+            editor.code_viewport(offset(ENTRY), 1).unwrap()[0].branch_number,
+            slot_available.then_some(1)
+        );
+        assert!(
+            editor
+                .dispatch(Command::FollowBranch(1))
+                .unwrap_err()
+                .to_string()
+                .contains(reason)
+        );
+        assert_eq!(editor.cursor(), offset(ENTRY));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    }
+}
+
+#[test]
+fn dos_far_pointers_to_the_same_code_keep_distinct_slot_labels() {
+    let mut bytes = far_slot_mz(false, false);
+    put16(&mut bytes, 6, 2);
+    put16(&mut bytes, 0x20, 0x32);
+    put16(&mut bytes, 0x22, 3);
+    let next = ENTRY + 5;
+    bytes[next..next + 5].copy_from_slice(&[0x2e, 0xff, 0x2e, 0x30, 0]);
+    put16(&mut bytes, LOAD + 0x60, 4);
+    put16(&mut bytes, LOAD + 0x62, 1);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_viewport(offset(ENTRY), 2).unwrap();
+    assert_eq!(rows[0].branch_number, Some(1));
+    assert_eq!(rows[1].branch_number, Some(2));
+    assert_eq!(rows[0].branch_target(), rows[1].branch_target());
+    editor.dispatch(Command::OpenBranchSlot(2)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x60));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    editor.code_viewport(offset(ENTRY), 2).unwrap();
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x50));
+}
+
+#[test]
+fn dos_far_pointer_and_segment_metadata_are_rechecked_after_edits() {
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(far_slot_mz(false, false))),
+        false,
+    );
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let row = &editor.code_viewport(offset(ENTRY), 1).unwrap()[0];
+    assert_eq!(row.branch_target().unwrap().address.get(), 0x14);
+    editor
+        .document_mut()
+        .overwrite(offset(LOAD + 0x50), &[8])
+        .unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x18));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(0x1c), &[0x21])
+        .unwrap();
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
 }
 
 #[test]

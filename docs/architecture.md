@@ -346,8 +346,12 @@ to the load module. Code uses the declared initial CS for near branches until a
 checked far jump or call establishes another CS. The immediate segment word
 must have exactly one DOS relocation in a complete table, and the rest of the
 instruction must be unaffected by relocations. The resulting target must map
-back to a stored byte. Return restores the origin's segment and viewport. Byte
-edits invalidate the inferred segment. Runtime registers, synthesized memory,
+back to a stored byte. For an absolute CS-relative indirect branch, the
+instruction bytes must be free of relocations. The load module must back the
+entire pointer within the current segment, and its selector must have exactly
+one relocation. The fully backed slot can be opened in Hex independently
+of its resolved code target. Return restores the origin's segment and viewport.
+Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized
 PE remains the primary internal format for PE files.
 

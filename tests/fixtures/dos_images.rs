@@ -36,6 +36,30 @@ pub fn mz() -> Vec<u8> {
     bytes
 }
 
+/// A CS-relative far call or jump through a relocation-backed pointer.
+#[allow(dead_code)]
+pub fn far_slot_mz(wide: bool, call: bool) -> Vec<u8> {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 1);
+    let slot = LOAD + 0x50;
+    let offset_width = if wide { 4 } else { 2 };
+    put16(&mut bytes, 0x1c, 0x20 + offset_width as u16);
+    put32(&mut bytes, slot, 4);
+    put16(&mut bytes, slot + offset_width, 1);
+    // LLVM MC 23.1.6, -triple=i386, .code16:
+    // lcallw/ljmpw *%cs:0x20, lcalll/ljmpl *%cs:0x20.
+    let opcode = if call { 0x1e } else { 0x2e };
+    let instruction: &[u8] = if wide {
+        &[0x2e, 0x66, 0xff, opcode, 0x20, 0x00]
+    } else {
+        &[0x2e, 0xff, opcode, 0x20, 0x00]
+    };
+    bytes[ENTRY..ENTRY + instruction.len()].copy_from_slice(instruction);
+    bytes[LOAD + 0x14..LOAD + 0x16].copy_from_slice(&[0xeb, 2]);
+    bytes[LOAD + 0x18] = 0xc3;
+    bytes
+}
+
 pub fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
 }

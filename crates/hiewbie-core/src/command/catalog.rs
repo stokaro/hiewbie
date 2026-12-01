@@ -633,8 +633,10 @@ command_catalog! {
         [] => Command::NextReference;
     Command::ToggleReferenceAlignment => "analysis.toggle-reference-alignment", "Toggle between instruction and byte alignment for reference searches", Editor,
         [] => Command::ToggleReferenceAlignment;
-    Command::FollowBranch(index) => "navigate.follow-branch", "Follow a numbered direct destination from freshly decoded bytes", Editor,
+    Command::FollowBranch(index) => "navigate.follow-branch", "Follow a numbered destination from freshly decoded bytes", Editor,
         [index: usize => index] => Command::FollowBranch(index);
+    Command::OpenBranchSlot(index) => "navigate.open-branch-slot", "Open a numbered branch's checked pointer slot in Hex", Editor,
+        [index: usize => index] => Command::OpenBranchSlot(index);
     Command::ReturnBranch => "navigate.return-branch", "Restore the position before a branch or cycle through reference hits", Editor,
         [] => Command::ReturnBranch;
     Command::ReturnNavigation => "navigate.return", "Return from the latest available view navigation", Editor,

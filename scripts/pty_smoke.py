@@ -4706,6 +4706,45 @@ def dos_far_navigation(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(data), mtime_ns=mtime)
 
 
+def dos_far_slot_navigation(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "far-slot.exe"
+    data = bytearray(0x140)
+    data[:2] = b"MZ"
+    for offset, word in [(2, len(data)), (4, 1), (6, 1), (8, 4), (20, 4), (22, 3),
+                         (24, 0x1C), (0x1C, 0x22), (0x1E, 3), (0x90, 4), (0x92, 1)]:
+        data[offset:offset + 2] = word.to_bytes(2, "little")
+    data[0x74:0x79] = bytes.fromhex("2E FF 2E 20 00")  # LLVM MC: ljmpw *%cs:0x20
+    data[0x54:0x56] = bytes.fromhex("EB 02")
+    data[0x58] = 0xC3
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "DOS CS-relative far pointer",
+                    editor_options=("--mode", "decode", "--entry")) as session:
+        session.send(F1 + b"/navigate.open-branch-slot\r", "Open the pointer slot command",
+                     expect_output=b"(required)")
+        def expect_first_row(name: str, *markers: bytes) -> None:
+            capture = directory / name
+            session.send(b"\x1bp", "Capture the current viewport")
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=capture)
+            first = capture.read_bytes().split(b"\n", 1)[0]
+            if any(marker not in first for marker in markers):
+                session.fail(f"unexpected first row in {name}: {first!r}")
+
+        session.send(CTRL_U + bracketed_paste(b'{"index":1}') + b"\r",
+                     "Open the pointer at file offset 90h in Hex")
+        expect_first_row("slot.txt", b"00000090", b"04 00 01 00")
+        session.send(BACKSPACE, "Return to the far jump in Decode")
+        expect_first_row("from-slot.txt", b"2EFF2E2000")
+        session.send(b"1", "Follow the relocated pointer to Code")
+        expect_first_row("target.txt", b"EB02")
+        session.send(BACKSPACE, "Restore the viewport at the far jump")
+        expect_first_row("from-target.txt", b"2EFF2E2000")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
 def thumb_it_decode(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "thumb.bin"
@@ -5157,6 +5196,8 @@ def main() -> int:
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             dos_far_navigation(binary, root / "dos-far")
             print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
+            dos_far_slot_navigation(binary, root / "dos-far-slot")
+            print("PASS: DOS far pointer slot, final destination, and exact viewport return")
             thumb_it_decode(binary, root / "thumb-it")
             print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
             arm_thumb_mode_exchange(binary, root / "arm-thumb-exchange")

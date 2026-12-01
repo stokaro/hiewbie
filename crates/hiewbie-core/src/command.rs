@@ -181,6 +181,7 @@ pub enum Command {
     ToggleFileOffsets,
     SetRaw(bool),
     FollowBranch(usize),
+    OpenBranchSlot(usize),
     ReturnBranch,
     ReturnNavigation,
     FindReferences,
@@ -1825,6 +1826,7 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.invalidate();
             }
             Command::FollowBranch(number) => return self.follow_branch(number),
+            Command::OpenBranchSlot(number) => return self.open_branch_slot(number),
             Command::ReturnBranch => return self.return_code(),
             Command::ReturnNavigation => return self.return_navigation(),
             Command::FindReferences => self.start_references(false, None)?,
@@ -2034,7 +2036,7 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|location| matches!(location.kind, LocationKind::DataOperand { .. }))
     }
 
-    fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
+    fn numbered_branch_row(&mut self, number: usize) -> Result<(CodeRow, FileOffset), Error> {
         if self.analysis.jump_table.label(number).is_none() {
             return Err(analysis_error(
                 "branch label is outside the configured JumpTable",
@@ -2051,7 +2053,7 @@ impl<S: ByteSource> Editor<S> {
         };
         let row = rows
             .iter()
-            .find(|row| row.branch_number == Some(number))
+            .position(|row| row.branch_number == Some(number))
             .ok_or_else(|| {
                 let selected = rows.iter().find(|row| {
                     self.cursor
@@ -2062,6 +2064,34 @@ impl<S: ByteSource> Editor<S> {
                 let problem = selected.and_then(|row| row.branch_problem);
                 analysis_error(problem.unwrap_or("no such destination in this code window"))
             })?;
+        let top = window.map_or(self.cursor, |window| window.start);
+        let row = rows.into_iter().nth(row).expect("checked branch row");
+        Ok((row, top))
+    }
+
+    fn open_branch_slot(&mut self, number: usize) -> Result<Effect, Error> {
+        let (row, top) = self.numbered_branch_row(number)?;
+        let Some(AddressOperand::Indirect { slot, width }) = row.operand else {
+            return Err(analysis_error(
+                "the selected branch has no checked pointer slot",
+            ));
+        };
+        let offset = self
+            .analysis
+            .indirect_pointer_span(slot, width, self.document.len())?;
+        Ok(self.open_code_operand(offset, top))
+    }
+
+    fn open_code_operand(&mut self, offset: FileOffset, top: FileOffset) -> Effect {
+        self.remember_code_location(LocationKind::DataOperand { top });
+        self.analysis.reset_code_window();
+        self.set_mode(ViewMode::Hex);
+        self.cursor = offset;
+        Effect::PositionViewport(offset)
+    }
+
+    fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
+        let (row, top) = self.numbered_branch_row(number)?;
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
             let offset = self
                 .analysis
@@ -2070,6 +2100,9 @@ impl<S: ByteSource> Editor<S> {
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && !self.analysis.has_macho_loader_pointers()
         {
+            if let Some(problem) = row.branch_problem {
+                return Err(analysis_error(problem));
+            }
             let (_, offset) =
                 self.analysis
                     .indirect_destination(&mut self.document, slot, width)?;
@@ -2078,13 +2111,7 @@ impl<S: ByteSource> Editor<S> {
             let offset = self
                 .analysis
                 .operand_offset(operand.address(), self.document.len())?;
-            self.remember_code_location(LocationKind::DataOperand {
-                top: window.map_or(self.cursor, |window| window.start),
-            });
-            self.analysis.reset_code_window();
-            self.set_mode(ViewMode::Hex);
-            self.cursor = offset;
-            return Ok(Effect::PositionViewport(offset));
+            return Ok(self.open_code_operand(offset, top));
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };

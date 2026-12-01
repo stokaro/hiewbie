@@ -959,6 +959,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::NextReference,
         Command::ToggleReferenceAlignment,
         Command::FollowBranch(1),
+        Command::OpenBranchSlot(1),
         Command::ReturnBranch,
         Command::ReturnNavigation,
         Command::MoveCode(1),

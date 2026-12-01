@@ -5,7 +5,7 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, X86FarBranch, fallback, instruction,
+    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
 };
 use crate::formats::VirtualAddress;
 
@@ -104,11 +104,20 @@ pub(super) fn decode(
     let constants = decoder.get_constant_offsets(&decoded);
     if status == DecodeStatus::Decoded {
         result.address_operand = address_operand(&decoded);
-        result.x86_unresolved_indirect = result.address_operand.is_none()
-            && (decoded.is_call_near_indirect()
-                || decoded.is_jmp_near_indirect()
-                || decoded.is_call_far_indirect()
-                || decoded.is_jmp_far_indirect());
+        let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
+        let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
+        result.x86_indirect_branch = far_indirect || near_indirect;
+        if far_indirect
+            && mode == DecodeMode::X86_16
+            && decoded.segment_prefix() == Register::CS
+            && let Some(address) = static_memory_address(&decoded)
+            && matches!(decoded.memory_size().size(), 4 | 6)
+        {
+            result.x86_cs_far_slot = Some(X86CsFarSlot {
+                offset: address.get(),
+                offset_width: decoded.memory_size().size() - 2,
+            });
+        }
         result.x86_far_branch = match decoded.op0_kind() {
             OpKind::FarBranch16 => Some(u32::from(decoded.far_branch16())),
             OpKind::FarBranch32 => Some(decoded.far_branch32()),

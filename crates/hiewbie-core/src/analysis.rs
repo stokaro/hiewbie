@@ -8,8 +8,8 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it,
-    mapped_arm_data,
+    InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
+    decode_thumb_with_it, mapped_arm_data,
 };
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -74,6 +74,11 @@ impl CodeRow {
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
     }
+}
+
+struct DosFarSlot {
+    operand: AddressOperand,
+    target: Result<DosAddress, &'static str>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -453,36 +458,73 @@ impl Analysis {
             .as_ref()
             .and_then(|image| image.dos.map(|dos| (image, dos)))
             .ok_or("far branch requires a known segment mapping")?;
-        if image.records.len() != usize::from(dos.relocation_count) {
-            return Err("DOS far branch requires a complete relocation table");
+        verify_dos_far_relocations(image, dos, start, length, Some(branch.segment_byte))?;
+        self.checked_dos_far_target(branch.segment, branch.offset, len)
+    }
+
+    fn dos_far_slot<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        instruction_offset: FileOffset,
+        instruction_length: usize,
+        segment_base: u64,
+        slot: X86CsFarSlot,
+    ) -> Result<DosFarSlot, &'static str> {
+        let (image, dos) = self
+            .executable
+            .as_ref()
+            .and_then(|image| image.dos.map(|dos| (image, dos)))
+            .ok_or("far branch requires a known segment mapping")?;
+        verify_dos_far_relocations(image, dos, instruction_offset, instruction_length, None)?;
+        let width = slot.offset_width + 2;
+        if slot
+            .offset
+            .checked_add(width as u64)
+            .is_none_or(|end| end > 0x10000)
+        {
+            return Err("DOS far pointer exceeds the code segment");
         }
-        let overflow = "DOS far instruction exceeds the file offset range";
-        let selector = start
-            .get()
-            .checked_add(branch.segment_byte as u64)
-            .ok_or(overflow)?;
-        let end = start.get().checked_add(length as u64).ok_or(overflow)?;
-        // The DOS loader adds the load segment to each listed word. Exactly
-        // one relocation must cover the selector and none may change the rest
-        // of this instruction. A literal selector has no known load segment.
-        let mut relocated = false;
-        for record in &image.records {
-            let range = record
-                .target
-                .ok_or("DOS relocation has no complete target word")?;
-            if range.offset.get() < end && range.end().map_err(|_| overflow)? > start {
-                if range.offset.get() != selector || relocated {
-                    return Err("DOS far instruction has overlapping relocations");
-                }
-                relocated = true;
-            }
-        }
-        if !relocated {
-            return Err("DOS far branch segment has no load relocation");
-        }
+        let address = VirtualAddress::new(segment_base + slot.offset);
+        let location = self
+            .indirect_pointer_span(address, width, document.len())
+            .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
+        let target =
+            verify_dos_far_relocations(image, dos, location, width, Some(slot.offset_width))
+                .and_then(|()| {
+                    let mut bytes = [0; 6];
+                    if document
+                        .read_at(location, &mut bytes[..width])
+                        .map_err(|_| "could not read the DOS far pointer")?
+                        != width
+                    {
+                        return Err("DOS far pointer is truncated");
+                    }
+                    let segment = u16::from_le_bytes([
+                        bytes[slot.offset_width],
+                        bytes[slot.offset_width + 1],
+                    ]);
+                    bytes[slot.offset_width..].fill(0);
+                    let offset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                    self.checked_dos_far_target(segment, offset, document.len())
+                });
+        Ok(DosFarSlot {
+            operand: AddressOperand::Indirect {
+                slot: address,
+                width,
+            },
+            target,
+        })
+    }
+
+    fn checked_dos_far_target(
+        &self,
+        segment: u16,
+        offset: u32,
+        len: u64,
+    ) -> Result<DosAddress, &'static str> {
         let target = DosAddress {
-            segment: branch.segment,
-            offset: u16::try_from(branch.offset).map_err(|_| "DOS far offset exceeds 16 bits")?,
+            segment,
+            offset: u16::try_from(offset).map_err(|_| "DOS far offset exceeds 16 bits")?,
         };
         self.operand_offset(target.linear(), len)
             .map_err(|_| "DOS far destination is outside the backed load module")?;
@@ -504,6 +546,22 @@ impl Analysis {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
         let len = document.len();
+        let start = self.indirect_pointer_span(slot, width, len)?;
+        let mut bytes = [0; 8];
+        if document.read_at(start, &mut bytes[..width])? != width {
+            return Err(analysis_error("indirect pointer is truncated"));
+        }
+        let address = VirtualAddress::new(u64::from_le_bytes(bytes));
+        let offset = self.operand_offset(address, len)?;
+        Ok((address, offset))
+    }
+
+    pub(crate) fn indirect_pointer_span(
+        &self,
+        slot: VirtualAddress,
+        width: usize,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
         let start = self.operand_offset(slot, len)?;
         for index in 1..width as u64 {
             let byte_address = slot
@@ -518,13 +576,7 @@ impl Analysis {
                 ));
             }
         }
-        let mut bytes = [0; 8];
-        if document.read_at(start, &mut bytes[..width])? != width {
-            return Err(analysis_error("indirect pointer is truncated"));
-        }
-        let address = VirtualAddress::new(u64::from_le_bytes(bytes));
-        let offset = self.operand_offset(address, len)?;
-        Ok((address, offset))
+        Ok(start)
     }
 
     pub fn entry_offset(&self, len: u64) -> Result<FileOffset, Error> {
@@ -771,7 +823,7 @@ impl Analysis {
                 instruction.length = length;
                 instruction.bytes[..length].fill(first);
             }
-            let operand = instruction.address_operand.filter(|operand| {
+            let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some() || mode == DecodeMode::Aarch64)
                     && self
@@ -789,19 +841,47 @@ impl Analysis {
                     Ok(target) => (Some(target), None),
                     Err(problem) => (None, Some(problem)),
                 }
+            } else if let (Some(slot), Some((base, _))) = (instruction.x86_cs_far_slot, segment_ip)
+                && self
+                    .executable
+                    .as_ref()
+                    .is_some_and(|image| image.dos.is_some())
+            {
+                match self.dos_far_slot(document, offset, instruction.length, base, slot) {
+                    Ok(slot) => {
+                        operand = Some(slot.operand);
+                        match slot.target {
+                            Ok(target) => (Some(target), None),
+                            Err(problem) => (None, Some(problem)),
+                        }
+                    }
+                    Err(problem) => (None, Some(problem)),
+                }
             } else {
-                (
-                    None,
-                    instruction
-                        .x86_unresolved_indirect
-                        .then_some("indirect branch requires runtime register or segment state"),
-                )
+                let problem = match (
+                    instruction.x86_indirect_branch,
+                    instruction.address_operand,
+                    operand,
+                ) {
+                    (false, _, _) | (_, _, Some(AddressOperand::Indirect { .. })) => None,
+                    (true, Some(AddressOperand::Indirect { .. }), _) => {
+                        Some("indirect pointer slot has no checked file mapping")
+                    }
+                    (true, _, _) => {
+                        Some("indirect branch requires runtime register or segment state")
+                    }
+                };
+                (None, problem)
             };
             let branch = dos_far_target
                 .map(dos_branch_target)
                 .or(instruction.direct_branch)
                 .map(|branch| (branch, dos_far_target.map(|target| target.segment)));
-            let numbered = branch
+            // Two instructions can reach the same target through distinct
+            // slots. A label for either slot must identify its own row.
+            let shared_branch =
+                branch.filter(|_| !matches!(operand, Some(AddressOperand::Indirect { .. })));
+            let numbered = shared_branch
                 .and_then(|target| {
                     branch_destinations
                         .iter()
@@ -812,14 +892,14 @@ impl Analysis {
                     if (branch.is_some() || operand.is_some())
                         && branch_destinations.len() < target_count
                     {
-                        branch_destinations.push(branch);
+                        branch_destinations.push(shared_branch);
                         Some(branch_destinations.len())
                     } else {
                         None
                     }
                 });
-            let indirect_target = match (numbered, operand) {
-                (Some(_), Some(AddressOperand::Indirect { slot, width })) => self
+            let indirect_target = match (numbered, operand, dos_far_target, branch_problem) {
+                (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
                     .indirect_destination(document, slot, width)
                     .ok()
                     .map(|(address, _)| address),
@@ -879,6 +959,41 @@ impl Analysis {
         }
         self.walk.push_back((from, to));
     }
+}
+
+fn verify_dos_far_relocations(
+    image: &Executable,
+    dos: formats::DosHeader,
+    start: FileOffset,
+    length: usize,
+    segment_byte: Option<usize>,
+) -> Result<(), &'static str> {
+    if image.records.len() != usize::from(dos.relocation_count) {
+        return Err("DOS far branch requires a complete relocation table");
+    }
+    let overflow = "DOS far reference exceeds the file offset range";
+    let selector = segment_byte
+        .map(|byte| start.get().checked_add(byte as u64).ok_or(overflow))
+        .transpose()?;
+    let end = start.get().checked_add(length as u64).ok_or(overflow)?;
+    // The loader may add its load segment to exactly the selector. Any
+    // other overlapping relocation can change the instruction or pointer.
+    let mut relocated = false;
+    for record in &image.records {
+        let range = record
+            .target
+            .ok_or("DOS relocation has no complete target word")?;
+        if range.offset.get() < end && range.end().map_err(|_| overflow)? > start {
+            if Some(range.offset.get()) != selector || relocated {
+                return Err("DOS far reference has overlapping relocations");
+            }
+            relocated = true;
+        }
+    }
+    if selector.is_some() && !relocated {
+        return Err("DOS far branch segment has no load relocation");
+    }
+    Ok(())
 }
 
 fn dos_branch_target(address: DosAddress) -> BranchTarget {

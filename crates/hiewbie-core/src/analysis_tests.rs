@@ -489,6 +489,13 @@ fn mapped_operands_follow_data_and_checked_pointer_contents_separately() {
     assert!(!editor.has_data_operand_return());
 
     editor.code_viewport(FileOffset::new(0x200), 3).unwrap();
+    editor.dispatch(Command::OpenBranchSlot(3)).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.cursor(), FileOffset::new(0x220));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x205));
+
+    editor.code_viewport(FileOffset::new(0x200), 3).unwrap();
     editor.dispatch(Command::FollowBranch(3)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(0x230));
     assert_eq!(editor.mode(), ViewMode::Code);

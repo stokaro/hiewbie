@@ -18,8 +18,8 @@ use std::process::ExitCode;
 
 use hiewbie::file::{FileSource, Recovery, RecoveryState};
 use hiewbie_core::formats::Endian;
-use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::instructions::{AddressOperand, ArmRevision};
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
 
@@ -1189,6 +1189,11 @@ fn write_disassembly<S: ByteSource>(
         }
         if row.thumb_it_unknown {
             write!(output, " ; Thumb IT context unknown")?;
+        }
+        if mapped_domain == "DOS"
+            && let Some(AddressOperand::Indirect { slot, width }) = row.operand
+        {
+            write!(output, "  [slot DOS {:016X}+{width:X}]", slot.get())?;
         }
         if let Some(target) = row.branch_target() {
             write!(

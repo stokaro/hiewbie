@@ -65,6 +65,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
+| `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
 | `navigate.return` | None | Return from the latest eligible navigation in view mode |
 | `navigate.code` | Signed `i32` row delta | Walk decoded rows forward, or retrace recent boundaries backward |
@@ -1353,6 +1354,19 @@ has no relocations, and its target is backed by the load module. After following
 the label, near branches use that code segment. Backspace or the JumpTable
 return key restores the origin and viewport. An edit clears the inferred
 segment, and Entry restores the initial CS.
+
+An absolute CS-relative far call or jump in DOS MZ can also use a stored
+pointer with a 16- or 32-bit offset field. The pointer must fit inside the
+current segment and be fully backed by the load module. Exactly one
+relocation must cover its segment word and the offset must fit in the
+destination code segment. Other segment overrides and register-indexed
+forms need runtime state. Follow the JumpTable label for the final Code
+destination or use `navigate.open-branch-slot` with that label's one-based
+index to open the pointer in Hex. A backed slot remains available when its
+contents cannot be followed. Backspace restores the Decode viewport.
+This command catalog entry is a hiewbie addition.
+[Intel JMP](https://intel.github.io/SDM/instruction/JMP.html)
+[Intel CALL](https://intel.github.io/SDM/instruction/CALL.html)
 
 In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
 the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the

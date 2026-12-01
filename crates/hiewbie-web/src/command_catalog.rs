@@ -121,6 +121,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "view.set-display-base"
         | "analysis.set-raw"
         | "navigate.follow-branch"
+        | "navigate.open-branch-slot"
         | "navigate.return-branch"
         | "navigate.return"
         | "analysis.find-references"
