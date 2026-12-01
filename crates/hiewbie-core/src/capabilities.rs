@@ -409,7 +409,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["aarch64"],
         byte_orders: &["little"],
         limitations: &[
-            "In-tree BTI, selected SVE/SVE2 and SME mode forms supplement yaxpeax.",
+            "In-tree decoding covers BTI, selected SVE arithmetic, SVE memory and prefetch, SVE2 non-temporal transfers and selected arithmetic, and SME mode forms.",
             "A64 instruction bytes are always little-endian, including in big-endian images.",
             "Coverage of remaining SVE, SVE2, SME and other extensions is incomplete.",
         ],

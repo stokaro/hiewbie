@@ -1,7 +1,8 @@
-//! Contiguous and replicated scalable-vector memory instructions.
+//! Scalable-vector memory instructions.
 //! Encodings and operand semantics are from Arm DDI 0602 (2025-03).
 
 mod gather;
+mod prefetch;
 
 use std::fmt::Write as _;
 
@@ -12,6 +13,9 @@ pub(super) fn decode(word: u32) -> Option<String> {
     contiguous_transfer(word)
         .or_else(|| replicate_load(word))
         .or_else(|| gather::decode(word))
+        .or_else(|| gather::decode_non_temporal(word))
+        .or_else(|| prefetch::decode(word))
+        .or_else(|| whole_register_transfer(word))
 }
 
 fn contiguous_transfer(word: u32) -> Option<String> {
@@ -102,6 +106,54 @@ fn replicate_load(word: u32) -> Option<String> {
     ))
 }
 
+fn whole_register_transfer(word: u32) -> Option<String> {
+    let mnemonic = match word & 0xffc0_a000 {
+        0x8580_0000 => "ldr",
+        0xe580_0000 => "str",
+        _ => return None,
+    };
+    let register = word & 31;
+    let bank = if word & (1 << 14) == 0 {
+        if register >= 16 {
+            return None;
+        }
+        'p'
+    } else {
+        'z'
+    };
+    let encoded = (((word >> 16) & 63) << 3) | ((word >> 10) & 7);
+    let offset = (encoded as i32 ^ 256) - 256;
+    let address = immediate_address(&scalar_base(word), offset, ", mul vl");
+    Some(format!("{mnemonic} {bank}{register}, [{address}]"))
+}
+
+fn vector_base(word: u32, lane: char) -> String {
+    let base = (word >> 5) & 31;
+    format!("z{base}.{lane}")
+}
+
+fn vector_immediate_address(word: u32, lane: char, size: usize) -> String {
+    let offset = (((word >> 16) & 31) << size) as i32;
+    immediate_address(&vector_base(word, lane), offset, "")
+}
+
+fn index_extension(signed: bool) -> &'static str {
+    if signed { "sxtw" } else { "uxtw" }
+}
+
+fn scalar_vector_address(word: u32, lane: char, extension: Option<&str>, shift: usize) -> String {
+    let base = scalar_base(word);
+    let index = (word >> 16) & 31;
+    match (extension, shift) {
+        (None, 0) => format!("{base}, z{index}.{lane}"),
+        (Some(extension), 0) => format!("{base}, z{index}.{lane}, {extension}"),
+        (extension, _) => format!(
+            "{base}, z{index}.{lane}, {} #{shift}",
+            extension.unwrap_or("lsl")
+        ),
+    }
+}
+
 fn load_sizes(memory: usize, lane: usize) -> (usize, usize, &'static str) {
     if lane >= memory {
         (memory, lane, "")
@@ -125,7 +177,7 @@ fn signed_index(index: u32) -> i32 {
 
 fn register_address(base: &str, index: u32, shift: usize) -> String {
     if index == 31 {
-        base.into() // LDFF1 uses XZR for its base-only form.
+        base.into() // The caller validated whether this form allows XZR.
     } else if shift == 0 {
         format!("{base}, x{index}")
     } else {

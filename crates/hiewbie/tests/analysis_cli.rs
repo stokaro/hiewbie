@@ -400,6 +400,9 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
         0xa488_3fff,
         0xc560_a3c0,
         0xe57f_a3e0,
+        0xc460_4009,
+        0xe59f_3fff,
+        0x85a0_03ef,
     ]
     .into_iter()
     .flat_map(u32::to_le_bytes)
@@ -437,6 +440,9 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
             "FF3F88A4  ld1rqh { z31.h }, p7/z, [sp, #-128]",
             "C0A360C5  ldff1sw { z0.d }, p0/z, [x30, z0.d, lsl #2]",
             "E0A37FE5  st1w { z0.s }, p0, [z31.s, #124]",
+            "094060C4  prfw pstl1strm, p0, [x0, z0.d, sxtw #2]",
+            "FF3F9FE5  stnt1d { z31.d }, p7, [z31.d]",
+            "EF03A085  ldr p15, [sp, #-256, mul vl]",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }

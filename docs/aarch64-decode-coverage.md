@@ -44,9 +44,9 @@ and architecture-revision filtering remain separate work.
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
 | Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads and scatter stores | Gather prefetch, indexed fused operations, and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, and prefetch | Indexed fused operations and other forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
-| SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
+| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, and vector-base non-temporal gather and scatter | Other SVE2 families and later revisions remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
@@ -117,8 +117,32 @@ has 170 assembled forms and eight reserved words. Assemble column 3 with
 A comparison against LLVM objdump 23.1.6 matched all 996 in-scope words
 in a sweep of 2,304 words across the gather and scatter opcode spaces.
 The sweep varied memory size, addressing selectors, and six sets of
-register operands. Gather prefetch and SVE2 non-temporal transfers
-remain outside this coverage.
+register operands.
+
+## SVE prefetch, whole-register transfers, and SVE2 non-temporal memory
+
+`PRFB/H/W/D` cover contiguous scalar addressing with vector-length
+immediates or scalar indices, and gather addressing with vector indices
+or vector bases. The named prefetch operations show cache level, access
+type, and retention. Unnamed four-bit hints render as numbers.
+[Arm scalar-plus-immediate PRFB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3250) ·
+[Arm scalar-plus-vector PRFB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3254)
+
+Whole-register `LDR` and `STR` accept vector Z or predicate P registers.
+The split signed displacement covers −256 through 255 in the size of the
+selected register. SVE2 vector-base `LDNT1` and `STNT1` use an unscaled
+scalar offset, with base-only spelling for XZR. The signed loads widen
+to the selected vector lanes. The memory addresses depend on runtime
+registers.
+[Arm vector-plus-scalar LDNT1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3066)
+
+The [prefetch and non-temporal fixture](../tests/fixtures/aarch64-sve-prefetch-non-temporal.tsv)
+contains 122 assembled forms and ten reserved encodings. Assemble column 3
+with `llvm-mc -triple=aarch64-none-elf -mattr=+sve2 -show-encoding`.
+A comparison against LLVM objdump 23.1.6 matched all 8,878 instructions in
+a sweep of 16,032 distinct words spanning these opcode spaces, including
+the whole-register displacement range and all scalar-immediate prefetch
+displacements.
 
 ## Reproduce the corpus
 

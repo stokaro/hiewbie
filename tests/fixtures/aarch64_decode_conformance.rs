@@ -16,6 +16,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
+        .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -49,7 +50,11 @@ pub fn check_versioned_corpus() -> usize {
         assert_eq!(decoded.address_operand, None);
         if matches!(
             family,
-            "sve-predicated" | "sve-contiguous" | "sve-structure-replicate" | "sve-gather-scatter"
+            "sve-predicated"
+                | "sve-contiguous"
+                | "sve-structure-replicate"
+                | "sve-gather-scatter"
+                | "sve-prefetch-non-temporal"
         ) {
             for length in 1..4 {
                 let tail = decode_one(

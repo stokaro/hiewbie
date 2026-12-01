@@ -449,7 +449,10 @@ try {
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
     const sveFixture = join(directory, "sve-memory.bin");
-    const sveBytes = Buffer.from("FF431EA5FF437EE5FEF7E7A5FF3F88A4C0A360C5E0A37FE5", "hex");
+    const sveBytes = Buffer.from(
+        "FF431EA5FF437EE5FEF7E7A5FF3F88A4C0A360C5E0A37FE5" + "094060C4FF3F9FE5EF03A085",
+        "hex",
+    );
     await writeFile(sveFixture, sveBytes);
     await selectFile("#file", sveFixture);
     await poll("the SVE fixture", async () => (await text("#filename")) === "sve-memory.bin");
@@ -464,10 +467,13 @@ try {
             "ld1rqh { z31.h }, p7/z, [sp, #-128]",
             "ldff1sw { z0.d }, p0/z, [x30, z0.d, lsl #2]",
             "st1w { z0.s }, p0, [z31.s, #124]",
+            "prfw pstl1strm, p0, [x0, z0.d, sxtw #2]",
+            "stnt1d { z31.d }, p7, [z31.d]",
+            "ldr p15, [sp, #-256, mul vl]",
         ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(sveFixture), sveBytes);
-    console.log("PASS: Chromium decoded SVE contiguous, replicated, and gather/scatter memory instructions.");
+    console.log("PASS: Chromium decoded SVE and SVE2 scalable-vector memory instructions.");
 
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
