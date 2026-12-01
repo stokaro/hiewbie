@@ -231,9 +231,15 @@ and `05`. Switching from backward to forward at `0B` exhausted the query.
 Hiewbie's terminal uses the same restart rule: forward repeat starts after
 the full match, and backward repeat starts one byte before the match's first
 byte. With a block from `01` through `03`, registered forward Hex search
-found only `01`. On a forward miss, HIEW briefly displayed the file's last
-byte or the marked endpoint behind the alert, then restored the last result
-on dismissal. Hiewbie keeps the last view in place during the alert.
+found only `01`. On a completed miss, the title in both editors displays the
+last byte of the file or block for a forward scan and its first byte for a
+backward scan. At 80×25 the title has 18 filled cells forward and 18 empty
+cells backward. Text, Hex, and Decode keep their displayed rows under the
+alert. For the generated PE32+ image, both Hex and Decode display the mapped
+boundary `` .00000001`400011FF ``. F10 dismisses the alert and restores the
+earlier position in the title. In a separate
+Hex replay, repeating from a hit on the last byte went directly to the alert
+with the ordinary title and without a progress bar.
 
 Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
 moved from `03` to `04`, after which the saved `41` pattern still repeated to
@@ -442,7 +448,8 @@ Enter, and F2.
 A second 80×25 Windows console run used two independently generated files.
 In Hex, starting at offset 5 and moving backward to offset 3 displayed lengths
 1, 2, and 3 before the second `*` fixed the mark. The finalized mark kept its
-byte colors and removed the live counter. `[` and `]` moved to offsets 3 and
+bright yellow on magenta byte colors (DOS attribute `5Eh`) and removed the
+live counter. `[` and `]` moved to offsets 3 and
 5. The F2 write form accepted the path, offset, and translation-table choice
 in sequence. The raw export wrote bytes `00 01`. Appending a reversed mark
 of offsets 3–5 produced `00 01 03 04 05`.

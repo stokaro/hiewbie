@@ -2191,6 +2191,116 @@ fn literal_search_repeats_and_long_scan_can_be_canceled() {
 }
 
 #[test]
+fn search_miss_keeps_the_view_and_displays_its_scan_boundary() {
+    let fixture = vec![b'A'; 0x640];
+    let origin = FileOffset::new(0x100);
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        for (direction, scope, expected, filled) in [
+            (SearchDirection::Forward, None, 0x63F, '▓'),
+            (SearchDirection::Backward, None, 0, '░'),
+            (SearchDirection::Forward, Some(0x20..0x251), 0x250, '▓'),
+            (SearchDirection::Backward, Some(0x20..0x251), 0x20, '░'),
+        ] {
+            let mut ui = ui(&fixture);
+            ui.dispatch(Command::SetMode(mode));
+            ui.dispatch(Command::Goto(origin));
+            let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let original = terminal.backend().buffer().clone();
+
+            let mut request = SearchRequest::bytes(vec![b'Z']).unwrap();
+            request.direction = direction;
+            let scoped = scope.is_some();
+            request.scope =
+                scope.map(|range| FileOffset::new(range.start)..FileOffset::new(range.end));
+            ui.editor.start_search(request);
+            ui.advance_search();
+            assert!(
+                matches!(ui.dialog, Some(Dialog::SearchMiss(Some(offset))) if offset.get() == expected)
+            );
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let frame = terminal.backend().buffer();
+            assert_eq!(&frame.content[80..160], &original.content[80..160]);
+            assert_eq!(frame[(23, 0)].symbol(), if scoped { "B" } else { "F" });
+            let title: String = frame.content[..80]
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(title.ends_with(&format!("{expected:08X}│{}", filled.to_string().repeat(18))));
+            assert_eq!(
+                (frame[(65, 12)].fg, frame[(65, 12)].bg),
+                (Color::Cyan, Color::Black)
+            );
+            assert_eq!(frame[(2, 24)].fg, Color::Gray);
+
+            assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::Continue);
+            assert!(ui.dialog.is_none());
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let title: String = terminal.backend().buffer().content[..80]
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(title.contains("00000100│hiewbie"));
+            assert_eq!(ui.editor.cursor(), origin);
+            assert_eq!(bytes(&mut ui), fixture);
+
+            control(&mut ui, KeyCode::Char('r'));
+            assert!(
+                matches!(ui.dialog, Some(Dialog::SearchMiss(Some(offset))) if offset.get() == expected)
+            );
+        }
+    }
+}
+
+#[test]
+fn search_miss_projects_the_boundary_to_a_mapped_pe_address() {
+    let fixture = pe_fixture();
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(mode));
+        ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+        ui.editor
+            .start_search(SearchRequest::bytes(vec![0xa7; 5]).unwrap());
+        ui.advance_search();
+        let frame = screen(&mut ui, 100, 25);
+        assert!(
+            frame
+                .lines()
+                .next()
+                .unwrap()
+                .contains(".00000001`400011FF│")
+        );
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 100, 25);
+        assert!(
+            frame
+                .lines()
+                .next()
+                .unwrap()
+                .contains(".00000001`40001000│")
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    }
+}
+
+#[test]
+fn repeat_after_a_hit_at_eof_keeps_the_normal_title() {
+    let mut ui = ui(b"AAZ");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "5A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    control(&mut ui, KeyCode::Char('r'));
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(None))));
+    let miss = screen(&mut ui, 80, 25);
+    assert!(miss.contains("Target not found"));
+    assert!(miss.lines().next().unwrap().contains("00000002│hiewbie"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(2)));
+}
+
+#[test]
 fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
     let mut ui = ui(b"first\0second");
     ui.editor
@@ -2266,10 +2376,7 @@ fn native_search_skips_forward_overlaps_and_keeps_backward_overlaps() {
         }
         ui.key(repeat);
         ui.advance_search();
-        assert!(matches!(
-            ui.dialog,
-            Some(Dialog::SearchNotice("Target not found"))
-        ));
+        assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
         key(&mut ui, KeyCode::Esc);
 
         ui.key(reverse);
@@ -6083,10 +6190,7 @@ fn search_prefills_the_last_completed_pattern_without_changing_repeat() {
     type_text(&mut ui, "43");
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
-    assert!(matches!(
-        ui.dialog,
-        Some(Dialog::SearchNotice("Target not found"))
-    ));
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(7));
     assert!(matches!(&ui.dialog, Some(Dialog::Search(search)) if search.input() == "43 "));
@@ -6161,7 +6265,7 @@ fn search_history_only_remembers_accepted_queries() {
     type_text(&mut ui, "5A");
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
-    assert!(matches!(ui.dialog, Some(Dialog::SearchNotice(_))));
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::PageDown);
@@ -6323,7 +6427,7 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
         assert_eq!(ui.editor.cursor(), FileOffset::new(9));
         ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
         ui.advance_search();
-        assert!(matches!(ui.dialog, Some(Dialog::SearchNotice(_))));
+        assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
         assert_eq!(ui.editor.cursor(), FileOffset::new(9));
         assert_eq!(bytes(&mut ui), fixture);
         assert!(!ui.editor.document().is_dirty());
@@ -6761,9 +6865,9 @@ fn block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking() {
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    for column in [16, 17, 19, 20, 22, 23, 63, 64, 65] {
+    for column in [16, 17, 18, 19, 20, 21, 22, 23, 24, 63, 64, 65] {
         let cell = &buffer[(column, 1)];
-        assert_eq!(cell.fg, Color::Yellow, "column {column}");
+        assert_eq!(cell.fg, Color::LightYellow, "column {column}");
         assert_eq!(cell.bg, Color::Magenta, "column {column}");
     }
     let frame = screen(&mut ui, 80, 25);

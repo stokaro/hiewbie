@@ -1013,7 +1013,7 @@ impl<S: ByteSource> Ui<S> {
             SearchRepeat::NoQuery => self.notice("No previous search; F7/Ctrl+F opens search"),
             SearchRepeat::Exhausted => {
                 self.hint("No further match; search does not wrap");
-                self.dialog = Some(Dialog::SearchNotice("Target not found"));
+                self.dialog = Some(Dialog::SearchMiss(self.editor.search_miss_boundary()));
             }
         }
     }
@@ -1095,8 +1095,10 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(if references {
                     self.scan_position = self.editor.reference_scan_position();
                     Dialog::ReferenceMiss
-                } else {
+                } else if different_byte {
                     Dialog::SearchNotice("Target not found")
+                } else {
+                    Dialog::SearchMiss(self.editor.search_miss_boundary())
                 });
             }
             Ok(None) => {}

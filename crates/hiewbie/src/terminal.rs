@@ -1060,6 +1060,7 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
+    SearchMiss(Option<FileOffset>),
     ReferenceMiss,
     BlockWrite(BlockWrite),
     BlockRead(BlockRead),
@@ -2731,6 +2732,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
+            Dialog::SearchMiss(_) => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 self.hint("Dialog canceled");
                 UiAction::Continue

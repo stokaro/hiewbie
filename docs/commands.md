@@ -1029,8 +1029,9 @@ The direct UTF-16 profiles remain available for Unicode rendering.
 
 An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
-the executable. XLT output bytes use the CP437 console mapping. Invalid table
-files report an error when opening F8, with the built-in choices still
+the executable. XLT output bytes use the CP437 console mapping by default.
+On Windows, a console using CP866 selects the CP866 glyph mapping instead.
+Invalid table files report an error when opening F8, with the built-in choices still
 available. The input and case maps are used by the Text [search](#search)
 dialog and by encoded character entry. The output maps are also available in
 the F2 block export chooser.
@@ -1115,11 +1116,15 @@ repeat starts one byte before the start of the last hit and can find overlapping
 matches. Cursor movement and F5 Goto preserve that point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
 the saved direction and scope. Cancellation preserves the previous completed
-query and resume point. Searches stop at the
-boundary without wrapping. Search shows an offset and a processing panel while
-pending. A miss opens an alert and leaves the query exhausted until reset.
-Enter or Esc dismisses the alert. Esc during a scan cancels it and opens an
-acknowledgment. Dismissing it leaves the original cursor and selection intact.
+query and resume point. Searches stop at the boundary without wrapping.
+Search shows an offset and a processing panel while pending. A completed
+pattern scan with no match displays the inclusive file or block boundary in
+the title above the unchanged view. The bar is full for a forward miss and
+empty for a backward miss. A repeat that starts beyond the boundary goes
+straight to the alert with the ordinary title. Any key dismisses the alert
+and restores the title without moving the cursor. Esc during a scan cancels
+it and opens an acknowledgment. Dismissing it leaves the cursor and selection
+intact.
 Following an edit, repeat keeps the request and starts from the current cursor.
 The last accepted match uses blue text on a gray background in Text, both Hex
 columns, and the Decode byte column. It covers the matched byte range,

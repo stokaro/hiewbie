@@ -1881,6 +1881,29 @@ def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = Fa
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def search_miss_boundary(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "search-miss.bin"
+    original = b"A" * 0x640
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "search miss title and viewport restoration",
+                    editor_options=("--mode", "hex", "--offset", "100")) as session:
+        session.send(F7 + b"5A\r", "Scan forward for a missing byte", expect_output=b"Target not found")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"0000063F" not in session.output[before:] or b"00000000:" not in session.output[before:]:
+            session.fail("the completed scan did not show its boundary over the original Hex rows")
+        session.send(F10, "Dismiss the alert without quitting")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000100" not in session.output[before:] or b"Target not found" in session.output[before:]:
+            session.fail("dismissing the alert did not restore the title")
+        session.send(F10, "Exit the document", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
 def encoded_text_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "encoded-search.bin"
@@ -3770,6 +3793,33 @@ def encoded_block_export(binary: Path, directory: Path, *, record: bool = False)
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def malformed_text_block_export(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for profile, original in (
+        ("utf8", b"prefix\xf0\x9f\r\nNUL\0end\xc3"),
+        ("utf16", b"\xff\xfeA\x00\x00\xd8\x00\x00Z\x00\xa5"),
+    ):
+        path = directory / f"{profile}.bin"
+        path.write_bytes(original)
+        mtime_ns = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"raw export of malformed {profile} Text", read_only=True,
+                        editor_options=("--mode", "hex")) as session:
+            session.send(b"*" + RIGHT * (len(original) - 1) + b"*", "Mark every source byte")
+            session.send(F4 + F1, "Open the marked file in Text")
+            if profile == "utf8":
+                session.send(F8 + b"\x1b[4~\r", "Select Utf-8 with raw byte fallback")
+            session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+            output = directory / f"{profile}.raw"
+            session.send(output.name.encode() + b"\r\r", "Choose the raw export destination",
+                         expect_output=b"As Is")
+            session.send(b"\r", "Export the marked bytes As Is", commit_path=output)
+            if output.read_bytes() != original:
+                session.fail("raw Text export changed malformed bytes or NULs")
+            session.send(F10, "Exit the read-only view", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime_ns)
+
+
 def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "strings.bin"
@@ -4644,7 +4694,9 @@ def main() -> int:
             encoded_text_search(binary, root / "encoded-search")
             print("PASS: UTF-16 source encoding, odd alignment, field conversion, and retained repeat")
             reverse_and_other_search(binary, root / "search-direction-other")
+            search_miss_boundary(binary, root / "search-miss-boundary")
             print("PASS: Alt+F7 reverses pattern repeat and Ctrl+F7 preserves its continuation")
+            print("PASS: a search miss shows its boundary and dismisses without moving the viewport")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             cancel_large_block_edits(binary, root / "block-edit-cancel")
@@ -4703,6 +4755,8 @@ def main() -> int:
             print("PASS: Strings inherits Text encoding and absolute alignment with exact source navigation")
             encoded_block_export(binary, root / "encoded-block-export")
             print("PASS: explicit UTF-8 block export from Text preserves the exact source bytes")
+            malformed_text_block_export(binary, root / "malformed-text-block-export")
+            print("PASS: raw Text export preserves malformed UTF-8 and UTF-16, NULs, and source timestamps")
             cancel_sparse_scans(binary, root / "scan-cancel")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")

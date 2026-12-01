@@ -543,6 +543,31 @@ impl SearchSession {
         self.direction
     }
 
+    pub(crate) fn uses_block(&self) -> bool {
+        self.pending
+            .as_ref()
+            .map(|(request, ..)| request)
+            .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
+            .or_else(|| self.completed.as_ref().map(|search| &search.request))
+            .is_some_and(|request| request.scope.is_some())
+    }
+
+    pub(crate) fn miss_boundary(&self, generation: u64, len: u64) -> Option<FileOffset> {
+        let search = self.completed.as_ref()?;
+        if search.generation != generation || !matches!(search.resume, SearchResume::Exhausted(_)) {
+            return None;
+        }
+        let (first, end) = search.request.scope.as_ref().map_or((0, len), |range| {
+            (range.start.get(), range.end.get().min(len))
+        });
+        (first < end).then(|| {
+            FileOffset::new(match search.request.direction {
+                SearchDirection::Forward => end - 1,
+                SearchDirection::Backward => first,
+            })
+        })
+    }
+
     pub(crate) fn reverse(&mut self, cursor: FileOffset, generation: u64) -> SearchDirection {
         self.direction = self.direction.reversed();
         if let Some(completed) = &mut self.completed {

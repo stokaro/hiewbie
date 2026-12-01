@@ -845,6 +845,19 @@ impl<S: ByteSource> Editor<S> {
         self.search.direction()
     }
 
+    /// Whether the active or saved query uses marked block scope.
+    #[must_use]
+    pub fn search_uses_block(&self) -> bool {
+        self.search.uses_block()
+    }
+
+    /// Last reachable byte in the direction of an accepted miss for this revision.
+    #[must_use]
+    pub fn search_miss_boundary(&self) -> Option<FileOffset> {
+        self.search
+            .miss_boundary(self.document.generation(), self.document.len())
+    }
+
     pub fn reverse_search_direction(&mut self) -> SearchDirection {
         self.search.reverse(self.cursor, self.document.generation())
     }

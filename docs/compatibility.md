@@ -270,6 +270,8 @@ each capability requires independent fixtures and acceptance evidence.
   origin, while Ctrl+Home and Ctrl+End restart repeat from the edge in its
   saved direction. A confirmed F7 query starts its own scan. An explicitly
   scoped request remains bounded by its captured block after a reset [S12].
+  The native miss alert shows the scanned boundary and retains the original
+  viewport. Dismissing it restores the ordinary title and cursor position.
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.

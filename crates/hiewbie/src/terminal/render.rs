@@ -22,7 +22,7 @@ use super::{
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
 pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
-pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
+pub(super) const MARK: Style = Style::new().fg(Color::LightYellow).bg(Color::Magenta);
 pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
@@ -374,10 +374,17 @@ impl<S: ByteSource> Ui<S> {
         let title = row(area, 0);
         let reference_miss = matches!(self.dialog, Some(Dialog::ReferenceMiss));
         let reference_scan = self.editor.is_searching_references() || reference_miss;
-        let show_progress = self.editor.is_searching() || reference_scan;
+        let boundary = match self.dialog {
+            Some(Dialog::SearchMiss(boundary)) => boundary,
+            _ => None,
+        };
+        let show_progress = self.editor.is_searching() || reference_scan || boundary.is_some();
+        let next = boundary
+            .or(self.scan_position)
+            .unwrap_or(self.editor.cursor())
+            .get();
         if hex || text {
-            let scan =
-                show_progress.then(|| self.scan_position.unwrap_or(self.editor.cursor()).get());
+            let scan = show_progress.then_some(next);
             if hex {
                 self.render_hex_title(frame, title, scan);
             } else {
@@ -386,11 +393,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if show_progress {
             let width = (area.width / 3).min(18);
-            let next = self.scan_position.unwrap_or(self.editor.cursor()).get();
             let address = format!("{next:08X}│");
             let address_width = (address.chars().count() as u16).min(area.width - width);
             let title_width = area.width - width - address_width;
-            if code && reference_scan {
+            if code {
                 self.render_code_title(frame, title, Some(next));
             } else if !hex && !text {
                 frame.render_widget(
@@ -405,6 +411,11 @@ impl<S: ByteSource> Ui<S> {
             let len = self.editor.document().len().max(1);
             let filled = if reference_miss {
                 usize::from(width)
+            } else if boundary.is_some() {
+                match self.editor.search_direction() {
+                    SearchDirection::Forward => usize::from(width),
+                    SearchDirection::Backward => 0,
+                }
             } else {
                 (u128::from(next.min(len)) * u128::from(width) / u128::from(len)) as usize
             };
@@ -726,6 +737,7 @@ impl<S: ByteSource> Ui<S> {
                 &self.fill_history,
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
+            Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => {
                 input.render(frame, area, &self.integer_value_histories)
@@ -1116,6 +1128,10 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
             _ => {}
+        }
+        if matches!(self.dialog, Some(Dialog::SearchMiss(_))) {
+            render_function_slot_colors(frame, area, &[""; 10], &[], true, None);
+            return;
         }
         let labels = if self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -1805,7 +1821,16 @@ pub(super) fn render_edit_field(
 }
 
 pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &str) {
-    let content = dialog_surface(frame, area, 48, 5, "", ERROR_PANEL);
+    let content = draw_dialog(
+        frame,
+        area,
+        48,
+        5,
+        Line::default(),
+        ERROR_PANEL,
+        DialogFrame::LowerCenterDimShadow,
+    )
+    .content;
     let offset = content.height.saturating_sub(1) / 2;
     frame.render_widget(
         Paragraph::new(message).centered().style(ERROR_PANEL),

@@ -232,11 +232,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_hex_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
-        let (address, mapped) = if scan.is_some() {
-            (self.editor.display_base().apply(cursor.get()), false)
-        } else {
-            self.editor.presentation_address(cursor)
-        };
+        let (address, mapped) = self.editor.presentation_address(cursor);
         let wide = format == Some(BinaryFormat::Pe64)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
@@ -271,8 +267,7 @@ impl<S: ByteSource> Ui<S> {
             .horizontal()
             .map_or_else(String::new, |column| column.to_string());
         let base = self.editor.display_base();
-        if scan.is_none()
-            && let Some(image) = self.editor.executable()
+        if let Some(image) = self.editor.executable()
             && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
         {
             let format = if image.format == BinaryFormat::Pe64 {
@@ -351,13 +346,18 @@ impl<S: ByteSource> Ui<S> {
         context: &str,
     ) {
         let inserting_in_view = self.editor.is_inserting() && !self.editor.is_editing();
+        let scope = if self.editor.search_uses_block() {
+            'B'
+        } else {
+            'F'
+        };
         let access = match (self.file_access, inserting_in_view) {
-            (FileAccess::Read, true) => "FRI",
-            (FileAccess::Write, true) => "FWI",
-            (FileAccess::Updated, true) => "FUI",
-            (FileAccess::Read, false) => "FRO",
-            (FileAccess::Write, false) => "FWO",
-            (FileAccess::Updated, false) => "FUO",
+            (FileAccess::Read, true) => "RI",
+            (FileAccess::Write, true) => "WI",
+            (FileAccess::Updated, true) => "UI",
+            (FileAccess::Read, false) => "RO",
+            (FileAccess::Write, false) => "WO",
+            (FileAccess::Updated, false) => "UO",
         };
         let bookmarks: String;
         let state = if self.reopen_required {
@@ -383,7 +383,7 @@ impl<S: ByteSource> Ui<S> {
             &bookmarks
         };
         if area.width < 63 {
-            let title = format!(" {address} {access} {state} {context}");
+            let title = format!(" {address} {scope}{access} {state} {context}");
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;
@@ -393,7 +393,7 @@ impl<S: ByteSource> Ui<S> {
                 hiewbie_core::SearchDirection::Forward => '↓',
                 hiewbie_core::SearchDirection::Backward => '↑',
             };
-            let status = format!("{direction}{access} {state}{detail}│{caption:<18}");
+            let status = format!("{direction}{scope}{access} {state}{detail}│{caption:<18}");
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
                 Paragraph::new(status).style(render::PANEL),
@@ -520,11 +520,15 @@ impl<S: ByteSource> Ui<S> {
                     byte_style(editing, current, modified, block, position)
                 };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
-                // Changes color the byte's following separator. Viewing
-                // selection covers exactly the two digits and the glyph.
+                // Changes and block marks include each byte's separator.
+                // The cursor and search highlight cover the digits and glyph.
                 spans.push(Span::styled(
                     delimiter,
-                    if modified { style } else { BYTE_BODY },
+                    if modified || style == render::MARK {
+                        style
+                    } else {
+                        BYTE_BODY
+                    },
                 ));
                 characters.push(Span::styled(pc_glyph(shown).to_string(), style));
             } else {
