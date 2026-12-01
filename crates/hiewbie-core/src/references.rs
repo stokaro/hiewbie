@@ -208,6 +208,7 @@ pub(crate) struct ReferenceScan {
     endian: Endian,
     interpretation: Interpretation,
     generation: u64,
+    reference_revision: u64,
     next: FileOffset,
     end: u64,
     bytewise: bool,
@@ -309,6 +310,7 @@ impl ReferenceScan {
             endian: context.endian,
             interpretation: analysis.interpretation,
             generation,
+            reference_revision: analysis.reference_revision,
             next,
             end,
             bytewise,
@@ -359,7 +361,10 @@ impl ReferenceScan {
 
     pub(crate) fn is_current(&self, analysis: &Analysis, generation: u64) -> bool {
         let context = analysis.context();
-        self.generation == generation
+        generation != u64::MAX
+            && self.generation == generation
+            && self.reference_revision != u64::MAX
+            && self.reference_revision == analysis.reference_revision
             && self.interpretation == analysis.interpretation
             && self.endian == context.endian
             && context

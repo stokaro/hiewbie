@@ -135,6 +135,8 @@ impl ArmMappingWindow {
 #[derive(Debug, Default)]
 pub(crate) struct Analysis {
     pub interpretation: Interpretation,
+    /// Retires reference results even when earlier settings are restored.
+    pub(crate) reference_revision: u64,
     pub hiew_x86: bool,
     pub jump_table: JumpTable,
     /// A navigation hint from parsed symbols, below an explicit user override.
@@ -153,6 +155,23 @@ pub(crate) struct Analysis {
 }
 
 impl Analysis {
+    pub(crate) fn reference_context(&self) -> (Interpretation, Option<DecodeMode>) {
+        (
+            self.interpretation,
+            self.symbol_mode
+                .filter(|_| self.interpretation.mode.is_none()),
+        )
+    }
+
+    pub(crate) fn note_reference_context_change(
+        &mut self,
+        previous: (Interpretation, Option<DecodeMode>),
+    ) {
+        if self.reference_context() != previous {
+            self.reference_revision = self.reference_revision.saturating_add(1);
+        }
+    }
+
     pub fn instruction_profile(&self, mode: DecodeMode) -> InstructionProfile {
         InstructionProfile {
             mode,
@@ -719,12 +738,9 @@ impl Analysis {
         self.interpretation.slice = Some(index);
         self.interpretation.raw = false;
         self.interpretation.base = None;
-        self.symbol_mode = None;
+        self.invalidate();
         self.executable = Some(image);
-        self.problem = None;
-        self.clear_symbols();
         self.generation = Some(document.generation());
-        self.reset_code_window();
         Ok(offset)
     }
 
@@ -921,11 +937,13 @@ impl Analysis {
                 instruction.length = length;
                 instruction.bytes[..length].fill(first);
             }
+            let raw_x86_slot = mode == DecodeMode::X86_64 && self.interpretation.base.is_some();
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some()
                         || mode == DecodeMode::Aarch64
-                        || (!mode.is_x86() && matches!(operand, AddressOperand::Indirect { .. })))
+                        || ((!mode.is_x86() || raw_x86_slot)
+                            && matches!(operand, AddressOperand::Indirect { .. })))
                     && self
                         .operand_offset(operand.address(), document.len())
                         .is_ok()

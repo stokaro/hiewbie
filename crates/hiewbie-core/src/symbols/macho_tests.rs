@@ -1012,6 +1012,79 @@ fn macho_relocation_references_distinguish_slots_records_and_encoded_targets() {
 }
 
 #[test]
+fn fat_reference_scan_reloads_dyld_metadata_after_switching_slices() {
+    use dyld_fixture as f;
+
+    let members = [
+        (0x0100_0007, 3, f::classic(), f::SLOT + 24, f::REBASE + 4),
+        (7, 0, f::modern(3), f::SLOT + 4, f::SLOT + 4),
+    ];
+    let mut bytes = vec![0; 0x3000];
+    let big = Endian::Big;
+    put32(&mut bytes, 0, 0xcafe_babe, big);
+    put32(&mut bytes, 4, members.len() as u32, big);
+    for (index, (cpu, subtype, member, ..)) in members.iter().enumerate() {
+        let entry = 8 + index * 20;
+        let start = 0x1000 * (index + 1);
+        put32(&mut bytes, entry, *cpu, big);
+        put32(&mut bytes, entry + 4, *subtype, big);
+        put32(&mut bytes, entry + 8, start as u32, big);
+        put32(&mut bytes, entry + 12, member.len() as u32, big);
+        put32(&mut bytes, entry + 16, 12, big);
+        bytes[start..start + member.len()].copy_from_slice(member);
+    }
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    for index in [0, 1, 0] {
+        let (_, _, member, slot, record) = &members[index];
+        let start = 0x1000 * (index + 1);
+        let target = FileOffset::new((start + f::CODE) as u64);
+        let slot_offset = FileOffset::new((start + slot) as u64);
+        let width = if index == 0 { 8 } else { 4 };
+        editor.dispatch(Command::SelectSlice(index)).unwrap();
+        assert!(editor.reference_list().is_none());
+        assert!(editor.reference_hit().is_none());
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(slot_offset)
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset, slot_offset);
+        assert_eq!(hit.record.offset, FileOffset::new((start + record) as u64));
+        assert_eq!(hit.bytes(), &member[*slot..slot + width]);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), target);
+
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..4 {
+            if editor.step_reference_list(4096).unwrap() != crate::ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), crate::ReferenceListProgress::Complete);
+        let hits = list.hits();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source.offset, slot_offset);
+        assert_eq!(hits[0].bytes(), &member[*slot..slot + width]);
+        assert_eq!(editor.cursor(), target);
+    }
+
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    assert!(editor.reference_list().is_none());
+    assert!(editor.dispatch(Command::FollowReferenceHit(0)).is_err());
+    assert_eq!(editor.cursor().get(), 0x1000);
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+}
+
+#[test]
 fn ambiguous_and_incomplete_macho_relocations_do_not_publish_a_guessed_target() {
     use dyld_fixture as f;
     let mut conflicting = f::classic();
@@ -1215,6 +1288,29 @@ fn code_does_not_dereference_a_lazy_slot_into_a_stub_helper() {
     assert_eq!(editor.cursor().get(), (f::BIND + 16) as u64);
     editor.dispatch(Command::GotoSymbol(import)).unwrap();
     assert_eq!(editor.cursor().get(), f::SLOT as u64);
+}
+
+#[test]
+fn macho_loader_branch_requires_the_entire_slot_to_have_file_bytes() {
+    use dyld_fixture as f;
+    let mut bytes = f::modern(6);
+    f::put64(&mut bytes, 32 + 48, f::SLOT as u64 + 4);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    let origin = FileOffset::new(f::CODE as u64);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::Goto(origin)).unwrap();
+    let row = editor.code_rows(1).unwrap().remove(0);
+    let label = row.branch_number.unwrap();
+    let history = editor.navigation_order();
+    for command in [Command::OpenBranchSlot(label), Command::FollowBranch(label)] {
+        let error = editor.dispatch(command).unwrap_err();
+        assert!(error.to_string().contains("zero-fill"), "{error}");
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+        assert_eq!(editor.navigation_order(), history);
+    }
 }
 
 #[test]

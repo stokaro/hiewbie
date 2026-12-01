@@ -148,27 +148,81 @@ fn hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries() {
 
 #[test]
 fn a_ready_reference_hit_is_not_published_after_changing_decode_profile() {
-    let mut editor = editor(vec![0x90, 0xeb, 0xfd, 0xcc]);
+    for restore_profile in [false, true] {
+        let mut editor = editor(vec![0x90, 0xeb, 0xfd, 0xcc]);
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            editor.scan_search(64).unwrap(),
+            Some(SearchProgress::Found(FileOffset::new(1)))
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+            .unwrap();
+        if restore_profile {
+            editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+        }
+        assert!(matches!(
+            editor.accept_search_result(),
+            Err(Error::Analysis(_))
+        ));
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        assert!(!editor.is_searching());
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::None
+        );
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 64),
+            SearchProgress::Found(FileOffset::new(1))
+        );
+    }
+}
+
+#[test]
+fn canceling_a_reference_scan_does_not_publish_or_advance_its_resume_point() {
+    let mut bytes = vec![0x90; 16];
+    bytes[4..6].copy_from_slice(&[0xeb, 0xfa]); // EB -6 from address 6 to 0.
+    bytes[8..10].copy_from_slice(&[0xeb, 0xf6]); // EB -10 from address 10 to 0.
+    let mut editor = editor(bytes);
     editor.dispatch(Command::FindReferences).unwrap();
-    assert_eq!(
-        editor.scan_search(64).unwrap(),
-        Some(SearchProgress::Found(FileOffset::new(1)))
-    );
-    assert_eq!(editor.cursor(), FileOffset::new(0));
-    assert_eq!(editor.mode(), ViewMode::Hex);
-    editor
-        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
-        .unwrap();
     assert!(matches!(
-        editor.accept_search_result(),
-        Err(Error::Analysis(_))
+        editor.scan_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
     ));
+    editor.cancel_search();
+    assert_eq!(editor.accept_search_result().unwrap(), None);
     assert_eq!(editor.cursor(), FileOffset::new(0));
     assert_eq!(editor.mode(), ViewMode::Hex);
-    assert!(!editor.is_searching());
+    assert!(editor.reference_hit().is_none());
     assert_eq!(
         editor.dispatch(Command::ReturnNavigation).unwrap(),
         Effect::None
+    );
+
+    editor.dispatch(Command::FindReferences).unwrap();
+    let first = FileOffset::new(4);
+    let second = FileOffset::new(8);
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::Found(first)
+    );
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        editor.scan_search(64).unwrap(),
+        Some(SearchProgress::Found(second))
+    );
+    editor.cancel_search();
+    assert_eq!(editor.accept_search_result().unwrap(), None);
+    assert_eq!(editor.cursor(), first);
+    assert_eq!(editor.reference_hit().unwrap().source.offset, first);
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::Found(second)
     );
 }
 
@@ -520,6 +574,77 @@ fn mapped_operands_follow_data_and_checked_pointer_contents_separately() {
     assert!(rows[0].instruction.address_operand.is_some());
     assert!(rows.iter().all(|row| row.operand.is_none()));
     assert!(rows.iter().all(|row| row.branch_number.is_none()));
+}
+
+#[test]
+fn explicit_raw_x86_64_base_links_a_checked_indirect_slot_and_destination() {
+    let base = 0x1_0000_0000;
+    let mut bytes = vec![0x90; 0x28];
+    bytes[4..10].copy_from_slice(&[0xff, 0x15, 6, 0, 0, 0]); // call [RIP + 6]
+    put64(&mut bytes, 0x10, base + 0x20);
+    bytes[0x20] = 0xc3;
+    let mut editor = raw(bytes.clone(), DecodeMode::X86_64);
+    let source = FileOffset::new(4);
+    let slot = FileOffset::new(0x10);
+    let target = FileOffset::new(0x20);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(source)).unwrap();
+    assert!(editor.code_rows(1).unwrap()[0].branch_number.is_none());
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+        .unwrap();
+    let origin = BookmarkViewport {
+        top: FileOffset::new(2),
+        column: 0,
+    };
+    editor.set_navigation_viewport(origin);
+    let rows = editor.code_viewport(origin.top, 3).unwrap();
+    let row = rows.iter().find(|row| row.offset == source).unwrap();
+    assert_eq!(
+        row.operand,
+        Some(AddressOperand::Indirect {
+            slot: VirtualAddress::new(base + 0x10),
+            width: 8,
+        })
+    );
+    assert_eq!(row.indirect_target, Some(VirtualAddress::new(base + 0x20)));
+    assert_eq!(row.branch_number, Some(1));
+    assert_eq!(
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+        Effect::PositionViewport(slot)
+    );
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), source);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::None
+    );
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(
+        editor.dispatch(Command::ReturnBranch).unwrap(),
+        Effect::RestoreNavigation(origin)
+    );
+    assert_eq!(editor.cursor(), source);
+    assert_eq!(editor.decode_context().base.get(), base);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_64));
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let history = editor.navigation_order();
+    editor
+        .document_mut()
+        .overwrite(slot, &(base + bytes.len() as u64).to_le_bytes())
+        .unwrap();
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor(), source);
+    assert_eq!(editor.navigation_order(), history);
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::None
+    );
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.document().source().as_slice(), &bytes);
 }
 
 #[test]
