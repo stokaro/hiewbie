@@ -78,7 +78,7 @@ pub(super) enum Bar {
     Compact,
     TwelveSlots,
     Wide,
-    Encoding,
+    WideWithGrayInactive,
 }
 
 pub(super) fn render<Action>(
@@ -106,7 +106,7 @@ pub(super) fn render<Action>(
         Bar::Compact => render_function_slots(frame, area, &labels[..10], disabled),
         Bar::TwelveSlots => render_function_slots(frame, area, &labels, disabled),
         Bar::Wide => render_full_function_bar(frame, area, &labels, disabled),
-        Bar::Encoding => render_wide_function_bar(frame, area, &labels, disabled, true),
+        Bar::WideWithGrayInactive => render_wide_function_bar(frame, area, &labels, disabled, true),
     }
 }
 

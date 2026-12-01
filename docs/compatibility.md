@@ -258,7 +258,9 @@ each capability requires independent fixtures and acceptance evidence.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. Arbitrary Unicode folding is a separate capability [S12].
+  for repeat. In Text with Unicode OEM selected, use a single `Unic:` field,
+  case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
+  Unicode folding is a separate capability [S12].
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.
   The block scope includes both selected endpoint bytes and accepts matches
   that fit entirely inside the range. F4 can select Block before a mark

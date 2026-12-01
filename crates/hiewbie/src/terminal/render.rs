@@ -1104,7 +1104,12 @@ impl<S: ByteSource> Ui<S> {
                         self.editor.last_search_hit().is_some(),
                         self.search_assembly_available(),
                     );
-                    modal_keys::render(frame, area, &bindings, Bar::TwelveSlots);
+                    let style = if search.is_legacy_unicode() {
+                        Bar::WideWithGrayInactive
+                    } else {
+                        Bar::TwelveSlots
+                    };
+                    modal_keys::render(frame, area, &bindings, style);
                 } else {
                     render_function_slots(frame, area, &[""; 12], &[]);
                 }
@@ -1462,7 +1467,7 @@ pub(super) fn text_table_surface<'a>(
 enum DialogFrame<'a> {
     Default,
     LowerCenter,
-    Base,
+    LowerCenterCyanShadow,
     BottomTitle,
     FilePrompt,
     WithoutClose,
@@ -1498,7 +1503,7 @@ pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> Dia
         12,
         Line::from(" Base ").centered(),
         HEADER,
-        DialogFrame::Base,
+        DialogFrame::LowerCenterCyanShadow,
     )
 }
 
@@ -1514,8 +1519,10 @@ fn draw_dialog<'a>(
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let mut surface = popup(area, width, height.min(available.height));
     // The mode and Search frames use the middle screen row as their anchor.
-    if matches!(frame_style, DialogFrame::LowerCenter | DialogFrame::Base)
-        && !(area.height - surface.height).is_multiple_of(2)
+    if matches!(
+        frame_style,
+        DialogFrame::LowerCenter | DialogFrame::LowerCenterCyanShadow
+    ) && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
         surface.y += 1;
@@ -1544,14 +1551,14 @@ fn draw_dialog_at<'a>(
             | DialogFrame::TextTable
             | DialogFrame::ByteChart(_)
             | DialogFrame::FilePrompt
-            | DialogFrame::Base
+            | DialogFrame::LowerCenterCyanShadow
     ) {
         frame.render_widget(Clear, shadow);
     }
     let shadow_style = Style::new().bg(Color::Black);
     let shadow_style = if matches!(
         frame_style,
-        DialogFrame::TextTable | DialogFrame::Base | DialogFrame::FilePrompt
+        DialogFrame::TextTable | DialogFrame::LowerCenterCyanShadow | DialogFrame::FilePrompt
     ) {
         shadow_style.fg(Color::Cyan)
     } else {
@@ -1582,7 +1589,7 @@ fn draw_dialog_at<'a>(
                     DialogFrame::TintedShadow
                         | DialogFrame::TextTable
                         | DialogFrame::LowerCenter
-                        | DialogFrame::Base
+                        | DialogFrame::LowerCenterCyanShadow
                 ))
         {
             2
@@ -1781,29 +1788,42 @@ fn render_search(
         let alignment = search.alignment_label();
         format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
     };
+    let unicode = search.is_legacy_unicode();
     let content = draw_dialog(
         frame,
         area,
         75,
-        7,
+        if unicode { 5 } else { 7 },
         title.into(),
         panel,
-        DialogFrame::LowerCenter,
+        if unicode {
+            DialogFrame::LowerCenterCyanShadow
+        } else {
+            DialogFrame::LowerCenter
+        },
     )
     .content;
 
-    let mut alternate = search
-        .alternate_input()
-        .unwrap_or_else(|_| "<unavailable>".into());
-    if search.field == SearchField::Text && !alternate.is_empty() {
-        alternate.push(' ');
+    let mut alternate = String::new();
+    if !unicode {
+        alternate = search
+            .alternate_input()
+            .unwrap_or_else(|_| "<unavailable>".into());
+        if search.field == SearchField::Text && !alternate.is_empty() {
+            alternate.push(' ');
+        }
     }
     let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };
-    for (index, field, label) in [
-        (0, SearchField::Text, " ASCII: "),
-        (hex_row, SearchField::Hex, "   Hex: "),
-    ] {
+    let fields: &[_] = if unicode {
+        &[(0, SearchField::Text, "  Unic: ")]
+    } else {
+        &[
+            (0, SearchField::Text, " ASCII: "),
+            (hex_row, SearchField::Hex, "   Hex: "),
+        ]
+    };
+    for &(index, field, label) in fields {
         if index >= content.height {
             break;
         }
@@ -1876,8 +1896,14 @@ fn render_search(
         return;
     }
 
-    if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {
-        frame.render_widget(Paragraph::new(error).style(panel), row(content, 1));
+    if let Some(error) = search.error.as_deref() {
+        let row_index = if unicode { 2 } else { 1 };
+        let status = row(content, row_index);
+        if (!unicode && content.height >= 3)
+            || (unicode && status.y < area.bottom().saturating_sub(1))
+        {
+            frame.render_widget(Paragraph::new(error).style(panel), status);
+        }
     }
 }
 

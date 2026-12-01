@@ -118,6 +118,10 @@ impl TextEncoding {
         self.selection
     }
 
+    pub(super) fn uses_legacy_unicode(&self) -> bool {
+        self.selection.index == LEGACY_UNICODE
+    }
+
     pub(super) fn select(&mut self, selection: EncodingSelection) {
         self.selection = EncodingSelection {
             index: selection.index.min(self.count() - 1),
@@ -708,15 +712,15 @@ impl<S: ByteSource> Ui<S> {
         picker: &EncodingPicker,
     ) {
         if picker.code_page.is_some() || picker.help.is_some() {
-            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::Encoding);
+            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::WideWithGrayInactive);
         } else if picker.chart.is_some() {
-            modal_keys::render(frame, area, CHART_KEYS, Bar::Encoding);
+            modal_keys::render(frame, area, CHART_KEYS, Bar::WideWithGrayInactive);
         } else {
             modal_keys::render(
                 frame,
                 area,
                 &self.text_encoding_functions(picker),
-                Bar::Encoding,
+                Bar::WideWithGrayInactive,
             );
         }
     }

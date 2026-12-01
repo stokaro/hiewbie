@@ -6021,6 +6021,129 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
 }
 
 #[test]
+fn unicode_oem_search_uses_the_registered_field_and_keys() {
+    let fixture = b"\xff\xfeA\0\xbbA\0\xbba\0\xbba\0";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for code in [KeyCode::F(8), KeyCode::Down, KeyCode::Enter, KeyCode::F(7)] {
+        key(&mut ui, code);
+    }
+    assert!(ui.text.encoding.uses_legacy_unicode());
+
+    for (width, height, left, top) in [(80, 25, 2, 10), (100, 30, 12, 13), (140, 35, 32, 15)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal
+            .backend_mut()
+            .assert_cursor_position((left + 11, top + 2));
+        let cells = terminal.backend().buffer();
+        assert_eq!(cells[(left + 2, top + 1)].symbol(), "╔");
+        assert_eq!(cells[(left + 72, top)].symbol(), "[");
+        assert_eq!(cells[(left + 74, top)].symbol(), "]");
+        assert_eq!(cells[(left + 11, top + 2)].bg, Color::Cyan);
+        assert_eq!(cells[(left + 30, top + 2)].fg, Color::White);
+        assert_eq!(cells[(left + 30, top + 2)].symbol(), "░");
+        assert_eq!(cells[(left + 31, top + 2)].bg, Color::Gray);
+        assert_eq!(cells[(left + 11, top + 5)].bg, Color::Black);
+        assert_eq!(cells[(left + 11, top + 5)].fg, Color::Cyan);
+        let footer = &cells.content[usize::from(width) * usize::from(height - 1)..];
+        let asm = footer
+            .windows(3)
+            .find(|cells| {
+                cells[0].symbol() == "A" && cells[1].symbol() == "s" && cells[2].symbol() == "m"
+            })
+            .unwrap();
+        assert!(
+            asm.iter()
+                .all(|cell| cell.fg == Color::Gray && cell.bg == Color::Cyan)
+        );
+    }
+    let fields = screen(&mut ui, 80, 25);
+    assert!(!fields.contains("Hex:"));
+    assert!(fields.contains("Unic: ░"));
+    let footer = fields.lines().last().unwrap();
+    assert!(footer.contains("6Odd"));
+    assert!(footer.contains("7Asm"));
+    assert!(!footer.contains("3Case"));
+    assert!(screen(&mut ui, 23, 5).contains("Unic:"));
+
+    type_text(&mut ui, "a");
+    for (code, case) in [
+        (KeyCode::F(3), "noCase"),
+        (KeyCode::F(7), "noCase"),
+        (KeyCode::Tab, "Case  "),
+        (KeyCode::Up, "noCase"),
+        (KeyCode::Down, "Case  "),
+        (KeyCode::Tab, "noCase"),
+    ] {
+        key(&mut ui, code);
+        assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+            if search.input() == "a" && search.caret() == 1
+                && search.case_label() == case));
+    }
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("Toggle Unicode case comparison"));
+    assert!(!help.contains("Switch between ASCII and Hex"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("•Case  •Odd ]"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(11));
+
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(11));
+    key(&mut ui, KeyCode::F(7));
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("•Case  •Odd ]"));
+    assert!(fields.contains("Unic: a"));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn unicode_oem_search_keeps_raw_byte_history_in_hex() {
+    let mut ui = ui(b"\xff\xfeA\0");
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for code in [KeyCode::F(8), KeyCode::Down, KeyCode::Enter, KeyCode::F(7)] {
+        key(&mut ui, code);
+    }
+    assert!(screen(&mut ui, 80, 25).contains("Unic: ░"));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    let fields = screen(&mut ui, 80, 25);
+    assert!(fields.contains("Open Search in Hex to recall this byte query"));
+    assert!(fields.contains("Unic: ░"));
+    assert!(!fields.contains("Hex:"));
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 41"));
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(2)));
+}
+
+#[test]
 fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() {
     let fixture = b"Q\x81\x80\x82\x80\x82\x90\x80";
     let mut ui = ui(fixture);

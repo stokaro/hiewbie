@@ -1036,13 +1036,13 @@ addition.
 
 F7/Ctrl+F opens the search dialog. The ASCII field uses the current Text
 encoding when opened from Text. Hex and Decode use UTF-8 for character input.
-F3 toggles exact comparison in the ASCII field. By default, UTF-8 and UTF-16
-fold ASCII letters and compare other characters exactly. CP437 and CP866 fold
+F3 toggles exact comparison in the paired prompt’s ASCII field. By default,
+UTF-8 and UTF-16 fold ASCII letters and compare other characters exactly. CP437 and CP866 fold
 case pairs representable in the selected page. F6 toggles even and odd absolute
 offsets for UTF-16, starting with the active Text alignment. The label shows
 the other alignment for UTF-16 and is muted for non-UTF-16 or Hex queries.
-F7 Asm opens a nested source field when the current decode profile has an
-assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
+In the paired prompt, F7 Asm opens a nested source field when the current
+decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
@@ -1058,6 +1058,10 @@ Hex syntax. The [Hex replay](evidence/hex-mask-search.cast) shows entry and
 repeat. The [field replay](evidence/native-search-wildcard-fields.cast) shows
 Tab conversion and a case-insensitive repeat on a generated file.
 Tab or Up/Down converts the query to the other representation when possible.
+With Unicode OEM selected in Text, Search presents a single `Unic:` field.
+Tab, Up, and Down toggle case comparison and F6 selects absolute word
+alignment. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
+or recall raw byte patterns or assemble instruction patterns.
 When opened from Text with an XLT table selected, ASCII entry encodes PC
 console glyphs through the table's input map. Its Hex field shows the exact
 encoded bytes. Enter from ASCII compares the stored bytes through the table's

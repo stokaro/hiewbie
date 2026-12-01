@@ -33,6 +33,7 @@ pub(super) struct SearchDialog {
     // A missing value is a whole-byte wildcard. A typed '?' is a literal.
     input: Field<Option<char>>,
     text_profile: SearchTextProfile,
+    legacy_unicode: bool,
     translated: Option<Box<TranslatedSearch>>,
     pub(super) error: Option<String>,
     pub(super) help: Option<super::Help>,
@@ -262,7 +263,14 @@ impl SearchDialog {
                 ),
             Binding::new(7, "Asm", Assembly)
                 .documented("Append an assembled instruction to the Hex query")
-                .disabled_if(!can_assemble, "The current decode profile has no assembler"),
+                .disabled_if(
+                    self.legacy_unicode || !can_assemble,
+                    if self.legacy_unicode {
+                        "Open Search in Hex to enter an instruction pattern"
+                    } else {
+                        "The current decode profile has no assembler"
+                    },
+                ),
         ];
         let unicode_text = self.field == SearchField::Text && self.text_profile.has_alignment();
         let alignment = if unicode_text && !self.text_profile.odd {
@@ -278,11 +286,23 @@ impl SearchDialog {
                     "Select a UTF-16 Text encoding to change alignment",
                 ),
         );
-        if self.field == SearchField::Text {
+        if self.field == SearchField::Text && !self.legacy_unicode {
             bindings
                 .push(Binding::new(3, "Case", Case).documented("Toggle character case comparison"));
         }
         bindings
+    }
+
+    pub(super) fn is_legacy_unicode(&self) -> bool {
+        self.legacy_unicode
+    }
+
+    fn toggle_case(&mut self) {
+        self.text_profile.case = match self.text_profile.case {
+            SearchCase::Exact => SearchCase::AsciiInsensitive,
+            SearchCase::AsciiInsensitive => SearchCase::Exact,
+        };
+        self.error = None;
     }
 
     pub(super) fn case_label(&self) -> &'static str {
@@ -293,10 +313,10 @@ impl SearchDialog {
     }
 
     pub(super) fn alignment_label(&self) -> &'static str {
-        if self.field == SearchField::Text && self.text_profile.odd {
-            "Odd"
-        } else {
-            "Even"
+        match (self.field, self.text_profile.odd, self.legacy_unicode) {
+            (SearchField::Text, true, true) => "Odd ",
+            (SearchField::Text, true, false) => "Odd",
+            _ => "Even",
         }
     }
 
@@ -495,6 +515,9 @@ impl SearchDialog {
                 self.field = SearchField::Text;
             }
             SearchQuery::Hex(pattern) => {
+                if self.legacy_unicode {
+                    return Err("Open Search in Hex to recall this byte query");
+                }
                 self.input
                     .set(pattern.to_string().chars().map(Some).collect());
                 self.field = SearchField::Hex;
@@ -561,6 +584,9 @@ impl SearchDialog {
     }
 
     fn put_wildcard(&mut self) -> Result<(), &'static str> {
+        if self.legacy_unicode {
+            return Err("Open Search in Hex to enter a byte wildcard");
+        }
         match (self.field, &mut self.translated) {
             (SearchField::Hex, _) => self.put("??"),
             (SearchField::Text, Some(input)) => {
@@ -697,6 +723,7 @@ impl<S: ByteSource> Ui<S> {
             block_area: false,
             input: Field::default(),
             text_profile,
+            legacy_unicode: field == SearchField::Text && self.text.encoding.uses_legacy_unicode(),
             translated,
             error: None,
             help: None,
@@ -743,7 +770,12 @@ impl<S: ByteSource> Ui<S> {
         ) {
             match action {
                 Ok(SearchFunction::Help) => {
-                    dialog.help = Some(super::Help::new(super::HelpTopic::Search).with_bindings(
+                    let topic = if dialog.legacy_unicode {
+                        super::HelpTopic::UnicodeSearch
+                    } else {
+                        super::HelpTopic::Search
+                    };
+                    dialog.help = Some(super::Help::new(topic).with_bindings(
                         &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
                     ));
                 }
@@ -764,13 +796,7 @@ impl<S: ByteSource> Ui<S> {
                     }
                     return;
                 }
-                Ok(SearchFunction::Case) => {
-                    dialog.text_profile.case = match dialog.text_profile.case {
-                        SearchCase::Exact => SearchCase::AsciiInsensitive,
-                        SearchCase::AsciiInsensitive => SearchCase::Exact,
-                    };
-                    dialog.error = None;
-                }
+                Ok(SearchFunction::Case) => dialog.toggle_case(),
                 Ok(SearchFunction::Alignment) => {
                     dialog.text_profile.odd = !dialog.text_profile.odd;
                     dialog.error = None;
@@ -790,7 +816,10 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(SearchFunction::OperandSize | SearchFunction::SelectEncoding) => {}
 
-                Err(_) if key.code == KeyCode::F(6) => {}
+                Err(_)
+                    if key.code == KeyCode::F(6)
+                        || (key.code == KeyCode::F(7) && dialog.legacy_unicode) => {}
+
                 Err(reason) => dialog.error = Some(reason.into()),
             }
         } else {
@@ -813,7 +842,11 @@ impl<S: ByteSource> Ui<S> {
                 },
                 (KeyCode::Tab | KeyCode::Up | KeyCode::Down, KeyModifiers::NONE)
                 | (KeyCode::BackTab, KeyModifiers::SHIFT) => {
-                    dialog.error = dialog.switch_field().err();
+                    if dialog.legacy_unicode {
+                        dialog.toggle_case();
+                    } else {
+                        dialog.error = dialog.switch_field().err();
+                    }
                 }
                 (KeyCode::PageDown, KeyModifiers::NONE) => {
                     dialog.history = self.search_history.menu();

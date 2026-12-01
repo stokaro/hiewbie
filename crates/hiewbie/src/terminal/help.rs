@@ -63,6 +63,7 @@ pub(super) enum HelpTopic {
     View(ViewMode),
     Edit(ViewMode),
     Search,
+    UnicodeSearch,
     TextChart,
     TextTable,
     TextEncoding,
@@ -116,7 +117,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => "[TextEdit]",
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
-            Self::Search => "[FindEdit]",
+            Self::Search | Self::UnicodeSearch => "[FindEdit]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
@@ -171,7 +172,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => [TEXT_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
-            Self::Search => [FIND, &[], &[]],
+            Self::Search => [FIND, FIND_EDIT_KEYS, &[]],
+            Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
@@ -1274,6 +1276,14 @@ const FIND: &[Entry] = &[
         "Enter",
         "ASCII uses the active encoding. Hex uses raw bytes",
     ),
+];
+
+const UNICODE_FIND: &[Entry] = &[
+    key("Tab, Up, Down", "Toggle Unicode case comparison"),
+    key("Enter", "Search for Unicode text at the selected alignment"),
+];
+
+const FIND_EDIT_KEYS: &[Entry] = &[
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns"),
