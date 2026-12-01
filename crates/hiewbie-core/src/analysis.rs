@@ -489,6 +489,15 @@ impl Analysis {
         if matches!(branch.mode, DecodeMode::Arm | DecodeMode::Thumb) {
             return self.arm_code_offset(address, branch.mode, len);
         }
+        if branch.mode == DecodeMode::Aarch64 {
+            let width = branch.mode.alignment();
+            if !address.get().is_multiple_of(width as u64) {
+                return Err(analysis_error("AArch64 code destination is misaligned"));
+            }
+            return self
+                .contiguous_virtual_span(address, width, len)
+                .map_err(|error| analysis_error(format!("AArch64 code destination: {error}")));
+        }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
             return check_target_offset(offset, len);
@@ -555,7 +564,7 @@ impl Analysis {
         }
         let address = VirtualAddress::new(segment_base + slot.offset);
         let location = self
-            .indirect_pointer_span(address, width, document.len())
+            .contiguous_virtual_span(address, width, document.len())
             .map_err(|_| "DOS far pointer is not fully backed by the load module")?;
         let target =
             verify_dos_far_relocations(image, dos, location, width, Some(slot.offset_width))
@@ -783,7 +792,7 @@ impl Analysis {
             return Err(analysis_error("ARM code destination is misaligned"));
         }
         let offset = self
-            .indirect_pointer_span(address, mode.alignment(), len)
+            .contiguous_virtual_span(address, mode.alignment(), len)
             .map_err(|error| analysis_error(format!("ARM code destination: {error}")))?;
         let mapping = self.arm_mapping_window(offset);
         if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
@@ -810,26 +819,26 @@ impl Analysis {
                 "indirect pointer exceeds the 32-bit address space",
             ));
         }
-        self.indirect_pointer_span(slot, width, len)
+        self.contiguous_virtual_span(slot, width, len)
     }
 
-    pub(crate) fn indirect_pointer_span(
+    fn contiguous_virtual_span(
         &self,
-        slot: VirtualAddress,
+        address: VirtualAddress,
         width: usize,
         len: u64,
     ) -> Result<FileOffset, Error> {
-        let start = self.operand_offset(slot, len)?;
+        let start = self.operand_offset(address, len)?;
         for index in 1..width as u64 {
-            let byte_address = slot
+            let byte_address = address
                 .get()
                 .checked_add(index)
                 .map(VirtualAddress::new)
-                .ok_or_else(|| analysis_error("indirect pointer address overflow"))?;
+                .ok_or_else(|| analysis_error("virtual span address overflow"))?;
             let offset = self.operand_offset(byte_address, len)?;
             if start.get().checked_add(index) != Some(offset.get()) {
                 return Err(analysis_error(
-                    "indirect pointer has a noncontiguous file mapping",
+                    "virtual span has a noncontiguous file mapping",
                 ));
             }
         }

@@ -548,6 +548,21 @@ try {
     assert.deepEqual(await readFile(authFixture), authBytes);
     console.log("PASS: Chromium decoded arm64e calls, returns, and PAuth_LR modifiers.");
 
+    const shortBranchFixture = join(directory, "aarch64-short-branch.bin");
+    const shortBranchBytes = Buffer.from("01000014C0", "hex"); // b #4, first byte of ret
+    await writeFile(shortBranchFixture, shortBranchBytes);
+    await selectFile("#file", shortBranchFixture);
+    await poll("the short AArch64 branch fixture", async () =>
+        (await text("#filename")) === "aarch64-short-branch.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await key("1");
+    await waitStatus("AArch64 code destination");
+    await waitPosition("0000000000000000");
+    await goto("4");
+    assert.deepEqual(await readFile(shortBranchFixture), shortBranchBytes);
+    console.log("PASS: Chromium refused an incomplete AArch64 branch target and allowed Goto to its raw bytes.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

@@ -371,6 +371,9 @@ source. It uses the architecture's state-specific PC bias and 32-bit
 wrapping. Direct A32 and Thumb branch follow checks the destination's
 alignment, minimum instruction span, and automatic mapping-symbol range
 before recording return history.
+An AArch64 branch checks four-byte alignment and a complete, contiguous,
+unambiguous virtual-to-file destination before moving the cursor. Manual
+resynchronization can still inspect an unaligned file position.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
 slot as an indirect operand. Analysis checks the whole word and reads stored
 values in image data order or the raw profile's byte order. It resolves the

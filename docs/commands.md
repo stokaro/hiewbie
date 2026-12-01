@@ -1506,7 +1506,9 @@ Instruction movement and aligned F6 searches share these boundaries.
 Headless `--disassemble` uses the portable decoder's instruction interpretation.
 
 In Code view outside edit mode, the displayed labels follow destinations in the
-current window. The default keys are 1–9 and A–Z. Direct branches keep Code open. In a mapped x86 image,
+current window. The default keys are 1–9 and A–Z. Direct branches keep Code open.
+An AArch64 branch requires an aligned destination with all four instruction
+bytes backed by a contiguous file span. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The

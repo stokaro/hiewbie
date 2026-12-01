@@ -25,12 +25,15 @@ override yields raw `Unsupported` rows. [Arm instruction endianness](https://sup
 | AUTIASPPC, AUTIBSPPC, RETAASPPC, RETABSPPC | Current instruction VA minus the unsigned signing-site displacement scaled by four | Display the modifier address. Returns require runtime state |
 
 The result retains a checked virtual address for valid arithmetic, including
-targets in zero-fill regions. Navigation requires backing bytes and a valid
-mapping, or an in-file address under the explicit raw profile. An address
+targets in zero-fill regions. A direct branch requires a four-byte-aligned
+destination with all four bytes mapped contiguously and unambiguously to the
+file. The same byte count applies to raw files. Data operand navigation opens
+the backed target byte in Hex. An address
 outside the 64-bit domain is rendered as `<address out of range>`. Returning
 from Hex restores the Code location. Re-decoding after edits uses the logical
 bytes. Unaligned resynchronization remains available for inspection.
-[Arm ISA overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf)
+[Arm ISA overview](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf) ·
+[Arm instruction fetch alignment](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_Overview.pdf#page=26)
 
 ## Versioned coverage
 
@@ -281,8 +284,11 @@ PC and expected target columns exercise branch limits, page transitions,
 literal load sizes, unaligned inspection, and checked 64-bit boundaries.
 The [generated ELF fixture](../tests/fixtures/aarch64_images.rs) reuses the
 same architectural byte order in both ELF variants and encodes a zero-fill
-target separately from a backed target. Raw, ELF, Mach-O, and terminal
-regressions cover the production routes.
+target separately from a backed target. The shared native and WASM branch
+fixture covers truncated raw destinations, a misaligned address, the last
+aligned word in the 64-bit address space, and ELF64 zero-fill, split and
+overlapping mappings in both data byte orders. Mach-O and packaged Chromium
+regressions exercise separate file-backed and raw paths.
 
 The supplemental encodings were independently checked using Arm instruction
 semantics and LLVM MC output across operands, widths, patterns, signed
