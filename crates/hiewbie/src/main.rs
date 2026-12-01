@@ -732,9 +732,8 @@ fn run(options: Options) -> Result<(), String> {
     } else {
         (Editor::new(Document::new(source), options.read_only), false)
     };
-    options.startup.apply(&mut editor)?;
-
     if options.output != OutputMode::Interactive {
+        options.startup.apply(&mut editor)?;
         let offset = editor.cursor();
         let mut output = io::stdout().lock();
         let result = match options.output {
@@ -763,6 +762,7 @@ fn run(options: Options) -> Result<(), String> {
             Err(error) => Err(format!("cannot print inspection: {error}")),
         };
     }
+    options.startup.apply_interactive(&mut editor)?;
     run_terminal(
         Some(terminal::OpenedArgument {
             editor,

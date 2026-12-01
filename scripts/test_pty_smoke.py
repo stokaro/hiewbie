@@ -103,7 +103,7 @@ class PtyLifecycleTests(unittest.TestCase):
         script = self.directory / "mock-editor.py"
         script.write_text(f"EXIT_CODE = {exit_code!r}\nRESTORE = {restore!r}\n" + MOCK_EDITOR)
         # Python accepts the harness's `-- <fixture>` arguments without a shell.
-        return pty_smoke.PtySession(Path(sys.executable), script, self.id())
+        return pty_smoke.PtySession(Path(sys.executable), script, self.id(), editor_options=())
 
     def process_info(self) -> dict:
         return json.loads((self.directory / "process.json").read_text())

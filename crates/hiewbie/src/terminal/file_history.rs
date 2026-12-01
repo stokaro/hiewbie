@@ -272,7 +272,7 @@ impl FileSession {
         let apply_startup = self.requires_argument_startup(previous, argument);
         let mut next = ui_for_picked_file(source, self.read_only);
         let result = if apply_startup {
-            self.startup.apply(&mut next.editor)
+            self.startup.apply_interactive(&mut next.editor)
         } else if startup_applied {
             self.startup.apply_interpretation(&mut next.editor)
         } else {

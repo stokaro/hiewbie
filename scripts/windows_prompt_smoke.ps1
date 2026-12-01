@@ -213,7 +213,8 @@ function Assert-Unchanged {
     Assert-Bytes $Bytes
     if ([IO.File]::GetLastWriteTimeUtc($file) -ne $stamp) { throw 'Fixture timestamp changed.' }
 }
-function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null) {
+function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
+        [switch] $DefaultStartup) {
     $file = Join-Path $root $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
@@ -223,7 +224,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
-    $start.Arguments = $Name
+    $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $Name" }
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
@@ -309,6 +310,9 @@ $shift = 16
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-prompts-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
+    Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
+        Expect-Screen 'LnFeed' 'PutBlk'
+    } -DefaultStartup
     if ($VtInputDirectory) {
         Exercise 'vt-paste.bin' ([byte[]](65,66,67)) {
             Send-Key F4; Send-Key F2

@@ -1448,6 +1448,13 @@ The supplied profile has `KbdFlush=On`, which discards buffered typeahead before
 reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
+In an 80×25 Windows replay, starting with only a file path opened Text at byte
+zero for a generated CRLF text file, a raw binary file, and a PE32+ image.
+Explicit `/Oh=0` opened Hex. Hiewbie matched the displayed address, mode, and
+all 23 body rows in all four cases. Both editors preserved the saved bytes
+and modification times. The native PTY and Windows ConPTY suites check the
+default startup view as well.
+
 The registered 80×25 Windows replay opened Hex at zero with `/Oh=0` and
 the PE32+ entry point with `/Oc=OEP`. On 41 generated CRLF lines,
 `/Ot=END` opened on line 18 at byte `98` hexadecimal and displayed through

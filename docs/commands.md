@@ -741,8 +741,9 @@ when it still fits, including a one-byte Hex shift. Text restores its encoding,
 wrap, tabs, explicit line-feed choice, and horizontal scroll. An EOF row in
 Text or Hex stays selected when it is still at the saved offset. A new file
 selected from Files starts in Text at zero.
-With no startup options, opening an argument through the list or its shortcuts
-starts Text at zero, even when reopening the current file.
+With no startup options, the first file opens in Text at zero. The argument
+list and its shortcuts use the same starting view, even when reopening the
+current file.
 On-disk history, bookmarks, and other per-file analysis state remain separate
 compatibility work.
 
@@ -1171,7 +1172,9 @@ A forward miss from zero or the blank EOF position opens `None` and puts
 logical EOF in the editor title. A backward miss opens `None` at the current position.
 Either alert retains the cursor and the displayed rows. Dismissing it restores
 the ordinary title without running the key's normal command. Backspace returns
-from a move made by Other. Ctrl+F7 runs Other in view mode.
+from a move made by Other. Ctrl+F7 runs Other in view mode. In edit mode it
+belongs to CrySet. The transformation settings UI has its own backlog item
+([#57](https://github.com/stokaro/hiewbie/issues/57)).
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward
@@ -1202,7 +1205,15 @@ a file resets it.
 
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. Repeat uses the range captured at confirmation even
-if the visible mark later changes. The full HIEW 8.63 comparison remains in the
+if the visible mark later changes. The engine allows up to 4,096 pattern bytes.
+A literal step reads at most 64 KiB, plus at most one byte for UTF-16 case
+comparison across a read boundary. Its prefix matcher is linear in the input
+length. Masked matching uses a table of at most 128 KiB and at most 512 bytes of
+active state. Each step performs at most 65,536 word updates, which limits a
+maximum-width mask to 1,024 input bytes per step. The terminal checks for
+cancellation between steps.
+
+The full HIEW 8.63 comparison remains in the
 [reference comparison](reference/hiew-8.63.md#search-fields-direction-and-continuation).
 
 ### Blocks

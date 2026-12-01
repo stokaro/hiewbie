@@ -210,7 +210,7 @@ class PtySession:
         record: bool = False,
         start_in_picker: bool = False,
         additional_files: tuple[str, ...] = (),
-        editor_options: tuple[str, ...] = (),
+        editor_options: tuple[str, ...] | None = None,
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
         answer_device_attributes: bool = True,
@@ -226,6 +226,10 @@ class PtySession:
         self.record = record
         self.start_in_picker = start_in_picker
         self.additional_files = additional_files
+        if editor_options is None:
+            # Most editor scenarios exercise Hex. Picker and argument tests
+            # exercise their own startup policies.
+            editor_options = () if start_in_picker or additional_files else ("--mode", "hex")
         self.editor_options = editor_options
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
@@ -796,6 +800,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
                 if code not in session.output[before:]:
                     session.fail(f"missing history output {code!r} after {label}")
 
+        session.send(F4 + F2, "Select Hex on the first file", expect_output=b"PutBlk")
         session.send(F5, "Open Goto on the first file")
         session.send(b"200\r", "Keep Hex at offset 200 on the first file")
         expect_input(b"\x1b[20;5~", "Show the three command-line files", b"3 files", b"c.bin")
@@ -832,20 +837,27 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     raw_data, program_data = b"A" * 20 + b"\r\n" + b"A" * 12 + b"B", pe_fixture_bytes()
     raw.write_bytes(raw_data)
     program.write_bytes(program_data)
-    for path, option, expected in (
-        (raw, "/Oh=0", (b"00000000:", b"41 41")),
-        (raw, "/Ot=END", (b"00000000", b"Wrap", b"A" * 20)),
-        (program, "/Oc=OEP", (b"40001000", b"jmps")),
+    bytes_path = directory / "bytes.bin"
+    bytes_data = b"\x00\x90\x93\xffABC"
+    bytes_path.write_bytes(bytes_data)
+    for path, data, options, expected in (
+        (raw, raw_data, (), (b"LnFeed", b"A" * 20)),
+        (bytes_path, bytes_data, (), (b"LnFeed", b"ABC")),
+        (program, program_data, (), (b"LnFeed", b"MZ")),
+        (raw, raw_data, ("/Oh=0",), (b"00000000:", b"41 41")),
+        (raw, raw_data, ("/Ot=END",), (b"00000000", b"Wrap", b"A" * 20)),
+        (program, program_data, ("/Oc=OEP",), (b"40001000", b"jmps")),
     ):
         mtime = path.stat().st_mtime_ns
-        with PtySession(binary, path, f"startup {option}", read_only=True,
-                        editor_options=(option,)) as session:
+        label = " ".join(options) if options else f"default Text for {path.name}"
+        with PtySession(binary, path, f"startup {label}", read_only=True,
+                        editor_options=options) as session:
             for marker in expected:
                 if marker not in session.output:
                     session.fail(f"missing startup frame marker {marker!r}")
             session.send(ESC, "Exit startup view", expect_exit=True)
             session.finish()
-            session.expect_file(program_data if path == program else raw_data, mtime_ns=mtime)
+            session.expect_file(data, mtime_ns=mtime)
 
     first_hex = directory / "first-hex.bin"
     next_hex = directory / "next-hex.bin"
@@ -1285,7 +1297,7 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
     with PtySession(
         binary, first, "configured JumpTable follows and returns",
         record=record, additional_files=(second.name,),
-        editor_options=(f"/INI={explicit_ini.name}",),
+        editor_options=("--mode", "hex", f"/INI={explicit_ini.name}"),
     ) as session:
         def expect_input(action: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
@@ -1382,7 +1394,7 @@ def configured_mtime_on_close(binary: Path, directory: Path) -> None:
         expected = b"Z" + FIXTURE_BYTES[1:]
         with PtySession(
             binary, path, f"Escape with RestoreMtime {choice}",
-            editor_options=("--ini", config.name),
+            editor_options=("--mode", "hex", "--ini", config.name),
         ) as session:
             session.send(F3 + b"5A", "Change the first byte in Hex edit")
             session.send(F9, "Save from Hex edit", commit_path=path)
@@ -2889,7 +2901,7 @@ def macro_recording(binary: Path, directory: Path) -> None:
     destination.write_text(json.dumps(script))
     with PtySession(
         binary, failed, "failed startup macro",
-        editor_options=("--macro", destination.name), wait_for_startup=False,
+        editor_options=("--mode", "hex", "--macro", destination.name), wait_for_startup=False,
     ) as session:
         session.finish(expected_status=1)
         if b"startup macro: command 4 (edit.delete-bytes)" not in session.output:
@@ -3152,7 +3164,8 @@ def native_mouse(binary: Path, directory: Path) -> None:
 
     config = directory / "mouse-off.ini"
     config.write_text("[HiewIni 5.03]\nMouse = Off\n")
-    with PtySession(binary, path, "INI disables native mouse capture", editor_options=("--ini", config.name)) as session:
+    with PtySession(binary, path, "INI disables native mouse capture",
+                    editor_options=("--mode", "hex", "--ini", config.name)) as session:
         session.send(F3, "Begin editing with mouse capture disabled")
         session.send(b"\x1b[<0;18;2M", "Ignore an injected click on the second byte", require_output=False)
         session.send(b"E7", "Edit the first byte using the keyboard")
@@ -4981,7 +4994,7 @@ def main() -> int:
                     file_events = file_picker(binary, demo / "files", record=True)
             print("PASS: startup and F9 file picker, directory and mask, cancel, exact save to selected file")
             startup_modes(binary, root / "startup-modes")
-            print("PASS: legacy startup positions, Hex viewport, and repeated argument activation")
+            print("PASS: default Text, explicit startup positions, Hex viewport, and argument activation")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             if options.record_history is None:

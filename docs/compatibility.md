@@ -51,6 +51,7 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-002**: Use a HIEW-style keymap and compact function-key bar by default.
 - **UI-003**: Keep current address, bitness, architecture, mode, and dirty state visible.
 - **UI-004**: Preserve useful position and navigation state across mode switches.
+  A file opened without startup options starts in Text at offset zero.
   Entering Text uses the start of the physical line when it is within the
   backward scan limit. Keep the exact entry byte for an immediate return to
   Hex or Decode. Text scrolling, Goto, and successful Search establish a new

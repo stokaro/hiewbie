@@ -29,7 +29,8 @@ cargo build --release --locked --package hiewbie
 cargo run --release --locked --package hiewbie -- path/to/file.bin
 ```
 
-The command is `target/release/hiewbie` (`hiewbie.exe` on Windows). Read-only and
+The command is `target/release/hiewbie` (`hiewbie.exe` on Windows). A file path
+alone opens Text at byte zero. Use `--mode hex` to start in Hex. Read-only and
 noninteractive inspection are also available:
 
 ```sh

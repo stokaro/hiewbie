@@ -45,6 +45,18 @@ impl InitialPosition {
 }
 
 impl FileStartup {
+    pub(crate) fn apply_interactive<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+    ) -> Result<(), String> {
+        if self == &Self::default() {
+            editor
+                .dispatch(Command::SetMode(ViewMode::Text))
+                .map_err(|error| error.to_string())?;
+        }
+        self.apply(editor)
+    }
+
     pub(crate) fn apply<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         self.apply_interpretation(editor)?;
         self.apply_position_and_mode(editor)?;
