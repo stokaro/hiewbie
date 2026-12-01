@@ -484,6 +484,10 @@ class PtySession:
         commit = (
             None if commit_path is None else (commit_path, file_stat(commit_path), len(self.output))
         )
+        if commit is not None and data in (F9, CTRL_S) and expect_output is None:
+            # The replacement can be visible on disk before the editor adopts it.
+            # Wait for the view bar even when no intermediate progress was rendered.
+            expect_output = b"Quit"
         output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)
@@ -2831,9 +2835,7 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to Macros")
         session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
         session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
-        session.send(b"srecording.json\r", "Save the recording to a new path")
-        if not destination.is_file():
-            session.fail("the recording was not saved")
+        session.send(b"srecording.json\r", "Save the recording to a new path", commit_path=destination)
         saved_recording = destination.read_bytes()
         session.send(b"snew.json\x1b[6~", "Open successful save path history", expect_output=b"History")
         session.send(b"\r", "Recall the path without saving", expect_output=b"\x1b[?25h")
@@ -3003,11 +3005,12 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                     F9, "Save without typing the other digit", commit_path=path, expect_output=b"Quit",
                 )
                 saved = session.output[before:]
-                if any(marker in saved for marker in (
-                    b"Checking the save path", b"recovery checkpoint", b"Finishing file replacement",
-                    b"Published replacement", b"\x1b[2J",
-                )) or len(saved) > 1024:
-                    session.fail(f"fast F9 save repainted the editor: {bytes(saved[:512])!r}")
+                save_rows = {
+                    int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", saved)
+                }
+                # Slow I/O can update the command bar even on this small file.
+                if b"\x1b[2J" in saved or save_rows - (expected_rows | {50}):
+                    session.fail(f"F9 save repainted unrelated rows: {sorted(save_rows)}")
                 session.expect_file((b"\x92" if low else b"\x53") + original[1:])
                 session.send(F10, "Exit from view", expect_exit=True)
                 session.finish()

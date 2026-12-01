@@ -492,9 +492,10 @@ in all 30 samples per save for both registered HIEW and hiewbie. No sample
 showed a Save dialog. The first byte changed from `93` to `53` for the high
 nibble or to `92` for the low nibble, and all other bytes stayed intact. The
 first view-mode sample was at 15–16 ms for HIEW and 140–157 ms for hiewbie
-in that container. Hiewbie defers progress feedback for 300 ms and draws it
-over the editor if a save takes longer. The macOS PTY regression also checks
-exact bytes and incremental terminal output for all four cases.
+in that container. Hiewbie defers progress feedback for 300 ms and uses the
+command bar if a save takes longer. The macOS PTY regression checks exact bytes
+and incremental terminal output for all four cases. The delayed replacement
+replay verifies that progress updates touch only the command bar at a fixed size.
 
 In Decode edit mode, the supplied Windows screenshot shows Tab opening the
 assembler with the selected instruction in the input and `CommandSelect: Off`

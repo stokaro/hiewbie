@@ -63,6 +63,14 @@ if command == b"p":
     time.sleep(0.2)
     os.write(1, b"Back in viewer\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     command = os.read(0, 1)
+if command == b"\\x1b" and os.read(0, 4) == b"[20~":
+    os.write(1, b"\\x1b[0 q")
+    temporary = Path("staged.bin")
+    temporary.write_bytes(b"ABCDABCD")
+    temporary.replace("extract.bin")
+    time.sleep(0.4)
+    os.write(1, b"Quit")
+    command = os.read(0, 1)
 if command == b"!":
     os.kill(os.getpid(), signal.SIGTERM)
 if command == b"s":
@@ -197,6 +205,17 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertIn(b"Published block export", session.output)
             self.assertIn(b"Back in viewer", session.output)
             session.send(b"q", "exit after the completion frame", expect_exit=True)
+            session.finish()
+
+    def test_f9_waits_for_view_mode_after_a_quiet_commit(self) -> None:
+        destination = self.directory / "extract.bin"
+        destination.write_bytes(b"ABCD")
+        with self.session() as session:
+            start = len(session.output)
+            session.send(pty_smoke.F9, "save before a quiet verification phase", commit_path=destination)
+            self.assertEqual(destination.read_bytes(), b"ABCDABCD")
+            self.assertIn(b"Quit", session.output[start:])
+            session.send(b"q", "exit after the view frame", expect_exit=True)
             session.finish()
 
     def test_unreplaced_destination_cannot_satisfy_commit_wait(self) -> None:
