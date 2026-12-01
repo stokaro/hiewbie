@@ -1,5 +1,6 @@
 # LLVM MC 23.1.6 -triple=thumbv6t2-none-eabi -show-encoding, .syntax unified and .thumb.
-# Source or negative mutation, Thumb bytes in little-endian halfword order, expected text or status.
+# Source or negative mutation, stored LE bytes, expected result, optional ARMv6T2 override.
+# SP-bearing USADA8 encodings are permitted by Armv8-A.
 bfi r2, r3, #12, #20	63f31f32	bfi r2, r3, 0xc, 0x14
 bfi lr, r4, #31, #1	64f3df7e	bfi lr, r4, 0x1f, 0x1
 bfi r0, r1, #0, #32	61f31f00	bfi r0, r1, 0x0, 0x20
@@ -30,8 +31,8 @@ BFC with reserved bit set	6ff37f48	invalid
 SBFX extending beyond bit 31	4cf3c17e	invalid
 UBFX with PC as source	cff3c856	invalid
 USAD8 with PC as destination	73fb04ff	invalid
-USADA8 with SP as second operand	73fb0d52	invalid
-USADA8 with SP as accumulator	73fb04d2	invalid
+USADA8 with SP as second multiplicand	73fb0d52	usada8 r2, r3, sp, r5	unsupported
+USADA8 with SP as accumulator	73fb04d2	usada8 r2, r3, r4, sp	unsupported
 USADA8 with reserved bit set	73fb1452	invalid
 SRS with a non-SP base	2ce813c0	invalid
 SRS with reserved bit set	2de833c0	invalid

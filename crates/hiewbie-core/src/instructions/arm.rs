@@ -259,8 +259,12 @@ fn decode_arm_inner(
     let text = if render_text {
         let mut text = TextBuffer::new();
         let _ = write!(text, "{decoded}");
+        let mut text = text.finish();
+        if thumb {
+            thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+        }
         pc_relative_text(
-            text.finish(),
+            text,
             branch.map(|target| target.map(|branch| branch.address)),
         )
     } else {

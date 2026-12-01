@@ -3,18 +3,42 @@
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
 pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
-    let (first, second) = halfwords(bytes)?;
-    if first & 0xfff0 != 0xfb70 {
-        return None;
-    }
-    // USAD8 and USADA8 use a zero operation field. The pinned backend
-    // rejects that field and accepts a reserved neighboring value.
+    let (first, second) = multiply_halfwords(bytes)?;
+    let opcode = (first >> 4) & 15;
+    let selector = (second >> 4) & 15;
     let rn = first & 15;
     let rm = second & 15;
     let rd = (second >> 8) & 15;
     let ra = second >> 12;
-    if second & 0xf0 != 0 || ![rn, rm, rd].into_iter().all(ordinary) || ra == 13 {
-        return Some(Err("invalid Thumb USAD8 or USADA8 encoding or operands"));
+
+    // Arm DDI 0406C.d, A6-247 and A6-248. The decoder accepts reserved
+    // selectors for several multiply forms and ignores the divide fixed field.
+    let allocated = match (opcode, selector) {
+        (0, 0 | 1) | (1, 0..=3) | (2..=6, 0 | 1) | (7, 0) => true,
+        (8 | 10 | 12 | 14, 0) | (12, 8..=13) | (13, 12 | 13) | (14, 6) => true,
+        (9 | 11, 15) => ra == 15,
+        _ => false,
+    };
+    if !allocated {
+        return Some(Err("unallocated Thumb multiply or divide encoding"));
+    }
+
+    // In the short forms R15 selects a no-accumulate variant where allocated.
+    // In the long forms this field holds RdLo, except for divide's fixed bits.
+    let valid_auxiliary = match opcode {
+        0 if selector == 1 => ra != 15,
+        6 => ra != 15,
+        0..=7 | 9 | 11 => true,
+        _ => ra != 15 && ra != rd,
+    };
+    if [rn, rm, rd].contains(&15) || !valid_auxiliary {
+        return Some(Err("invalid Thumb multiply or divide register operands"));
+    }
+
+    // USAD8 and USADA8 use a zero operation field. The pinned backend
+    // rejects that field and accepts a reserved neighboring value.
+    if opcode != 7 {
+        return None;
     }
     Some(Ok(Instruction {
         opcode: if ra == 15 {
@@ -36,6 +60,41 @@ pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> 
         thumb: true,
         ..Instruction::default()
     }))
+}
+
+pub(super) fn multiply_uses_sp(bytes: &[u8]) -> bool {
+    multiply_halfwords(bytes).is_some_and(|(first, second)| {
+        [first & 15, second & 15, (second >> 8) & 15, second >> 12].contains(&13)
+    })
+}
+
+pub(super) fn correct_multiply_text(decoded: &Instruction, bytes: &[u8], text: &mut String) {
+    let Some((_, second)) = multiply_halfwords(bytes) else {
+        return;
+    };
+    let (from, to) = match (decoded.opcode, second & 16 != 0) {
+        (Opcode::SMLAD, true) => ("smlad", "smladx"),
+        (Opcode::SMUAD, true) => ("smuad", "smuadx"),
+        (Opcode::SMLSD, true) => ("smlsd", "smlsdx"),
+        (Opcode::SMUSD, true) => ("smusd", "smusdx"),
+        (Opcode::SMMUL, true) => ("smmul", "smmulr"),
+        (Opcode::SMLALD(false), _) => ("smlaldb", "smlald"),
+        (Opcode::SMLALD(true), _) => ("smlaldt", "smlaldx"),
+        (Opcode::SMLSLD(false), _) => ("smlsldb", "smlsld"),
+        (Opcode::SMLSLD(true), _) => ("smlsldt", "smlsldx"),
+        _ => return,
+    };
+    // Preserve the formatter's condition, width, and operands.
+    if text.starts_with(from)
+        && text.len() - from.len() + to.len() <= super::super::MAX_INSTRUCTION_TEXT_BYTES
+    {
+        text.replace_range(..from.len(), to);
+    }
+}
+
+fn multiply_halfwords(bytes: &[u8]) -> Option<(u16, u16)> {
+    let (first, second) = halfwords(bytes)?;
+    (first & 0xff00 == 0xfb00).then_some((first, second))
 }
 
 pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &'static str> {

@@ -1,0 +1,526 @@
+# LLVM MC 23.1.6 Thumbv7-A +hwdiv decode of isolated words, assembled under Thumbv6T2 or later.
+# PC operands rejected by Arm DDI 0597 and LLVM MC assembly.
+# Source or encoding description, stored LE bytes, expected result, optional ARMv6T2 override.
+mla r2, r3, r4, r5	03fb0452	mla.w r2, r3, r4, r5
+mul r2, r3, r4	03fb04f2	mul.w r2, r3, r4
+mls r2, r3, r4, r5	03fb1452	mls.w r2, r3, r4, r5
+invalid PC operand in mls r2, r3, r4, pc	03fb14f2	invalid
+unallocated opcode 0, selector 2, auxiliary register 5	03fb2452	invalid
+unallocated opcode 0, selector 2, auxiliary register 15	03fb24f2	invalid
+unallocated opcode 0, selector 3, auxiliary register 5	03fb3452	invalid
+unallocated opcode 0, selector 3, auxiliary register 15	03fb34f2	invalid
+unallocated opcode 0, selector 4, auxiliary register 5	03fb4452	invalid
+unallocated opcode 0, selector 4, auxiliary register 15	03fb44f2	invalid
+unallocated opcode 0, selector 5, auxiliary register 5	03fb5452	invalid
+unallocated opcode 0, selector 5, auxiliary register 15	03fb54f2	invalid
+unallocated opcode 0, selector 6, auxiliary register 5	03fb6452	invalid
+unallocated opcode 0, selector 6, auxiliary register 15	03fb64f2	invalid
+unallocated opcode 0, selector 7, auxiliary register 5	03fb7452	invalid
+unallocated opcode 0, selector 7, auxiliary register 15	03fb74f2	invalid
+unallocated opcode 0, selector 8, auxiliary register 5	03fb8452	invalid
+unallocated opcode 0, selector 8, auxiliary register 15	03fb84f2	invalid
+unallocated opcode 0, selector 9, auxiliary register 5	03fb9452	invalid
+unallocated opcode 0, selector 9, auxiliary register 15	03fb94f2	invalid
+unallocated opcode 0, selector a, auxiliary register 5	03fba452	invalid
+unallocated opcode 0, selector a, auxiliary register 15	03fba4f2	invalid
+unallocated opcode 0, selector b, auxiliary register 5	03fbb452	invalid
+unallocated opcode 0, selector b, auxiliary register 15	03fbb4f2	invalid
+unallocated opcode 0, selector c, auxiliary register 5	03fbc452	invalid
+unallocated opcode 0, selector c, auxiliary register 15	03fbc4f2	invalid
+unallocated opcode 0, selector d, auxiliary register 5	03fbd452	invalid
+unallocated opcode 0, selector d, auxiliary register 15	03fbd4f2	invalid
+unallocated opcode 0, selector e, auxiliary register 5	03fbe452	invalid
+unallocated opcode 0, selector e, auxiliary register 15	03fbe4f2	invalid
+unallocated opcode 0, selector f, auxiliary register 5	03fbf452	invalid
+unallocated opcode 0, selector f, auxiliary register 15	03fbf4f2	invalid
+smlabb r2, r3, r4, r5	13fb0452	smlabb.w r2, r3, r4, r5
+smulbb r2, r3, r4	13fb04f2	smulbb.w r2, r3, r4
+smlabt r2, r3, r4, r5	13fb1452	smlabt.w r2, r3, r4, r5
+smulbt r2, r3, r4	13fb14f2	smulbt.w r2, r3, r4
+smlatb r2, r3, r4, r5	13fb2452	smlatb.w r2, r3, r4, r5
+smultb r2, r3, r4	13fb24f2	smultb.w r2, r3, r4
+smlatt r2, r3, r4, r5	13fb3452	smlatt.w r2, r3, r4, r5
+smultt r2, r3, r4	13fb34f2	smultt.w r2, r3, r4
+unallocated opcode 1, selector 4, auxiliary register 5	13fb4452	invalid
+unallocated opcode 1, selector 4, auxiliary register 15	13fb44f2	invalid
+unallocated opcode 1, selector 5, auxiliary register 5	13fb5452	invalid
+unallocated opcode 1, selector 5, auxiliary register 15	13fb54f2	invalid
+unallocated opcode 1, selector 6, auxiliary register 5	13fb6452	invalid
+unallocated opcode 1, selector 6, auxiliary register 15	13fb64f2	invalid
+unallocated opcode 1, selector 7, auxiliary register 5	13fb7452	invalid
+unallocated opcode 1, selector 7, auxiliary register 15	13fb74f2	invalid
+unallocated opcode 1, selector 8, auxiliary register 5	13fb8452	invalid
+unallocated opcode 1, selector 8, auxiliary register 15	13fb84f2	invalid
+unallocated opcode 1, selector 9, auxiliary register 5	13fb9452	invalid
+unallocated opcode 1, selector 9, auxiliary register 15	13fb94f2	invalid
+unallocated opcode 1, selector a, auxiliary register 5	13fba452	invalid
+unallocated opcode 1, selector a, auxiliary register 15	13fba4f2	invalid
+unallocated opcode 1, selector b, auxiliary register 5	13fbb452	invalid
+unallocated opcode 1, selector b, auxiliary register 15	13fbb4f2	invalid
+unallocated opcode 1, selector c, auxiliary register 5	13fbc452	invalid
+unallocated opcode 1, selector c, auxiliary register 15	13fbc4f2	invalid
+unallocated opcode 1, selector d, auxiliary register 5	13fbd452	invalid
+unallocated opcode 1, selector d, auxiliary register 15	13fbd4f2	invalid
+unallocated opcode 1, selector e, auxiliary register 5	13fbe452	invalid
+unallocated opcode 1, selector e, auxiliary register 15	13fbe4f2	invalid
+unallocated opcode 1, selector f, auxiliary register 5	13fbf452	invalid
+unallocated opcode 1, selector f, auxiliary register 15	13fbf4f2	invalid
+smlad r2, r3, r4, r5	23fb0452	smlad.w r2, r3, r4, r5
+smuad r2, r3, r4	23fb04f2	smuad.w r2, r3, r4
+smladx r2, r3, r4, r5	23fb1452	smladx.w r2, r3, r4, r5
+smuadx r2, r3, r4	23fb14f2	smuadx.w r2, r3, r4
+unallocated opcode 2, selector 2, auxiliary register 5	23fb2452	invalid
+unallocated opcode 2, selector 2, auxiliary register 15	23fb24f2	invalid
+unallocated opcode 2, selector 3, auxiliary register 5	23fb3452	invalid
+unallocated opcode 2, selector 3, auxiliary register 15	23fb34f2	invalid
+unallocated opcode 2, selector 4, auxiliary register 5	23fb4452	invalid
+unallocated opcode 2, selector 4, auxiliary register 15	23fb44f2	invalid
+unallocated opcode 2, selector 5, auxiliary register 5	23fb5452	invalid
+unallocated opcode 2, selector 5, auxiliary register 15	23fb54f2	invalid
+unallocated opcode 2, selector 6, auxiliary register 5	23fb6452	invalid
+unallocated opcode 2, selector 6, auxiliary register 15	23fb64f2	invalid
+unallocated opcode 2, selector 7, auxiliary register 5	23fb7452	invalid
+unallocated opcode 2, selector 7, auxiliary register 15	23fb74f2	invalid
+unallocated opcode 2, selector 8, auxiliary register 5	23fb8452	invalid
+unallocated opcode 2, selector 8, auxiliary register 15	23fb84f2	invalid
+unallocated opcode 2, selector 9, auxiliary register 5	23fb9452	invalid
+unallocated opcode 2, selector 9, auxiliary register 15	23fb94f2	invalid
+unallocated opcode 2, selector a, auxiliary register 5	23fba452	invalid
+unallocated opcode 2, selector a, auxiliary register 15	23fba4f2	invalid
+unallocated opcode 2, selector b, auxiliary register 5	23fbb452	invalid
+unallocated opcode 2, selector b, auxiliary register 15	23fbb4f2	invalid
+unallocated opcode 2, selector c, auxiliary register 5	23fbc452	invalid
+unallocated opcode 2, selector c, auxiliary register 15	23fbc4f2	invalid
+unallocated opcode 2, selector d, auxiliary register 5	23fbd452	invalid
+unallocated opcode 2, selector d, auxiliary register 15	23fbd4f2	invalid
+unallocated opcode 2, selector e, auxiliary register 5	23fbe452	invalid
+unallocated opcode 2, selector e, auxiliary register 15	23fbe4f2	invalid
+unallocated opcode 2, selector f, auxiliary register 5	23fbf452	invalid
+unallocated opcode 2, selector f, auxiliary register 15	23fbf4f2	invalid
+smlawb r2, r3, r4, r5	33fb0452	smlawb.w r2, r3, r4, r5
+smulwb r2, r3, r4	33fb04f2	smulwb.w r2, r3, r4
+smlawt r2, r3, r4, r5	33fb1452	smlawt.w r2, r3, r4, r5
+smulwt r2, r3, r4	33fb14f2	smulwt.w r2, r3, r4
+unallocated opcode 3, selector 2, auxiliary register 5	33fb2452	invalid
+unallocated opcode 3, selector 2, auxiliary register 15	33fb24f2	invalid
+unallocated opcode 3, selector 3, auxiliary register 5	33fb3452	invalid
+unallocated opcode 3, selector 3, auxiliary register 15	33fb34f2	invalid
+unallocated opcode 3, selector 4, auxiliary register 5	33fb4452	invalid
+unallocated opcode 3, selector 4, auxiliary register 15	33fb44f2	invalid
+unallocated opcode 3, selector 5, auxiliary register 5	33fb5452	invalid
+unallocated opcode 3, selector 5, auxiliary register 15	33fb54f2	invalid
+unallocated opcode 3, selector 6, auxiliary register 5	33fb6452	invalid
+unallocated opcode 3, selector 6, auxiliary register 15	33fb64f2	invalid
+unallocated opcode 3, selector 7, auxiliary register 5	33fb7452	invalid
+unallocated opcode 3, selector 7, auxiliary register 15	33fb74f2	invalid
+unallocated opcode 3, selector 8, auxiliary register 5	33fb8452	invalid
+unallocated opcode 3, selector 8, auxiliary register 15	33fb84f2	invalid
+unallocated opcode 3, selector 9, auxiliary register 5	33fb9452	invalid
+unallocated opcode 3, selector 9, auxiliary register 15	33fb94f2	invalid
+unallocated opcode 3, selector a, auxiliary register 5	33fba452	invalid
+unallocated opcode 3, selector a, auxiliary register 15	33fba4f2	invalid
+unallocated opcode 3, selector b, auxiliary register 5	33fbb452	invalid
+unallocated opcode 3, selector b, auxiliary register 15	33fbb4f2	invalid
+unallocated opcode 3, selector c, auxiliary register 5	33fbc452	invalid
+unallocated opcode 3, selector c, auxiliary register 15	33fbc4f2	invalid
+unallocated opcode 3, selector d, auxiliary register 5	33fbd452	invalid
+unallocated opcode 3, selector d, auxiliary register 15	33fbd4f2	invalid
+unallocated opcode 3, selector e, auxiliary register 5	33fbe452	invalid
+unallocated opcode 3, selector e, auxiliary register 15	33fbe4f2	invalid
+unallocated opcode 3, selector f, auxiliary register 5	33fbf452	invalid
+unallocated opcode 3, selector f, auxiliary register 15	33fbf4f2	invalid
+smlsd r2, r3, r4, r5	43fb0452	smlsd.w r2, r3, r4, r5
+smusd r2, r3, r4	43fb04f2	smusd.w r2, r3, r4
+smlsdx r2, r3, r4, r5	43fb1452	smlsdx.w r2, r3, r4, r5
+smusdx r2, r3, r4	43fb14f2	smusdx.w r2, r3, r4
+unallocated opcode 4, selector 2, auxiliary register 5	43fb2452	invalid
+unallocated opcode 4, selector 2, auxiliary register 15	43fb24f2	invalid
+unallocated opcode 4, selector 3, auxiliary register 5	43fb3452	invalid
+unallocated opcode 4, selector 3, auxiliary register 15	43fb34f2	invalid
+unallocated opcode 4, selector 4, auxiliary register 5	43fb4452	invalid
+unallocated opcode 4, selector 4, auxiliary register 15	43fb44f2	invalid
+unallocated opcode 4, selector 5, auxiliary register 5	43fb5452	invalid
+unallocated opcode 4, selector 5, auxiliary register 15	43fb54f2	invalid
+unallocated opcode 4, selector 6, auxiliary register 5	43fb6452	invalid
+unallocated opcode 4, selector 6, auxiliary register 15	43fb64f2	invalid
+unallocated opcode 4, selector 7, auxiliary register 5	43fb7452	invalid
+unallocated opcode 4, selector 7, auxiliary register 15	43fb74f2	invalid
+unallocated opcode 4, selector 8, auxiliary register 5	43fb8452	invalid
+unallocated opcode 4, selector 8, auxiliary register 15	43fb84f2	invalid
+unallocated opcode 4, selector 9, auxiliary register 5	43fb9452	invalid
+unallocated opcode 4, selector 9, auxiliary register 15	43fb94f2	invalid
+unallocated opcode 4, selector a, auxiliary register 5	43fba452	invalid
+unallocated opcode 4, selector a, auxiliary register 15	43fba4f2	invalid
+unallocated opcode 4, selector b, auxiliary register 5	43fbb452	invalid
+unallocated opcode 4, selector b, auxiliary register 15	43fbb4f2	invalid
+unallocated opcode 4, selector c, auxiliary register 5	43fbc452	invalid
+unallocated opcode 4, selector c, auxiliary register 15	43fbc4f2	invalid
+unallocated opcode 4, selector d, auxiliary register 5	43fbd452	invalid
+unallocated opcode 4, selector d, auxiliary register 15	43fbd4f2	invalid
+unallocated opcode 4, selector e, auxiliary register 5	43fbe452	invalid
+unallocated opcode 4, selector e, auxiliary register 15	43fbe4f2	invalid
+unallocated opcode 4, selector f, auxiliary register 5	43fbf452	invalid
+unallocated opcode 4, selector f, auxiliary register 15	43fbf4f2	invalid
+smmla r2, r3, r4, r5	53fb0452	smmla.w r2, r3, r4, r5
+smmul r2, r3, r4	53fb04f2	smmul.w r2, r3, r4
+smmlar r2, r3, r4, r5	53fb1452	smmlar.w r2, r3, r4, r5
+smmulr r2, r3, r4	53fb14f2	smmulr.w r2, r3, r4
+unallocated opcode 5, selector 2, auxiliary register 5	53fb2452	invalid
+unallocated opcode 5, selector 2, auxiliary register 15	53fb24f2	invalid
+unallocated opcode 5, selector 3, auxiliary register 5	53fb3452	invalid
+unallocated opcode 5, selector 3, auxiliary register 15	53fb34f2	invalid
+unallocated opcode 5, selector 4, auxiliary register 5	53fb4452	invalid
+unallocated opcode 5, selector 4, auxiliary register 15	53fb44f2	invalid
+unallocated opcode 5, selector 5, auxiliary register 5	53fb5452	invalid
+unallocated opcode 5, selector 5, auxiliary register 15	53fb54f2	invalid
+unallocated opcode 5, selector 6, auxiliary register 5	53fb6452	invalid
+unallocated opcode 5, selector 6, auxiliary register 15	53fb64f2	invalid
+unallocated opcode 5, selector 7, auxiliary register 5	53fb7452	invalid
+unallocated opcode 5, selector 7, auxiliary register 15	53fb74f2	invalid
+unallocated opcode 5, selector 8, auxiliary register 5	53fb8452	invalid
+unallocated opcode 5, selector 8, auxiliary register 15	53fb84f2	invalid
+unallocated opcode 5, selector 9, auxiliary register 5	53fb9452	invalid
+unallocated opcode 5, selector 9, auxiliary register 15	53fb94f2	invalid
+unallocated opcode 5, selector a, auxiliary register 5	53fba452	invalid
+unallocated opcode 5, selector a, auxiliary register 15	53fba4f2	invalid
+unallocated opcode 5, selector b, auxiliary register 5	53fbb452	invalid
+unallocated opcode 5, selector b, auxiliary register 15	53fbb4f2	invalid
+unallocated opcode 5, selector c, auxiliary register 5	53fbc452	invalid
+unallocated opcode 5, selector c, auxiliary register 15	53fbc4f2	invalid
+unallocated opcode 5, selector d, auxiliary register 5	53fbd452	invalid
+unallocated opcode 5, selector d, auxiliary register 15	53fbd4f2	invalid
+unallocated opcode 5, selector e, auxiliary register 5	53fbe452	invalid
+unallocated opcode 5, selector e, auxiliary register 15	53fbe4f2	invalid
+unallocated opcode 5, selector f, auxiliary register 5	53fbf452	invalid
+unallocated opcode 5, selector f, auxiliary register 15	53fbf4f2	invalid
+smmls r2, r3, r4, r5	63fb0452	smmls.w r2, r3, r4, r5
+invalid PC operand in smmls r2, r3, r4, pc	63fb04f2	invalid
+smmlsr r2, r3, r4, r5	63fb1452	smmlsr.w r2, r3, r4, r5
+invalid PC operand in smmlsr r2, r3, r4, pc	63fb14f2	invalid
+unallocated opcode 6, selector 2, auxiliary register 5	63fb2452	invalid
+unallocated opcode 6, selector 2, auxiliary register 15	63fb24f2	invalid
+unallocated opcode 6, selector 3, auxiliary register 5	63fb3452	invalid
+unallocated opcode 6, selector 3, auxiliary register 15	63fb34f2	invalid
+unallocated opcode 6, selector 4, auxiliary register 5	63fb4452	invalid
+unallocated opcode 6, selector 4, auxiliary register 15	63fb44f2	invalid
+unallocated opcode 6, selector 5, auxiliary register 5	63fb5452	invalid
+unallocated opcode 6, selector 5, auxiliary register 15	63fb54f2	invalid
+unallocated opcode 6, selector 6, auxiliary register 5	63fb6452	invalid
+unallocated opcode 6, selector 6, auxiliary register 15	63fb64f2	invalid
+unallocated opcode 6, selector 7, auxiliary register 5	63fb7452	invalid
+unallocated opcode 6, selector 7, auxiliary register 15	63fb74f2	invalid
+unallocated opcode 6, selector 8, auxiliary register 5	63fb8452	invalid
+unallocated opcode 6, selector 8, auxiliary register 15	63fb84f2	invalid
+unallocated opcode 6, selector 9, auxiliary register 5	63fb9452	invalid
+unallocated opcode 6, selector 9, auxiliary register 15	63fb94f2	invalid
+unallocated opcode 6, selector a, auxiliary register 5	63fba452	invalid
+unallocated opcode 6, selector a, auxiliary register 15	63fba4f2	invalid
+unallocated opcode 6, selector b, auxiliary register 5	63fbb452	invalid
+unallocated opcode 6, selector b, auxiliary register 15	63fbb4f2	invalid
+unallocated opcode 6, selector c, auxiliary register 5	63fbc452	invalid
+unallocated opcode 6, selector c, auxiliary register 15	63fbc4f2	invalid
+unallocated opcode 6, selector d, auxiliary register 5	63fbd452	invalid
+unallocated opcode 6, selector d, auxiliary register 15	63fbd4f2	invalid
+unallocated opcode 6, selector e, auxiliary register 5	63fbe452	invalid
+unallocated opcode 6, selector e, auxiliary register 15	63fbe4f2	invalid
+unallocated opcode 6, selector f, auxiliary register 5	63fbf452	invalid
+unallocated opcode 6, selector f, auxiliary register 15	63fbf4f2	invalid
+usada8 r2, r3, r4, r5	73fb0452	usada8 r2, r3, r4, r5
+usad8 r2, r3, r4	73fb04f2	usad8 r2, r3, r4
+unallocated opcode 7, selector 1, auxiliary register 5	73fb1452	invalid
+unallocated opcode 7, selector 1, auxiliary register 15	73fb14f2	invalid
+unallocated opcode 7, selector 2, auxiliary register 5	73fb2452	invalid
+unallocated opcode 7, selector 2, auxiliary register 15	73fb24f2	invalid
+unallocated opcode 7, selector 3, auxiliary register 5	73fb3452	invalid
+unallocated opcode 7, selector 3, auxiliary register 15	73fb34f2	invalid
+unallocated opcode 7, selector 4, auxiliary register 5	73fb4452	invalid
+unallocated opcode 7, selector 4, auxiliary register 15	73fb44f2	invalid
+unallocated opcode 7, selector 5, auxiliary register 5	73fb5452	invalid
+unallocated opcode 7, selector 5, auxiliary register 15	73fb54f2	invalid
+unallocated opcode 7, selector 6, auxiliary register 5	73fb6452	invalid
+unallocated opcode 7, selector 6, auxiliary register 15	73fb64f2	invalid
+unallocated opcode 7, selector 7, auxiliary register 5	73fb7452	invalid
+unallocated opcode 7, selector 7, auxiliary register 15	73fb74f2	invalid
+unallocated opcode 7, selector 8, auxiliary register 5	73fb8452	invalid
+unallocated opcode 7, selector 8, auxiliary register 15	73fb84f2	invalid
+unallocated opcode 7, selector 9, auxiliary register 5	73fb9452	invalid
+unallocated opcode 7, selector 9, auxiliary register 15	73fb94f2	invalid
+unallocated opcode 7, selector a, auxiliary register 5	73fba452	invalid
+unallocated opcode 7, selector a, auxiliary register 15	73fba4f2	invalid
+unallocated opcode 7, selector b, auxiliary register 5	73fbb452	invalid
+unallocated opcode 7, selector b, auxiliary register 15	73fbb4f2	invalid
+unallocated opcode 7, selector c, auxiliary register 5	73fbc452	invalid
+unallocated opcode 7, selector c, auxiliary register 15	73fbc4f2	invalid
+unallocated opcode 7, selector d, auxiliary register 5	73fbd452	invalid
+unallocated opcode 7, selector d, auxiliary register 15	73fbd4f2	invalid
+unallocated opcode 7, selector e, auxiliary register 5	73fbe452	invalid
+unallocated opcode 7, selector e, auxiliary register 15	73fbe4f2	invalid
+unallocated opcode 7, selector f, auxiliary register 5	73fbf452	invalid
+unallocated opcode 7, selector f, auxiliary register 15	73fbf4f2	invalid
+smull r5, r2, r3, r4	83fb0452	smull.w r5, r2, r3, r4
+invalid PC operand in smull pc, r2, r3, r4	83fb04f2	invalid
+unallocated opcode 8, selector 1, auxiliary register 5	83fb1452	invalid
+unallocated opcode 8, selector 1, auxiliary register 15	83fb14f2	invalid
+unallocated opcode 8, selector 2, auxiliary register 5	83fb2452	invalid
+unallocated opcode 8, selector 2, auxiliary register 15	83fb24f2	invalid
+unallocated opcode 8, selector 3, auxiliary register 5	83fb3452	invalid
+unallocated opcode 8, selector 3, auxiliary register 15	83fb34f2	invalid
+unallocated opcode 8, selector 4, auxiliary register 5	83fb4452	invalid
+unallocated opcode 8, selector 4, auxiliary register 15	83fb44f2	invalid
+unallocated opcode 8, selector 5, auxiliary register 5	83fb5452	invalid
+unallocated opcode 8, selector 5, auxiliary register 15	83fb54f2	invalid
+unallocated opcode 8, selector 6, auxiliary register 5	83fb6452	invalid
+unallocated opcode 8, selector 6, auxiliary register 15	83fb64f2	invalid
+unallocated opcode 8, selector 7, auxiliary register 5	83fb7452	invalid
+unallocated opcode 8, selector 7, auxiliary register 15	83fb74f2	invalid
+unallocated opcode 8, selector 8, auxiliary register 5	83fb8452	invalid
+unallocated opcode 8, selector 8, auxiliary register 15	83fb84f2	invalid
+unallocated opcode 8, selector 9, auxiliary register 5	83fb9452	invalid
+unallocated opcode 8, selector 9, auxiliary register 15	83fb94f2	invalid
+unallocated opcode 8, selector a, auxiliary register 5	83fba452	invalid
+unallocated opcode 8, selector a, auxiliary register 15	83fba4f2	invalid
+unallocated opcode 8, selector b, auxiliary register 5	83fbb452	invalid
+unallocated opcode 8, selector b, auxiliary register 15	83fbb4f2	invalid
+unallocated opcode 8, selector c, auxiliary register 5	83fbc452	invalid
+unallocated opcode 8, selector c, auxiliary register 15	83fbc4f2	invalid
+unallocated opcode 8, selector d, auxiliary register 5	83fbd452	invalid
+unallocated opcode 8, selector d, auxiliary register 15	83fbd4f2	invalid
+unallocated opcode 8, selector e, auxiliary register 5	83fbe452	invalid
+unallocated opcode 8, selector e, auxiliary register 15	83fbe4f2	invalid
+unallocated opcode 8, selector f, auxiliary register 5	83fbf452	invalid
+unallocated opcode 8, selector f, auxiliary register 15	83fbf4f2	invalid
+unallocated opcode 9, selector 0, auxiliary register 5	93fb0452	invalid
+unallocated opcode 9, selector 0, auxiliary register 15	93fb04f2	invalid
+unallocated opcode 9, selector 1, auxiliary register 5	93fb1452	invalid
+unallocated opcode 9, selector 1, auxiliary register 15	93fb14f2	invalid
+unallocated opcode 9, selector 2, auxiliary register 5	93fb2452	invalid
+unallocated opcode 9, selector 2, auxiliary register 15	93fb24f2	invalid
+unallocated opcode 9, selector 3, auxiliary register 5	93fb3452	invalid
+unallocated opcode 9, selector 3, auxiliary register 15	93fb34f2	invalid
+unallocated opcode 9, selector 4, auxiliary register 5	93fb4452	invalid
+unallocated opcode 9, selector 4, auxiliary register 15	93fb44f2	invalid
+unallocated opcode 9, selector 5, auxiliary register 5	93fb5452	invalid
+unallocated opcode 9, selector 5, auxiliary register 15	93fb54f2	invalid
+unallocated opcode 9, selector 6, auxiliary register 5	93fb6452	invalid
+unallocated opcode 9, selector 6, auxiliary register 15	93fb64f2	invalid
+unallocated opcode 9, selector 7, auxiliary register 5	93fb7452	invalid
+unallocated opcode 9, selector 7, auxiliary register 15	93fb74f2	invalid
+unallocated opcode 9, selector 8, auxiliary register 5	93fb8452	invalid
+unallocated opcode 9, selector 8, auxiliary register 15	93fb84f2	invalid
+unallocated opcode 9, selector 9, auxiliary register 5	93fb9452	invalid
+unallocated opcode 9, selector 9, auxiliary register 15	93fb94f2	invalid
+unallocated opcode 9, selector a, auxiliary register 5	93fba452	invalid
+unallocated opcode 9, selector a, auxiliary register 15	93fba4f2	invalid
+unallocated opcode 9, selector b, auxiliary register 5	93fbb452	invalid
+unallocated opcode 9, selector b, auxiliary register 15	93fbb4f2	invalid
+unallocated opcode 9, selector c, auxiliary register 5	93fbc452	invalid
+unallocated opcode 9, selector c, auxiliary register 15	93fbc4f2	invalid
+unallocated opcode 9, selector d, auxiliary register 5	93fbd452	invalid
+unallocated opcode 9, selector d, auxiliary register 15	93fbd4f2	invalid
+unallocated opcode 9, selector e, auxiliary register 5	93fbe452	invalid
+unallocated opcode 9, selector e, auxiliary register 15	93fbe4f2	invalid
+unallocated opcode 9, selector f, auxiliary register 5	93fbf452	invalid
+sdiv r2, r3, r4	93fbf4f2	sdiv.w r2, r3, r4	unsupported
+umull r5, r2, r3, r4	a3fb0452	umull.w r5, r2, r3, r4
+invalid PC operand in umull pc, r2, r3, r4	a3fb04f2	invalid
+unallocated opcode a, selector 1, auxiliary register 5	a3fb1452	invalid
+unallocated opcode a, selector 1, auxiliary register 15	a3fb14f2	invalid
+unallocated opcode a, selector 2, auxiliary register 5	a3fb2452	invalid
+unallocated opcode a, selector 2, auxiliary register 15	a3fb24f2	invalid
+unallocated opcode a, selector 3, auxiliary register 5	a3fb3452	invalid
+unallocated opcode a, selector 3, auxiliary register 15	a3fb34f2	invalid
+unallocated opcode a, selector 4, auxiliary register 5	a3fb4452	invalid
+unallocated opcode a, selector 4, auxiliary register 15	a3fb44f2	invalid
+unallocated opcode a, selector 5, auxiliary register 5	a3fb5452	invalid
+unallocated opcode a, selector 5, auxiliary register 15	a3fb54f2	invalid
+unallocated opcode a, selector 6, auxiliary register 5	a3fb6452	invalid
+unallocated opcode a, selector 6, auxiliary register 15	a3fb64f2	invalid
+unallocated opcode a, selector 7, auxiliary register 5	a3fb7452	invalid
+unallocated opcode a, selector 7, auxiliary register 15	a3fb74f2	invalid
+unallocated opcode a, selector 8, auxiliary register 5	a3fb8452	invalid
+unallocated opcode a, selector 8, auxiliary register 15	a3fb84f2	invalid
+unallocated opcode a, selector 9, auxiliary register 5	a3fb9452	invalid
+unallocated opcode a, selector 9, auxiliary register 15	a3fb94f2	invalid
+unallocated opcode a, selector a, auxiliary register 5	a3fba452	invalid
+unallocated opcode a, selector a, auxiliary register 15	a3fba4f2	invalid
+unallocated opcode a, selector b, auxiliary register 5	a3fbb452	invalid
+unallocated opcode a, selector b, auxiliary register 15	a3fbb4f2	invalid
+unallocated opcode a, selector c, auxiliary register 5	a3fbc452	invalid
+unallocated opcode a, selector c, auxiliary register 15	a3fbc4f2	invalid
+unallocated opcode a, selector d, auxiliary register 5	a3fbd452	invalid
+unallocated opcode a, selector d, auxiliary register 15	a3fbd4f2	invalid
+unallocated opcode a, selector e, auxiliary register 5	a3fbe452	invalid
+unallocated opcode a, selector e, auxiliary register 15	a3fbe4f2	invalid
+unallocated opcode a, selector f, auxiliary register 5	a3fbf452	invalid
+unallocated opcode a, selector f, auxiliary register 15	a3fbf4f2	invalid
+unallocated opcode b, selector 0, auxiliary register 5	b3fb0452	invalid
+unallocated opcode b, selector 0, auxiliary register 15	b3fb04f2	invalid
+unallocated opcode b, selector 1, auxiliary register 5	b3fb1452	invalid
+unallocated opcode b, selector 1, auxiliary register 15	b3fb14f2	invalid
+unallocated opcode b, selector 2, auxiliary register 5	b3fb2452	invalid
+unallocated opcode b, selector 2, auxiliary register 15	b3fb24f2	invalid
+unallocated opcode b, selector 3, auxiliary register 5	b3fb3452	invalid
+unallocated opcode b, selector 3, auxiliary register 15	b3fb34f2	invalid
+unallocated opcode b, selector 4, auxiliary register 5	b3fb4452	invalid
+unallocated opcode b, selector 4, auxiliary register 15	b3fb44f2	invalid
+unallocated opcode b, selector 5, auxiliary register 5	b3fb5452	invalid
+unallocated opcode b, selector 5, auxiliary register 15	b3fb54f2	invalid
+unallocated opcode b, selector 6, auxiliary register 5	b3fb6452	invalid
+unallocated opcode b, selector 6, auxiliary register 15	b3fb64f2	invalid
+unallocated opcode b, selector 7, auxiliary register 5	b3fb7452	invalid
+unallocated opcode b, selector 7, auxiliary register 15	b3fb74f2	invalid
+unallocated opcode b, selector 8, auxiliary register 5	b3fb8452	invalid
+unallocated opcode b, selector 8, auxiliary register 15	b3fb84f2	invalid
+unallocated opcode b, selector 9, auxiliary register 5	b3fb9452	invalid
+unallocated opcode b, selector 9, auxiliary register 15	b3fb94f2	invalid
+unallocated opcode b, selector a, auxiliary register 5	b3fba452	invalid
+unallocated opcode b, selector a, auxiliary register 15	b3fba4f2	invalid
+unallocated opcode b, selector b, auxiliary register 5	b3fbb452	invalid
+unallocated opcode b, selector b, auxiliary register 15	b3fbb4f2	invalid
+unallocated opcode b, selector c, auxiliary register 5	b3fbc452	invalid
+unallocated opcode b, selector c, auxiliary register 15	b3fbc4f2	invalid
+unallocated opcode b, selector d, auxiliary register 5	b3fbd452	invalid
+unallocated opcode b, selector d, auxiliary register 15	b3fbd4f2	invalid
+unallocated opcode b, selector e, auxiliary register 5	b3fbe452	invalid
+unallocated opcode b, selector e, auxiliary register 15	b3fbe4f2	invalid
+unallocated opcode b, selector f, auxiliary register 5	b3fbf452	invalid
+udiv r2, r3, r4	b3fbf4f2	udiv.w r2, r3, r4	unsupported
+smlal r5, r2, r3, r4	c3fb0452	smlal.w r5, r2, r3, r4
+invalid PC operand in smlal pc, r2, r3, r4	c3fb04f2	invalid
+unallocated opcode c, selector 1, auxiliary register 5	c3fb1452	invalid
+unallocated opcode c, selector 1, auxiliary register 15	c3fb14f2	invalid
+unallocated opcode c, selector 2, auxiliary register 5	c3fb2452	invalid
+unallocated opcode c, selector 2, auxiliary register 15	c3fb24f2	invalid
+unallocated opcode c, selector 3, auxiliary register 5	c3fb3452	invalid
+unallocated opcode c, selector 3, auxiliary register 15	c3fb34f2	invalid
+unallocated opcode c, selector 4, auxiliary register 5	c3fb4452	invalid
+unallocated opcode c, selector 4, auxiliary register 15	c3fb44f2	invalid
+unallocated opcode c, selector 5, auxiliary register 5	c3fb5452	invalid
+unallocated opcode c, selector 5, auxiliary register 15	c3fb54f2	invalid
+unallocated opcode c, selector 6, auxiliary register 5	c3fb6452	invalid
+unallocated opcode c, selector 6, auxiliary register 15	c3fb64f2	invalid
+unallocated opcode c, selector 7, auxiliary register 5	c3fb7452	invalid
+unallocated opcode c, selector 7, auxiliary register 15	c3fb74f2	invalid
+smlalbb r5, r2, r3, r4	c3fb8452	smlalbb.w r5, r2, r3, r4
+invalid PC operand in smlalbb pc, r2, r3, r4	c3fb84f2	invalid
+smlalbt r5, r2, r3, r4	c3fb9452	smlalbt.w r5, r2, r3, r4
+invalid PC operand in smlalbt pc, r2, r3, r4	c3fb94f2	invalid
+smlaltb r5, r2, r3, r4	c3fba452	smlaltb.w r5, r2, r3, r4
+invalid PC operand in smlaltb pc, r2, r3, r4	c3fba4f2	invalid
+smlaltt r5, r2, r3, r4	c3fbb452	smlaltt.w r5, r2, r3, r4
+invalid PC operand in smlaltt pc, r2, r3, r4	c3fbb4f2	invalid
+smlald r5, r2, r3, r4	c3fbc452	smlald.w r5, r2, r3, r4
+invalid PC operand in smlald pc, r2, r3, r4	c3fbc4f2	invalid
+smlaldx r5, r2, r3, r4	c3fbd452	smlaldx.w r5, r2, r3, r4
+invalid PC operand in smlaldx pc, r2, r3, r4	c3fbd4f2	invalid
+unallocated opcode c, selector e, auxiliary register 5	c3fbe452	invalid
+unallocated opcode c, selector e, auxiliary register 15	c3fbe4f2	invalid
+unallocated opcode c, selector f, auxiliary register 5	c3fbf452	invalid
+unallocated opcode c, selector f, auxiliary register 15	c3fbf4f2	invalid
+unallocated opcode d, selector 0, auxiliary register 5	d3fb0452	invalid
+unallocated opcode d, selector 0, auxiliary register 15	d3fb04f2	invalid
+unallocated opcode d, selector 1, auxiliary register 5	d3fb1452	invalid
+unallocated opcode d, selector 1, auxiliary register 15	d3fb14f2	invalid
+unallocated opcode d, selector 2, auxiliary register 5	d3fb2452	invalid
+unallocated opcode d, selector 2, auxiliary register 15	d3fb24f2	invalid
+unallocated opcode d, selector 3, auxiliary register 5	d3fb3452	invalid
+unallocated opcode d, selector 3, auxiliary register 15	d3fb34f2	invalid
+unallocated opcode d, selector 4, auxiliary register 5	d3fb4452	invalid
+unallocated opcode d, selector 4, auxiliary register 15	d3fb44f2	invalid
+unallocated opcode d, selector 5, auxiliary register 5	d3fb5452	invalid
+unallocated opcode d, selector 5, auxiliary register 15	d3fb54f2	invalid
+unallocated opcode d, selector 6, auxiliary register 5	d3fb6452	invalid
+unallocated opcode d, selector 6, auxiliary register 15	d3fb64f2	invalid
+unallocated opcode d, selector 7, auxiliary register 5	d3fb7452	invalid
+unallocated opcode d, selector 7, auxiliary register 15	d3fb74f2	invalid
+unallocated opcode d, selector 8, auxiliary register 5	d3fb8452	invalid
+unallocated opcode d, selector 8, auxiliary register 15	d3fb84f2	invalid
+unallocated opcode d, selector 9, auxiliary register 5	d3fb9452	invalid
+unallocated opcode d, selector 9, auxiliary register 15	d3fb94f2	invalid
+unallocated opcode d, selector a, auxiliary register 5	d3fba452	invalid
+unallocated opcode d, selector a, auxiliary register 15	d3fba4f2	invalid
+unallocated opcode d, selector b, auxiliary register 5	d3fbb452	invalid
+unallocated opcode d, selector b, auxiliary register 15	d3fbb4f2	invalid
+smlsld r5, r2, r3, r4	d3fbc452	smlsld.w r5, r2, r3, r4
+invalid PC operand in smlsld pc, r2, r3, r4	d3fbc4f2	invalid
+smlsldx r5, r2, r3, r4	d3fbd452	smlsldx.w r5, r2, r3, r4
+invalid PC operand in smlsldx pc, r2, r3, r4	d3fbd4f2	invalid
+unallocated opcode d, selector e, auxiliary register 5	d3fbe452	invalid
+unallocated opcode d, selector e, auxiliary register 15	d3fbe4f2	invalid
+unallocated opcode d, selector f, auxiliary register 5	d3fbf452	invalid
+unallocated opcode d, selector f, auxiliary register 15	d3fbf4f2	invalid
+umlal r5, r2, r3, r4	e3fb0452	umlal.w r5, r2, r3, r4
+invalid PC operand in umlal pc, r2, r3, r4	e3fb04f2	invalid
+unallocated opcode e, selector 1, auxiliary register 5	e3fb1452	invalid
+unallocated opcode e, selector 1, auxiliary register 15	e3fb14f2	invalid
+unallocated opcode e, selector 2, auxiliary register 5	e3fb2452	invalid
+unallocated opcode e, selector 2, auxiliary register 15	e3fb24f2	invalid
+unallocated opcode e, selector 3, auxiliary register 5	e3fb3452	invalid
+unallocated opcode e, selector 3, auxiliary register 15	e3fb34f2	invalid
+unallocated opcode e, selector 4, auxiliary register 5	e3fb4452	invalid
+unallocated opcode e, selector 4, auxiliary register 15	e3fb44f2	invalid
+unallocated opcode e, selector 5, auxiliary register 5	e3fb5452	invalid
+unallocated opcode e, selector 5, auxiliary register 15	e3fb54f2	invalid
+umaal r5, r2, r3, r4	e3fb6452	umaal.w r5, r2, r3, r4
+invalid PC operand in umaal pc, r2, r3, r4	e3fb64f2	invalid
+unallocated opcode e, selector 7, auxiliary register 5	e3fb7452	invalid
+unallocated opcode e, selector 7, auxiliary register 15	e3fb74f2	invalid
+unallocated opcode e, selector 8, auxiliary register 5	e3fb8452	invalid
+unallocated opcode e, selector 8, auxiliary register 15	e3fb84f2	invalid
+unallocated opcode e, selector 9, auxiliary register 5	e3fb9452	invalid
+unallocated opcode e, selector 9, auxiliary register 15	e3fb94f2	invalid
+unallocated opcode e, selector a, auxiliary register 5	e3fba452	invalid
+unallocated opcode e, selector a, auxiliary register 15	e3fba4f2	invalid
+unallocated opcode e, selector b, auxiliary register 5	e3fbb452	invalid
+unallocated opcode e, selector b, auxiliary register 15	e3fbb4f2	invalid
+unallocated opcode e, selector c, auxiliary register 5	e3fbc452	invalid
+unallocated opcode e, selector c, auxiliary register 15	e3fbc4f2	invalid
+unallocated opcode e, selector d, auxiliary register 5	e3fbd452	invalid
+unallocated opcode e, selector d, auxiliary register 15	e3fbd4f2	invalid
+unallocated opcode e, selector e, auxiliary register 5	e3fbe452	invalid
+unallocated opcode e, selector e, auxiliary register 15	e3fbe4f2	invalid
+unallocated opcode e, selector f, auxiliary register 5	e3fbf452	invalid
+unallocated opcode e, selector f, auxiliary register 15	e3fbf4f2	invalid
+unallocated opcode f, selector 0, auxiliary register 5	f3fb0452	invalid
+unallocated opcode f, selector 0, auxiliary register 15	f3fb04f2	invalid
+unallocated opcode f, selector 1, auxiliary register 5	f3fb1452	invalid
+unallocated opcode f, selector 1, auxiliary register 15	f3fb14f2	invalid
+unallocated opcode f, selector 2, auxiliary register 5	f3fb2452	invalid
+unallocated opcode f, selector 2, auxiliary register 15	f3fb24f2	invalid
+unallocated opcode f, selector 3, auxiliary register 5	f3fb3452	invalid
+unallocated opcode f, selector 3, auxiliary register 15	f3fb34f2	invalid
+unallocated opcode f, selector 4, auxiliary register 5	f3fb4452	invalid
+unallocated opcode f, selector 4, auxiliary register 15	f3fb44f2	invalid
+unallocated opcode f, selector 5, auxiliary register 5	f3fb5452	invalid
+unallocated opcode f, selector 5, auxiliary register 15	f3fb54f2	invalid
+unallocated opcode f, selector 6, auxiliary register 5	f3fb6452	invalid
+unallocated opcode f, selector 6, auxiliary register 15	f3fb64f2	invalid
+unallocated opcode f, selector 7, auxiliary register 5	f3fb7452	invalid
+unallocated opcode f, selector 7, auxiliary register 15	f3fb74f2	invalid
+unallocated opcode f, selector 8, auxiliary register 5	f3fb8452	invalid
+unallocated opcode f, selector 8, auxiliary register 15	f3fb84f2	invalid
+unallocated opcode f, selector 9, auxiliary register 5	f3fb9452	invalid
+unallocated opcode f, selector 9, auxiliary register 15	f3fb94f2	invalid
+unallocated opcode f, selector a, auxiliary register 5	f3fba452	invalid
+unallocated opcode f, selector a, auxiliary register 15	f3fba4f2	invalid
+unallocated opcode f, selector b, auxiliary register 5	f3fbb452	invalid
+unallocated opcode f, selector b, auxiliary register 15	f3fbb4f2	invalid
+unallocated opcode f, selector c, auxiliary register 5	f3fbc452	invalid
+unallocated opcode f, selector c, auxiliary register 15	f3fbc4f2	invalid
+unallocated opcode f, selector d, auxiliary register 5	f3fbd452	invalid
+unallocated opcode f, selector d, auxiliary register 15	f3fbd4f2	invalid
+unallocated opcode f, selector e, auxiliary register 5	f3fbe452	invalid
+unallocated opcode f, selector e, auxiliary register 15	f3fbe4f2	invalid
+unallocated opcode f, selector f, auxiliary register 5	f3fbf452	invalid
+unallocated opcode f, selector f, auxiliary register 15	f3fbf4f2	invalid
+mla sp, r3, r4, r5	03fb045d	mla.w sp, r3, r4, r5	unsupported
+smull r1, r2, sp, r4	8dfb0412	smull.w r1, r2, sp, r4	unsupported
+smlad r2, sp, r4, r5	2dfb0452	smlad.w r2, sp, r4, r5	unsupported
+smmulr lr, r12, sp	5cfb1dfe	smmulr.w lr, ip, sp	unsupported
+PC as multiply result	03fb045f	invalid
+PC as multiplicand	0ffb0452	invalid
+equal long multiply destination registers	83fb0422	invalid
+PC as long multiply high destination	a3fb045f	invalid
+PC as multiply second source	03fb0f52	invalid
+PC as most significant word subtract accumulator	63fb04f2	invalid
+SP as low result in long multiply	83fb04d2	smull.w sp, r2, r3, r4	unsupported

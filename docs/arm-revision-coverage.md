@@ -116,3 +116,25 @@ halfword as a separate candidate.
 [Arm Thumb encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=232) ·
 [Arm USADA8](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=795) ·
 [Arm SRS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1990)
+
+
+## Thumb-2 multiply and divide
+
+The [multiply fixture](../tests/fixtures/thumb-multiply.tsv) covers all 512
+opcode, selector, and auxiliary-field combinations for a fixed register set.
+It also covers PC operands, paired result registers, SP forms, and truncated
+tails. Replay checks preserve the full four-byte span and withhold references
+for rejected words. Exchange and rounding suffixes distinguish the actual
+operation. The instruction condition follows the variant suffix inside Thumb IT.
+
+ARMv6T2 accepts the assembled multiply forms with ordinary operands. The
+unrestricted profile also decodes the tested SP forms permitted by Armv8-A
+and both hardware divide instructions. ARMv6T2 reports those encodings as
+outside its revision. An independent 1,024-word LLVM MC 23.1.6 sweep compared
+allocation and operands across four register tuples. Exact reassembly with
+hardware divide enabled confirmed 93 words. The assembler rejected PC
+operands and equal paired destinations that LLVM's disassembler alone accepts. All 1,024 results agreed with those expectations after normalizing
+register aliases and width suffixes.
+[Arm Thumb multiply allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=247) ·
+[Arm Thumb long multiply and divide allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=248) ·
+[Arm A32/T32 instruction constraints](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=421)
