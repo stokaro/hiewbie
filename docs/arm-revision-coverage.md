@@ -71,3 +71,24 @@ encodings, ordinary instructions that read PC, and reserved table-branch
 neighbors. Native and WASM replay exercise little-endian and BE32 storage,
 both IT positions, and failed branch navigation with an unchanged cursor
 and history.
+
+## Thumb-2 integer operands and instruction boundaries
+
+The [Thumb-2 integer fixture](../tests/fixtures/thumb-integer.tsv) verifies
+bit-field insert, clear and extract, `USAD8` and `USADA8`, immediate `LSR` and
+`ASR`, and both `SRS` address forms. `BFI` and `BFC` show the field width,
+and `SRS` shows all five bits of its destination mode. The LLVM-assembled
+examples run in unrestricted and qualified profile checks. The qualified
+ARMv6 profile reports the complete Thumb-2 forms as outside its revision.
+The tests also cover mutated fixed bits and invalid registers or ranges,
+truncated rows, the condition on `USADA8` in an IT block, and both
+little-endian and BE32 storage.
+
+Unrestricted Thumb and `armv6t2` retain all four bytes when the first halfword
+identifies an unknown 32-bit encoding. A truncated 32-bit row retains the
+available bytes. Decode and instruction-aligned reference scanning resume at
+the following instruction. Byte-stepping can still investigate the second
+halfword as a separate candidate.
+[Arm Thumb encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=232) ·
+[Arm USADA8](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=795) ·
+[Arm SRS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1990)

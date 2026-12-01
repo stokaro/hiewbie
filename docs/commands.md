@@ -1503,7 +1503,9 @@ adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
 `SEV`. Known encodings outside the selected profile are reported with their
 original bytes and without derived targets. Generic coprocessor and other
 unqualified extensions need unrestricted Decode. Unknown and truncated inputs
-remain visible. See the [revision coverage](arm-revision-coverage.md).
+remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
+of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
+same boundary. See the [revision coverage](arm-revision-coverage.md).
 
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb

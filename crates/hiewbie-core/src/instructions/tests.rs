@@ -1236,13 +1236,13 @@ fn arm_and_thumb_big_endian_decode_preserve_stored_bytes_and_pc_semantics() {
     .unwrap();
     assert_eq!(row.text, "mov.w r1, 0x80");
     assert_eq!(row.bytes(), &wide);
-    for (mode, stored, consumed) in [
-        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..], 3),
-        (DecodeMode::Thumb, &wide[..3], 2),
+    for (mode, stored) in [
+        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..]),
+        (DecodeMode::Thumb, &wide[..3]),
     ] {
         let row = decode_one(stored, VirtualAddress::new(0), mode, Endian::Big).unwrap();
         assert_eq!(row.status, DecodeStatus::Truncated);
-        assert_eq!(row.bytes(), &stored[..consumed]);
+        assert_eq!(row.bytes(), stored);
     }
 }
 

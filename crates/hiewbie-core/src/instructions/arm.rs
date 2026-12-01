@@ -5,7 +5,7 @@ use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, TextBuffer, fallback, fallback_with_reason, instruction,
+    InstructionProfile, TextBuffer, fallback, fallback_span, fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
 
@@ -16,6 +16,7 @@ mod a64_sve_memory;
 mod armv6_media;
 mod armv6_system;
 mod revision;
+mod thumb_integer;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
     use armv7::ConditionCode::*;
@@ -148,23 +149,49 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    let mut reader = U8Reader::new(input);
+    let thumb = mode == DecodeMode::Thumb;
+    // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
+    // them. Thumb-1 has different rules for these first halfwords.
+    let thumb2_prefix = thumb
+        && revision != Some(ArmRevision::V6)
+        && input
+            .get(1)
+            .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
+    if thumb2_prefix && input.len() < 4 {
+        return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
     let decoder = armv7::InstDecoder::default()
-        .with_thumb_mode(mode == DecodeMode::Thumb)
+        .with_thumb_mode(thumb)
         .allow_nonconforming(false);
-    let mut decoded = match decoder.decode(&mut reader) {
-        Ok(value) => value,
-        Err(error) => {
-            let status = if error == armv7::DecodeError::ExhaustedInput {
-                DecodeStatus::Truncated
-            } else {
-                DecodeStatus::Unknown
-            };
-            return fallback(bytes, address, mode, status);
+    let mut decoded = match thumb.then(|| thumb_integer::decode(input)).flatten() {
+        Some(Ok(value)) => value,
+        Some(Err(reason)) => {
+            return instruction(
+                bytes,
+                address,
+                reason.into(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
         }
+        None => match decoder.decode(&mut U8Reader::new(input)) {
+            Ok(value) => value,
+            Err(error) => {
+                let status = if error == armv7::DecodeError::ExhaustedInput {
+                    DecodeStatus::Truncated
+                } else {
+                    DecodeStatus::Unknown
+                };
+                return if thumb2_prefix {
+                    fallback_span(bytes, address, status)
+                } else {
+                    fallback(bytes, address, mode, status)
+                };
+            }
+        },
     };
     let length = decoded.len().to_const() as usize;
     if length == 0 || length > bytes.len() {
@@ -174,6 +201,18 @@ fn decode_arm_inner(
         && !revision::qualifies(revision, &decoded, &input[..length])
     {
         return revision_rejected(&bytes[..length], address, revision);
+    }
+    if thumb
+        && length == 4
+        && let Err(reason) = thumb_integer::normalize(&mut decoded, input)
+    {
+        return instruction(
+            &bytes[..length],
+            address,
+            reason.into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
     }
     if matches!(decoded.opcode, armv7::Opcode::TBB | armv7::Opcode::TBH)
         && !valid_thumb_table_branch(&input[..length])
@@ -442,7 +481,6 @@ fn decode_aarch64_inner(
             return fallback_with_reason(
                 bytes,
                 address,
-                mode,
                 DecodeStatus::Unsupported,
                 "encoding class unimplemented by AArch64 decoder",
             );
@@ -459,7 +497,6 @@ fn decode_aarch64_inner(
                 return fallback_with_reason(
                     bytes,
                     address,
-                    mode,
                     DecodeStatus::Unknown,
                     "reserved PAuth_LR operand field",
                 );

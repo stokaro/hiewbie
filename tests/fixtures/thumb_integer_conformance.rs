@@ -1,0 +1,137 @@
+//! Shared native and WASM checks for Thumb-2 integer rows and boundaries.
+
+use hiewbie_core::formats::Endian;
+use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+};
+
+pub fn check() -> usize {
+    let mut cases = 0;
+    for row in include_str!("thumb-integer.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [_, encoding, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let bytes = std::array::from_fn::<_, 4, _>(|index| {
+            u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap()
+        });
+        let status = match *expected {
+            "invalid" => DecodeStatus::InvalidEncoding,
+            "unknown" => DecodeStatus::Unknown,
+            _ => DecodeStatus::Decoded,
+        };
+        for endian in [Endian::Little, Endian::Big] {
+            let data = storage(&bytes, endian);
+            for revision in [None, Some(ArmRevision::V6T2)] {
+                let mut editor = code_editor(data.clone(), endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let instruction = &rows[0].instruction;
+                assert_eq!(instruction.bytes(), data, "{row}, {endian:?}");
+                assert_eq!(instruction.status, status, "{row}, {endian:?}");
+                assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
+                assert!(rows[0].operand.is_none(), "{row}, {endian:?}");
+                if status == DecodeStatus::Decoded {
+                    assert_eq!(instruction.text, *expected, "{row}, {endian:?}");
+                }
+                cases += 1;
+            }
+            if status != DecodeStatus::Decoded {
+                continue;
+            }
+            let mut legacy = code_editor(data.clone(), endian, Some(ArmRevision::V6));
+            let rows = legacy.code_rows(1).unwrap();
+            assert_eq!(
+                rows[0].instruction.status,
+                DecodeStatus::Unsupported,
+                "{row}"
+            );
+            assert_eq!(rows[0].instruction.bytes(), data, "{row}");
+            cases += 1;
+            for length in [2, 3] {
+                let mut stream = code_editor(data[..length].to_vec(), endian, None);
+                let rows = stream.code_rows(1).unwrap();
+                assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated, "{row}");
+                assert_eq!(rows[0].instruction.bytes(), &data[..length], "{row}");
+                cases += 1;
+            }
+        }
+    }
+    cases + check_it_and_references()
+}
+
+fn check_it_and_references() -> usize {
+    for endian in [Endian::Little, Endian::Big] {
+        // ITE EQ, USADA8 in the then slot, MOV in the else slot.
+        let stream = [0x0c, 0xbf, 0x73, 0xfb, 0x04, 0x52, 0x01, 0x20];
+        let mut editor = code_editor(storage(&stream, endian), endian, None);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.text, "usada8eq r2, r3, r4, r5");
+        assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+        assert_eq!(rows[2].offset.get(), 6);
+        assert!(!rows[2].thumb_it_unknown);
+
+        // The second halfword of the unknown instruction looks like a branch
+        // to offset 6. Only the actual instruction beginning at offset 4 hits.
+        let stream = [0xff, 0xff, 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
+        for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
+            let mut editor = code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
+            if bytewise {
+                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+            }
+            editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(false),
+                })
+                .unwrap();
+            let progress = (0..stream.len())
+                .map(|_| editor.step_reference_list(64).unwrap())
+                .find(|&progress| progress != ReferenceListProgress::Scanning);
+            assert_eq!(progress, Some(ReferenceListProgress::Complete));
+            let page = editor.reference_list().unwrap();
+            assert_eq!(page.query().bytewise, bytewise);
+            let offsets: Vec<_> = page
+                .hits()
+                .iter()
+                .map(|hit| hit.source.offset.get())
+                .collect();
+            assert_eq!(offsets, expected);
+            assert_eq!(
+                page.hits().last().unwrap().bytes(),
+                storage(&stream[4..6], endian)
+            );
+        }
+    }
+    6
+}
+
+fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    if endian == Endian::Big {
+        for halfword in bytes.chunks_exact_mut(2) {
+            halfword.reverse();
+        }
+    }
+    bytes
+}
+
+fn code_editor(
+    bytes: Vec<u8>,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+        .unwrap();
+    editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
+    editor.dispatch(Command::SetArmRevision(revision)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+}
