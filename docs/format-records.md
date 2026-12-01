@@ -295,8 +295,8 @@ and R follows the record itself. `--headers`, `--structures`, and
 
 | On-disk variant | Loader record coverage |
 | --- | --- |
-| Win16, target OS 2 | Fixed and movable entries, skipped ordinals, constant exports, resident/nonresident names, module references, and resource groups with numeric or named identifiers |
-| OS/2, target OS 1 | Fixed and movable entries, skipped ordinals, resident/nonresident names, module references, and numeric resource records associated with the final segment-table entries |
+| Win16, target OS 2 | Fixed and movable entries, skipped ordinals, constant exports, resident/nonresident names, module references, resource groups with numeric or named identifiers, and stored-segment fixups |
+| OS/2, target OS 1 | Fixed and movable entries, skipped ordinals, resident/nonresident names, module references, and numeric resource records associated with the final segment-table entries, and stored-segment fixups |
 | Other target OS values | Fixed header and segment metadata with an explicit unsupported loader-table note |
 
 A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
@@ -308,14 +308,30 @@ allocation-only and iterated segments identified separately. Invalid target
 addresses and identifiers never supply a jump. Table bounds failures preserve
 usable segment mappings and other independently valid tables.
 
+A stored segment marked for relocation has a two-byte count after its file
+payload, followed by eight-byte records. The next declared backing region
+bounds the table. The structure list keeps each fixup record and its checked
+source sites separate. Additive records have one file-backed source. Other
+records follow segment-relative word links to `FFFFh`, with explicit overlap,
+cycle, work, record-count, and backing checks. Source types cover the low
+byte, 16-bit selector and offset, 16:16 and 16:32 far pointer, and 32-bit
+offset. Local segment or entry-ordinal targets link to a stored byte when
+available. External references report the module plus name or ordinal, with
+no runtime target. A named import has its own exact counted-string record.
+A malformed chain or unavailable destination preserves the raw record. Edits
+invalidate selections and never apply relocations.
+
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. Fixup chains, imported function references, self-loading,
-short early NE headers, and original HIEW NE panel appearance remain open.
+byte-identical. OS-specific fixups, iterated segments, self-loading, short
+early NE headers, and the original NE panel layout remain open. The paired
+Windows run measured the summary and segment-table differences and observed
+the original module-reference and export panels.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
-[Native segment and save replay](evidence/native-ne.cast)
+[Native segment and save replay](evidence/native-ne.cast) ·
+[Paired NE Windows measurements](evidence/hiew-8.63-windows-ne-headers.json)
 
 The linked check used Open Watcom 2.0 beta, November 27, 2026. The test
 procedure `probe_entry` makes two far calls to external `probe_import` and
@@ -332,9 +348,14 @@ wlink format os2 option nodefaultlibs,quiet file probe.obj name probe-os2.exe ex
 module in both images. An independent byte check confirmed the entry record
 at `E4h` and the module reference at `CCh`, which points to `D7h`. The entry
 byte is at `FEh` in Win16 and `FAh` in OS/2. Resource coverage uses the
-independent synthetic fixtures above.
+independent synthetic fixtures above. `wdump -f` and hiewbie independently
+reported two `PROBELIB.Foreign` far-pointer fixups in each image at segment
+positions `0001h` and `0006h`. The Win16 raw records are at `10Ch` and `114h`
+with sources at `FFh` and `104h`. The OS/2 records are at `108h` and `110h`
+with sources at `FBh` and `100h`. Both point to the counted name at `CFh` in
+metadata and leave the external destination unresolved.
 [Win16 header and table formats](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/) ·
-[Win16 constant entries](https://www.bitsavers.org/pdf/microsoft/windows_3.1/Windows_3.1_Programmers_Reference_Volume_4_Resources_1992.pdf#page=90) ·
+[Win16 constant entries and relocation formats](https://www.bitsavers.org/pdf/microsoft/windows_3.1/Windows_3.1_Programmers_Reference_Volume_4_Resources_1992.pdf#page=90) ·
 [OS/2 resource layout](https://www.betaarchive.com/wiki/index.php/Microsoft_KB_Archive/59916)
 
 ## Linear executables (LE and LX)

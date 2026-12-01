@@ -1461,8 +1461,14 @@ The title address domain and wide function-key bar still differ.
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2
 for the raw segment-table position. H16's Goto documentation describes
-NE packed and current-segment dotted offsets. Generated tests exercise
-these controls in hiewbie. Original NE dialog geometry remains unobserved.
+NE packed and current-segment dotted offsets. Generated tests exercise these
+controls in hiewbie. The registered Windows comparison measured the original
+NE summary and segment table on linked Win16 and OS/2 images at 80×25 and
+100×35. The original uses a 72×15 summary frame and a 68×13 cyan segment
+frame. Enter from the segment table closes both dialogs and follows the
+selected segment. Escape returns to the summary. F7 and F9 open the module
+reference and export lists. The candidate still uses its generic panels.
+[Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
