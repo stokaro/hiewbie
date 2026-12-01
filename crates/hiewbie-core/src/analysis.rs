@@ -113,10 +113,10 @@ pub(crate) enum LocationKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct ArmMappingWindow {
+pub(crate) struct ArmMappingWindow {
     start: FileOffset,
-    end: Option<FileOffset>,
-    kind: Option<ArmMappingKind>,
+    pub(crate) end: Option<FileOffset>,
+    pub(crate) kind: Option<ArmMappingKind>,
 }
 
 impl ArmMappingWindow {
@@ -257,7 +257,7 @@ impl Analysis {
         }
     }
 
-    fn arm_mapping_window(&self, offset: FileOffset) -> ArmMappingWindow {
+    pub(crate) fn arm_mapping_window(&self, offset: FileOffset) -> ArmMappingWindow {
         let spans = self
             .symbols
             .as_ref()

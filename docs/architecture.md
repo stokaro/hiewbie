@@ -360,13 +360,16 @@ execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
 
-The x86 reference scan runs on demand against the same logical bytes, selected
+The instruction reference scan runs on demand against the same logical bytes, selected
 image, and decoder profile. It checks one contiguous address span per step and
 reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
 The continuation stores the next instruction start or byte, along with the
-generation and interpretation. It does not allocate a file-wide index or
-format every instruction. Terminal adapters use the same progress and
-cancellation path as byte searches.
+generation and interpretation. The scan inspects operand metadata without
+building a file-wide index or formatting each decoded instruction. For ARM ELF,
+automatic interpretation also ends each read at a mapping-symbol boundary.
+The aligned Thumb continuation retains known IT state within its contiguous
+span. Terminal adapters use the same progress and cancellation path as byte
+searches.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
 The editor shares the resulting instruction boundaries between Decode rows,

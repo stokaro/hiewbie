@@ -1,8 +1,12 @@
 use crate::analysis::{Analysis, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, Executable, VirtualAddress};
-use crate::instructions::{InstructionProfile, MAX_INSTRUCTION_BYTES, scan_references};
+use crate::instructions::{
+    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
+    decode_reference_candidate, scan_references,
+};
 use crate::navigation::NavigationPosition;
+use crate::symbols::ArmMappingKind;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgress};
 
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
@@ -31,11 +35,14 @@ impl ReferenceSearch {
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
     profile: InstructionProfile,
+    endian: Endian,
     interpretation: Interpretation,
     generation: u64,
     next: FileOffset,
     end: u64,
     bytewise: bool,
+    thumb_span_end: Option<u64>,
+    thumb_it: Option<ThumbItState>,
 }
 
 impl ReferenceScan {
@@ -77,16 +84,23 @@ impl ReferenceScan {
             ));
         }
         let context = analysis.context();
-        let mode = context
-            .mode
-            .filter(|mode| mode.is_x86())
-            .ok_or(Error::Unavailable(
-                "select an x86 profile to find references",
-            ))?;
-        if context.endian != Endian::Little {
-            return Err(Error::Unavailable(
-                "x86 reference search requires little-endian instruction bytes",
-            ));
+        let mode = context.mode.ok_or(Error::Unavailable(
+            "select an instruction profile to find references",
+        ))?;
+        if context.endian == Endian::Big {
+            match mode {
+                DecodeMode::Arm | DecodeMode::Thumb => {}
+                DecodeMode::Aarch64 => {
+                    return Err(Error::Unavailable(
+                        "AArch64 reference search requires little-endian instruction bytes",
+                    ));
+                }
+                _ => {
+                    return Err(Error::Unavailable(
+                        "x86 reference search requires little-endian instruction bytes",
+                    ));
+                }
+            }
         }
         let (target, mapped) = analysis.address_at(cursor)?;
         if !mapped
@@ -117,19 +131,23 @@ impl ReferenceScan {
         Ok(Self {
             target,
             profile: analysis.instruction_profile(mode),
+            endian: context.endian,
             interpretation: analysis.interpretation,
             generation,
             next,
             end,
             bytewise,
+            thumb_span_end: None,
+            thumb_it: None,
         })
     }
 
     pub(crate) fn is_current(&self, analysis: &Analysis, generation: u64) -> bool {
+        let context = analysis.context();
         self.generation == generation
             && self.interpretation == analysis.interpretation
-            && analysis
-                .context()
+            && self.endian == context.endian
+            && context
                 .mode
                 .is_some_and(|mode| analysis.instruction_profile(mode) == self.profile)
     }
@@ -151,11 +169,23 @@ impl ReferenceScan {
             return Ok(SearchProgress::Pending { next: self.next });
         }
         let (address, mapped) = analysis.address_at(self.next)?;
-        let span_end = analysis.executable.as_ref().map_or(self.end, |image| {
+        let mut span_end = analysis.executable.as_ref().map_or(self.end, |image| {
             mapping_run_end(image, self.next.get(), self.end)
         });
-        if !mapped {
+        let mapping = analysis.arm_mapping_window(self.next);
+        if let Some(end) = mapping.end {
+            span_end = span_end.min(end.get());
+        }
+        let profile = mapping
+            .kind
+            .and_then(ArmMappingKind::mode)
+            .map_or(self.profile, |mode| analysis.instruction_profile(mode));
+        let thumb = profile.mode == DecodeMode::Thumb
+            && profile.arm_revision != Some(ArmRevision::V6)
+            && !self.bytewise;
+        if !mapped || mapping.kind == Some(ArmMappingKind::Data) {
             self.next = FileOffset::new(span_end);
+            self.thumb_span_end = None;
         } else {
             let available = span_end - self.next.get();
             let limit = available.min(budget.min(MAX_STEP_BYTES) as u64) as usize;
@@ -163,15 +193,31 @@ impl ReferenceScan {
             let mut buffer = [0; MAX_READ_BYTES];
             let count = document.read_at(self.next, &mut buffer[..read_len])?;
             let start = self.next.get();
-            let (advanced, hit) = scan_references(
-                &buffer[..count],
-                limit.min(count),
-                address,
-                self.profile,
-                self.target,
-                analysis.executable.is_some(),
-                self.bytewise,
-            );
+            let limit = limit.min(count);
+            let bytes = &buffer[..count];
+            let (advanced, hit) = if profile.mode.is_x86() {
+                scan_references(
+                    bytes,
+                    limit,
+                    address,
+                    profile,
+                    self.target,
+                    analysis.executable.is_some(),
+                    self.bytewise,
+                )
+            } else {
+                if thumb && self.thumb_span_end != Some(span_end) {
+                    self.thumb_it = analysis.thumb_it_at(
+                        document,
+                        self.next,
+                        Executable::file_to_va,
+                        self.endian,
+                        mapping,
+                    )?;
+                }
+                self.thumb_span_end = thumb.then_some(span_end);
+                self.scan_arm(bytes, limit, address, profile, thumb)
+            };
             self.next = FileOffset::new(start + advanced as u64);
             if let Some(hit) = hit {
                 return Ok(SearchProgress::Found(FileOffset::new(start + hit as u64)));
@@ -182,6 +228,56 @@ impl ReferenceScan {
         } else {
             Ok(SearchProgress::Pending { next: self.next })
         }
+    }
+
+    fn scan_arm(
+        &mut self,
+        bytes: &[u8],
+        limit: usize,
+        address: VirtualAddress,
+        profile: InstructionProfile,
+        thumb: bool,
+    ) -> (usize, Option<usize>) {
+        let alignment = profile.mode.alignment() as u64;
+        let mut at = 0;
+        while at < limit {
+            let Some(ip) = address.get().checked_add(at as u64) else {
+                return (limit, None);
+            };
+            let misalignment = ip % alignment;
+            if !self.bytewise && misalignment != 0 {
+                at += (alignment - misalignment) as usize;
+                self.thumb_it = None;
+                continue;
+            }
+            let decoded = decode_reference_candidate(
+                &bytes[at..],
+                VirtualAddress::new(ip),
+                profile,
+                self.endian,
+                thumb.then_some(&mut self.thumb_it),
+            );
+            let next = if self.bytewise {
+                at + 1
+            } else {
+                at + decoded.length.max(1)
+            };
+            if decoded.status == DecodeStatus::Decoded {
+                if decoded
+                    .direct_branch
+                    .is_some_and(|branch| branch.address == self.target)
+                    || decoded
+                        .address_operand
+                        .is_some_and(|operand| operand.address() == self.target)
+                {
+                    return (next, Some(at));
+                }
+            } else {
+                self.thumb_it = None;
+            }
+            at = next;
+        }
+        (at.min(bytes.len()), None)
     }
 }
 

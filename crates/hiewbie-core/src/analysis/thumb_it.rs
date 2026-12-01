@@ -9,7 +9,7 @@ const LOOK_BEHIND: u64 = 18;
 const RETAINED_BOUNDARIES: usize = 2 * MAX_CODE_ROWS;
 
 impl Analysis {
-    pub(super) fn thumb_it_at<S: ByteSource>(
+    pub(crate) fn thumb_it_at<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         offset: FileOffset,

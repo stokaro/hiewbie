@@ -627,9 +627,9 @@ command_catalog! {
         [address: VirtualAddress => address] => Command::SetRawBase(address);
     Command::SetRaw(raw) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
         [raw: bool => raw] => Command::SetRaw(raw);
-    Command::FindReferences => "analysis.find-references", "Find the first x86 reference to the cursor address", Editor,
+    Command::FindReferences => "analysis.find-references", "Find the first reference to the cursor address", Editor,
         [] => Command::FindReferences;
-    Command::NextReference => "analysis.next-reference", "Continue the current x86 reference search", Editor,
+    Command::NextReference => "analysis.next-reference", "Continue the current reference search", Editor,
         [] => Command::NextReference;
     Command::ToggleReferenceAlignment => "analysis.toggle-reference-alignment", "Toggle between instruction and byte alignment for reference searches", Editor,
         [] => Command::ToggleReferenceAlignment;

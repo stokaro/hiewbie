@@ -61,7 +61,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
 | `analysis.set-raw-base` | `VirtualAddress` | Set the address of file byte zero and enable raw interpretation |
 | `analysis.set-raw` | `bool` | Enable raw interpretation, or restore parsed mapping and clear the raw base |
-| `analysis.find-references` | None | Start an x86 scan for the current address |
+| `analysis.find-references` | None | Start a reference scan for the current address |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
@@ -78,7 +78,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
 | `tools.strings` | None | Open the string collection interface in view mode |
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
-| `analysis.string-references` | Index on the current checked page | Start the x86 reference scan for the selected file-backed string address |
+| `analysis.string-references` | Index on the current checked page | Start the reference scan for the selected file-backed string address |
 | `file.save` | None | Return a native-save effect; require edit mode and write capability |
 | `file.save-copy` | None | Request a new file with the current logical bytes from view or edit mode |
 
@@ -589,7 +589,7 @@ row rereads a preceding page. Up to 32 prior checkpoints are retained. F4 starts
 again at the original scope if an older page has been dropped.
 
 Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
-x86 reference scan within the current image or raw file, using the selected
+reference scan within the current image or raw file, using the selected
 string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
 references. Backspace returns to the list with its previous selection and
@@ -1534,7 +1534,7 @@ unrelated entries and limits the file to 64 KiB.
 
 [Native JumpTable recording](evidence/native-jump-table.cast)
 
-#### x86 reference search
+#### Reference search
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
 in Hex switches to Decode when a hit is found. In Decode, Ctrl+F6 or Ctrl+T
@@ -1546,10 +1546,17 @@ Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
 operands in raw files. In mapped images it also matches RIP/EIP-relative and
-fixed-address memory operands and full-width address-like immediates. It skips
-unmapped and ambiguous bytes. Embedded data can decode as instructions,
-especially in the byte-by-byte scan. The search uses the current decoder
-profile and does not resolve dynamic addresses or follow control flow.
+fixed-address memory operands and full-width address-like immediates. For
+A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
+operands. These include A32 and Thumb ADR and word LDR literals with register
+destinations other than PC, and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM literals.
+ADRP matches the page address it encodes. The instruction-aligned Thumb scan
+carries known IT state between chunks. Automatic ARM ELF interpretation uses
+the mapping symbols to select A32 and Thumb ranges and skip marked data.
+Unmapped and ambiguous bytes are skipped. Embedded data outside marked ranges
+can decode as instructions, especially in the byte-by-byte scan. The search
+uses the current decoder profile. Runtime loader state and general pointer
+tables are outside this scan's scope.
 
 Parsed metadata is tied to the logical document generation. Edits, undo, discard,
 save, and slice changes cause fresh interpretation before use. A malformed

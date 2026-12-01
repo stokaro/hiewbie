@@ -1215,6 +1215,146 @@ fn arm_elf_with_mapping_symbols(file_type: u16) -> Vec<u8> {
 }
 
 #[test]
+fn arm_reference_scan_matches_direct_branches_and_pc_relative_operands() {
+    // Same-section labels assembled with LLVM MC (armv7-none-eabi and
+    // aarch64-none-elf) and checked with llvm-objdump. No relocations.
+    let arm = [
+        0xea00_0001u32,
+        0xe28f_0000,
+        0xe51f_1004,
+        0xe320_f000,
+        0xe24f_200c,
+    ];
+    let thumb = [
+        0xe006u16, 0xa003, 0xf20f, 0x0208, 0xf8df, 0x3004, 0x4c00, 0xbf00, 0xbf00, 0xf2af, 0x0504,
+        0xf85f, 0x6008,
+    ];
+    let a64 = [
+        0x1400_0004u32,
+        0x1000_0060,
+        0x5800_0041,
+        0xd503_201f,
+        0xd65f_03c0,
+    ];
+    for (mode, endian, bytes, target, hits) in [
+        (
+            DecodeMode::Arm,
+            Endian::Little,
+            arm.into_iter().flat_map(u32::to_le_bytes).collect(),
+            12,
+            &[0, 4, 8, 16][..],
+        ),
+        (
+            DecodeMode::Arm,
+            Endian::Big,
+            arm.into_iter().flat_map(u32::to_be_bytes).collect(),
+            12,
+            &[0, 4, 8, 16][..],
+        ),
+        (
+            DecodeMode::Thumb,
+            Endian::Little,
+            thumb.into_iter().flat_map(u16::to_le_bytes).collect(),
+            16,
+            &[0, 2, 4, 8, 12, 18, 22][..],
+        ),
+        (
+            DecodeMode::Thumb,
+            Endian::Big,
+            thumb.into_iter().flat_map(u16::to_be_bytes).collect(),
+            16,
+            &[0, 2, 4, 8, 12, 18, 22][..],
+        ),
+        (
+            DecodeMode::Aarch64,
+            Endian::Little,
+            a64.into_iter().flat_map(u32::to_le_bytes).collect(),
+            16,
+            &[0, 4, 8][..],
+        ),
+    ] {
+        let mut editor = raw(bytes, mode);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        for &offset in hits {
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(FileOffset::new(offset)),
+                "{mode:?} {endian:?} at {offset:#x}",
+            );
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::NotFound
+        );
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn thumb_reference_scan_preserves_it_state_across_work_chunks() {
+    // ITT EQ, then a B to byte 8 in the first slot, where it is invalid.
+    let bytes = vec![4, 0xbf, 1, 0xe0, 0, 0xbf, 0, 0xbf, 0, 0xbf];
+    let mut editor = raw(bytes, DecodeMode::Thumb);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::NotFound
+    );
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::Found(FileOffset::new(2)),
+    );
+}
+
+#[test]
+fn elf_reference_scan_loads_arm_mapping_symbols_from_hex() {
+    let mut bytes = arm_elf_with_mapping_symbols(2);
+    // ADR r0 to 0x10024, a Thumb B to the same address, and a branch-shaped
+    // A32 word inside the data span. The last address is common to both ISAs.
+    bytes[0x100..0x104].copy_from_slice(&0xe28f_001cu32.to_le_bytes());
+    bytes[0x110..0x112].copy_from_slice(&0xe008u16.to_le_bytes());
+    bytes[0x120..0x124].copy_from_slice(&0xeaff_ffffu32.to_le_bytes());
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x124)))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::Found(FileOffset::new(0x100))
+    );
+    assert_eq!(editor.mode(), ViewMode::Code);
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::Found(FileOffset::new(0x110))
+    );
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].mode,
+        Some(DecodeMode::Thumb)
+    );
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::NotFound
+    );
+}
+
+#[test]
 fn arm_elf_mapping_symbols_select_rows_and_never_decode_inline_data() {
     for file_type in [1, 2] {
         let specimen = arm_elf_with_mapping_symbols(file_type);

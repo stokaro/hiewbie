@@ -10190,7 +10190,7 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
             plain,
             DecodeMode::Aarch64,
             false,
-            "select an x86 profile to find references",
+            "AArch64 reference search requires little-endian instruction bytes",
         ),
         (
             "analysis.next-reference",
@@ -10220,6 +10220,9 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
         let mut terminal = ui(&fixture);
         terminal.dispatch(Command::SetMode(ViewMode::Code));
         terminal.dispatch(Command::SetDecodeMode(Some(profile)));
+        if profile == DecodeMode::Aarch64 {
+            terminal.dispatch(Command::SetEndian(Some(hiewbie_core::formats::Endian::Big)));
+        }
         if editing {
             key(&mut terminal, KeyCode::F(3));
         }

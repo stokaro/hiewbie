@@ -5,7 +5,7 @@ use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    TextBuffer, fallback, fallback_with_reason, instruction,
+    InstructionProfile, TextBuffer, fallback, fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
 
@@ -55,7 +55,7 @@ pub(super) fn decode_arm(
     endian: Endian,
     revision: Option<ArmRevision>,
 ) -> DecodedInstruction {
-    decode_arm_inner(bytes, address, mode, endian, revision, None)
+    decode_arm_inner(bytes, address, mode, endian, revision, None, true)
 }
 
 pub(crate) fn decode_thumb_with_it(
@@ -72,11 +72,33 @@ pub(crate) fn decode_thumb_with_it(
         endian,
         revision,
         Some(state),
+        true,
     );
     if decoded.status != DecodeStatus::Decoded {
         *state = None;
     }
     decoded
+}
+
+pub(crate) fn decode_reference_candidate(
+    bytes: &[u8],
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    endian: Endian,
+    thumb_it: Option<&mut Option<ThumbItState>>,
+) -> DecodedInstruction {
+    if profile.mode == DecodeMode::Aarch64 {
+        return decode_aarch64_inner(&bytes[..bytes.len().min(4)], address, false);
+    }
+    decode_arm_inner(
+        bytes,
+        address,
+        profile.mode,
+        endian,
+        profile.arm_revision,
+        thumb_it,
+        false,
+    )
 }
 
 fn decode_arm_inner(
@@ -86,6 +108,7 @@ fn decode_arm_inner(
     endian: Endian,
     revision: Option<ArmRevision>,
     thumb_it: Option<&mut Option<ThumbItState>>,
+    render_text: bool,
 ) -> DecodedInstruction {
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
     let mut little = [0; 4];
@@ -165,19 +188,94 @@ fn decode_arm_inner(
             None,
         );
     }
-    let mut text = TextBuffer::new();
-    let _ = write!(text, "{decoded}");
-    let text = pc_relative_text(
-        text.finish(),
-        branch.map(|target| target.map(|branch| branch.address)),
-    );
-    instruction(
+    let text = if render_text {
+        let mut text = TextBuffer::new();
+        let _ = write!(text, "{decoded}");
+        pc_relative_text(
+            text.finish(),
+            branch.map(|target| target.map(|branch| branch.address)),
+        )
+    } else {
+        String::new()
+    };
+    let mut row = instruction(
         &bytes[..length],
         address,
         text,
         DecodeStatus::Decoded,
         branch.flatten(),
-    )
+    );
+    row.address_operand = arm32_address_operand(&input[..length], address, mode);
+    row
+}
+
+// ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
+// the offset. Leave loads into PC and ADR-to-PC to control-flow analysis.
+fn arm32_address_operand(
+    bytes: &[u8],
+    address: VirtualAddress,
+    mode: DecodeMode,
+) -> Option<AddressOperand> {
+    let ip = u32::try_from(address.get()).ok()?;
+    let (pc, displacement, memory) = match mode {
+        DecodeMode::Arm => {
+            let word = u32::from_le_bytes(bytes.try_into().ok()?);
+            if word >> 28 == 15 || (word >> 12) & 15 == 15 {
+                return None;
+            }
+            let pc = ip.wrapping_add(8) & !3;
+            let immediate = (word & 0xff).rotate_right(((word >> 8) & 15) * 2);
+            match word & 0x0fff_0000 {
+                0x028f_0000 => (pc, immediate, false),
+                0x024f_0000 => (pc, immediate.wrapping_neg(), false),
+                0x059f_0000 => (pc, word & 0xfff, true),
+                0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true),
+                _ => return None,
+            }
+        }
+        DecodeMode::Thumb => {
+            let first = u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?);
+            let pc = ip.wrapping_add(4) & !3;
+            let immediate = u32::from(first & 0xff) * 4;
+            match (bytes.len(), first & 0xf800) {
+                (2, 0xa000) => (pc, immediate, false),
+                (2, 0x4800) => (pc, immediate, true),
+                (4, _) => {
+                    let second = u16::from_le_bytes(bytes[2..].try_into().ok()?);
+                    if first & 0xff7f == 0xf85f && second >> 12 != 15 {
+                        let offset = u32::from(second & 0xfff);
+                        let offset = if first & 0x80 == 0 {
+                            offset.wrapping_neg()
+                        } else {
+                            offset
+                        };
+                        (pc, offset, true)
+                    } else {
+                        let register = (second >> 8) & 15;
+                        if second & 0x8000 != 0 || matches!(register, 13 | 15) {
+                            return None;
+                        }
+                        let offset = u32::from(
+                            (first & 0x0400) << 1 | (second & 0x7000) >> 4 | second & 0x00ff,
+                        );
+                        match first & 0xfbff {
+                            0xf20f => (pc, offset, false),
+                            0xf2af => (pc, offset.wrapping_neg(), false),
+                            _ => return None,
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let address = VirtualAddress::new(u64::from(pc.wrapping_add(displacement)));
+    Some(if memory {
+        AddressOperand::Memory(address)
+    } else {
+        AddressOperand::Literal(address)
+    })
 }
 
 fn revision_rejected(
@@ -251,11 +349,19 @@ fn apply_thumb_it(
 }
 
 pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
+    decode_aarch64_inner(bytes, address, true)
+}
+
+fn decode_aarch64_inner(
+    bytes: &[u8],
+    address: VirtualAddress,
+    render_text: bool,
+) -> DecodedInstruction {
     let mode = DecodeMode::Aarch64;
     let Ok(encoding) = bytes.try_into() else {
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
-    if let Some(text) = a64_extensions::decode(u32::from_le_bytes(encoding)) {
+    if render_text && let Some(text) = a64_extensions::decode(u32::from_le_bytes(encoding)) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     let mut reader = U8Reader::new(bytes);
@@ -310,15 +416,14 @@ pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedIn
     } else {
         None
     };
-    let mut text = TextBuffer::new();
-    let _ = write!(text, "{decoded}");
-    let mut row = instruction(
-        &bytes[..4],
-        address,
-        pc_relative_text(text.finish(), target),
-        DecodeStatus::Decoded,
-        None,
-    );
+    let text = if render_text {
+        let mut text = TextBuffer::new();
+        let _ = write!(text, "{decoded}");
+        pc_relative_text(text.finish(), target)
+    } else {
+        String::new()
+    };
+    let mut row = instruction(&bytes[..4], address, text, DecodeStatus::Decoded, None);
     if let Some(address) = target.flatten() {
         if direct {
             row.direct_branch = Some(BranchTarget { address, mode });

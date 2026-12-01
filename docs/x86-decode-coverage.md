@@ -126,7 +126,7 @@ changes, slice selection, and explicit resynchronization.
 Textual assembly is tracked separately through the
 [assembler decision](adr/0006-text-assembler-selection.md) and
 [#76](https://github.com/stokaro/hiewbie/issues/76).
-[Reference search](commands.md#x86-reference-search) has its own coverage
+[Reference search](commands.md#reference-search) has its own coverage
 under [#75](https://github.com/stokaro/hiewbie/issues/75). Executable format
 recognition and address mapping are tracked by the format entries in the
 [compatibility ledger](compatibility-status.md). Browser integration is

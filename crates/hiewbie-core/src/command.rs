@@ -2202,7 +2202,7 @@ impl<S: ByteSource> Editor<S> {
 
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
-        self.refresh_analysis();
+        self.analysis.refresh_code(&mut self.document);
         let scan = self.prepare_reference_scan(resume, target)?;
         self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
