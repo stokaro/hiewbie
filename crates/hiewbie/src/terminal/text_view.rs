@@ -23,6 +23,7 @@ use crate::startup::InitialPosition;
 const LINE_COLUMNS: usize = 512;
 const COLUMN_SHIFT: usize = 20;
 const TAB_STOP: usize = 8;
+const BACKWARD_TAB_COLUMNS: usize = 5;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
@@ -640,14 +641,27 @@ impl TextLayout<'_> {
         if rows == 0 {
             return Ok(start + line.unwrap_or(target) as u64);
         }
-        let inside_first_row = line.is_some_and(|line| {
-            line < target
-                && sample.get(line..).is_some_and(|suffix| {
-                    target - line
-                        < self
-                            .consume(suffix, start + line as u64, |_, _, _| {})
-                            .content_bytes
-                })
+        let inside_first_row = line.filter(|&line| line < target).is_some_and(|line| {
+            let Some(prefix) = sample.get(line..target) else {
+                return false;
+            };
+            let narrow = match self.decoder {
+                TextDecoder::Utf16(_) => false,
+                TextDecoder::Utf8 => prefix.is_ascii(),
+                _ => true,
+            };
+            if narrow {
+                let tabs = prefix
+                    .iter()
+                    .filter(|&&byte| self.options.tabs && byte == b'\t')
+                    .count();
+                prefix.len() + tabs * (BACKWARD_TAB_COLUMNS - 1) < self.columns
+            } else {
+                prefix.len()
+                    < self
+                        .consume(&sample[line..], start + line as u64, |_, _, _| {})
+                        .content_bytes
+            }
         });
         self.move_backward(
             document,
@@ -701,23 +715,25 @@ impl TextLayout<'_> {
         if matches!(self.decoder, TextDecoder::Utf16(_)) {
             return None;
         }
+        let preceding_delimiter = |at: usize| {
+            (at.saturating_sub(2)..at)
+                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
+        };
         for _ in 0..count {
             if at == 0 {
                 break;
             }
             // Skip the preceding row's delimiter before measuring its content.
             // Check two bytes first so Auto treats CRLF as one delimiter.
-            let end = (at.saturating_sub(2)..at)
-                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
-                .unwrap_or(at);
+            let end = preceding_delimiter(at).unwrap_or(at);
             let from = end.saturating_sub(self.columns);
             let tail = &bytes[from..end];
             if self.decoder.is_unicode() && !tail.is_ascii() {
                 return None;
             }
             if self.options.tabs && tail.contains(&b'\t') {
-                // The native backward scan advances to tab stops measured
-                // from the right edge of the current row.
+                // HIEW's backward row scan counts five columns per tab.
+                // Forward rendering still expands to the next tab stop.
                 let mut columns = 0;
                 for index in (from..end).rev() {
                     let ending = self.line_ending(&bytes[index..end], 0);
@@ -726,12 +742,21 @@ impl TextLayout<'_> {
                         break;
                     }
                     columns += if bytes[index] == b'\t' {
-                        TAB_STOP - columns % TAB_STOP
+                        BACKWARD_TAB_COLUMNS
                     } else {
                         1
                     };
                     at = index;
                     if columns >= self.columns {
+                        // When this tab crosses the margin, HIEW includes
+                        // one more byte from the same physical line.
+                        if columns > self.columns
+                            && index > 0
+                            && (!self.decoder.is_unicode() || bytes[index - 1].is_ascii())
+                            && preceding_delimiter(index).is_none()
+                        {
+                            at -= 1;
+                        }
                         break;
                     }
                 }
@@ -1101,11 +1126,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn place_text_context(&mut self, target: FileOffset, rows: usize) {
         let options = self.text_options();
-        // The reference counts context through tabs as single source cells.
-        let layout = self.text.layout(TextOptions {
-            tabs: false,
-            ..options
-        });
+        let layout = self.text.layout(options);
         match layout.goto_context(self.editor.document_mut(), target.get(), rows) {
             Ok(top) if top != target.get() => {
                 self.dispatch(Command::Goto(FileOffset::new(top)));

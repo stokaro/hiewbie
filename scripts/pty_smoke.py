@@ -4719,7 +4719,7 @@ def main() -> int:
                     file_events = file_picker(binary, demo / "files", record=True)
             print("PASS: startup and F9 file picker, directory and mask, cancel, exact save to selected file")
             startup_modes(binary, root / "startup-modes")
-            print("PASS: /O startup modes, entry point, last Text page, and retained Hex position")
+            print("PASS: /O startup modes, entry point, last Text page, and retained Text position")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             if options.record_history is None:

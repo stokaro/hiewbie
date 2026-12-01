@@ -983,10 +983,12 @@ track. Horizontal scrolling keeps progress tied to the viewport's file offset.
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just
 after LF. Page Up counts this as one row step. The final CR/LF can expose an
-empty row at EOF. When a Unicode line extends beyond the backward read window,
-backward movement fits complete rendered units before the current position
-using their terminal widths and tab stops. Raw Goto expressions still target
-backed bytes.
+empty row at EOF. With tab expansion enabled, backward movement and Goto context
+in single-byte rows count five columns per tab. Rendering continues to use
+eight-column tab stops. When a Unicode line extends beyond the backward read
+window, backward movement fits complete rendered units before the current
+position using their terminal widths and tab stops. Raw Goto expressions still
+target backed bytes.
 
 F8 opens the Text table chooser with As Is, entries from the local XLT,
 Unicode, and Utf-8 in the original order. As Is displays CP437 console

@@ -645,14 +645,20 @@ Registered 8.63 placed both `500h` and `518h` at the viewport origin `348h`
 on the same 40-byte line fixture at 80×25. Switching to Hex used `348h` and
 Backspace restored the pre-Goto Text view. At 100×35 with wrapped lines of
 varying lengths and tabs, the same reference placed `500h` at `57h` and
-`6DAh` at `172h`. Hiewbie computes context from bounded Text reads and counts
-source tab bytes as single columns while finding the origin. It still expands
-tabs in the displayed frame. In this replay, backward tab expansion uses
-stops measured from the right, and Ctrl+Page Up from `1CDh` returns to
-`16Eh` in both builds. A second 100×35 fixture varied both tab positions on
-each physical line. Up from `2C1h` reached `260h` in the reference and `25Dh`
-in hiewbie. Goto `8A0h` placed the viewport at `2CCh` and `2C8h`, respectively.
-Both fixtures retained the source bytes and modification time.
+`6DAh` at `172h`. Hiewbie computes context from bounded Text reads. In
+separate backward row movement replays,
+registered HIEW counted five columns per tab. Moving back from the next
+physical line in a 240-byte row with zero to three tabs advanced the previous
+row start by four bytes per tab at both 80 and 100 columns. Changing the
+length of the suffix after the last tab from 32 to 42 bytes preserved that
+four-byte adjustment. Hiewbie applies the five-column rule to single-byte
+rows and ASCII portions of UTF-8. Rendering still expands tabs to the next
+tab stop. Ctrl+Page Up from `1CDh` returns to `16Eh`. In a fixture with two
+tabs of varying positions, Up from `2C1h` reaches `260h`. Goto at `8D7h`
+places the view at `2CCh`. Goto one byte later at `8D8h` starts at `32Fh`.
+Up from `32Fh` returns to `2CCh`, where a tab at the reverse row boundary
+includes the preceding byte. Both fixtures retained the source bytes and
+modification time.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte

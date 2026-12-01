@@ -4054,7 +4054,7 @@ fn legacy_text_startup_aligns_numeric_offsets_to_the_physical_line() {
 }
 
 #[test]
-fn text_goto_counts_source_cells_for_context_in_wrapped_tabbed_lines() {
+fn text_goto_keeps_context_in_wrapped_tabbed_lines() {
     let source: Vec<u8> = (0..130)
         .flat_map(|line| {
             format!("row-{line:03}\t{}\r\n", "x".repeat(10 + line * 47 % 575)).into_bytes()
@@ -4079,6 +4079,84 @@ fn text_goto_counts_source_cells_for_context_in_wrapped_tabbed_lines() {
             assert_eq!(ui.editor.cursor(), FileOffset::new(0x16E));
         }
         assert_eq!(bytes(&mut ui), source);
+    }
+}
+
+#[test]
+fn text_goto_and_reverse_motion_agree_on_the_tabbed_row_boundary() {
+    let source: Vec<u8> = (0..130)
+        .flat_map(|line| {
+            format!(
+                "row-{line:03}{}\t{}\t{}\r\n",
+                "p".repeat(line % 9),
+                "x".repeat(10 + line * 47 % 575),
+                "y".repeat(10 + line * 7 % 45),
+            )
+            .into_bytes()
+        })
+        .collect();
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(2));
+    screen(&mut ui, 100, 35);
+    for (target, top) in [
+        ("850", 0x2C1),
+        ("877", 0x2CC),
+        ("8D7", 0x2CC),
+        ("8D8", 0x32F),
+    ] {
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, target);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(top), "Goto {target}");
+    }
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CC));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn backward_text_rows_count_five_columns_per_tab() {
+    let tail = "trailing line with fixed width and no tabs\r\n".repeat(60);
+    for (width, height) in [(80, 31), (100, 35)] {
+        for tabs in 0..=3 {
+            let line = format!(
+                "{}{}\r\n",
+                "P".repeat(240 - 12 * tabs),
+                "\tXXXXXXXXXXX".repeat(tabs)
+            );
+            let source = format!("{line}{tail}");
+            let mut ui = ui(source.as_bytes());
+            ui.dispatch(Command::SetMode(ViewMode::Text));
+            key(&mut ui, KeyCode::F(2));
+            screen(&mut ui, width, height);
+            ui.dispatch(Command::Goto(FileOffset::new(line.len() as u64)));
+
+            let row_width = u64::from(width - 1);
+            let previous = 240 - row_width + 4 * tabs as u64;
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(previous));
+            control(&mut ui, KeyCode::PageUp);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(previous - row_width));
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+
+    for y in (32..=42).step_by(2) {
+        let line = format!("PPPPPPPPPPP\t{}\t{}\r\n", "X".repeat(198), "Y".repeat(y));
+        let source = format!("{line}{tail}");
+        let mut ui = ui(source.as_bytes());
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut ui, KeyCode::F(2));
+        screen(&mut ui, 100, 35);
+        ui.dispatch(Command::Goto(FileOffset::new(line.len() as u64)));
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new((line.len() - 97) as u64)
+        );
+        assert_eq!(bytes(&mut ui), source.as_bytes());
     }
 }
 
