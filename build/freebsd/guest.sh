@@ -75,7 +75,7 @@ run_in_pty() {
         "$@"
         test "$(stty -g)" = "$before"
         printf "\nHIEWBIE_TERM_RESTORED\n"
-    ' editor "$binary" "$@"
+    ' editor "$binary" --mode hex -- "$@"
 }
 
 printf '\353\000\303\000' >branches.bin
