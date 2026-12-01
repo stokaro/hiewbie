@@ -205,6 +205,11 @@ failure with the independent oracle before changing production semantics.
 
 ## Portable WASM replay
 
+The decoder target includes the native test suite's known-answer checks for
+the portable x86 corpus. Both runtimes check exact bytes, lengths, mnemonic
+and operand text, truncated and mode-invalid status, and wrapped branch
+destinations. [x86 decode corpus](x86-decode-coverage.md)
+
 The small adapter exports an integer-only entry point and does not import host
 functions. It executes the same source-generated seeds and deterministic
 mutations in Node's WebAssembly engine. This is executed WASM evidence, not

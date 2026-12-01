@@ -112,6 +112,22 @@ from the actual input.
 
 ### Input boundaries and navigation
 
+A licensed HIEW 8.63 session in a 100×40 Windows Server Core console tested
+the one-byte segment-register stack opcodes, PUSHA/POPA, AAM, and INTO in
+64-bit mode. Its `#UD(64)` rows consume the prefixes and opcode. For
+`66 60` and `66 61` both bytes stay on the rejection row. For `D4 0A`
+the next row starts at `0A`. Decode and aligned F6 use those boundaries.
+The positive control `0F A1` remains `pop fs`.
+The current x64 MSVC build matched all 27 captured rows on the generated
+fixture by offset, opcode bytes, and whitespace-normalized instruction text.
+
+The portable decoder reports complete legacy-only instructions as
+`InvalidForMode` in 64-bit mode. This includes the one-byte PUSH and POP
+of ES, CS, SS, and DS where those encodings exist, plus operand-size-prefixed
+PUSHA and POPA. It first verifies that the complete bytes decode in a legacy
+mode. Shared BOUND/EVEX and LES or LDS/VEX opcode space retains the backend
+diagnostic. [Intel instruction opcode map](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2d-manual.pdf#page=51)
+
 `Unknown` records an undecoded byte and
 `Truncated` records incomplete input. These results preserve the first raw
 byte and allow the next offset to be inspected. The original terminal can
@@ -120,8 +136,17 @@ it displays `sldt [rax]` for a lone trailing `0F` on the observed fixture.
 
 Near branches keep their architectural 16-, 32-, or 64-bit destination.
 Mapping that destination back to the file still requires a real in-range
-offset. Numbered rows are refreshed after buffer changes, raw-base and profile
+offset. The branch tests include operand-size overrides in 16- and 32-bit
+mode and a prefixed 64-bit branch at the address-width limit.
+[Intel JMP instruction semantics](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=614)
+Numbered rows are refreshed after buffer changes, raw-base and profile
 changes, slice selection, and explicit resynchronization.
+
+Native Cargo tests and the Node WebAssembly replay use the same known-answer
+checks for the 138 portable encodings across the three corpora, truncated rows,
+legacy-mode diagnostics, and branch destinations. The HIEW-only boundary
+probes run separately against the interactive profile in native tests.
+[Portable WebAssembly replay](fuzzing.md#portable-wasm-replay)
 
 Textual assembly is tracked separately through the
 [assembler decision](adr/0006-text-assembler-selection.md) and

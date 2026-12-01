@@ -2,7 +2,7 @@
 
 use iced_x86::{Code, Decoder, DecoderOptions, EncodingKind, Mnemonic, OpKind};
 
-use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES};
+use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
 
 pub(super) fn rejected_row(
     bytes: &[u8],
@@ -18,7 +18,13 @@ pub(super) fn rejected_row(
     let legacy_mod_error = matches!(opcode, [0x62, 0xc0..=0xff, ..])
         || (profile.mode == DecodeMode::X86_16 && matches!(opcode, [0xc4 | 0xc5, 0xc0..=0xff, ..]));
 
-    let (length, reason) = if long && matches!(opcode[0], 0x1f | 0x62) {
+    let (length, reason) = if long
+        && matches!(
+            opcode[0],
+            0x06 | 0x07 | 0x0e | 0x16 | 0x17 | 0x1e | 0x1f | 0x60 | 0x61 | 0x62 | 0xce | 0xd4
+        ) {
+        // The observed legacy rows keep prefixes and stop at the opcode,
+        // even when a legacy-mode interpretation would use an immediate.
         (1, "#UD(64)")
     } else if long && opcode.starts_with(&[0xff, 0xff]) {
         // The observed x64 row consumes both bytes of this invalid group form.
@@ -41,17 +47,6 @@ pub(super) fn rejected_row(
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
-}
-
-fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
-    bytes.iter().position(|&byte| {
-        let legacy_prefix = matches!(
-            byte,
-            0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67 | 0xf0 | 0xf2 | 0xf3
-        );
-        let rex_prefix = mode == DecodeMode::X86_64 && (0x40..=0x4f).contains(&byte);
-        !(legacy_prefix || rex_prefix)
-    })
 }
 
 fn lock_or_rep(byte: u8) -> bool {

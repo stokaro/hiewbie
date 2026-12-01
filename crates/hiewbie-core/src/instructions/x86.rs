@@ -199,17 +199,48 @@ fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
     None
 }
 
+fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
+    bytes.iter().position(|&byte| {
+        let legacy_prefix = matches!(
+            byte,
+            0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67 | 0xf0 | 0xf2 | 0xf3
+        );
+        let rex_prefix = mode == DecodeMode::X86_64 && (0x40..=0x4f).contains(&byte);
+        !(legacy_prefix || rex_prefix)
+    })
+}
+
 fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
-    // These unprefixed opcodes have no long-mode meaning. Verify a complete
-    // legacy instruction before classifying a rejection. Shared opcode space
-    // such as BOUND versus EVEX remains Unknown when decoding fails.
+    // Look past legacy prefixes only. A REX byte would instead decode as an
+    // unrelated INC or DEC when checked in a legacy mode.
+    let Some(opcode) = opcode_start(bytes, DecodeMode::X86_32).map(|start| bytes[start]) else {
+        return false;
+    };
+    // These opcodes have no long-mode meaning. Shared opcode space such as
+    // BOUND/EVEX and LES or LDS/VEX stays subject to the backend's diagnostic.
     matches!(
-        bytes.first(),
-        Some(0x27 | 0x2f | 0x37 | 0x3f | 0x60 | 0x61 | 0x9a | 0xce | 0xd4 | 0xd5 | 0xea)
+        opcode,
+        0x06 | 0x07
+            | 0x0e
+            | 0x16
+            | 0x17
+            | 0x1e
+            | 0x1f
+            | 0x27
+            | 0x2f
+            | 0x37
+            | 0x3f
+            | 0x60
+            | 0x61
+            | 0x9a
+            | 0xce
+            | 0xd4
+            | 0xd5
+            | 0xea
     ) && [32, 16].into_iter().any(|bitness| {
-        !Decoder::with_ip(bitness, bytes, address.get(), DecoderOptions::NONE)
-            .decode()
-            .is_invalid()
+        let instruction =
+            Decoder::with_ip(bitness, bytes, address.get(), DecoderOptions::NONE).decode();
+        !instruction.is_invalid()
     })
 }
 

@@ -1,0 +1,17 @@
+#[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
+mod conformance;
+
+#[test]
+fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
+    assert!(conformance::check_portable_corpus() > 0);
+}
+
+#[test]
+fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
+    assert!(conformance::check_legacy_mode_diagnostics() > 0);
+}
+
+#[test]
+fn x86_near_branches_retain_architectural_address_width() {
+    assert!(conformance::check_branch_widths() > 0);
+}
