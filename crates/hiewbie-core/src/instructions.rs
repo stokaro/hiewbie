@@ -211,7 +211,7 @@ pub struct DecodedInstruction {
     pub bytes: [u8; MAX_INSTRUCTION_BYTES],
     pub text: String,
     pub status: DecodeStatus,
-    /// Direct near branches only. Indirect/far destinations remain unresolved.
+    /// Branch targets computed from the instruction and its address.
     pub direct_branch: Option<BranchTarget>,
     pub x86_far_branch: Option<X86FarBranch>,
     pub(crate) indirect_branch: bool,

@@ -162,6 +162,12 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
+    if thumb
+        && let Some((status, reason)) =
+            thumb_integer::special_data_problem(input, address, revision)
+    {
+        return fallback_with_reason(&bytes[..2], address, status, reason);
+    }
     if let Some(crc) = arm_crc::decode(input, thumb, render_text && revision.is_none()) {
         let (text, status) = match crc {
             Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
@@ -678,21 +684,26 @@ fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
     None
 }
 
-/// The backend's ARM/Thumb operand offsets include inconsistent PC biases.
-/// Extract direct-branch displacement from the original encoding instead;
-/// register-indirect control flow is deliberately left unresolved.
+/// Use architectural PC biases from the original encoding. A register branch
+/// is resolved here only when its input is the architectural PC.
 fn arm_branch(
     decoded: &armv7::Instruction,
     bytes: &[u8],
     address: VirtualAddress,
 ) -> Option<Option<BranchTarget>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    if decoded.opcode == armv7::Opcode::BX && word & 0x0fff_ffff == 0x012f_ff1f {
+        return Some(
+            relative_arm32_target(address, 8, DecodeMode::Arm)
+                .filter(|_| address.get().is_multiple_of(4)),
+        );
+    }
     if !matches!(
         decoded.opcode,
         armv7::Opcode::B | armv7::Opcode::BL | armv7::Opcode::BLX
     ) {
         return None;
     }
-    let word = u32::from_le_bytes(bytes[..4].try_into().ok()?);
     if word & 0x0e00_0000 != 0x0a00_0000 {
         return None;
     }
@@ -717,6 +728,11 @@ fn thumb_branch(
     bytes: &[u8],
     address: VirtualAddress,
 ) -> Option<Option<BranchTarget>> {
+    if decoded.opcode == armv7::Opcode::BX && bytes.starts_with(&[0x78, 0x47]) {
+        // The narrow BX PC uses PC+4 without silently aligning it down.
+        // Special-data validation has already checked the address.
+        return Some(relative_arm32_target(address, 4, DecodeMode::Arm));
+    }
     if !matches!(
         decoded.opcode,
         armv7::Opcode::B

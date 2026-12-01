@@ -171,3 +171,28 @@ overlap the multiply groups retain raw bytes and report their M-profile
 requirement.
 [Arm CRC32 and CRC32C encodings](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=95) ·
 [Armv8.1-M PACBTI instruction families](https://documentation-service.arm.com/static/65f03302e1542617e2aa538a#page=13)
+
+
+## 16-bit special register operations and static BX
+
+The [special-register corpus](../tests/fixtures/thumb-special.tsv) checks all
+1,024 encodings in the 16-bit special data and exchange group. Both supported
+instruction byte orders run under the unrestricted, ARMv6, and ARMv6T2
+profiles. LLVM MC 23.1.6 isolated disassembly and exact reassembly supply
+the expected mnemonics. Arm operand rules refine the assembler results for
+PC operands and the Armv8-M Security Extension. ARMv6 rejects the special
+low-register `ADD` form. High-format `CMP` requires a high register and
+disallows PC. Altered `BX` and `BLX` fixed bits do not create A-profile
+branches. Recognized `BXNS` and `BLXNS` words retain their bytes and report the
+M-profile extension. Ordinary register destinations require runtime state.
+[Arm special data allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=224) ·
+[Arm CMP operands](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=370) ·
+[Armv8-M register exchange](https://documentation-service.arm.com/static/66b9cafa32f35b31ceb30a11#page=584)
+
+Word-aligned A-profile `BX PC` has a static ARM destination at source VA + 8
+in A32 and source VA + 4 in Thumb, modulo the 32-bit address space. A
+halfword-only aligned Thumb source is invalid. The Thumb form can occupy the
+final IT slot and contributes a branch reference. Follow checks the entire
+minimum instruction span and any automatic mapping-symbol boundary before
+recording history. Return restores the source interpretation.
+[Arm BX with PC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=351)

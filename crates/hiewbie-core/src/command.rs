@@ -2278,9 +2278,7 @@ impl<S: ByteSource> Editor<S> {
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = self.numbered_branch_row(number)?;
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
-            let offset = self
-                .analysis
-                .branch_offset(branch.address, self.document.len())?;
+            let offset = self.analysis.branch_offset(branch, self.document.len())?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode

@@ -2,6 +2,44 @@
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
+use super::{ArmRevision, DecodeStatus, VirtualAddress};
+
+pub(super) fn special_data_problem(
+    bytes: &[u8],
+    address: VirtualAddress,
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let &[low, opcode @ 0x44..=0x47, ..] = bytes else {
+        return None;
+    };
+    let rm = (low >> 3) & 15;
+    let rdn = ((low >> 4) & 8) | (low & 7);
+    let status = DecodeStatus::InvalidEncoding;
+    // Arm DDI 0406C.d, A6-224/308/348/351/370. ADD and CMP here use
+    // the special register encodings, distinct from the ordinary low forms.
+    match opcode {
+        0x44 if rdn < 8 && rm < 8 && revision == Some(ArmRevision::V6) => Some((
+            DecodeStatus::Unsupported,
+            "this Thumb ADD encoding requires ARMv6T2",
+        )),
+        0x44 if rdn == 15 && rm == 15 => Some((status, "invalid Thumb ADD operands")),
+        0x45 if rdn == 15 || rm == 15 || rdn < 8 && rm < 8 => {
+            Some((status, "invalid Thumb CMP operands"))
+        }
+        0x47 if low & 7 == 4 && !matches!(rm, 13 | 15) => Some((
+            DecodeStatus::Unsupported,
+            "BXNS and BLXNS require the Armv8-M Security Extension",
+        )),
+        0x47 if low & 7 != 0 => Some((status, "invalid Thumb BX or BLX fixed bits")),
+        0x47 if low == 0xf8 => Some((status, "invalid Thumb BLX PC operand")),
+        0x47 if low == 0x78 && !address.get().is_multiple_of(4) => Some((
+            status,
+            "Thumb BX PC requires a word-aligned instruction address",
+        )),
+        _ => None,
+    }
+}
+
 pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
     let (first, second) = multiply_halfwords(bytes)?;
     let opcode = (first >> 4) & 15;

@@ -362,6 +362,11 @@ ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
+A-profile `BX PC` is a static ARM branch from a word-aligned A32 or Thumb
+source. It uses the architecture's state-specific PC bias and 32-bit
+wrapping. Direct A32 and Thumb branch follow checks the destination's
+alignment, minimum instruction span, and automatic mapping-symbol range
+before recording return history.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
 slot as an indirect operand. Analysis checks the whole word and reads stored
 values in image data order or the raw profile's byte order. It resolves the

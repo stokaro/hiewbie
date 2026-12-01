@@ -482,7 +482,11 @@ impl Analysis {
         check_target_offset(offset, len)
     }
 
-    pub fn branch_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
+    pub fn branch_offset(&self, branch: BranchTarget, len: u64) -> Result<FileOffset, Error> {
+        let address = branch.address;
+        if matches!(branch.mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            return self.arm_code_offset(address, branch.mode, len);
+        }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
             return check_target_offset(offset, len);
@@ -773,9 +777,12 @@ impl Analysis {
         mode: DecodeMode,
         len: u64,
     ) -> Result<FileOffset, Error> {
+        if !address.get().is_multiple_of(mode.alignment() as u64) {
+            return Err(analysis_error("ARM code destination is misaligned"));
+        }
         let offset = self
             .indirect_pointer_span(address, mode.alignment(), len)
-            .map_err(|error| analysis_error(format!("ARM literal destination: {error}")))?;
+            .map_err(|error| analysis_error(format!("ARM code destination: {error}")))?;
         let mapping = self.arm_mapping_window(offset);
         if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
             || mapping
@@ -783,7 +790,7 @@ impl Analysis {
                 .is_some_and(|end| end.get() - offset.get() < mode.alignment() as u64)
         {
             return Err(analysis_error(
-                "ARM literal destination disagrees with the code mapping",
+                "ARM code destination disagrees with the code mapping",
             ));
         }
         Ok(offset)

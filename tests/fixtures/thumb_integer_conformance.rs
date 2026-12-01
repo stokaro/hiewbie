@@ -82,7 +82,50 @@ pub fn check() -> usize {
             }
         }
     }
-    cases + check_it_and_references()
+    cases + check_special_data() + check_it_and_references()
+}
+
+fn check_special_data() -> usize {
+    let mut cases = 0;
+    for row in include_str!("thumb-special.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let mut columns = row.split('\t');
+        let encoding = u16::from_str_radix(columns.next().unwrap(), 16)
+            .unwrap()
+            .to_be_bytes();
+        let expected = columns.next().unwrap();
+        let legacy = columns.next().unwrap_or(expected);
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(&encoding, endian);
+            for (revision, expected) in [
+                (None, expected),
+                (Some(ArmRevision::V6), legacy),
+                (Some(ArmRevision::V6T2), expected),
+            ] {
+                let mut editor = code_editor(bytes.clone(), endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let decoded = &rows[0].instruction;
+                assert_eq!(decoded.bytes(), bytes, "{row}, {endian:?}, {revision:?}");
+                let status = match expected {
+                    "invalid" => DecodeStatus::InvalidEncoding,
+                    "unsupported" => DecodeStatus::Unsupported,
+                    _ => DecodeStatus::Decoded,
+                };
+                assert_eq!(decoded.status, status, "{row}, {endian:?}, {revision:?}");
+                if status == DecodeStatus::Decoded {
+                    assert_eq!(decoded.text, expected, "{row}, {endian:?}, {revision:?}");
+                }
+                if expected != "bx pc" {
+                    assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
+                    assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
+                }
+                cases += 1;
+            }
+        }
+    }
+    cases
 }
 
 fn check_it_and_references() -> usize {

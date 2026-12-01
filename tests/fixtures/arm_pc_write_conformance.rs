@@ -1,7 +1,9 @@
 // The same generated ARM/Thumb branch checks run in native and WASM replay.
-use hiewbie_core::formats::Endian;
-use hiewbie_core::instructions::{DecodeMode, DecodeStatus};
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::instructions::{BranchTarget, DecodeMode, DecodeStatus};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+};
 
 pub fn check() -> usize {
     let mut cases = 0;
@@ -102,6 +104,106 @@ pub fn check() -> usize {
         }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+    cases + check_static_bx()
+}
+
+fn check_static_bx() -> usize {
+    let mut cases = 0;
+    for endian in [Endian::Little, Endian::Big] {
+        let thumb = |word: u16| match endian {
+            Endian::Little => word.to_le_bytes(),
+            Endian::Big => word.to_be_bytes(),
+        };
+        let arm = |word: u32| match endian {
+            Endian::Little => word.to_le_bytes(),
+            Endian::Big => word.to_be_bytes(),
+        };
+        // MOVS, IT EQ, BX PC, NOP, then an ARM instruction at offset 8.
+        let mut stream = Vec::new();
+        for word in [0x2001, 0xbf08, 0x4778, 0xbf00] {
+            stream.extend_from_slice(&thumb(word));
+        }
+        stream.extend_from_slice(&arm(0xe1a0_0000));
+        let target = BranchTarget {
+            address: VirtualAddress::new(8),
+            mode: DecodeMode::Arm,
+        };
+        let mut editor = code_editor(stream.clone(), DecodeMode::Thumb, endian);
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(rows[2].instruction.text, "bxeq pc");
+        assert_eq!(rows[2].branch_target(), Some(target));
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(8));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+        // The aligned scanner also finds the statically resolved target.
+        editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: Some(false),
+            })
+            .unwrap();
+        let progress = (0..stream.len())
+            .map(|_| editor.step_reference_list(64).unwrap())
+            .find(|progress| *progress != ReferenceListProgress::Scanning);
+        assert_eq!(progress, Some(ReferenceListProgress::Complete));
+        let page = editor.reference_list().unwrap();
+        assert_eq!(page.hits().len(), 1);
+        assert_eq!(page.hits()[0].source.offset, FileOffset::new(4));
+        assert_eq!(page.hits()[0].bytes(), thumb(0x4778));
+
+        // The same valid branch must fail before navigation when the ARM
+        // word is truncated. A nonfinal IT slot also cannot be followed.
+        let mut truncated = stream.clone();
+        truncated.pop();
+        let mut editor = code_editor(truncated, DecodeMode::Thumb, endian);
+        editor.code_rows(4).unwrap();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+        stream[2..4].copy_from_slice(&thumb(0xbf04));
+        let mut editor = code_editor(stream, DecodeMode::Thumb, endian);
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(rows[2].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[2].branch_target().is_none());
+
+        // Rejected fixed bits and the M-profile form preserve the following row.
+        for (word, status) in [
+            (0x4719, DecodeStatus::InvalidEncoding),
+            (0x471c, DecodeStatus::Unsupported),
+        ] {
+            let bytes = [thumb(word), thumb(0x2001)].concat();
+            let mut editor = code_editor(bytes, DecodeMode::Thumb, endian);
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[0].instruction.status, status);
+            assert_eq!(rows[1].offset.get(), 2);
+            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        }
+
+        // A32 reads PC with +8, and Thumb BX PC at 2 mod 4 is unpredictable.
+        let bytes = [arm(0xe12f_ff1f), arm(0xe1a0_0000), arm(0xe1a0_0000)].concat();
+        let mut editor = code_editor(bytes, DecodeMode::Arm, endian);
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].branch_target(), Some(target));
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(8));
+
+        let bytes = [thumb(0xbf00), thumb(0x4778), thumb(0x2001)].concat();
+        let mut editor = code_editor(bytes, DecodeMode::Thumb, endian);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[1].branch_target().is_none());
+        assert_eq!(rows[2].offset.get(), 4);
+        cases += 8;
+    }
     cases
 }
 
