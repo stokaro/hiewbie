@@ -287,11 +287,14 @@ An unresolved or unbacked address leaves the cursor in place. The x86-16
 decoder follows near branches within that segment, including IP wraparound.
 Neither this address nor a segment's permissions predict a runtime selector.
 
-F8 shows the header. F4 GoHdr and Ctrl+F2 follow the exact header and segment
-table bytes. F5 Entry follows the initial CS:IP. F6 SegTbl presents only the
-segment records. T shows all the records below. Enter follows the checked target
-and R follows the record itself. `--headers`, `--structures`, and
-`--disassemble --entry` share the same metadata.
+F8 shows the two-column header. F4 GoHdr and Ctrl+F2 follow the exact header
+and segment table bytes. F5 Entry follows the initial CS:IP. F6 SegTbl opens
+the cyan segment list over the summary. It selects the segment containing
+the cursor when a mapped byte exists and shows `Offset out` otherwise.
+The area column shows declared segment placement. Enter follows checked
+stored bytes and closes both panels. R follows the exact record. Escape
+returns to the summary. T shows the complete record list. `--headers`,
+`--structures`, and `--disassemble --entry` share the same metadata.
 
 | On-disk variant | Loader record coverage |
 | --- | --- |
@@ -325,9 +328,10 @@ Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
 byte-identical. OS-specific fixups, iterated segments, self-loading, short
-early NE headers, and the original NE panel layout remain open. The paired
-Windows run measured the summary and segment-table differences and observed
-the original module-reference and export panels.
+early NE headers, and the auxiliary NE dialogs remain open. The paired
+Windows runs matched 48,312 glyph and color cells in the header and nested
+segment table, including selected rows, reopening, and Escape. The original
+module-reference and export panels have separate workflows.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·

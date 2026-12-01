@@ -44,5 +44,215 @@
     "key_jumps": "Ctrl+F2 from the summary reached the exact segment table at file offset B0 in both fixtures. F5 reached the initial segment-relative address 0001:0000. The entry and first segment begin at file offsets FE in Win16 and FA in OS/2.",
     "auxiliary_observations": "At 80x25, F2 showed flag explanations, F7 showed the module reference list, and F9 showed the export list. Escape from each returned to the summary. The export listed ordinal 4 with the exact file offset and exposed ordinal, offset, and name sorts plus a filter. Sort and filter actions were outside this capture."
   },
-  "remaining_gaps": "The candidate uses its generic NE summary and structure list in the measured states. The original summary, segment, flags, module reference, and export displays still need native UI work. This evidence covers conventional stored segments; iterated, self-loading, and older short headers need their own fixtures."
+  "baseline_gaps": "The candidate uses its generic NE summary and structure list in the measured states. The original summary, segment, flags, module reference, and export displays still need native UI work. This evidence covers conventional stored segments; iterated, self-loading, and older short headers need their own fixtures.",
+  "native_panel_replay": {
+    "candidate_commit": "be0d83a91ddcb712a4dbee478e00e631fda6a5f2",
+    "candidate_target": "x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "terminal": "Windows Server Core 2022 x64 console with native Windows key records",
+    "fixtures": "The Open Watcom-linked Win16 and OS/2 fixtures above, plus the synthetic ne() fixture in tests/fixtures/ne_images.rs.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F6",
+      "Down",
+      "Enter",
+      "F8",
+      "F6",
+      "Esc",
+      "Esc",
+      "F8",
+      "Ctrl+F2",
+      "F8",
+      "F5"
+    ],
+    "measured_states": [
+      "Initial summary",
+      "Initial segment list",
+      "Segment list after Down",
+      "Summary after reopening",
+      "Segment list after reopening",
+      "Summary after Escape",
+      "Summary before raw table jump",
+      "Summary before entry jump"
+    ],
+    "scope": "Glyph and foreground/background comparison inside the two inner frames. Height and width, selected-row colors, and Offset out are covered. The function-key bar, title address formatting, close box, shadow, underlying viewport, and physical fonts were outside the cell counts.",
+    "panels": [
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FE",
+          "000000B0",
+          "000000FE"
+        ]
+      },
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FE",
+          "000000B0",
+          "000000FE"
+        ]
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FA",
+          "000000B0",
+          "000000FA"
+        ]
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FA",
+          "000000B0",
+          "000000FA"
+        ]
+      },
+      {
+        "fixture": "Win16 with four segment rows",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "00000300",
+          "000000C0",
+          "00000204"
+        ]
+      },
+      {
+        "fixture": "Win16 with four segment rows",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "00000300",
+          "000000C0",
+          "00000204"
+        ]
+      }
+    ],
+    "totals": {
+      "frames": 48,
+      "cells": 48312,
+      "glyph_differences": 0,
+      "style_differences": 0,
+      "verified_file_jumps": 18
+    },
+    "remaining_gaps": "Flags, module references, exports, the DOS stub summary, and self-loader screens remain separate work. The iterated row displays declared placement. The raw record remains available and Enter requires checked standard backing."
+  }
 }
