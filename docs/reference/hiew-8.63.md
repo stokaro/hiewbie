@@ -94,7 +94,7 @@ The remaining analysis and parity requirements stay in
 
 | Command | Baseline behavior | Refined hiewbie behavior and evidence |
 | --- | --- | --- |
-| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. A pending first hex digit is cancelled separately. Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
+| Edit Backspace | Moves left and leaves the edited byte changed | Restore the preceding byte from the transaction's source, then move there. Hex overwrite retains a pending high digit (see the registered observation below). Documented: `hiew8.hlp`, `[HexEdit]`, line 337. |
 | Edit F3 | Reports byte restore as unavailable | Restore the byte at the cursor to its source value, preserving other edits. Documented: `[HexEdit]`, line 323. |
 | View F4 | Shares Enter's immediate mode cycle | Hiewbie implements an explicit Text/Hex/Code chooser using the shared `view.set-mode` command; Enter cycles all three. Observed Hiew 8.63 opens a centered Text/Hex/Decode chooser with the current mode selected and F1-F4 shortcuts for Text/Hex/Decode/Next. |
 | View Shift+F7 | Rejected as an unsupported modified key | Invoke the same repeat-search path as Ctrl+Enter and Ctrl+R. Documented: `[Text]`, line 232; `[Hex]`, line 295. Original search continuation semantics remain a separate gap. |
@@ -153,13 +153,14 @@ case mappings (`hiew_en.txt`, lines 516–521). The 8.63 in-program help
 for the last hit, F6 for even/odd alignment in Unicode search, and F7 for
 assembler input.
 
-Hiewbie displays character and Hex representations of one query. The character
-field uses the active Text encoding when opened from Text and UTF-8 in other
-views. CP437 and CP866 fold representable case pairs. UTF-8 and UTF-16 fold
-ASCII letters. XLT input and case maps apply when a user table is selected.
-F3 toggles exact comparison in the character field and F6 switches even or odd
-alignment for UTF-16. The Hex field compares specified nibbles exactly. F2 changes direction and
-F5 follows the last hit. Shift+F7 uses saved continuation independent of
+Hiewbie's paired Search prompt displays character and Hex representations
+of one query. The character field uses the active Text encoding when opened
+from Text and UTF-8 in other views. CP437 and CP866 fold representable case
+pairs. UTF-8 and UTF-16 fold ASCII letters. XLT input and case maps apply when
+a user table is selected. Hiewbie offers F3 exact comparison in its built-in
+paired character fields. The XLT character field leaves F3 blank, as observed
+in HIEW. F6 switches even or odd alignment for UTF-16. The Hex field compares
+specified nibbles exactly. F2 changes direction and F5 follows the last hit. Shift+F7 uses saved continuation independent of
 cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
 in the saved direction.
 Cancel preserves the last accepted query. Native and core tests exercise
@@ -224,14 +225,104 @@ while the title still indicated Block. Hiewbie keeps the captured block
 scope in both directions as required by
 [#50](https://github.com/stokaro/hiewbie/issues/50).
 
+In `AAAABAAACCCAAA`, a registered Hex search for `41 41` found `00`, `02`,
+`05`, and `0B` going forward. A registered Text search for `AA` found the
+same offsets. Backward Hex search from the end found `0C`, `0B`, `06`,
+and `05`. Switching from backward to forward at `0B` exhausted the query.
+Hiewbie's terminal uses the same restart rule: forward repeat starts after
+the full match, and backward repeat starts one byte before the match's first
+byte. With a block from `01` through `03`, registered forward Hex search
+found only `01`. On a completed miss, the title in both editors displays the
+last byte of the file or block for a forward scan and its first byte for a
+backward scan. At 80×25 the title has 18 filled cells forward and 18 empty
+cells backward. Text, Hex, and Decode keep their displayed rows under the
+alert. For the generated PE32+ image, both Hex and Decode display the mapped
+boundary `` .00000001`400011FF ``. F10 dismisses the alert and restores the
+earlier position in the title. In a separate
+Hex replay, repeating from a hit on the last byte went directly to the alert
+with the ordinary title and without a progress bar.
 
-Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
-moved from `03` to `04`, after which the saved `41` pattern still repeated to
-`06`. F4 switched to Block before any mark existed and confirmation produced
+Ctrl+F7 Other scans the file in the current direction. On `AAAABAAACCCAAA`
+with `05` through `07` marked, Other moved from `06` to `08` forward and
+to `04` backward. After a scoped `41` query hit at `05`, Other still found
+`08`, and Shift+F7 then found `06` in the block. When the saved search hit
+at `01` and Other moved to `04`, F5 GoLast returned to `01`. Without a
+prior pattern hit, F5 remained inactive in the Search prompt.
+
+Registered HIEW and hiewbie searched the same generated input with Alt+?
+between two literal bytes in both the Hex and character fields. Each editor
+found the first hit at `00` and the repeat at `04`, including a Hex run
+that switched fields twice with Tab. A literal `3F` in Hex found `00`.
+The isolated input of one Hex digit followed by `?` or Alt+? did not find
+a match in either editor in this fixture.
+
+In a file of 1,100 equal bytes, forward Other moved Hex from `100h` to
+`44Bh`, with the first row at `390h`, and Text to logical EOF at `44Ch`.
+Other at the last Hex byte left the position in place. Backward exhaustion
+opened `None` at both `100h` and `00h`. Dismissing it kept the cursor in
+place. Backward Other from the blank EOF position skips zero bytes. In Hex it
+found the first nonzero byte before a run of zeros, or showed `None` when the
+whole file was zero. In Text it found the last nonzero byte at the end of a
+file. Backspace returned from both a successful Other move and the forward
+move to EOF. Text moved its origin at a hit with the regular body style.
+On a 1,800-byte file at 80×25, both Other and pattern search displayed an
+offscreen hit at `5D1h` with the Hex viewport starting at `510h`.
+The registered replay also centered hits that were already visible. At
+80×25, a hit at `12Ch` moved the first row from zero to `70h`. From a
+viewport beginning at `400h`, a hit at `405h` from Search or Other moved
+the first row back to `340h`. At 100×35, the already visible hit at
+`1C0h` put the first row at `B0h`. A hit near the start keeps the first
+row at zero. Hiewbie uses the same placement.
+
+A registered Windows replay captured a separate forward Other miss when the
+selected byte was zero. In Hex, Text, and Decode on a generated 1,800-byte
+zero-filled file, HIEW displayed `None` and the logical EOF `708h` in the
+editor title without the filled progress bar. Dismissing it restored the
+previous position without executing the key. In Hex and Text this also
+happened after Other moved from `41` to the first zero in a `41 00…` file.
+A last byte of zero, the blank EOF position, and an empty file also showed
+`None`. An empty Decode window showed the address row with no instruction.
+A nonzero last Hex byte kept the cursor at `707h` without an alert and
+centered the view at `640h`. Backspace returned the window to `700h` at
+the same byte. Hiewbie uses a temporary title coordinate for the alert
+and leaves the cursor, displayed rows, and retained pattern in place.
+Across 16 paired scenarios, the editors matched in all 119 comparable
+samples for the title position, first row address, alert visibility, and
+progress shading. All 32 files retained their original bytes and timestamps.
+
+F4 switched to Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
-and continuation active. HIEW reopened Search with prior Hex input, and Page
-Up cleared the draft. Hiewbie opens a new draft and offers accepted queries
-through Page Down.
+and continuation active. HIEW reopened Search with the last completed query
+and its active field. A completed miss also prefilled the next prompt. The
+first typed digit replaced a carried Hex query, while moving the caret first
+allowed editing in place. Page Up cleared the draft. Hiewbie prefills
+compatible queries using the same rules. A scoped prefill requires the
+same live marked range. A registered one-digit Hex query `4` previewed `40`,
+and Enter selected the exact byte `40` at offset three in `41 04 42 40`.
+The native dialog projects that zero until the user types a second digit.
+Confirming it records `40` for repeat and reopening.
+
+Registered HIEW 8.63 displayed one 20-cell `Unic:` field in a 75×5 panel
+in Text with Unicode OEM selected. The upper-left cells at 80×25, 100×30,
+and 140×35 were `(2,10)`, `(12,13)`, and `(32,15)`. The patterned field used
+DOS attribute 3Fh and the shadow preserved the underlying glyphs with 03h.
+Tab, Up, and Down toggled case comparison while keeping the field and caret
+in place. F3 had no assignment. F6 still offered the opposite alignment
+and updated the heading. F7 Asm was visible and disabled.
+
+With the same generated input and direct Windows console key replay, all 25
+paired panels matched their glyphs, attributes, and caret cells. The shadow
+attributes, footer labels and colors, and all 17 complete 80-column footers
+also matched. At wider sizes hiewbie distributes function-key slots across
+the window.
+
+On generated bytes `FF FE 41 00 BB 41 00 BB 61 00 BB 61 00`, searching for
+`a` and pressing Shift+F7 found offsets `2`, `8` in Even and `5`, `B` in Odd
+under case-insensitive comparison. Switching to exact comparison in Odd
+skipped the uppercase character at `5`. Hiewbie uses the compact Unicode OEM
+prompt and keeps the accepted alignment and case policy for repeat. Canceling
+the draft preserves the current view and accepted query in hiewbie. The
+separate UTF-16LE and UTF-16BE profiles provide a paired byte field.
 
 The registered HIEW 8.63 console ran at 80 by 25 and 140 by 35 with generated
 CRLF and UTF-16 samples. A visible Text hit kept the first row in place.
@@ -242,9 +333,9 @@ columns. The supplied registered screenshots also show it at an offset,
 but the path that positions it there has not been measured.
 
 The Search bar shows F6 Even muted for single-byte Text. With Unicode OEM
-selected, F6 changes the title alignment and labels the next action. F7 Asm
-opens a 72-by-5 gray panel below Search with an inset double border and
-`CodeSize` and `CommandSelect` on its lower rule. F2 cycles x86 bitness and
+selected, F6 changes the title alignment and labels the next action. In the
+two-field prompt, F7 Asm opens a 72-by-5 gray panel below Search with an
+inset double border and `CodeSize` and `CommandSelect` on its lower rule. F2 cycles x86 bitness and
 F4 toggles encoding selection. Enter appends an instruction's bytes to the
 Hex draft, clears the assembler field, and leaves it open. Escape returns
 to Search with the appended bytes. The generated examples confirmed
@@ -275,8 +366,8 @@ uses grouped byte separators, PC display glyphs, paired selection, a left
 scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
-Hiewbie preserves its incomplete-byte transaction rule when the cursor
-moves. Startup mode and the remaining modifier cases are open.
+A high-digit overwrite retains the previous low digit when the cursor moves.
+Startup mode and the remaining modifier cases are open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
@@ -346,12 +437,25 @@ EOF change, each platform matched the Windows HIEW reference in 87 of 88
 caret and offset comparisons and in 77 of 88 data-row glyph comparisons.
 The five-byte EOF sequence matched all 11 frames. The remaining caret
 difference and all 11 data-row differences involved incomplete digits.
-Hiewbie previews the first digit until the second is entered and cancels
-the preview on navigation or Backspace. HIEW updates its edit buffer after
-each digit. The new Hiewbie save regression verifies that overwrite stops at
-EOF and an explicit save preserves file length. The original's EOF input
-and post-save transitions are still unverified. Remaining viewport cases
-are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
+That comparison used an earlier hiewbie version that canceled a first digit
+on navigation. HIEW updates its edit buffer after each digit.
+
+In the registered 80×25 follow-up, after Right reached EOF, a single Hex
+digit `5` appended `50` and selected its low digit. Right moved to the new
+EOF. Tab from the low digit kept the appended byte and opened its ASCII
+cell. On an empty file selected through F4, entering `FC`, pressing Tab, and
+typing `FC` created `FC 46 43`. F9 saved the exact bytes. Typing a high digit
+at EOF and pressing Backspace kept the append while restoring the previous
+source byte. Escape discarded the append.
+
+F9 kept the EOF position after saving the final existing byte or an appended
+byte. The next F3 edit used the saved file as its byte-restore source and kept
+the `FUO` access indicator. Hiewbie supports these transitions through its
+explicitly staged file edits. A high digit that creates a byte records an
+append, and a later change to its low digit records an overwrite. In one
+150 ms sample after F9, hiewbie was still completing the save and retained
+the edit indicator. The offset and Hex body were already unchanged, and the
+next sample and saved file matched the expected result.
 
 #### Incomplete Hex bytes
 
@@ -359,16 +463,66 @@ In the registered 8.63 Windows run, entering only the high digit `F` over
 `00` moved the caret to the low nibble. F9 saved `F0`. Right followed by
 F9 also saved `F0`. Opening and closing Help kept the low-nibble caret,
 and typing `1` before saving produced `F1`. At file offset zero Backspace
-left the low-nibble caret active. Hiewbie keeps a high digit as a draft
-until a full byte is entered. F9 prompts for the second digit, and
-Backspace cancels the draft. Help keeps the draft intact.
+left both the `F0` preview and the low-nibble caret in place. Typing `1` and
+saving afterward produced `F1`. Hiewbie previews the high digit until the
+other digit, caret movement, or a save applies it. F9 preserves the current
+low digit if the user enters only the high one. Help and Backspace at offset
+zero keep the caret and preview intact in Hex overwrite. In a second
+registered replay, changing byte one to `AA` and typing `F` at byte two,
+followed by Backspace, restored `01` at byte one and kept `F2` at byte two.
+The caret returned to the low digit of byte one. Hiewbie applies both changes
+as one undoable command after checking that the preceding source byte can be
+restored.
+
+A registered Windows replay entered a single high digit and then a letter
+outside A–F or a space. In Hex and Decode the caret stayed on the low digit,
+the byte preview remained visible, and F9 saved `F0` at offset `40h` without
+changing any other byte. Hiewbie also keeps the preview and caret when a
+source read failure prevents the second digit from being applied. This error
+path was tested with an injected read failure in hiewbie.
+F3 followed by F9 after a single changed digit restored the complete file in
+both editors. HIEW advanced the modification time in that sequence. Hiewbie
+kept the original modification time because no changed bytes remained.
+
+An earlier macOS recording showed the editor disappearing while hiewbie
+drew the intermediate Save phases. An 80×25 Windows console replay saved
+each nibble separately with F9 in Hex and Decode on generated 1,024-byte
+files. All 23 address rows stayed visible
+in all 30 samples per save for both registered HIEW and hiewbie. No sample
+showed a Save dialog. The first byte changed from `93` to `53` for the high
+nibble or to `92` for the low nibble, and all other bytes stayed intact. The
+first view-mode sample was at 15–16 ms for HIEW and 140–157 ms for hiewbie
+in that container. Hiewbie defers progress feedback for 300 ms and draws it
+over the editor if a save takes longer. The macOS PTY regression also checks
+exact bytes and incremental terminal output for all four cases.
+
+In Decode edit mode, the supplied Windows screenshot shows Tab opening the
+assembler with the selected instruction in the input and `CommandSelect: Off`
+in the lower border. Hiewbie opens the same seeded assembler through Tab,
+Enter, and F2.
+
+Registered Windows observations at 80×25 showed that ordinary Home, End,
+Page Up, and Page Down kept the current edit cell. From the middle byte of a
+three-byte instruction, Down selected the beginning of the next row and Up
+returned to the beginning of the first row. F3 restored the selected byte
+and selected the next byte with the same high or low digit. Closing the
+assembler input from Tab or F2 returned to the high digit.
+The paired replay matched final length and byte changes in all 15 sequences.
+The active offset and caret matched in 32 of 33 sampled edit transitions.
+The remaining caret difference came from instruction decoding. HIEW rendered
+`F0 91` as one `#UD(lock)` row while that hiewbie build kept two rows.
+The subsequent [paired LOCK replay](../x86-decode-coverage.md#lock-prefixes)
+confirmed one `#UD(lock)` row in both editors. Changing the first byte
+from `90` to `F0` and pressing Down selected offset two, with the low-digit
+caret in the same cell. F9 saved that single changed nibble.
 
 ### Block marking, scoped search, and export
 
 A second 80×25 Windows console run used two independently generated files.
 In Hex, starting at offset 5 and moving backward to offset 3 displayed lengths
 1, 2, and 3 before the second `*` fixed the mark. The finalized mark kept its
-byte colors and removed the live counter. `[` and `]` moved to offsets 3 and
+bright yellow on magenta byte colors (DOS attribute `5Eh`) and removed the
+live counter. `[` and `]` moved to offsets 3 and
 5. The F2 write form accepted the path, offset, and translation-table choice
 in sequence. The raw export wrote bytes `00 01`. Appending a reversed mark
 of offsets 3–5 produced `00 01 03 04 05`.
@@ -474,6 +628,12 @@ one byte. Ctrl+Page Up and Ctrl+Page Down move by one displayed row in both
 layouts. Starting at byte 2 in the first wrapped line, the forward and backward
 chords moved to offset `51h` and back to 2.
 
+A paired Windows replay mixed CR/LF, LF, and CR in three generated files,
+starting with a different delimiter in each. The first delimiter determined
+the active line-feed rule. The editors matched displayed offsets and all Text
+body rows in 30 frames spanning startup, Up, Down, paging, and Goto. All files
+retained their original bytes and modification times.
+
 Ordinary Page Down at 80×25 advanced 23 displayed rows only when the
 destination still existed. In the 24-line fixture, it moved from offset
 zero to the start of line 24 and then stayed there. Ctrl+End showed the last
@@ -490,6 +650,24 @@ The replays matched Text body cells, body colors, and displayed offsets
 through single-row movements, ordinary paging, wrapping changes, and
 Ctrl+Home/End. That comparison did not include the scrollbar or modifier
 function-key labels.
+
+In a registered Windows mode-switch replay, a single-line text fixture
+opened at file offset `180h` in Hex or Decode. Switching to Text aligned
+its first row and title at zero. Leaving Text without moving recovered the
+exact `180h` byte. On a longer CR/LF fixture at `241h`, Text began at the
+physical line at `17Ch`, and returning to Hex restored `241h` with its earlier
+viewport. With wrapping on, the maximum backward scan distance was 79 bytes
+at 80 columns and 99 bytes at 100 columns. With wrapping off, the start of an
+unbroken line was recovered from byte 512. Byte 513 stayed as the starting
+position. Down and horizontal scrolling cleared the return position. A new
+F7 search started at the visible Text position and the subsequent mode
+switch kept the hit.
+
+A paired Windows console replay matched the displayed position, Text body,
+and first binary row address in 24 transitions across nine generated cases.
+These included a numeric Text startup, a PE32+ entry point, wrapping at both
+widths, and movement and search before returning to Hex. Both editors
+preserved the fixture bytes and modification times.
 
 The follow-up Text replay included the scrollbar, adding short uniform
 files and a narrow replay of the variable-length file. It compared 137
@@ -537,8 +715,8 @@ offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
 CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
 documents the available delimiters. Exact original classification, scrollbar
-behavior outside the measured corpus, and backward navigation from arbitrary
-mid-line offsets remain open.
+behavior outside the measured corpus, and some tab-sensitive backward row
+boundaries remain open.
 
 #### Supplemental public demo replay
 
@@ -558,15 +736,33 @@ boundaries.
 The demo's Text F5 moves the viewport to show context around the requested
 byte. For example, requesting `5000h` produced top offsets `45B6h` with wrapping
 disabled and `4CF0h` with wrapping enabled at 80×25 on the varied-line fixture.
-The current hiewbie Text viewport starts at the requested byte. These
-measurements separate row movement from the demo's Goto placement.
+These measurements separate row movement from the demo's Goto placement.
 
 A separate 120-line fixture with 40-byte CR/LF rows confirmed the context
 on both sides of the target at 80×25 and 100×35. F5 at `500h` placed the top
 at `348h` and `280h`, respectively. Switching to Hex used that top offset.
 Backspace after a later Goto recovered the preceding context. With wrapping
 disabled, the demo split long lines at 296 bytes. The 8.63 observation
-recorded a 512-cell unwrapped limit. The placement rule for 8.63 remains open.
+recorded a 512-cell unwrapped limit.
+
+Registered 8.63 placed both `500h` and `518h` at the viewport origin `348h`
+on the same 40-byte line fixture at 80×25. Switching to Hex used `348h` and
+Backspace restored the pre-Goto Text view. At 100×35 with wrapped lines of
+varying lengths and tabs, the same reference placed `500h` at `57h` and
+`6DAh` at `172h`. Hiewbie computes context from bounded Text reads. In
+separate backward row movement replays,
+registered HIEW counted five columns per tab. Moving back from the next
+physical line in a 240-byte row with zero to three tabs advanced the previous
+row start by four bytes per tab at both 80 and 100 columns. Changing the
+length of the suffix after the last tab from 32 to 42 bytes preserved that
+four-byte adjustment. Hiewbie applies the five-column rule to single-byte
+rows and ASCII portions of UTF-8. Rendering still expands tabs to the next
+tab stop. Ctrl+Page Up from `1CDh` returns to `16Eh`. In a fixture with two
+tabs of varying positions, Up from `2C1h` reaches `260h`. Goto at `8D7h`
+places the view at `2CCh`. Goto one byte later at `8D8h` starts at `32Fh`.
+Up from `32Fh` returns to `2CCh`, where a tab at the reverse row boundary
+includes the preceding byte. Both fixtures retained the source bytes and
+modification time.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte
@@ -594,7 +790,9 @@ The supplied profile selects Text initially and overrides the default decoding
 width to 16 bits. These are settings of this distribution, not proof of built-in
 defaults. The 8.63 release notes describe one- and two-byte UTF-8 sequences.
 Hiewbie supports all valid UTF-8 lengths and UTF-16 surrogate pairs in Text.
-Encoding-aware character editing and Unicode search alignment remain open.
+The [registered Search replay](#registered-windows-search-replay) records
+Unicode OEM alignment. Character edits in hiewbie use the selected encoding.
+Original edit transitions across malformed sequences remain unmeasured.
 
 ### File listing
 
@@ -611,6 +809,38 @@ entry with a 12-cell minimum. The other columns show DOS attributes,
 size, date, and time. Filename masks appear at the bottom border. F2
 shows hidden entries. F8 reverses an active sort. F10 opens a shaded field
 with a native caret and filters files while leaving directories visible.
+
+Registered HIEW and hiewbie produced the same ordered file rows for 12
+masks on a generated directory. `*.*` excluded extensionless names, `*.`
+matched none of the ordinary fixture names, and `a?.txt` matched `ab.txt`
+without matching `a.txt`. A question mark also matched a dot inside a
+filename. Comma, semicolon, and space did not separate patterns. A
+case-insensitive extension wildcard included the uppercase fixture.
+The files checked before and after the replay retained their bytes and
+modification times.
+
+An additional registered replay at 100×35 used five directories and
+mixed-case files with controlled sizes and times. Sorted lists kept
+directories before files. Case-insensitive name sorting ordered `abc`
+before `a_`. The extension sort used the final dot, including the leading
+dot in `.ignore`. It also sorted directory extensions. Time started newest
+first and size started smallest first. F8 reversed the active sort and
+that direction carried over when switching the sort key with F3–F6.
+F7 restored filesystem order. F8 kept that order and reversed the direction
+used by the next sorted view. The paired replay matched the primary ordering
+in all 33 list frames. The full row order matched in 22 frames. The other
+frames differed only among equal sort keys. Hiewbie breaks ties by name.
+
+On the same Windows console, HIEW displayed `İ-x.txt` as `I-x.txt` and
+`中-x.txt` as `?-x.txt`. Its mask `I*-x.txt` matched the former and
+`IX-x.txt`. Hiewbie displays the Unicode names and applies the mask to
+that spelling. `?-x.txt` matched both one-character names in both editors,
+and `??-x.txt` matched only `IX-x.txt`. The native regression verifies
+that selecting the dotted-I filename passes its original path to the
+file opener and leaves bytes and modification time intact.
+Hiewbie displays a hexadecimal escape for each undecodable Unix filename
+byte or unpaired Windows UTF-16 unit. The displayed label never supplies
+the path used to open a selected row.
 
 With controlled NTFS timestamps in the Windows test zone, winter times
 used the local standard offset and summer times subtracted the daylight
@@ -630,6 +860,15 @@ full paths. F5 places a bullet before the mode, and Tab then cycles the
 marked entries. Without marks, Tab walks all visited files and wraps
 without reordering the list. Choosing a visited file restores its view and
 position. F8 removes the highlighted inactive row and leaves the file intact.
+The registered replay confirmed that Ctrl+F5 marks both visited files,
+Alt+F5 removes those marks, and Ctrl+F8 then keeps only the active visit.
+
+Ctrl+Enter in the registered Windows replay opened a 70×5 gray alternate-path
+field, with the selected visit prefilled, its directory in the lower border,
+and Escape returning to History. The physical Enter key carried LF with Ctrl
+held. A plain Enter record with CR opened the selected file at its stored
+offset. Windows VT converts the LF press to Ctrl+J. Hiewbie accepts it as
+Ctrl+Enter in History and also accepts the directly reported chord.
 
 Ctrl+F9 presents a separate compact menu of the names as passed on the
 command line. Its footer counts the arguments. Ctrl+F11 and Ctrl+F12
@@ -650,6 +889,37 @@ opcode row. On the ordinary raw fixtures HIEW chose x86-32 and Ctrl+F1 cycled th
 x86 profiles. Page Down advanced by the visible rows, including grouped NOPs.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-decode.json)
+
+A registered raw x86-32 replay checked Decode near EOF with 1,800 NOP bytes,
+1,800 bytes of repeated `CD 21`, and a 1,799-byte mixture of one-, two-, and
+three-byte instructions. At 80×25, `/Oc=END` put the NOP file's last byte
+`707h` on the last row, with the first row at `5BDh` and 15 NOP bytes on each
+preceding row. Ctrl+End produced the same start. At 100×35 the first row was
+`527h`. In the same file, F5 Goto and Ctrl+F7 Other put `707h` halfway down
+at 80×25, with the first row at `662h`. Other at 100×35 began at `617h`.
+The two-byte and mixed fixtures started at `6DCh` and `6E1h` with `/Oc=END`.
+Page Down retained those origins and selected the first byte of the final
+instruction at `706h` and `705h`, respectively. On a short file of 16 two-byte
+instructions, Page Down retained origin zero and selected `1Eh`. An ordinary
+Page Down with more rows beyond the viewport opened the next page.
+Goto to `6BFh` and `6C0h` in the mixed file retained the exact byte and placed
+the first row at `6ACh` and `6ADh`. Search to `2BCh` in a NOP run interrupted by
+`41` began at `217h`, then Other found byte `2BDh` and began at `227h`.
+Bytes and modification time stayed unchanged in both programs. The final paired
+Windows run matched the cursor and first row in all 22 scenarios, and the
+address and opcode rows in 102 of 109 frames. The remaining frames differ
+under the Search dialog and at a truncated instruction. There, HIEW showed
+`21 90` as one `and` row, while hiewbie displayed the truncated `21` and a
+separate NOP.
+
+A paired Windows replay switched from Hex into Decode at eight positions on
+two generated files. If the selected byte fit in Decode's first page from
+zero, HIEW retained that page even when the selection was inside an
+instruction. Otherwise it decoded from the exact selected byte. At `31h` in
+repeated two-byte instructions, the first row was `31h` at 80×25 and zero at
+100×35. Hiewbie matched every row's address and opcode bytes and the title
+offset in these eight frames. Both editors preserved the files and their
+modification times.
 
 On a generated PE32+ image, mapped memory and MOV literal operands had
 numbered arrows. Their shortcuts opened Hex at the data byte. A near
@@ -764,14 +1034,40 @@ another argument and returning reset the displacement and all eight presets.
 
 The registered and demo builds interpreted Goto in displayed addresses
 with Base active. At displacement 85h, Goto 85h selected raw offset zero
-and Goto 95h selected raw offset 10h. Hiewbie retains the checked physical
-or mapped Goto domain specified by
-[#32](https://github.com/stokaro/hiewbie/issues/32). Preset recall reapplies the
-resolved displacement at any cursor position. Candidate tests assert compact
-panel cells, draft and selection transitions, and unchanged Goto and branch
-targets. The [native PTY replay](../evidence/native-display-base.cast) checks
-the keyboard workflow and unchanged input bytes and modification time.
-A paired native Windows rendering still needs verification.
+and Goto 95h selected raw offset 10h. `+5` and `-5` moved relative to the
+cursor. A negative displacement of 8h made Goto `0` select file offset 8h.
+In a generated PE32+ image, `*95` at physical offset 200h showed address 95h,
+and Goto `A5` selected physical offset 210h. With displacement `100`, Goto
+`310` selected the same offset, while dotted `.140001110` still selected
+physical offset 310h through the PE mapping. The title marked Base with a
+signed address and the Hex rows switched from dotted VAs to displaced file
+offsets.
+
+With a registered PE32+ image in Hex and Decode, applying Base selected
+file-offset display. Alt+F1 switched to virtual addresses and hid Base.
+Another Alt+F1 restored the same displacement. While it was hidden,
+unsigned Goto still applied the saved displacement. With Base `100h`,
+Goto `210h` selected header byte `110h`, displayed as `.140000110`.
+Applying a preset again, including zero, selected file-offset display.
+Alt+F1 had no effect on a flat file with no mapped addresses.
+Across the paired Base, Global, Backspace, and Hex Search runs, the title
+address and first data row matched in all 124 compared frames over 19
+scenarios. Both editors preserved the fixture bytes and modification times.
+
+Candidate tests exercise the interactive projection in raw files and PE,
+including rejection before moving the cursor and preservation of the decoder
+and actual branch targets. Preset recall reapplies the resolved displacement
+at any cursor position. The [native Base recording](../evidence/native-display-base.cast)
+shows the earlier preset and anchoring workflow. On Windows Server Core
+10.0.20348.5499, a native x64 console run of candidate `87dc62e` reproduced
+the raw and PE32+ title addresses after unsigned, relative, and dotted Goto
+at 80×25. It verified that the file bytes and modification time were unchanged
+and that exiting restored the primary console. A paired 80×25 replay compared
+all glyphs and DOS attributes inside the compact 18×12 Base panel and the
+PE32+ 27×12 panel, including the selected preset and the close control. All
+216 compact cells and 324 wide cells matched. The wide panel starts with
+split 64-bit zero presets. The shadow preserves the underlying glyphs.
+Wider terminal and caret comparisons remain open.
 
 ### Navigation state is richer than a single cursor
 
@@ -794,16 +1090,39 @@ HIEW documents view Backspace after Goto, find, and code reference
 separately at line 337. The numbered screen slots in `hiew_en.txt` lines
 211–217 have their own keys.
 
-Hiewbie restores the cursor, viewport, mode, and interpretation after a
-successful Goto, literal search, or jump from executable metadata. It retains
-up to 256 origins per document and invalidates them after byte or image
-changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
+In the registered Windows build, Backspace cycles through saved Goto origins
+and Search hits. After Goto `10`, `100`, and `280`, Backspace returns to `100`,
+`10`, and `0`, then starts at `100` again. Following a branch participates in
+the same cycle. A new search and a repeat remember their hits. The first
+Backspace after a hit can therefore leave the cursor in place before cycling
+to earlier positions. Repeated positions are coalesced in the observed Hex
+scenarios. A rejected or canceled Goto leaves the cycle intact. The saved Hex
+position includes the first visible row.
+[Registered navigation history observations](../evidence/hiew-8.63-windows-navigation-history.json)
+
+In additional registered console runs at 80×25 and 100×35, the first
+Goto after `/Oh=40` saved `40h` as its sole origin. Repeated Backspace
+never added an earlier visit at zero. Changing Base to `200h` before
+returning displayed that same file offset as `+00000240`. With a generated
+PE32+ image, changing Global with Alt+F1 after a Goto kept the latest
+address display on Backspace in either direction. A nonzero Base and
+Global change the display of the returned physical position.
+
+Hiewbie restores the cursor, viewport, mode, and interpretation from its
+cycle of successful Goto origins, literal search hits, branch origins, and
+executable metadata jumps. It retains up to 256 positions per document and
+invalidates them after byte or image changes. The [Windows reference replay](../evidence/hiew-8.63-windows-references.json)
 observed both Backspace and `0` cycling among references in Decode. Hiewbie
 preserves that cycle and also lets Backspace recover the original reference
 target and viewport after switching back to Hex. The native regression
-checks both paths together with the earlier Goto return. Exact mixed-history
-ordering, viewport restoration, and custom JumpTable labels in the original
-still need paired observations.
+checks both paths together with Goto and Search. Core regressions cover
+wrapping, duplicate coalescing, inserting an origin inside the cycle, and
+search continuation after mixed Goto and Search returns. A native x64 Windows
+console replay matched the registered Goto and Goto/Search cycles, the Code
+branch sequence, the custom JumpTable returns, and the restored first Hex row
+at `450h`. The macOS PTY replay checks cross-mode viewports and preserves the
+source bytes and timestamp. Generated ELF and Mach-O files also verify
+return from symbol and entry jumps and invalidation on a member change.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
@@ -814,10 +1133,11 @@ QWERTY equivalents (`hiew_en.txt` lines 220–227, `hiew_ru.txt` lines 224–238
 and `hiew8.ini` lines 35–37). The bundled INI documentation specifies
 `/INI=PATH` and describes probing the working directory first.
 
-Hiewbie implements this documented configuration and preserves Backspace.
-Its second label S is reachable with Ы and its customized first key Z
-returns in the generated fixture. The exact behavior of customized and
-invalid tables in the original Windows 8.63 runtime still needs observation.
+In the registered Windows build, the generated fixture and `ZQS` table label
+the first two branches Q and S. Q followed the first branch. Both Z and
+Backspace returned to its origin. Hiewbie also accepts Ы for the configured
+S label. Behavior with invalid tables and the full mixed-history cycle remain
+open.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
 Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump
@@ -862,10 +1182,23 @@ section.
 
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
-case maps. Hiewbie applies the output map to Text display and uses the
-input and case maps in the Text search prompt. The mapping roles come from
-the author documentation. Original runtime comparison of translated field
-entry, case matching, and search after a table change is still pending.
+case maps. A registered 8.63 Windows console replay at 80×25 and 100×25
+used two generated records whose three maps differed. Both editors displayed
+the selected output glyphs, encoded typed characters through the input map,
+applied the case map from ASCII, and compared exact bytes from Hex. Tab
+retained the original byte even for glyphs shared by two source bytes.
+F3 had no binding in the registered XLT prompt. The Hex field provided
+exact matching.
+
+After confirming a new table in HIEW, F7 displayed the previous raw byte
+`80` as `Z` under the new table and as `Ç` under As Is on CP437. The input
+map of the new table still applied to newly typed characters. Hiewbie
+follows this prefill behavior for XLT and losslessly representable As Is
+queries. Explicit Page Down history recall in hiewbie checks the recorded
+translation table. HIEW moved the selected offset to the start of the visible
+Text data and the next Shift+F7 missed after the table change. Hiewbie keeps
+its selected offset and repeats with the original query's case map, as
+required by the retained search contract.
 
 Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
 generated XLT records establish the F8 picker cells. The centered 26-column
@@ -907,10 +1240,18 @@ file with a single-byte prefix.
 A Windows ConPTY CodePg run used the generated UTF-16LE fixture and a
 clipboard containing `1251`. Shift+Insert populated the field. The Ctrl+V
 key record cleared the initial digit without inserting the clipboard text.
-Page Down over a typed value opened a separate list. Enter returned to the
+Page Down over a typed value opened a separate overlay. Enter returned to the
 field, and the next Enter staged `1251` in the table picker. Reopening
 the field before and after applying the table showed `1251`. Source bytes
 and modification time were unchanged when checked in the session.
+
+Direct console capture at 80×25 and 100×30 identified the overlay as a
+48×5 red notice that reads `No history exists`. HIEW showed it both before
+applying the draft and after reopening the field with `1251` applied. Enter,
+Esc, and Down dismissed the notice and left the draft unchanged. Hiewbie
+uses the same alert and retains the applied value as the next preset. All 13
+paired input frames and four notice frames matched panel glyphs, attributes,
+and shadow attributes. The active input caret cells also matched.
 
 Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
 As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
@@ -1034,21 +1375,20 @@ remain unmeasured.
 
 CodePg, the extracted-strings filter, the extension manifest path, and typed
 integer values also use the shared native field editor. The CodePg observation
-covers clipboard insertion and the nested Page Down interaction. The original
-CodePg list appearance remains open in
-[#31](https://github.com/stokaro/hiewbie/issues/31). Further original prompt
+covers clipboard insertion and the nested Page Down notice. Further original prompt
 observations belong to the reference inventory in
 [#24](https://github.com/stokaro/hiewbie/issues/24).
 
 | Field | Input and initial edit mode | When history records a value |
 | --- | --- | --- |
-| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | After the selected Unicode table is applied |
+| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | Page Down shows the empty history notice. The applied code page becomes the next preset. |
 | String filter | Unicode scalar values up to the filter limit. The caret starts at the end and inserts by default. | After a valid filter starts a collection |
 | Manifest path | UTF-8, up to 4096 bytes. The field starts empty in overwrite mode. | After the local manifest is loaded and accepted |
 | Dword or Qword value | ASCII, up to 32 bytes. The first edit by typing or paste replaces the preset. | After a checked integer is accepted, with separate histories by width |
 
-These fields support caret motion, clear, trim to end, Insert, and Page Down
-history. Histories hold up to 32 accepted entries per field for the session.
+These fields support caret motion, clear, trim to end, and Insert. Page Down
+opens field history or the CodePg notice. Histories hold up to 32 accepted
+entries per field for the session.
 Enter in history recalls an entry without confirming it. Esc closes nested
 Help, history, or the CodePg error notice before canceling the field. Paste is
 bounded field data and validates before it changes the draft. F1 opens field
@@ -1108,33 +1448,86 @@ The supplied profile has `KbdFlush=On`, which discards buffered typeahead before
 reads. A keyboard-injection runner should use a separate documented test profile
 with `KbdFlush=Off`, bounded waits for screen states and isolated fixture copies.
 
-The `startup_modes` PTY scenario verifies hiewbie's `/Oh=0`, `/Ot=END`,
-`/Oc=OEP`, and argument view restoration using generated files. It also opens
-the same path first through Files and then from the argument list to verify
-that the explicit startup position applies on the second route. The original
-startup modes, conflict precedence, and subsequent-argument position remain
-unobserved in a matched HIEW 8.63 runtime scenario. The public Hiew32 demo
-showed command-line usage when launched with these `/O` arguments, so it
-provided no startup-position evidence.
+In an 80×25 Windows replay, starting with only a file path opened Text at byte
+zero for a generated CRLF text file, a raw binary file, and a PE32+ image.
+Explicit `/Oh=0` opened Hex. Hiewbie matched the displayed address, mode, and
+all 23 body rows in all four cases. Both editors preserved the saved bytes
+and modification times. The native PTY and Windows ConPTY suites check the
+default startup view as well.
 
-The original Help distinguishes Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10
-Leave. Hiewbie's candidate policy preserves the view position on successful
-refresh, requires explicit ReLoad for a replaced path identity, and refuses
-lifecycle commands in an edit transaction. The matching original runtime
-behavior with changed files and edit state remains open.
+The registered 80×25 Windows replay opened Hex at zero with `/Oh=0` and
+the PE32+ entry point with `/Oc=OEP`. On 41 generated CRLF lines,
+`/Ot=END` opened on line 18 at byte `98` hexadecimal and displayed through
+line 40. Changing to Hex kept byte `98` selected. Hiewbie uses the same
+last-page layout and checks its first argument activation through Files and
+the argument list in the native PTY. A registered launch with `/Ot=27` on
+40-byte CRLF lines started on the following line at `28h`. `/Ot=6DA` on the
+varied tabbed fixture started at the physical line origin `5C4h`. Hiewbie
+uses the same line alignment when applying a legacy startup option.
 
-The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection.
-Four pairs of Ctrl function keys store and recall directories. Hiewbie uses
-assigned Windows drive letters or the Unix filesystem root, and retains each
-stored path and selected native name for the current session. The original
-drive chooser cells and path recall across sessions remain unobserved.
+On a generated 1,800-byte file at 80×25, `/Oh=16F` selected the last visible
+byte of the first page. `/Oh=170` and `/Oh=241` began the viewport at `170h`
+and `240h` while retaining the exact selected byte. At 100×40, `241h` fit on
+the first page, so the viewport began at zero. Numeric `/Oh=707` showed the
+last row at `700h`. On the same file `/Oh=END` selected the final byte and
+showed a full page from `5A0h`.
 
-The original `[HistoryFiles]` Help assigns Ctrl+Enter to an alternate input
-for the selected entry. The candidate opens an editable path and preserves the
-selection on cancellation or the active document on failure. The original form
-and submission policy are still unobserved. Ctrl+Alt continues to open the
-license view requested by the user. The candidate exposes verified file
-metadata from F2 in that view and from the existing Help route to License.
+In registered Windows replays, Ctrl+F11/F12 reopened each argument at its
+startup position with `/Oh=0`, `/Oh=241`, `/Oh=END`, `/Ot=27`, `/Ot=END`,
+and `/Oc=241`. Selecting either the other argument or the current argument
+from Ctrl+F9 reapplied `/Oh=241`. Hiewbie reapplies the legacy `/O` option
+on these routes. Hiewbie keeps the saved view when revisiting files through
+History or reopening arguments with native flags. With no startup options,
+the registered Ctrl+F9 and Ctrl+F11/F12 routes reopened the selected file in
+Text at zero, including the current file. A History visit instead restored
+the saved Hex mode and byte. Both editors matched the title and first body row
+in six paired transitions through these routes. The
+[paired x86 Decode replay](#x86-decode-viewport) records the first row for
+`/Oc=END` at both tested window sizes.
+
+With multiple legacy `/O` options, registered HIEW used the last option
+for both mode and position. This held in both orders of Hex and Text, both
+orders of Hex and Decode, and with same-mode repeats. `/Oh=ZZ /Oh=21`
+started in Hex at `21h`, and `/Oh= /Ot=38` started in Text at `38h`.
+The editors matched mode, offset, and exit status in all eight runs
+with a valid final option. A final `/Oh=ZZ` or `/Oh=` opened Hex at
+zero in HIEW. Hiewbie reports an error before entering the terminal
+when the effective startup address is invalid. The fixture's bytes and
+modification time remained unchanged in all 20 runs.
+
+Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10 Leave were replayed on two
+generated Hex files. ReRead and ReLoad each adopted an in-place byte change
+and kept the position at offset two. Leave returned from the second file at
+offset four to the previous file at offset two. A second Leave kept that
+last file open. Hiewbie additionally distinguishes replacement identity from
+in-place edits and guards all three commands during edit transactions.
+Original behavior with a replaced file and pending edits remains open.
+When a separate writer changed a source byte in place during Hex edit, the
+registered editor ignored ReLoad, ReRead, and Leave and retained its pending
+digit. Hiewbie also kept the transaction and reported that the stale source
+could no longer supply bytes. Discard left the external write intact in
+both editors.
+
+The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection
+and documents four pairs of Ctrl function keys for directory slots. In the
+registered 80×25 Windows replay, Alt+F1 opened a titleless gray 72×5 popup.
+The three assigned letters C, N, and X occupied one row. Left and Right
+moved the highlight without wrapping. Enter opened the selected root, and
+typing N opened that root immediately. The lower margin showed the native
+device target or mapped directory. In six paired frames, hiewbie matched
+all 1,728 cells covering the frame and active letter. Both programs opened
+the assigned directory through a direct letter and through Enter. Hiewbie
+exposes the Unix filesystem root on Unix. Original stored-path
+persistence across sessions remains unobserved.
+
+The [registered History replay](#history-and-command-line-files) confirms
+the Ctrl+Enter path field and cancellation. Typing a valid first character
+replaced the prefilled path. A missing target left the active file open and
+raised `File not found`. Dismissing it returned to History with the failed
+path in the selected row. Hiewbie matches the alert's border, message, and
+text attributes at 80×25. Dismissing it restores the editable draft, and the
+original History entry remains available for another open. Ctrl+Alt opens the
+license view. F2 in that view opens hiewbie's file information.
 
 ### H24 macro files
 

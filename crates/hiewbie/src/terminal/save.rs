@@ -2,12 +2,12 @@ use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
 };
-use hiewbie_core::{ByteSource, Document, DocumentRevision};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::{
@@ -281,10 +281,17 @@ impl Ui<FileSource> {
         self.save_display = None;
         match result {
             Ok(SaveCommit::Replacement(source)) => {
+                let keep_hex_eof = self.editor.mode() == ViewMode::Hex
+                    && self.editor.cursor().get() == self.editor.document().len()
+                    && self.editor.document().len() == source.len();
                 self.editor.complete_save(source);
+                self.mode_viewports = super::mode_view::ModeViewports::default();
                 self.hex_edit_origin = None;
                 self.file_access = FileAccess::Updated;
                 self.clear_hex_entry();
+                if keep_hex_eof {
+                    self.dispatch(Command::GotoHexEof);
+                }
                 self.hint("Saved; edit transaction completed");
             }
             Ok(SaveCommit::Copy(path)) => {
@@ -350,9 +357,10 @@ pub(super) fn commit_with_events<T: Send>(
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(PublicationPhase) -> io::Result<()>,
     deferred_keys: &mut VecDeque<KeyEvent>,
+    show_at: Option<Instant>,
 ) -> io::Result<Result<T, SaveError>> {
     let publication = Publication::default();
-    let mut displayed = PublicationPhase::Preparing;
+    let mut displayed = show_at.is_none().then_some(PublicationPhase::Preparing);
     let result = file_write_with_events(
         || commit(&publication),
         next_event,
@@ -370,8 +378,9 @@ pub(super) fn commit_with_events<T: Send>(
                 }
             }
             let current = publication.phase();
-            if resized || current != displayed {
-                displayed = current;
+            let ready = show_at.is_none_or(|deadline| active && Instant::now() >= deadline);
+            if resized || (ready && displayed != Some(current)) {
+                displayed = Some(current);
                 redraw(current)?;
             }
             Ok(())
@@ -389,19 +398,23 @@ pub(super) fn prepare_with_events<T: Send>(
     prepare: impl FnOnce() -> Result<T, SaveError> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
+    show_at: Option<Instant>,
 ) -> io::Result<Result<T, SaveError>> {
     let mut canceled = false;
-    let result = file_write_with_events(prepare, next_event, |event, _| match event {
-        Some(Event::Resize(_, _)) => redraw(canceled),
-        Some(Event::Key(key))
-            if !canceled
-                && key.kind != KeyEventKind::Release
-                && (key.code == KeyCode::Esc || is_control_char(key, 'c')) =>
-        {
-            canceled = true;
-            redraw(true)
+    let mut displayed = show_at.is_none();
+    let result = file_write_with_events(prepare, next_event, |event, active| {
+        let resized = matches!(event, Some(Event::Resize(_, _)));
+        let cancel = !canceled
+            && matches!(event, Some(Event::Key(key))
+            if key.kind != KeyEventKind::Release
+                && (key.code == KeyCode::Esc || is_control_char(key, 'c')));
+        canceled |= cancel;
+        let ready = show_at.is_some_and(|deadline| active && Instant::now() >= deadline);
+        if resized || cancel || (ready && !displayed) {
+            displayed = true;
+            redraw(canceled)?;
         }
-        _ => Ok(()),
+        Ok(())
     })?;
     if canceled {
         Ok(Err(SaveError::Canceled))

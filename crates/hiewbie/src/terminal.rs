@@ -2,6 +2,7 @@
 
 mod analysis;
 mod assembly;
+mod backend;
 mod base;
 mod block;
 mod block_read;
@@ -22,6 +23,7 @@ mod key_report;
 mod lifecycle;
 mod logical_section;
 mod macros;
+mod mode_view;
 mod mouse;
 mod patches;
 mod pe_checksum;
@@ -53,9 +55,10 @@ mod modal_keys;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
@@ -68,12 +71,15 @@ use hiewbie_core::{
     ViewControl, ViewMode,
 };
 use ratatui::Terminal;
-use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::backend::Backend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::layout::Rect;
 
 use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
+use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest};
 use calculator::Calculator;
@@ -100,12 +106,49 @@ pub(crate) fn printable(byte: u8) -> char {
 
 /// Untrusted filenames and I/O errors must never become terminal instructions.
 pub(crate) fn escaped_text(text: &str) -> String {
+    escape_characters(text, false)
+}
+
+fn escape_characters(text: &str, escape_backslash: bool) -> String {
     let mut result = String::with_capacity(text.len());
     for character in text.chars() {
-        if unsafe_terminal_character(character) {
+        if unsafe_terminal_character(character) || (escape_backslash && character == '\\') {
             result.extend(character.escape_default());
         } else {
             result.push(character);
+        }
+    }
+    result
+}
+
+fn escaped_native_name(name: &OsStr) -> String {
+    if let Some(text) = name.to_str() {
+        return escape_characters(text, cfg!(unix));
+    }
+
+    use std::fmt::Write as _;
+    let mut result = String::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        for chunk in name.as_bytes().utf8_chunks() {
+            result.push_str(&escape_characters(chunk.valid(), true));
+            for byte in chunk.invalid() {
+                let _ = write!(result, "\\x{byte:02X}");
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        for character in char::decode_utf16(name.encode_wide()) {
+            match character {
+                Ok(ch) if unsafe_terminal_character(ch) => result.extend(ch.escape_default()),
+                Ok(ch) => result.push(ch),
+                Err(error) => {
+                    let _ = write!(result, "\\u{{{:04X}}}", error.unpaired_surrogate());
+                }
+            }
         }
     }
     result
@@ -152,20 +195,25 @@ struct SessionIo<Writer, Poll> {
     poll: Poll,
 }
 
-fn redraw_terminal(terminal: &mut Terminal<CrosstermBackend<impl Write>>) -> io::Result<()> {
+fn redraw_terminal(terminal: &mut Terminal<impl Backend<Error = io::Error>>) -> io::Result<()> {
     // Reset both the physical viewport and Ratatui's back buffer without
     // querying the cursor position. The next frame sets its own cursor.
     terminal.resize(terminal.size()?.into())
 }
 
 fn redraw_after_worker_resume(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     resumed: &Cell<bool>,
 ) -> io::Result<()> {
     if resumed.replace(false) {
         redraw_terminal(terminal)?;
     }
     Ok(())
+}
+
+struct SaveFeedback {
+    background: Buffer,
+    show_at: Instant,
 }
 
 fn run_session(
@@ -182,7 +230,7 @@ fn run_session(
 ) -> io::Result<()> {
     let SessionIo { writer, mut poll } = transport;
     let mut guard = TerminalGuard::enter(settings.mouse)?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(writer))?;
+    let mut terminal = Terminal::new(EditorBackend::new(writer))?;
     // Both buffers are empty. Clear the alternate screen without querying
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
@@ -195,12 +243,7 @@ fn run_session(
             startup,
             ..
         }) => {
-            let label = editor
-                .document()
-                .source()
-                .path()
-                .to_string_lossy()
-                .into_owned();
+            let label = editor.document().source().path().as_os_str().to_owned();
             let mut ui = Ui::new(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             (ui, startup)
@@ -216,6 +259,7 @@ fn run_session(
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
+    ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)
@@ -227,6 +271,7 @@ fn run_session(
     let mut patch_export: Option<PatchExport> = None;
     let mut screen_destination: Option<(ScreenDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
+    let mut save_feedback: Option<SaveFeedback> = None;
     let mut deferred_keys = VecDeque::new();
     let mut scan_events = VecDeque::new();
     let mut scan_background = None;
@@ -241,7 +286,9 @@ fn run_session(
         }
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| render::render_syncing_checkpoint(frame, false))?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| render::render_syncing_checkpoint(frame, None, false))?;
+            }
             let document = ui.editor.document();
             let resumed = Cell::new(false);
             let result = save::prepare_with_events(
@@ -253,9 +300,12 @@ fn run_session(
                 |timeout| guard.poll_worker_event(timeout, &resumed),
                 |canceled| {
                     redraw_after_worker_resume(&mut terminal, &resumed)?;
-                    terminal.draw(|frame| render::render_syncing_checkpoint(frame, canceled))?;
+                    terminal.draw(|frame| {
+                        render::render_syncing_checkpoint(frame, save_feedback.as_ref(), canceled)
+                    })?;
                     Ok(())
                 },
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             redraw_after_worker_resume(&mut terminal, &resumed)?;
             ui.complete_checkpoint_sync(&mut save, result);
@@ -264,13 +314,16 @@ fn run_session(
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             ui.clear_held_modifiers();
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| {
-                render::render_finishing_write(
-                    frame,
-                    write,
-                    hiewbie::file::PublicationPhase::Preparing,
-                )
-            })?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| {
+                    render::render_finishing_write(
+                        frame,
+                        None,
+                        write,
+                        hiewbie::file::PublicationPhase::Preparing,
+                    )
+                })?;
+            }
             let document = ui.editor.document();
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
@@ -311,10 +364,13 @@ fn run_session(
                     if redraw_after_resume.replace(false) {
                         redraw_terminal(&mut terminal)?;
                     }
-                    terminal.draw(|frame| render::render_finishing_write(frame, write, phase))?;
+                    terminal.draw(|frame| {
+                        render::render_finishing_write(frame, save_feedback.as_ref(), write, phase)
+                    })?;
                     Ok(())
                 },
                 &mut deferred_keys,
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             if redraw_after_resume.replace(false) {
                 redraw_terminal(&mut terminal)?;
@@ -339,7 +395,9 @@ fn run_session(
 
             let initial = job.progress();
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| render::render_staging(frame, initial, false))?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| render::render_staging(frame, None, initial, false))?;
+            }
             let resumed = Cell::new(false);
             let result = staging::with_events(
                 initial,
@@ -347,9 +405,12 @@ fn run_session(
                 |timeout| guard.poll_worker_event(timeout, &resumed),
                 |progress, canceled| {
                     redraw_after_worker_resume(&mut terminal, &resumed)?;
-                    terminal.draw(|frame| render::render_staging(frame, progress, canceled))?;
+                    terminal.draw(|frame| {
+                        render::render_staging(frame, save_feedback.as_ref(), progress, canceled)
+                    })?;
                     Ok(())
                 },
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             redraw_after_worker_resume(&mut terminal, &resumed)?;
             ui.clear_dialog_pointer();
@@ -378,6 +439,7 @@ fn run_session(
                             &mut terminal,
                             &mut guard,
                             FilePreparation::ImportVerify,
+                            None,
                             || operation.prepare_apply(&ui.editor),
                         )?,
                         Err(error) => Err(error),
@@ -398,13 +460,14 @@ fn run_session(
             continue 'draw;
         }
         scan_background = None;
+        save_feedback = None;
         let input_caret = ui.has_input_caret();
         guard.set_input_caret(input_caret)?;
-        let completed = terminal.draw(|frame| ui.render(frame))?;
         if !input_caret && ui.screen_export.is_some() {
             // The capture can overlay a dialog that also draws its own cursor.
-            guard.hide_cursor()?;
+            terminal.backend_mut().suppress_caret_for_frame();
         }
+        let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 Duration::ZERO
@@ -483,6 +546,12 @@ fn run_session(
                     }
                     _ => UiAction::Continue,
                 };
+                if matches!(action, UiAction::Save | UiAction::SaveDense(_)) {
+                    save_feedback = Some(SaveFeedback {
+                        background: completed.buffer.clone(),
+                        show_at: Instant::now() + Duration::from_millis(300),
+                    });
+                }
                 let snapshot = match action {
                     UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer)),
                     UiAction::CaptureEditorScreen => {
@@ -540,16 +609,7 @@ fn run_session(
             }
             UiAction::NavigateFile(FileNavigation::Close) => {
                 ui.clear_held_modifiers();
-                if files.close(&mut ui) {
-                    match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
-                        BrowseOutcome::Open(source) => {
-                            if let Err(error) = files.open_after_close(&mut ui, source) {
-                                ui.notice(error);
-                            }
-                        }
-                        BrowseOutcome::Close | BrowseOutcome::History => break,
-                    }
-                }
+                files.close(&mut ui);
             }
             UiAction::NavigateFile(navigation) => {
                 let list = match navigation {
@@ -579,6 +639,7 @@ fn run_session(
                     &mut guard,
                     SaveDestination::Original,
                     false,
+                    save_feedback.as_ref(),
                 )?;
             }
             UiAction::SaveCopy(path) => {
@@ -589,11 +650,19 @@ fn run_session(
                     &mut guard,
                     SaveDestination::Copy(path),
                     false,
+                    None,
                 )?;
             }
             UiAction::SaveDense(destination) => {
                 ui.clear_held_modifiers();
-                save = prepare_save(&mut ui, &mut terminal, &mut guard, destination, true)?;
+                save = prepare_save(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    destination,
+                    true,
+                    save_feedback.as_ref(),
+                )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
             UiAction::ExportBlock(request) => {
@@ -601,6 +670,7 @@ fn run_session(
                     &mut terminal,
                     &mut guard,
                     FilePreparation::BlockExport,
+                    None,
                     || {
                         BlockExport::begin_with_format(
                             ui.editor.document(),
@@ -633,6 +703,7 @@ fn run_session(
                     &mut terminal,
                     &mut guard,
                     FilePreparation::ImportReview,
+                    None,
                     || {
                         BlockImport::prepare(
                             &ui.editor,
@@ -664,6 +735,7 @@ fn run_session(
                         &mut terminal,
                         &mut guard,
                         FilePreparation::ImportStart,
+                        None,
                         || operation.start(&import_budget),
                     )?;
                     match prepared {
@@ -694,6 +766,7 @@ fn run_session(
                         &mut terminal,
                         &mut guard,
                         FilePreparation::PatchExport,
+                        None,
                         || {
                             PatchExport::begin(
                                 ui.editor.document(),
@@ -738,6 +811,7 @@ fn run_session(
                             &mut terminal,
                             &mut guard,
                             FilePreparation::ScreenExport,
+                            None,
                             || prompt.prepare_destination(ui.editor.document().source()),
                         )?,
                     };
@@ -766,22 +840,28 @@ fn run_session(
 }
 
 fn prepare_file<T: Send>(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     preparation: FilePreparation,
+    feedback: Option<&SaveFeedback>,
     work: impl FnOnce() -> Result<T, SaveError> + Send,
 ) -> io::Result<Result<T, SaveError>> {
     guard.set_input_caret(false)?;
-    terminal.draw(|frame| render::render_file_preparation(frame, preparation, false))?;
+    if feedback.is_none() {
+        terminal.draw(|frame| render::render_file_preparation(frame, None, preparation, false))?;
+    }
     let resumed = Cell::new(false);
     let result = save::prepare_with_events(
         work,
         |timeout| guard.poll_worker_event(timeout, &resumed),
         |canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;
-            terminal.draw(|frame| render::render_file_preparation(frame, preparation, canceled))?;
+            terminal.draw(|frame| {
+                render::render_file_preparation(frame, feedback, preparation, canceled)
+            })?;
             Ok(())
         },
+        feedback.map(|feedback| feedback.show_at),
     )?;
     redraw_after_worker_resume(terminal, &resumed)?;
     Ok(result)
@@ -789,13 +869,14 @@ fn prepare_file<T: Send>(
 
 fn prepare_save(
     ui: &mut Ui<FileSource>,
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     destination: SaveDestination,
     allow_dense: bool,
+    feedback: Option<&SaveFeedback>,
 ) -> io::Result<Option<SaveJob>> {
     let document = ui.editor.document();
-    let result = prepare_file(terminal, guard, FilePreparation::Save, || {
+    let result = prepare_file(terminal, guard, FilePreparation::Save, feedback, || {
         destination.prepare(document, allow_dense)
     })?;
     Ok(ui.complete_save_preparation(destination, result))
@@ -813,7 +894,7 @@ fn ready_to_scan(
 }
 
 fn choose_file(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     picker: &mut Option<file_picker::FilePicker>,
     ui: &mut Ui<FileSource>,
@@ -884,7 +965,7 @@ impl Ui<FileSource> {
 }
 
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
-    let label = source.path().to_string_lossy().into_owned();
+    let label = source.path().as_os_str().to_owned();
     let (editor, recovery_pending) = open_document(source, read_only);
     let mut ui = Ui::new(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
@@ -1011,6 +1092,8 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
+    SearchMiss(Option<FileOffset>),
+    OtherMiss(Option<FileOffset>),
     ReferenceMiss,
     BlockWrite(BlockWrite),
     BlockRead(BlockRead),
@@ -1052,9 +1135,11 @@ struct Ui<S: ByteSource> {
     short_label: String,
     top: u64,
     hex_unaligned: bool,
+    mode_viewports: mode_view::ModeViewports,
     hex_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
     visible_rows: usize,
+    viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
     code_colors: crate::hiew_ini::CodeColors,
     text: text_view::TextView,
@@ -1085,7 +1170,6 @@ struct Ui<S: ByteSource> {
     block_read_histories: [History<String>; 3],
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
-    code_page_history: History<String>,
     string_filter_history: History<String>,
     extension_path_history: History<String>,
     integer_value_histories: [History<String>; 2],
@@ -1119,22 +1203,21 @@ enum FileAccess {
 }
 
 impl<S: ByteSource> Ui<S> {
-    fn new(editor: Editor<S>, label: String) -> Self {
+    fn new(editor: Editor<S>, label: OsString) -> Self {
         let mut editor = editor.with_hiew_x86_decode();
         editor.refresh_analysis();
-        let short_label = Path::new(&label)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&label);
+        let short_label = Path::new(&label).file_name().unwrap_or(&label);
         Self {
             editor,
-            label: escaped_text(&label),
-            short_label: escaped_text(short_label),
+            label: escaped_native_name(&label),
+            short_label: escaped_native_name(short_label),
             top: 0,
             hex_unaligned: false,
+            mode_viewports: mode_view::ModeViewports::default(),
             hex_edit_origin: None,
             bytes_per_row: 16,
             visible_rows: 21,
+            viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             text: text_view::TextView::default(),
@@ -1165,7 +1248,6 @@ impl<S: ByteSource> Ui<S> {
             block_read_histories: Default::default(),
             block_write_histories: Default::default(),
             patch_export_history: History::default(),
-            code_page_history: History::default(),
             string_filter_history: History::default(),
             extension_path_history: History::default(),
             integer_value_histories: Default::default(),
@@ -1236,6 +1318,18 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dispatch_checked(&mut self, command: Command) -> Result<UiAction, hiewbie_core::Error> {
+        if matches!(
+            command,
+            Command::Save
+                | Command::SaveCopy
+                | Command::Move(_)
+                | Command::Goto(_)
+                | Command::GotoHexEof
+                | Command::Undo
+                | Command::Redo
+        ) {
+            self.commit_pending_overwrite()?;
+        }
         if !matches!(
             command,
             Command::OpenCalculator
@@ -1243,6 +1337,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenAssembly
                 | Command::OpenIntegerEdit(_)
                 | Command::WriteInteger { .. }
+                | Command::WriteByte(_)
                 | Command::NopInstruction
                 | Command::ExportScreen
                 | Command::OpenExtensions
@@ -1259,6 +1354,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let previous_mode = self.editor.mode();
+        let previous_cursor = self.editor.cursor();
         let previous_len = self.editor.document().len();
         let previous_generation = self.editor.document().generation();
         let effect = if command == Command::ReturnNavigation
@@ -1276,9 +1372,32 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.editor.dispatch(command)?
         };
+        if matches!(command, Command::WriteByte(_)) {
+            self.clear_hex_entry();
+        }
+        if self.editor.document().generation() != previous_generation
+            || matches!(command, Command::SelectSlice(_))
+        {
+            self.mode_viewports = mode_view::ModeViewports::default();
+        } else if previous_mode == ViewMode::Text
+            && self.editor.mode() == ViewMode::Text
+            && (self.editor.cursor() != previous_cursor
+                || matches!(
+                    command,
+                    Command::Goto(_)
+                        | Command::GotoTextEof
+                        | Command::GotoFileTarget(_)
+                        | Command::Move(_)
+                ))
+        {
+            self.mode_viewports.forget_text_entry();
+        }
         Ok(match effect {
             Effect::None => {
-                if previous_mode != self.editor.mode() {
+                let changed_mode = previous_mode != self.editor.mode();
+                if changed_mode && !self.editor.is_editing() {
+                    self.switch_viewport(previous_mode, previous_cursor);
+                } else if changed_mode {
                     self.hex_unaligned = false;
                 }
                 if self.editor.document().len() != previous_len {
@@ -1303,7 +1422,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if self.editor.mode() == ViewMode::Code {
                     let cursor = self.editor.cursor().get();
-                    if previous_mode != ViewMode::Code || matches!(command, Command::ResyncCode) {
+                    if (changed_mode && self.editor.is_editing())
+                        || matches!(command, Command::ResyncCode)
+                    {
                         self.top = cursor;
                     } else if matches!(command, Command::MoveCode(1))
                         && cursor >= self.code_viewport.end
@@ -1315,6 +1436,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                self.mode_viewports.forget_text_entry();
                 self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
                 self.top = viewport.top.get().min(self.editor.cursor().get());
                 if self.editor.mode() == ViewMode::Text {
@@ -1410,6 +1532,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn reset_structural_view(&mut self) {
         self.top = self.top.min(self.editor.cursor().get());
+        self.mode_viewports = mode_view::ModeViewports::default();
         self.string_return = None;
         self.patch_return = None;
         self.scan_position = None;
@@ -1864,7 +1987,7 @@ impl<S: ByteSource> Ui<S> {
             (key.code, key.modifiers),
             (KeyCode::Char('s' | 'S'), KeyModifiers::ALT)
         ) {
-            if self.pending_nibble.is_some() {
+            if self.pending_nibble.is_some() && self.editor.is_inserting() {
                 self.notice("Complete the hex byte or press Backspace to cancel it.");
                 return UiAction::Continue;
             }
@@ -2008,6 +2131,19 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::End if self.code_navigation() => {
                 self.dispatch(Command::MoveCode(self.visible_rows.saturating_sub(1) as i32))
             }
+            KeyCode::Up if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() => {
+                self.move_code_edit_row(false)
+            }
+            KeyCode::Down
+                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
+            {
+                self.move_code_edit_row(true)
+            }
+            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
+            {
+                UiAction::Continue
+            }
             KeyCode::Up if self.editor.mode() == ViewMode::Hex => self.move_hex_row(false),
             KeyCode::Down if self.editor.mode() == ViewMode::Hex => self.move_hex_row(true),
             KeyCode::Home if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(false),
@@ -2104,7 +2240,9 @@ impl<S: ByteSource> Ui<S> {
         if forward {
             let origin = self.editor.cursor();
             let action = self.dispatch(Command::MoveCode(page - selected));
-            if self.editor.cursor() != origin {
+            if self.editor.cursor() != origin
+                && self.code_viewport.end < self.editor.document().len()
+            {
                 self.top = self.editor.cursor().get();
             }
             return action;
@@ -2186,7 +2324,9 @@ impl<S: ByteSource> Ui<S> {
             if hex_origin.is_some() {
                 self.hex_edit_origin = hex_origin;
             }
-            self.file_access = FileAccess::Write;
+            if matches!(self.file_access, FileAccess::Read) {
+                self.file_access = FileAccess::Write;
+            }
             if let Some(message) = self.replacement_notice {
                 self.notice(message);
             }
@@ -2195,7 +2335,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn save(&mut self) -> UiAction {
-        if self.pending_nibble.is_some() {
+        if self.pending_nibble.is_some() && self.editor.is_inserting() {
             self.notice(
                 "Incomplete hex byte: enter its second digit, or Backspace to cancel the digit",
             );
@@ -2252,6 +2392,15 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::OpenAssembly)
             }
             KeyCode::Tab => {
+                let low = self.hex_caret_on_low_digit();
+                if let Err(error) = self.commit_pending_overwrite() {
+                    self.notice(error.to_string());
+                    return UiAction::Continue;
+                }
+                if self.editor.mode() == ViewMode::Code {
+                    self.pointed_low_nibble = low;
+                    return self.dispatch(Command::OpenAssembly);
+                }
                 self.clear_hex_entry();
                 self.entry_column = match self.entry_column {
                     EntryColumn::Hex => EntryColumn::Ascii,
@@ -2259,7 +2408,7 @@ impl<S: ByteSource> Ui<S> {
                 };
                 self.hint(match self.entry_column {
                     EntryColumn::Hex => {
-                        "Hex entry: type two digits per byte; F9 saves; Esc discards"
+                        "Hex entry: Left/Right selects a digit; F9 saves; Esc discards"
                     }
                     EntryColumn::Ascii if self.editor.mode() == ViewMode::Text => {
                         "Text entry uses the selected encoding. Insert switches entry mode"
@@ -2270,6 +2419,11 @@ impl<S: ByteSource> Ui<S> {
                 });
                 UiAction::Continue
             }
+            KeyCode::Backspace
+                if self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation() =>
+            {
+                self.restore_edit_byte(true)
+            }
             KeyCode::Backspace if self.pending_nibble.is_some() => {
                 self.clear_hex_entry();
                 self.hint("Pending hex digit cancelled; document unchanged");
@@ -2279,9 +2433,7 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char(character) => self.enter_character(character),
             _ => {
                 self.clear_hex_entry();
-                self.notice(
-                    "Edit binding unavailable; F1 help, F9 save, Esc discard, Tab hex/ASCII",
-                );
+                self.notice("Edit binding unavailable; F1 help, F9 save, Esc discard");
                 UiAction::Continue
             }
         }
@@ -2296,16 +2448,21 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         let at_start = self.editor.cursor().get() == 0;
-        let low = previous && self.hex_digit_navigation() && self.pointed_low_nibble;
-        let command = if previous {
-            Command::RestorePreviousByte
-        } else {
-            Command::RestoreByte
+        let hex_overwrite = self.editor.mode() == ViewMode::Hex && self.hex_digit_navigation();
+        if previous && hex_overwrite && at_start {
+            return UiAction::Continue;
+        }
+        let low = self.hex_digit_navigation()
+            && self.hex_caret_on_low_digit()
+            && (previous || self.editor.mode() == ViewMode::Code);
+        let command = match (previous, self.pending_nibble.filter(|_| hex_overwrite)) {
+            (true, Some(digit)) => Command::RestorePreviousByteWithHighDigit(digit),
+            (true, None) => Command::RestorePreviousByte,
+            (false, _) => Command::RestoreByte,
         };
         match self.editor.dispatch(command) {
             Ok(_) => {
                 self.clear_hex_entry();
-                self.pointed_low_nibble = low;
                 if previous {
                     self.hint(if at_start {
                         "No previous byte at start of file"
@@ -2315,31 +2472,51 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
                         self.move_hex_byte(true);
+                    } else if self.editor.mode() == ViewMode::Code && !self.editor.is_inserting() {
+                        self.dispatch(Command::Move(1));
                     }
                     self.hint("Original byte restored; F9 saves; Esc discards");
                 }
+                self.pointed_low_nibble = low;
             }
             Err(error) => self.notice(error.to_string()),
         }
         UiAction::Continue
     }
 
-    fn enter_character(&mut self, character: char) -> UiAction {
-        if self.editor.mode() == ViewMode::Hex
-            && !self.editor.is_inserting()
-            && self.editor.cursor().get() == self.editor.document().len()
-        {
-            self.notice("End of file; use Insert to append bytes");
-            return UiAction::Continue;
+    fn commit_pending_overwrite(&mut self) -> Result<(), hiewbie_core::Error> {
+        let Some(high) = self.pending_nibble.filter(|_| !self.editor.is_inserting()) else {
+            return Ok(());
+        };
+        let offset = self.editor.cursor();
+        let mut byte = [0];
+        if self.editor.document_mut().read_at(offset, &mut byte)? != 1 {
+            return Err(hiewbie_core::Error::OutOfBounds {
+                offset: offset.get(),
+                length: 1,
+                document_len: self.editor.document().len(),
+            });
         }
+        self.editor
+            .dispatch(Command::WriteByte((high << 4) | (byte[0] & 15)))?;
+        self.pending_nibble = None;
+        self.editor.dispatch(Command::Goto(offset))?;
+        Ok(())
+    }
+
+    fn enter_character(&mut self, character: char) -> UiAction {
+        let extending_hex = self.editor.mode() == ViewMode::Hex
+            && !self.editor.is_inserting()
+            && self.editor.cursor().get() == self.editor.document().len();
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
-                    self.clear_hex_entry();
-                    self.notice("Hex entry requires digits 0-9 or A-F; Tab selects ASCII entry");
                     return UiAction::Continue;
                 };
-                let mut high = self.pending_nibble.take();
+                if extending_hex {
+                    return self.append_hex_edit_byte((digit as u8) << 4, true);
+                }
+                let mut high = self.pending_nibble;
                 if self.pointed_low_nibble {
                     let offset = self.editor.cursor();
                     let mut byte = [0];
@@ -2364,9 +2541,11 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::WriteByte((high << 4) | digit as u8))
                 } else {
                     self.pending_nibble = Some(digit as u8);
-                    self.hint(format!(
-                        "Pending hex {digit:X}_: enter the second digit; document is unchanged"
-                    ));
+                    self.hint(if self.editor.is_inserting() {
+                        "Enter the second digit to insert the new byte"
+                    } else {
+                        "F9 saves the changed high digit; Esc discards it"
+                    });
                     UiAction::Continue
                 }
             }
@@ -2379,6 +2558,8 @@ impl<S: ByteSource> Ui<S> {
                         "ASCII entry accepts printable bytes only; use hex for other bytes",
                     );
                     UiAction::Continue
+                } else if extending_hex {
+                    self.append_hex_edit_byte(character as u8, false)
                 } else {
                     self.hint(if self.editor.is_inserting() {
                         "Byte inserted; F9/Ctrl+S saves; Esc discards"
@@ -2388,6 +2569,21 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::WriteByte(character as u8))
                 }
             }
+        }
+    }
+
+    fn append_hex_edit_byte(&mut self, byte: u8, low_caret: bool) -> UiAction {
+        let command = Command::InsertFill { length: 1, byte };
+        if let Err(error) = self.dispatch_checked(command) {
+            self.notice(error.to_string());
+            return UiAction::Continue;
+        }
+        self.hint("Byte appended; F9 saves; Esc discards");
+        if low_caret {
+            self.pointed_low_nibble = true;
+            UiAction::Continue
+        } else {
+            self.dispatch(Command::GotoHexEof)
         }
     }
 
@@ -2466,6 +2662,9 @@ impl<S: ByteSource> Ui<S> {
                     self.hex_unaligned = false;
                 }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
+                if key.code == KeyCode::End && self.code_navigation() {
+                    self.place_code_context(self.visible_rows - 1);
+                }
                 self.editor.restart_search_at_boundary();
                 action
             }
@@ -2611,6 +2810,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
+            Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 self.hint("Dialog canceled");
                 UiAction::Continue
@@ -2812,16 +3012,17 @@ impl<S: ByteSource> Ui<S> {
             }
             PromptKind::Goto => {
                 self.editor
-                    .goto_expression(value)
+                    .goto_display_expression(value)
                     .map_err(|error| error.to_string())?;
-                if self.editor.mode() == ViewMode::Hex {
-                    let stride = self.bytes_per_row as u64;
-                    let half_page = self.page_step() as u64 / 2;
-                    let first = self.editor.cursor().get().saturating_sub(half_page);
-                    self.top = first - first % stride;
-                    self.hex_unaligned = false;
+                let target = self.editor.cursor();
+                if self.text_navigation() {
+                    self.place_text_goto(target);
+                } else if self.editor.mode() == ViewMode::Hex {
+                    self.center_hex_position(target);
+                } else if self.code_navigation() {
+                    self.place_code_context(self.visible_rows / 2);
                 }
-                self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
+                self.hint(format!("File offset {:016X}", target.get()));
                 Ok(())
             }
             PromptKind::RawBase => {

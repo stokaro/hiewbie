@@ -1,5 +1,3 @@
-use std::collections::VecDeque;
-
 use crate::analysis::{Interpretation, MAX_NAVIGATION_HISTORY};
 use crate::instructions::DecodeMode;
 use crate::{BookmarkViewport, FileOffset, ViewMode};
@@ -10,17 +8,35 @@ pub(crate) struct NavigationPosition {
     pub mode: ViewMode,
     pub viewport: BookmarkViewport,
     pub interpretation: Interpretation,
-    pub show_file_offsets: bool,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
     pub hex_reference: bool,
 }
 
+impl NavigationPosition {
+    fn same_location(self, other: Self) -> bool {
+        self.offset == other.offset
+            && self.mode == other.mode
+            && self.interpretation == other.interpretation
+            && self.symbol_mode == other.symbol_mode
+            && self.generation == other.generation
+            && self.hex_reference == other.hex_reference
+    }
+}
+
+#[derive(Debug)]
+struct ReturnCursor {
+    order: u64,
+    include_current: bool,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct NavigationHistory {
     pub viewport: Option<(ViewMode, FileOffset, BookmarkViewport)>,
-    pub search_origin: Option<NavigationPosition>,
-    pub returns: VecDeque<(u64, NavigationPosition)>,
+    pub different_byte_origin: Option<NavigationPosition>,
+    returns: Vec<(u64, NavigationPosition)>,
+    cursor: Option<ReturnCursor>,
+    pending_search_viewport: Option<u64>,
     order: u64,
 }
 
@@ -34,17 +50,91 @@ impl NavigationHistory {
         self.order
     }
 
-    pub fn remember(&mut self, position: NavigationPosition) {
+    pub fn remember(&mut self, position: NavigationPosition) -> u64 {
+        let mut index = self
+            .cursor_index()
+            .map_or(self.returns.len(), |index| index + 1);
+        if let Some(duplicate) = self
+            .returns
+            .iter()
+            .position(|(_, saved)| saved.same_location(position))
+        {
+            self.returns.remove(duplicate);
+            index -= usize::from(duplicate < index);
+        }
         if self.returns.len() == MAX_NAVIGATION_HISTORY {
-            self.returns.pop_front();
+            let oldest = self
+                .returns
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, (order, _))| *order)
+                .map_or(0, |(index, _)| index);
+            self.returns.remove(oldest);
+            index -= usize::from(oldest < index);
         }
         let order = self.next_order();
-        self.returns.push_back((order, position));
+        self.returns.insert(index, (order, position));
+        self.cursor = Some(ReturnCursor {
+            order,
+            include_current: true,
+        });
+        order
+    }
+
+    pub fn remember_search_hit(&mut self, position: NavigationPosition) {
+        self.pending_search_viewport = Some(self.remember(position));
+    }
+
+    pub fn set_viewport(&mut self, mode: ViewMode, offset: FileOffset, viewport: BookmarkViewport) {
+        self.viewport = Some((mode, offset, viewport));
+        if let Some(order) = self.pending_search_viewport.take()
+            && let Some((_, position)) = self.returns.iter_mut().find(|(saved, _)| *saved == order)
+            && position.mode == mode
+            && position.offset == offset
+        {
+            position.viewport = viewport;
+        }
+    }
+
+    pub fn next_return(
+        &self,
+        wrap: bool,
+        eligible: impl Fn(u64, NavigationPosition) -> bool,
+    ) -> Option<(u64, NavigationPosition)> {
+        let end = self.cursor_index().map_or(self.returns.len(), |index| {
+            index
+                + usize::from(
+                    self.cursor
+                        .as_ref()
+                        .is_some_and(|cursor| cursor.include_current),
+                )
+        });
+        let after = if wrap { &self.returns[end..] } else { &[] };
+        self.returns[..end]
+            .iter()
+            .rev()
+            .chain(after.iter().rev())
+            .copied()
+            .find(|&(order, position)| eligible(order, position))
+    }
+
+    pub fn visited(&mut self, order: u64) {
+        self.cursor = Some(ReturnCursor {
+            order,
+            include_current: false,
+        });
+    }
+
+    fn cursor_index(&self) -> Option<usize> {
+        let order = self.cursor.as_ref()?.order;
+        self.returns.iter().position(|(saved, _)| *saved == order)
     }
 
     pub fn clear(&mut self) {
         self.returns.clear();
-        self.search_origin = None;
+        self.cursor = None;
+        self.pending_search_viewport = None;
+        self.different_byte_origin = None;
         self.viewport = None;
     }
 }

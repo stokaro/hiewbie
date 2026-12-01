@@ -21,6 +21,7 @@ pub(crate) struct CodeWindow {
     pub group_padding: bool,
     pub generation: u64,
     pub selected_row: Option<(FileOffset, u64)>,
+    pub previous_row: Option<FileOffset>,
 }
 
 /// Effective decoder selection, kept distinct from a file's declared machine.
@@ -432,6 +433,7 @@ impl Analysis {
         limit: usize,
         group_padding: bool,
         file_view: bool,
+        stop_before: Option<FileOffset>,
     ) -> Result<Vec<CodeRow>, Error> {
         if limit > MAX_CODE_ROWS {
             return Err(Error::LimitExceeded {
@@ -598,7 +600,7 @@ impl Analysis {
                 operand,
                 indirect_target,
             });
-            if next >= document.len() {
+            if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
                 break;
             }
             offset = FileOffset::new(next);

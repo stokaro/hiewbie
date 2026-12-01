@@ -247,8 +247,7 @@ fn file_offset_presentation_preserves_navigation_domain_and_decoding() {
     editor.dispatch(Command::ToggleFileOffsets).unwrap();
     editor.dispatch(Command::ReturnNavigation).unwrap();
     assert_eq!(editor.cursor(), selected);
-    assert!(editor.shows_file_offsets());
-    editor.dispatch(Command::ToggleFileOffsets).unwrap();
+    assert_eq!(editor.view_address(selected), (0x401020, true));
     editor
         .dispatch(Command::Bookmark(BookmarkCommand::Recall))
         .unwrap();

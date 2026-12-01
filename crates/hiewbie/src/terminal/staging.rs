@@ -92,10 +92,11 @@ pub(super) fn with_events<P: Copy + Eq + Send>(
     mut step: impl FnMut() -> Result<Option<P>, SaveError> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
     mut redraw: impl FnMut(P, bool) -> io::Result<()>,
+    show_at: Option<Instant>,
 ) -> io::Result<Result<(), SaveError>> {
     let canceled = AtomicBool::new(false);
     let progress = Mutex::new(initial);
-    let mut displayed = initial;
+    let mut displayed = show_at.is_none().then_some(initial);
     let mut last_frame = Instant::now();
     let mut acknowledged = false;
     let result = file_write_with_events(
@@ -109,7 +110,7 @@ pub(super) fn with_events<P: Copy + Eq + Send>(
             Ok(())
         },
         |timeout| next_event(timeout).inspect_err(|_| canceled.store(true, Ordering::Release)),
-        |event, _| {
+        |event, active| {
             let resize = matches!(event, Some(Event::Resize(_, _)));
             let cancel = matches!(event, Some(Event::Key(key))
                 if key.kind != KeyEventKind::Release &&
@@ -118,14 +119,16 @@ pub(super) fn with_events<P: Copy + Eq + Send>(
                 canceled.store(true, Ordering::Release);
             }
             let current = *progress.lock().expect("staging progress lock");
+            let ready = show_at.is_none_or(|deadline| active && Instant::now() >= deadline);
             if resize
                 || (cancel && !acknowledged)
-                || (!acknowledged
-                    && current != displayed
+                || (ready
+                    && !acknowledged
+                    && displayed != Some(current)
                     && last_frame.elapsed() >= Duration::from_millis(50))
             {
                 acknowledged |= cancel;
-                displayed = current;
+                displayed = Some(current);
                 last_frame = Instant::now();
                 redraw(current, acknowledged)
                     .inspect_err(|_| canceled.store(true, Ordering::Release))?;

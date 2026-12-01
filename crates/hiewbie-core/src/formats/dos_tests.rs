@@ -294,7 +294,7 @@ fn navigation_return_uses_the_origin_of_a_dos_segment_jump() {
     assert_eq!(editor.cursor(), offset(WORD));
     assert_eq!(
         editor.dispatch(Command::ReturnNavigation).unwrap(),
-        crate::Effect::None
+        crate::Effect::RestoreNavigation(origin)
     );
     assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_16));

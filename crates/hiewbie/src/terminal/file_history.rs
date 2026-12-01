@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
-use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -16,21 +15,38 @@ use ratatui::{Frame, Terminal};
 
 use crate::startup::FileStartup;
 
+use super::EditorBackend;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
-    render_full_function_bar,
+    render_compact_alert, render_full_function_bar,
 };
 use super::text_encoding::EncodingSelection;
 use super::text_view::TextViewport;
-use super::{TerminalGuard, Ui, escaped_text, is_control_char, ui_for_picked_file};
+use super::{
+    TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char, ui_for_picked_file,
+};
 
 const MAX_RECENT: usize = 64;
 const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
+
+#[derive(Debug)]
+enum OpenError {
+    Missing(String),
+    Other(String),
+}
+
+impl OpenError {
+    fn message(self) -> String {
+        match self {
+            Self::Missing(message) | Self::Other(message) => message,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Position {
@@ -92,7 +108,7 @@ impl Argument {
     fn new(path: &Path) -> Self {
         Self {
             path: std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
-            label: escaped_text(&path.to_string_lossy()),
+            label: escaped_native_name(path.as_os_str()),
         }
     }
 }
@@ -177,8 +193,7 @@ impl FileSession {
         }
     }
 
-    /// Return true when the terminal should open Files for the last document.
-    pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) -> bool {
+    pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) {
         let current = active_path(ui).to_path_buf();
         let Some(previous) = self
             .recent
@@ -187,26 +202,12 @@ impl FileSession {
             .max_by_key(|visit| visit.activation)
             .map(|visit| visit.path.clone())
         else {
-            return true;
+            return;
         };
         match self.open_path(ui, &previous, true, None) {
             Ok(()) => self.recent.retain(|visit| visit.path != current),
-            Err(error) => ui.notice(error),
+            Err(error) => ui.notice(error.message()),
         }
-        false
-    }
-
-    pub(super) fn open_after_close(
-        &mut self,
-        ui: &mut Ui<FileSource>,
-        source: FileSource,
-    ) -> Result<(), String> {
-        let current = active_path(ui).to_path_buf();
-        self.open_source(ui, source)?;
-        if active_path(ui) != current {
-            self.recent.retain(|visit| visit.path != current);
-        }
-        Ok(())
     }
 
     fn open_path(
@@ -215,21 +216,24 @@ impl FileSession {
         path: &Path,
         promote: bool,
         argument: Option<usize>,
-    ) -> Result<(), String> {
+    ) -> Result<(), OpenError> {
         let source = FileSource::open(path).map_err(|error| {
-            let name = path
-                .file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy();
-            format!("Cannot open {name}. {error}")
+            let name = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
+            let message = format!("Cannot open {name}. {error}");
+            match error.kind() {
+                io::ErrorKind::NotFound => OpenError::Missing(message),
+                _ => OpenError::Other(message),
+            }
         })?;
         self.switch(ui, source, promote, argument)
+            .map_err(OpenError::Other)
     }
 
     fn requires_argument_startup(&self, previous: Option<usize>, argument: Option<usize>) -> bool {
         argument.is_some()
-            && previous.is_none_or(|index| !self.recent[index].startup_applied)
-            && self.startup != FileStartup::default()
+            && (self.startup == FileStartup::default()
+                || self.startup.legacy_open
+                || previous.is_none_or(|index| !self.recent[index].startup_applied))
     }
 
     fn select_path(
@@ -238,7 +242,7 @@ impl FileSession {
         path: &Path,
         promote: bool,
         argument: Option<usize>,
-    ) -> Result<(), String> {
+    ) -> Result<(), OpenError> {
         if path == active_path(ui)
             && !self.requires_argument_startup(self.visit_index(path), argument)
         {
@@ -257,19 +261,29 @@ impl FileSession {
         promote: bool,
         argument: Option<usize>,
     ) -> Result<(), String> {
+        if ui.editor.is_editing() || ui.editor.document().is_dirty() {
+            return Err(
+                "Save or discard the current edits before reopening or switching files".into(),
+            );
+        }
         let path = source.path().to_path_buf();
         let previous = self.visit_index(&path);
         let startup_applied = previous.is_some_and(|index| self.recent[index].startup_applied);
         let apply_startup = self.requires_argument_startup(previous, argument);
         let mut next = ui_for_picked_file(source, self.read_only);
         let result = if apply_startup {
-            self.startup.apply(&mut next.editor)
+            self.startup.apply_interactive(&mut next.editor)
         } else if startup_applied {
             self.startup.apply_interpretation(&mut next.editor)
         } else {
             Ok(())
         };
-        result.map_err(|error| format!("Cannot open {}: {error}", path.display()))?;
+        result.map_err(|error| {
+            format!(
+                "Cannot open {}: {error}",
+                escaped_native_name(path.as_os_str())
+            )
+        })?;
         self.update(ui);
         let switched_path = path != active_path(ui);
         if switched_path {
@@ -286,6 +300,9 @@ impl FileSession {
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
+        if apply_startup {
+            next.apply_startup_viewport(&self.startup.position, ui.viewport_area);
+        }
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);
         next.screen_history = std::mem::take(&mut ui.screen_history);
@@ -293,7 +310,6 @@ impl FileSession {
         next.block_read_histories = std::mem::take(&mut ui.block_read_histories);
         next.block_write_histories = std::mem::take(&mut ui.block_write_histories);
         next.patch_export_history = std::mem::take(&mut ui.patch_export_history);
-        next.code_page_history = std::mem::take(&mut ui.code_page_history);
         next.string_filter_history = std::mem::take(&mut ui.string_filter_history);
         next.extension_path_history = std::mem::take(&mut ui.extension_path_history);
         next.integer_value_histories = std::mem::take(&mut ui.integer_value_histories);
@@ -355,7 +371,7 @@ impl FileSession {
             navigation != FileNavigation::NextRecent,
             argument,
         ) {
-            ui.notice(error);
+            ui.notice(error.message());
         }
     }
 
@@ -402,7 +418,7 @@ impl FileSession {
 
     pub(super) fn pick(
         &mut self,
-        terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
         guard: &mut TerminalGuard,
         ui: &mut Ui<FileSource>,
         kind: ListKind,
@@ -415,7 +431,7 @@ impl FileSession {
         let current = active_path(ui).to_path_buf();
         let mut dialog = List::new(kind, selected.unwrap_or(0));
         loop {
-            guard.set_input_caret(dialog.alternate.is_some())?;
+            guard.set_input_caret(dialog.alternate.is_some() && dialog.error.is_none())?;
             terminal.draw(|frame| {
                 ui.render(frame);
                 dialog.render(frame, self, &current);
@@ -424,14 +440,18 @@ impl FileSession {
                 match guard.wait_for_input()? {
                     InputEvent::Terminal(Event::Key(key)) => break dialog.key(self, &current, key),
                     InputEvent::Terminal(Event::Paste(text)) => {
-                        if let Some(input) = &mut dialog.alternate {
+                        if dialog.error.is_none()
+                            && let Some(input) = &mut dialog.alternate
+                        {
                             input.paste(Ok(&text));
                             break ListAction::Continue;
                         }
                     }
                     #[cfg(windows)]
                     InputEvent::PasteRejected(error) => {
-                        if let Some(input) = &mut dialog.alternate {
+                        if dialog.error.is_none()
+                            && let Some(input) = &mut dialog.alternate
+                        {
                             input.paste(Err(error));
                             break ListAction::Continue;
                         }
@@ -460,18 +480,16 @@ impl FileSession {
                 ListAction::Files => return Ok(Selection::Files),
                 ListAction::OpenAlternate(path) => match self.open_path(ui, &path, true, None) {
                     Ok(()) => return Ok(Selection::Close),
-                    Err(error) => {
-                        if let Some(input) = &mut dialog.alternate {
-                            input.reject(error);
-                        }
-                    }
+                    Err(error) => dialog.reject_alternate(error),
                 },
                 ListAction::Open(index) => {
                     let path = self.row_path(kind, index).to_path_buf();
                     let argument = (kind == ListKind::Arguments).then_some(index);
                     match self.select_path(ui, &path, true, argument) {
                         Ok(()) => return Ok(Selection::Close),
-                        Err(error) => dialog.error = Some(escaped_text(&error)),
+                        Err(error) => {
+                            dialog.error = Some(ListAlert::Message(escaped_text(&error.message())))
+                        }
                     }
                 }
             }
@@ -502,6 +520,11 @@ enum ListAction {
     OpenAlternate(PathBuf),
 }
 
+enum ListAlert {
+    MissingAlternate,
+    Message(String),
+}
+
 #[derive(Clone, Copy)]
 enum HistoryCommand {
     ShowHelp,
@@ -520,7 +543,7 @@ struct List {
     page: usize,
     help: Option<Help>,
     alternate: Option<alternate::AlternateOpen>,
-    error: Option<String>,
+    error: Option<ListAlert>,
     pointer: ListPointer,
 }
 
@@ -536,6 +559,13 @@ impl List {
             error: None,
             pointer: ListPointer::default(),
         }
+    }
+
+    fn reject_alternate(&mut self, error: OpenError) {
+        self.error = Some(match error {
+            OpenError::Missing(_) => ListAlert::MissingAlternate,
+            OpenError::Other(message) => ListAlert::Message(escaped_text(&message)),
+        });
     }
 
     fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 8] {
@@ -576,6 +606,9 @@ impl List {
             return ListAction::Continue;
         }
         self.pointer.reset();
+        if self.error.take().is_some() {
+            return ListAction::Continue;
+        }
         if let Some(input) = &mut self.alternate {
             return match input.key(key) {
                 alternate::Action::Continue => ListAction::Continue,
@@ -589,9 +622,6 @@ impl List {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return ListAction::Continue;
         };
-        if self.error.take().is_some() {
-            return ListAction::Continue;
-        }
         if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty() {
             if self.kind == ListKind::Arguments && files.row_count(self.kind) != 0 {
                 files.argument_index = Some(self.selected);
@@ -634,11 +664,13 @@ impl List {
             }
             return ListAction::Continue;
         }
+        // Windows VT can encode Ctrl+Enter as the same LF it sends for Ctrl+J.
         if self.kind == ListKind::Recent
-            && matches!(
-                (key.code, key.modifiers),
-                (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
-            )
+            && (is_control_char(key, 'j')
+                || matches!(
+                    (key.code, key.modifiers),
+                    (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
+                ))
             && let Some(entry) = files.recent.get(self.selected)
         {
             self.alternate = Some(alternate::AlternateOpen::new(entry.path.clone()));
@@ -763,7 +795,24 @@ impl List {
             );
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
-        if let Some(help) = &mut self.help {
+        if let Some(alert) = &self.error {
+            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            let close = match alert {
+                ListAlert::MissingAlternate => render_compact_alert(frame, area, "File not found"),
+                ListAlert::Message(error) => {
+                    let error_box =
+                        dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
+                    frame.render_widget(
+                        Paragraph::new(error.as_str())
+                            .wrap(Wrap { trim: true })
+                            .style(ERROR),
+                        error_box.content,
+                    );
+                    error_box.close
+                }
+            };
+            self.pointer.frame(Rect::default(), 0, 0, close);
+        } else if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
         } else if let Some(input) = &self.alternate {
@@ -775,16 +824,6 @@ impl List {
         } else {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }
-        if let Some(error) = &self.error {
-            let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
-            self.pointer.frame(Rect::default(), 0, 0, error_box.close);
-            frame.render_widget(
-                Paragraph::new(error.as_str())
-                    .wrap(Wrap { trim: true })
-                    .style(ERROR),
-                error_box.content,
-            );
-        }
     }
 }
 
@@ -794,7 +833,7 @@ fn history_row(entry: &Visit, full_path: bool) -> String {
     } else {
         entry.path.file_name().unwrap_or(entry.path.as_os_str())
     };
-    let path = escaped_text(&path.to_string_lossy());
+    let path = escaped_native_name(path);
     let mode = match entry.position.mode {
         ViewMode::Text => "Text",
         ViewMode::Hex => "Hex ",

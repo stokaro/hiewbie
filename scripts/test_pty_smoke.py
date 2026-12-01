@@ -55,13 +55,13 @@ if command == b"p":
     temporary = Path("staged.bin")
     temporary.write_bytes(b"ABCDABCD")
     temporary.replace("extract.bin")
-    os.write(1, b"Finishing block export\\x1b[?25l")
+    os.write(1, b"Finishing block export\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     time.sleep(0.15)
-    os.write(1, b"Esc cannot cancel this phase\\x1b[?25l")
+    os.write(1, b"Esc cannot cancel this phase\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     time.sleep(0.15)
-    os.write(1, b"Published block export\\x1b[?25l")
+    os.write(1, b"Published block export\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     time.sleep(0.2)
-    os.write(1, b"Back in viewer\\x1b[?25l")
+    os.write(1, b"Back in viewer\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     command = os.read(0, 1)
 if command == b"!":
     os.kill(os.getpid(), signal.SIGTERM)
@@ -103,7 +103,7 @@ class PtyLifecycleTests(unittest.TestCase):
         script = self.directory / "mock-editor.py"
         script.write_text(f"EXIT_CODE = {exit_code!r}\nRESTORE = {restore!r}\n" + MOCK_EDITOR)
         # Python accepts the harness's `-- <fixture>` arguments without a shell.
-        return pty_smoke.PtySession(Path(sys.executable), script, self.id())
+        return pty_smoke.PtySession(Path(sys.executable), script, self.id(), editor_options=())
 
     def process_info(self) -> dict:
         return json.loads((self.directory / "process.json").read_text())

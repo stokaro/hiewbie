@@ -8,6 +8,7 @@ use hiewbie_core::{ByteSource, Command, Editor, FileOffset, ViewMode};
 pub(crate) struct FileStartup {
     pub(crate) mode: Option<ViewMode>,
     pub(crate) position: InitialPosition,
+    pub(crate) legacy_open: bool,
     pub(crate) architecture: Option<DecodeMode>,
     pub(crate) endian: Option<Endian>,
     pub(crate) base: Option<VirtualAddress>,
@@ -22,14 +23,21 @@ pub(crate) enum InitialPosition {
     Offset(String),
     Entry,
     End,
+    TextEnd,
+    TextOffset(String),
 }
 
 impl InitialPosition {
-    pub(crate) fn from_legacy(value: &str) -> Self {
+    pub(crate) fn from_legacy(mode: ViewMode, value: &str) -> Self {
         if value.eq_ignore_ascii_case("OEP") {
             Self::Entry
         } else if value.eq_ignore_ascii_case("END") {
-            Self::End
+            match mode {
+                ViewMode::Text => Self::TextEnd,
+                _ => Self::End,
+            }
+        } else if mode == ViewMode::Text {
+            Self::TextOffset(value.into())
         } else {
             Self::Offset(value.into())
         }
@@ -37,9 +45,23 @@ impl InitialPosition {
 }
 
 impl FileStartup {
+    pub(crate) fn apply_interactive<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+    ) -> Result<(), String> {
+        if self == &Self::default() {
+            editor
+                .dispatch(Command::SetMode(ViewMode::Text))
+                .map_err(|error| error.to_string())?;
+        }
+        self.apply(editor)
+    }
+
     pub(crate) fn apply<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         self.apply_interpretation(editor)?;
-        self.apply_position_and_mode(editor)
+        self.apply_position_and_mode(editor)?;
+        editor.clear_navigation_history();
+        Ok(())
     }
 
     pub(crate) fn apply_interpretation<S: ByteSource>(
@@ -70,13 +92,13 @@ impl FileStartup {
 
     fn apply_position_and_mode<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         match &self.position {
-            InitialPosition::Default => {}
+            InitialPosition::Default | InitialPosition::TextEnd => {}
             InitialPosition::Entry => {
                 editor
                     .dispatch(Command::GotoEntry)
                     .map_err(|error| format!("invalid --entry: {error}"))?;
             }
-            InitialPosition::Offset(expression) => {
+            InitialPosition::Offset(expression) | InitialPosition::TextOffset(expression) => {
                 editor
                     .goto_expression(expression)
                     .map_err(|error| format!("invalid --offset: {error}"))?;

@@ -31,6 +31,31 @@ fn segment(frame: &str, row: usize, start: usize, count: usize) -> String {
 }
 
 #[test]
+fn decode_tab_edits_the_selected_instruction_and_escape_leaves_raw_entry_active() {
+    let mut ui = code_editor(&[0x90; 64], DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    let frame = screen(&mut ui, 100, 30);
+    assert!(frame.contains("CommandSelect: Off"));
+    assert_eq!(segment(&frame, 15, 18, 3), "nop");
+    let wide = screen(&mut ui, 162, 52);
+    assert_eq!(segment(&wide, 26, 88, 3), "nop");
+    assert!(ui.has_input_caret());
+    source(&mut ui, "int3");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui)[..2], [0xcc, 0x90]);
+    assert!(ui.editor.is_editing());
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), [0x90; 64]);
+
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.entry_column, EntryColumn::Hex);
+}
+
+#[test]
 fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     use ratatui::backend::Backend;
     use ratatui::layout::Position;

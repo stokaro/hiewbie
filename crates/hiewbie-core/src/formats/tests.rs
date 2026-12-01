@@ -564,6 +564,35 @@ fn macho_high_vm_suffix_maps_and_unknown_thread_state_remains_explicit() {
 }
 
 #[test]
+fn fat_selection_discards_navigation_and_branch_returns_from_other_members() {
+    use crate::{Command, Editor, Effect, ViewMode};
+
+    let mut bytes = fat_fixture(false, Endian::Big);
+    bytes[0x300..0x302].copy_from_slice(&[0xeb, 0x06]);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x308));
+    assert!(editor.dispatch(Command::SelectSlice(2)).is_err());
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        Effect::None
+    );
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    assert_eq!(editor.cursor(), FileOffset::new(0x400));
+    assert_eq!(editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
     for fat64 in [false, true] {
         for endian in [Endian::Little, Endian::Big] {

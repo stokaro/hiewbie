@@ -76,6 +76,42 @@ mnemonic and the full encoded length for addressing. The sampled XSAVE and
 XRSTOR forms consume the complete memory operand and show `#UD()`.
 The portable adapter interprets valid modern encodings using iced-x86.
 
+### LOCK prefixes
+
+The registered Windows replay exercised 44 raw slots in each of 16-, 32-,
+and 64-bit Decode at 100×35. Each slot contains an explicit encoding
+followed by `90` padding to 16 bytes. For the sampled disallowed LOCK
+forms, HIEW shows `#UD(lock)` through the opcode, including its legacy
+escape bytes. For example, `F0 91` uses both bytes, `F0 83 C0 01` leaves
+`C0` for the next row, and `F0 0F 38 F0 08` leaves `08` for the next row.
+The ADD and CMPXCHG memory-destination controls retain their full lengths.
+
+The later LOCK or REP prefix determines the visible operation in the tested
+mixed-prefix forms. `F0 F3 90` displays PAUSE, and `F0 F2 90` displays NOP.
+The sampled HLE encodings display the LOCK mnemonic with their original
+bytes. Ordinary disassembly retains iced-x86's strict prefix handling
+and its XACQUIRE/XRELEASE mnemonics.
+
+The second corpus exercises both widths of ADD, OR, ADC, SBB, AND, SUB, and
+XOR with memory as the source, plus register-only operands, CMP, and
+displacement controls. HIEW prints the full memory-source instructions with
+LOCK. Hiewbie preserves that spelling in Decode, retains the
+`InvalidEncoding` status, and omits reference metadata for those rows.
+The adapter enables relaxed encoding checks for these memory-source forms
+to obtain the display text. [iced-x86 decoder options](https://docs.rs/iced-x86/1.22.0/iced_x86/struct.DecoderOptions.html#associatedconstant.NO_INVALID_CHECK)
+
+The two corpora matched the raw opcode span and whitespace-normalized
+instruction text in all 207 paired rows. In a separate edit replay, both
+editors changed `90 91` to `F0 91`, moved Down to byte two with the same
+caret cell, and saved the one changed nibble.
+
+Incomplete operands still report `Truncated` when the prefix can apply to
+the operation or the opcode itself is missing. For example, HIEW displays a
+zero-filled operand for a trailing `F0 83 00`; hiewbie reports truncation
+from the actual input.
+
+### Input boundaries and navigation
+
 `Unknown` records an undecoded byte and
 `Truncated` records incomplete input. These results preserve the first raw
 byte and allow the next offset to be inspected. The original terminal can

@@ -104,6 +104,10 @@ fn startup_end_and_invalid_entry_have_deterministic_output() {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.is_empty());
     assert!(String::from_utf8_lossy(&result.stderr).contains("invalid --entry"));
+    let result = invoke(&["/Oh=0".as_ref(), "/Oh=ZZ".as_ref(), path.as_os_str()]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("invalid --offset"));
     assert_eq!(fs::read(&path).unwrap(), b"AB");
 
     fs::write(&path, b"").unwrap();

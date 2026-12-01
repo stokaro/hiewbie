@@ -9,13 +9,13 @@ use hiewbie_core::{ByteSource, Editor, PeChecksumProgress, PeChecksumProposal};
 
 use ratatui::{
     Frame, Terminal,
-    backend::CrosstermBackend,
     crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
     layout::Rect,
     text::Line,
     widgets::{Block, Paragraph, Wrap},
 };
 
+use super::EditorBackend;
 use super::{
     AnalysisDialog, Dialog, EntryColumn, FileAccess, Help, HelpTopic, TerminalGuard, Ui,
     hex_view::BYTE_BODY,
@@ -118,7 +118,7 @@ impl<S: ByteSource> Ui<S> {
 
 pub(super) fn scan(
     ui: &mut Ui<FileSource>,
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
 ) -> io::Result<()> {
     guard.set_input_caret(false)?;
@@ -197,6 +197,7 @@ pub(super) fn calculate<S: ByteSource + Send>(
         },
         next_event,
         redraw,
+        None,
     )?;
     Ok(outcome.map(|()| proposal.expect("completed checksum scan returns a proposal")))
 }

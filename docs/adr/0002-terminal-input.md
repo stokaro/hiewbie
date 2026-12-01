@@ -41,15 +41,21 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   as mode selection; the explicit chooser is a hiewbie design decision, not
   observed original behavior.
 - Edit F3 restores the source byte at the cursor. Backspace restores the
-  preceding source byte and moves there, except that a pending first hex digit
-  is cancelled without moving or restoring. Previous-byte restore at offset
-  zero is a no-op. Both restore commands are available in the portable core,
+  preceding source byte and moves there. Hex overwrite at offset zero keeps the
+  caret and digit preview. At other offsets Hex overwrite keeps the previewed
+  high digit while restoring the previous source byte, as one undoable command.
+  Insert and Decode still cancel a previewed first digit on Backspace. Both restore commands are available in the portable core,
   validate before mutation, and participate in hiewbie's additional undo/redo
   history. A successful save resets the source baseline.
-- Two hex digits form one byte command. An incomplete digit is UI state only,
-  cannot be saved, and is cancelled by Backspace or a context/navigation change.
-- Edit Tab selects hex or printable ASCII entry. Other encodings can be edited
-  by byte value; Unicode text insertion is not implied.
+- Overwrite applies to either digit of an existing byte. Moving the caret or
+  saving applies a changed high digit with the current low digit. A directly
+  entered pair remains one byte command. Insert keeps two-digit entry for a
+  new byte.
+- In Hex edit, Tab switches between hex and printable ASCII entry. In Decode
+  edit, Tab opens the assembler with the selected instruction. The terminal
+  backend flushes changed cells with the final caret position and updates
+  caret visibility only when focus changes. Quick F9 saves keep the editor
+  visible. After 300 ms, ongoing save progress appears over its last frame.
 - Ctrl+E/G/F/S/Z/Y provide edit/goto/search/save/undo/redo alternatives. Shift+F7
   and Ctrl+Enter repeat search; Ctrl+R is an alternative because legacy terminals
   often cannot distinguish Ctrl+Enter. Context is resolved before these aliases.
@@ -226,10 +232,11 @@ consume up to 32,768 UTF-16 code units and pass through the field's own UTF-8
 byte limit and control rules. A rejected frame consumes its remaining input
 through the closing delimiter. The Win32 clipboard shortcuts remain available.
 
-On Unix, the editor queries keyboard support inside the alternate screen.
-A terminal supporting the [Kitty keyboard protocol][kitty-keys] reports the
-left and right key edges. The editor restores its keyboard stack and stops
-focus reporting before leaving that screen. Command/Super is recognized
+On Unix, the editor queries keyboard support before entering the alternate
+screen and pushes its keyboard mode inside that screen. A terminal supporting
+the [Kitty keyboard protocol][kitty-keys] can report the left and right key
+edges. The editor restores its keyboard stack and stops focus reporting before
+leaving that screen. Command/Super is recognized
 without a HIEW function-key layer. The macOS Kitty probe confirmed delivery
 of Shift, Ctrl, Option, and Command edges. Kitty's injected Ctrl+Option
 opened the license in the native macOS editor. The PTY regression covers
@@ -237,6 +244,20 @@ press, release, focus loss, and keyboard-stack restoration. A user
 separately confirmed physical modifiers in their Windows console. Legacy
 VT sessions use F1
 then Tab for the layers.
+
+The iTerm2 3.7.9 keyboard mapper treats regular Command as a terminal modifier.
+The default-profile macOS trial with Kitty flags `5`, matching Codex, did not
+deliver Cmd+Up and Cmd+Down. The optional iTerm2 profile described in the README
+explicitly forwards these two combinations. The editor keeps its full Kitty
+key reporting for standalone modifier hints on supporting terminals.
+[iTerm2 keyboard mapper](https://github.com/gnachman/iTerm2/blob/v3.7.9/sources/Keyboard/iTermModernKeyMapper.swift)
+
+A separate iTerm2 3.7.9 trial confirmed physical Cmd-arrow navigation after the user
+approved a session-local `Keyboard Map` override with **Allow Once**. The
+normal startup path leaves the terminal's key bindings alone. A user can
+install the optional profile once for future sessions without an approval
+prompt on every launch.
+[iTerm2 session profile properties](https://iterm2.com/3.7/documentation-escape-codes.html)
 
 The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
 OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose

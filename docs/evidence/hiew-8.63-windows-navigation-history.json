@@ -1,0 +1,89 @@
+{
+  "reference": "HIEW 8.63 registered Windows console build",
+  "environment": "Windows Server Core LTSC 2022, x64, 80×25 console",
+  "offsetRadix": 16,
+  "fixtures": {
+    "raw": {
+      "length": "900",
+      "fillByte": "2E",
+      "byte41At": ["30", "120", "250", "350", "550"]
+    },
+    "code": {
+      "length": "600",
+      "fillByte": "90",
+      "nearBranches": {"100": "400", "106": "500"}
+    }
+  },
+  "observations": [
+    {
+      "name": "Goto cycle",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Goto 100", "Goto 280", "Right"],
+      "offsetBeforeBackspace": "281",
+      "backspaceOffsets": ["100", "10", "0", "100"]
+    },
+    {
+      "name": "Duplicate positions occupy one slot",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Goto 100", "Goto 10", "Goto 100"],
+      "backspaceOffsets": ["10", "100", "0", "10", "100", "0"]
+    },
+    {
+      "name": "Goto after moving within the cycle",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Goto 100", "Goto 280", "Backspace", "Backspace", "Goto 380"],
+      "backspaceOffsets": ["10", "0", "100", "10", "0", "100"]
+    },
+    {
+      "name": "Canceled and rejected Goto preserve the cycle",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Goto 280", "Open and cancel Goto", "Attempt Goto 200000 and dismiss the error"],
+      "backspaceOffsets": ["10", "0", "10", "0", "10"]
+    },
+    {
+      "name": "Repeated search records hits",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Find byte 41", "Repeat Search"],
+      "offsetBeforeBackspace": "120",
+      "backspaceOffsets": ["120", "30", "0", "120", "30", "0"]
+    },
+    {
+      "name": "Goto and search share history",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Goto 10", "Find byte 41", "Goto 240", "Find byte 41"],
+      "offsetBeforeBackspace": "250",
+      "backspaceOffsets": ["250", "30", "0", "250"],
+      "offsetAfterNextRepeat": "350"
+    },
+    {
+      "name": "Backspace restores the earlier Hex viewport",
+      "fixture": "raw",
+      "startMode": "Hex",
+      "actions": ["Page Down", "Page Down", "Page Down", "Right", "Goto 600"],
+      "backspaceOffsets": ["451", "451", "451", "451"],
+      "firstRestoredRowOffset": "450"
+    },
+    {
+      "name": "Branch and Goto share history",
+      "fixture": "code",
+      "startMode": "Decode",
+      "actions": ["Goto 100", "Follow branch 1", "Goto 200"],
+      "backspaceOffsets": ["400", "100", "0", "400"]
+    },
+    {
+      "name": "Custom JumpTable and Backspace",
+      "fixture": "code",
+      "startMode": "Decode",
+      "jumpTable": "ZQS",
+      "actions": ["Goto 100", "Q", "Z", "Q", "Backspace", "Q", "Z"],
+      "offsets": ["100", "400", "100", "400", "100", "400", "100"],
+      "labelsAt100": ["Q", "S"]
+    }
+  ]
+}

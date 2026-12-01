@@ -95,6 +95,7 @@ EDITOR_SIGNALS = {
     b"H": signal.SIGHUP,
 }
 CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
+CELL_DIFF_END = b"\x1b[39m\x1b[49m\x1b[59m\x1b[0m"
 
 
 def bracketed_paste(data: bytes) -> bytes:
@@ -115,9 +116,9 @@ def file_stat(path: Path) -> os.stat_result | None:
 def publication_redrawn(output: bytearray, start: int) -> bool:
     """Wait for the settled frame after all observed publication notices.
 
-    Cursor visibility marks the end of a frame. With no further input or
-    resize, a finishing or published notice is followed by either the next
-    notice or the settled frame after the scoped writer has joined.
+    The terminal backend resets styles at the end of each nonempty cell diff.
+    A finishing or published notice must be followed by the cell changes that
+    remove it after the scoped writer has joined.
     """
     notice = max(
         output.rfind(marker, start)
@@ -125,8 +126,8 @@ def publication_redrawn(output: bytearray, start: int) -> bool:
     )
     if notice < 0:
         return True
-    frame_end = CURSOR_VISIBILITY.search(output, notice)
-    return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
+    frame_end = output.find(CELL_DIFF_END, notice)
+    return frame_end != -1 and output.find(CELL_DIFF_END, frame_end + len(CELL_DIFF_END)) != -1
 
 
 def child_session() -> None:
@@ -209,7 +210,7 @@ class PtySession:
         record: bool = False,
         start_in_picker: bool = False,
         additional_files: tuple[str, ...] = (),
-        editor_options: tuple[str, ...] = (),
+        editor_options: tuple[str, ...] | None = None,
         kitty_keyboard: bool = False,
         answer_keyboard_query: bool = True,
         answer_device_attributes: bool = True,
@@ -225,6 +226,10 @@ class PtySession:
         self.record = record
         self.start_in_picker = start_in_picker
         self.additional_files = additional_files
+        if editor_options is None:
+            # Most editor scenarios exercise Hex. Picker and argument tests
+            # exercise their own startup policies.
+            editor_options = () if start_in_picker or additional_files else ("--mode", "hex")
         self.editor_options = editor_options
         self.kitty_keyboard = kitty_keyboard
         self.answer_keyboard_query = answer_keyboard_query
@@ -795,6 +800,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
                 if code not in session.output[before:]:
                     session.fail(f"missing history output {code!r} after {label}")
 
+        session.send(F4 + F2, "Select Hex on the first file", expect_output=b"PutBlk")
         session.send(F5, "Open Goto on the first file")
         session.send(b"200\r", "Keep Hex at offset 200 on the first file")
         expect_input(b"\x1b[20;5~", "Show the three command-line files", b"3 files", b"c.bin")
@@ -812,7 +818,9 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F1 + b"\t" + RIGHT, "Open the Ctrl function menu without a modified key")
         session.send(DOWN * 6, "Select the previous command-line file", expect_output=b"F11 PrvFil")
         expect_input(b"\r", "Wrap backward through the command menu", b"third")
-        expect_input(b"\x1b[24;5~", "Return to the saved first-file position with the shortcut", b"00000200")
+        expect_input(b"\x1b[24;5~", "Reopen the first argument with the shortcut", FIXTURE_NAME.encode())
+        session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
+        session.send(ESC, "Close Text Help")
         expect_input(b"\x1b[23;5~", "Wrap backward to the last argument", b"third")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -826,26 +834,77 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     directory.mkdir()
     raw = directory / "initial.bin"
     program = directory / "entry.exe"
-    raw_data, program_data = b"A" * 32 + b"B", pe_fixture_bytes()
+    raw_data, program_data = b"A" * 20 + b"\r\n" + b"A" * 12 + b"B", pe_fixture_bytes()
     raw.write_bytes(raw_data)
     program.write_bytes(program_data)
-    for path, option, expected in (
-        (raw, "/Oh=0", (b"00000000:", b"41 41")),
-        (raw, "/Ot=END", (b"00000020", b"Wrap")),
-        (program, "/Oc=OEP", (b"40001000", b"jmps")),
+    bytes_path = directory / "bytes.bin"
+    bytes_data = b"\x00\x90\x93\xffABC"
+    bytes_path.write_bytes(bytes_data)
+    for path, data, options, expected in (
+        (raw, raw_data, (), (b"LnFeed", b"A" * 20)),
+        (bytes_path, bytes_data, (), (b"LnFeed", b"ABC")),
+        (program, program_data, (), (b"LnFeed", b"MZ")),
+        (raw, raw_data, ("/Oh=0",), (b"00000000:", b"41 41")),
+        (raw, raw_data, ("/Ot=END",), (b"00000000", b"Wrap", b"A" * 20)),
+        (program, program_data, ("/Oc=OEP",), (b"40001000", b"jmps")),
     ):
         mtime = path.stat().st_mtime_ns
-        with PtySession(binary, path, f"startup {option}", read_only=True,
-                        editor_options=(option,)) as session:
+        label = " ".join(options) if options else f"default Text for {path.name}"
+        with PtySession(binary, path, f"startup {label}", read_only=True,
+                        editor_options=options) as session:
             for marker in expected:
                 if marker not in session.output:
                     session.fail(f"missing startup frame marker {marker!r}")
             session.send(ESC, "Exit startup view", expect_exit=True)
             session.finish()
-            session.expect_file(program_data if path == program else raw_data, mtime_ns=mtime)
+            session.expect_file(data, mtime_ns=mtime)
+
+    first_hex = directory / "first-hex.bin"
+    next_hex = directory / "next-hex.bin"
+    first_bytes, next_bytes = b"A" * 1800, b"B" * 2048
+    first_hex.write_bytes(first_bytes)
+    next_hex.write_bytes(next_bytes)
+    first_hex_mtime, next_hex_mtime = first_hex.stat().st_mtime_ns, next_hex.stat().st_mtime_ns
+    with PtySession(binary, first_hex, "Last legacy option controls the argument viewport",
+                    read_only=True, editor_options=("/Ot=END", "/Oh=ZZ", "/Oh=241"),
+                    additional_files=(next_hex.name,)) as session:
+        if b"00000240:" not in session.output or b"00000230:" in session.output:
+            session.fail("Hex cold start did not place the target row at the top")
+        session.send(LEFT, "Move to the first byte of the top row")
+        session.send(LEFT, "Scroll back by one row")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"00000230:" not in session.output[before:]:
+            session.fail("Hex did not scroll a row when the cursor crossed the top")
+        session.send(b"\x1b[24;5~", "Open the next argument", expect_output=b"next-hex.bin")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("the next Hex argument did not open with the target row at the top")
+        session.send(b"\x1b[23;5~", "Restore the first argument", expect_output=b"first-hex.bin")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("reopening the first Hex argument did not reapply the legacy offset")
+        session.send(LEFT * 2, "Move above the legacy offset again")
+        session.send(b"\x1b[20;5~", "Open the argument list on the current file", expect_output=b"2 files")
+        session.send(b"\r", "Select the current argument")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("selecting the current argument did not reapply the legacy offset")
+        session.send(ESC, "Exit Hex", expect_exit=True)
+        session.finish()
+        session.expect_file(first_bytes, mtime_ns=first_hex_mtime)
+        if next_hex.read_bytes() != next_bytes or next_hex.stat().st_mtime_ns != next_hex_mtime:
+            session.fail("Hex argument navigation changed the second source")
 
     newer = directory / "second.bin"
-    newer.write_bytes(b"C" * 64 + b"D")
+    lines = b"".join(f"LINE-{number}\r\n".encode() for number in range(41))
+    newer.write_bytes(lines)
     first_mtime, second_mtime = raw.stat().st_mtime_ns, newer.stat().st_mtime_ns
     with PtySession(binary, raw, "Apply startup to a file already opened through Files", read_only=True,
                     editor_options=("/Ot=END",), additional_files=(newer.name,)) as session:
@@ -853,37 +912,43 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(F10, "Open the Files mask", expect_output=b"Enter filter")
         session.send(PAGE_UP + b"second.bin\r", "Select a mask for the second file")
         session.send(DOWN, "Select the second file")
-        session.send(b"\r", "Open the second file through Files at zero", expect_output=b"CCCCCCCC")
+        session.send(b"\r", "Open the second file through Files at zero", expect_output=b"LINE-0")
         session.send(b"\x1b[20;5~", "Open the argument list with the current file selected",
                      expect_output=b"2 files")
         session.send(b"\r", "Select the same path through the argument list")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000040" not in session.output[before:]:
+        if b"LINE-18" not in session.output[before:] or b"00000098" not in session.output[before:]:
             session.fail("explicit argument selection did not apply startup to the active file")
         session.send(ESC, "Exit the Files and arguments session", expect_exit=True)
         session.finish()
         session.expect_file(raw_data, mtime_ns=first_mtime)
-        if newer.read_bytes() != b"C" * 64 + b"D" or newer.stat().st_mtime_ns != second_mtime:
+        if newer.read_bytes() != lines or newer.stat().st_mtime_ns != second_mtime:
             session.fail("explicit argument selection changed the active source")
 
     with PtySession(binary, raw, "Text at EOF for each argument", read_only=True, record=record,
                     editor_options=("/Ot=END",), additional_files=(newer.name,)) as session:
-        session.send(F5 + b"10\r", "Save a different position in the first file")
+        session.send(DOWN, "Save the second Text row as the first file's position")
         session.send(b"\x1b[24;5~", "Open the next argument at its own EOF", expect_output=b"second.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000040" not in session.output[before:]:
-            session.fail("the next argument did not reach its own EOF")
-        session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
+        if b"LINE-18" not in session.output[before:] or b"00000098" not in session.output[before:]:
+            session.fail("the next argument did not open on its last full Text page")
+        session.send(F4 + F2, "Switch from the last Text page to Hex")
         before = len(session.output)
         session.resize(WIDTH, HEIGHT)
-        if b"00000010" not in session.output[before:]:
-            session.fail("the first argument did not recover its saved position")
+        frame = session.output[before:]
+        if b"00000090:" not in frame or b"00000000:" in frame:
+            session.fail("Hex did not start on the aligned row of the previous Text viewport")
+        session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"00000000" not in session.output[before:] or b"Wrap" not in session.output[before:]:
+            session.fail("reopening the first argument did not reapply the legacy Text end position")
         session.send(ESC, "Exit the argument session", expect_exit=True)
         session.finish()
         session.expect_file(raw_data, mtime_ns=first_mtime)
-        if newer.read_bytes() != b"C" * 64 + b"D" or newer.stat().st_mtime_ns != second_mtime:
+        if newer.read_bytes() != lines or newer.stat().st_mtime_ns != second_mtime:
             session.fail("startup or argument navigation changed the second source")
         return sanitized_events(session.events, str(directory.resolve()))
 
@@ -900,6 +965,7 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
                     additional_files=(prior.name,)) as session:
         session.send(b"\x1b[24;5~", "Visit the other command-line file", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the first file", expect_output=b"current.bin")
+        session.send(F4 + F2, "Select Hex on the reopened file", expect_output=b"PutBlk")
         session.send(F3 + b"42A", "Stage an edit and leave one nibble pending")
         session.send(b"\x1b[21;3~", "Reject Leave during edit", expect_output=b"Save with F9 or discard")
         session.expect_file(b"first-source-data")
@@ -920,8 +986,12 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
         if b"eplacement-HERE" not in session.output[before:]:
             session.fail("ReLoad did not display the replacement contents")
         session.send(b"\x1b[21;3~", "Leave the current file and return to the last visit", expect_output=b"prior.bin")
-        session.send(b"\x1b[21;3~", "Leave the last file and open Files", expect_output=b">UP---DIR<")
-        session.send(ESC, "Cancel the now-empty session", expect_exit=True)
+        session.send(b"\x1b[21;3~", "Leave keeps the last file open", require_output=False)
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"prior.bin" not in session.output[before:] or b">UP---DIR<" in session.output[before:]:
+            session.fail("Leave changed the last open file")
+        session.send(F10, "Exit the last visit without changing its timestamp", expect_exit=True)
         session.finish()
         session.expect_file(b"replacement-HERE", mtime_ns=replacement_mtime)
         if moved.read_bytes() != b"reread-HERE!data" or prior.read_bytes() != b"prior-source-data":
@@ -985,10 +1055,11 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(b"\x1b[24;5~", "Visit prior.bin", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the initial file")
         session.send(b"\x08" + DOWN, "Select the prior visit in History", expect_output=b"Mode  Offset")
-        session.send(b"\x1b[13;5u", "Open the alternate field with Ctrl+Enter", expect_output=b"Open path")
+        session.send(b"\x1b[13;5u", "Open the alternate field with Ctrl+Enter", expect_output="░".encode())
         session.send(ESC, "Cancel the alternate field and keep the selected visit")
-        session.send(F4, "Reopen the field with the legacy fallback", expect_output=b"Open path")
-        session.send(CTRL_U + bracketed_paste(b"missing.bin") + b"\r", "Reject a missing alternate target", expect_output=b"Cannot open")
+        session.send(F4, "Reopen the field with the legacy fallback", expect_output="░".encode())
+        session.send(b"missing.bin\r", "Replace the prefilled path and reject the missing target", expect_output=b"File not found")
+        session.send(ESC, "Dismiss the alert and recover the same path draft", expect_output=b"missing.bin")
         session.send(CTRL_U + bracketed_paste(b"alternate.bin"), "Replace the invalid draft")
         session.send(b"\r", "Open the confirmed alternate file", expect_output=b"new target")
         session.send(ESC, "Exit without changing either file", expect_exit=True)
@@ -1059,7 +1130,7 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
     data = bytes(generated)
     path.write_bytes(data)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "view Backspace restores nested navigation", record=record) as session:
+    with PtySession(binary, path, "view Backspace cycles Goto origins and Search hits", record=record) as session:
         def expect_text(action: bytes, label: str, expected: bytes, *, ready: bytes | None = None) -> None:
             before = len(session.output)
             session.send(action, label, expect_output=ready)
@@ -1074,12 +1145,12 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
         expect_text(F7 + b"4E4545444C45\r", "Search for the later byte sequence",
                     b"NEEDLE", ready=b"DatRef")
         session.send(F4 + F3, "Switch to Decode at the search result")
-        expect_text(BACKSPACE, "Backspace restores the Hex view before Search", b"SEARCH-ORIGIN")
+        expect_text(BACKSPACE, "Backspace restores the saved Hex Search hit", b"NEEDLE")
         session.send(F5, "Open Goto without selecting another destination")
         session.send(ESC, "Cancel Goto without adding another history entry")
         expect_text(BACKSPACE, "Backspace restores the first Hex viewport", b"FIRST-ORIGIN")
         expect_text(BACKSPACE, "Backspace reaches the opening screen", b"OPEN-ORIGIN")
-        session.send(BACKSPACE, "Leave the cursor in place when the return history is empty", require_output=False)
+        expect_text(BACKSPACE, "Backspace wraps to the newest Search hit", b"NEEDLE")
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
@@ -1137,6 +1208,43 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
 
 
+def decode_eof_context(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "decode-eof.bin"
+    source = b"\x90" * 1800
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode context at EOF", editor_options=("/Oc=END",)) as session:
+        if b"000005BD:" not in session.output or b"00000707:" not in session.output:
+            session.fail("Decode startup did not show the full final page")
+        session.send(LEFT * 2, "Move into the previous instruction row")
+        session.send(PAGE_DOWN, "Select the final instruction")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"000005BD:" not in session.output[before:]:
+            session.fail("Decode Page Down replaced the current final page")
+        session.resize(WIDTH, HEIGHT)
+        session.send(b"\x1b[1;5H", "Return to the first byte")
+        session.send(F5 + b"707\r", "Go to the last byte")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"00000662:" not in session.output[before:]:
+            session.fail("Decode Goto did not put the selected byte halfway down")
+        session.send(BACKSPACE, "Restore the first page")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000000:" not in session.output[before:]:
+            session.fail("Decode Backspace did not recover the viewport before Goto")
+        session.send(b"\x1b[18;5~", "Find a different byte and reach EOF")
+        before = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"00000662:" not in session.output[before:]:
+            session.fail("Decode Other did not open the same centered EOF viewport")
+        session.send(ESC, "Exit Decode", expect_exit=True)
+        session.finish()
+        session.expect_file(source, mtime_ns=mtime)
+
+
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "decode.bin"
@@ -1189,7 +1297,7 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
     with PtySession(
         binary, first, "configured JumpTable follows and returns",
         record=record, additional_files=(second.name,),
-        editor_options=(f"/INI={explicit_ini.name}",),
+        editor_options=("--mode", "hex", f"/INI={explicit_ini.name}"),
     ) as session:
         def expect_input(action: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
@@ -1240,7 +1348,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(PASTE, "reject bracketed paste containing save and Escape keys")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        session.send(F9, "F9: save the one-byte transaction", commit_path=path)
+        session.send(F9, "F9: save the one-byte transaction", commit_path=path, expect_output=b"Quit")
         expected = bytearray(FIXTURE_BYTES)
         expected[0x10] = 0x7F
         session.expect_file(bytes(expected))
@@ -1251,7 +1359,8 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\t", "Tab: ASCII entry")
         session.send(b"Z", "overwrite one ASCII byte with Z")
         session.expect_file(bytes(expected))
-        session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path)
+        # The replacement can be visible on disk while the save still owns Escape.
+        session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path, expect_output=b"Quit")
         expected[32] = ord("Z")
         session.expect_file(bytes(expected))
         session.send(ESC, "Escape: exit from view and restore opening mtime", expect_exit=True)
@@ -1286,7 +1395,7 @@ def configured_mtime_on_close(binary: Path, directory: Path) -> None:
         expected = b"Z" + FIXTURE_BYTES[1:]
         with PtySession(
             binary, path, f"Escape with RestoreMtime {choice}",
-            editor_options=("--ini", config.name),
+            editor_options=("--mode", "hex", "--ini", config.name),
         ) as session:
             session.send(F3 + b"5A", "Change the first byte in Hex edit")
             session.send(F9, "Save from Hex edit", commit_path=path)
@@ -1401,21 +1510,19 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
 
     with PtySession(binary, path, "cancel save staging and retain the edit") as session:
         session.send(F4 + F2 + F3 + b"58", "Enter Hex overwrite and replace the first byte")
-        before = len(session.output)
-        # The progress dialog draws before staging begins. Poll for that frame
-        # without the ordinary post-action quiet period.
+        # Wait for the private stage to contain bytes before sending Escape.
         if os.write(session.master, F9) != len(F9):
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
         while time.monotonic() < deadline:
-            if session.output.find(b"Syncing", before) >= 0 and any(
+            if any(
                 (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
                 for stage in directory.glob(".hiewbie-save-*")
             ):
                 break
             session.read_available(0.025)
         else:
-            session.fail("save did not report checkpoint sync and then write staging data")
+            session.fail("save did not write staging data")
         cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
         cancel_elapsed = time.monotonic() - cancel_started
@@ -1698,6 +1805,9 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F7, "F7: open the two-field search dialog")
         session.send(F2, "F2: change search direction to backward")
         session.send(b"00\r", "Find a zero byte at offset 300")
+        session.send(F7, "Reopen Search with the accepted query", expect_output=b"00 ")
+        session.send(bracketed_paste(b"FF"), "Replace the prefilled search bytes", expect_output=b"FF")
+        session.send(ESC, "Cancel the new query")
         session.send(PAGE_UP, "Move the cursor before the next match")
         session.send(F5 + b"100\r", "Goto 100 without resetting the search continuation")
         session.send(SHIFT_F7, "Shift+F7: resume the backward search from the last hit")
@@ -1739,7 +1849,14 @@ def search_masks(binary: Path, directory: Path, *, record: bool = False) -> list
     with PtySession(binary, path, "whole-byte masks in both search fields", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F7, "Open the Hex field")
-        session.send(b"41 \x1b? 41", "Show the wildcard in the character preview", expect_output=b"A?A")
+        before = len(session.output)
+        preview = b"\x1b[38;5;0;48;5;7m"
+        session.send(b"41 \x1b? 41", "Show the wildcard in the character preview",
+                     expect_output=b"\x1b[12;16H" + preview + b"A")
+        updates = session.output[before:]
+        if any(f"\x1b[12;{column}H".encode() + preview + glyph not in updates
+               for column, glyph in ((14, b"A"), (15, b"?"))):
+            session.fail("the bridged Hex mask did not render A?A in the ASCII field")
         session.send(b"\t", "Focus the character field and enable case folding", expect_output=b"noCase")
         session.send(b"\t\t", "Round-trip the mask through Hex", require_output=False)
         session.send(b"\r", "Find the first match using character case folding")
@@ -1776,7 +1893,15 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
         session.resize(WIDTH, HEIGHT)
         if b"line 24 plain text" not in session.output[phase:]:
             session.fail("the offscreen hit did not retain the preceding lines")
+        phase = len(session.output)
+        session.send(BACKSPACE, "The current hit is the first history entry", require_output=False)
+        if len(session.output) != phase:
+            session.fail("returning to the current hit changed the viewport")
         session.send(BACKSPACE, "Return to the first result and its viewport")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 00 plain text" not in session.output[phase:]:
+            session.fail("returning to the earlier hit lost its saved viewport")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
@@ -1830,27 +1955,101 @@ def held_shift_search(binary: Path, directory: Path, *, record: bool = False) ->
 def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "direction-other.bin"
-    original = b"aaabaaa"
+    original = b"aaaabaaa"
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "reverse a pattern search after finding a different byte", record=record) as session:
         session.send(F7 + b"6161\r", "Find the first occurrence of 61 61")
-        session.send(SHIFT_F7, "Find the overlapping occurrence")
+        session.send(SHIFT_F7, "Skip the overlapping occurrence and find the match at offset 2")
         session.send(b"\x1b[18;5~", "Ctrl+F7 finds a different byte")
         redraw = len(session.output)
         session.resize(WIDTH + 1, HEIGHT)
-        if b"00000003" not in session.output[redraw:]:
-            session.fail("Ctrl+F7 did not land on the first different byte at offset 3")
+        if b"00000004" not in session.output[redraw:]:
+            session.fail("Ctrl+F7 did not land on the first different byte at offset 4")
         session.send(BACKSPACE, "Return to the pattern hit")
         session.send(b"\x1b[18;3~", "Alt+F7 reverses the saved search", expect_output="↑".encode())
-        session.send(SHIFT_F7, "Repeat toward the start of the file")
+        session.send(SHIFT_F7, "Find the overlapping occurrence at offset 1 in reverse")
         session.send(F3 + b"77", "Stage a marker at the reversed match")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(F9, "Save only that marker", commit_path=path)
-        session.expect_file(b"w" + original[1:])
-        session.send(ESC, "Exit", expect_exit=True)
+        session.expect_file(original[:1] + b"w" + original[2:])
+        session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def search_miss_boundary(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "search-miss.bin"
+    original = b"A" * 0x640
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "search miss title and viewport restoration",
+                    editor_options=("--mode", "hex", "--offset", "100")) as session:
+        session.send(F7 + b"5A\r", "Scan forward for a missing byte", expect_output=b"Target not found")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"0000063F" not in session.output[before:] or b"00000000:" not in session.output[before:]:
+            session.fail("the completed scan did not show its boundary over the original Hex rows")
+        session.send(F10, "Dismiss the alert without quitting")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000100" not in session.output[before:] or b"Target not found" in session.output[before:]:
+            session.fail("dismissing the alert did not restore the title")
+        session.send(F10, "Exit the document", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
+def different_byte_endpoints(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "one-byte-run.bin"
+    original = b"A" * 0x44C
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Other at the file boundaries", read_only=True,
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"100\r", "Set the starting offset")
+        session.send(b"\x1b[18;5~", "Ctrl+F7 advances to the last byte")
+        start = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"0000044B" not in session.output[start:] or b"00000390:" not in session.output[start:]:
+            session.fail("Other did not select and center its forward endpoint")
+        session.send(BACKSPACE, "Restore the starting view")
+        session.send(b"\x1b[18;3~", "Alt+F7 reverses search direction")
+        session.send(b"\x1b[18;5~", "Ctrl+F7 backward reports None", expect_output=b"None")
+        session.send(LEFT, "Dismiss None without moving left")
+        start = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000100" not in session.output[start:] or b"None" in session.output[start:]:
+            session.fail("dismissing None changed the starting position or retained the alert")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
+def other_zero_miss(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "zero-tail.bin"
+    source = b"A" + b"\0" * 1799
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Other at a zero byte", editor_options=("/Oh=241",)) as session:
+        session.send(b"\x1b[18;5~", "Show the forward Other miss", expect_output=b"None")
+        redraw = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        frame = session.output[redraw:]
+        if b"00000708" not in frame or b"00000240:" not in frame:
+            session.fail("Other did not show logical EOF while preserving the Hex viewport")
+        session.send(F10, "Dismiss the alert without quitting")
+        redraw = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[redraw:]
+        if b"00000241" not in frame or b"00000240:" not in frame or b"None" in frame:
+            session.fail("dismissing Other did not preserve the original position and viewport")
+        session.send(F10, "Exit Hex", expect_exit=True)
+        session.finish()
+        session.expect_file(source, mtime_ns=mtime)
 
 
 def encoded_text_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
@@ -2353,8 +2552,16 @@ def text_translation_table(binary: Path, directory: Path) -> None:
 
         session.send(F7, "Open Text F7", expect_output=b"ASCII:")
         session.send(b"Q", "Translate the typed glyph to byte 80", expect_output=b"80")
+        before = len(session.output)
+        session.send(F3, "The XLT prompt leaves F3 unbound", require_output=False)
+        if len(session.output) != before:
+            session.fail("F3 changed the XLT search prompt")
         session.send(b"\r", "Find the case-equivalent byte 81")
         check_match("folded.txt", 1)
+        session.send(F8 + HOME + b"\r", "Switch from the generated table to As Is")
+        session.send(F7, "Show the stored search byte under As Is", expect_output=b"80")
+        session.send(ESC, "Keep the completed search and close the draft")
+        session.send(F8 + DOWN + b"\r", "Restore the generated translation table")
         session.send(F5 + b"0\r", "Reset the next search to the start")
         session.send(F7 + b"Q\t", "Confirm the same pattern from Hex", expect_output=b"80")
         session.send(b"\r", "Find byte 80 exactly")
@@ -2409,10 +2616,11 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(ESC, "Dismiss the paste error while keeping the draft")
         session.send(b"\r", "Stage page 1251", expect_output=b"1251/Odd")
         session.send(b"\r", "Apply page and alignment", expect_output="╞eê-".encode())
-        session.send(F8 + F4 + PAGE_DOWN, "Open accepted CodePg history", expect_output=b"History")
-        session.send(b"\r", "Recall 1251 without changing the outer selection")
+        session.send(F8 + F4 + PAGE_DOWN, "Show the registered empty CodePg history",
+                     expect_output=b"No history exists")
+        session.send(b"\r", "Dismiss the alert and retain the accepted 1251 preset")
         before = len(session.output)
-        session.send(LEFT, "Move the caret inside the recalled code page")
+        session.send(LEFT, "Move the caret inside the retained code page")
         moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
         if not moves:
             session.fail("CodePg did not move its native caret")
@@ -2427,7 +2635,7 @@ def text_code_page(binary: Path, directory: Path) -> None:
         moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
         if not moves or moves[-1] != caret:
             session.fail("closing Help moved the CodePg caret")
-        session.send(ESC, "Cancel the recalled code page")
+        session.send(ESC, "Cancel the code-page field")
         session.send(ESC, "Close the table picker")
         session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())
         snapshot = directory / "frame.txt"
@@ -2487,10 +2695,9 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
     mtime = path.stat().st_mtime_ns
     row_bytes = 39 * 3
     origin = 100 * row_bytes
-    with PtySession(binary, path, "backward wrapped Unicode beyond the read window") as session:
-        session.send(F4 + F1, "Select Text", expect_output="界".encode())
+    with PtySession(binary, path, "backward wrapped Unicode beyond the read window",
+                    editor_options=("--mode", "text", "--offset", f"{origin:X}")) as session:
         session.send(F2, "Wrap wide characters to the viewport")
-        session.send(F5 + f"{origin:X}\r".encode(), "Goto a complete row deep into the line")
         session.send(DOWN, "Advance one wrapped row")
         session.send(UP, "Return to the same byte at 80 columns")
         start = len(session.output)
@@ -2695,7 +2902,7 @@ def macro_recording(binary: Path, directory: Path) -> None:
     destination.write_text(json.dumps(script))
     with PtySession(
         binary, failed, "failed startup macro",
-        editor_options=("--macro", destination.name), wait_for_startup=False,
+        editor_options=("--mode", "hex", "--macro", destination.name), wait_for_startup=False,
     ) as session:
         session.finish(expected_status=1)
         if b"startup macro: command 4 (edit.delete-bytes)" not in session.output:
@@ -2738,6 +2945,153 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
             session.fail("keyboard mode was not pushed and popped inside the alternate screen")
         if session.output.count(b"\x1b[?1004h") != 1 or session.output.count(b"\x1b[?1004l") != 1:
             session.fail("focus reporting was not acquired and released exactly once")
+
+
+def macos_command_arrows(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "macOS Cmd arrows on a legacy VT") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[1;9B", "Cmd+Down goes to the last file byte", expect_output=b"3FF")
+        session.send(b"\x1b[1;9A", "Cmd+Up returns to the first file byte", expect_output=b"000")
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
+def overwrite_nibbles(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = b"\x93" * 1024
+    for mode in ("hex", "decode"):
+        for low in (False, True):
+            path = directory / f"{mode}-{'low' if low else 'high'}.bin"
+            path.write_bytes(original)
+            with PtySession(
+                binary, path, "overwrite one nibble without repainting the viewport",
+                editor_options=("--mode", mode, "--arch", "x86-64", "--raw"),
+            ) as session:
+                session.resize(100, 50)
+                session.send(F3, "Begin editing", expect_output=b"\x1b[?25h")
+                if low:
+                    session.send(RIGHT, "Move to the low nibble")
+                before = len(session.output)
+                session.send(b"2" if low else b"5", "Overwrite one digit")
+                delta = session.output[before:]
+                written_rows = {
+                    int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", delta)
+                }
+                # A completed byte advances the caret and can update the title,
+                # the Hex glyph or the Decode operands. All other rows are stable.
+                expected_rows = {1, 2, 3} if mode == "decode" and low else {1, 2}
+                if b"\x1b[2J" in delta or len(delta) > 256 or written_rows - expected_rows:
+                    session.fail(f"editing one nibble changed unrelated cells: {delta!r}")
+                if b"\x1b[?25h" in delta or b"\x1b[?25l" in delta:
+                    session.fail("editing one nibble reset the active caret's visibility")
+                session.expect_file(original)
+                if not low:
+                    before = len(session.output)
+                    session.send(b"g ", "Ignore non-hex characters without hiding the high digit",
+                                 require_output=False)
+                    if len(session.output) != before:
+                        session.fail("non-hex characters changed the preview or caret")
+                if mode == "hex" and not low:
+                    before = len(session.output)
+                    session.send(BACKSPACE, "Keep the pending high digit at offset zero", require_output=False)
+                    if len(session.output) != before:
+                        session.fail("Backspace at offset zero changed the preview or caret")
+                before = len(session.output)
+                session.send(
+                    F9, "Save without typing the other digit", commit_path=path, expect_output=b"Quit",
+                )
+                saved = session.output[before:]
+                if any(marker in saved for marker in (
+                    b"Checking the save path", b"recovery checkpoint", b"Finishing file replacement",
+                    b"Published replacement", b"\x1b[2J",
+                )) or len(saved) > 1024:
+                    session.fail(f"fast F9 save repainted the editor: {bytes(saved[:512])!r}")
+                session.expect_file((b"\x92" if low else b"\x53") + original[1:])
+                session.send(F10, "Exit from view", expect_exit=True)
+                session.finish()
+
+
+def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "eof.bin"
+    original = bytes.fromhex("10 23 45 67 89")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex append and source restore after save",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"4\r" + F3 + RIGHT + RIGHT, "Enter Hex edit at EOF")
+        session.send(b"5", "Stage a new byte with a zero low digit", expect_output=b"50")
+        session.send(RIGHT, "Move from the low digit to the new EOF")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Save the appended byte from EOF", commit_path=path)
+        saved = original + b"P"
+        session.expect_file(saved)
+        saved_mtime = path.stat().st_mtime_ns
+
+        session.send(F3 + BACKSPACE, "Reenter at EOF and restore the last saved byte")
+        session.send(b"1" + F3, "Restore the appended byte to its saved value and advance")
+        session.send(b"\tFC", "Stage two more bytes from the ASCII column")
+        session.expect_file(saved, mtime_ns=saved_mtime)
+        session.send(ESC, "Discard the second transaction")
+        session.send(F10, "Exit with the timestamp of the completed save", expect_exit=True)
+        session.finish()
+        session.expect_file(saved, mtime_ns=saved_mtime)
+
+
+def hex_backspace_pending_digit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "nibble-return.bin"
+    original = bytes(range(16))
+    path.write_bytes(original)
+    with PtySession(binary, path, "Backspace retains the current high digit and restores the previous byte",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"1\r" + F3 + b"AAF", "Change byte one and the high digit at byte two")
+        session.send(BACKSPACE, "Restore byte one and keep the high digit at byte two", expect_output=b"\x1b[2;18H")
+        session.send(b"1", "Confirm the unchanged low digit at byte one")
+        session.expect_file(original)
+        session.send(F9, "Save the single retained digit", commit_path=path)
+        session.expect_file(original[:2] + b"\xf2" + original[3:])
+        session.send(F10, "Exit the view", expect_exit=True)
+        session.finish()
+
+
+def search_single_digit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "search-digit.bin"
+    original = b"A\x04B@@"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex Search zero fills a final low digit",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F7, "Open Hex Search")
+        session.send(b"4", "Preview 40 while the low digit is still editable", expect_output=b"40")
+        session.send(b"\r", "Find the first exact byte at offset three", expect_output=b"\x1b[1;61H\x1b[38;5;0;48;5;7m3")
+        session.send(SHIFT_F7, "Repeat the same byte at offset four", expect_output=b"\x1b[1;61H\x1b[38;5;0;48;5;7m4")
+        session.send(F10, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
+def tab_assembly(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "tab-editor.bin"
+    original = b"\x90" * 256
+    path.write_bytes(original)
+    with PtySession(
+        binary, path, "Tab edits the decoded instruction",
+        editor_options=("--mode", "decode", "--arch", "x86-64", "--raw"),
+    ) as session:
+        session.send(F3, "Begin Decode editing")
+        session.send(b"\t", "Tab opens the assembler", expect_output=b"CommandSelect: Off")
+        session.send(b"\x15int3\r", "Replace NOP with INT3")
+        session.send(ESC, "Leave the assembler")
+        session.expect_file(original)
+        session.send(F9, "Save the assembled byte", commit_path=path)
+        session.expect_file(b"\xcc" + original[1:])
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
 
 
 def tall_text_viewport(binary: Path, directory: Path) -> None:
@@ -2811,7 +3165,8 @@ def native_mouse(binary: Path, directory: Path) -> None:
 
     config = directory / "mouse-off.ini"
     config.write_text("[HiewIni 5.03]\nMouse = Off\n")
-    with PtySession(binary, path, "INI disables native mouse capture", editor_options=("--ini", config.name)) as session:
+    with PtySession(binary, path, "INI disables native mouse capture",
+                    editor_options=("--mode", "hex", "--ini", config.name)) as session:
         session.send(F3, "Begin editing with mouse capture disabled")
         session.send(b"\x1b[<0;18;2M", "Ignore an injected click on the second byte", require_output=False)
         session.send(b"E7", "Edit the first byte using the keyboard")
@@ -2978,7 +3333,11 @@ def hex_eof_cursor(binary: Path, directory: Path) -> None:
         session.send(F4 + F2 + F5 + b"4\r", "Select the last byte of the file")
         session.send(RIGHT, "Select the blank cells beyond the final byte")
         session.send(F3, "Begin edit at EOF", expect_output=b"\x1b[2;29H")
-        session.send(b"11", "Reject an overwrite past EOF", expect_output=b"End of file")
+        before = len(session.output)
+        session.send(b"G", "Ignore a non-hex digit at EOF", require_output=False)
+        if len(session.output) != before:
+            session.fail("non-hex input changed the EOF caret or screen")
+        session.expect_file(original, mtime_ns=mtime)
         session.send(LEFT, "Move back to the final low digit", expect_output=b"\x1b[2;27H")
         session.send(b"9", "Overwrite the final low digit and move to EOF", expect_output=b"\x1b[2;29H")
         session.send(BACKSPACE, "Restore the last byte from EOF", expect_output=b"\x1b[2;26H")
@@ -3497,7 +3856,9 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         if reproduced.read_bytes() != b"ABXYZD":
             session.fail("structural patch does not reproduce the intended source-coordinate edits")
         session.send(ESC, "Close patch review")
-        session.send(F9, "Save only after both independent exports", commit_path=path)
+        session.send(
+            F9, "Save only after both independent exports", commit_path=path, expect_output=b"PutBlk",
+        )
         session.expect_file(b"ABXYZD")
         session.send(ESC, "Exit the saved file", expect_exit=True)
         session.finish()
@@ -3525,7 +3886,7 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
     data = b"\xEB\x04\x90\x90\x90\x90\xC3" + b"\x90" * 64
     path.write_bytes(data)
     mtime_ns = path.stat().st_mtime_ns
-    with PtySession(binary, path, "presentation base and unchanged navigation", read_only=True, record=record) as session:
+    with PtySession(binary, path, "presentation base and displayed Goto", read_only=True, record=record) as session:
         session.send(F4 + F2, "Select Hex")
         opening = len(session.output)
         session.send(b"\x1b[15;5~", "Ctrl+F5 opens Base", expect_output=b"+00000000")
@@ -3537,7 +3898,7 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(b"\r", "Switch to Decode with the display base")
         session.send(b"1", "Follow the original near branch")
         session.send(BACKSPACE, "Return from the original branch target")
-        session.send(F5 + b"6\r", "Goto still accepts the raw file offset 6")
+        session.send(F5 + b"106\r", "Goto displayed address 106h at physical offset 6")
         session.send(b"\x18", "Open Base with Ctrl+X fallback")
         session.send(b"\x18", "Anchor the current address to zero")
         session.send(b"\x18-10", "Edit a trial negative base")
@@ -3597,6 +3958,33 @@ def encoded_block_export(binary: Path, directory: Path, *, record: bool = False)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def malformed_text_block_export(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    for profile, original in (
+        ("utf8", b"prefix\xf0\x9f\r\nNUL\0end\xc3"),
+        ("utf16", b"\xff\xfeA\x00\x00\xd8\x00\x00Z\x00\xa5"),
+    ):
+        path = directory / f"{profile}.bin"
+        path.write_bytes(original)
+        mtime_ns = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"raw export of malformed {profile} Text", read_only=True,
+                        editor_options=("--mode", "hex")) as session:
+            session.send(b"*" + RIGHT * (len(original) - 1) + b"*", "Mark every source byte")
+            session.send(F4 + F1, "Open the marked file in Text")
+            if profile == "utf8":
+                session.send(F8 + b"\x1b[4~\r", "Select Utf-8 with raw byte fallback")
+            session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+            output = directory / f"{profile}.raw"
+            session.send(output.name.encode() + b"\r\r", "Choose the raw export destination",
+                         expect_output=b"As Is")
+            session.send(b"\r", "Export the marked bytes As Is", commit_path=output)
+            if output.read_bytes() != original:
+                session.fail("raw Text export changed malformed bytes or NULs")
+            session.send(F10, "Exit the read-only view", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime_ns)
 
 
 def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -4032,7 +4420,7 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         expected[0x200] = 0xCC
         session.expect_file(bytes(expected))
         session.send(F8 + F9 + DOWN, "Select forwarded export, which has no local target")
-        session.send(b"\r", "Enter refuses the unresolved destination and keeps the dialog")
+        session.send(b"\r", "Enter leaves the unresolved destination selected", require_output=False)
         session.send(b"r", "R: follow its export address-table record at file 444")
         session.send(F3 + b"91", "Change only the forwarded export record's first byte")
         session.send(F9, "F9: save ordinary metadata bytes without rebuilding", commit_path=path)
@@ -4095,7 +4483,7 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         expected[40] = 0x54
         session.expect_file(bytes(expected))
         session.send(F8 + b"t" + DOWN * 5, "Select unsupported relocation type15")
-        session.send(b"\r", "Enter rejects unknown target and keeps the structure dialog")
+        session.send(b"\r", "Enter leaves the unknown relocation selected", require_output=False)
         session.send(b"r", "R still follows raw relocation record 1F12")
         session.send(F3 + b"31" + F9, "Save one metadata byte without applying relocations", commit_path=path)
         expected[0x1F12] = 0x31
@@ -4155,6 +4543,57 @@ def elf_structure_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def executable_navigation_return(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+
+    def expect_offset(session: PtySession, name: str, offset: int) -> None:
+        frame = directory / name
+        session.send(b"\x1bp", "Capture the editor frame")
+        session.send(F2, "Include the title in the screen capture")
+        session.send(name.encode() + b"\r", "Write the captured frame", commit_path=frame)
+        title = frame.read_bytes().split(b"\n", 1)[0]
+        if f"{offset:08X}".encode() not in title:
+            session.fail(f"expected file offset {offset:X} in {title!r}")
+
+    elf = directory / "navigation.elf"
+    elf_source = elf_structure_fixture_bytes()
+    elf.write_bytes(elf_source)
+    mtime = elf.stat().st_mtime_ns
+    with PtySession(binary, elf, "ELF entry and symbol return", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"170\r", "Select an ELF file offset in Hex")
+        session.send(F8 + F5, "Goto the mapped ELF entry point")
+        expect_offset(session, "elf-entry.txt", 0x200)
+        session.send(F8 + b"n", "Open ELF symbols", expect_output=b"target")
+        session.send(b"\r", "Follow the file-backed symbol")
+        expect_offset(session, "elf-symbol.txt", 0x288)
+        session.send(BACKSPACE, "Return from the symbol to the entry point")
+        expect_offset(session, "elf-return-entry.txt", 0x200)
+        session.send(BACKSPACE, "Return from the entry point to the earlier file offset")
+        expect_offset(session, "elf-return-origin.txt", 0x170)
+        session.send(F10, "Exit the ELF view", expect_exit=True)
+        session.finish()
+        session.expect_file(elf_source, mtime_ns=mtime)
+
+    macho = directory / "navigation.macho"
+    macho_source = fat_structure_fixture_bytes()
+    macho.write_bytes(macho_source)
+    mtime = macho.stat().st_mtime_ns
+    with PtySession(binary, macho, "Mach-O member changes invalidate previous returns", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"80\r", "Save an origin before changing the universal member")
+        session.send(F8 + b"s" + DOWN + b"\r", "Select the second Mach-O member")
+        session.send(ESC, "Close the selected member's header")
+        expect_offset(session, "macho-member.txt", 0x200)
+        session.send(BACKSPACE, "Do not return to a position from the previous member", require_output=False)
+        expect_offset(session, "macho-cleared.txt", 0x200)
+        session.send(F8 + b"tr", "Follow the second member's first load-command record")
+        expect_offset(session, "macho-record.txt", 0x21c)
+        session.send(BACKSPACE, "Return to the beginning of the current member")
+        expect_offset(session, "macho-return.txt", 0x200)
+        session.send(F10, "Exit the Mach-O view", expect_exit=True)
+        session.finish()
+        session.expect_file(macho_source, mtime_ns=mtime)
+
+
 def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "relocations.elf"
@@ -4189,7 +4628,7 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         session.expect_file(bytes(expected))
         session.send(F5 + b"208\r", "Return to known physical offset 0x208")
         select(b"Relocation[3:1]", "Select unknown relocation type 255")
-        session.send(b"\r", "Reject unavailable target while retaining the dialog")
+        session.send(b"\r", "Enter leaves the unknown ELF relocation selected", require_output=False)
         session.send(ESC, "Cancel unsupported navigation without moving the cursor")
         session.send(F3 + b"A5" + F9, "Save 0xA5 only at byte 0x208 to prove the cursor stayed", commit_path=path)
         expected[0x208] = 0xa5
@@ -4407,7 +4846,7 @@ def main() -> int:
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
-    parser.add_argument("--record-display-base", type=Path, help="record Base and preserved raw navigation")
+    parser.add_argument("--record-display-base", type=Path, help="record Base and displayed Goto")
     parser.add_argument("--record-strings", type=Path, help="record string collection, filtering, and byte navigation")
     options = parser.parse_args()
     if os.name != "posix":
@@ -4432,6 +4871,16 @@ def main() -> int:
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            overwrite_nibbles(binary, root / "overwrite-nibbles")
+            hex_eof_append_and_reedit(binary, root / "hex-eof-append")
+            hex_backspace_pending_digit(binary, root / "backspace-nibble")
+            search_single_digit(binary, root / "search-digit")
+            print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
+            tab_assembly(binary, root / "tab-assembly")
+            print("PASS: Decode Tab loads, replaces, and saves an instruction")
+            if sys.platform == "darwin":
+                macos_command_arrows(binary, root / "macos-command-arrows")
+                print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")
             terminal_key_report(binary, root / "key-report")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
@@ -4463,7 +4912,13 @@ def main() -> int:
             encoded_text_search(binary, root / "encoded-search")
             print("PASS: UTF-16 source encoding, odd alignment, field conversion, and retained repeat")
             reverse_and_other_search(binary, root / "search-direction-other")
+            search_miss_boundary(binary, root / "search-miss-boundary")
             print("PASS: Alt+F7 reverses pattern repeat and Ctrl+F7 preserves its continuation")
+            print("PASS: a search miss shows its boundary and dismisses without moving the viewport")
+            different_byte_endpoints(binary, root / "other-endpoints")
+            print("PASS: Other centers the final byte forward and retains the cursor backward")
+            other_zero_miss(binary, root / "other-zero-miss")
+            print("PASS: Other shows logical EOF for a zero-byte miss and keeps the editor open")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             cancel_large_block_edits(binary, root / "block-edit-cancel")
@@ -4515,13 +4970,15 @@ def main() -> int:
             aarch64_instruction_patch(binary, root / "arm-assembly")
             print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
             display_base_events = display_base_workflow(binary, root / "display-base", record=options.record_display_base is not None)
-            print("PASS: Ctrl+F5 Base, anchored reset, raw goto, and unchanged file bytes and mtime")
+            print("PASS: Ctrl+F5 Base, anchored reset, displayed Goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
             encoded_text_strings(binary, root / "encoded-strings")
             print("PASS: Strings inherits Text encoding and absolute alignment with exact source navigation")
             encoded_block_export(binary, root / "encoded-block-export")
             print("PASS: explicit UTF-8 block export from Text preserves the exact source bytes")
+            malformed_text_block_export(binary, root / "malformed-text-block-export")
+            print("PASS: raw Text export preserves malformed UTF-8 and UTF-16, NULs, and source timestamps")
             cancel_sparse_scans(binary, root / "scan-cancel")
             discard_resize(binary, root / "discard")
             print("PASS: narrow resize, 80x25 restoration, discard preserves bytes and mtime")
@@ -4538,7 +4995,7 @@ def main() -> int:
                     file_events = file_picker(binary, demo / "files", record=True)
             print("PASS: startup and F9 file picker, directory and mask, cancel, exact save to selected file")
             startup_modes(binary, root / "startup-modes")
-            print("PASS: /O startup modes, entry point, EOF, and per-argument position")
+            print("PASS: default Text, explicit startup positions, Hex viewport, and argument activation")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             if options.record_history is None:
@@ -4548,7 +5005,7 @@ def main() -> int:
                     history_events = file_history(binary, demo / "history", record=True)
             print("PASS: command-line selection, history cycling, exact offset and mode restoration")
             file_lifecycle(binary, root / "file-lifecycle")
-            print("PASS: file reread, replacement reload, dirty guard, and leaving to History or Files")
+            print("PASS: file reread, replacement reload, dirty guard, and retaining the last visit")
             stored_file_paths(binary, root / "stored-file-paths")
             print("PASS: native Files root chooser, stored directories, and cancellation")
             history_alternate_and_file_information(binary, root / "history-alternate-info")
@@ -4564,15 +5021,19 @@ def main() -> int:
             return_events = navigation_return(
                 binary, root / "return", record=options.record_navigation_return is not None
             )
-            print("PASS: Backspace restores nested Goto/Search viewports across modes without writes")
+            print("PASS: Backspace cycles Goto origins and Search hits across modes without writes")
             reference_navigation_return(binary, root / "reference-return")
             print("PASS: Decode reference keys and catalog, hit cycling, and Hex viewport return preserve bytes and mtime")
+            executable_navigation_return(binary, root / "executable-return")
+            print("PASS: ELF symbol and entry returns and Mach-O member resets preserve source bytes and mtime")
             if options.record_decode is None:
                 decode_events = decode_x86(binary, root / "decode", record=False)
             else:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     decode_events = decode_x86(binary, demo / "decode", record=True)
             print("PASS: automatic x86 Decode, lettered branches, return, and bitness")
+            decode_eof_context(binary, root / "decode-eof-context")
+            print("PASS: Decode final page, centered Goto and Other, and exact viewport return")
             jump_table_events = jump_table_navigation(binary, root / "jump-table", record=options.record_jump_table is not None)
             print("PASS: default and explicit JumpTable configuration, Cyrillic follow, return, and file switching")
             pe_goto_events = pe_section_goto(binary, root / "pe-goto", record=options.record_pe_goto is not None)
@@ -4800,7 +5261,7 @@ def main() -> int:
             write_recording(
                 options.record_display_base,
                 display_base_events,
-                title="hiewbie Base: presentation, anchor, and raw navigation",
+                title="hiewbie Base: presentation, anchor, and displayed Goto",
                 filename="com-layout.bin",
             )
             print(f"Display base recording: {options.record_display_base}")

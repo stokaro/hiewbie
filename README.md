@@ -29,7 +29,8 @@ cargo build --release --locked --package hiewbie
 cargo run --release --locked --package hiewbie -- path/to/file.bin
 ```
 
-The command is `target/release/hiewbie` (`hiewbie.exe` on Windows). Read-only and
+The command is `target/release/hiewbie` (`hiewbie.exe` on Windows). A file path
+alone opens Text at byte zero. Use `--mode hex` to start in Hex. Read-only and
 noninteractive inspection are also available:
 
 ```sh
@@ -57,8 +58,8 @@ starts with a hyphen. Files are opened with bounded reads, including offsets
 beyond 4 GiB, without loading the complete file into memory.
 
 Use `hiewbie /Oh=0 file.bin`, `hiewbie /Ot=END file.txt`, or
-`hiewbie /Oc=OEP program.exe` to open Hex at offset zero, Text at the last
-byte, or Decode at the executable entry point. The native options are
+`hiewbie /Oc=OEP program.exe` to open Hex at offset zero, Text on the last
+full page, or Decode at the executable entry point. The native options are
 `--mode text|hex|decode` and one of `--offset`, `--end`, or `--entry`.
 
 The native editor reads Decode shortcut order from `JumpTable` in `hiew8.ini`.
@@ -119,7 +120,8 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
 | Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed destination, return, or cycle through reference hits. `JumpTable` configures the labeled keys |
 | Code, viewing | / | Restart decoding at the current byte |
-| Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
+| Hex edit | Left / Right / Tab | Select either hex digit / switch to printable ASCII entry |
+| Decode edit | Tab / Enter / F2 | Edit the selected instruction as assembly |
 | Hex edit | Insert / Ctrl+B | Toggle between overwrite and insertion |
 | Hex insert | Delete / Ctrl+End | Delete the current byte / reach the append position |
 | Hex / Code | Shift+F3 / Shift+F2 | Insert repeated bytes / confirm deletion of a completed block |
@@ -144,7 +146,8 @@ the same browser from a view, saves in edit mode, and opens parsed exports
 in headers. Give multiple paths to browse files in argument order. History
 retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
-Unicode document. A single pending hex digit never changes a byte. Bracketed
+Unicode document. In Hex and Decode edit, F9 can save a change to either
+hex digit while preserving the other half of the byte. Bracketed
 paste enters data in supported prompts and is rejected during byte editing.
 macOS function keys may require Fn. When macOS or your terminal reserves F11,
 press **Ctrl+N** to open the extensions catalog. You can also click **11 Hem**
@@ -156,6 +159,16 @@ test, then press Esc twice to print the negotiated protocol and decoded
 events. The report omits bracketed paste contents. See
 [the input decision](docs/adr/0002-terminal-input.md) for terminal behavior and
 remaining gaps.
+
+On macOS, **Cmd+Up** and **Cmd+Down** are aliases for Ctrl+Home and Ctrl+End
+when the terminal forwards them. iTerm2's regular Command modifier stays with
+the terminal unless a key mapping forwards it or the profile maps Command to
+Super. To forward just these two combinations, run
+`python3 scripts/iterm2_cmd_arrows.py` from your preferred iTerm2 profile. The
+installer adds a dynamic profile that forwards the two keys when hiewbie is
+the foreground job. You can also select **hiewbie Cmd arrows** from the
+Profiles menu and switch back when you finish.
+
 In Code edit mode, digits write bytes, Backspace cancels a pending digit or
 restores the previous byte and moves there, and vertical movement uses the byte
 grid rather than instruction rows. Backspace in Code view returns from a branch.

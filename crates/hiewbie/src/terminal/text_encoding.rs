@@ -1,4 +1,4 @@
-use super::field::{History, TextField};
+use super::field::TextField;
 use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
@@ -19,13 +19,14 @@ use ratatui::widgets::Paragraph;
 use super::help::{Help, HelpTopic};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface,
-    dialog_surface_with_tinted_shadow, render_search_notice, row, text_table_surface,
+    ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface,
+    lower_center_dialog_with_dimmed_shadow, row, text_table_surface,
 };
 use super::{Dialog, Ui, UiAction, is_control_char};
 use crate::hiew_xlt::TextTables;
 
 const DEFAULT_CHART_COLOR: u8 = 0x70;
+const NO_CODE_PAGE_HISTORY: &str = "No history exists";
 const AS_IS: usize = 1;
 const UTF8: usize = 3;
 const LEGACY_UNICODE: usize = 4;
@@ -116,6 +117,10 @@ impl TextEncoding {
 
     pub(super) fn selection(&self) -> EncodingSelection {
         self.selection
+    }
+
+    pub(super) fn uses_legacy_unicode(&self) -> bool {
+        self.selection.index == LEGACY_UNICODE
     }
 
     pub(super) fn select(&mut self, selection: EncodingSelection) {
@@ -331,7 +336,6 @@ pub(super) struct EncodingPicker {
     help: Option<Help>,
     chart: Option<ByteChart>,
     code_page: Option<CodePageInput>,
-    entered_page: bool,
 }
 
 struct CodePageInput {
@@ -347,14 +351,8 @@ impl CodePageInput {
         }
     }
 
-    fn render(
-        &self,
-        frame: &mut Frame<'_>,
-        area: Rect,
-        history: &History<String>,
-        has_caret: bool,
-    ) {
-        let display = dialog_surface_with_tinted_shadow(frame, area, 31, 5, "", PANEL).content;
+    fn render(&self, frame: &mut Frame<'_>, area: Rect, has_caret: bool) {
+        let display = lower_center_dialog_with_dimmed_shadow(frame, area, 31, PANEL);
         let label = "  Unicode codepage:";
         if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
             let content = format!("{:░<CODE_PAGE_DIGITS$}", self.field.text());
@@ -370,9 +368,15 @@ impl CodePageInput {
                 frame.set_cursor_position((display.x + (label.len() + caret) as u16, display.y));
             }
         }
-        self.field.render_history(frame, area, history);
         if let Some(error) = self.error {
-            render_search_notice(frame, area, error);
+            let notice = lower_center_dialog_with_dimmed_shadow(frame, area, 48, ERROR_PANEL);
+            let middle = notice.height.saturating_sub(1) / 2;
+            let message = Line::from(error);
+            let padding = notice.width.saturating_sub(message.width() as u16) / 2;
+            frame.render_widget(
+                Paragraph::new(message).style(ERROR_PANEL),
+                row(notice, middle).inner(Margin::new(padding, 0)),
+            );
         }
     }
 }
@@ -395,7 +399,7 @@ impl EncodingPicker {
             && self
                 .code_page
                 .as_ref()
-                .is_some_and(|input| input.error.is_none() && !input.field.browsing_history())
+                .is_some_and(|input| input.error.is_none())
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -465,7 +469,6 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             chart: None,
             code_page: None,
-            entered_page: false,
         }));
     }
 
@@ -477,16 +480,16 @@ impl<S: ByteSource> Ui<S> {
         };
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if let Some(input) = &mut picker.code_page {
-            if input.error.is_some() {
-                if cancel || key.code == KeyCode::Enter {
+            if let Some(error) = input.error {
+                if error == NO_CODE_PAGE_HISTORY || cancel || key.code == KeyCode::Enter {
                     input.error = None;
                 }
-            } else if input.field.history_key(key, &self.code_page_history) {
-                // The history panel owns Enter and Esc until it closes.
+            } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
+                input.error = Some(NO_CODE_PAGE_HISTORY);
             } else if cancel {
                 picker.code_page = None;
             } else if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
-                picker.help = Some(Help::new(HelpTopic::StringInput));
+                picker.help = Some(Help::new(HelpTopic::CodePage));
             } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 match input
                     .field
@@ -497,7 +500,6 @@ impl<S: ByteSource> Ui<S> {
                 {
                     Some(number) => {
                         picker.selected.page = number;
-                        picker.entered_page = true;
                         picker.code_page = None;
                     }
                     None => input.error = Some("Invalid codepage"),
@@ -603,9 +605,6 @@ impl<S: ByteSource> Ui<S> {
 
     fn apply_text_encoding(&mut self, picker: &EncodingPicker) {
         let selected = picker.selected;
-        if picker.entered_page && selected.index == LEGACY_UNICODE {
-            self.code_page_history.remember(selected.page.to_string());
-        }
         self.text.encoding.select(selected);
         if selected.index == LEGACY_UNICODE {
             let offset = self.editor.cursor().get();
@@ -708,15 +707,15 @@ impl<S: ByteSource> Ui<S> {
         picker: &EncodingPicker,
     ) {
         if picker.code_page.is_some() || picker.help.is_some() {
-            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::Encoding);
+            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::WideWithGrayInactive);
         } else if picker.chart.is_some() {
-            modal_keys::render(frame, area, CHART_KEYS, Bar::Encoding);
+            modal_keys::render(frame, area, CHART_KEYS, Bar::WideWithGrayInactive);
         } else {
             modal_keys::render(
                 frame,
                 area,
                 &self.text_encoding_functions(picker),
-                Bar::Encoding,
+                Bar::WideWithGrayInactive,
             );
         }
     }
@@ -796,7 +795,7 @@ impl<S: ByteSource> Ui<S> {
             );
         }
         if let Some(input) = &picker.code_page {
-            input.render(frame, area, &self.code_page_history, picker.has_caret());
+            input.render(frame, area, picker.has_caret());
         }
     }
 }

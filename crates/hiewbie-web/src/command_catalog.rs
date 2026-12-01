@@ -82,6 +82,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "edit.write-byte"
         | "edit.restore-byte"
         | "edit.restore-previous-byte"
+        | "edit.restore-previous-byte-with-high-digit"
         | "edit.undo"
         | "edit.redo"
         | "edit.write-integer"

@@ -844,6 +844,7 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
         },
         Command::RestoreByte,
         Command::RestorePreviousByte,
+        Command::RestorePreviousByteWithHighDigit(0xf),
         Command::Undo,
         Command::Redo,
         Command::Save,
@@ -890,6 +891,7 @@ fn command_registry_contains_every_stable_command_once() {
         },
         Command::RestoreByte,
         Command::RestorePreviousByte,
+        Command::RestorePreviousByteWithHighDigit(0xf),
         Command::Undo,
         Command::Redo,
         Command::ToggleBlock,
@@ -1575,7 +1577,9 @@ fn mapped_whole_byte_masks_fold_exact_bytes_once_in_each_direction() {
             match search.step(&mut document, 1).unwrap() {
                 SearchProgress::Pending { .. } => {}
                 SearchProgress::Found(offset) => break offset,
-                SearchProgress::NotFound => panic!("expected a whole-byte mask match"),
+                SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. } => {
+                    panic!("expected a whole-byte mask match");
+                }
             }
         };
         assert_eq!(hit, FileOffset::new(expected));
@@ -1783,7 +1787,7 @@ fn goto_expressions_preserve_the_search_origin_until_an_explicit_reset() {
 }
 
 #[test]
-fn different_byte_search_respects_bounds_cancel_and_the_saved_pattern() {
+fn different_byte_search_crosses_a_mark_and_preserves_the_saved_pattern() {
     let fixture = b"BAAACAD";
     let mut editor = Editor::new(memory(fixture), false);
     editor.start_search(SearchRequest::bytes(b"A".to_vec()).unwrap());
@@ -1811,7 +1815,8 @@ fn different_byte_search_respects_bounds_cancel_and_the_saved_pattern() {
         editor.step_search(9).unwrap(),
         Some(SearchProgress::Found(offset(4)))
     );
-    assert_eq!(editor.last_search_match().unwrap().len, 1);
+    assert_eq!(editor.last_search_hit(), Some(offset(1)));
+    assert!(editor.highlighted_search_match().is_none());
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
         editor.step_search(9).unwrap(),
@@ -1822,15 +1827,9 @@ fn different_byte_search_respects_bounds_cancel_and_the_saved_pattern() {
     assert!(editor.start_different_byte_search().unwrap());
     assert_eq!(
         editor.step_search(9).unwrap(),
-        Some(SearchProgress::NotFound)
-    );
-    assert_eq!(editor.cursor(), offset(2));
-    editor.dispatch(Command::ClearBlock).unwrap();
-    assert!(editor.start_different_byte_search().unwrap());
-    assert_eq!(
-        editor.step_search(9).unwrap(),
         Some(SearchProgress::Found(offset(0)))
     );
+    assert_eq!(editor.block_selection().unwrap().range.offset, offset(1));
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
         editor.step_search(9).unwrap(),
@@ -1841,7 +1840,7 @@ fn different_byte_search_respects_bounds_cancel_and_the_saved_pattern() {
     assert!(editor.start_different_byte_search().unwrap());
     assert_eq!(
         editor.step_search(9).unwrap(),
-        Some(SearchProgress::NotFound)
+        Some(SearchProgress::DifferentByteMiss { boundary: None })
     );
     editor.reverse_search_direction();
     editor.dispatch(Command::Goto(offset(6))).unwrap();
@@ -1854,8 +1853,120 @@ fn different_byte_search_respects_bounds_cancel_and_the_saved_pattern() {
     assert!(!editor.document().is_dirty());
 
     let mut empty = Editor::new(memory(b""), true);
-    assert!(!empty.start_different_byte_search().unwrap());
+    assert!(empty.start_different_byte_search().unwrap());
+    assert_eq!(
+        empty.step_search(9).unwrap(),
+        Some(SearchProgress::DifferentByteMiss {
+            boundary: Some(offset(0))
+        })
+    );
     assert_eq!(empty.repeat_search(), SearchRepeat::NoQuery);
+}
+
+#[test]
+fn different_byte_forward_miss_selects_eof_and_keeps_the_captured_query() {
+    let fixture = b"AAAAAAAA";
+    let mut editor = Editor::new(memory(fixture), false);
+    let mut request = SearchRequest::bytes(b"A".to_vec()).unwrap();
+    request.scope = Some(offset(2)..offset(5));
+    editor.start_search(request);
+    assert_eq!(
+        editor.step_search(9).unwrap(),
+        Some(SearchProgress::Found(offset(2)))
+    );
+    assert!(editor.start_different_byte_search().unwrap());
+    assert!(editor.search_uses_block());
+    assert_eq!(
+        editor.step_search(9).unwrap(),
+        Some(SearchProgress::NotFound)
+    );
+    assert_eq!(editor.cursor(), offset(7));
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(9).unwrap(),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    assert_eq!(logical(editor.document_mut()), fixture);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn different_byte_zero_miss_keeps_cursor_history_and_captured_pattern() {
+    let source = b"A\0\0\0";
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        let mut editor = Editor::new(memory(source), false);
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+        let mut request = SearchRequest::bytes(vec![0]).unwrap();
+        request.scope = Some(offset(1)..offset(3));
+        editor.start_search(request);
+        assert_eq!(
+            editor.step_search(9).unwrap(),
+            Some(SearchProgress::Found(offset(1)))
+        );
+        let hit = editor.highlighted_search_match();
+        let history = editor.navigation_order();
+        editor.dispatch(Command::Goto(offset(2))).unwrap();
+        for accept in [false, true] {
+            assert!(editor.start_different_byte_search().unwrap());
+            assert_eq!(
+                editor.scan_search(9).unwrap(),
+                Some(SearchProgress::NotFound)
+            );
+            if accept {
+                assert_eq!(
+                    editor.accept_search_result().unwrap(),
+                    Some(SearchProgress::DifferentByteMiss {
+                        boundary: Some(offset(4))
+                    })
+                );
+            } else {
+                editor.cancel_search();
+                assert_eq!(editor.accept_search_result().unwrap(), None);
+            }
+            assert_eq!(editor.cursor(), offset(2));
+            assert_eq!(editor.highlighted_search_match(), hit);
+            assert_eq!(editor.navigation_order(), history);
+            assert!(editor.search_uses_block());
+        }
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(9).unwrap(),
+            Some(SearchProgress::Found(offset(2)))
+        );
+        assert_eq!(logical(editor.document_mut()), source);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn different_byte_search_backward_from_eof_skips_zero_bytes() {
+    for (fixture, hit) in [
+        (b"AB".as_slice(), Some(1)),
+        (b"A\0", Some(0)),
+        (b"\0\0", None),
+    ] {
+        let mut editor = Editor::new(memory(fixture), true);
+        editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+        editor.dispatch(Command::GotoTextEof).unwrap();
+        assert!(editor.start_different_byte_search().unwrap());
+        assert_eq!(
+            editor.step_search(9).unwrap(),
+            Some(SearchProgress::DifferentByteMiss {
+                boundary: Some(offset(2))
+            })
+        );
+        editor.reverse_search_direction();
+        assert!(editor.start_different_byte_search().unwrap());
+        assert_eq!(
+            editor.step_search(9).unwrap(),
+            Some(hit.map_or(
+                SearchProgress::DifferentByteMiss { boundary: None },
+                |hit| { SearchProgress::Found(offset(hit)) }
+            ))
+        );
+        assert_eq!(editor.cursor(), offset(hit.unwrap_or(2)));
+        assert!(!editor.document().is_dirty());
+    }
 }
 
 #[test]

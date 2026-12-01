@@ -213,7 +213,8 @@ function Assert-Unchanged {
     Assert-Bytes $Bytes
     if ([IO.File]::GetLastWriteTimeUtc($file) -ne $stamp) { throw 'Fixture timestamp changed.' }
 }
-function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null) {
+function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
+        [switch] $DefaultStartup) {
     $file = Join-Path $root $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     $stamp = [IO.File]::GetLastWriteTimeUtc($file)
@@ -223,7 +224,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     if (![PromptConsole]::Screen().Contains($primary)) { throw 'Unable to mark primary console.' }
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Binary
-    $start.Arguments = $Name
+    $start.Arguments = if ($DefaultStartup) { $Name } else { "--mode hex $Name" }
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
@@ -309,6 +310,9 @@ $shift = 16
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-prompts-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
+    Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
+        Expect-Screen 'LnFeed' 'PutBlk'
+    } -DefaultStartup
     if ($VtInputDirectory) {
         Exercise 'vt-paste.bin' ([byte[]](65,66,67)) {
             Send-Key F4; Send-Key F2
@@ -377,6 +381,33 @@ try {
         Send-Key Enter 13
     }
 
+    Exercise 'find-recall.bin' ([byte[]](33,65,45,65,66)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F7; Send-Key Tab 9; Send-Key A 65
+        Send-Key Enter 13
+        Expect-Screen '00000001' 'ASCII:'
+        Send-Key F7
+        Expect-Screen 'ASCII: A'
+        Expect-Screen 'Hex: 41'
+        Send-Key B 66
+        Expect-Screen 'ASCII: B' 'ASCII: AB'
+        Send-Key Escape 27
+        Send-Key F7 0 $shift
+        Expect-Screen '00000003' 'ASCII:'
+        Send-Key F7
+        Expect-Screen 'ASCII: A'
+        Send-Key Z 90
+        Send-Key Enter 13
+        Expect-Screen 'Target not found'
+        Send-Key Escape 27
+        Send-Key F7
+        Expect-Screen 'Hex: 5A'
+        Send-Key PageUp
+        Expect-Screen 'ASCII:' 'ASCII: Z'
+        Send-Key Escape 27
+        Assert-Unchanged
+    }
+
     Exercise 'catalog.bin' ([byte[]](65,66,67,68)) {
         # Include the border so the catalog's PgDn History hint cannot match.
         $historyCaption = ' History ' + [char]0x2550
@@ -418,6 +449,49 @@ try {
         Expect-Screen '00000002' 'Commands'
     }
 
+    Exercise 'display-base.bin' ([byte[]](0..127)) {
+        Send-Key F4; Send-Key F2
+        Send-Key F5; Send-Key D1 49; Send-Key D0 48; Send-Key Enter 13
+        Send-Key F5 0 $control
+        Expect-Screen ' Base '
+        Send-Key Multiply 42; Send-Key D9 57; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+
+        Send-Key F5; Send-Key D8 56; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000085'
+        Send-Key F5; Send-Key D9 57; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+        Send-Key F5; Send-Key Add 43; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+0000009A'
+        Send-Key F5; Send-Key OemMinus 45; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '+00000095'
+    }
+    Exercise 'hex-high.bin' ([byte[]](147,144,144)) {
+        Send-Key F4; Send-Key F2; Send-Key F3
+        Send-Key D5 53; Send-Key Backspace 8
+        Expect-Screen '53 90 90'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](83,144,144))
+    Exercise 'code-low.bin' ([byte[]](147,144,144)) {
+        Send-Key F4; Send-Key F3; Send-Key F3
+        Send-Key RightArrow
+        Send-Key D2 50
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](146,144,144))
+    Exercise 'code-tab.bin' ([byte[]](144,144,144)) {
+        Send-Key F4; Send-Key F3; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key U 21 $control
+        Send-Key I 105; Send-Key N 110; Send-Key T 116; Send-Key D3 51
+        Send-Key Enter 13; Send-Key Escape 27
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](204,144,144))
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'
@@ -464,9 +538,9 @@ try {
         Send-Key Enter 13
         Expect-Screen 'Last' '1251/Odd'
         Send-Key F8; Send-Key F4; Send-Key PageDown # F8, F4, PgDn
-        Expect-Screen 'History'
+        Expect-Screen 'No history exists'
         Send-Key Enter 13
-        Expect-Screen 'codepage:1251' 'History'
+        Expect-Screen 'codepage:1251' 'No history exists'
         Check-FieldHelp '[StringEdit]' 'codepage:1251'
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged

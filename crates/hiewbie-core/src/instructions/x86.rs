@@ -32,7 +32,8 @@ pub(super) fn decode(
         );
     }
     let mode = profile.mode;
-    let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile);
+    let mut scratch = [0; MAX_INSTRUCTION_BYTES];
+    let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile, &mut scratch);
     let decoded = decoder.decode();
     let length = decoded.len() + prefix.ignored;
     if decoded.is_invalid() || decoded.len() == 0 || length > bytes.len() {
@@ -56,7 +57,11 @@ pub(super) fn decode(
             None,
         );
     }
-    let direct_branch = near_branch(&decoded).map(|address| BranchTarget { address, mode });
+    let length = if decoded.mnemonic() == Mnemonic::Nop {
+        hiew::prefixed_nop_length(bytes, length, profile)
+    } else {
+        length
+    };
     let mut formatter = IntelFormatter::new();
     formatter.options_mut().set_hex_prefix("0x");
     formatter.options_mut().set_hex_suffix("");
@@ -72,34 +77,60 @@ pub(super) fn decode(
     let mut text = TextBuffer::new();
     let mut displayed = decoded;
     displayed.set_code(hiew::display_code(decoded.code(), profile));
+    if profile.hiew_x86 && displayed.has_lock_prefix() {
+        if prefix.display_only_lock || displayed.has_xacquire_prefix() {
+            displayed.set_has_xacquire_prefix(false);
+        }
+        if prefix.display_only_lock || displayed.has_xrelease_prefix() {
+            displayed.set_has_xrelease_prefix(false);
+        }
+    }
     formatter.format(&displayed, &mut text);
+    let (status, direct_branch) = if prefix.display_only_lock {
+        (DecodeStatus::InvalidEncoding, None)
+    } else {
+        (
+            DecodeStatus::Decoded,
+            near_branch(&decoded).map(|address| BranchTarget { address, mode }),
+        )
+    };
     let mut result = instruction(
         &bytes[..length],
         address,
         text.finish(),
-        DecodeStatus::Decoded,
+        status,
         direct_branch,
     );
-    result.address_operand = address_operand(&decoded);
+    if status == DecodeStatus::Decoded {
+        result.address_operand = address_operand(&decoded);
+    }
     let constants = decoder.get_constant_offsets(&decoded);
     result.x86_displacement_bytes = constants.displacement_size();
     result.x86_immediate_bytes = constants.immediate_size();
     result
 }
 
-fn decoder_at(
-    bytes: &[u8],
+fn decoder_at<'a>(
+    bytes: &'a [u8],
     address: u64,
     profile: InstructionProfile,
-) -> (Decoder<'_>, hiew::PrefixOverride) {
+    scratch: &'a mut [u8; MAX_INSTRUCTION_BYTES],
+) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
-    let prefix = hiew::memory_prefix(bytes, profile);
+    let (bytes, display_only_lock) = hiew::normalized_bytes(bytes, profile, scratch);
+    let mut prefix = hiew::memory_prefix(bytes, profile);
+    prefix.display_only_lock = display_only_lock;
+    let options = if display_only_lock {
+        DecoderOptions::NO_INVALID_CHECK
+    } else {
+        DecoderOptions::NONE
+    };
     // Keep the decoded next IP at the end of the full input encoding.
     let decoder = Decoder::with_ip(
         profile.mode.bitness(),
         &bytes[prefix.ignored..],
         address.wrapping_add(prefix.ignored as u64),
-        DecoderOptions::NONE,
+        options,
     );
     (decoder, prefix)
 }
@@ -197,6 +228,7 @@ pub(crate) fn scan_references(
     bytewise: bool,
 ) -> (usize, Option<usize>) {
     let mut start = 0;
+    let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     while start < limit {
         let Some(ip) = address.get().checked_add(start as u64) else {
             break;
@@ -205,7 +237,7 @@ pub(crate) fn scan_references(
             start += if bytewise { 1 } else { length };
             continue;
         }
-        let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile);
+        let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile, &mut scratch);
         let instruction = decoder.decode();
         let valid = !instruction.is_invalid();
         let next = start
@@ -216,6 +248,7 @@ pub(crate) fn scan_references(
             };
         if valid
             && prefix.rejection.is_none()
+            && !prefix.display_only_lock
             && (near_branch(&instruction) == Some(target)
                 || (mapped && has_data_reference(&instruction, target.get())))
         {

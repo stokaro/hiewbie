@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::{collections::VecDeque, fmt, sync::Arc};
 
 use crate::analysis::{Analysis, CodeWindow, Location, LocationKind, analysis_error};
 use crate::assembly::{self, AssemblyError};
@@ -121,6 +121,7 @@ pub enum Command {
     },
     RestoreByte,
     RestorePreviousByte,
+    RestorePreviousByteWithHighDigit(u8),
     Undo,
     Redo,
     ToggleBlock,
@@ -531,9 +532,15 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Return the displacement used in the current address presentation.
+    /// Virtual display hides a saved Base until file offsets are shown again.
     #[must_use]
-    pub const fn display_base(&self) -> DisplayBase {
-        self.display_base
+    pub fn display_base(&self) -> DisplayBase {
+        if self.show_file_offsets || self.executable().is_none() {
+            self.display_base
+        } else {
+            DisplayBase::default()
+        }
     }
 
     /// Whether the viewer is presenting file offsets for the interpreted image.
@@ -566,6 +573,19 @@ impl<S: ByteSource> Editor<S> {
             return (address, true);
         }
         (offset.get(), false)
+    }
+
+    /// Return the visible address and whether it is mapped. An active Base
+    /// projects physical positions into a signed display coordinate.
+    #[must_use]
+    pub fn presentation_address(&self, offset: FileOffset) -> (i128, bool) {
+        let base = self.display_base();
+        if base.delta() != 0 {
+            (base.apply(offset.get()), false)
+        } else {
+            let (address, mapped) = self.view_address(offset);
+            (i128::from(address), mapped)
+        }
     }
 
     fn refresh_flat_assembly(&mut self) -> Result<(), Error> {
@@ -693,6 +713,53 @@ impl<S: ByteSource> Editor<S> {
         self.decode_window(start, limit, true)
     }
 
+    /// Decode from a bounded x86 lookbehind and retain the requested rows
+    /// whose first byte precedes the cursor, including its containing row
+    /// when the cursor selects a later byte in that instruction.
+    pub fn code_context_origin(&mut self, preceding: usize) -> Result<Option<FileOffset>, Error> {
+        if preceding >= MAX_CODE_ROWS {
+            return Err(Error::LimitExceeded {
+                resource: "code viewport rows",
+                limit: MAX_CODE_ROWS,
+            });
+        }
+        self.refresh_analysis();
+        let Some(mode) = self.decode_context().mode.filter(|mode| mode.is_x86()) else {
+            return Ok(None);
+        };
+        let target = self.cursor;
+        if preceding == 0 {
+            return Ok(Some(target));
+        }
+        // x86 has no unambiguous reverse decoder. Start one maximum-width
+        // row earlier than the requested context and decode forward.
+        let lookbehind = (preceding + 1) * mode.max_instruction_len();
+        let mut start = target.get().saturating_sub(lookbehind as u64);
+        let mut offsets = VecDeque::with_capacity(preceding);
+        while start < target.get() {
+            let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
+            let rows = self.analysis.rows(
+                &mut self.document,
+                FileOffset::new(start),
+                limit,
+                true,
+                true,
+                Some(target),
+            )?;
+            let Some(last) = rows.last() else {
+                break;
+            };
+            start = last.offset.get() + last.instruction.length as u64;
+            for row in rows {
+                if offsets.len() == preceding {
+                    offsets.pop_front();
+                }
+                offsets.push_back(row.offset);
+            }
+        }
+        Ok(Some(offsets.front().copied().unwrap_or(target)))
+    }
+
     fn decode_window(
         &mut self,
         start: FileOffset,
@@ -700,12 +767,22 @@ impl<S: ByteSource> Editor<S> {
         group_padding: bool,
     ) -> Result<Vec<CodeRow>, Error> {
         let file_view = !self.is_editing();
-        let rows =
-            self.analysis
-                .rows(&mut self.document, start, limit, group_padding, file_view)?;
+        let rows = self.analysis.rows(
+            &mut self.document,
+            start,
+            limit,
+            group_padding,
+            file_view,
+            None,
+        )?;
+        let mut previous_row = None;
         let selected_row = rows.iter().find_map(|row| {
             let end = row.offset.get() + row.instruction.length as u64;
-            (row.offset <= self.cursor && self.cursor.get() < end).then_some((row.offset, end))
+            if row.offset <= self.cursor && self.cursor.get() < end {
+                return Some((row.offset, end));
+            }
+            previous_row = Some(row.offset);
+            None
         });
         self.analysis.numbered_window = Some(CodeWindow {
             start,
@@ -713,6 +790,7 @@ impl<S: ByteSource> Editor<S> {
             group_padding,
             generation: self.document.generation(),
             selected_row,
+            previous_row: selected_row.and(previous_row),
         });
         Ok(rows)
     }
@@ -785,6 +863,21 @@ impl<S: ByteSource> Editor<S> {
         Ok(Effect::None)
     }
 
+    /// Resolve an unsigned Goto prompt entry using the saved Base, even when
+    /// virtual addresses hide it. Dotted, segmented, and relative expressions
+    /// retain their explicit navigation domains.
+    pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
+        let expression = expression.trim();
+        let base = self.display_base;
+        if base.delta() == 0 || expression.starts_with(['.', '+', '-']) || expression.contains(':')
+        {
+            return self.goto_expression(expression);
+        }
+        let address = crate::offset::parse_number(expression)?;
+        let offset = base.file_offset(address)?;
+        self.dispatch(Command::GotoFileTarget(offset))
+    }
+
     #[must_use]
     pub fn last_search_hit(&self) -> Option<FileOffset> {
         self.last_search_match().map(|range| range.offset)
@@ -796,10 +889,16 @@ impl<S: ByteSource> Editor<S> {
         self.search.last_hit(self.document.generation())
     }
 
+    /// Most recent pattern range if the current view should highlight it.
+    #[must_use]
+    pub fn highlighted_search_match(&self) -> Option<FileRange> {
+        self.search.highlighted_hit(self.document.generation())
+    }
+
     pub fn start_search(&mut self, request: SearchRequest) {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
-        self.navigation.search_origin = Some(self.navigation_position());
+        self.navigation.different_byte_origin = None;
         self.search
             .start(request, self.cursor, self.document.generation());
     }
@@ -807,13 +906,9 @@ impl<S: ByteSource> Editor<S> {
     pub fn repeat_search(&mut self) -> SearchRepeat {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
-        let repeat =
-            self.search
-                .repeat(self.cursor, self.document.generation(), self.document.len());
-        if repeat == SearchRepeat::Started {
-            self.navigation.search_origin = Some(self.navigation_position());
-        }
-        repeat
+        self.navigation.different_byte_origin = None;
+        self.search
+            .repeat(self.cursor, self.document.generation(), self.document.len())
     }
 
     #[must_use]
@@ -821,30 +916,41 @@ impl<S: ByteSource> Editor<S> {
         self.search.direction()
     }
 
+    /// Whether the active or saved query uses marked block scope.
+    #[must_use]
+    pub fn search_uses_block(&self) -> bool {
+        self.search.uses_block()
+    }
+
+    /// Last reachable byte in the direction of an accepted miss for this revision.
+    #[must_use]
+    pub fn search_miss_boundary(&self) -> Option<FileOffset> {
+        self.search
+            .miss_boundary(self.document.generation(), self.document.len())
+    }
+
     pub fn reverse_search_direction(&mut self) -> SearchDirection {
         self.search.reverse(self.cursor, self.document.generation())
     }
 
-    /// Scan for a byte different from the one under the cursor without
-    /// replacing the last explicit pattern or its repeat point.
+    /// Scan the file for a byte different from the one under the cursor.
+    /// Other preserves the last explicit pattern, its scope, and its repeat point.
     pub fn start_different_byte_search(&mut self) -> Result<bool, Error> {
         if self.is_editing() {
             return Err(analysis_error("Finish the edit transaction first"));
         }
-        let scope = self
-            .block_selection()
-            .filter(|block| !block.is_marking)
-            .map(|block| block.range.end().map(|end| block.range.offset..end))
-            .transpose()
-            .map_err(analysis_error)?;
+        let direction = self.search_direction();
+        let len = self.document.len();
         let mut byte = [0];
-        if self.document.read_at(self.cursor, &mut byte)? != 1 {
+        // The blank cell at EOF is treated as zero in either direction.
+        if self.cursor.get() != len && self.document.read_at(self.cursor, &mut byte)? != 1 {
             return Ok(false);
         }
         let mut request = SearchRequest::different_byte(byte[0]);
-        request.direction = self.search_direction();
-        request.scope = scope;
+        request.direction = direction;
+        let origin = self.navigation_position();
         self.start_search(request);
+        self.navigation.different_byte_origin = Some(origin);
         Ok(true)
     }
 
@@ -863,7 +969,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn cancel_search(&mut self) {
-        self.navigation.search_origin = None;
+        self.navigation.different_byte_origin = None;
         self.search.cancel();
         self.references.cancel();
     }
@@ -915,7 +1021,9 @@ impl<S: ByteSource> Editor<S> {
                 .inspect_err(|_| self.references.cancel())?;
             match progress {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
-                SearchProgress::Found(_) | SearchProgress::NotFound => {
+                SearchProgress::Found(_)
+                | SearchProgress::NotFound
+                | SearchProgress::DifferentByteMiss { .. } => {
                     let revision = self
                         .document
                         .revision()
@@ -925,11 +1033,7 @@ impl<S: ByteSource> Editor<S> {
             }
             return Ok(Some(progress));
         }
-        self.search
-            .scan(&mut self.document, budget)
-            .inspect_err(|_| {
-                self.navigation.search_origin = None;
-            })
+        self.search.scan(&mut self.document, budget)
     }
 
     /// Publish the completed scan on its unchanged document and interpretation.
@@ -957,11 +1061,38 @@ impl<S: ByteSource> Editor<S> {
         }
         let progress = self.search.accept(&self.document);
         if !matches!(progress, Ok(None)) {
-            let origin = self.navigation.search_origin.take();
-            if let Ok(Some(SearchProgress::Found(offset))) = progress {
-                self.dispatch(Command::Goto(offset))?;
-                if let Some(origin) = origin {
-                    self.remember_navigation(origin);
+            let different_byte_origin = self.navigation.different_byte_origin.take();
+            let target = match progress {
+                Ok(Some(SearchProgress::Found(offset))) => Some(offset),
+                Ok(Some(SearchProgress::NotFound)) if different_byte_origin.is_some() => {
+                    let len = self.document.len();
+                    if self.mode == ViewMode::Text {
+                        Some(FileOffset::new(len))
+                    } else {
+                        len.checked_sub(1).map(FileOffset::new)
+                    }
+                }
+                _ => None,
+            };
+            if let Some(offset) = target {
+                let goto = if self.mode == ViewMode::Text && offset.get() == self.document.len() {
+                    Command::GotoTextEof
+                } else {
+                    Command::Goto(offset)
+                };
+                self.dispatch(goto)?;
+                if let Some(origin) = different_byte_origin {
+                    if self.mode == ViewMode::Hex
+                        && matches!(progress, Ok(Some(SearchProgress::NotFound)))
+                    {
+                        // The adapter centers the endpoint even if the cursor is already there.
+                        self.remember_navigation_origin(origin);
+                    } else {
+                        self.remember_navigation(origin);
+                    }
+                } else if !self.is_editing() && self.document.generation() != u64::MAX {
+                    self.navigation
+                        .remember_search_hit(self.navigation_position());
                 }
             }
         }
@@ -1290,6 +1421,15 @@ impl<S: ByteSource> Editor<S> {
                     self.cursor = offset;
                 }
             }
+            Command::RestorePreviousByteWithHighDigit(digit) => {
+                self.require_editing()?;
+                if self.mode != ViewMode::Hex || self.insert_mode || digit > 0x0f {
+                    return Err(analysis_error("a high hex digit requires Hex overwrite"));
+                }
+                self.document
+                    .retain_high_digit_and_restore_previous(self.cursor, digit)?;
+                self.cursor = FileOffset::new(self.cursor.get().saturating_sub(1));
+            }
             Command::Undo | Command::Redo => {
                 self.require_editing()?;
                 let layout_changed = self
@@ -1522,11 +1662,12 @@ impl<S: ByteSource> Editor<S> {
                 let offset = self.last_search_hit().ok_or_else(|| {
                     analysis_error("no match recorded for the current document bytes")
                 })?;
+                self.search.show_match_highlight();
                 return self.dispatch(Command::Goto(offset));
             }
             Command::SelectSlice(index) => {
                 self.cursor = self.analysis.select_slice(&mut self.document, index)?;
-                self.navigation.clear();
+                self.clear_navigation_history();
             }
             Command::GotoStructure(selection) | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
@@ -1624,13 +1765,8 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::OpenDisplayBase => return Ok(Effect::OpenDisplayBase),
             Command::SetDisplayBase(request) => {
-                let current = if matches!(request, DisplayBaseRequest::CurrentAt(_)) {
-                    self.refresh_analysis();
-                    self.view_address(self.cursor).0
-                } else {
-                    0
-                };
-                self.display_base = request.resolve(current);
+                self.display_base = request.resolve(self.cursor.get());
+                self.show_file_offsets = true;
             }
             Command::ToggleFileOffsets => {
                 if self.is_editing() || self.mode == ViewMode::Text {
@@ -1967,9 +2103,7 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(resume, target)?;
         self.refresh_analysis();
         let scan = self.prepare_reference_scan(resume, target)?;
-        self.search.cancel();
-        self.navigation.search_origin = None;
-        self.references.cancel();
+        self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
@@ -1982,7 +2116,15 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
-        let order = self.navigation.next_order();
+        let order = match kind {
+            LocationKind::ReferenceHit => self.navigation.next_order(),
+            LocationKind::Branch => self.navigation.remember(self.navigation_position()),
+            LocationKind::DataOperand { top } => {
+                let mut position = self.navigation_position();
+                position.viewport.top = top;
+                self.navigation.remember(position)
+            }
+        };
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
@@ -1997,13 +2139,21 @@ impl<S: ByteSource> Editor<S> {
     /// Update the adapter's logical viewport at the current cursor. It will be
     /// captured with the origin of a jump or search.
     pub fn set_navigation_viewport(&mut self, viewport: BookmarkViewport) {
-        self.navigation.viewport = Some((self.mode, self.cursor, viewport));
+        self.navigation
+            .set_viewport(self.mode, self.cursor, viewport);
     }
 
     /// Capture the ordering position of an adapter's local return target.
     #[must_use]
     pub fn navigation_order(&self) -> u64 {
         self.navigation.order()
+    }
+
+    /// Begin a navigation history at the current position. Use after applying
+    /// an initial position or selecting a different executable image.
+    pub fn clear_navigation_history(&mut self) {
+        self.navigation.clear();
+        self.analysis.history.clear();
     }
 
     /// Return through a newer core navigation before restoring local state.
@@ -2013,7 +2163,7 @@ impl<S: ByteSource> Editor<S> {
         order: u64,
         local_references_through: u64,
     ) -> Result<Option<Effect>, Error> {
-        let effect = self.pop_navigation_return(order, local_references_through)?;
+        let effect = self.navigate_back(false, order, local_references_through)?;
         if effect.is_some()
             && let Some(recording) = &mut self.recording
         {
@@ -2040,7 +2190,6 @@ impl<S: ByteSource> Editor<S> {
             mode: self.mode,
             viewport,
             interpretation: self.analysis.interpretation,
-            show_file_offsets: self.show_file_offsets,
             symbol_mode: self
                 .analysis
                 .symbol_mode
@@ -2051,23 +2200,30 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_navigation(&mut self, origin: NavigationPosition) {
+        if origin.offset != self.cursor
+            || origin.mode != self.mode
+            || origin.symbol_mode != self.analysis.symbol_mode
+        {
+            self.remember_navigation_origin(origin);
+        }
+    }
+
+    fn remember_navigation_origin(&mut self, origin: NavigationPosition) {
         if !self.is_editing()
             && origin.generation != u64::MAX
             && origin.generation == self.document.generation()
-            && (origin.offset != self.cursor
-                || origin.mode != self.mode
-                || origin.symbol_mode != self.analysis.symbol_mode)
         {
             self.navigation.remember(origin);
         }
     }
 
     fn return_navigation(&mut self) -> Result<Effect, Error> {
-        Ok(self.pop_navigation_return(0, 0)?.unwrap_or(Effect::None))
+        Ok(self.navigate_back(true, 0, 0)?.unwrap_or(Effect::None))
     }
 
-    fn pop_navigation_return(
+    fn navigate_back(
         &mut self,
+        wrap: bool,
         order: u64,
         local_references_through: u64,
     ) -> Result<Option<Effect>, Error> {
@@ -2076,48 +2232,23 @@ impl<S: ByteSource> Editor<S> {
         }
         let generation = self.document.generation();
         let current = |saved| generation != u64::MAX && saved == generation;
-        while self
-            .navigation
-            .returns
-            .back()
-            .is_some_and(|(_, origin)| !current(origin.generation))
-        {
-            self.navigation.returns.pop_back();
-        }
-        let index = self.navigation.returns.iter().rposition(|(saved, origin)| {
-            *saved > order
+        let position = self.navigation.next_return(wrap, |saved, origin| {
+            saved > order
                 && current(origin.generation)
                 && (self.mode != ViewMode::Code || !origin.hex_reference)
         });
-        let jump_order = index.map(|index| self.navigation.returns[index].0);
-        let branch = self
-            .analysis
-            .history
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, location)| {
-                !matches!(location.kind, LocationKind::ReferenceHit)
-                    || location.order > local_references_through
-            });
-        if let Some((index, location)) = branch
-            && location.order > order
-            && (self.mode == ViewMode::Code
-                || (self.mode == ViewMode::Hex
-                    && matches!(location.kind, LocationKind::DataOperand { .. })))
-            // Branch origins remain usable as physical coordinates. Reference
-            // hits describe decoded bytes and expire when those bytes change.
-            && (current(location.generation) || !matches!(location.kind, LocationKind::ReferenceHit))
-            && location.interpretation.slice == self.analysis.interpretation.slice
-            && jump_order.is_none_or(|order| location.order > order)
+        if self.mode == ViewMode::Code
+            && let Some(index) = self.analysis.history.iter().rposition(|location| {
+                matches!(location.kind, LocationKind::ReferenceHit)
+                    && location.order > order.max(local_references_through)
+                    && current(location.generation)
+                    && location.interpretation.slice == self.analysis.interpretation.slice
+            })
+            && position.is_none_or(|(saved, _)| self.analysis.history[index].order > saved)
         {
-            if index + 1 == self.analysis.history.len() {
-                return self.return_code().map(Some);
-            }
             return self.restore_code_location(index).map(Some);
         }
-        let Some((_, origin)) = index.and_then(|index| self.navigation.returns.remove(index))
-        else {
+        let Some((saved, origin)) = position else {
             return Ok(None);
         };
         if self.analysis.interpretation == origin.interpretation {
@@ -2128,10 +2259,10 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         self.analysis.symbol_mode = origin.symbol_mode;
-        self.show_file_offsets = origin.show_file_offsets;
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
+        self.navigation.visited(saved);
         Ok(Some(Effect::RestoreNavigation(origin.viewport)))
     }
 
@@ -2196,6 +2327,13 @@ impl<S: ByteSource> Editor<S> {
             && start <= self.cursor
             && self.cursor.get() < end
         {
+            if count == -1
+                && let Some(previous) = window.and_then(|value| value.previous_row)
+            {
+                self.analysis.walk.clear();
+                self.cursor = previous;
+                return Ok(());
+            }
             self.cursor = start;
         }
         let file_view = !self.is_editing();
@@ -2207,6 +2345,7 @@ impl<S: ByteSource> Editor<S> {
                     1,
                     window.is_some(),
                     file_view,
+                    None,
                 )?;
                 let Some(row) = rows.first() else {
                     break;

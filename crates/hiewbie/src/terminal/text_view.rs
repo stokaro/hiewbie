@@ -18,10 +18,12 @@ use super::modal_keys::{self, Binding};
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
+use crate::startup::InitialPosition;
 
 const LINE_COLUMNS: usize = 512;
 const COLUMN_SHIFT: usize = 20;
 const TAB_STOP: usize = 8;
+const BACKWARD_TAB_COLUMNS: usize = 5;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
@@ -607,6 +609,77 @@ impl TextLayout<'_> {
         self.consume(bytes, offset, |_, _, _| {}).bytes()
     }
 
+    fn goto_context<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        target: u64,
+        preceding_rows: Option<usize>,
+    ) -> Result<u64, Error> {
+        if target == 0 {
+            return Ok(target);
+        }
+        let context_bytes = if preceding_rows.is_none() {
+            if self.options.wrap {
+                self.columns
+            } else {
+                LINE_COLUMNS
+            }
+        } else {
+            self.row_bytes()
+        };
+        let lookback = target.min(context_bytes as u64) as usize;
+        let start = target - lookback as u64;
+        let mut sample = vec![0; lookback + ROW_LOOKAHEAD];
+        let size = document.read_at(FileOffset::new(start), &mut sample)?;
+        let sample = &sample[..size];
+        // Complete a delimiter when the target is on one of its bytes.
+        let target = (lookback.saturating_sub(ROW_LOOKAHEAD - 1)..=lookback)
+            .find_map(|index| {
+                let ending = self.line_ending(sample.get(index..)?, start + index as u64);
+                let end = index + ending;
+                (ending != 0 && end > lookback).then_some(end)
+            })
+            .unwrap_or(lookback);
+        // A target inside the first display row needs one more backward step
+        // to keep the same amount of context as a target at the row's start.
+        let line = (0..target).rev().find_map(|index| {
+            let ending = self.line_ending(sample.get(index..target)?, start + index as u64);
+            (ending != 0).then_some(index + ending)
+        });
+        let line = line.or_else(|| (start == 0).then_some(0));
+        let rows = preceding_rows.unwrap_or(0);
+        if rows == 0 {
+            return Ok(start + line.unwrap_or(target) as u64);
+        }
+        let inside_first_row = line.filter(|&line| line < target).is_some_and(|line| {
+            let Some(prefix) = sample.get(line..target) else {
+                return false;
+            };
+            let narrow = match self.decoder {
+                TextDecoder::Utf16(_) => false,
+                TextDecoder::Utf8 => prefix.is_ascii(),
+                _ => true,
+            };
+            if narrow {
+                let tabs = prefix
+                    .iter()
+                    .filter(|&&byte| self.options.tabs && byte == b'\t')
+                    .count();
+                prefix.len() + tabs * (BACKWARD_TAB_COLUMNS - 1) < self.columns
+            } else {
+                prefix.len()
+                    < self
+                        .consume(&sample[line..], start + line as u64, |_, _, _| {})
+                        .content_bytes
+            }
+        });
+        self.move_backward(
+            document,
+            start + target as u64,
+            rows + usize::from(inside_first_row),
+        )
+    }
+
     fn move_forward<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -652,21 +725,52 @@ impl TextLayout<'_> {
         if matches!(self.decoder, TextDecoder::Utf16(_)) {
             return None;
         }
+        let preceding_delimiter = |at: usize| {
+            (at.saturating_sub(2)..at)
+                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
+        };
         for _ in 0..count {
             if at == 0 {
                 break;
             }
             // Skip the preceding row's delimiter before measuring its content.
             // Check two bytes first so Auto treats CRLF as one delimiter.
-            let end = (at.saturating_sub(2)..at)
-                .find(|&index| self.line_ending(&bytes[index..at], 0) == at - index)
-                .unwrap_or(at);
+            let end = preceding_delimiter(at).unwrap_or(at);
             let from = end.saturating_sub(self.columns);
             let tail = &bytes[from..end];
-            if (self.decoder.is_unicode() && !tail.is_ascii())
-                || (self.options.tabs && tail.contains(&b'\t'))
-            {
+            if self.decoder.is_unicode() && !tail.is_ascii() {
                 return None;
+            }
+            if self.options.tabs && tail.contains(&b'\t') {
+                // HIEW's backward row scan counts five columns per tab.
+                // Forward rendering still expands to the next tab stop.
+                let mut columns = 0;
+                for index in (from..end).rev() {
+                    let ending = self.line_ending(&bytes[index..end], 0);
+                    if ending != 0 {
+                        at = index + ending;
+                        break;
+                    }
+                    columns += if bytes[index] == b'\t' {
+                        BACKWARD_TAB_COLUMNS
+                    } else {
+                        1
+                    };
+                    at = index;
+                    if columns >= self.columns {
+                        // When this tab crosses the margin, HIEW includes
+                        // one more byte from the same physical line.
+                        if columns > self.columns
+                            && index > 0
+                            && (!self.decoder.is_unicode() || bytes[index - 1].is_ascii())
+                            && preceding_delimiter(index).is_none()
+                        {
+                            at -= 1;
+                        }
+                        break;
+                    }
+                }
+                continue;
             }
             at = (from.saturating_sub(1)..end)
                 .rev()
@@ -790,6 +894,41 @@ impl<S: ByteSource> Ui<S> {
         self.prepare_text_options();
     }
 
+    pub(super) fn apply_text_startup(&mut self, position: &InitialPosition, area: Rect) {
+        self.prepare_text(area);
+        match position {
+            InitialPosition::TextEnd => {
+                self.text_end();
+            }
+            InitialPosition::TextOffset(_) => self.align_text_entry(self.editor.cursor()),
+            _ => {}
+        }
+    }
+
+    pub(super) fn align_text_entry(&mut self, entry: FileOffset) {
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let document = self.editor.document_mut();
+        let result = layout
+            .goto_context(document, entry.get(), None)
+            .and_then(|origin| {
+                if origin == self.editor.cursor().get() {
+                    return Ok(());
+                }
+                let position = if origin != 0 && origin == self.editor.document().len() {
+                    Command::GotoTextEof
+                } else {
+                    Command::Goto(FileOffset::new(origin))
+                };
+                self.editor.dispatch(position).map(|_| ())
+            });
+        self.text.placed = None;
+        match result {
+            Ok(_) => self.mode_viewports.set_text_entry(entry),
+            Err(error) => self.notice_view_error(format!("Cannot read Text line: {error}")),
+        }
+    }
+
     pub(super) fn restore_text_viewport(&mut self, viewport: TextViewport) {
         let mut options = self.text_options();
         options.line_feed_override = viewport.line_feed_override;
@@ -898,9 +1037,11 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Left if options.wrap => return self.dispatch(Command::Move(1)),
             KeyCode::Right if options.wrap => return self.dispatch(Command::Move(-1)),
             KeyCode::Left => {
+                self.mode_viewports.forget_text_entry();
                 self.text.horizontal = self.text.horizontal.saturating_sub(COLUMN_SHIFT);
             }
             KeyCode::Right => {
+                self.mode_viewports.forget_text_entry();
                 self.text.horizontal =
                     (self.text.horizontal + COLUMN_SHIFT).min(self.text.last_column());
             }
@@ -910,6 +1051,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn toggle_text_wrap(&mut self) -> UiAction {
+        self.mode_viewports.forget_text_entry();
         let mut options = self.text_options();
         options.wrap = !options.wrap;
         self.text.horizontal = 0;
@@ -928,6 +1070,12 @@ impl<S: ByteSource> Ui<S> {
         let options = self.text_options();
         let last_column = self.text.last_column();
         let column = &mut self.text.horizontal;
+        if matches!(
+            code,
+            KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End
+        ) {
+            self.mode_viewports.forget_text_entry();
+        }
         match code {
             KeyCode::F(3) => {}
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
@@ -1015,7 +1163,26 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn place_text_goto(&mut self, target: FileOffset) {
+        self.mode_viewports.forget_text_entry();
+        self.place_text_context(target, self.visible_rows / 2);
+    }
+
+    fn place_text_context(&mut self, target: FileOffset, rows: usize) {
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        match layout.goto_context(self.editor.document_mut(), target.get(), Some(rows)) {
+            Ok(top) if top != target.get() => {
+                self.dispatch(Command::Goto(FileOffset::new(top)));
+            }
+            Ok(_) => {}
+            Err(error) => self.notice_view_error(format!("Cannot read Goto context: {error}")),
+        }
+        self.text.placed = None;
+    }
+
     pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {
+        self.mode_viewports.forget_text_entry();
         let cursor = hit.get();
         let top = if self.text.rendered.contains(&cursor) {
             self.text.rendered.start
@@ -1063,7 +1230,7 @@ impl<S: ByteSource> Ui<S> {
         let scroll = self.text.horizontal().unwrap_or(0);
         let right = scroll + usize::from(body.width.saturating_sub(1));
         let marked = self.editor.block_selection().map(|block| block.range);
-        let search_match = self.editor.last_search_match();
+        let search_match = self.editor.highlighted_search_match();
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = top;
         let mut last_row_start = top;

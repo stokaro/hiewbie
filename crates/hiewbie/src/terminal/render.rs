@@ -1,5 +1,5 @@
 use hiewbie::file::PublicationPhase;
-use hiewbie_core::formats::FileRange;
+use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::{
     ByteSource, FileOffset, MAX_CODE_ROWS, MAX_READ_BYTES, SearchDirection, ViewMode,
 };
@@ -10,19 +10,19 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
 use super::calculator::render_calculator;
-use super::hex_view::BYTE_BODY;
+use super::hex_view::{BYTE_BODY, wide_display_address};
 use super::modal_keys::{self, Bar};
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
-    Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, Ui, escaped_text,
-    printable,
+    Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, SaveFeedback, Ui,
+    escaped_text, printable,
 };
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);
 pub(super) const SELECTED: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
-pub(super) const MARK: Style = Style::new().fg(Color::Yellow).bg(Color::Magenta);
+pub(super) const MARK: Style = Style::new().fg(Color::LightYellow).bg(Color::Magenta);
 pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
@@ -35,23 +35,25 @@ pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 /// Redraw the write phase without reading from the active document.
 pub(super) fn render_finishing_write(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     write: FileWrite,
     phase: PublicationPhase,
 ) {
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_finishing_dialog(frame, area, write, phase);
 }
 
 pub(super) fn render_staging(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     progress: super::staging::Progress,
     canceled: bool,
 ) {
     use super::staging::Progress;
 
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     let (title, cancel_status) = match progress {
         Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
         Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
@@ -105,6 +107,7 @@ pub(super) enum FilePreparation {
 
 pub(super) fn render_file_preparation(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     preparation: FilePreparation,
     canceled: bool,
 ) {
@@ -153,7 +156,7 @@ pub(super) fn render_file_preparation(
         [work, "Esc cancels"]
     };
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_write_notice(
         frame,
         area,
@@ -162,10 +165,23 @@ pub(super) fn render_file_preparation(
     );
 }
 
-pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
+pub(super) fn render_syncing_checkpoint(
+    frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
+    canceled: bool,
+) {
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_checkpoint_sync_dialog(frame, area, canceled);
+}
+
+fn render_write_background(frame: &mut Frame<'_>, feedback: Option<&SaveFeedback>) {
+    let area = frame.area();
+    if let Some(feedback) = feedback.filter(|feedback| feedback.background.area == area) {
+        frame.buffer_mut().clone_from(&feedback.background);
+    } else {
+        frame.render_widget(Block::default().style(BYTE_BODY), area);
+    }
 }
 
 fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bool) {
@@ -280,8 +296,10 @@ fn render_processing(frame: &mut Frame<'_>, area: Rect) {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
+        self.viewport_area = frame.area();
         self.mouse_map.begin(Rect::default());
         self.render_document(frame);
+        self.capture_navigation_viewport();
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
@@ -356,10 +374,21 @@ impl<S: ByteSource> Ui<S> {
         let title = row(area, 0);
         let reference_miss = matches!(self.dialog, Some(Dialog::ReferenceMiss));
         let reference_scan = self.editor.is_searching_references() || reference_miss;
-        let show_progress = self.editor.is_searching() || reference_scan;
+        let boundary = match self.dialog {
+            Some(Dialog::SearchMiss(boundary)) => boundary,
+            _ => None,
+        };
+        let other_boundary = match self.dialog {
+            Some(Dialog::OtherMiss(boundary)) => boundary.map(FileOffset::get),
+            _ => None,
+        };
+        let show_progress = self.editor.is_searching() || reference_scan || boundary.is_some();
+        let next = boundary
+            .or(self.scan_position)
+            .unwrap_or(self.editor.cursor())
+            .get();
         if hex || text {
-            let scan =
-                show_progress.then(|| self.scan_position.unwrap_or(self.editor.cursor()).get());
+            let scan = show_progress.then_some(next).or(other_boundary);
             if hex {
                 self.render_hex_title(frame, title, scan);
             } else {
@@ -368,11 +397,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if show_progress {
             let width = (area.width / 3).min(18);
-            let next = self.scan_position.unwrap_or(self.editor.cursor()).get();
             let address = format!("{next:08X}│");
             let address_width = (address.chars().count() as u16).min(area.width - width);
             let title_width = area.width - width - address_width;
-            if code && reference_scan {
+            if code {
                 self.render_code_title(frame, title, Some(next));
             } else if !hex && !text {
                 frame.render_widget(
@@ -387,6 +415,11 @@ impl<S: ByteSource> Ui<S> {
             let len = self.editor.document().len().max(1);
             let filled = if reference_miss {
                 usize::from(width)
+            } else if boundary.is_some() {
+                match self.editor.search_direction() {
+                    SearchDirection::Forward => usize::from(width),
+                    SearchDirection::Backward => 0,
+                }
             } else {
                 (u128::from(next.min(len)) * u128::from(width) / u128::from(len)) as usize
             };
@@ -400,7 +433,7 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(area.right() - width, area.y, width, 1),
             );
         } else if self.editor.mode() == ViewMode::Code {
-            self.render_code_title(frame, title, None);
+            self.render_code_title(frame, title, other_boundary);
         } else if !hex && !text {
             frame.render_widget(Paragraph::new(header).style(HEADER), title);
         }
@@ -625,7 +658,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Base(base)) = &mut self.dialog {
-            base.render(frame, area, &self.base_presets);
+            let cursor = self.editor.cursor();
+            let wide = self
+                .editor
+                .executable()
+                .is_some_and(|image| image.format == BinaryFormat::Pe64)
+                || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+                || wide_display_address(self.editor.presentation_address(cursor).0);
+            base.render(frame, area, &self.base_presets, wide);
             return;
         }
         match self.dialog.as_ref() {
@@ -701,6 +741,8 @@ impl<S: ByteSource> Ui<S> {
                 &self.fill_history,
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
+            Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
+            Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => {
                 input.render(frame, area, &self.integer_value_histories)
@@ -795,6 +837,34 @@ impl<S: ByteSource> Ui<S> {
             Paragraph::new(self.message.as_str()).style(BASE.fg(Color::Yellow)),
             message,
         );
+    }
+
+    pub(super) fn apply_startup_viewport(
+        &mut self,
+        position: &crate::startup::InitialPosition,
+        area: Rect,
+    ) {
+        use crate::startup::InitialPosition;
+
+        self.viewport_area = area;
+        match (self.editor.mode(), position) {
+            (ViewMode::Text, InitialPosition::TextEnd | InitialPosition::TextOffset(_)) => {
+                self.apply_text_startup(position, area);
+            }
+            (ViewMode::Code, InitialPosition::End) => {
+                self.update_viewport(area);
+                self.place_code_context(self.visible_rows - 1);
+            }
+            (ViewMode::Hex, InitialPosition::Offset(_)) => {
+                // If the initial page had to scroll, open on the target row.
+                self.update_viewport(area);
+                if self.top != 0 {
+                    let stride = self.bytes_per_row as u64;
+                    self.top = self.editor.cursor().get() / stride * stride;
+                }
+            }
+            _ => {}
+        }
     }
 
     fn update_viewport(&mut self, area: Rect) {
@@ -1079,13 +1149,25 @@ impl<S: ByteSource> Ui<S> {
                         self.editor.last_search_hit().is_some(),
                         self.search_assembly_available(),
                     );
-                    modal_keys::render(frame, area, &bindings, Bar::TwelveSlots);
+                    let style = if search.is_legacy_unicode() {
+                        Bar::WideWithGrayInactive
+                    } else {
+                        Bar::TwelveSlots
+                    };
+                    modal_keys::render(frame, area, &bindings, style);
                 } else {
                     render_function_slots(frame, area, &[""; 12], &[]);
                 }
                 return;
             }
             _ => {}
+        }
+        if matches!(
+            self.dialog,
+            Some(Dialog::SearchMiss(_) | Dialog::OtherMiss(_))
+        ) {
+            render_function_slot_colors(frame, area, &[""; 10], &[], true, None);
+            return;
         }
         let labels = if self.editor.is_searching()
             || self.editor.block_fill_position().is_some()
@@ -1357,6 +1439,24 @@ pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     )
 }
 
+pub(super) fn lower_center_dialog_with_dimmed_shadow(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    style: Style,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        5,
+        Line::default(),
+        style,
+        DialogFrame::LowerCenterDimShadow,
+    )
+    .content
+}
+
 pub(super) fn dialog_surface_with_bottom_title<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1375,6 +1475,23 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
         DialogFrame::BottomTitle,
     )
     .content
+}
+
+pub(super) fn file_prompt_surface(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    footer: Line<'_>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        5,
+        footer,
+        PANEL,
+        DialogFrame::FilePrompt,
+    )
 }
 
 pub(super) fn byte_chart_surface<'a>(
@@ -1420,8 +1537,10 @@ pub(super) fn text_table_surface<'a>(
 enum DialogFrame<'a> {
     Default,
     LowerCenter,
-    Base,
+    LowerCenterCyanShadow,
+    LowerCenterDimShadow,
     BottomTitle,
+    FilePrompt,
     WithoutClose,
     TintedShadow,
     TextTable,
@@ -1455,7 +1574,7 @@ pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> Dia
         12,
         Line::from(" Base ").centered(),
         HEADER,
-        DialogFrame::Base,
+        DialogFrame::LowerCenterCyanShadow,
     )
 }
 
@@ -1471,8 +1590,12 @@ fn draw_dialog<'a>(
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let mut surface = popup(area, width, height.min(available.height));
     // The mode and Search frames use the middle screen row as their anchor.
-    if matches!(frame_style, DialogFrame::LowerCenter | DialogFrame::Base)
-        && !(area.height - surface.height).is_multiple_of(2)
+    if matches!(
+        frame_style,
+        DialogFrame::LowerCenter
+            | DialogFrame::LowerCenterCyanShadow
+            | DialogFrame::LowerCenterDimShadow
+    ) && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
         surface.y += 1;
@@ -1497,17 +1620,44 @@ fn draw_dialog_at<'a>(
     .intersection(available);
     if !matches!(
         frame_style,
-        DialogFrame::TintedShadow | DialogFrame::TextTable | DialogFrame::ByteChart(_)
+        DialogFrame::TintedShadow
+            | DialogFrame::TextTable
+            | DialogFrame::ByteChart(_)
+            | DialogFrame::FilePrompt
+            | DialogFrame::LowerCenterCyanShadow
+            | DialogFrame::LowerCenterDimShadow
     ) {
         frame.render_widget(Clear, shadow);
     }
     let shadow_style = Style::new().bg(Color::Black);
-    let shadow_style = if matches!(frame_style, DialogFrame::TextTable | DialogFrame::Base) {
+    let shadow_style = if matches!(
+        frame_style,
+        DialogFrame::TextTable | DialogFrame::LowerCenterCyanShadow | DialogFrame::FilePrompt
+    ) {
         shadow_style.fg(Color::Cyan)
     } else {
         shadow_style
     };
     frame.render_widget(Block::default().style(shadow_style), shadow);
+    if matches!(frame_style, DialogFrame::LowerCenterDimShadow) {
+        let buffer = frame.buffer_mut();
+        for y in shadow.y..shadow.bottom() {
+            for x in shadow.x..shadow.right() {
+                let cell = &mut buffer[(x, y)];
+                cell.fg = match cell.fg {
+                    Color::DarkGray => Color::Black,
+                    Color::LightBlue => Color::Blue,
+                    Color::LightGreen => Color::Green,
+                    Color::LightCyan => Color::Cyan,
+                    Color::LightRed => Color::Red,
+                    Color::LightMagenta => Color::Magenta,
+                    Color::LightYellow => Color::Yellow,
+                    Color::White => Color::Gray,
+                    color => color,
+                };
+            }
+        }
+    }
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
     let close = if !matches!(frame_style, DialogFrame::WithoutClose)
@@ -1532,7 +1682,8 @@ fn draw_dialog_at<'a>(
                     DialogFrame::TintedShadow
                         | DialogFrame::TextTable
                         | DialogFrame::LowerCenter
-                        | DialogFrame::Base
+                        | DialogFrame::LowerCenterCyanShadow
+                        | DialogFrame::LowerCenterDimShadow
                 ))
         {
             2
@@ -1546,7 +1697,7 @@ fn draw_dialog_at<'a>(
         .border_type(BorderType::Double)
         .style(style);
     let border = match frame_style {
-        DialogFrame::BottomTitle => border.title_bottom(title),
+        DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
         DialogFrame::ByteChart(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };
@@ -1706,12 +1857,26 @@ pub(super) fn render_edit_field(
 }
 
 pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &str) {
-    let content = dialog_surface(frame, area, 48, 5, "", ERROR_PANEL);
+    render_compact_alert(frame, area, message);
+}
+
+pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    let surface = draw_dialog(
+        frame,
+        area,
+        48,
+        5,
+        Line::default(),
+        ERROR_PANEL,
+        DialogFrame::LowerCenterDimShadow,
+    );
+    let content = surface.content;
     let offset = content.height.saturating_sub(1) / 2;
     frame.render_widget(
         Paragraph::new(message).centered().style(ERROR_PANEL),
         row(content, offset),
     );
+    surface.close
 }
 
 fn render_search(
@@ -1731,29 +1896,42 @@ fn render_search(
         let alignment = search.alignment_label();
         format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
     };
+    let unicode = search.is_legacy_unicode();
     let content = draw_dialog(
         frame,
         area,
         75,
-        7,
+        if unicode { 5 } else { 7 },
         title.into(),
         panel,
-        DialogFrame::LowerCenter,
+        if unicode {
+            DialogFrame::LowerCenterCyanShadow
+        } else {
+            DialogFrame::LowerCenter
+        },
     )
     .content;
 
-    let mut alternate = search
-        .alternate_input()
-        .unwrap_or_else(|_| "<unavailable>".into());
-    if search.field == SearchField::Text && !alternate.is_empty() {
-        alternate.push(' ');
+    let mut alternate = String::new();
+    if !unicode {
+        alternate = search
+            .alternate_input()
+            .unwrap_or_else(|_| "<unavailable>".into());
+        if search.field == SearchField::Text && !alternate.is_empty() {
+            alternate.push(' ');
+        }
     }
     let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };
-    for (index, field, label) in [
-        (0, SearchField::Text, " ASCII: "),
-        (hex_row, SearchField::Hex, "   Hex: "),
-    ] {
+    let fields: &[_] = if unicode {
+        &[(0, SearchField::Text, "  Unic: ")]
+    } else {
+        &[
+            (0, SearchField::Text, " ASCII: "),
+            (hex_row, SearchField::Hex, "   Hex: "),
+        ]
+    };
+    for &(index, field, label) in fields {
         if index >= content.height {
             break;
         }
@@ -1826,8 +2004,14 @@ fn render_search(
         return;
     }
 
-    if let Some(error) = search.error.as_deref().filter(|_| content.height >= 3) {
-        frame.render_widget(Paragraph::new(error).style(panel), row(content, 1));
+    if let Some(error) = search.error.as_deref() {
+        let row_index = if unicode { 2 } else { 1 };
+        let status = row(content, row_index);
+        if (!unicode && content.height >= 3)
+            || (unicode && status.y < area.bottom().saturating_sub(1))
+        {
+            frame.render_widget(Paragraph::new(error).style(panel), status);
+        }
     }
 }
 

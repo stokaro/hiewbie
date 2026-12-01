@@ -58,11 +58,13 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    CodePage,
     CommandFilter,
     CommandArguments,
     View(ViewMode),
     Edit(ViewMode),
     Search,
+    UnicodeSearch,
     TextChart,
     TextTable,
     TextEncoding,
@@ -107,7 +109,7 @@ impl HelpTopic {
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
-            Self::StringInput => "[StringEdit]",
+            Self::StringInput | Self::CodePage => "[StringEdit]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
@@ -116,7 +118,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => "[TextEdit]",
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
-            Self::Search => "[FindEdit]",
+            Self::Search | Self::UnicodeSearch => "[FindEdit]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
@@ -162,7 +164,8 @@ impl HelpTopic {
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
-            Self::StringInput => [FIELD_KEYS, &[], &[]],
+            Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
@@ -171,7 +174,8 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => [TEXT_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
-            Self::Search => [FIND, &[], &[]],
+            Self::Search => [FIND, FIND_EDIT_KEYS, &[]],
+            Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
@@ -971,7 +975,10 @@ const HEX_EDIT: &[Entry] = &[
     key("Shift-F3", "Stage a run of bytes at the cursor"),
     key("Delete", "Remove the cursor byte in Insert mode"),
     PATCHES,
-    RESTORE_PREVIOUS,
+    key(
+        "Backspace",
+        "Restore the prior byte and keep the typed high digit in overwrite",
+    ),
 ];
 
 const BITS_EDIT: &[Entry] = &[
@@ -1000,7 +1007,10 @@ const INTEGER_VALUE: &[Entry] = &[
 
 const CODE_EDIT: &[Entry] = &[
     DISCARD,
-    key("Enter", "Open the assembler"),
+    key(
+        "Tab / Enter",
+        "Edit the selected instruction in the assembler",
+    ),
     FUNCTIONS,
     function("F2", "Asm", "Open the assembler"),
     RESTORE,
@@ -1227,7 +1237,11 @@ const FIELD_KEYS: &[Entry] = &[
     key("Left / Right", "Move one character"),
     key("Home / End", "Move to the start or end"),
     key("Ctrl-U / PgUp", "Clear the field"),
-    key("PgDn", "Recall a previous input"),
+];
+
+const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
+
+const FIELD_EDITING: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
@@ -1268,6 +1282,14 @@ const FIND: &[Entry] = &[
         "Enter",
         "ASCII uses the active encoding. Hex uses raw bytes",
     ),
+];
+
+const UNICODE_FIND: &[Entry] = &[
+    key("Tab, Up, Down", "Toggle Unicode case comparison"),
+    key("Enter", "Search for Unicode text at the selected alignment"),
+];
+
+const FIND_EDIT_KEYS: &[Entry] = &[
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns"),

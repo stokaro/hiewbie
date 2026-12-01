@@ -63,6 +63,74 @@ fn navigation_return_recovers_view_and_address_domain_across_modes() {
 }
 
 #[test]
+fn navigation_return_matches_registered_goto_cycles() {
+    let data = [0; 0x900];
+    let mut simple = editor(&data);
+    for location in ["10", "100", "280"] {
+        simple.goto_expression(location).unwrap();
+    }
+    simple.dispatch(Command::Move(1)).unwrap();
+    assert_eq!(simple.cursor(), offset(0x281));
+    for at in [0x100, 0x10, 0, 0x100] {
+        return_to(&mut simple, ViewMode::Hex, at, viewport(at, 0));
+    }
+
+    let mut duplicate = editor(&data);
+    for location in ["10", "100", "10", "100"] {
+        duplicate.goto_expression(location).unwrap();
+    }
+    for at in [0x10, 0x100, 0, 0x10, 0x100, 0] {
+        return_to(&mut duplicate, ViewMode::Hex, at, viewport(at, 0));
+    }
+
+    let mut revisited = editor(&data);
+    for location in ["10", "100", "280"] {
+        revisited.goto_expression(location).unwrap();
+    }
+    for at in [0x100, 0x10] {
+        return_to(&mut revisited, ViewMode::Hex, at, viewport(at, 0));
+    }
+    revisited.goto_expression("380").unwrap();
+    assert!(revisited.goto_expression("200000").is_err());
+    for at in [0x10, 0, 0x100, 0x10, 0, 0x100] {
+        return_to(&mut revisited, ViewMode::Hex, at, viewport(at, 0));
+    }
+    assert_eq!(revisited.document().generation(), 0);
+}
+
+#[test]
+fn navigation_return_matches_registered_goto_and_search_order() {
+    let mut data = [b'.'; 0x900];
+    for hit in [0x30, 0x120, 0x250, 0x350, 0x550] {
+        data[hit] = b'A';
+    }
+    let mut editor = editor(&data);
+    editor.goto_expression("10").unwrap();
+    editor.start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    assert_eq!(
+        editor.step_search(0x900).unwrap(),
+        Some(SearchProgress::Found(offset(0x30)))
+    );
+    editor.set_navigation_viewport(viewport(0, 0));
+    editor.goto_expression("240").unwrap();
+    editor.start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    assert_eq!(
+        editor.step_search(0x900).unwrap(),
+        Some(SearchProgress::Found(offset(0x250)))
+    );
+    editor.set_navigation_viewport(viewport(0x190, 0));
+    for (at, top) in [(0x250, 0x190), (0x30, 0), (0, 0), (0x250, 0x190)] {
+        return_to(&mut editor, ViewMode::Hex, at, viewport(top, 0));
+    }
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(0x900).unwrap(),
+        Some(SearchProgress::Found(offset(0x350)))
+    );
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
 fn navigation_return_preserves_search_resume_and_bookmarks() {
     let mut editor = editor(b"----a----a---b");
     editor.dispatch(Command::Goto(offset(1))).unwrap();
@@ -76,7 +144,8 @@ fn navigation_return_preserves_search_resume_and_bookmarks() {
         editor.step_search(16).unwrap(),
         Some(SearchProgress::Found(offset(4)))
     );
-    return_to(&mut editor, ViewMode::Hex, 1, viewport(0, 0));
+    editor.set_navigation_viewport(viewport(0, 0));
+    return_to(&mut editor, ViewMode::Hex, 4, viewport(0, 0));
     assert_eq!(editor.last_search_hit(), Some(offset(4)));
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);
     assert_eq!(
@@ -87,14 +156,15 @@ fn navigation_return_preserves_search_resume_and_bookmarks() {
     editor.set_navigation_viewport(viewport(2, 0));
     editor.dispatch(Command::GotoLastSearchHit).unwrap();
     return_to(&mut editor, ViewMode::Hex, 11, viewport(2, 0));
-    return_to(&mut editor, ViewMode::Hex, 1, viewport(0, 0));
+    return_to(&mut editor, ViewMode::Hex, 9, viewport(9, 0));
+    return_to(&mut editor, ViewMode::Hex, 4, viewport(0, 0));
     assert_eq!(editor.bookmark_marks(), marks);
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
 }
 
 #[test]
-fn navigation_return_captures_search_invocation_with_a_pending_scan() {
+fn navigation_return_records_only_the_accepted_search_hit() {
     let mut data = [0; 256];
     data[150] = 0xf4;
     let mut editor = editor(&data);
@@ -111,7 +181,8 @@ fn navigation_return_captures_search_invocation_with_a_pending_scan() {
         editor.step_search(32).unwrap();
     }
     assert_eq!(editor.cursor(), offset(150));
-    return_to(&mut editor, ViewMode::Hex, 12, viewport(0, 8));
+    return_to(&mut editor, ViewMode::Code, 150, viewport(150, 0));
+    return_to(&mut editor, ViewMode::Code, 150, viewport(150, 0));
 }
 
 #[test]
@@ -148,11 +219,12 @@ fn navigation_return_records_successful_header_jumps_only() {
         viewport(field.get(), 0),
     );
     return_to(&mut editor, ViewMode::Hex, 0x10, viewport(0x10, 0));
-    assert_eq!(
-        editor.dispatch(Command::ReturnNavigation).unwrap(),
-        Effect::None
+    return_to(
+        &mut editor,
+        ViewMode::Hex,
+        field.get(),
+        viewport(field.get(), 0),
     );
-    assert_eq!(editor.cursor(), offset(0x10));
 }
 
 #[test]
@@ -222,10 +294,7 @@ fn navigation_return_restores_reference_origins_without_consuming_the_hit_cycle(
     editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
     return_to(&mut editor, ViewMode::Hex, 0x40, viewport(0x30, 0));
     return_to(&mut editor, ViewMode::Hex, 0x25, viewport(0x10, 0));
-    assert_eq!(
-        editor.dispatch(Command::ReturnNavigation).unwrap(),
-        Effect::None
-    );
+    return_to(&mut editor, ViewMode::Hex, 0x40, viewport(0x30, 0));
 
     editor.dispatch(Command::GotoHexEof).unwrap();
     assert!(editor.dispatch(Command::FindReferences).is_err());
@@ -277,11 +346,8 @@ fn navigation_return_keeps_only_the_latest_bounded_positions() {
             viewport(at as u64, 0),
         );
     }
-    assert_eq!(
-        editor.dispatch(Command::ReturnNavigation).unwrap(),
-        Effect::None
-    );
-    assert_eq!(editor.cursor(), offset(2));
+    let latest = (MAX_NAVIGATION_HISTORY + 1) as u64;
+    return_to(&mut editor, ViewMode::Hex, latest, viewport(latest, 0));
 }
 
 #[test]

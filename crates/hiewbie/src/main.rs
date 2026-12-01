@@ -354,14 +354,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         _ => None,
                     };
                     if let Some(legacy_mode) = legacy_mode {
-                        if value.is_empty() {
-                            return Err(format!("{flag} requires an offset, END, or OEP"));
-                        }
-                        set_once(
-                            &mut legacy_start,
-                            (legacy_mode, InitialPosition::from_legacy(value)),
-                            "/O startup option",
-                        )?;
+                        legacy_start = Some((legacy_mode, value.to_owned()));
                         continue;
                     }
                 }
@@ -604,8 +597,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if output.is_some() && paths.len() != 0 {
         return Err("noninteractive inspection accepts one file".into());
     }
-    let (mode, position) = if let Some((mode, position)) = legacy_start {
-        (Some(mode), position)
+    let legacy_open = legacy_start.is_some();
+    let (mode, position) = if let Some((mode, value)) = legacy_start {
+        if value.is_empty() {
+            return Err("/O startup option requires an offset, END, or OEP".into());
+        }
+        (Some(mode), InitialPosition::from_legacy(mode, &value))
     } else {
         let position = if let Some(expression) = offset {
             InitialPosition::Offset(expression)
@@ -626,6 +623,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         startup: FileStartup {
             mode,
             position,
+            legacy_open,
             architecture: architecture.flatten(),
             endian,
             base,
@@ -734,9 +732,8 @@ fn run(options: Options) -> Result<(), String> {
     } else {
         (Editor::new(Document::new(source), options.read_only), false)
     };
-    options.startup.apply(&mut editor)?;
-
     if options.output != OutputMode::Interactive {
+        options.startup.apply(&mut editor)?;
         let offset = editor.cursor();
         let mut output = io::stdout().lock();
         let result = match options.output {
@@ -765,6 +762,7 @@ fn run(options: Options) -> Result<(), String> {
             Err(error) => Err(format!("cannot print inspection: {error}")),
         };
     }
+    options.startup.apply_interactive(&mut editor)?;
     run_terminal(
         Some(terminal::OpenedArgument {
             editor,
@@ -1352,10 +1350,35 @@ mod tests {
             (
                 vec!["/oT=end", "one.bin", "two.bin"],
                 ViewMode::Text,
-                InitialPosition::End,
+                InitialPosition::TextEnd,
+            ),
+            (
+                vec!["/Ot=27", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::TextOffset("27".into()),
+            ),
+            (
+                vec!["--mode=text", "--offset=27", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::Offset("27".into()),
             ),
             (
                 vec!["/OC=Oep", "one.bin", "two.bin"],
+                ViewMode::Code,
+                InitialPosition::Entry,
+            ),
+            (
+                vec!["/Oh=11", "/oT=38", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::TextOffset("38".into()),
+            ),
+            (
+                vec!["/Ot=38", "/Oh=11", "/Oh=21", "one.bin", "two.bin"],
+                ViewMode::Hex,
+                InitialPosition::Offset("21".into()),
+            ),
+            (
+                vec!["/Oh=", "/OC=Oep", "one.bin", "two.bin"],
                 ViewMode::Code,
                 InitialPosition::Entry,
             ),
@@ -1365,11 +1388,13 @@ mod tests {
                 InitialPosition::End,
             ),
         ] {
+            let legacy_open = arguments[0].starts_with('/');
             let Invocation::Run(options) =
                 parse_args(arguments.into_iter().map(OsString::from)).unwrap()
             else {
                 panic!("expected interactive startup");
             };
+            assert_eq!(options.startup.legacy_open, legacy_open);
             assert_eq!(options.startup.mode, Some(expected_mode));
             assert_eq!(options.startup.position, expected_position);
             assert_eq!(options.path, PathBuf::from("one.bin"));
@@ -1392,7 +1417,7 @@ mod tests {
         for arguments in [
             vec!["/Oh=", "file"],
             vec!["/Oh=0"],
-            vec!["/Oh=0", "/Ot=0", "file"],
+            vec!["/Oh=0", "/Ot=", "file"],
             vec!["/Oh=0", "--offset=1", "file"],
             vec!["/Oh=0", "--mode=text", "file"],
             vec!["/Oh=0", "--dump", "file"],

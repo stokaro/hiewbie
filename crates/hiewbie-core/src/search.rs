@@ -28,14 +28,6 @@ impl SearchDirection {
             Self::Backward => Self::Forward,
         }
     }
-
-    fn after(self, offset: FileOffset) -> Option<FileOffset> {
-        match self {
-            Self::Forward => offset.get().checked_add(1),
-            Self::Backward => offset.get().checked_sub(1),
-        }
-        .map(FileOffset::new)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -133,6 +125,7 @@ impl SearchFold {
 pub struct SearchRequest {
     pattern: SearchPattern,
     fold: SearchFold,
+    non_overlapping_forward_repeat: bool,
     pub direction: SearchDirection,
     /// Half-open file byte range. A match must fit entirely inside it.
     pub scope: Option<Range<FileOffset>>,
@@ -204,6 +197,25 @@ impl SearchRequest {
         Self::with_hex(pattern, SearchFold::Exact)
     }
 
+    /// Resume a forward repeat after the entire match. Backward repeat still
+    /// starts one byte before the previous match's first byte.
+    #[must_use]
+    pub fn with_non_overlapping_forward_repeat(mut self) -> Self {
+        self.non_overlapping_forward_repeat = true;
+        self
+    }
+
+    fn repeat_after(&self, hit: FileOffset) -> Option<FileOffset> {
+        match self.direction {
+            SearchDirection::Forward if self.non_overlapping_forward_repeat => {
+                hit.get().checked_add(self.pattern.width() as u64)
+            }
+            SearchDirection::Forward => hit.get().checked_add(1),
+            SearchDirection::Backward => hit.get().checked_sub(1),
+        }
+        .map(FileOffset::new)
+    }
+
     fn with_hex(pattern: &HexSearchPattern, fold: SearchFold) -> Self {
         let pattern = pattern.exact_bytes().map_or_else(
             || SearchPattern::Masked(pattern.clone()),
@@ -234,6 +246,7 @@ impl SearchRequest {
         Self {
             pattern,
             fold,
+            non_overlapping_forward_repeat: false,
             direction: SearchDirection::Forward,
             scope: None,
             even: false,
@@ -251,9 +264,15 @@ fn pattern_limit() -> Error {
 /// Result of one bounded search step. Drop a pending search to cancel it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SearchProgress {
-    Pending { next: FileOffset },
+    Pending {
+        next: FileOffset,
+    },
     Found(FileOffset),
     NotFound,
+    /// A completed Other scan that leaves the cursor in place.
+    DifferentByteMiss {
+        boundary: Option<FileOffset>,
+    },
 }
 
 /// Incremental search against one document generation.
@@ -487,6 +506,7 @@ pub(crate) struct SearchSession {
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<(SearchRequest, SearchProgress, DocumentRevision, bool)>,
     last_hit: Option<(FileRange, u64)>,
+    hide_match_highlight: bool,
     direction: SearchDirection,
 }
 
@@ -512,6 +532,18 @@ impl SearchSession {
             .map(|(range, _)| range)
     }
 
+    pub(crate) fn highlighted_hit(&self, generation: u64) -> Option<FileRange> {
+        if self.hide_match_highlight {
+            None
+        } else {
+            self.last_hit(generation)
+        }
+    }
+
+    pub(crate) fn show_match_highlight(&mut self) {
+        self.hide_match_highlight = false;
+    }
+
     pub(crate) fn is_pending(&self) -> bool {
         self.pending.is_some() || self.ready.is_some()
     }
@@ -528,6 +560,32 @@ impl SearchSession {
 
     pub(crate) fn direction(&self) -> SearchDirection {
         self.direction
+    }
+
+    pub(crate) fn uses_block(&self) -> bool {
+        self.pending
+            .as_ref()
+            .map(|(request, ..)| request)
+            .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
+            .filter(|request| !request.is_different_byte())
+            .or_else(|| self.completed.as_ref().map(|search| &search.request))
+            .is_some_and(|request| request.scope.is_some())
+    }
+
+    pub(crate) fn miss_boundary(&self, generation: u64, len: u64) -> Option<FileOffset> {
+        let search = self.completed.as_ref()?;
+        if search.generation != generation || !matches!(search.resume, SearchResume::Exhausted(_)) {
+            return None;
+        }
+        let (first, end) = search.request.scope.as_ref().map_or((0, len), |range| {
+            (range.start.get(), range.end.get().min(len))
+        });
+        (first < end).then(|| {
+            FileOffset::new(match search.request.direction {
+                SearchDirection::Forward => end - 1,
+                SearchDirection::Backward => first,
+            })
+        })
     }
 
     pub(crate) fn reverse(&mut self, cursor: FileOffset, generation: u64) -> SearchDirection {
@@ -590,7 +648,7 @@ impl SearchSession {
                         SearchDirection::Backward => len.saturating_sub(1),
                     }))
                 }
-                SearchResume::After(hit) => completed.request.direction.after(hit),
+                SearchResume::After(hit) => completed.request.repeat_after(hit),
                 SearchResume::Exhausted(_) => None,
             }
         } else {
@@ -617,7 +675,9 @@ impl SearchSession {
         let progress = search.step(document, budget)?;
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
-            SearchProgress::Found(_) | SearchProgress::NotFound => {
+            SearchProgress::Found(_)
+            | SearchProgress::NotFound
+            | SearchProgress::DifferentByteMiss { .. } => {
                 self.ready = Some((request, progress, document.revision()?, repeat));
             }
         }
@@ -643,6 +703,20 @@ impl SearchSession {
                 "document was replaced during search".into(),
             ));
         }
+        if let SearchPattern::DifferentByte(byte) = &request.pattern {
+            if progress == SearchProgress::NotFound {
+                if request.direction == SearchDirection::Backward {
+                    return Ok(Some(SearchProgress::DifferentByteMiss { boundary: None }));
+                }
+                if *byte == 0 {
+                    return Ok(Some(SearchProgress::DifferentByteMiss {
+                        boundary: Some(FileOffset::new(document.len())),
+                    }));
+                }
+            }
+            self.hide_match_highlight = true;
+            return Ok(Some(progress));
+        }
         if let SearchProgress::Found(hit) = progress {
             self.last_hit = Some((
                 FileRange {
@@ -651,9 +725,7 @@ impl SearchSession {
                 },
                 generation,
             ));
-        }
-        if request.is_different_byte() {
-            return Ok(Some(progress));
+            self.show_match_highlight();
         }
         let resume = if let SearchProgress::Found(hit) = progress {
             SearchResume::After(hit)

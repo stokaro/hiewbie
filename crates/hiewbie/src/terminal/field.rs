@@ -24,6 +24,7 @@ pub(super) struct Field<T> {
     values: Vec<T>,
     caret: usize,
     insert: bool,
+    replace_on_input: bool,
 }
 
 impl<T> Default for Field<T> {
@@ -38,6 +39,7 @@ impl<T> Field<T> {
             caret: values.len(),
             values,
             insert: false,
+            replace_on_input: false,
         }
     }
 
@@ -61,13 +63,18 @@ impl<T> Field<T> {
     }
 
     pub(super) fn set(&mut self, values: Vec<T>) {
-        self.caret = values.len();
-        self.values = values;
+        let end = values.len();
+        self.reset(values, end);
     }
 
     pub(super) fn reset(&mut self, values: Vec<T>, caret: usize) {
         self.caret = caret.min(values.len());
         self.values = values;
+        self.replace_on_input = false;
+    }
+
+    pub(super) fn replace_on_next_input(&mut self) {
+        self.replace_on_input = !self.values.is_empty();
     }
 
     pub(super) fn edits(&mut self, key: KeyEvent) -> bool {
@@ -96,6 +103,7 @@ impl<T> Field<T> {
             _ if is_control_char(key, 'u') => self.reset(Vec::new(), 0),
             _ => return false,
         }
+        self.replace_on_input = false;
         true
     }
 
@@ -105,24 +113,31 @@ impl<T> Field<T> {
         limit: usize,
         size: impl Fn(&T) -> usize,
     ) -> Result<(), &'static str> {
-        let end = if self.insert {
-            self.caret
+        if incoming.is_empty() {
+            return Ok(());
+        }
+        let replaced = if self.replace_on_input {
+            0..self.values.len()
+        } else if self.insert {
+            self.caret..self.caret
         } else {
             self.caret
-                .saturating_add(incoming.len())
-                .min(self.values.len())
+                ..self
+                    .caret
+                    .saturating_add(incoming.len())
+                    .min(self.values.len())
         };
-        let retained = self.values[..self.caret]
+        let retained = self.values[..replaced.start]
             .iter()
-            .chain(&self.values[end..])
+            .chain(&self.values[replaced.end..])
             .map(&size)
             .sum::<usize>();
         if retained + incoming.iter().map(size).sum::<usize>() > limit {
             return Err("Input limit reached");
         }
-        let next = self.caret + incoming.len();
-        self.values.splice(self.caret..end, incoming);
-        self.caret = next;
+        self.caret = replaced.start + incoming.len();
+        self.values.splice(replaced, incoming);
+        self.replace_on_input = false;
         Ok(())
     }
 }
@@ -198,6 +213,13 @@ pub(super) struct TextField {
 impl TextField {
     pub(super) fn path() -> Self {
         Self::new("", TextKind::Path)
+    }
+
+    pub(super) fn prefilled_path(path: &str) -> Result<Self, &'static str> {
+        let mut field = Self::path();
+        field.paste(Ok(path))?;
+        field.replace_prefill = true;
+        Ok(field)
     }
 
     pub(super) fn number() -> Self {
@@ -518,6 +540,23 @@ mod tests {
         assert_eq!(field.caret(), 2);
         assert!(check_paste("a\u{1b}[21~\rb", 64).is_err());
         assert!(check_paste("abc", 2).is_err());
+    }
+
+    #[test]
+    fn prefilled_input_is_replaced_only_by_valid_entry() {
+        let mut field = Field::new("41 ".chars().collect());
+        field.replace_on_next_input();
+        assert!(field.put_text("too long", 3).is_err());
+        assert_eq!(field.text(), "41 ");
+        assert!(field.put_text("", 3).is_ok());
+        assert_eq!(field.text(), "41 ");
+        assert!(field.put_text("42", 3).is_ok());
+        assert_eq!(field.text(), "42");
+
+        field.replace_on_next_input();
+        assert!(field.edits(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
+        assert!(field.put_text("3", 3).is_ok());
+        assert_eq!(field.text(), "43");
     }
 
     #[test]

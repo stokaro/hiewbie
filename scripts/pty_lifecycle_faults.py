@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import errno
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -95,7 +96,13 @@ def slow_save(binary: Path, directory: Path, environment: dict[str, str], *, fai
         pause = directory / ".pause-replacement"
         pause.touch()
         try:
-            session.send(F9, "Hold the replacement syscall")
+            before = len(session.output)
+            session.send(F9, "Hold the replacement syscall",
+                         expect_output=b"Finishing file replacement")
+            save_updates = session.output[before:]
+            written_rows = {int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", save_updates)}
+            if b"\x1b[2J" in save_updates or written_rows - set(range(10, 18)):
+                session.fail("slow save painted outside the progress dialog and its shadow")
             wait_for_marker(session, directory / ".replacing", present=True)
             if fail_render:
                 marker = directory / ".fail-frame"

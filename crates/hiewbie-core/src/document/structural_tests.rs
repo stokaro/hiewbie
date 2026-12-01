@@ -44,6 +44,37 @@ fn restoring_shifted_bytes_uses_their_saved_origin_and_survives_rebase() {
 }
 
 #[test]
+fn restoring_previous_byte_and_retaining_high_digit_is_one_undoable_change() {
+    for structural in [false, true] {
+        let mut doc = Document::new(MemorySource::new(vec![0, 1, 2, 3]));
+        if structural {
+            doc.stage_pattern(
+                crate::formats::FileRange {
+                    offset: at(1),
+                    len: 1,
+                },
+                crate::BlockPattern::new(&[0xaa]).unwrap(),
+            )
+            .unwrap();
+        } else {
+            doc.overwrite(at(1), &[0xaa]).unwrap();
+        }
+        doc.overwrite(at(2), &[0x35]).unwrap();
+        let before = doc.generation();
+        doc.retain_high_digit_and_restore_previous(at(2), 0xf)
+            .unwrap();
+        assert_eq!(contents(&mut doc), [0, 1, 0xf5, 3]);
+        assert_eq!(doc.generation(), before + 1);
+        assert!(!doc.has_structural_edits());
+        assert!(doc.undo().unwrap());
+        assert_eq!(contents(&mut doc), [0, 0xaa, 0x35, 3]);
+        assert_eq!(doc.has_structural_edits(), structural);
+        assert!(doc.redo().unwrap());
+        assert_eq!(contents(&mut doc), [0, 1, 0xf5, 3]);
+    }
+}
+
+#[test]
 fn undoing_a_structural_delete_recovers_the_removed_pending_overwrite() {
     let mut doc = Document::new(MemorySource::new(b"abcdef".to_vec()));
     doc.overwrite(at(2), b"XY").unwrap();
@@ -182,8 +213,17 @@ fn failed_shifted_source_restore_preserves_pending_bytes_cursor_and_redo() {
     assert_eq!(editor.document().generation(), version);
     assert!(editor.document().is_dirty());
 
+    editor.dispatch(Command::Goto(at(3))).unwrap();
+    let result = editor.dispatch(Command::RestorePreviousByteWithHighDigit(0xf));
+    assert!(
+        matches!(result, Err(Error::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof)
+    );
+    assert_eq!(editor.cursor(), at(3));
+    assert_eq!(editor.document().generation(), version);
+
     unavailable.set(false);
     assert_eq!(contents(editor.document_mut()), b"~AXC");
+    editor.dispatch(Command::Goto(at(2))).unwrap();
     editor.dispatch(Command::Redo).unwrap();
     assert_eq!(contents(editor.document_mut()), b"~AXY");
     editor.dispatch(Command::RestoreByte).unwrap();

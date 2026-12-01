@@ -1,6 +1,6 @@
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
-use hiewbie_core::{ByteSource, CodeRow, DisplayBase, FileOffset};
+use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
-use super::{EntryColumn, Ui, escaped_text};
+use super::{EntryColumn, Ui, UiAction, escaped_text};
 use crate::hiew_ini::CodeColors;
 
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -24,14 +24,57 @@ pub(super) struct CodeViewport {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn place_code_context(&mut self, preceding: usize) {
+        if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
+            self.top = origin.get();
+        }
+    }
+
+    pub(super) fn move_code_edit_row(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor();
+        let low = self.hex_caret_on_low_digit();
+        if let Err(error) = self.commit_pending_overwrite() {
+            self.notice(error.to_string());
+            return UiAction::Continue;
+        }
+        self.pointed_low_nibble = low;
+        let (rows, _) = match self.decode_code_viewport(cursor) {
+            Ok(window) => window,
+            Err(error) => {
+                self.notice(error.to_string());
+                return UiAction::Continue;
+            }
+        };
+        let Some(index) = rows.iter().position(|row| code_row_contains(row, cursor)) else {
+            return UiAction::Continue;
+        };
+        let target = if forward {
+            let row = &rows[index];
+            let next = row.offset.get() + row.instruction.length as u64;
+            (next < self.editor.document().len()).then_some(FileOffset::new(next))
+        } else {
+            index.checked_sub(1).map(|previous| rows[previous].offset)
+        };
+        if let Some(target) = target {
+            self.dispatch(Command::Goto(target));
+            self.pointed_low_nibble = low;
+        }
+        UiAction::Continue
+    }
+
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
         self.mouse_map.begin(body);
         let length = self.editor.document().len();
         if self.reopen_required || length == 0 {
             let text = if self.reopen_required {
-                "<file was replaced; exit and reopen before analysis>"
+                "<file was replaced; exit and reopen before analysis>".into()
             } else {
-                "<empty file - no instructions>"
+                let (address, mapped) = self.editor.presentation_address(self.editor.cursor());
+                let marker = if mapped { '.' } else { ' ' };
+                format!(
+                    "{}:",
+                    display_address(address, marker, wide_display_address(address))
+                )
             };
             frame.render_widget(
                 Paragraph::new(text).style(BYTE_BODY),
@@ -48,6 +91,9 @@ impl<S: ByteSource> Ui<S> {
             Ok(result) => result,
             Err(error) => {
                 self.notice_view_error(format!("Code unavailable; raw bytes: {error}"));
+                if cursor.get() - self.top >= self.visible_rows as u64 {
+                    self.top = cursor.get();
+                }
                 self.render_bytes(frame, frame.area());
                 return;
             }
@@ -58,9 +104,10 @@ impl<S: ByteSource> Ui<S> {
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
         let base = self.editor.display_base();
+        let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
         let position = |row: &CodeRow| {
-            if editing || file_offsets {
+            if editing || file_offsets || based {
                 row.offset.get()
             } else {
                 row.instruction.address.get()
@@ -74,24 +121,26 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 None
             };
-        let offsets = if file_offsets {
+        let offsets = if based && context.raw {
+            CodeOffsets::Raw(context.base)
+        } else if file_offsets || based {
             image.map_or(CodeOffsets::Virtual, CodeOffsets::File)
         } else {
             edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
         };
-        let compact_pe64 = pe64 && !context.raw && base.delta() == 0 && body.width < 89;
+        let compact_pe64 = pe64 && !context.raw && body.width < 89;
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
-            || (!compact_pe64
-                && (pe64
-                    || rows
-                        .iter()
-                        .any(|row| wide_display_address(base.apply(position(row))))));
+            || (pe64 && !compact_pe64)
+            || ((!compact_pe64 || based)
+                && rows
+                    .iter()
+                    .any(|row| wide_display_address(base.apply(position(row)))));
         let op_column = if wide { 21 } else { 12 };
         let block = self
             .editor
             .block_selection()
             .map(|selection| selection.range);
-        let search_match = self.editor.last_search_match();
+        let search_match = self.editor.highlighted_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
         for (row_index, row) in rows.iter().enumerate() {
@@ -100,6 +149,7 @@ impl<S: ByteSource> Ui<S> {
             let mapped = row.mapped
                 && !editing
                 && !file_offsets
+                && !based
                 && (!context.raw || context.base.get() != 0);
             let marker = if mapped { '.' } else { ' ' };
             let address = display_address(base.apply(position(row)), marker, wide);
@@ -184,10 +234,7 @@ impl<S: ByteSource> Ui<S> {
             end,
             selected_line: rows
                 .iter()
-                .position(|row| {
-                    let start = row.offset.get();
-                    (start..start + row.instruction.length as u64).contains(&cursor.get())
-                })
+                .position(|row| code_row_contains(row, cursor))
                 .unwrap_or(0),
         };
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
@@ -211,6 +258,11 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
+fn code_row_contains(row: &CodeRow, offset: FileOffset) -> bool {
+    let start = row.offset.get();
+    (start..start + row.instruction.length as u64).contains(&offset.get())
+}
+
 fn code_window_end(rows: &[CodeRow]) -> u64 {
     rows.last()
         .map_or(0, |row| row.offset.get() + row.instruction.length as u64)
@@ -231,6 +283,7 @@ enum CodeOffsets<'a> {
     Virtual,
     File(&'a Executable),
     Edit(&'a Executable),
+    Raw(VirtualAddress),
 }
 
 impl CodeOffsets<'_> {
@@ -240,6 +293,7 @@ impl CodeOffsets<'_> {
             Self::File(image) if row.mapped => image.file_view_offset(address).ok(),
             Self::Edit(image) if row.mapped => image.va_to_file(address).ok(),
             Self::File(_) | Self::Edit(_) => Some(FileOffset::new(address.get())),
+            Self::Raw(base) => address.get().checked_sub(base.get()).map(FileOffset::new),
         }
     }
 }
@@ -254,7 +308,9 @@ fn instruction_spans(
     offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
-    if instruction.status != DecodeStatus::Decoded {
+    let legacy_lock_spelling = instruction.status == DecodeStatus::InvalidEncoding
+        && instruction.text.starts_with("lock ");
+    if instruction.status != DecodeStatus::Decoded && !legacy_lock_spelling {
         if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
             return vec![Span::raw("#UD(64)")];
         }
@@ -368,7 +424,9 @@ fn instruction_spans(
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
-        let value = base.apply(file_target.map_or(target.address.get(), FileOffset::get));
+        let value = file_target.map_or(i128::from(target.address.get()), |offset| {
+            base.apply(offset.get())
+        });
         let address = display_address(
             value,
             if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {

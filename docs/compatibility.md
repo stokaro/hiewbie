@@ -51,6 +51,21 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-002**: Use a HIEW-style keymap and compact function-key bar by default.
 - **UI-003**: Keep current address, bitness, architecture, mode, and dirty state visible.
 - **UI-004**: Preserve useful position and navigation state across mode switches.
+  A file opened without startup options starts in Text at offset zero.
+  Entering Text uses the start of the physical line when it is within the
+  backward scan limit. Keep the exact entry byte for an immediate return to
+  Hex or Decode. Text scrolling, Goto, and successful Search establish a new
+  position for the return.
+  For numeric Hex startup, keep the first page when it contains the selected
+  byte. Otherwise start on the selected byte's row. The last legacy `/O`
+  option in the launch supplies the effective mode and position, and
+  explicit argument opens reapply them.
+  For x86 Decode, End on startup and Ctrl+End show the last page. Page Down
+  in the last viewport selects the start of its final instruction and retains
+  the viewport. Goto and byte-search results place the selected byte around
+  the middle row without changing its physical offset.
+  When switching from Hex to Decode, keep the first Decode page if it contains
+  the selected byte. Otherwise decode from the selected byte.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.
@@ -61,6 +76,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   function-key slots over the full terminal width. Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
+  Keep the editor visible during an ordinary F9 save. A longer save may show
+  cancellable progress over the editor.
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
 - **UI-010**: Keep every command reachable when the terminal cannot transmit its usual chord.
 - **UI-011**: Record visible deviations explicitly; never silently redefine a familiar command.
@@ -83,7 +100,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Edit | F9 / Esc | Save / discard |
 | Hex / Code edit | F3 / Backspace | Restore the original current / previous byte |
 | Hex edit | Tab | Switch hex/character input |
-| Code edit | Enter / F2 | Open assembler |
+| Code edit | Tab / Enter / F2 | Edit the current instruction in the assembler |
 | Hex edit | F4 / F5 / F6 | Edit byte, word, or dword bits |
 | Hex edit | Alt+F3 / Alt+F4 | Enter a dword or qword value |
 | Bit edit | F2 / F3 / F9 / Backspace | Invert current, restore current, apply, restore previous |
@@ -134,7 +151,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
   previous byte; neither means arbitrary last-command undo. Nibble and buffer
-  boundaries and exact cursor movement require observation. H05 observed edit
+  boundaries and exact cursor movement require observation. Preserve the active
+  digit and draft when a source read fails during a byte edit. H05 observed edit
   F9 returning to view and distinguishes the modification times left by view
   Esc and F10.
 - **KEY-006**: Add recorded scenarios for every contextual collision, especially F2/F3/F9.
@@ -209,6 +227,9 @@ table does not imply that a selected backend implements every extension.
 
 - **ISA-009**: Report architecture, instruction width, mode, endianness, and backend version.
 - **ISA-010**: Report decoded, explicitly unsupported, or undecodable/unknown results; do not label unknown extensions definitively invalid without backend evidence.
+  For HIEW x86 LOCK rows, preserve the observed byte boundary for Decode and
+  aligned reference search. Display spellings for invalid encodings carry no
+  branch or operand reference metadata.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
@@ -258,7 +279,9 @@ each capability requires independent fixtures and acceptance evidence.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. Arbitrary Unicode folding is a separate capability [S12].
+  for repeat. In Text with Unicode OEM selected, use a single `Unic:` field,
+  case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
+  Unicode folding is a separate capability [S12].
 - **SEARCH-002**: Support forward/backward, whole-file/selection, repeat, and cancellation.
   The block scope includes both selected endpoint bytes and accepts matches
   that fit entirely inside the range. F4 can select Block before a mark
@@ -268,6 +291,14 @@ each capability requires independent fixtures and acceptance evidence.
   origin, while Ctrl+Home and Ctrl+End restart repeat from the edge in its
   saved direction. A confirmed F7 query starts its own scan. An explicitly
   scoped request remains bounded by its captured block after a reset [S12].
+  The native miss alert shows the scanned boundary and retains the original
+  viewport. Dismissing it restores the ordinary title and cursor position.
+  Other scans independently of the retained pattern and its block bounds.
+  Forward exhaustion from a nonzero byte moves to the file end. After a
+  forward miss from zero or the blank EOF position, `None` shows logical EOF
+  in the title. Backward exhaustion reports `None` at the original position.
+  Dismissing either notice consumes the key and retains the viewport and
+  saved pattern.
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.

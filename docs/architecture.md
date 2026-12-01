@@ -94,6 +94,9 @@ one overwrite or piece-table change per character.
   header's `SectionAlignment`. A smaller value uses the current backed
   section and checks both directions for ambiguous mappings before moving.
   Larger or equal values use absolute address translation.
+- The interactive Goto prompt inverts the active display-base displacement for
+  unsigned input and validates the resulting physical offset. Relative and
+  explicit mapped expressions use the shared address handlers.
 - Expose bounded random access through a storage abstraction. A file does not
   need to fit in memory or the host address space.
 - Keep pending changes separate from persisted bytes. Text, hex, disassembly,
@@ -125,15 +128,17 @@ one overwrite or piece-table change per character.
   image scope when applicable, and the backing source before navigating.
 - The editor holds one signed display displacement per open document separately
   from its raw decoder base and executable mappings. The Base prompt resolves
-  its current-position form against the unshifted address used by the active
-  view. Rendering applies the adjustment after address selection. Navigation,
-  instruction decoding, and the document generation use unchanged coordinates.
+  its current-position form against the physical file offset. Rendering uses
+  that displacement when Base is active. Navigation, instruction decoding,
+  and the document generation use unchanged coordinates.
 - The editor holds eight screen bookmarks per view independently of the search
   resume point and navigation histories. Goto, byte search, and executable
   target commands retain up to 256 origins. Each origin captures the cursor,
   view, interpretation, and logical viewport supplied by the adapter. Failed and
   canceled operations add no entry. Successful jumps only retain an origin
-  when they change the view position or interpretation. Return rejects origins
+  when they change the view position or interpretation. Startup positions set
+  the initial view without an origin. General returns use the current Base
+  and Global address display. Return rejects origins
   from earlier document generations. Save, file replacement, and member
   selection prevent return to a stale image. The adapter reapplies the saved
   viewport to the current terminal dimensions. Code branches and the reference
@@ -170,6 +175,9 @@ cannot provide.
 
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
+An F9 save to the original path holds the last editor frame and defers progress
+feedback for 300 ms across all save phases. After the delay, progress is
+shown over that frame at the original terminal size.
 Native save then records and syncs the pending edit ranges in a private
 checkpoint. A scoped worker flushes it while the terminal handles resize and
 cancellation. A cancellation request stops full-image staging after a pending
@@ -353,8 +361,11 @@ cancellation path as byte searches.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
 The editor shares the resulting instruction boundaries between Decode rows,
-movement, and aligned reference scans. The portable disassembly path uses the
-backend's instruction interpretation directly.
+movement, and aligned reference scans. A rejected LOCK prefix keeps the
+observed opcode span and contributes no reference target. Instruction
+classification may inspect a bounded scratch copy while the resulting row
+contains only bytes read from the document. The portable disassembly path
+uses the backend's instruction interpretation directly.
 
 In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
@@ -373,6 +384,12 @@ keybinding configuration, macro execution, and the scenario driver. A validated
 JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
+For x86 Decode positioning, the editor decodes forward from a bounded
+lookbehind sized by the requested row count and maximum instruction width.
+It counts displayed rows, including compact padding, and leaves the selected
+byte and navigation history intact. The native viewport chooses how many rows
+to place before the cursor for a centered target or the final page. Up can use
+a previously rendered row boundary without guessing a reverse instruction.
 
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
 against the active document state. The modifier bar, executable index, and
@@ -410,8 +427,14 @@ emitted span.
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the
-order in which files were last active while Tab keeps the History order and
-mark filtering. A failed transition preserves the current visit and argument.
+order in which files were last active and keeps the last document open. Tab
+keeps the History order and mark filtering. A failed transition preserves the
+current visit and argument. Text startup at END uses the same bounded last-page
+layout as Ctrl+End. Legacy numeric startup and entry from Hex or Decode use the
+bounded Text line lookup. The native viewport remembers the exact entry offset
+and the binary viewport separately from the visible Text position. A Text
+navigation command clears the saved entry. Interactive Text Goto adds preceding
+context according to the current layout.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and

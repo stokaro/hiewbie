@@ -66,7 +66,7 @@ fn strings_backspace_replays_newer_goto_and_search_before_reopening_results() {
     ui.advance_search();
     assert_eq!(ui.editor.cursor().get(), 0x90);
 
-    for expected in [0x70, 0x18] {
+    for expected in [0x90, 0x18] {
         key(&mut ui, KeyCode::Backspace);
         assert_eq!(ui.editor.cursor().get(), expected);
         assert!(ui.dialog.is_none());

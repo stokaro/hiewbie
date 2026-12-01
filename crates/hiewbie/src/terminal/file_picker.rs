@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use hiewbie::file::FileSource;
-use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -20,13 +19,14 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
+use super::EditorBackend;
 use super::field::History;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
-use super::{TerminalGuard, Ui, escaped_text, is_control_char};
+use super::{TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char};
 use filter::FilterInput;
 pub(super) use information::FileInformation;
 
@@ -35,7 +35,7 @@ const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
 pub(super) fn browse(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
     mut editor: Option<&mut Ui<FileSource>>,
@@ -188,12 +188,12 @@ struct Entry {
 
 impl Entry {
     fn new(name: OsString, metadata: Option<Metadata>, link: Option<&Metadata>) -> Self {
-        let display = escaped_text(&name.to_string_lossy());
+        let display = escaped_native_name(&name);
         let screen_width = u16::try_from(Line::raw(display.as_str()).width()).unwrap_or(u16::MAX);
-        let name_key = name.to_string_lossy().to_lowercase();
-        let extension_key = Path::new(&name)
-            .extension()
-            .map_or_else(String::new, |value| value.to_string_lossy().to_lowercase());
+        let name_key = name.to_string_lossy().to_uppercase();
+        let extension_key = name_key
+            .rsplit_once('.')
+            .map_or_else(String::new, |(_, extension)| extension.to_owned());
         let modified = metadata
             .as_ref()
             .and_then(|metadata| metadata.modified().ok());
@@ -217,7 +217,10 @@ impl Entry {
     }
 
     fn size(&self) -> u64 {
-        self.metadata.as_ref().map_or(0, Metadata::len)
+        self.metadata
+            .as_ref()
+            .filter(|metadata| !metadata.is_dir())
+            .map_or(0, Metadata::len)
     }
 
     fn hidden(&self) -> bool {
@@ -349,7 +352,11 @@ impl FilePicker {
     }
 
     fn report_error(&mut self, path: &Path, error: &io::Error) {
-        self.error = Some(escaped_text(&format!("{}: {error}", path.display())));
+        self.error = Some(format!(
+            "{}: {}",
+            escaped_native_name(path.as_os_str()),
+            escaped_text(&error.to_string())
+        ));
     }
 
     fn reorder(&mut self, selection: Option<&OsStr>) {
@@ -361,7 +368,7 @@ impl FilePicker {
                 (self.show_hidden || !entry.hidden())
                     && (entry.directory()
                         || self.filter == "*"
-                        || filter::matches(&self.filter, &entry.name_key))
+                        || filter::matches(&self.filter, &entry.name.to_string_lossy()))
             })
             .map(|(index, _)| index)
             .collect();
@@ -378,7 +385,7 @@ impl FilePicker {
                 let order = match self.sort {
                     Sort::Extension => a.extension_key.cmp(&b.extension_key).then_with(name),
                     Sort::Time => b.modified.cmp(&a.modified).then_with(name),
-                    Sort::Size => b.size().cmp(&a.size()).then_with(name),
+                    Sort::Size => a.size().cmp(&b.size()).then_with(name),
                     Sort::Name | Sort::DirectoryOrder => name(),
                 };
                 a.metadata
@@ -637,10 +644,7 @@ impl FilePicker {
         match command {
             FileCommand::Hidden => self.show_hidden = !self.show_hidden,
             FileCommand::Reverse => self.reverse = !self.reverse,
-            FileCommand::SortBy(sort) => {
-                self.sort = sort;
-                self.reverse = false;
-            }
+            FileCommand::SortBy(sort) => self.sort = sort,
             _ => unreachable!("Only ordering commands can reach this handler"),
         }
         self.reorder(selection.as_deref());
@@ -691,7 +695,7 @@ impl FilePicker {
             centered,
             name_width.saturating_add(other_width),
             area.height.saturating_sub(4).max(5),
-            Line::raw(escaped_text(&self.directory.to_string_lossy())).centered(),
+            Line::raw(escaped_native_name(self.directory.as_os_str())).centered(),
             HEADER,
         );
         let body = surface.content.inner(Margin::new(1, 0));
