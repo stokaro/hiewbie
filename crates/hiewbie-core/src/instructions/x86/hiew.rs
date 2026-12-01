@@ -1,6 +1,8 @@
 //! Instruction boundaries and spellings observed in HIEW 8.63.
 
-use iced_x86::{Code, Decoder, DecoderOptions, EncodingKind, Mnemonic, OpKind};
+use iced_x86::{
+    Code, Decoder, DecoderOptions, EncodingKind, Instruction, Mnemonic, OpKind, Register,
+};
 
 use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
 
@@ -39,6 +41,7 @@ pub(super) fn rejected_row(
         )
     } else {
         group_rejection(opcode, prefixes)
+            .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
             .or_else(|| {
                 (profile.mode != DecodeMode::X86_16)
                     .then(|| wide_rejection(opcode, prefixes, long))
@@ -186,6 +189,34 @@ fn lock_rejection(
     Some((length, "#UD(lock)"))
 }
 
+fn legacy_extension_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let mandatory = prefixes
+        .iter()
+        .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
+    match opcode {
+        [0x0f, 0x05 | 0x07, ..] | [0x0f, 0x01, 0xf8, ..] if mode != DecodeMode::X86_64 => Some((
+            2,
+            if mode == DecodeMode::X86_16 {
+                "#UD(16)"
+            } else {
+                "#UD(32)"
+            },
+        )),
+        [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
+        // CLWB consumes the group selector but leaves SIB and displacement bytes.
+        [0x0f, 0xae, 0x30..=0x37 | 0x70..=0x77 | 0xb0..=0xb7, ..] if mandatory == Some(&0x66) => {
+            Some((3, "#UD"))
+        }
+        [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
+        _ => None,
+    }
+}
+
 fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, &'static str)> {
     match opcode {
         [0xc5, flags, ..] if long || flags & 0xc0 == 0xc0 => {
@@ -196,7 +227,6 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         }
         [0x0f, 0x01, 0xd5 | 0xd6 | 0xee | 0xef, ..] => Some((3, "#UD")),
         [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
-        [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         [0x0f, 0xae, 0xc0..=0xdf, ..] if has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
@@ -229,24 +259,79 @@ fn vex_rejection(
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
-        (1, 0xef | 0xfe, 1) | (2, 0x00, 1) if wide_vector => Some("#UD(vex.L)"),
-        (2, 0x58, 1) | (3, 0x46, 1) | (2, 0xf2, 0) | (2, 0xf5, 0 | 2 | 3) => Some("#UD"),
+        (1, 0xd4 | 0xef | 0xfe, 1) | (2, 0x00 | 0x40, 1) if wide_vector => Some("#UD(vex.L)"),
+        (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
+            Some("#UD(mod)")
+        }
+        (2, 0x13 | 0x36 | 0x58 | 0x59 | 0x8c, 1)
+        | (3, 0x00 | 0x02 | 0x1d | 0x46 | 0x68, 1)
+        | (2, 0xf2 | 0xf3 | 0xf7, 0)
+        | (2, 0xf5, 0 | 2 | 3)
+        | (2, 0xf6, 3)
+        | (3, 0xf0, 3) => Some("#UD"),
         _ => None,
     }?;
     Some((header + 1, reason))
 }
 
-pub(super) fn display_code(code: Code, profile: InstructionProfile) -> Code {
-    if !profile.hiew_x86 || profile.mode == DecodeMode::X86_16 {
-        return code;
+pub(super) fn display_instruction(
+    decoded: Instruction,
+    profile: InstructionProfile,
+) -> Instruction {
+    if !profile.hiew_x86 {
+        return decoded;
     }
-    match code {
-        Code::Tzcnt_r16_rm16 => Code::Bsf_r16_rm16,
-        Code::Tzcnt_r32_rm32 => Code::Bsf_r32_rm32,
-        Code::Tzcnt_r64_rm64 => Code::Bsf_r64_rm64,
-        Code::Clflushopt_m8 => Code::Clflush_m8,
-        _ => code,
+    let mut displayed = decoded;
+    match decoded.code() {
+        Code::Tzcnt_r16_rm16 => displayed.set_code(Code::Bsf_r16_rm16),
+        Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
+        Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
+        Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        _ if profile.mode == DecodeMode::X86_16 => display_movbe_16(&mut displayed),
+        _ if matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vmaskmovps | Mnemonic::Vmaskmovpd
+        ) && decoded.op0_kind() == OpKind::Memory =>
+        {
+            // HIEW prints data before mask on the store forms.
+            displayed.set_op1_register(decoded.op2_register());
+            displayed.set_op2_register(decoded.op1_register());
+        }
+        _ => {}
     }
+    displayed
+}
+
+fn display_movbe_16(displayed: &mut Instruction) {
+    // HIEW uses a 32-bit default operand width for MOVBE in its 16-bit view.
+    let (code, operand, use_word) = match displayed.code() {
+        Code::Movbe_r16_m16 => (Code::Movbe_r32_m32, 0, false),
+        Code::Movbe_m16_r16 => (Code::Movbe_m32_r32, 1, false),
+        Code::Movbe_r32_m32 => (Code::Movbe_r16_m16, 0, true),
+        Code::Movbe_m32_r32 => (Code::Movbe_m16_r16, 1, true),
+        _ => return,
+    };
+    let original = displayed.op_register(operand);
+    let register = if use_word {
+        const WORD: [Register; 8] = [
+            Register::AX,
+            Register::CX,
+            Register::DX,
+            Register::BX,
+            Register::SP,
+            Register::BP,
+            Register::SI,
+            Register::DI,
+        ];
+        let Some(&word) = WORD.get(original.number()) else {
+            return;
+        };
+        word
+    } else {
+        original.full_register32()
+    };
+    displayed.set_code(code);
+    displayed.set_op_register(operand, register);
 }
 
 #[derive(Default)]

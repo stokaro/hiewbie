@@ -53,7 +53,59 @@ pub fn check_portable_corpus() -> usize {
             }
         }
     }
-    cases
+    cases + check_extension_profile_neighbors()
+}
+
+fn check_extension_profile_neighbors() -> usize {
+    use DecodeMode::{X86_16, X86_32, X86_64};
+
+    let cases: &[(&[u8], DecodeMode, &str)] = &[
+        (&[0x0f, 0x38, 0xf0, 0x03], X86_16, "movbe ax,[bp+di]"),
+        (&[0x66, 0x0f, 0x38, 0xf0, 0x03], X86_16, "movbe eax,[bp+di]"),
+        (&[0xf2, 0x0f, 0x79, 0xc1], X86_16, "insertq xmm0,xmm1"),
+        (
+            &[0x66, 0x0f, 0xae, 0x74, 0x8c, 0x08],
+            X86_32,
+            "clwb [esp+ecx*4+0x8]",
+        ),
+        (
+            &[0xc4, 0xe2, 0x79, 0x13, 0xc1],
+            X86_32,
+            "vcvtph2ps xmm0,xmm1",
+        ),
+        (
+            &[0xc4, 0xe2, 0x7d, 0x18, 0xc1],
+            X86_32,
+            "vbroadcastss ymm0,xmm1",
+        ),
+        (
+            &[0xc4, 0xe2, 0x75, 0x36, 0xc2],
+            X86_64,
+            "vpermd ymm0,ymm1,ymm2",
+        ),
+        (
+            &[0xc4, 0xe2, 0x75, 0x2e, 0x00],
+            X86_64,
+            "vmaskmovps [rax],ymm1,ymm0",
+        ),
+        (
+            &[0xc4, 0xe3, 0x71, 0x44, 0xc2, 0x11],
+            X86_64,
+            "vpclmulhqhqdq xmm0,xmm1,xmm2",
+        ),
+    ];
+    for &(bytes, mode, text) in cases {
+        let row = decode(bytes, mode, 0);
+        assert_eq!(row.status, DecodeStatus::Decoded, "{bytes:02X?}");
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.text, text);
+        assert!(row.direct_branch.is_none());
+        assert!(row.address_operand.is_none());
+        let short = decode(&bytes[..bytes.len() - 1], mode, 0);
+        assert_eq!(short.status, DecodeStatus::Truncated);
+        assert_eq!(short.bytes(), &bytes[..1]);
+    }
+    cases.len() * 2
 }
 
 pub fn check_legacy_mode_diagnostics() -> usize {

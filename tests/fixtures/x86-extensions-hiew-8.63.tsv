@@ -1,0 +1,518 @@
+# Licensed Windows x64 HIEW 8.63, 100x58, generated raw files.
+# Bitness, family, offset, assembly source, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32 except explicit SYSCALL, SYSRET, SWAPGS, INVPCID, and lowbits rows.
+# Pad each input to 16 bytes with NOP. The same bytes were opened in all three modes.
+32	avx-fp	0000	vaddps ymm4, ymm1, ymm2	C5F458E2	C5F458E2	vaddps       ymm4,ymm1,ymm2
+32	avx-fp	0010	vaddpd ymm2, ymm4, ymm1	C5DD58D1	C5DD58D1	vaddpd       ymm2,ymm4,ymm1
+32	avx-fp	0020	vaddss xmm4, xmm1, xmm2	C5F258E2	C5F258E2	vaddss       xmm4,xmm1,xmm2
+32	avx-fp	0030	vaddsd xmm2, xmm4, xmm1	C5DB58D1	C5DB58D1	vaddsd       xmm2,xmm4,xmm1
+32	avx-fp	0040	vsubps xmm0, xmm2, xmm3	C5E85CC3	C5E85CC3	vsubps       xmm0,xmm2,xmm3
+32	avx-fp	0050	vmulps ymm1, ymm2, ymm3	C5EC59CB	C5EC59CB	vmulps       ymm1,ymm2,ymm3
+32	avx-fp	0060	vdivps ymm1, ymm2, ymm3	C5EC5ECB	C5EC5ECB	vdivps       ymm1,ymm2,ymm3
+32	avx-fp	0070	vminps ymm1, ymm2, ymm3	C5EC5DCB	C5EC5DCB	vminps       ymm1,ymm2,ymm3
+32	avx-fp	0080	vmaxpd ymm1, ymm2, ymm3	C5ED5FCB	C5ED5FCB	vmaxpd       ymm1,ymm2,ymm3
+32	avx-fp	0090	vsqrtpd ymm1, ymm2	C5FD51CA	C5FD51CA	vsqrtpd      ymm1,ymm2
+32	avx-fp	00A0	vrsqrtps ymm1, ymm2	C5FC52CA	C5FC52CA	vrsqrtps     ymm1,ymm2
+32	avx-fp	00B0	vrcpps ymm1, ymm2	C5FC53CA	C5FC53CA	vrcpps       ymm1,ymm2
+32	avx-fp	00C0	vroundps ymm1, ymm2, 7	C4E37D08CA07	C4E37D08CA07	vroundps     ymm1,ymm2,7
+32	avx-fp	00D0	vcmpps ymm1, ymm2, ymm3, 0	C5ECC2CB00	C5ECC2CB00	vcmpeqps     ymm1,ymm2,ymm3
+32	avx-fp	00E0	vcmpps ymm1, ymm2, ymm3, 31	C5ECC2CB1F	C5ECC2CB1F	vcmptrue_usps ymm1,ymm2,ymm3
+32	avx-fp	00F0	vcmpsd xmm1, xmm2, xmm3, 5	C5EBC2CB05	C5EBC2CB05	vcmpnltsd    xmm1,xmm2,xmm3
+32	avx-fp	0100	vtestps ymm1, ymm2	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+32	avx-fp	0110	vdpps ymm1, ymm2, ymm3, 241	C4E36D40CBF1	C4E36D40CBF1	vdpps        ymm1,ymm2,ymm3,0F1 ;'±'
+32	avx-fp	0120	vblendps ymm1, ymm2, ymm3, 165	C4E36D0CCBA5	C4E36D0CCBA5	vblendps     ymm1,ymm2,ymm3,0A5 ;'Ñ'
+32	avx-fp	0130	vblendvps ymm1, ymm2, ymm3, ymm4	C4E36D4ACB40	C4E36D4ACB40	vblendvps    ymm1,ymm2,ymm3,ymm4
+64	avx-fp	0000	vaddps ymm4, ymm1, ymm2	C5F458E2	C5F458E2	vaddps       ymm4,ymm1,ymm2
+64	avx-fp	0010	vaddpd ymm2, ymm4, ymm1	C5DD58D1	C5DD58D1	vaddpd       ymm2,ymm4,ymm1
+64	avx-fp	0020	vaddss xmm4, xmm1, xmm2	C5F258E2	C5F258E2	vaddss       xmm4,xmm1,xmm2
+64	avx-fp	0030	vaddsd xmm2, xmm4, xmm1	C5DB58D1	C5DB58D1	vaddsd       xmm2,xmm4,xmm1
+64	avx-fp	0040	vsubps xmm0, xmm2, xmm3	C5E85CC3	C5E85CC3	vsubps       xmm0,xmm2,xmm3
+64	avx-fp	0050	vmulps ymm1, ymm2, ymm3	C5EC59CB	C5EC59CB	vmulps       ymm1,ymm2,ymm3
+64	avx-fp	0060	vdivps ymm1, ymm2, ymm3	C5EC5ECB	C5EC5ECB	vdivps       ymm1,ymm2,ymm3
+64	avx-fp	0070	vminps ymm1, ymm2, ymm3	C5EC5DCB	C5EC5DCB	vminps       ymm1,ymm2,ymm3
+64	avx-fp	0080	vmaxpd ymm1, ymm2, ymm3	C5ED5FCB	C5ED5FCB	vmaxpd       ymm1,ymm2,ymm3
+64	avx-fp	0090	vsqrtpd ymm1, ymm2	C5FD51CA	C5FD51CA	vsqrtpd      ymm1,ymm2
+64	avx-fp	00A0	vrsqrtps ymm1, ymm2	C5FC52CA	C5FC52CA	vrsqrtps     ymm1,ymm2
+64	avx-fp	00B0	vrcpps ymm1, ymm2	C5FC53CA	C5FC53CA	vrcpps       ymm1,ymm2
+64	avx-fp	00C0	vroundps ymm1, ymm2, 7	C4E37D08CA07	C4E37D08CA07	vroundps     ymm1,ymm2,7
+64	avx-fp	00D0	vcmpps ymm1, ymm2, ymm3, 0	C5ECC2CB00	C5ECC2CB00	vcmpeqps     ymm1,ymm2,ymm3
+64	avx-fp	00E0	vcmpps ymm1, ymm2, ymm3, 31	C5ECC2CB1F	C5ECC2CB1F	vcmptrue_usps ymm1,ymm2,ymm3
+64	avx-fp	00F0	vcmpsd xmm1, xmm2, xmm3, 5	C5EBC2CB05	C5EBC2CB05	vcmpnltsd    xmm1,xmm2,xmm3
+64	avx-fp	0100	vtestps ymm1, ymm2	C4E27D0ECA	C4E27D0ECA	vtestps      ymm1,ymm2
+64	avx-fp	0110	vdpps ymm1, ymm2, ymm3, 241	C4E36D40CBF1	C4E36D40CBF1	vdpps        ymm1,ymm2,ymm3,0F1 ;'±'
+64	avx-fp	0120	vblendps ymm1, ymm2, ymm3, 165	C4E36D0CCBA5	C4E36D0CCBA5	vblendps     ymm1,ymm2,ymm3,0A5 ;'Ñ'
+64	avx-fp	0130	vblendvps ymm1, ymm2, ymm3, ymm4	C4E36D4ACB40	C4E36D4ACB40	vblendvps    ymm1,ymm2,ymm3,ymm4
+16	avx-fp	0000	vaddps ymm4, ymm1, ymm2	C5F458E2	C5	#UD(mod)
+16	avx-fp	0010	vaddpd ymm2, ymm4, ymm1	C5DD58D1	C5	#UD(mod)
+16	avx-fp	0020	vaddss xmm4, xmm1, xmm2	C5F258E2	C5	#UD(mod)
+16	avx-fp	0030	vaddsd xmm2, xmm4, xmm1	C5DB58D1	C5	#UD(mod)
+16	avx-fp	0040	vsubps xmm0, xmm2, xmm3	C5E85CC3	C5	#UD(mod)
+16	avx-fp	0050	vmulps ymm1, ymm2, ymm3	C5EC59CB	C5	#UD(mod)
+16	avx-fp	0060	vdivps ymm1, ymm2, ymm3	C5EC5ECB	C5	#UD(mod)
+16	avx-fp	0070	vminps ymm1, ymm2, ymm3	C5EC5DCB	C5	#UD(mod)
+16	avx-fp	0080	vmaxpd ymm1, ymm2, ymm3	C5ED5FCB	C5	#UD(mod)
+16	avx-fp	0090	vsqrtpd ymm1, ymm2	C5FD51CA	C5	#UD(mod)
+16	avx-fp	00A0	vrsqrtps ymm1, ymm2	C5FC52CA	C5	#UD(mod)
+16	avx-fp	00B0	vrcpps ymm1, ymm2	C5FC53CA	C5	#UD(mod)
+16	avx-fp	00C0	vroundps ymm1, ymm2, 7	C4E37D08CA07	C4	#UD(mod)
+32	avx-int	0000	vpxor xmm0, xmm1, xmm2	C5F1EFC2	C5F1EFC2	vpxor        xmm0,xmm1,xmm2
+32	avx-int	0010	vpaddd xmm0, xmm1, xmm2	C5F1FEC2	C5F1FEC2	vpaddd       xmm0,xmm1,xmm2
+32	avx-int	0020	vpshufb xmm0, xmm1, xmm2	C4E27100C2	C4E27100C2	vpshufb      xmm0,xmm1,xmm2
+32	avx-int	0030	vpshufd xmm0, xmm2, 27	C5F970C21B	C5F970C21B	vpshufd      xmm0,xmm2,01B
+32	avx-int	0040	vpalignr xmm0, xmm1, xmm2, 3	C4E3710FC203	C4E3710FC203	vpalignr     xmm0,xmm1,xmm2,3
+32	avx-int	0050	vpclmulqdq xmm0, xmm1, xmm2, 17	C4E37144C211	C4E37144C211	vpclmulqdq   xmm0,xmm1,xmm2,011
+32	avx-int	0060	vaesenc xmm0, xmm1, xmm2	C4E271DCC2	C4E271DCC2	vaesenc      xmm0,xmm1,xmm2
+32	avx-int	0070	vaesenclast xmm0, xmm1, xmm2	C4E271DDC2	C4E271DDC2	vaesenclast  xmm0,xmm1,xmm2
+32	avx-int	0080	vaesdec xmm0, xmm1, xmm2	C4E271DEC2	C4E271DEC2	vaesdec      xmm0,xmm1,xmm2
+32	avx-int	0090	vaesdeclast xmm0, xmm1, xmm2	C4E271DFC2	C4E271DFC2	vaesdeclast  xmm0,xmm1,xmm2
+32	avx-int	00A0	vaesimc xmm0, xmm2	C4E279DBC2	C4E279DBC2	vaesimc      xmm0,xmm2
+32	avx-int	00B0	vaeskeygenassist xmm0, xmm2, 64	C4E379DFC240	C4E379DFC240	vaeskeygenassist xmm0,xmm2,040 ;'@'
+32	avx-int	00C0	vpsrlw xmm0, xmm2, 3	C5F971D203	C5F971D203	vpsrlw       xmm0,xmm2,3
+32	avx-int	00D0	vpslld xmm0, xmm2, 13	C5F972F20D	C5F972F20D	vpslld       xmm0,xmm2,00D
+32	avx-int	00E0	vptest xmm0, xmm1	C4E27917C1	C4E27917C1	vptest       xmm0,xmm1
+32	avx-int	00F0	vpmovmskb eax, xmm1	C5F9D7C1	C5F9D7C1	vpmovmskb    eax,xmm1
+32	avx-int	0100	vpinsrb xmm0, xmm1, eax, 2	C4E37120C002	C4E37120C002	vpinsrb      xmm0,xmm1,eax,2
+32	avx-int	0110	vpextrb eax, xmm2, 2	C4E37914D002	C4E37914D002	vpextrb      eax,xmm2,2
+32	avx-int	0120	vpmuldq xmm0, xmm1, xmm2	C4E27128C2	C4E27128C2	vpmuldq      xmm0,xmm1,xmm2
+32	avx-int	0130	vpmulld xmm0, xmm1, xmm2	C4E27140C2	C4E27140C2	vpmulld      xmm0,xmm1,xmm2
+64	avx-int	0000	vpxor xmm0, xmm1, xmm2	C5F1EFC2	C5F1EFC2	vpxor        xmm0,xmm1,xmm2
+64	avx-int	0010	vpaddd xmm0, xmm1, xmm2	C5F1FEC2	C5F1FEC2	vpaddd       xmm0,xmm1,xmm2
+64	avx-int	0020	vpshufb xmm0, xmm1, xmm2	C4E27100C2	C4E27100C2	vpshufb      xmm0,xmm1,xmm2
+64	avx-int	0030	vpshufd xmm0, xmm2, 27	C5F970C21B	C5F970C21B	vpshufd      xmm0,xmm2,01B
+64	avx-int	0040	vpalignr xmm0, xmm1, xmm2, 3	C4E3710FC203	C4E3710FC203	vpalignr     xmm0,xmm1,xmm2,3
+64	avx-int	0050	vpclmulqdq xmm0, xmm1, xmm2, 17	C4E37144C211	C4E37144C211	vpclmulqdq   xmm0,xmm1,xmm2,011
+64	avx-int	0060	vaesenc xmm0, xmm1, xmm2	C4E271DCC2	C4E271DCC2	vaesenc      xmm0,xmm1,xmm2
+64	avx-int	0070	vaesenclast xmm0, xmm1, xmm2	C4E271DDC2	C4E271DDC2	vaesenclast  xmm0,xmm1,xmm2
+64	avx-int	0080	vaesdec xmm0, xmm1, xmm2	C4E271DEC2	C4E271DEC2	vaesdec      xmm0,xmm1,xmm2
+64	avx-int	0090	vaesdeclast xmm0, xmm1, xmm2	C4E271DFC2	C4E271DFC2	vaesdeclast  xmm0,xmm1,xmm2
+64	avx-int	00A0	vaesimc xmm0, xmm2	C4E279DBC2	C4E279DBC2	vaesimc      xmm0,xmm2
+64	avx-int	00B0	vaeskeygenassist xmm0, xmm2, 64	C4E379DFC240	C4E379DFC240	vaeskeygenassist xmm0,xmm2,040 ;'@'
+64	avx-int	00C0	vpsrlw xmm0, xmm2, 3	C5F971D203	C5F971D203	vpsrlw       xmm0,xmm2,3
+64	avx-int	00D0	vpslld xmm0, xmm2, 13	C5F972F20D	C5F972F20D	vpslld       xmm0,xmm2,00D
+64	avx-int	00E0	vptest xmm0, xmm1	C4E27917C1	C4E27917C1	vptest       xmm0,xmm1
+64	avx-int	00F0	vpmovmskb eax, xmm1	C5F9D7C1	C5F9D7C1	vpmovmskb    eax,xmm1
+64	avx-int	0100	vpinsrb xmm0, xmm1, eax, 2	C4E37120C002	C4E37120C002	vpinsrb      xmm0,xmm1,eax,2
+64	avx-int	0110	vpextrb eax, xmm2, 2	C4E37914D002	C4E37914D002	vpextrb      eax,xmm2,2
+64	avx-int	0120	vpmuldq xmm0, xmm1, xmm2	C4E27128C2	C4E27128C2	vpmuldq      xmm0,xmm1,xmm2
+64	avx-int	0130	vpmulld xmm0, xmm1, xmm2	C4E27140C2	C4E27140C2	vpmulld      xmm0,xmm1,xmm2
+16	avx-int	0000	vpxor xmm0, xmm1, xmm2	C5F1EFC2	C5	#UD(mod)
+16	avx-int	0010	vpaddd xmm0, xmm1, xmm2	C5F1FEC2	C5	#UD(mod)
+16	avx-int	0020	vpshufb xmm0, xmm1, xmm2	C4E27100C2	C4	#UD(mod)
+16	avx-int	0030	vpshufd xmm0, xmm2, 27	C5F970C21B	C5	#UD(mod)
+16	avx-int	0040	vpalignr xmm0, xmm1, xmm2, 3	C4E3710FC203	C4	#UD(mod)
+16	avx-int	0050	vpclmulqdq xmm0, xmm1, xmm2, 17	C4E37144C211	C4	#UD(mod)
+16	avx-int	0060	vaesenc xmm0, xmm1, xmm2	C4E271DCC2	C4	#UD(mod)
+16	avx-int	0070	vaesenclast xmm0, xmm1, xmm2	C4E271DDC2	C4	#UD(mod)
+16	avx-int	0080	vaesdec xmm0, xmm1, xmm2	C4E271DEC2	C4	#UD(mod)
+16	avx-int	0090	vaesdeclast xmm0, xmm1, xmm2	C4E271DFC2	C4	#UD(mod)
+16	avx-int	00A0	vaesimc xmm0, xmm2	C4E279DBC2	C4	#UD(mod)
+16	avx-int	00B0	vaeskeygenassist xmm0, xmm2, 64	C4E379DFC240	C4	#UD(mod)
+16	avx-int	00C0	vpsrlw xmm0, xmm2, 3	C5F971D203	C5	#UD(mod)
+32	avx-move	0000	vmovaps ymm1, ymm2	C5FC28CA	C5FC28CA	vmovaps      ymm1,ymm2
+32	avx-move	0010	vmovups ymm1, ymm2	C5FC10CA	C5FC10CA	vmovups      ymm1,ymm2
+32	avx-move	0020	vmovapd ymm0, ymm1	C5FD28C1	C5FD28C1	vmovapd      ymm0,ymm1
+32	avx-move	0030	vmovupd ymm1, ymm2	C5FD10CA	C5FD10CA	vmovupd      ymm1,ymm2
+32	avx-move	0040	vmovdqa ymm0, ymm1	C5FD6FC1	C5FD6FC1	vmovdqa      ymm0,ymm1
+32	avx-move	0050	vmovdqu ymm0, ymm1	C5FE6FC1	C5FE6FC1	vmovdqu      ymm0,ymm1
+32	avx-move	0060	vmovss xmm0, xmm1, xmm2	C5F210C2	C5F210C2	vmovss       xmm0,xmm1,xmm2
+32	avx-move	0070	vmovsd xmm0, xmm1, xmm2	C5F310C2	C5F310C2	vmovsd       xmm0,xmm1,xmm2
+32	avx-move	0080	vmovd xmm0, eax	C5F96EC0	C5F96EC0	vmovd        xmm0,eax
+32	avx-move	0090	vmovmskps ecx, ymm2	C5FC50CA	C5FC50CA	vmovmskps    ecx,ymm2
+32	avx-move	00A0	vmovmskpd ecx, ymm2	C5FD50CA	C5FD50CA	vmovmskpd    ecx,ymm2
+32	avx-move	00B0	vlddqu ymm1, [eax]	C5FFF008	C5FFF008	vlddqu       ymm1,[eax]
+32	avx-move	00C0	vmovntps [eax], ymm0	C5FC2B00	C5FC2B00	vmovntps     [eax],ymm0
+32	avx-move	00D0	vmovntpd [eax], ymm0	C5FD2B00	C5FD2B00	vmovntpd     [eax],ymm0
+32	avx-move	00E0	vmovntdq [eax], ymm0	C5FDE700	C5FDE700	vmovntdq     [eax],ymm0
+32	avx-move	00F0	vldmxcsr [eax]	C5F8AE10	C5F8AE10	vldmxcsr     [eax]
+32	avx-move	0100	vstmxcsr [eax]	C5F8AE18	C5F8AE18	vstmxcsr     [eax]
+32	avx-move	0110	vzeroall	C5FC77	C5FC77	vzeroall
+32	avx-move	0120	vzeroupper	C5F877	C5F877	vzeroupper
+64	avx-move	0000	vmovaps ymm1, ymm2	C5FC28CA	C5FC28CA	vmovaps      ymm1,ymm2
+64	avx-move	0010	vmovups ymm1, ymm2	C5FC10CA	C5FC10CA	vmovups      ymm1,ymm2
+64	avx-move	0020	vmovapd ymm0, ymm1	C5FD28C1	C5FD28C1	vmovapd      ymm0,ymm1
+64	avx-move	0030	vmovupd ymm1, ymm2	C5FD10CA	C5FD10CA	vmovupd      ymm1,ymm2
+64	avx-move	0040	vmovdqa ymm0, ymm1	C5FD6FC1	C5FD6FC1	vmovdqa      ymm0,ymm1
+64	avx-move	0050	vmovdqu ymm0, ymm1	C5FE6FC1	C5FE6FC1	vmovdqu      ymm0,ymm1
+64	avx-move	0060	vmovss xmm0, xmm1, xmm2	C5F210C2	C5F210C2	vmovss       xmm0,xmm1,xmm2
+64	avx-move	0070	vmovsd xmm0, xmm1, xmm2	C5F310C2	C5F310C2	vmovsd       xmm0,xmm1,xmm2
+64	avx-move	0080	vmovd xmm0, eax	C5F96EC0	C5F96EC0	vmovd        xmm0,eax
+64	avx-move	0090	vmovmskps ecx, ymm2	C5FC50CA	C5FC50CA	vmovmskps    ecx,ymm2
+64	avx-move	00A0	vmovmskpd ecx, ymm2	C5FD50CA	C5FD50CA	vmovmskpd    ecx,ymm2
+64	avx-move	00B0	vlddqu ymm1, [eax]	C5FFF008	C5FFF008	vlddqu       ymm1,[rax]
+64	avx-move	00C0	vmovntps [eax], ymm0	C5FC2B00	C5FC2B00	vmovntps     [rax],ymm0
+64	avx-move	00D0	vmovntpd [eax], ymm0	C5FD2B00	C5FD2B00	vmovntpd     [rax],ymm0
+64	avx-move	00E0	vmovntdq [eax], ymm0	C5FDE700	C5FDE700	vmovntdq     [rax],ymm0
+64	avx-move	00F0	vldmxcsr [eax]	C5F8AE10	C5F8AE10	vldmxcsr     [rax]
+64	avx-move	0100	vstmxcsr [eax]	C5F8AE18	C5F8AE18	vstmxcsr     [rax]
+64	avx-move	0110	vzeroall	C5FC77	C5FC77	vzeroall
+64	avx-move	0120	vzeroupper	C5F877	C5F877	vzeroupper
+16	avx-move	0000	vmovaps ymm1, ymm2	C5FC28CA	C5	#UD(mod)
+16	avx-move	0010	vmovups ymm1, ymm2	C5FC10CA	C5	#UD(mod)
+16	avx-move	0020	vmovapd ymm0, ymm1	C5FD28C1	C5	#UD(mod)
+16	avx-move	0030	vmovupd ymm1, ymm2	C5FD10CA	C5	#UD(mod)
+16	avx-move	0040	vmovdqa ymm0, ymm1	C5FD6FC1	C5	#UD(mod)
+16	avx-move	0050	vmovdqu ymm0, ymm1	C5FE6FC1	C5	#UD(mod)
+16	avx-move	0060	vmovss xmm0, xmm1, xmm2	C5F210C2	C5	#UD(mod)
+16	avx-move	0070	vmovsd xmm0, xmm1, xmm2	C5F310C2	C5	#UD(mod)
+16	avx-move	0080	vmovd xmm0, eax	C5F96EC0	C5	#UD(mod)
+16	avx-move	0090	vmovmskps ecx, ymm2	C5FC50CA	C5	#UD(mod)
+16	avx-move	00A0	vmovmskpd ecx, ymm2	C5FD50CA	C5	#UD(mod)
+16	avx-move	00B0	vlddqu ymm1, [eax]	C5FFF008	C5	#UD(mod)
+16	avx-move	00C0	vmovntps [eax], ymm0	C5FC2B00	C5	#UD(mod)
+16	avx-move	00D0	vmovntpd [eax], ymm0	C5FD2B00	C5	#UD(mod)
+32	avx-permute	0000	vperm2f128 ymm2, ymm1, ymm3, 33	C4E37506D321	C4E37506D321	vperm2f128   ymm2,ymm1,ymm3,021 ;'!'
+32	avx-permute	0010	vpermilps ymm0, ymm1, 79	C4E37D04C14F	C4E37D04C14F	vpermilps    ymm0,ymm1,04F ;'O'
+32	avx-permute	0020	vpermilps ymm0, ymm1, ymm2	C4E2750CC2	C4E2750CC2	vpermilps    ymm0,ymm1,ymm2
+32	avx-permute	0030	vpermilpd ymm0, ymm1, 3	C4E37D05C103	C4E37D05C103	vpermilpd    ymm0,ymm1,3
+32	avx-permute	0040	vpermilpd ymm0, ymm1, ymm2	C4E2750DC2	C4E2750DC2	vpermilpd    ymm0,ymm1,ymm2
+32	avx-permute	0050	vextractf128 xmm2, ymm1, 1	C4E37D19CA01	C4E37D19CA01	vextractf128 xmm2,ymm1,1
+32	avx-permute	0060	vinsertf128 ymm3, ymm1, xmm2, 1	C4E37518DA01	C4E37518DA01	vinsertf128  ymm3,ymm1,xmm2,1
+32	avx-permute	0070	vbroadcastss ymm0, [eax]	C4E27D1800	C4E27D1800	vbroadcastss ymm0,[eax]
+32	avx-permute	0080	vbroadcastsd ymm0, [eax]	C4E27D1900	C4E27D1900	vbroadcastsd ymm0,[eax]
+32	avx-permute	0090	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4E27D1A00	vbroadcastf128 ymm0,[eax]
+32	avx-permute	00A0	vmaskmovps ymm0, ymm1, [eax]	C4E2752C00	C4E2752C00	vmaskmovps   ymm0,ymm1,[eax]
+32	avx-permute	00B0	vmaskmovps [eax], ymm1, ymm0	C4E2752E00	C4E2752E00	vmaskmovps   [eax],ymm0,ymm1
+32	avx-permute	00C0	vmaskmovpd ymm0, ymm1, [eax]	C4E2752D00	C4E2752D00	vmaskmovpd   ymm0,ymm1,[eax]
+32	avx-permute	00D0	vmaskmovpd [eax], ymm1, ymm0	C4E2752F00	C4E2752F00	vmaskmovpd   [eax],ymm0,ymm1
+32	avx-permute	00E0	vcvtdq2ps ymm0, ymm1	C5FC5BC1	C5FC5BC1	vcvtdq2ps    ymm0,ymm1
+32	avx-permute	00F0	vcvtps2dq ymm0, ymm1	C5FD5BC1	C5FD5BC1	vcvtps2dq    ymm0,ymm1
+32	avx-permute	0100	vcvttps2dq ymm0, ymm1	C5FE5BC1	C5FE5BC1	vcvttps2dq   ymm0,ymm1
+32	avx-permute	0110	vcvtpd2ps xmm0, ymm1	C5FD5AC1	C5FD5AC1	vcvtpd2ps    xmm0,ymm1
+32	avx-permute	0120	vcvtps2pd ymm0, xmm1	C5FC5AC1	C5FC5AC1	vcvtps2pd    ymm0,xmm1
+64	avx-permute	0000	vperm2f128 ymm2, ymm1, ymm3, 33	C4E37506D321	C4E37506D321	vperm2f128   ymm2,ymm1,ymm3,021 ;'!'
+64	avx-permute	0010	vpermilps ymm0, ymm1, 79	C4E37D04C14F	C4E37D04C14F	vpermilps    ymm0,ymm1,04F ;'O'
+64	avx-permute	0020	vpermilps ymm0, ymm1, ymm2	C4E2750CC2	C4E2750CC2	vpermilps    ymm0,ymm1,ymm2
+64	avx-permute	0030	vpermilpd ymm0, ymm1, 3	C4E37D05C103	C4E37D05C103	vpermilpd    ymm0,ymm1,3
+64	avx-permute	0040	vpermilpd ymm0, ymm1, ymm2	C4E2750DC2	C4E2750DC2	vpermilpd    ymm0,ymm1,ymm2
+64	avx-permute	0050	vextractf128 xmm2, ymm1, 1	C4E37D19CA01	C4E37D19CA01	vextractf128 xmm2,ymm1,1
+64	avx-permute	0060	vinsertf128 ymm3, ymm1, xmm2, 1	C4E37518DA01	C4E37518DA01	vinsertf128  ymm3,ymm1,xmm2,1
+64	avx-permute	0070	vbroadcastss ymm0, [eax]	C4E27D1800	C4E27D1800	vbroadcastss ymm0,[rax]
+64	avx-permute	0080	vbroadcastsd ymm0, [eax]	C4E27D1900	C4E27D1900	vbroadcastsd ymm0,[rax]
+64	avx-permute	0090	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4E27D1A00	vbroadcastf128 ymm0,[rax]
+64	avx-permute	00A0	vmaskmovps ymm0, ymm1, [eax]	C4E2752C00	C4E2752C00	vmaskmovps   ymm0,ymm1,[rax]
+64	avx-permute	00B0	vmaskmovps [eax], ymm1, ymm0	C4E2752E00	C4E2752E00	vmaskmovps   [rax],ymm0,ymm1
+64	avx-permute	00C0	vmaskmovpd ymm0, ymm1, [eax]	C4E2752D00	C4E2752D00	vmaskmovpd   ymm0,ymm1,[rax]
+64	avx-permute	00D0	vmaskmovpd [eax], ymm1, ymm0	C4E2752F00	C4E2752F00	vmaskmovpd   [rax],ymm0,ymm1
+64	avx-permute	00E0	vcvtdq2ps ymm0, ymm1	C5FC5BC1	C5FC5BC1	vcvtdq2ps    ymm0,ymm1
+64	avx-permute	00F0	vcvtps2dq ymm0, ymm1	C5FD5BC1	C5FD5BC1	vcvtps2dq    ymm0,ymm1
+64	avx-permute	0100	vcvttps2dq ymm0, ymm1	C5FE5BC1	C5FE5BC1	vcvttps2dq   ymm0,ymm1
+64	avx-permute	0110	vcvtpd2ps xmm0, ymm1	C5FD5AC1	C5FD5AC1	vcvtpd2ps    xmm0,ymm1
+64	avx-permute	0120	vcvtps2pd ymm0, xmm1	C5FC5AC1	C5FC5AC1	vcvtps2pd    ymm0,xmm1
+16	avx-permute	0000	vperm2f128 ymm2, ymm1, ymm3, 33	C4E37506D321	C4	#UD(mod)
+16	avx-permute	0010	vpermilps ymm0, ymm1, 79	C4E37D04C14F	C4	#UD(mod)
+16	avx-permute	0020	vpermilps ymm0, ymm1, ymm2	C4E2750CC2	C4	#UD(mod)
+16	avx-permute	0030	vpermilpd ymm0, ymm1, 3	C4E37D05C103	C4	#UD(mod)
+16	avx-permute	0040	vpermilpd ymm0, ymm1, ymm2	C4E2750DC2	C4	#UD(mod)
+16	avx-permute	0050	vextractf128 xmm2, ymm1, 1	C4E37D19CA01	C4	#UD(mod)
+16	avx-permute	0060	vinsertf128 ymm3, ymm1, xmm2, 1	C4E37518DA01	C4	#UD(mod)
+16	avx-permute	0070	vbroadcastss ymm0, [eax]	C4E27D1800	C4	#UD(mod)
+16	avx-permute	0080	vbroadcastsd ymm0, [eax]	C4E27D1900	C4	#UD(mod)
+16	avx-permute	0090	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4	#UD(mod)
+16	avx-permute	00A0	vmaskmovps ymm0, ymm1, [eax]	C4E2752C00	C4	#UD(mod)
+16	avx-permute	00B0	vmaskmovps [eax], ymm1, ymm0	C4E2752E00	C4	#UD(mod)
+16	avx-permute	00C0	vmaskmovpd ymm0, ymm1, [eax]	C4E2752D00	C4	#UD(mod)
+32	fma	0000	vfmadd132ps ymm0, ymm1, ymm2	C4E27598C2	C4E27598C2	vfmadd132ps  ymm0,ymm1,ymm2
+32	fma	0010	vfmadd213pd ymm2, ymm1, ymm0	C4E2F5A8D0	C4E2F5A8D0	vfmadd213pd  ymm2,ymm1,ymm0
+32	fma	0020	vfmadd231ss xmm2, xmm1, xmm0	C4E271B9D0	C4E271B9D0	vfmadd231ss  xmm2,xmm1,xmm0
+32	fma	0030	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4E2E9B9CB	vfmadd231sd  xmm1,xmm2,xmm3
+32	fma	0040	vfmsub132ps ymm0, ymm1, ymm2	C4E2759AC2	C4E2759AC2	vfmsub132ps  ymm0,ymm1,ymm2
+32	fma	0050	vfnmadd213ps ymm1, ymm2, ymm3	C4E26DACCB	C4E26DACCB	vfnmadd213ps ymm1,ymm2,ymm3
+32	fma	0060	vfnmsub231pd ymm2, ymm3, ymm4	C4E2E5BED4	C4E2E5BED4	vfnmsub231pd ymm2,ymm3,ymm4
+32	fma	0070	vfmaddsub132ps ymm1, ymm2, ymm3	C4E26D96CB	C4E26D96CB	vfmaddsub132ps ymm1,ymm2,ymm3
+32	fma	0080	vfmsubadd213pd ymm1, ymm2, ymm3	C4E2EDA7CB	C4E2EDA7CB	vfmsubadd213pd ymm1,ymm2,ymm3
+32	fma	0090	vfmaddps ymm1, ymm2, ymm3, ymm4	C4E3ED68CC30	C4E3ED68	#UD
+32	fma	00A0	vcvtph2ps ymm0, xmm1	C4E27D13C1	C4E27D13	#UD
+32	fma	00B0	vcvtps2ph xmm0, ymm1, 4	C4E37D1DC804	C4E37D1D	#UD
+32	fma	00C0	vpermd ymm0, ymm1, ymm2	C4E27536C2	C4E27536	#UD
+32	fma	00D0	vpermq ymm0, ymm1, 27	C4E3FD00C11B	C4E3FD00	#UD
+32	fma	00E0	vpaddq ymm0, ymm1, ymm2	C5F5D4C2	C5F5D4	#UD(vex.L)
+32	fma	00F0	vpmulld ymm0, ymm1, ymm2	C4E27540C2	C4E27540	#UD(vex.L)
+32	fma	0100	vpmaskmovd ymm0, ymm1, [eax]	C4E2758C00	C4E2758C	#UD
+32	fma	0110	vpbroadcastq ymm0, xmm1	C4E27D59C1	C4E27D59	#UD
+32	fma	0120	vbroadcastss ymm0, xmm1	C4E27D18C1	C4E27D18	#UD(mod)
+32	fma	0130	vpblendd ymm0, ymm1, ymm2, 165	C4E37502C2A5	C4E37502	#UD
+64	fma	0000	vfmadd132ps ymm0, ymm1, ymm2	C4E27598C2	C4E27598C2	vfmadd132ps  ymm0,ymm1,ymm2
+64	fma	0010	vfmadd213pd ymm2, ymm1, ymm0	C4E2F5A8D0	C4E2F5A8D0	vfmadd213pd  ymm2,ymm1,ymm0
+64	fma	0020	vfmadd231ss xmm2, xmm1, xmm0	C4E271B9D0	C4E271B9D0	vfmadd231ss  xmm2,xmm1,xmm0
+64	fma	0030	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4E2E9B9CB	vfmadd231sd  xmm1,xmm2,xmm3
+64	fma	0040	vfmsub132ps ymm0, ymm1, ymm2	C4E2759AC2	C4E2759AC2	vfmsub132ps  ymm0,ymm1,ymm2
+64	fma	0050	vfnmadd213ps ymm1, ymm2, ymm3	C4E26DACCB	C4E26DACCB	vfnmadd213ps ymm1,ymm2,ymm3
+64	fma	0060	vfnmsub231pd ymm2, ymm3, ymm4	C4E2E5BED4	C4E2E5BED4	vfnmsub231pd ymm2,ymm3,ymm4
+64	fma	0070	vfmaddsub132ps ymm1, ymm2, ymm3	C4E26D96CB	C4E26D96CB	vfmaddsub132ps ymm1,ymm2,ymm3
+64	fma	0080	vfmsubadd213pd ymm1, ymm2, ymm3	C4E2EDA7CB	C4E2EDA7CB	vfmsubadd213pd ymm1,ymm2,ymm3
+64	fma	0090	vfmaddps ymm1, ymm2, ymm3, ymm4	C4E3ED68CC30	C4E3ED68	#UD
+64	fma	00A0	vcvtph2ps ymm0, xmm1	C4E27D13C1	C4E27D13	#UD
+64	fma	00B0	vcvtps2ph xmm0, ymm1, 4	C4E37D1DC804	C4E37D1D	#UD
+64	fma	00C0	vpermd ymm0, ymm1, ymm2	C4E27536C2	C4E27536	#UD
+64	fma	00D0	vpermq ymm0, ymm1, 27	C4E3FD00C11B	C4E3FD00	#UD
+64	fma	00E0	vpaddq ymm0, ymm1, ymm2	C5F5D4C2	C5F5D4	#UD(vex.L)
+64	fma	00F0	vpmulld ymm0, ymm1, ymm2	C4E27540C2	C4E27540	#UD(vex.L)
+64	fma	0100	vpmaskmovd ymm0, ymm1, [eax]	C4E2758C00	C4E2758C	#UD
+64	fma	0110	vpbroadcastq ymm0, xmm1	C4E27D59C1	C4E27D59	#UD
+64	fma	0120	vbroadcastss ymm0, xmm1	C4E27D18C1	C4E27D18	#UD(mod)
+64	fma	0130	vpblendd ymm0, ymm1, ymm2, 165	C4E37502C2A5	C4E37502	#UD
+16	fma	0000	vfmadd132ps ymm0, ymm1, ymm2	C4E27598C2	C4	#UD(mod)
+16	fma	0010	vfmadd213pd ymm2, ymm1, ymm0	C4E2F5A8D0	C4	#UD(mod)
+16	fma	0020	vfmadd231ss xmm2, xmm1, xmm0	C4E271B9D0	C4	#UD(mod)
+16	fma	0030	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4	#UD(mod)
+16	fma	0040	vfmsub132ps ymm0, ymm1, ymm2	C4E2759AC2	C4	#UD(mod)
+16	fma	0050	vfnmadd213ps ymm1, ymm2, ymm3	C4E26DACCB	C4	#UD(mod)
+16	fma	0060	vfnmsub231pd ymm2, ymm3, ymm4	C4E2E5BED4	C4	#UD(mod)
+16	fma	0070	vfmaddsub132ps ymm1, ymm2, ymm3	C4E26D96CB	C4	#UD(mod)
+16	fma	0080	vfmsubadd213pd ymm1, ymm2, ymm3	C4E2EDA7CB	C4	#UD(mod)
+16	fma	0090	vfmaddps ymm1, ymm2, ymm3, ymm4	C4E3ED68CC30	C4	#UD(mod)
+16	fma	00A0	vcvtph2ps ymm0, xmm1	C4E27D13C1	C4	#UD(mod)
+16	fma	00B0	vcvtps2ph xmm0, ymm1, 4	C4E37D1DC804	C4	#UD(mod)
+16	fma	00C0	vpermd ymm0, ymm1, ymm2	C4E27536C2	C4	#UD(mod)
+32	legacy	0000	fcomip st, st(2)	DFF2	DFF2	fcomip       st(0),st(2)
+32	legacy	0010	fcmovbe st, st(2)	DAD2	DAD2	fcmovbe      st(0),st(2)
+32	legacy	0020	fxsave [eax]	0FAE00	0FAE00	fxsave       [eax]
+32	legacy	0030	fxrstor [eax]	0FAE08	0FAE08	fxrstor      [eax]
+32	legacy	0040	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [eax]
+32	legacy	0050	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [eax]
+32	legacy	0060	emms	0F77	0F77	emms
+32	legacy	0070	pavgusb mm1, mm2	0F0FCABF	0F0FCABF	pavgusb      mm1,mm2
+32	legacy	0080	pswapd mm1, mm2	0F0FCABB	0F0FCABB	pswapd       mm1,mm2
+32	legacy	0090	femms	0F0E	0F0E	femms
+32	legacy	00A0	movntq [eax], mm1	0FE708	0FE708	movntq       [eax],mm1
+32	legacy	00B0	movntsd [eax], xmm1	F20F2B08	F20F2B08	movntsd      [eax],xmm1
+32	legacy	00C0	extrq xmm0, 7, 5	660F78C00705	660F78C00705	extrq        xmm0,7,5
+32	legacy	00D0	insertq xmm0, xmm1, 5, 6	F20F78C10506	F20F78	#UD
+32	legacy	00E0	pabsd xmm2, xmm1	660F381ED1	660F381ED1	pabsd        xmm2,xmm1
+32	legacy	00F0	pblendvb xmm1, xmm2, xmm0	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+32	legacy	0100	crc32 eax, ecx	F20F38F1C1	F20F38F1C1	crc32        eax,ecx
+32	legacy	0110	aeskeygenassist xmm1, xmm2, 64	660F3ADFCA40	660F3ADFCA40	aeskeygenassist xmm1,xmm2,040 ;'@'
+32	legacy	0120	pclmulqdq xmm1, xmm2, 17	660F3A44CA11	660F3A44CA11	pclmulqdq    xmm1,xmm2,011
+64	legacy	0000	fcomip st, st(2)	DFF2	DFF2	fcomip       st(0),st(2)
+64	legacy	0010	fcmovbe st, st(2)	DAD2	DAD2	fcmovbe      st(0),st(2)
+64	legacy	0020	fxsave [eax]	0FAE00	0FAE00	fxsave       [rax]
+64	legacy	0030	fxrstor [eax]	0FAE08	0FAE08	fxrstor      [rax]
+64	legacy	0040	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [rax]
+64	legacy	0050	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [rax]
+64	legacy	0060	emms	0F77	0F77	emms
+64	legacy	0070	pavgusb mm1, mm2	0F0FCABF	0F0FCABF	pavgusb      mm1,mm2
+64	legacy	0080	pswapd mm1, mm2	0F0FCABB	0F0FCABB	pswapd       mm1,mm2
+64	legacy	0090	femms	0F0E	0F0E	femms
+64	legacy	00A0	movntq [eax], mm1	0FE708	0FE708	movntq       [rax],mm1
+64	legacy	00B0	movntsd [eax], xmm1	F20F2B08	F20F2B08	movntsd      [rax],xmm1
+64	legacy	00C0	extrq xmm0, 7, 5	660F78C00705	660F78C00705	extrq        xmm0,7,5
+64	legacy	00D0	insertq xmm0, xmm1, 5, 6	F20F78C10506	F20F78	#UD
+64	legacy	00E0	pabsd xmm2, xmm1	660F381ED1	660F381ED1	pabsd        xmm2,xmm1
+64	legacy	00F0	pblendvb xmm1, xmm2, xmm0	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+64	legacy	0100	crc32 eax, ecx	F20F38F1C1	F20F38F1C1	crc32        eax,ecx
+64	legacy	0110	aeskeygenassist xmm1, xmm2, 64	660F3ADFCA40	660F3ADFCA40	aeskeygenassist xmm1,xmm2,040 ;'@'
+64	legacy	0120	pclmulqdq xmm1, xmm2, 17	660F3A44CA11	660F3A44CA11	pclmulqdq    xmm1,xmm2,011
+16	legacy	0000	fcomip st, st(2)	DFF2	DFF2	fcomip       st(0),st(2)
+16	legacy	0010	fcmovbe st, st(2)	DAD2	DAD2	fcmovbe      st(0),st(2)
+16	legacy	0020	fxsave [eax]	0FAE00	0FAE00	fxsave       [bx][si]
+16	legacy	0030	fxrstor [eax]	0FAE08	0FAE08	fxrstor      [bx][si]
+16	legacy	0040	ldmxcsr [eax]	0FAE10	0FAE10	ldmxcsr      [bx][si]
+16	legacy	0050	stmxcsr [eax]	0FAE18	0FAE18	stmxcsr      [bx][si]
+16	legacy	0060	emms	0F77	0F77	emms
+16	legacy	0070	pavgusb mm1, mm2	0F0FCABF	0F0FCABF	pavgusb      mm1,mm2
+16	legacy	0080	pswapd mm1, mm2	0F0FCABB	0F0FCABB	pswapd       mm1,mm2
+16	legacy	0090	femms	0F0E	0F0E	femms
+16	legacy	00A0	movntq [eax], mm1	0FE708	0FE708	movntq       [bx][si],mm1
+16	legacy	00B0	movntsd [eax], xmm1	F20F2B08	F20F2B08	movntsd      [bx][si],xmm1
+16	legacy	00C0	extrq xmm0, 7, 5	660F78C00705	660F78C00705	extrq        xmm0,7,5
+16	legacy	00D0	insertq xmm0, xmm1, 5, 6	F20F78C10506	F20F78	#UD
+16	legacy	00E0	pabsd xmm2, xmm1	660F381ED1	660F381ED1	pabsd        xmm2,xmm1
+16	legacy	00F0	pblendvb xmm1, xmm2, xmm0	660F3810CA	660F3810CA	pblendvb     xmm1,xmm2
+16	legacy	0100	crc32 eax, ecx	F20F38F1C1	F20F38F1C1	crc32        eax,cx
+16	legacy	0110	aeskeygenassist xmm1, xmm2, 64	660F3ADFCA40	660F3ADFCA40	aeskeygenassist xmm1,xmm2,040 ;'@'
+16	legacy	0120	pclmulqdq xmm1, xmm2, 17	660F3A44CA11	660F3A44CA11	pclmulqdq    xmm1,xmm2,011
+32	lowbits	0000	movbe ax, [0x1234]	0F38F0063412	0F38F006	movbe        eax,[esi]
+32	lowbits	0010	movbe eax, [0x1234]	660F38F0063412	660F38F006	movbe        ax,[esi]
+32	lowbits	0020	movbe [0x1234], ax	0F38F1063412	0F38F106	movbe        [esi],eax
+32	lowbits	0030	movbe [0x1234], eax	660F38F1063412	660F38F106	movbe        [esi],ax
+32	lowbits	0040	movbe ax, [bp+di]	0F38F003	0F38F003	movbe        eax,[ebx]
+32	lowbits	0050	movbe eax, [bp+di]	660F38F003	660F38F003	movbe        ax,[ebx]
+32	lowbits	0060	clwb with displacement	660FAE748C08	660FAE74	#UD
+32	lowbits	0070	insertq xmm0, xmm1	F20F79C1	F20F79	#UD
+64	lowbits	0000	movbe ax, [0x1234]	0F38F0063412	0F38F006	movbe        eax,[rsi]
+64	lowbits	0010	movbe eax, [0x1234]	660F38F0063412	660F38F006	movbe        ax,[rsi]
+64	lowbits	0020	movbe [0x1234], ax	0F38F1063412	0F38F106	movbe        [rsi],eax
+64	lowbits	0030	movbe [0x1234], eax	660F38F1063412	660F38F106	movbe        [rsi],ax
+64	lowbits	0040	movbe ax, [bp+di]	0F38F003	0F38F003	movbe        eax,[rbx]
+64	lowbits	0050	movbe eax, [bp+di]	660F38F003	660F38F003	movbe        ax,[rbx]
+64	lowbits	0060	clwb with displacement	660FAE748C08	660FAE74	#UD
+64	lowbits	0070	insertq xmm0, xmm1	F20F79C1	F20F79	#UD
+16	lowbits	0000	movbe ax, [0x1234]	0F38F0063412	0F38F0063412	movbe        eax,[01234]
+16	lowbits	0010	movbe eax, [0x1234]	660F38F0063412	660F38F0063412	movbe        ax,[01234]
+16	lowbits	0020	movbe [0x1234], ax	0F38F1063412	0F38F1063412	movbe        [01234],eax
+16	lowbits	0030	movbe [0x1234], eax	660F38F1063412	660F38F1063412	movbe        [01234],ax
+16	lowbits	0040	movbe ax, [bp+di]	0F38F003	0F38F003	movbe        eax,[bp][di]
+16	lowbits	0050	movbe eax, [bp+di]	660F38F003	660F38F003	movbe        ax,[bp][di]
+16	lowbits	0060	clwb with displacement	660FAE748C08	660FAE74	#UD
+16	lowbits	0070	insertq xmm0, xmm1	F20F79C1	F20F79	#UD
+32	neighbors	0000	vcvtph2ps xmm0, xmm1	C4E27913C1	C4E27913	#UD
+32	neighbors	0010	vcvtps2ph xmm0, xmm1, 4	C4E3791DC804	C4E3791D	#UD
+32	neighbors	0020	vfmaddps xmm1, xmm2, xmm3, xmm4	C4E3E968CC30	C4E3E968	#UD
+32	neighbors	0030	vbroadcastss xmm0, xmm1	C4E27918C1	C4E27918	#UD(mod)
+32	neighbors	0040	vbroadcastsd ymm0, xmm1	C4E27D19C1	C4E27D19	#UD(mod)
+32	neighbors	0050	vbroadcastsd ymm0, [eax]	C4E27D1900	C4E27D1900	vbroadcastsd ymm0,[eax]
+32	neighbors	0060	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4E27D1A00	vbroadcastf128 ymm0,[eax]
+32	neighbors	0070	vpslld xmm0, xmm2, 10	C5F972F20A	C5F972F20A	vpslld       xmm0,xmm2,00A
+32	neighbors	0080	vpslld xmm0, xmm2, 127	C5F972F27F	C5F972F27F	vpslld       xmm0,xmm2,07F ;'⌂'
+32	neighbors	0090	vpslld xmm0, xmm2, 254	C5F972F2FE	C5F972F2FE	vpslld       xmm0,xmm2,-2 ;'■'
+32	neighbors	00A0	vpsrlw xmm0, xmm2, 13	C5F971D20D	C5F971D20D	vpsrlw       xmm0,xmm2,00D
+32	neighbors	00B0	vpshufd xmm0, xmm2, 13	C5F970C20D	C5F970C20D	vpshufd      xmm0,xmm2,00D
+32	neighbors	00C0	clwb [eax+0x11223344]	660FAEB044332211	660FAEB0	#UD
+32	neighbors	00D0	clwb [esp+ecx*4+8]	660FAE748C08	660FAE74	#UD
+32	neighbors	00E0	clflushopt [esp+ecx*4+8]	660FAE7C8C08	660FAE7C8C08	clflush      [esp][ecx]*4[8]
+32	neighbors	00F0	insertq xmm0, xmm1	F20F79C1	F20F79	#UD
+32	neighbors	0100	extrq xmm0, xmm1	660F79C1	660F79C1	extrq        xmm0,xmm1
+32	neighbors	0110	movbe ax, [esi]	660F38F006	660F38F006	movbe        ax,[esi]
+32	neighbors	0120	movbe [esi], ax	660F38F106	660F38F106	movbe        [esi],ax
+64	neighbors	0000	vcvtph2ps xmm0, xmm1	C4E27913C1	C4E27913	#UD
+64	neighbors	0010	vcvtps2ph xmm0, xmm1, 4	C4E3791DC804	C4E3791D	#UD
+64	neighbors	0020	vfmaddps xmm1, xmm2, xmm3, xmm4	C4E3E968CC30	C4E3E968	#UD
+64	neighbors	0030	vbroadcastss xmm0, xmm1	C4E27918C1	C4E27918	#UD(mod)
+64	neighbors	0040	vbroadcastsd ymm0, xmm1	C4E27D19C1	C4E27D19	#UD(mod)
+64	neighbors	0050	vbroadcastsd ymm0, [eax]	C4E27D1900	C4E27D1900	vbroadcastsd ymm0,[rax]
+64	neighbors	0060	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4E27D1A00	vbroadcastf128 ymm0,[rax]
+64	neighbors	0070	vpslld xmm0, xmm2, 10	C5F972F20A	C5F972F20A	vpslld       xmm0,xmm2,00A
+64	neighbors	0080	vpslld xmm0, xmm2, 127	C5F972F27F	C5F972F27F	vpslld       xmm0,xmm2,07F ;'⌂'
+64	neighbors	0090	vpslld xmm0, xmm2, 254	C5F972F2FE	C5F972F2FE	vpslld       xmm0,xmm2,-2 ;'■'
+64	neighbors	00A0	vpsrlw xmm0, xmm2, 13	C5F971D20D	C5F971D20D	vpsrlw       xmm0,xmm2,00D
+64	neighbors	00B0	vpshufd xmm0, xmm2, 13	C5F970C20D	C5F970C20D	vpshufd      xmm0,xmm2,00D
+64	neighbors	00C0	clwb [eax+0x11223344]	660FAEB044332211	660FAEB0	#UD
+64	neighbors	00D0	clwb [esp+ecx*4+8]	660FAE748C08	660FAE74	#UD
+64	neighbors	00E0	clflushopt [esp+ecx*4+8]	660FAE7C8C08	660FAE7C8C08	clflush      [rsp][rcx]*4[8]
+64	neighbors	00F0	insertq xmm0, xmm1	F20F79C1	F20F79	#UD
+64	neighbors	0100	extrq xmm0, xmm1	660F79C1	660F79C1	extrq        xmm0,xmm1
+64	neighbors	0110	movbe ax, [esi]	660F38F006	660F38F006	movbe        ax,[rsi]
+64	neighbors	0120	movbe [esi], ax	660F38F106	660F38F106	movbe        [rsi],ax
+16	neighbors	0000	vcvtph2ps xmm0, xmm1	C4E27913C1	C4	#UD(mod)
+16	neighbors	0010	vcvtps2ph xmm0, xmm1, 4	C4E3791DC804	C4	#UD(mod)
+16	neighbors	0020	vfmaddps xmm1, xmm2, xmm3, xmm4	C4E3E968CC30	C4	#UD(mod)
+16	neighbors	0030	vbroadcastss xmm0, xmm1	C4E27918C1	C4	#UD(mod)
+16	neighbors	0040	vbroadcastsd ymm0, xmm1	C4E27D19C1	C4	#UD(mod)
+16	neighbors	0050	vbroadcastsd ymm0, [eax]	C4E27D1900	C4	#UD(mod)
+16	neighbors	0060	vbroadcastf128 ymm0, [eax]	C4E27D1A00	C4	#UD(mod)
+16	neighbors	0070	vpslld xmm0, xmm2, 10	C5F972F20A	C5	#UD(mod)
+16	neighbors	0080	vpslld xmm0, xmm2, 127	C5F972F27F	C5	#UD(mod)
+16	neighbors	0090	vpslld xmm0, xmm2, 254	C5F972F2FE	C5	#UD(mod)
+16	neighbors	00A0	vpsrlw xmm0, xmm2, 13	C5F971D20D	C5	#UD(mod)
+16	neighbors	00B0	vpshufd xmm0, xmm2, 13	C5F970C20D	C5	#UD(mod)
+16	neighbors	00C0	clwb [eax+0x11223344]	660FAEB044332211	660FAEB0	#UD
+32	scalar	0000	rdrand ax	660FC7F0	660FC7F0	rdrand       ax
+32	scalar	0010	rdrand eax	0FC7F0	0FC7F0	rdrand       eax
+32	scalar	0020	rdseed ax	660FC7F8	660FC7F8	rdseed       ax
+32	scalar	0030	rdseed eax	0FC7F8	0FC7F8	rdseed       eax
+32	scalar	0040	popcnt eax, ecx	F30FB8C1	F30FB8C1	popcnt       eax,ecx
+32	scalar	0050	lzcnt eax, ecx	F30FBDC1	F30FBDC1	lzcnt        eax,ecx
+32	scalar	0060	tzcnt eax, ecx	F30FBCC1	F30FBCC1	bsf          eax,ecx
+32	scalar	0070	movbe eax, [esi]	0F38F006	0F38F006	movbe        eax,[esi]
+32	scalar	0080	movbe [esi], eax	0F38F106	0F38F106	movbe        [esi],eax
+32	scalar	0090	invpcid eax, [esi]	660F388206	660F3882	#UD
+32	scalar	00A0	clflushopt [eax]	660FAE38	660FAE38	clflush      [eax]
+32	scalar	00B0	clwb [eax]	660FAE30	660FAE30	#UD
+32	scalar	00C0	adcx eax, ecx	660F38F6C1	660F38F6	#UD
+32	scalar	00D0	adox eax, ecx	F30F38F6C1	F30F38F6	#UD
+32	scalar	00E0	bextr eax, ecx, edx	C4E268F7C1	C4E268F7	#UD
+32	scalar	00F0	blsi eax, ecx	C4E278F3D9	C4E278F3	#UD
+32	scalar	0100	blsmsk eax, ecx	C4E278F3D1	C4E278F3	#UD
+32	scalar	0110	blsr eax, ecx	C4E278F3C9	C4E278F3	#UD
+32	scalar	0120	rorx eax, ecx, 17	C4E37BF0C111	C4E37BF0	#UD
+32	scalar	0130	mulx eax, ecx, edx	C4E273F6C2	C4E273F6	#UD
+64	scalar	0000	rdrand ax	660FC7F0	660FC7F0	rdrand       ax
+64	scalar	0010	rdrand eax	0FC7F0	0FC7F0	rdrand       eax
+64	scalar	0020	rdseed ax	660FC7F8	660FC7F8	rdseed       ax
+64	scalar	0030	rdseed eax	0FC7F8	0FC7F8	rdseed       eax
+64	scalar	0040	popcnt eax, ecx	F30FB8C1	F30FB8C1	popcnt       eax,ecx
+64	scalar	0050	lzcnt eax, ecx	F30FBDC1	F30FBDC1	lzcnt        eax,ecx
+64	scalar	0060	tzcnt eax, ecx	F30FBCC1	F30FBCC1	bsf          eax,ecx
+64	scalar	0070	movbe eax, [esi]	0F38F006	0F38F006	movbe        eax,[rsi]
+64	scalar	0080	movbe [esi], eax	0F38F106	0F38F106	movbe        [rsi],eax
+64	scalar	0090	invpcid eax, [esi]	660F388206	660F3882	#UD
+64	scalar	00A0	clflushopt [eax]	660FAE38	660FAE38	clflush      [rax]
+64	scalar	00B0	clwb [eax]	660FAE30	660FAE30	#UD
+64	scalar	00C0	adcx eax, ecx	660F38F6C1	660F38F6	#UD
+64	scalar	00D0	adox eax, ecx	F30F38F6C1	F30F38F6	#UD
+64	scalar	00E0	bextr eax, ecx, edx	C4E268F7C1	C4E268F7	#UD
+64	scalar	00F0	blsi eax, ecx	C4E278F3D9	C4E278F3	#UD
+64	scalar	0100	blsmsk eax, ecx	C4E278F3D1	C4E278F3	#UD
+64	scalar	0110	blsr eax, ecx	C4E278F3C9	C4E278F3	#UD
+64	scalar	0120	rorx eax, ecx, 17	C4E37BF0C111	C4E37BF0	#UD
+64	scalar	0130	mulx eax, ecx, edx	C4E273F6C2	C4E273F6	#UD
+16	scalar	0000	rdrand ax	660FC7F0	660FC7F0	rdrand       eax
+16	scalar	0010	rdrand eax	0FC7F0	0FC7F0	rdrand       ax
+16	scalar	0020	rdseed ax	660FC7F8	660FC7F8	rdseed       eax
+16	scalar	0030	rdseed eax	0FC7F8	0FC7F8	rdseed       ax
+16	scalar	0040	popcnt eax, ecx	F30FB8C1	F30FB8C1	popcnt       ax,cx
+16	scalar	0050	lzcnt eax, ecx	F30FBDC1	F30FBDC1	lzcnt        ax,cx
+16	scalar	0060	tzcnt eax, ecx	F30FBCC1	F30FBCC1	bsf          ax,cx
+16	scalar	0070	movbe eax, [esi]	0F38F006	0F38F0069090	movbe        eax,[09090]
+16	scalar	0080	movbe [esi], eax	0F38F106	0F38F1069090	movbe        [09090],eax
+16	scalar	0090	invpcid eax, [esi]	660F388206	660F3882	#UD
+16	scalar	00A0	clflushopt [eax]	660FAE38	660FAE38	clflush      [bx][si]
+16	scalar	00B0	clwb [eax]	660FAE30	660FAE30	#UD
+16	scalar	00C0	adcx eax, ecx	660F38F6C1	660F38F6	#UD
+16	scalar	00D0	adox eax, ecx	F30F38F6C1	F30F38F6	#UD
+16	scalar	00E0	bextr eax, ecx, edx	C4E268F7C1	C4	#UD(mod)
+16	scalar	00F0	blsi eax, ecx	C4E278F3D9	C4	#UD(mod)
+16	scalar	0100	blsmsk eax, ecx	C4E278F3D1	C4	#UD(mod)
+16	scalar	0110	blsr eax, ecx	C4E278F3C9	C4	#UD(mod)
+16	scalar	0120	rorx eax, ecx, 17	C4E37BF0C111	C4	#UD(mod)
+16	scalar	0130	mulx eax, ecx, edx	C4E273F6C2	C4	#UD(mod)
+32	system	0000	cpuid	0FA2	0FA2	cpuid
+32	system	0010	xgetbv	0F01D0	0F01D0	xgetbv
+32	system	0020	xsetbv	0F01D1	0F01D1	xsetbv
+32	system	0030	rdtscp	0F01F9	0F01F9	rdtscp
+32	system	0040	syscall	0F05	0F05	#UD(32)
+32	system	0050	sysret	0F07	0F07	#UD(32)
+32	system	0060	swapgs	0F01F8	0F01	#UD(32)
+32	system	0070	vmcall	0F01C1	0F01C1	vmcall
+32	system	0080	vmlaunch	0F01C2	0F01C2	vmlaunch
+32	system	0090	vmresume	0F01C3	0F01C3	vmresume
+32	system	00A0	vmxoff	0F01C4	0F01C4	vmxoff
+32	system	00B0	vmrun	0F01D8	0F01D8	vmrun
+32	system	00C0	vmmcall	0F01D9	0F01D9	vmmcall
+32	system	00D0	vmload	0F01DA	0F01DA	vmload
+32	system	00E0	vmsave	0F01DB	0F01DB	vmsave
+32	system	00F0	getsec	0F37	0F37	getsec
+32	system	0100	monitor	0F01C8	0F01C8	monitor
+32	system	0110	mwait	0F01C9	0F01C9	mwait
+32	system	0120	xsave [eax]	0FAE20	0FAE20	xsave        [eax]
+32	system	0130	xrstor [eax]	0FAE28	0FAE28	xrstor       [eax]
+64	system	0000	cpuid	0FA2	0FA2	cpuid
+64	system	0010	xgetbv	0F01D0	0F01D0	xgetbv
+64	system	0020	xsetbv	0F01D1	0F01D1	xsetbv
+64	system	0030	rdtscp	0F01F9	0F01F9	rdtscp
+64	system	0040	syscall	0F05	0F05	syscall
+64	system	0050	sysret	0F07	0F07	sysret
+64	system	0060	swapgs	0F01F8	0F01F8	swapgs
+64	system	0070	vmcall	0F01C1	0F01C1	vmcall
+64	system	0080	vmlaunch	0F01C2	0F01C2	vmlaunch
+64	system	0090	vmresume	0F01C3	0F01C3	vmresume
+64	system	00A0	vmxoff	0F01C4	0F01C4	vmxoff
+64	system	00B0	vmrun	0F01D8	0F01D8	vmrun
+64	system	00C0	vmmcall	0F01D9	0F01D9	vmmcall
+64	system	00D0	vmload	0F01DA	0F01DA	vmload
+64	system	00E0	vmsave	0F01DB	0F01DB	vmsave
+64	system	00F0	getsec	0F37	0F37	getsec
+64	system	0100	monitor	0F01C8	0F01C8	monitor
+64	system	0110	mwait	0F01C9	0F01C9	mwait
+64	system	0120	xsave [eax]	0FAE20	0FAE20	xsave        [rax]
+64	system	0130	xrstor [eax]	0FAE28	0FAE28	xrstor       [rax]
+16	system	0000	cpuid	0FA2	0FA2	cpuid
+16	system	0010	xgetbv	0F01D0	0F01D0	xgetbv
+16	system	0020	xsetbv	0F01D1	0F01D1	xsetbv
+16	system	0030	rdtscp	0F01F9	0F01F9	rdtscp
+16	system	0040	syscall	0F05	0F05	#UD(16)
+16	system	0050	sysret	0F07	0F07	#UD(16)
+16	system	0060	swapgs	0F01F8	0F01	#UD(16)
+16	system	0070	vmcall	0F01C1	0F01C1	vmcall
+16	system	0080	vmlaunch	0F01C2	0F01C2	vmlaunch
+16	system	0090	vmresume	0F01C3	0F01C3	vmresume
+16	system	00A0	vmxoff	0F01C4	0F01C4	vmxoff
+16	system	00B0	vmrun	0F01D8	0F01D8	vmrun
+16	system	00C0	vmmcall	0F01D9	0F01D9	vmmcall
+16	system	00D0	vmload	0F01DA	0F01DA	vmload
+16	system	00E0	vmsave	0F01DB	0F01DB	vmsave
+16	system	00F0	getsec	0F37	0F37	getsec
+16	system	0100	monitor	0F01C8	0F01C8	monitor
+16	system	0110	mwait	0F01C9	0F01C9	mwait
+16	system	0120	xsave [eax]	0FAE20	0FAE20	xsave        [bx][si]
+16	system	0130	xrstor [eax]	0FAE28	0FAE28	xrstor       [bx][si]

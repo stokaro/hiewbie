@@ -31,14 +31,15 @@ file at the offsets in its rows.
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | `fld1`, `fld` with 64-bit and 80-bit memory | 16/32/64 | Decoded in all three modes. |
-| System and protected-mode instructions | `sgdt`, `lar`, `smsw`, `cpuid`, `rdtsc`, `rdtscp`, `sysenter`, `invlpg`, `mov eax,cr0`, `xgetbv` | 16 | Decoded in the selected 16-bit view. |
+| System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, `xgetbv`, `xsetbv`, VMX, SVM, XSAVE, and XRSTOR | 16/32/64 | Sampled VMX, SVM and XSAVE forms decode in all three views. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, `pfadd` | 16/32/64 | Decoded in all three modes. |
-| SSE through SSE4.2 | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri` | 16/32/64 | Decoded in all three modes. |
+| SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
-| AVX | `vzeroupper`, `vaddps`, `vperm2f128`, `vpxor xmm` | 16/32/64 | The sampled 128-bit integer and 256-bit floating-point forms decoded in 32/64. The observed 16-bit VEX forms start with `C5 #UD(mod)`. |
+| AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
 | FMA3 and RDRAND | `vfmadd132ps`, `rdrand` | 16/32/64 | RDRAND decoded in all three modes. FMA3 decoded in 32/64, and its 16-bit sample starts with `C4 #UD(mod)`. |
 | AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`. The other forms show `#UD`. Each row stops at the opcode. |
-| BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep` | 32/64 | HIEW displays TZCNT as BSF. The tested VEX forms stop at the opcode with `#UD`. |
+| BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
+| F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
 | XOP, SHA, ADX, FSGSBASE, RTM, PKU | `vpcmov`, `sha256rnds2`, `adcx`, `rdfsbase`, `xend`, `rdpkru` | Applicable 32/64 cases | The tested forms stop at different boundaries. See the 32/64-bit Windows evidence for exact byte spans. |
 | AVX-512F | masked and zeroing `vaddps` | 32/64 | HIEW displays `62 #UD(mod)` in 32-bit mode and `62 #UD(64)` in 64-bit mode. The portable adapter decodes the full EVEX instruction. |
 | Scalar extensions | `lzcnt`, `rdseed`, `movbe`, `clflushopt` | 32/64 | LZCNT, RDSEED, and MOVBE decoded. CLFLUSHOPT displays as CLFLUSH. |
@@ -153,6 +154,37 @@ Incomplete operands still report `Truncated` when the prefix can apply to
 the operation or the opcode itself is missing. For example, HIEW displays a
 zero-filled operand for a trailing `F0 83 00`; hiewbie reports truncation
 from the actual input.
+
+### AVX operands and extension boundaries
+
+The [extension corpus](../tests/fixtures/x86-extensions-hiew-8.63.tsv)
+preserves 514 sampled rows from licensed HIEW 8.63 at 100×58. It covers AVX
+loads and stores, scalar and packed arithmetic, permutations, comparisons,
+immediate controls, AES and carry-less multiply, FMA, legacy floating point,
+SSE4a, system instructions, and newer scalar and VEX neighbors. The raw fixture
+records the LLVM MC 23.1.6 assembly or explicit bytes for each slot.
+The [publisher's AVX description](https://www.hiew.ru/) supplies the baseline;
+the licensed captures establish individual forms and their displayed boundaries.
+The paired Windows build matches the opcode and instruction cells of all 514
+sampled rows. The comparison covers 146 rows in 16-bit mode and 184 each in
+32- and 64-bit modes. Portable known-answer checks cover selected architectural
+operands and truncation in those same three modes.
+
+For the sampled AVX2 operations, HIEW distinguishes an unavailable opcode,
+a vector length rejected for an existing 128-bit opcode, and a register
+source rejected for an AVX memory-only broadcast. Those cases leave the
+ModR/M byte for the next row. INSERTQ, F16C, and FMA4 stop at the opcode.
+The sampled CLWB forms stop after ModR/M and leave SIB and displacement bytes.
+The aligned F6 regression verifies that a branch beginning at either kind of
+boundary is found and that the rejected row produces no reference metadata.
+
+The store forms of VMASKMOVPS and VMASKMOVPD display data before the mask.
+VPCLMULQDQ displays the explicit selector, even for an encoding with a named
+alias. The sampled vector shift and shuffle controls use the width and sign
+of the immediate byte. Long AVX mnemonics leave a space before their operands.
+In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
+register with an operand-size prefix. These display rules preserve the
+architectural operand and address information in the portable decoder.
 
 ### Input boundaries and navigation
 

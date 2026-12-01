@@ -367,7 +367,7 @@ fn instruction_spans(
     }
     let bytes = instruction.bytes();
     let width = instruction.x86_immediate_bytes;
-    // These scalar forms have one explicit immediate at the end of the encoding.
+    // The observed scalar and vector forms display the encoded immediate width.
     let immediate = if matches!(
         name,
         "add"
@@ -382,6 +382,9 @@ fn instruction_spans(
             | "imul"
             | "mov"
             | "test"
+            | "vpslld"
+            | "vpsrlw"
+            | "vpshufd"
     ) && matches!(width, 1 | 2 | 4 | 8)
     {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
@@ -427,6 +430,7 @@ fn instruction_spans(
         "je" => ("jz", operands),
         "jb" if long_mode => ("jc", operands),
         name if long_mode && string_io(name) => (name, ""),
+        "vmrun" | "vmload" | "vmsave" => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
@@ -448,7 +452,8 @@ fn instruction_spans(
         } else if mapped && instruction.direct_branch.is_some() {
             format!("{name:<12}")
         } else {
-            format!("{lock}{name:<width$}", width = 13 - lock.len())
+            let width = (13 - lock.len()).max(name.len() + 1);
+            format!("{lock}{name:<width$}")
         },
         mnemonic_style,
     )];

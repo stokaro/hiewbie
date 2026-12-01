@@ -76,8 +76,10 @@ pub(super) fn decode(
             .set_memory_size_options(MemorySizeOptions::Never);
     }
     let mut text = TextBuffer::new();
-    let mut displayed = decoded;
-    displayed.set_code(hiew::display_code(decoded.code(), profile));
+    if profile.hiew_x86 && decoded.mnemonic() == Mnemonic::Vpclmulqdq {
+        formatter.options_mut().set_use_pseudo_ops(false);
+    }
+    let mut displayed = hiew::display_instruction(decoded, profile);
     if profile.hiew_x86 && displayed.has_lock_prefix() {
         if prefix.display_only_lock || displayed.has_xacquire_prefix() {
             displayed.set_has_xacquire_prefix(false);

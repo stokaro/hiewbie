@@ -5971,6 +5971,40 @@ fn decode_scalar_immediates_match_windows_instruction_cells() {
 }
 
 #[test]
+fn decode_extension_rows_match_observed_instruction_cells() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 100, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        let opcodes = row[12..42].iter().collect::<String>();
+        let text = row[43..].iter().collect::<String>();
+        if (opcodes.trim_end(), text.trim_end()) != (*shown, *expected) {
+            differences.push(format!("{record} | actual: {opcodes}{text:?}"));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
 fn decode_split_immediates_use_the_observed_ini_color() {
     use ratatui::style::Color;
 

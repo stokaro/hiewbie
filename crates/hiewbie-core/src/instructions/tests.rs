@@ -1357,3 +1357,45 @@ fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let hit = found.unwrap();
     assert_eq!((hit.start, hit.len), (2, 2));
 }
+
+#[test]
+fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    for bytes in [
+        // HIEW stops before the rejected AVX2 ModR/M byte.
+        [0xc4, 0xe2, 0x75, 0x36, 0xeb, 0x02, 0x90, 0x90, 0xc3],
+        // HIEW consumes CLWB's ModR/M and leaves the displacement.
+        [0x66, 0x0f, 0xae, 0xb0, 0xeb, 0x02, 0x90, 0x90, 0xc3],
+    ] {
+        let address = VirtualAddress::new(0);
+        let target = VirtualAddress::new(8);
+        let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(decoded.bytes(), &bytes[..4]);
+        assert_eq!(decoded.direct_branch, None);
+        assert_eq!(decoded.address_operand, None);
+
+        let (next, found) =
+            scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+        assert_eq!(next, 6);
+        let hit = found.unwrap();
+        assert_eq!((hit.start, hit.len), (4, 2));
+        let (_, portable) = scan_references(
+            &bytes,
+            bytes.len(),
+            address,
+            InstructionProfile {
+                hiew_x86: false,
+                ..profile
+            },
+            target,
+            true,
+            false,
+        );
+        assert!(portable.is_none());
+    }
+}
