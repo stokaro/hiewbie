@@ -1348,7 +1348,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(PASTE, "reject bracketed paste containing save and Escape keys")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        session.send(F9, "F9: save the one-byte transaction", commit_path=path)
+        session.send(F9, "F9: save the one-byte transaction", commit_path=path, expect_output=b"Quit")
         expected = bytearray(FIXTURE_BYTES)
         expected[0x10] = 0x7F
         session.expect_file(bytes(expected))
@@ -1359,7 +1359,8 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\t", "Tab: ASCII entry")
         session.send(b"Z", "overwrite one ASCII byte with Z")
         session.expect_file(bytes(expected))
-        session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path)
+        # The replacement can be visible on disk while the save still owns Escape.
+        session.send(CTRL_S, "Ctrl+S: save fallback", commit_path=path, expect_output=b"Quit")
         expected[32] = ord("Z")
         session.expect_file(bytes(expected))
         session.send(ESC, "Escape: exit from view and restore opening mtime", expect_exit=True)

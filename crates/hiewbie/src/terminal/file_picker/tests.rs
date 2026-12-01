@@ -401,7 +401,9 @@ fn file_picker_keeps_the_reverse_direction_when_changing_sort_keys() {
     for (name, seconds, len) in fixtures {
         let path = root.path().join(name);
         fs::write(&path, vec![0; len]).unwrap();
-        fs::File::open(path)
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
             .unwrap()
             .set_modified(UNIX_EPOCH + Duration::from_secs(1_750_000_000 + seconds))
             .unwrap();
