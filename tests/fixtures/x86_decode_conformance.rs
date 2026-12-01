@@ -102,6 +102,69 @@ pub fn check_hiew_x87_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_3dnow_boundaries() -> usize {
+    let mut cases = 0;
+    for row in include_str!("x86-3dnow-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = input
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        let length = shown.len() / 2;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        let instruction = &rows[0].instruction;
+        assert_eq!(instruction.bytes(), &bytes[..length], "{row}");
+        assert_eq!(
+            instruction.text.split_ascii_whitespace().next(),
+            expected.split_ascii_whitespace().next(),
+            "{row}"
+        );
+        assert_eq!(
+            instruction.text.ends_with(",mm?"),
+            expected.ends_with(",mm?"),
+            "{row}"
+        );
+        assert!(rows[0].branch_target().is_none(), "{row}");
+        assert!(instruction.address_operand.is_none(), "{row}");
+        assert_eq!(
+            instruction.status,
+            if expected.starts_with('#') {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Decoded
+            },
+            "{row}"
+        );
+        cases += 1;
+
+        if expected.starts_with("#3D") || !expected.starts_with('#') && length >= 4 {
+            let portable = decode(&bytes[..length], mode, 0);
+            let short = decode(&bytes[..length - 1], mode, 0);
+            if expected.starts_with("#3D") {
+                assert_eq!(portable.status, DecodeStatus::Unknown, "{row}");
+                assert_eq!(portable.bytes(), &bytes[..1], "{row}");
+            } else {
+                assert_eq!(portable.status, DecodeStatus::Decoded, "{row}");
+                assert_eq!(portable.bytes(), &bytes[..length], "{row}");
+            }
+            assert_eq!(short.status, DecodeStatus::Truncated, "{row}");
+            cases += 2;
+        }
+    }
+    cases
+}
+
 fn check_extension_profile_neighbors() -> usize {
     use DecodeMode::{X86_16, X86_32, X86_64};
 

@@ -37,12 +37,16 @@ pub(super) fn decode(
     let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile, &mut scratch);
     let decoded = decoder.decode();
     let length = decoded.len() + prefix.ignored;
+    let error = decoder.last_error();
+    let recovered = hiew::reserved_3dnow(bytes, address.get(), profile, length, error);
+    let reserved_3dnow = recovered.is_some();
+    let decoded = recovered.map_or(decoded, |(operands, _)| operands);
     if decoded.is_invalid() || decoded.len() == 0 || length > bytes.len() {
         let status = if mode == DecodeMode::X86_64 && recognized_legacy_only(bytes, address) {
             // For an otherwise undefined opcode the backend may report
             // NoMoreBytes at EOF even when the legacy encoding is complete.
             DecodeStatus::InvalidForMode
-        } else if decoder.last_error() == DecoderError::NoMoreBytes {
+        } else if error == DecoderError::NoMoreBytes {
             DecodeStatus::Truncated
         } else {
             DecodeStatus::Unknown
@@ -106,8 +110,24 @@ pub(super) fn decode(
             displayed.set_has_xrelease_prefix(false);
         }
     }
-    formatter.format(&displayed, &mut text);
-    let (status, direct_branch) = if prefix.display_only_lock {
+    let unknown_mmx_source = hiew::d3now_unknown_source(&bytes[..length], &decoded, profile);
+    if reserved_3dnow || unknown_mmx_source {
+        if reserved_3dnow {
+            text.append("#3D");
+        } else {
+            formatter.format_mnemonic(&displayed, &mut text);
+        }
+        text.append(" ");
+        if unknown_mmx_source {
+            let _ = formatter.format_operand(&displayed, &mut text, 0);
+            text.append(",mm?");
+        } else {
+            formatter.format_all_operands(&displayed, &mut text);
+        }
+    } else {
+        formatter.format(&displayed, &mut text);
+    }
+    let (status, direct_branch) = if prefix.display_only_lock || reserved_3dnow {
         (DecodeStatus::InvalidEncoding, None)
     } else {
         (
@@ -122,7 +142,10 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
-    let constants = decoder.get_constant_offsets(&decoded);
+    let constants = recovered.map_or_else(
+        || decoder.get_constant_offsets(&decoded),
+        |(_, offsets)| offsets,
+    );
     if status == DecodeStatus::Decoded {
         result.address_operand = address_operand(&decoded);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
@@ -348,7 +371,22 @@ pub(crate) fn scan_references(
         let instruction = decoder.decode();
         let valid = !instruction.is_invalid();
         let length = instruction.len() + prefix.ignored;
-        let next = start + if valid && !bytewise { length.max(1) } else { 1 };
+        let next = start
+            + if !bytewise
+                && (valid
+                    || hiew::reserved_3dnow(
+                        &bytes[start..],
+                        ip,
+                        profile,
+                        length,
+                        decoder.last_error(),
+                    )
+                    .is_some())
+            {
+                length.max(1)
+            } else {
+                1
+            };
         if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
             let kind = if near_branch(&instruction) == Some(target) {
                 Some(ReferenceKind::Branch)

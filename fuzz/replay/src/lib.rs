@@ -74,6 +74,7 @@ pub fn replay(target: Target) -> usize {
     let mut count = if target == Target::Decoder {
         x86_decode_conformance::check_portable_corpus()
             + x86_decode_conformance::check_hiew_x87_boundaries()
+            + x86_decode_conformance::check_hiew_3dnow_boundaries()
             + x86_decode_conformance::check_legacy_mode_diagnostics()
             + x86_decode_conformance::check_branch_widths()
             + aarch64_decode_conformance::check_versioned_corpus()

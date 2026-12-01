@@ -7,6 +7,11 @@ fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
 }
 
 #[test]
+fn hiew_3dnow_rows_preserve_full_selectors_and_truncation() {
+    assert!(conformance::check_hiew_3dnow_boundaries() > 0);
+}
+
+#[test]
 fn hiew_x87_rows_preserve_observed_boundaries_and_diagnostics() {
     assert!(conformance::check_hiew_x87_boundaries() > 0);
 }

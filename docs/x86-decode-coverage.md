@@ -32,7 +32,7 @@ file at the offsets in its rows.
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, `xgetbv`, `xsetbv`, VMX, SVM, XSAVE, and XRSTOR | 16/32/64 | Sampled VMX, SVM and XSAVE forms decode in all three views. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
-| MMX and 3DNow! | `paddb`, `pfadd` | 16/32/64 | Decoded in all three modes. |
+| MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
@@ -190,6 +190,35 @@ Incomplete operands still report `Truncated` when the prefix can apply to
 the operation or the opcode itself is missing. For example, HIEW displays a
 zero-filled operand for a trailing `F0 83 00`; hiewbie reports truncation
 from the actual input.
+
+### 3DNow! selectors and operand boundaries
+
+The [selector corpus](../tests/fixtures/x86-3dnow-hiew-8.63.tsv) captures 990
+rows from licensed HIEW 8.63. It covers every trailing selector with the
+same register ModR/M in each x86 mode, plus representative displacements,
+SIB addressing, legacy prefixes, and all 16 single REX prefixes for a
+defined and a reserved selector. LLVM MC 23.1.6 independently assembled all
+24 defined register forms in each mode. The AMD manuals specify the trailing
+selector after the complete addressing expression.
+[AMD 3DNow! Technology Manual](https://www.amd.com/content/dam/amd/en/documents/archived-tech-docs/programmer-references/21928.pdf) ·
+[AMD64 Architecture Programmer’s Manual, Volume 3](https://docs.amd.com/api/khub/documents/j44LvPXzuuXgM0WyHKQfeQ/content)
+
+The other 232 selectors yield `#3D` in the observed register form. HIEW keeps
+the full encoding and formats the operands. In the interactive profile the
+row carries the original bytes and has no operand or branch target metadata.
+Aligned F6 steps past the whole row. Bytewise F6 still considers each byte
+as a potential instruction start. A truncated row keeps the ordinary
+truncation diagnostic. The portable adapter retains its unknown-selector
+diagnostic and one-byte recovery. The paired Windows x64 console runs matched
+opcode and operand cells and nonblank glyph styles across the corpus. The
+prefix batches were replayed after correcting the register placeholder color.
+Native cell tests check the corpus. WASM replay checks instruction lengths,
+known and reserved selectors, and truncation.
+
+The observed LOCK cases consume the prefixes and the two opcode bytes and
+display `#UD(lock)`. In x86-64, a single REX.B prefix with a register source
+displays `mm?` in that operand position. This is a compatibility spelling in
+the HIEW profile.
 
 ### AVX operands and extension boundaries
 

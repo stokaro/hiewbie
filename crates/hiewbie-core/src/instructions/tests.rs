@@ -1343,6 +1343,55 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
 }
 
 #[test]
+fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
+    let bytes = [0x0f, 0x0f, 0xca, 0xeb, 0x03, 0xc0, 0xeb, 0x00, 0xc3];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1008);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(row.bytes(), &bytes[..4]);
+        assert_eq!(row.text, "#3D mm1,mm2");
+        assert!(row.direct_branch.is_none());
+        assert!(row.address_operand.is_none());
+
+        let locked = [0xf0, 0x0f, 0x0f, 0xca, 0x9e];
+        let row = decode_in_profile(&locked, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.bytes(), &locked[..3]);
+        assert_eq!(row.text, "#UD(lock)");
+
+        for (bytewise, expected) in [(false, 6), (true, 3)] {
+            let (_, hit) = scan_references(
+                &bytes,
+                bytes.len(),
+                start,
+                profile,
+                target,
+                Mapped,
+                bytewise,
+            );
+            let hit = hit.unwrap();
+            assert_eq!(hit.start, expected);
+            assert_eq!(hit.len, 2);
+            assert_eq!(hit.kind, crate::ReferenceKind::Branch);
+        }
+
+        let incomplete = decode_in_profile(&bytes[..3], start, profile, Endian::Little).unwrap();
+        assert_eq!(incomplete.status, DecodeStatus::Truncated);
+        assert_eq!(incomplete.bytes(), &bytes[..1]);
+
+        let portable = decode_one(&bytes, start, mode, Endian::Little).unwrap();
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &bytes[..1]);
+    }
+}
+
+#[test]
 fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_64,

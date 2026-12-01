@@ -1,7 +1,8 @@
 //! Instruction boundaries and spellings observed in HIEW 8.63.
 
 use iced_x86::{
-    Code, Decoder, DecoderOptions, EncodingKind, Instruction, Mnemonic, OpKind, Register,
+    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, Instruction,
+    Mnemonic, OpKind, Register,
 };
 
 use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
@@ -51,6 +52,54 @@ pub(super) fn rejected_row(
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
+}
+
+pub(super) fn reserved_3dnow(
+    bytes: &[u8],
+    address: u64,
+    profile: InstructionProfile,
+    length: usize,
+    error: DecoderError,
+) -> Option<(Instruction, ConstantOffsets)> {
+    if !profile.hiew_x86
+        || error != DecoderError::InvalidInstruction
+        || length > MAX_INSTRUCTION_BYTES
+    {
+        return None;
+    }
+    let row = bytes.get(..length)?;
+    let start = opcode_start(row, profile.mode)?;
+    if !matches!(&row[start..], [0x0f, 0x0f, _, _, ..]) {
+        return None;
+    }
+    // The decoder consumed the complete ModR/M, address and selector. Change
+    // only the selector in scratch bytes to recover the common operand layout.
+    let mut scratch = [0; MAX_INSTRUCTION_BYTES];
+    scratch[..length].copy_from_slice(row);
+    scratch[length - 1] = 0x9e; // PFADD uses the same operand layout.
+    let mut probe = Decoder::with_ip(
+        profile.mode.bitness(),
+        &scratch[..length],
+        address,
+        DecoderOptions::NONE,
+    );
+    let operands = probe.decode();
+    (!operands.is_invalid() && operands.len() == length)
+        .then(|| (operands, probe.get_constant_offsets(&operands)))
+}
+
+pub(super) fn d3now_unknown_source(
+    bytes: &[u8],
+    decoded: &Instruction,
+    profile: InstructionProfile,
+) -> bool {
+    profile.hiew_x86
+        && profile.mode == DecodeMode::X86_64
+        && decoded.encoding() == EncodingKind::D3NOW
+        && decoded.op1_kind() == OpKind::Register
+        && opcode_start(bytes, profile.mode)
+            .and_then(|start| start.checked_sub(1))
+            .is_some_and(|rex| bytes[rex] & 0xf1 == 0x41)
 }
 
 fn x87_rejection(
@@ -228,6 +277,7 @@ fn legacy_extension_rejection(
         .iter()
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     match opcode {
+        [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
         [0x0f, 0x05 | 0x07, ..] | [0x0f, 0x01, 0xf8, ..] if mode != DecodeMode::X86_64 => Some((
             2,
             if mode == DecodeMode::X86_16 {

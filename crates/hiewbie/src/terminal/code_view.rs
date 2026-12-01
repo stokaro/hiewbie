@@ -301,9 +301,9 @@ fn instruction_spans(
     offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
-    let legacy_lock_spelling = instruction.status == DecodeStatus::InvalidEncoding
-        && instruction.text.starts_with("lock ");
-    if instruction.status != DecodeStatus::Decoded && !legacy_lock_spelling {
+    let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
+        && (instruction.text.starts_with("lock ") || instruction.text.starts_with("#3D "));
+    if instruction.status != DecodeStatus::Decoded && !invalid_with_operands {
         if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
             return vec![Span::raw("#UD(64)")];
         }
@@ -654,7 +654,7 @@ fn operand_spans(
                 dos_style(colors.memory),
             ));
             source = &memory[end + 1..];
-        } else if let Some((register, remaining)) = x87_register(source) {
+        } else if let Some((register, remaining)) = punctuated_register(source) {
             spans.push(Span::styled(
                 register.to_owned(),
                 BYTE_BODY.fg(Color::Reset),
@@ -736,7 +736,10 @@ fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator
     ));
 }
 
-fn x87_register(source: &str) -> Option<(&str, &str)> {
+fn punctuated_register(source: &str) -> Option<(&str, &str)> {
+    if let Some(tail) = source.strip_prefix("mm?") {
+        return Some(("mm?", tail));
+    }
     let tail = source.strip_prefix("st")?;
     if matches!(tail.as_bytes(), [b'(', b'0'..=b'7', b')', ..]) {
         Some(source.split_at(5))
