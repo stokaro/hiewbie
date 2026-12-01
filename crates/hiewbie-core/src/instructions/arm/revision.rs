@@ -40,7 +40,7 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
         let tail = u16::from_le_bytes([encoding[2], encoding[3]]);
         return matches!(instruction.opcode, BL | BLX) && tail & 0x2800 == 0x2800;
     }
-    if instruction.thumb && super::thumb_integer::multiply_uses_sp(encoding) {
+    if instruction.thumb && super::thumb_integer::uses_later_sp_operand(encoding) {
         // Armv8-A lifted the R13 restriction for these Thumb-2 forms.
         return false;
     }

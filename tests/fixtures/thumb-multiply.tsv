@@ -194,7 +194,7 @@ unallocated opcode 5, selector e, auxiliary register 15	53fbe4f2	invalid
 unallocated opcode 5, selector f, auxiliary register 5	53fbf452	invalid
 unallocated opcode 5, selector f, auxiliary register 15	53fbf4f2	invalid
 smmls r2, r3, r4, r5	63fb0452	smmls.w r2, r3, r4, r5
-invalid PC operand in smmls r2, r3, r4, pc	63fb04f2	invalid
+Armv8.1-M pacg r2, r3, r4	63fb04f2	unsupported
 smmlsr r2, r3, r4, r5	63fb1452	smmlsr.w r2, r3, r4, r5
 invalid PC operand in smmlsr r2, r3, r4, pc	63fb14f2	invalid
 unallocated opcode 6, selector 2, auxiliary register 5	63fb2452	invalid
@@ -522,5 +522,7 @@ PC as multiplicand	0ffb0452	invalid
 equal long multiply destination registers	83fb0422	invalid
 PC as long multiply high destination	a3fb045f	invalid
 PC as multiply second source	03fb0f52	invalid
-PC as most significant word subtract accumulator	63fb04f2	invalid
 SP as low result in long multiply	83fb04d2	smull.w sp, r2, r3, r4	unsupported
+# Armv8.1-M Mainline +pacbti forms overlap A-profile multiply space.
+Armv8.1-M autg r2, r3, r4	53fb042f	unsupported
+Armv8.1-M bxaut r2, r3, r4	53fb142f	unsupported

@@ -14,6 +14,7 @@ mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
+mod arm_crc;
 mod armv6_media;
 mod armv6_system;
 mod revision;
@@ -160,6 +161,45 @@ fn decode_arm_inner(
             .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
+    if let Some(crc) = arm_crc::decode(input, thumb, render_text && revision.is_none()) {
+        let (text, status) = match crc {
+            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+            Ok(_)
+                if thumb_it
+                    .as_deref()
+                    .is_some_and(|state| state.is_some_and(ThumbItState::active)) =>
+            {
+                (
+                    "CRC instruction is not permitted in a Thumb IT block".into(),
+                    DecodeStatus::InvalidEncoding,
+                )
+            }
+            Ok(text) => {
+                if let Some(revision) = revision {
+                    return revision_rejected(bytes, address, revision);
+                }
+                (text, DecodeStatus::Decoded)
+            }
+        };
+        return instruction(bytes, address, text, status, None);
+    }
+    if thumb && thumb_integer::armv8m_pacbti(input) {
+        return fallback_with_reason(
+            bytes,
+            address,
+            DecodeStatus::Unsupported,
+            "Armv8.1-M PACBTI requires an M-profile decoder",
+        );
+    }
+    if thumb && let Some(reason) = thumb_integer::register_encoding_problem(input) {
+        return instruction(
+            bytes,
+            address,
+            reason.into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
     }
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede

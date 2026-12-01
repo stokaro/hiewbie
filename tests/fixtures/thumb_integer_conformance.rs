@@ -11,6 +11,7 @@ pub fn check() -> usize {
     for row in include_str!("thumb-integer.tsv")
         .lines()
         .chain(include_str!("thumb-multiply.tsv").lines())
+        .chain(include_str!("thumb-register.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -29,6 +30,7 @@ pub fn check() -> usize {
         let unrestricted_status = match expected {
             "invalid" => DecodeStatus::InvalidEncoding,
             "unknown" => DecodeStatus::Unknown,
+            "unsupported" => DecodeStatus::Unsupported,
             _ => DecodeStatus::Decoded,
         };
         for endian in [Endian::Little, Endian::Big] {
@@ -48,6 +50,7 @@ pub fn check() -> usize {
                     instruction.status, status,
                     "{row}, {endian:?}, {revision:?}"
                 );
+                assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
                 assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
                 assert!(rows[0].operand.is_none(), "{row}, {endian:?}");
                 if status == DecodeStatus::Decoded {
@@ -101,40 +104,43 @@ fn check_it_and_references() -> usize {
         assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
         assert_eq!(rows[2].offset.get(), 6);
 
-        // The second halfword of the unknown instruction looks like a branch
-        // to offset 6. Only the actual instruction beginning at offset 4 hits.
-        let stream = [0xff, 0xff, 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
-        for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
-            let mut editor = code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
-            if bytewise {
-                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        // A branch-looking tail of either a wide unknown or invalid row is
+        // visible only to byte-stepping. The aligned branch starts at offset 4.
+        for first in [[0xff, 0xff], [0x03, 0xfa]] {
+            let stream = [first[0], first[1], 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
+            for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
+                let mut editor =
+                    code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
+                if bytewise {
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: Some(false),
+                    })
+                    .unwrap();
+                let progress = (0..stream.len())
+                    .map(|_| editor.step_reference_list(64).unwrap())
+                    .find(|&progress| progress != ReferenceListProgress::Scanning);
+                assert_eq!(progress, Some(ReferenceListProgress::Complete));
+                let page = editor.reference_list().unwrap();
+                assert_eq!(page.query().bytewise, bytewise);
+                let offsets: Vec<_> = page
+                    .hits()
+                    .iter()
+                    .map(|hit| hit.source.offset.get())
+                    .collect();
+                assert_eq!(offsets, expected);
+                assert_eq!(
+                    page.hits().last().unwrap().bytes(),
+                    storage(&stream[4..6], endian)
+                );
             }
-            editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
-            editor
-                .dispatch(Command::OpenReferenceList {
-                    scope: None,
-                    raw_pointers: Some(false),
-                })
-                .unwrap();
-            let progress = (0..stream.len())
-                .map(|_| editor.step_reference_list(64).unwrap())
-                .find(|&progress| progress != ReferenceListProgress::Scanning);
-            assert_eq!(progress, Some(ReferenceListProgress::Complete));
-            let page = editor.reference_list().unwrap();
-            assert_eq!(page.query().bytewise, bytewise);
-            let offsets: Vec<_> = page
-                .hits()
-                .iter()
-                .map(|hit| hit.source.offset.get())
-                .collect();
-            assert_eq!(offsets, expected);
-            assert_eq!(
-                page.hits().last().unwrap().bytes(),
-                storage(&stream[4..6], endian)
-            );
         }
     }
-    8
+    12
 }
 
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {

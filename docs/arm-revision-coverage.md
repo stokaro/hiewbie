@@ -138,3 +138,36 @@ register aliases and width suffixes.
 [Arm Thumb multiply allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=247) ·
 [Arm Thumb long multiply and divide allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=248) ·
 [Arm A32/T32 instruction constraints](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=421)
+
+
+## Thumb-2 register data processing and CRC
+
+The [register conformance corpus](../tests/fixtures/thumb-register.tsv) varies
+both selectors across four register and fixed-field combinations, with additional
+SP and PC cases. It covers register shifts, extend and rotate, signed and unsigned
+parallel arithmetic, saturation, reversal, selection, and count leading zeros.
+The adapter checks the fixed second-halfword nibble, the extension rotation
+encoding, and the repeated source in the reverse and count encodings.
+Invalid words retain the complete row and do not produce reference metadata.
+ARMv6T2 excludes SP operands that Armv8-A permits in these instruction groups.
+
+A separate 3,072-word sweep with LLVM MC 23.1.6 used isolated disassembly and
+exact reassembly under `thumbv8a-none-eabi`. The 518 expected valid words exclude
+four `SEL` forms with PC, which the Arm instruction constraints mark
+unpredictable. The decoder agrees on allocation, operands, and mnemonics after
+normalizing numeric syntax and width suffixes. Aligned reference replay skips
+the entire invalid row even when its second halfword resembles a branch.
+[Arm register data-processing allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=243) ·
+[Arm miscellaneous operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=246) ·
+[Arm SEL operands](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=392)
+
+The unrestricted profile recognizes all six A32 and T32 CRC32 and CRC32C
+mnemonics. The qualified ARMv6 and ARMv6T2 profiles retain the bytes and report
+these Armv8-A instructions as unsupported. Reserved widths, PC operands, A32
+conditions other than AL, and CRCs within a known Thumb IT block are rejected.
+Tests use LLVM MC with `armv8a-none-eabi` and `+crc` and replay both
+instruction byte orders. The Armv8.1-M PACG, AUTG, and BXAUT encodings that
+overlap the multiply groups retain raw bytes and report their M-profile
+requirement.
+[Arm CRC32 and CRC32C encodings](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=95) ·
+[Armv8.1-M PACBTI instruction families](https://documentation-service.arm.com/static/65f03302e1542617e2aa538a#page=13)

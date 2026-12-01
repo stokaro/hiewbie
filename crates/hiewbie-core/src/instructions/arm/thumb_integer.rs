@@ -62,10 +62,61 @@ pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> 
     }))
 }
 
-pub(super) fn multiply_uses_sp(bytes: &[u8]) -> bool {
-    multiply_halfwords(bytes).is_some_and(|(first, second)| {
-        [first & 15, second & 15, (second >> 8) & 15, second >> 12].contains(&13)
-    })
+pub(super) fn armv8m_pacbti(bytes: &[u8]) -> bool {
+    let Some((first, second)) = multiply_halfwords(bytes) else {
+        return false;
+    };
+    // These Armv8.1-M encodings overlap otherwise invalid A-profile
+    // multiply operand fields. The selected decoder does not cover PACBTI.
+    match (first >> 4) & 15 {
+        5 => matches!(second & 0x0ff0, 0x0f00 | 0x0f10), // AUTG, BXAUT
+        6 => second & 0xf0f0 == 0xf000,                  // PACG
+        _ => false,
+    }
+}
+
+pub(super) fn register_encoding_problem(bytes: &[u8]) -> Option<&'static str> {
+    let (first, second) = halfwords(bytes)?;
+    if first >> 8 != 0xfa {
+        return None;
+    }
+    let opcode = (first >> 4) & 15;
+    let selector = (second >> 4) & 15;
+    let rn = first & 15;
+    let rd = (second >> 8) & 15;
+    let rm = second & 15;
+
+    // Arm DDI 0406C.d, A6-243 through A6-246. The extend group has
+    // a should-be-zero bit next to its rotate field.
+    let extend = matches!((opcode, selector), (0..=5, 8..=11));
+    let allocated = extend
+        || matches!(
+            (opcode, selector),
+            (0..=7, 0)
+                | (8..=10 | 12..=14, 0..=2 | 4..=6)
+                | (8 | 9, 8..=11)
+                | (10 | 11, 8)
+        );
+    if second >> 12 != 15 || !allocated {
+        return Some("invalid Thumb register data-processing encoding");
+    }
+
+    // R15 selects extend-only forms. The reverse, RBIT and CLZ encodings
+    // repeat the source register in both fields.
+    let repeated_source = matches!((opcode, selector), (9, 8..=11) | (11, 8));
+    if rd == 15 || rm == 15 || rn == 15 && !extend || repeated_source && rn != rm {
+        return Some("invalid Thumb data-processing register operands");
+    }
+    None
+}
+
+pub(super) fn uses_later_sp_operand(bytes: &[u8]) -> bool {
+    let Some((first, second)) = halfwords(bytes) else {
+        return false;
+    };
+    let sp_auxiliary = first >> 8 == 0xfb && second >> 12 == 13;
+    matches!(first >> 8, 0xfa | 0xfb)
+        && (sp_auxiliary || [first & 15, second & 15, (second >> 8) & 15].contains(&13))
 }
 
 pub(super) fn correct_multiply_text(decoded: &Instruction, bytes: &[u8], text: &mut String) {

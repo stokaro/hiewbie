@@ -1,0 +1,1083 @@
+# LLVM MC 23.1.6 exact Thumbv8-A assembly and ARMv6T2 revision checks.
+# SEL with PC is excluded by Arm DDI 0597, even when LLVM MC accepts it.
+# Source or mutation, stored LE bytes, expected result, optional ARMv6T2 override.
+lsl.w r2, r3, r4	03fa04f2	lsl.w r2, r3, r4
+-	0ffa04f2	invalid
+lsl.w r2, r4, r4	04fa04f2	lsl.w r2, r4, r4
+-	03fa04e2	invalid
+lsl.w r2, sp, r4	0dfa04f2	lsl.w r2, sp, r4	unsupported
+lsl.w sp, r3, r4	03fa04fd	lsl.w sp, r3, r4	unsupported
+lsl.w r2, r3, sp	03fa0df2	lsl.w r2, r3, sp	unsupported
+lsl.w r2, sp, sp	0dfa0df2	lsl.w r2, sp, sp	unsupported
+-	03fa04ff	invalid
+-	03fa0ff2	invalid
+-	0ffa0ff2	invalid
+-	03fa0402	invalid
+-	03fa14f2	invalid
+-	0ffa14f2	invalid
+-	04fa14f2	invalid
+-	03fa14e2	invalid
+-	03fa24f2	invalid
+-	0ffa24f2	invalid
+-	04fa24f2	invalid
+-	03fa24e2	invalid
+-	03fa34f2	invalid
+-	0ffa34f2	invalid
+-	04fa34f2	invalid
+-	03fa34e2	invalid
+-	03fa44f2	invalid
+-	0ffa44f2	invalid
+-	04fa44f2	invalid
+-	03fa44e2	invalid
+-	03fa54f2	invalid
+-	0ffa54f2	invalid
+-	04fa54f2	invalid
+-	03fa54e2	invalid
+-	03fa64f2	invalid
+-	0ffa64f2	invalid
+-	04fa64f2	invalid
+-	03fa64e2	invalid
+-	03fa74f2	invalid
+-	0ffa74f2	invalid
+-	04fa74f2	invalid
+-	03fa74e2	invalid
+sxtah r2, r3, r4	03fa84f2	sxtah.w r2, r3, r4
+sxth.w r2, r4	0ffa84f2	sxth.w r2, r4
+sxtah r2, r4, r4	04fa84f2	sxtah.w r2, r4, r4
+-	03fa84e2	invalid
+sxtah r2, sp, r4	0dfa84f2	sxtah.w r2, sp, r4	unsupported
+sxtah sp, r3, r4	03fa84fd	sxtah.w sp, r3, r4	unsupported
+sxtah r2, r3, sp	03fa8df2	sxtah.w r2, r3, sp	unsupported
+sxtah r2, sp, sp	0dfa8df2	sxtah.w r2, sp, sp	unsupported
+-	03fa84ff	invalid
+-	03fa8ff2	invalid
+-	0ffa8ff2	invalid
+-	03fa8402	invalid
+sxtah r2, r3, r4, ror #8	03fa94f2	sxtah.w r2, r3, r4, ror 0x8
+sxth.w r2, r4, ror #8	0ffa94f2	sxth.w r2, r4, ror 0x8
+sxtah r2, r4, r4, ror #8	04fa94f2	sxtah.w r2, r4, r4, ror 0x8
+-	03fa94e2	invalid
+sxtah r2, r3, r4, ror #16	03faa4f2	sxtah.w r2, r3, r4, ror 0x10
+sxth.w r2, r4, ror #16	0ffaa4f2	sxth.w r2, r4, ror 0x10
+sxtah r2, r4, r4, ror #16	04faa4f2	sxtah.w r2, r4, r4, ror 0x10
+-	03faa4e2	invalid
+sxtah r2, r3, r4, ror #24	03fab4f2	sxtah.w r2, r3, r4, ror 0x18
+sxth.w r2, r4, ror #24	0ffab4f2	sxth.w r2, r4, ror 0x18
+sxtah r2, r4, r4, ror #24	04fab4f2	sxtah.w r2, r4, r4, ror 0x18
+-	03fab4e2	invalid
+-	03fac4f2	invalid
+-	0ffac4f2	invalid
+-	04fac4f2	invalid
+-	03fac4e2	invalid
+-	03fad4f2	invalid
+-	0ffad4f2	invalid
+-	04fad4f2	invalid
+-	03fad4e2	invalid
+-	03fae4f2	invalid
+-	0ffae4f2	invalid
+-	04fae4f2	invalid
+-	03fae4e2	invalid
+-	03faf4f2	invalid
+-	0ffaf4f2	invalid
+-	04faf4f2	invalid
+-	03faf4e2	invalid
+lsls.w r2, r3, r4	13fa04f2	lsls.w r2, r3, r4
+-	1ffa04f2	invalid
+lsls.w r2, r4, r4	14fa04f2	lsls.w r2, r4, r4
+-	13fa04e2	invalid
+-	13fa14f2	invalid
+-	1ffa14f2	invalid
+-	14fa14f2	invalid
+-	13fa14e2	invalid
+-	13fa24f2	invalid
+-	1ffa24f2	invalid
+-	14fa24f2	invalid
+-	13fa24e2	invalid
+-	13fa34f2	invalid
+-	1ffa34f2	invalid
+-	14fa34f2	invalid
+-	13fa34e2	invalid
+-	13fa44f2	invalid
+-	1ffa44f2	invalid
+-	14fa44f2	invalid
+-	13fa44e2	invalid
+-	13fa54f2	invalid
+-	1ffa54f2	invalid
+-	14fa54f2	invalid
+-	13fa54e2	invalid
+-	13fa64f2	invalid
+-	1ffa64f2	invalid
+-	14fa64f2	invalid
+-	13fa64e2	invalid
+-	13fa74f2	invalid
+-	1ffa74f2	invalid
+-	14fa74f2	invalid
+-	13fa74e2	invalid
+uxtah r2, r3, r4	13fa84f2	uxtah.w r2, r3, r4
+uxth.w r2, r4	1ffa84f2	uxth.w r2, r4
+uxtah r2, r4, r4	14fa84f2	uxtah.w r2, r4, r4
+-	13fa84e2	invalid
+uxtah r2, r3, r4, ror #8	13fa94f2	uxtah.w r2, r3, r4, ror 0x8
+uxth.w r2, r4, ror #8	1ffa94f2	uxth.w r2, r4, ror 0x8
+uxtah r2, r4, r4, ror #8	14fa94f2	uxtah.w r2, r4, r4, ror 0x8
+-	13fa94e2	invalid
+uxtah r2, r3, r4, ror #16	13faa4f2	uxtah.w r2, r3, r4, ror 0x10
+uxth.w r2, r4, ror #16	1ffaa4f2	uxth.w r2, r4, ror 0x10
+uxtah r2, r4, r4, ror #16	14faa4f2	uxtah.w r2, r4, r4, ror 0x10
+-	13faa4e2	invalid
+uxtah r2, r3, r4, ror #24	13fab4f2	uxtah.w r2, r3, r4, ror 0x18
+uxth.w r2, r4, ror #24	1ffab4f2	uxth.w r2, r4, ror 0x18
+uxtah r2, r4, r4, ror #24	14fab4f2	uxtah.w r2, r4, r4, ror 0x18
+-	13fab4e2	invalid
+-	13fac4f2	invalid
+-	1ffac4f2	invalid
+-	14fac4f2	invalid
+-	13fac4e2	invalid
+-	13fad4f2	invalid
+-	1ffad4f2	invalid
+-	14fad4f2	invalid
+-	13fad4e2	invalid
+-	13fae4f2	invalid
+-	1ffae4f2	invalid
+-	14fae4f2	invalid
+-	13fae4e2	invalid
+-	13faf4f2	invalid
+-	1ffaf4f2	invalid
+-	14faf4f2	invalid
+-	13faf4e2	invalid
+lsr.w r2, r3, r4	23fa04f2	lsr.w r2, r3, r4
+-	2ffa04f2	invalid
+lsr.w r2, r4, r4	24fa04f2	lsr.w r2, r4, r4
+-	23fa04e2	invalid
+-	23fa14f2	invalid
+-	2ffa14f2	invalid
+-	24fa14f2	invalid
+-	23fa14e2	invalid
+-	23fa24f2	invalid
+-	2ffa24f2	invalid
+-	24fa24f2	invalid
+-	23fa24e2	invalid
+-	23fa34f2	invalid
+-	2ffa34f2	invalid
+-	24fa34f2	invalid
+-	23fa34e2	invalid
+-	23fa44f2	invalid
+-	2ffa44f2	invalid
+-	24fa44f2	invalid
+-	23fa44e2	invalid
+-	23fa54f2	invalid
+-	2ffa54f2	invalid
+-	24fa54f2	invalid
+-	23fa54e2	invalid
+-	23fa64f2	invalid
+-	2ffa64f2	invalid
+-	24fa64f2	invalid
+-	23fa64e2	invalid
+-	23fa74f2	invalid
+-	2ffa74f2	invalid
+-	24fa74f2	invalid
+-	23fa74e2	invalid
+sxtab16 r2, r3, r4	23fa84f2	sxtab16.w r2, r3, r4
+sxtb16 r2, r4	2ffa84f2	sxtb16.w r2, r4
+sxtab16 r2, r4, r4	24fa84f2	sxtab16.w r2, r4, r4
+-	23fa84e2	invalid
+sxtab16 r2, r3, r4, ror #8	23fa94f2	sxtab16.w r2, r3, r4, ror 0x8
+sxtb16 r2, r4, ror #8	2ffa94f2	sxtb16.w r2, r4, ror 0x8
+sxtab16 r2, r4, r4, ror #8	24fa94f2	sxtab16.w r2, r4, r4, ror 0x8
+-	23fa94e2	invalid
+sxtab16 r2, r3, r4, ror #16	23faa4f2	sxtab16.w r2, r3, r4, ror 0x10
+sxtb16 r2, r4, ror #16	2ffaa4f2	sxtb16.w r2, r4, ror 0x10
+sxtab16 r2, r4, r4, ror #16	24faa4f2	sxtab16.w r2, r4, r4, ror 0x10
+-	23faa4e2	invalid
+sxtab16 r2, r3, r4, ror #24	23fab4f2	sxtab16.w r2, r3, r4, ror 0x18
+sxtb16 r2, r4, ror #24	2ffab4f2	sxtb16.w r2, r4, ror 0x18
+sxtab16 r2, r4, r4, ror #24	24fab4f2	sxtab16.w r2, r4, r4, ror 0x18
+-	23fab4e2	invalid
+-	23fac4f2	invalid
+-	2ffac4f2	invalid
+-	24fac4f2	invalid
+-	23fac4e2	invalid
+-	23fad4f2	invalid
+-	2ffad4f2	invalid
+-	24fad4f2	invalid
+-	23fad4e2	invalid
+-	23fae4f2	invalid
+-	2ffae4f2	invalid
+-	24fae4f2	invalid
+-	23fae4e2	invalid
+-	23faf4f2	invalid
+-	2ffaf4f2	invalid
+-	24faf4f2	invalid
+-	23faf4e2	invalid
+lsrs.w r2, r3, r4	33fa04f2	lsrs.w r2, r3, r4
+-	3ffa04f2	invalid
+lsrs.w r2, r4, r4	34fa04f2	lsrs.w r2, r4, r4
+-	33fa04e2	invalid
+-	33fa14f2	invalid
+-	3ffa14f2	invalid
+-	34fa14f2	invalid
+-	33fa14e2	invalid
+-	33fa24f2	invalid
+-	3ffa24f2	invalid
+-	34fa24f2	invalid
+-	33fa24e2	invalid
+-	33fa34f2	invalid
+-	3ffa34f2	invalid
+-	34fa34f2	invalid
+-	33fa34e2	invalid
+-	33fa44f2	invalid
+-	3ffa44f2	invalid
+-	34fa44f2	invalid
+-	33fa44e2	invalid
+-	33fa54f2	invalid
+-	3ffa54f2	invalid
+-	34fa54f2	invalid
+-	33fa54e2	invalid
+-	33fa64f2	invalid
+-	3ffa64f2	invalid
+-	34fa64f2	invalid
+-	33fa64e2	invalid
+-	33fa74f2	invalid
+-	3ffa74f2	invalid
+-	34fa74f2	invalid
+-	33fa74e2	invalid
+uxtab16 r2, r3, r4	33fa84f2	uxtab16.w r2, r3, r4
+uxtb16 r2, r4	3ffa84f2	uxtb16.w r2, r4
+uxtab16 r2, r4, r4	34fa84f2	uxtab16.w r2, r4, r4
+-	33fa84e2	invalid
+uxtab16 r2, r3, r4, ror #8	33fa94f2	uxtab16.w r2, r3, r4, ror 0x8
+uxtb16 r2, r4, ror #8	3ffa94f2	uxtb16.w r2, r4, ror 0x8
+uxtab16 r2, r4, r4, ror #8	34fa94f2	uxtab16.w r2, r4, r4, ror 0x8
+-	33fa94e2	invalid
+uxtab16 r2, r3, r4, ror #16	33faa4f2	uxtab16.w r2, r3, r4, ror 0x10
+uxtb16 r2, r4, ror #16	3ffaa4f2	uxtb16.w r2, r4, ror 0x10
+uxtab16 r2, r4, r4, ror #16	34faa4f2	uxtab16.w r2, r4, r4, ror 0x10
+-	33faa4e2	invalid
+uxtab16 r2, r3, r4, ror #24	33fab4f2	uxtab16.w r2, r3, r4, ror 0x18
+uxtb16 r2, r4, ror #24	3ffab4f2	uxtb16.w r2, r4, ror 0x18
+uxtab16 r2, r4, r4, ror #24	34fab4f2	uxtab16.w r2, r4, r4, ror 0x18
+-	33fab4e2	invalid
+-	33fac4f2	invalid
+-	3ffac4f2	invalid
+-	34fac4f2	invalid
+-	33fac4e2	invalid
+-	33fad4f2	invalid
+-	3ffad4f2	invalid
+-	34fad4f2	invalid
+-	33fad4e2	invalid
+-	33fae4f2	invalid
+-	3ffae4f2	invalid
+-	34fae4f2	invalid
+-	33fae4e2	invalid
+-	33faf4f2	invalid
+-	3ffaf4f2	invalid
+-	34faf4f2	invalid
+-	33faf4e2	invalid
+asr.w r2, r3, r4	43fa04f2	asr.w r2, r3, r4
+-	4ffa04f2	invalid
+asr.w r2, r4, r4	44fa04f2	asr.w r2, r4, r4
+-	43fa04e2	invalid
+-	43fa14f2	invalid
+-	4ffa14f2	invalid
+-	44fa14f2	invalid
+-	43fa14e2	invalid
+-	43fa24f2	invalid
+-	4ffa24f2	invalid
+-	44fa24f2	invalid
+-	43fa24e2	invalid
+-	43fa34f2	invalid
+-	4ffa34f2	invalid
+-	44fa34f2	invalid
+-	43fa34e2	invalid
+-	43fa44f2	invalid
+-	4ffa44f2	invalid
+-	44fa44f2	invalid
+-	43fa44e2	invalid
+-	43fa54f2	invalid
+-	4ffa54f2	invalid
+-	44fa54f2	invalid
+-	43fa54e2	invalid
+-	43fa64f2	invalid
+-	4ffa64f2	invalid
+-	44fa64f2	invalid
+-	43fa64e2	invalid
+-	43fa74f2	invalid
+-	4ffa74f2	invalid
+-	44fa74f2	invalid
+-	43fa74e2	invalid
+sxtab r2, r3, r4	43fa84f2	sxtab.w r2, r3, r4
+sxtb.w r2, r4	4ffa84f2	sxtb.w r2, r4
+sxtab r2, r4, r4	44fa84f2	sxtab.w r2, r4, r4
+-	43fa84e2	invalid
+sxtab r2, r3, r4, ror #8	43fa94f2	sxtab.w r2, r3, r4, ror 0x8
+sxtb.w r2, r4, ror #8	4ffa94f2	sxtb.w r2, r4, ror 0x8
+sxtab r2, r4, r4, ror #8	44fa94f2	sxtab.w r2, r4, r4, ror 0x8
+-	43fa94e2	invalid
+sxtab r2, r3, r4, ror #16	43faa4f2	sxtab.w r2, r3, r4, ror 0x10
+sxtb.w r2, r4, ror #16	4ffaa4f2	sxtb.w r2, r4, ror 0x10
+sxtab r2, r4, r4, ror #16	44faa4f2	sxtab.w r2, r4, r4, ror 0x10
+-	43faa4e2	invalid
+sxtab r2, r3, r4, ror #24	43fab4f2	sxtab.w r2, r3, r4, ror 0x18
+sxtb.w r2, r4, ror #24	4ffab4f2	sxtb.w r2, r4, ror 0x18
+sxtab r2, r4, r4, ror #24	44fab4f2	sxtab.w r2, r4, r4, ror 0x18
+-	43fab4e2	invalid
+-	43fac4f2	invalid
+-	4ffac4f2	invalid
+-	44fac4f2	invalid
+-	43fac4e2	invalid
+-	43fad4f2	invalid
+-	4ffad4f2	invalid
+-	44fad4f2	invalid
+-	43fad4e2	invalid
+-	43fae4f2	invalid
+-	4ffae4f2	invalid
+-	44fae4f2	invalid
+-	43fae4e2	invalid
+-	43faf4f2	invalid
+-	4ffaf4f2	invalid
+-	44faf4f2	invalid
+-	43faf4e2	invalid
+asrs.w r2, r3, r4	53fa04f2	asrs.w r2, r3, r4
+-	5ffa04f2	invalid
+asrs.w r2, r4, r4	54fa04f2	asrs.w r2, r4, r4
+-	53fa04e2	invalid
+-	53fa14f2	invalid
+-	5ffa14f2	invalid
+-	54fa14f2	invalid
+-	53fa14e2	invalid
+-	53fa24f2	invalid
+-	5ffa24f2	invalid
+-	54fa24f2	invalid
+-	53fa24e2	invalid
+-	53fa34f2	invalid
+-	5ffa34f2	invalid
+-	54fa34f2	invalid
+-	53fa34e2	invalid
+-	53fa44f2	invalid
+-	5ffa44f2	invalid
+-	54fa44f2	invalid
+-	53fa44e2	invalid
+-	53fa54f2	invalid
+-	5ffa54f2	invalid
+-	54fa54f2	invalid
+-	53fa54e2	invalid
+-	53fa64f2	invalid
+-	5ffa64f2	invalid
+-	54fa64f2	invalid
+-	53fa64e2	invalid
+-	53fa74f2	invalid
+-	5ffa74f2	invalid
+-	54fa74f2	invalid
+-	53fa74e2	invalid
+uxtab r2, r3, r4	53fa84f2	uxtab.w r2, r3, r4
+uxtb.w r2, r4	5ffa84f2	uxtb.w r2, r4
+uxtab r2, r4, r4	54fa84f2	uxtab.w r2, r4, r4
+-	53fa84e2	invalid
+uxtab r2, r3, r4, ror #8	53fa94f2	uxtab.w r2, r3, r4, ror 0x8
+uxtb.w r2, r4, ror #8	5ffa94f2	uxtb.w r2, r4, ror 0x8
+uxtab r2, r4, r4, ror #8	54fa94f2	uxtab.w r2, r4, r4, ror 0x8
+-	53fa94e2	invalid
+uxtab r2, r3, r4, ror #16	53faa4f2	uxtab.w r2, r3, r4, ror 0x10
+uxtb.w r2, r4, ror #16	5ffaa4f2	uxtb.w r2, r4, ror 0x10
+uxtab r2, r4, r4, ror #16	54faa4f2	uxtab.w r2, r4, r4, ror 0x10
+-	53faa4e2	invalid
+uxtab r2, r3, r4, ror #24	53fab4f2	uxtab.w r2, r3, r4, ror 0x18
+uxtb.w r2, r4, ror #24	5ffab4f2	uxtb.w r2, r4, ror 0x18
+uxtab r2, r4, r4, ror #24	54fab4f2	uxtab.w r2, r4, r4, ror 0x18
+-	53fab4e2	invalid
+-	53fac4f2	invalid
+-	5ffac4f2	invalid
+-	54fac4f2	invalid
+-	53fac4e2	invalid
+-	53fad4f2	invalid
+-	5ffad4f2	invalid
+-	54fad4f2	invalid
+-	53fad4e2	invalid
+-	53fae4f2	invalid
+-	5ffae4f2	invalid
+-	54fae4f2	invalid
+-	53fae4e2	invalid
+-	53faf4f2	invalid
+-	5ffaf4f2	invalid
+-	54faf4f2	invalid
+-	53faf4e2	invalid
+ror.w r2, r3, r4	63fa04f2	ror.w r2, r3, r4
+-	6ffa04f2	invalid
+ror.w r2, r4, r4	64fa04f2	ror.w r2, r4, r4
+-	63fa04e2	invalid
+-	63fa14f2	invalid
+-	6ffa14f2	invalid
+-	64fa14f2	invalid
+-	63fa14e2	invalid
+-	63fa24f2	invalid
+-	6ffa24f2	invalid
+-	64fa24f2	invalid
+-	63fa24e2	invalid
+-	63fa34f2	invalid
+-	6ffa34f2	invalid
+-	64fa34f2	invalid
+-	63fa34e2	invalid
+-	63fa44f2	invalid
+-	6ffa44f2	invalid
+-	64fa44f2	invalid
+-	63fa44e2	invalid
+-	63fa54f2	invalid
+-	6ffa54f2	invalid
+-	64fa54f2	invalid
+-	63fa54e2	invalid
+-	63fa64f2	invalid
+-	6ffa64f2	invalid
+-	64fa64f2	invalid
+-	63fa64e2	invalid
+-	63fa74f2	invalid
+-	6ffa74f2	invalid
+-	64fa74f2	invalid
+-	63fa74e2	invalid
+-	63fa84f2	invalid
+-	6ffa84f2	invalid
+-	64fa84f2	invalid
+-	63fa84e2	invalid
+-	63fa94f2	invalid
+-	6ffa94f2	invalid
+-	64fa94f2	invalid
+-	63fa94e2	invalid
+-	63faa4f2	invalid
+-	6ffaa4f2	invalid
+-	64faa4f2	invalid
+-	63faa4e2	invalid
+-	63fab4f2	invalid
+-	6ffab4f2	invalid
+-	64fab4f2	invalid
+-	63fab4e2	invalid
+-	63fac4f2	invalid
+-	6ffac4f2	invalid
+-	64fac4f2	invalid
+-	63fac4e2	invalid
+-	63fad4f2	invalid
+-	6ffad4f2	invalid
+-	64fad4f2	invalid
+-	63fad4e2	invalid
+-	63fae4f2	invalid
+-	6ffae4f2	invalid
+-	64fae4f2	invalid
+-	63fae4e2	invalid
+-	63faf4f2	invalid
+-	6ffaf4f2	invalid
+-	64faf4f2	invalid
+-	63faf4e2	invalid
+rors.w r2, r3, r4	73fa04f2	rors.w r2, r3, r4
+-	7ffa04f2	invalid
+rors.w r2, r4, r4	74fa04f2	rors.w r2, r4, r4
+-	73fa04e2	invalid
+-	73fa14f2	invalid
+-	7ffa14f2	invalid
+-	74fa14f2	invalid
+-	73fa14e2	invalid
+-	73fa24f2	invalid
+-	7ffa24f2	invalid
+-	74fa24f2	invalid
+-	73fa24e2	invalid
+-	73fa34f2	invalid
+-	7ffa34f2	invalid
+-	74fa34f2	invalid
+-	73fa34e2	invalid
+-	73fa44f2	invalid
+-	7ffa44f2	invalid
+-	74fa44f2	invalid
+-	73fa44e2	invalid
+-	73fa54f2	invalid
+-	7ffa54f2	invalid
+-	74fa54f2	invalid
+-	73fa54e2	invalid
+-	73fa64f2	invalid
+-	7ffa64f2	invalid
+-	74fa64f2	invalid
+-	73fa64e2	invalid
+-	73fa74f2	invalid
+-	7ffa74f2	invalid
+-	74fa74f2	invalid
+-	73fa74e2	invalid
+-	73fa84f2	invalid
+-	7ffa84f2	invalid
+-	74fa84f2	invalid
+-	73fa84e2	invalid
+-	73fa94f2	invalid
+-	7ffa94f2	invalid
+-	74fa94f2	invalid
+-	73fa94e2	invalid
+-	73faa4f2	invalid
+-	7ffaa4f2	invalid
+-	74faa4f2	invalid
+-	73faa4e2	invalid
+-	73fab4f2	invalid
+-	7ffab4f2	invalid
+-	74fab4f2	invalid
+-	73fab4e2	invalid
+-	73fac4f2	invalid
+-	7ffac4f2	invalid
+-	74fac4f2	invalid
+-	73fac4e2	invalid
+-	73fad4f2	invalid
+-	7ffad4f2	invalid
+-	74fad4f2	invalid
+-	73fad4e2	invalid
+-	73fae4f2	invalid
+-	7ffae4f2	invalid
+-	74fae4f2	invalid
+-	73fae4e2	invalid
+-	73faf4f2	invalid
+-	7ffaf4f2	invalid
+-	74faf4f2	invalid
+-	73faf4e2	invalid
+sadd8 r2, r3, r4	83fa04f2	sadd8.w r2, r3, r4
+-	8ffa04f2	invalid
+sadd8 r2, r4, r4	84fa04f2	sadd8.w r2, r4, r4
+-	83fa04e2	invalid
+qadd8 r2, r3, r4	83fa14f2	qadd8.w r2, r3, r4
+-	8ffa14f2	invalid
+qadd8 r2, r4, r4	84fa14f2	qadd8.w r2, r4, r4
+-	83fa14e2	invalid
+shadd8 r2, r3, r4	83fa24f2	shadd8.w r2, r3, r4
+-	8ffa24f2	invalid
+shadd8 r2, r4, r4	84fa24f2	shadd8.w r2, r4, r4
+-	83fa24e2	invalid
+-	83fa34f2	invalid
+-	8ffa34f2	invalid
+-	84fa34f2	invalid
+-	83fa34e2	invalid
+uadd8 r2, r3, r4	83fa44f2	uadd8.w r2, r3, r4
+-	8ffa44f2	invalid
+uadd8 r2, r4, r4	84fa44f2	uadd8.w r2, r4, r4
+-	83fa44e2	invalid
+uqadd8 r2, r3, r4	83fa54f2	uqadd8.w r2, r3, r4
+-	8ffa54f2	invalid
+uqadd8 r2, r4, r4	84fa54f2	uqadd8.w r2, r4, r4
+-	83fa54e2	invalid
+uhadd8 r2, r3, r4	83fa64f2	uhadd8.w r2, r3, r4
+-	8ffa64f2	invalid
+uhadd8 r2, r4, r4	84fa64f2	uhadd8.w r2, r4, r4
+-	83fa64e2	invalid
+-	83fa74f2	invalid
+-	8ffa74f2	invalid
+-	84fa74f2	invalid
+-	83fa74e2	invalid
+qadd r2, r4, r3	83fa84f2	qadd.w r2, r4, r3
+-	8ffa84f2	invalid
+qadd r2, r4, r4	84fa84f2	qadd.w r2, r4, r4
+-	83fa84e2	invalid
+qadd r2, r4, sp	8dfa84f2	qadd.w r2, r4, sp	unsupported
+qadd sp, r4, r3	83fa84fd	qadd.w sp, r4, r3	unsupported
+qadd r2, sp, r3	83fa8df2	qadd.w r2, sp, r3	unsupported
+qadd r2, sp, sp	8dfa8df2	qadd.w r2, sp, sp	unsupported
+-	83fa84ff	invalid
+-	83fa8ff2	invalid
+-	8ffa8ff2	invalid
+-	83fa8402	invalid
+qdadd r2, r4, r3	83fa94f2	qdadd.w r2, r4, r3
+-	8ffa94f2	invalid
+qdadd r2, r4, r4	84fa94f2	qdadd.w r2, r4, r4
+-	83fa94e2	invalid
+qsub r2, r4, r3	83faa4f2	qsub.w r2, r4, r3
+-	8ffaa4f2	invalid
+qsub r2, r4, r4	84faa4f2	qsub.w r2, r4, r4
+-	83faa4e2	invalid
+qdsub r2, r4, r3	83fab4f2	qdsub.w r2, r4, r3
+-	8ffab4f2	invalid
+qdsub r2, r4, r4	84fab4f2	qdsub.w r2, r4, r4
+-	83fab4e2	invalid
+-	83fac4f2	invalid
+-	8ffac4f2	invalid
+-	84fac4f2	invalid
+-	83fac4e2	invalid
+-	83fad4f2	invalid
+-	8ffad4f2	invalid
+-	84fad4f2	invalid
+-	83fad4e2	invalid
+-	83fae4f2	invalid
+-	8ffae4f2	invalid
+-	84fae4f2	invalid
+-	83fae4e2	invalid
+-	83faf4f2	invalid
+-	8ffaf4f2	invalid
+-	84faf4f2	invalid
+-	83faf4e2	invalid
+sadd16 r2, r3, r4	93fa04f2	sadd16.w r2, r3, r4
+-	9ffa04f2	invalid
+sadd16 r2, r4, r4	94fa04f2	sadd16.w r2, r4, r4
+-	93fa04e2	invalid
+qadd16 r2, r3, r4	93fa14f2	qadd16.w r2, r3, r4
+-	9ffa14f2	invalid
+qadd16 r2, r4, r4	94fa14f2	qadd16.w r2, r4, r4
+-	93fa14e2	invalid
+shadd16 r2, r3, r4	93fa24f2	shadd16.w r2, r3, r4
+-	9ffa24f2	invalid
+shadd16 r2, r4, r4	94fa24f2	shadd16.w r2, r4, r4
+-	93fa24e2	invalid
+-	93fa34f2	invalid
+-	9ffa34f2	invalid
+-	94fa34f2	invalid
+-	93fa34e2	invalid
+uadd16 r2, r3, r4	93fa44f2	uadd16.w r2, r3, r4
+-	9ffa44f2	invalid
+uadd16 r2, r4, r4	94fa44f2	uadd16.w r2, r4, r4
+-	93fa44e2	invalid
+uqadd16 r2, r3, r4	93fa54f2	uqadd16.w r2, r3, r4
+-	9ffa54f2	invalid
+uqadd16 r2, r4, r4	94fa54f2	uqadd16.w r2, r4, r4
+-	93fa54e2	invalid
+uhadd16 r2, r3, r4	93fa64f2	uhadd16.w r2, r3, r4
+-	9ffa64f2	invalid
+uhadd16 r2, r4, r4	94fa64f2	uhadd16.w r2, r4, r4
+-	93fa64e2	invalid
+-	93fa74f2	invalid
+-	9ffa74f2	invalid
+-	94fa74f2	invalid
+-	93fa74e2	invalid
+-	93fa84f2	invalid
+-	9ffa84f2	invalid
+rev.w r2, r4	94fa84f2	rev.w r2, r4
+-	93fa84e2	invalid
+-	9dfa84f2	invalid
+-	93fa84fd	invalid
+-	93fa8df2	invalid
+rev.w r2, sp	9dfa8df2	rev.w r2, sp	unsupported
+-	93fa84ff	invalid
+-	93fa8ff2	invalid
+-	9ffa8ff2	invalid
+-	93fa8402	invalid
+-	93fa94f2	invalid
+-	9ffa94f2	invalid
+rev16.w r2, r4	94fa94f2	rev16.w r2, r4
+-	93fa94e2	invalid
+-	93faa4f2	invalid
+-	9ffaa4f2	invalid
+rbit r2, r4	94faa4f2	rbit.w r2, r4
+-	93faa4e2	invalid
+-	93fab4f2	invalid
+-	9ffab4f2	invalid
+revsh.w r2, r4	94fab4f2	revsh.w r2, r4
+-	93fab4e2	invalid
+-	93fac4f2	invalid
+-	9ffac4f2	invalid
+-	94fac4f2	invalid
+-	93fac4e2	invalid
+-	93fad4f2	invalid
+-	9ffad4f2	invalid
+-	94fad4f2	invalid
+-	93fad4e2	invalid
+-	93fae4f2	invalid
+-	9ffae4f2	invalid
+-	94fae4f2	invalid
+-	93fae4e2	invalid
+-	93faf4f2	invalid
+-	9ffaf4f2	invalid
+-	94faf4f2	invalid
+-	93faf4e2	invalid
+sasx r2, r3, r4	a3fa04f2	sasx.w r2, r3, r4
+-	affa04f2	invalid
+sasx r2, r4, r4	a4fa04f2	sasx.w r2, r4, r4
+-	a3fa04e2	invalid
+qasx r2, r3, r4	a3fa14f2	qasx.w r2, r3, r4
+-	affa14f2	invalid
+qasx r2, r4, r4	a4fa14f2	qasx.w r2, r4, r4
+-	a3fa14e2	invalid
+shasx r2, r3, r4	a3fa24f2	shasx.w r2, r3, r4
+-	affa24f2	invalid
+shasx r2, r4, r4	a4fa24f2	shasx.w r2, r4, r4
+-	a3fa24e2	invalid
+-	a3fa34f2	invalid
+-	affa34f2	invalid
+-	a4fa34f2	invalid
+-	a3fa34e2	invalid
+uasx r2, r3, r4	a3fa44f2	uasx.w r2, r3, r4
+-	affa44f2	invalid
+uasx r2, r4, r4	a4fa44f2	uasx.w r2, r4, r4
+-	a3fa44e2	invalid
+uqasx r2, r3, r4	a3fa54f2	uqasx.w r2, r3, r4
+-	affa54f2	invalid
+uqasx r2, r4, r4	a4fa54f2	uqasx.w r2, r4, r4
+-	a3fa54e2	invalid
+uhasx r2, r3, r4	a3fa64f2	uhasx.w r2, r3, r4
+-	affa64f2	invalid
+uhasx r2, r4, r4	a4fa64f2	uhasx.w r2, r4, r4
+-	a3fa64e2	invalid
+-	a3fa74f2	invalid
+-	affa74f2	invalid
+-	a4fa74f2	invalid
+-	a3fa74e2	invalid
+sel r2, r3, r4	a3fa84f2	sel.w r2, r3, r4
+-	affa84f2	invalid
+sel r2, r4, r4	a4fa84f2	sel.w r2, r4, r4
+-	a3fa84e2	invalid
+-	a3fa94f2	invalid
+-	affa94f2	invalid
+-	a4fa94f2	invalid
+-	a3fa94e2	invalid
+-	a3faa4f2	invalid
+-	affaa4f2	invalid
+-	a4faa4f2	invalid
+-	a3faa4e2	invalid
+-	a3fab4f2	invalid
+-	affab4f2	invalid
+-	a4fab4f2	invalid
+-	a3fab4e2	invalid
+-	a3fac4f2	invalid
+-	affac4f2	invalid
+-	a4fac4f2	invalid
+-	a3fac4e2	invalid
+-	a3fad4f2	invalid
+-	affad4f2	invalid
+-	a4fad4f2	invalid
+-	a3fad4e2	invalid
+-	a3fae4f2	invalid
+-	affae4f2	invalid
+-	a4fae4f2	invalid
+-	a3fae4e2	invalid
+-	a3faf4f2	invalid
+-	affaf4f2	invalid
+-	a4faf4f2	invalid
+-	a3faf4e2	invalid
+-	b3fa04f2	invalid
+-	bffa04f2	invalid
+-	b4fa04f2	invalid
+-	b3fa04e2	invalid
+-	b3fa14f2	invalid
+-	bffa14f2	invalid
+-	b4fa14f2	invalid
+-	b3fa14e2	invalid
+-	b3fa24f2	invalid
+-	bffa24f2	invalid
+-	b4fa24f2	invalid
+-	b3fa24e2	invalid
+-	b3fa34f2	invalid
+-	bffa34f2	invalid
+-	b4fa34f2	invalid
+-	b3fa34e2	invalid
+-	b3fa44f2	invalid
+-	bffa44f2	invalid
+-	b4fa44f2	invalid
+-	b3fa44e2	invalid
+-	b3fa54f2	invalid
+-	bffa54f2	invalid
+-	b4fa54f2	invalid
+-	b3fa54e2	invalid
+-	b3fa64f2	invalid
+-	bffa64f2	invalid
+-	b4fa64f2	invalid
+-	b3fa64e2	invalid
+-	b3fa74f2	invalid
+-	bffa74f2	invalid
+-	b4fa74f2	invalid
+-	b3fa74e2	invalid
+-	b3fa84f2	invalid
+-	bffa84f2	invalid
+clz r2, r4	b4fa84f2	clz.w r2, r4
+-	b3fa84e2	invalid
+-	bdfa84f2	invalid
+-	b3fa84fd	invalid
+-	b3fa8df2	invalid
+clz r2, sp	bdfa8df2	clz.w r2, sp	unsupported
+-	b3fa84ff	invalid
+-	b3fa8ff2	invalid
+-	bffa8ff2	invalid
+-	b3fa8402	invalid
+-	b3fa94f2	invalid
+-	bffa94f2	invalid
+-	b4fa94f2	invalid
+-	b3fa94e2	invalid
+-	b3faa4f2	invalid
+-	bffaa4f2	invalid
+-	b4faa4f2	invalid
+-	b3faa4e2	invalid
+-	b3fab4f2	invalid
+-	bffab4f2	invalid
+-	b4fab4f2	invalid
+-	b3fab4e2	invalid
+-	b3fac4f2	invalid
+-	bffac4f2	invalid
+-	b4fac4f2	invalid
+-	b3fac4e2	invalid
+-	b3fad4f2	invalid
+-	bffad4f2	invalid
+-	b4fad4f2	invalid
+-	b3fad4e2	invalid
+-	b3fae4f2	invalid
+-	bffae4f2	invalid
+-	b4fae4f2	invalid
+-	b3fae4e2	invalid
+-	b3faf4f2	invalid
+-	bffaf4f2	invalid
+-	b4faf4f2	invalid
+-	b3faf4e2	invalid
+ssub8 r2, r3, r4	c3fa04f2	ssub8.w r2, r3, r4
+-	cffa04f2	invalid
+ssub8 r2, r4, r4	c4fa04f2	ssub8.w r2, r4, r4
+-	c3fa04e2	invalid
+qsub8 r2, r3, r4	c3fa14f2	qsub8.w r2, r3, r4
+-	cffa14f2	invalid
+qsub8 r2, r4, r4	c4fa14f2	qsub8.w r2, r4, r4
+-	c3fa14e2	invalid
+shsub8 r2, r3, r4	c3fa24f2	shsub8.w r2, r3, r4
+-	cffa24f2	invalid
+shsub8 r2, r4, r4	c4fa24f2	shsub8.w r2, r4, r4
+-	c3fa24e2	invalid
+-	c3fa34f2	invalid
+-	cffa34f2	invalid
+-	c4fa34f2	invalid
+-	c3fa34e2	invalid
+usub8 r2, r3, r4	c3fa44f2	usub8.w r2, r3, r4
+-	cffa44f2	invalid
+usub8 r2, r4, r4	c4fa44f2	usub8.w r2, r4, r4
+-	c3fa44e2	invalid
+uqsub8 r2, r3, r4	c3fa54f2	uqsub8.w r2, r3, r4
+-	cffa54f2	invalid
+uqsub8 r2, r4, r4	c4fa54f2	uqsub8.w r2, r4, r4
+-	c3fa54e2	invalid
+uhsub8 r2, r3, r4	c3fa64f2	uhsub8.w r2, r3, r4
+-	cffa64f2	invalid
+uhsub8 r2, r4, r4	c4fa64f2	uhsub8.w r2, r4, r4
+-	c3fa64e2	invalid
+-	c3fa74f2	invalid
+-	cffa74f2	invalid
+-	c4fa74f2	invalid
+-	c3fa74e2	invalid
+crc32b r2, r3, r4	c3fa84f2	crc32b r2, r3, r4	unsupported
+-	cffa84f2	invalid
+crc32b r2, r4, r4	c4fa84f2	crc32b r2, r4, r4	unsupported
+-	c3fa84e2	invalid
+crc32b r2, sp, r4	cdfa84f2	crc32b r2, sp, r4	unsupported
+crc32b sp, r3, r4	c3fa84fd	crc32b sp, r3, r4	unsupported
+crc32b r2, r3, sp	c3fa8df2	crc32b r2, r3, sp	unsupported
+crc32b r2, sp, sp	cdfa8df2	crc32b r2, sp, sp	unsupported
+-	c3fa84ff	invalid
+-	c3fa8ff2	invalid
+-	cffa8ff2	invalid
+-	c3fa8402	invalid
+crc32h r2, r3, r4	c3fa94f2	crc32h r2, r3, r4	unsupported
+-	cffa94f2	invalid
+crc32h r2, r4, r4	c4fa94f2	crc32h r2, r4, r4	unsupported
+-	c3fa94e2	invalid
+crc32w r2, r3, r4	c3faa4f2	crc32w r2, r3, r4	unsupported
+-	cffaa4f2	invalid
+crc32w r2, r4, r4	c4faa4f2	crc32w r2, r4, r4	unsupported
+-	c3faa4e2	invalid
+-	c3fab4f2	invalid
+-	cffab4f2	invalid
+-	c4fab4f2	invalid
+-	c3fab4e2	invalid
+-	c3fac4f2	invalid
+-	cffac4f2	invalid
+-	c4fac4f2	invalid
+-	c3fac4e2	invalid
+-	c3fad4f2	invalid
+-	cffad4f2	invalid
+-	c4fad4f2	invalid
+-	c3fad4e2	invalid
+-	c3fae4f2	invalid
+-	cffae4f2	invalid
+-	c4fae4f2	invalid
+-	c3fae4e2	invalid
+-	c3faf4f2	invalid
+-	cffaf4f2	invalid
+-	c4faf4f2	invalid
+-	c3faf4e2	invalid
+ssub16 r2, r3, r4	d3fa04f2	ssub16.w r2, r3, r4
+-	dffa04f2	invalid
+ssub16 r2, r4, r4	d4fa04f2	ssub16.w r2, r4, r4
+-	d3fa04e2	invalid
+qsub16 r2, r3, r4	d3fa14f2	qsub16.w r2, r3, r4
+-	dffa14f2	invalid
+qsub16 r2, r4, r4	d4fa14f2	qsub16.w r2, r4, r4
+-	d3fa14e2	invalid
+shsub16 r2, r3, r4	d3fa24f2	shsub16.w r2, r3, r4
+-	dffa24f2	invalid
+shsub16 r2, r4, r4	d4fa24f2	shsub16.w r2, r4, r4
+-	d3fa24e2	invalid
+-	d3fa34f2	invalid
+-	dffa34f2	invalid
+-	d4fa34f2	invalid
+-	d3fa34e2	invalid
+usub16 r2, r3, r4	d3fa44f2	usub16.w r2, r3, r4
+-	dffa44f2	invalid
+usub16 r2, r4, r4	d4fa44f2	usub16.w r2, r4, r4
+-	d3fa44e2	invalid
+uqsub16 r2, r3, r4	d3fa54f2	uqsub16.w r2, r3, r4
+-	dffa54f2	invalid
+uqsub16 r2, r4, r4	d4fa54f2	uqsub16.w r2, r4, r4
+-	d3fa54e2	invalid
+uhsub16 r2, r3, r4	d3fa64f2	uhsub16.w r2, r3, r4
+-	dffa64f2	invalid
+uhsub16 r2, r4, r4	d4fa64f2	uhsub16.w r2, r4, r4
+-	d3fa64e2	invalid
+-	d3fa74f2	invalid
+-	dffa74f2	invalid
+-	d4fa74f2	invalid
+-	d3fa74e2	invalid
+crc32cb r2, r3, r4	d3fa84f2	crc32cb r2, r3, r4	unsupported
+-	dffa84f2	invalid
+crc32cb r2, r4, r4	d4fa84f2	crc32cb r2, r4, r4	unsupported
+-	d3fa84e2	invalid
+crc32ch r2, r3, r4	d3fa94f2	crc32ch r2, r3, r4	unsupported
+-	dffa94f2	invalid
+crc32ch r2, r4, r4	d4fa94f2	crc32ch r2, r4, r4	unsupported
+-	d3fa94e2	invalid
+crc32cw r2, r3, r4	d3faa4f2	crc32cw r2, r3, r4	unsupported
+-	dffaa4f2	invalid
+crc32cw r2, r4, r4	d4faa4f2	crc32cw r2, r4, r4	unsupported
+-	d3faa4e2	invalid
+crc32cw r2, sp, r4	ddfaa4f2	crc32cw r2, sp, r4	unsupported
+crc32cw sp, r3, r4	d3faa4fd	crc32cw sp, r3, r4	unsupported
+crc32cw r2, r3, sp	d3faadf2	crc32cw r2, r3, sp	unsupported
+crc32cw r2, sp, sp	ddfaadf2	crc32cw r2, sp, sp	unsupported
+-	d3faa4ff	invalid
+-	d3faaff2	invalid
+-	dffaaff2	invalid
+-	d3faa402	invalid
+-	d3fab4f2	invalid
+-	dffab4f2	invalid
+-	d4fab4f2	invalid
+-	d3fab4e2	invalid
+-	d3fac4f2	invalid
+-	dffac4f2	invalid
+-	d4fac4f2	invalid
+-	d3fac4e2	invalid
+-	d3fad4f2	invalid
+-	dffad4f2	invalid
+-	d4fad4f2	invalid
+-	d3fad4e2	invalid
+-	d3fae4f2	invalid
+-	dffae4f2	invalid
+-	d4fae4f2	invalid
+-	d3fae4e2	invalid
+-	d3faf4f2	invalid
+-	dffaf4f2	invalid
+-	d4faf4f2	invalid
+-	d3faf4e2	invalid
+ssax r2, r3, r4	e3fa04f2	ssax.w r2, r3, r4
+-	effa04f2	invalid
+ssax r2, r4, r4	e4fa04f2	ssax.w r2, r4, r4
+-	e3fa04e2	invalid
+qsax r2, r3, r4	e3fa14f2	qsax.w r2, r3, r4
+-	effa14f2	invalid
+qsax r2, r4, r4	e4fa14f2	qsax.w r2, r4, r4
+-	e3fa14e2	invalid
+shsax r2, r3, r4	e3fa24f2	shsax.w r2, r3, r4
+-	effa24f2	invalid
+shsax r2, r4, r4	e4fa24f2	shsax.w r2, r4, r4
+-	e3fa24e2	invalid
+-	e3fa34f2	invalid
+-	effa34f2	invalid
+-	e4fa34f2	invalid
+-	e3fa34e2	invalid
+usax r2, r3, r4	e3fa44f2	usax.w r2, r3, r4
+-	effa44f2	invalid
+usax r2, r4, r4	e4fa44f2	usax.w r2, r4, r4
+-	e3fa44e2	invalid
+uqsax r2, r3, r4	e3fa54f2	uqsax.w r2, r3, r4
+-	effa54f2	invalid
+uqsax r2, r4, r4	e4fa54f2	uqsax.w r2, r4, r4
+-	e3fa54e2	invalid
+uhsax r2, r3, r4	e3fa64f2	uhsax.w r2, r3, r4
+-	effa64f2	invalid
+uhsax r2, r4, r4	e4fa64f2	uhsax.w r2, r4, r4
+-	e3fa64e2	invalid
+-	e3fa74f2	invalid
+-	effa74f2	invalid
+-	e4fa74f2	invalid
+-	e3fa74e2	invalid
+-	e3fa84f2	invalid
+-	effa84f2	invalid
+-	e4fa84f2	invalid
+-	e3fa84e2	invalid
+-	e3fa94f2	invalid
+-	effa94f2	invalid
+-	e4fa94f2	invalid
+-	e3fa94e2	invalid
+-	e3faa4f2	invalid
+-	effaa4f2	invalid
+-	e4faa4f2	invalid
+-	e3faa4e2	invalid
+-	e3fab4f2	invalid
+-	effab4f2	invalid
+-	e4fab4f2	invalid
+-	e3fab4e2	invalid
+-	e3fac4f2	invalid
+-	effac4f2	invalid
+-	e4fac4f2	invalid
+-	e3fac4e2	invalid
+-	e3fad4f2	invalid
+-	effad4f2	invalid
+-	e4fad4f2	invalid
+-	e3fad4e2	invalid
+-	e3fae4f2	invalid
+-	effae4f2	invalid
+-	e4fae4f2	invalid
+-	e3fae4e2	invalid
+-	e3faf4f2	invalid
+-	effaf4f2	invalid
+-	e4faf4f2	invalid
+-	e3faf4e2	invalid
+-	f3fa04f2	invalid
+-	fffa04f2	invalid
+-	f4fa04f2	invalid
+-	f3fa04e2	invalid
+-	f3fa14f2	invalid
+-	fffa14f2	invalid
+-	f4fa14f2	invalid
+-	f3fa14e2	invalid
+-	f3fa24f2	invalid
+-	fffa24f2	invalid
+-	f4fa24f2	invalid
+-	f3fa24e2	invalid
+-	f3fa34f2	invalid
+-	fffa34f2	invalid
+-	f4fa34f2	invalid
+-	f3fa34e2	invalid
+-	f3fa44f2	invalid
+-	fffa44f2	invalid
+-	f4fa44f2	invalid
+-	f3fa44e2	invalid
+-	f3fa54f2	invalid
+-	fffa54f2	invalid
+-	f4fa54f2	invalid
+-	f3fa54e2	invalid
+-	f3fa64f2	invalid
+-	fffa64f2	invalid
+-	f4fa64f2	invalid
+-	f3fa64e2	invalid
+-	f3fa74f2	invalid
+-	fffa74f2	invalid
+-	f4fa74f2	invalid
+-	f3fa74e2	invalid
+-	f3fa84f2	invalid
+-	fffa84f2	invalid
+-	f4fa84f2	invalid
+-	f3fa84e2	invalid
+-	f3fa94f2	invalid
+-	fffa94f2	invalid
+-	f4fa94f2	invalid
+-	f3fa94e2	invalid
+-	f3faa4f2	invalid
+-	fffaa4f2	invalid
+-	f4faa4f2	invalid
+-	f3faa4e2	invalid
+-	f3fab4f2	invalid
+-	fffab4f2	invalid
+-	f4fab4f2	invalid
+-	f3fab4e2	invalid
+-	f3fac4f2	invalid
+-	fffac4f2	invalid
+-	f4fac4f2	invalid
+-	f3fac4e2	invalid
+-	f3fad4f2	invalid
+-	fffad4f2	invalid
+-	f4fad4f2	invalid
+-	f3fad4e2	invalid
+-	f3fae4f2	invalid
+-	fffae4f2	invalid
+-	f4fae4f2	invalid
+-	f3fae4e2	invalid
+-	f3faf4f2	invalid
+-	fffaf4f2	invalid
+-	f4faf4f2	invalid
+-	f3faf4e2	invalid

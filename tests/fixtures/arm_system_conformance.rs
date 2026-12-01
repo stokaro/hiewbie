@@ -85,6 +85,18 @@ pub fn check() -> usize {
         assert_eq!(rows[3].offset.get(), 10);
         assert_eq!(rows[3].instruction.text, "movs r0, 0x1");
         assert!(rows.iter().all(|row| !row.thumb_it_unknown));
+        let stream = [0x0c, 0xbf, 0xc3, 0xfa, 0x84, 0xf2, 1, 0x20];
+        let mut editor = code_editor(storage(&stream, mode, endian), mode, endian, None);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+        assert!(rows[1].instruction.text.contains("Thumb IT block"));
+        assert_eq!(
+            rows[1].instruction.bytes(),
+            storage(&stream[2..6], mode, endian)
+        );
+        assert!(rows[1].branch_target().is_none());
+        assert_eq!(rows[2].offset, hiewbie_core::FileOffset::new(6));
+        cases += 1;
         cases += 1;
     }
     cases
