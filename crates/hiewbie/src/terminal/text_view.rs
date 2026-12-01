@@ -18,6 +18,7 @@ use super::modal_keys::{self, Binding};
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
+use crate::startup::InitialPosition;
 
 const LINE_COLUMNS: usize = 512;
 const COLUMN_SHIFT: usize = 20;
@@ -607,6 +608,54 @@ impl TextLayout<'_> {
         self.consume(bytes, offset, |_, _, _| {}).bytes()
     }
 
+    fn goto_context<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        target: u64,
+        rows: usize,
+    ) -> Result<u64, Error> {
+        if target == 0 {
+            return Ok(target);
+        }
+        let lookback = target.min(self.row_bytes() as u64) as usize;
+        let start = target - lookback as u64;
+        let mut sample = vec![0; lookback + ROW_LOOKAHEAD];
+        let size = document.read_at(FileOffset::new(start), &mut sample)?;
+        let sample = &sample[..size];
+        // Complete a delimiter when the target is on one of its bytes.
+        let target = (lookback.saturating_sub(ROW_LOOKAHEAD - 1)..=lookback)
+            .find_map(|index| {
+                let ending = self.line_ending(sample.get(index..)?, start + index as u64);
+                let end = index + ending;
+                (ending != 0 && end > lookback).then_some(end)
+            })
+            .unwrap_or(lookback);
+        // A target inside the first display row needs one more backward step
+        // to keep the same amount of context as a target at the row's start.
+        let line = (0..target).rev().find_map(|index| {
+            let ending = self.line_ending(sample.get(index..target)?, start + index as u64);
+            (ending != 0).then_some(index + ending)
+        });
+        let line = line.or_else(|| (start == 0).then_some(0));
+        if rows == 0 {
+            return Ok(start + line.unwrap_or(target) as u64);
+        }
+        let inside_first_row = line.is_some_and(|line| {
+            line < target
+                && sample.get(line..).is_some_and(|suffix| {
+                    target - line
+                        < self
+                            .consume(suffix, start + line as u64, |_, _, _| {})
+                            .content_bytes
+                })
+        });
+        self.move_backward(
+            document,
+            start + target as u64,
+            rows + usize::from(inside_first_row),
+        )
+    }
+
     fn move_forward<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -663,10 +712,30 @@ impl TextLayout<'_> {
                 .unwrap_or(at);
             let from = end.saturating_sub(self.columns);
             let tail = &bytes[from..end];
-            if (self.decoder.is_unicode() && !tail.is_ascii())
-                || (self.options.tabs && tail.contains(&b'\t'))
-            {
+            if self.decoder.is_unicode() && !tail.is_ascii() {
                 return None;
+            }
+            if self.options.tabs && tail.contains(&b'\t') {
+                // The native backward scan advances to tab stops measured
+                // from the right edge of the current row.
+                let mut columns = 0;
+                for index in (from..end).rev() {
+                    let ending = self.line_ending(&bytes[index..end], 0);
+                    if ending != 0 {
+                        at = index + ending;
+                        break;
+                    }
+                    columns += if bytes[index] == b'\t' {
+                        TAB_STOP - columns % TAB_STOP
+                    } else {
+                        1
+                    };
+                    at = index;
+                    if columns >= self.columns {
+                        break;
+                    }
+                }
+                continue;
             }
             at = (from.saturating_sub(1)..end)
                 .rev()
@@ -790,9 +859,15 @@ impl<S: ByteSource> Ui<S> {
         self.prepare_text_options();
     }
 
-    pub(super) fn start_at_last_text_page(&mut self, area: Rect) {
+    pub(super) fn apply_text_startup(&mut self, position: &InitialPosition, area: Rect) {
         self.prepare_text(area);
-        self.text_end();
+        match position {
+            InitialPosition::TextEnd => {
+                self.text_end();
+            }
+            InitialPosition::TextOffset(_) => self.place_text_context(self.editor.cursor(), 0),
+            _ => {}
+        }
     }
 
     pub(super) fn restore_text_viewport(&mut self, viewport: TextViewport) {
@@ -1018,6 +1093,27 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
         }
+    }
+
+    pub(super) fn place_text_goto(&mut self, target: FileOffset) {
+        self.place_text_context(target, self.visible_rows / 2);
+    }
+
+    fn place_text_context(&mut self, target: FileOffset, rows: usize) {
+        let options = self.text_options();
+        // The reference counts context through tabs as single source cells.
+        let layout = self.text.layout(TextOptions {
+            tabs: false,
+            ..options
+        });
+        match layout.goto_context(self.editor.document_mut(), target.get(), rows) {
+            Ok(top) if top != target.get() => {
+                self.dispatch(Command::Goto(FileOffset::new(top)));
+            }
+            Ok(_) => {}
+            Err(error) => self.notice_view_error(format!("Cannot read Goto context: {error}")),
+        }
+        self.text.placed = None;
     }
 
     pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {

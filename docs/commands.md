@@ -322,7 +322,12 @@ failure and F10 can still quit. See the [F10 terminal recording](evidence/native
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
 inserts a byte, Delete removes the byte at the cursor, and Ctrl+End reaches the
-insertion position at EOF. In Hex and Code, Shift+F3 prompts for a hexadecimal
+insertion position at EOF. In Hex overwrite, Right from the last digit reaches
+EOF. Typing there appends one byte. A first hex digit initially supplies a zero
+low digit, and editing that low digit is a separate undoable change. Tab keeps
+an appended byte and switches input columns at its address. F9 preserves an
+EOF position and uses the saved bytes as the source for the next edit.
+In Hex and Code, Shift+F3 prompts for a hexadecimal
 count and an optional two-digit fill byte, which defaults to `00`. Shift+F2
 confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
@@ -489,6 +494,13 @@ share `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`.
 The default Enter route retains immediate application for a fitting
 instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
+
+### Text Goto
+
+F5 in Text opens the requested row with preceding context. A request on a line
+ending uses the following row. The displayed file position is the first row of
+the resulting page, which also becomes the position when switching to Hex or
+Decode. Backspace restores the previous Text position and horizontal scroll.
 
 ### Display base
 
@@ -696,7 +708,11 @@ compatibility work.
 
 `/Oh=0` starts in Hex at zero, `/Ot=END` starts at the first row of the last Text page,
 and `/Oc=OEP` starts in Decode at the executable entry point. The letters
-and `END` and `OEP` keywords are case-insensitive. A short or empty Text file starts at zero with `/Ot=END`. A numeric offset also accepts the existing address grammar.
+and `END` and `OEP` keywords are case-insensitive. A short or empty Text file
+starts at zero with `/Ot=END`. Numeric offsets use the existing address grammar.
+A numeric `/Ot=` opens at the surrounding physical line when its start is in
+the Text read window. If the address points at a line ending, it opens at the
+next line. Native `--offset` selects the exact byte.
 These options and `--mode text|hex|decode` require interactive viewing and an
 explicit file. Native `--offset`, `--entry`, and `--end` are mutually exclusive.
 A legacy `/O` option supplies both the mode and position, so it conflicts with

@@ -23,6 +23,7 @@ pub(crate) enum InitialPosition {
     Entry,
     End,
     TextEnd,
+    TextOffset(String),
 }
 
 impl InitialPosition {
@@ -34,9 +35,15 @@ impl InitialPosition {
                 ViewMode::Text => Self::TextEnd,
                 _ => Self::End,
             }
+        } else if mode == ViewMode::Text {
+            Self::TextOffset(value.into())
         } else {
             Self::Offset(value.into())
         }
+    }
+
+    pub(crate) fn needs_text_layout(&self) -> bool {
+        matches!(self, Self::TextOffset(_) | Self::TextEnd)
     }
 }
 
@@ -80,7 +87,7 @@ impl FileStartup {
                     .dispatch(Command::GotoEntry)
                     .map_err(|error| format!("invalid --entry: {error}"))?;
             }
-            InitialPosition::Offset(expression) => {
+            InitialPosition::Offset(expression) | InitialPosition::TextOffset(expression) => {
                 editor
                     .goto_expression(expression)
                     .map_err(|error| format!("invalid --offset: {error}"))?;

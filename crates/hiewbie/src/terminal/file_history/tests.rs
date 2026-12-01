@@ -369,6 +369,36 @@ fn first_argument_activation_applies_startup_after_a_files_visit() {
 }
 
 #[test]
+fn first_text_argument_activation_aligns_the_legacy_position_and_preserves_later_visits() {
+    use crate::startup::InitialPosition;
+
+    let root = tempfile::tempdir().unwrap();
+    let source = b"01234567890123456789012345678901234567\r\n".repeat(10);
+    let a = fixture(root.path(), "initial.txt", &source);
+    let b = fixture(root.path(), "argument.txt", &source);
+    let mut ui = open(&a, true);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Text),
+        position: InitialPosition::TextOffset("27".into()),
+        ..FileStartup::default()
+    };
+    startup.apply(&mut ui.editor).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 80, 25);
+    ui.apply_text_startup(&startup.position, area);
+    let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], true, startup);
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), b);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(40));
+    ui.dispatch(Command::Goto(FileOffset::new(48)));
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(48));
+    assert_eq!(fs::read(b).unwrap(), source);
+}
+
+#[test]
 fn duplicate_argument_activates_the_current_path_only_after_valid_startup() {
     use crate::startup::InitialPosition;
 

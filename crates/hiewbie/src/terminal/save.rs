@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
 };
-use hiewbie_core::{ByteSource, Document, DocumentRevision};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::{
@@ -281,10 +281,16 @@ impl Ui<FileSource> {
         self.save_display = None;
         match result {
             Ok(SaveCommit::Replacement(source)) => {
+                let keep_hex_eof = self.editor.mode() == ViewMode::Hex
+                    && self.editor.cursor().get() == self.editor.document().len()
+                    && self.editor.document().len() == source.len();
                 self.editor.complete_save(source);
                 self.hex_edit_origin = None;
                 self.file_access = FileAccess::Updated;
                 self.clear_hex_entry();
+                if keep_hex_eof {
+                    self.dispatch(Command::GotoHexEof);
+                }
                 self.hint("Saved; edit transaction completed");
             }
             Ok(SaveCommit::Copy(path)) => {

@@ -392,7 +392,7 @@ fn hex_eof_selects_blank_cells_and_restores_the_last_byte_from_either_column() {
     terminal.draw(|frame| ui.render(frame)).unwrap();
     terminal.backend_mut().assert_cursor_position((28, 1));
     key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "FE");
+    type_text(&mut ui, "G");
     assert_eq!(ui.pending_nibble, None);
     assert_eq!(ui.editor.cursor(), FileOffset::new(5));
     assert!(!ui.editor.document().is_dirty());
@@ -412,7 +412,7 @@ fn hex_eof_selects_blank_cells_and_restores_the_last_byte_from_either_column() {
     key(&mut ui, KeyCode::Tab);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     terminal.backend_mut().assert_cursor_position((67, 1));
-    type_text(&mut ui, "Z");
+    key(&mut ui, KeyCode::Char('é'));
     assert_eq!(bytes(&mut ui), b"ABCDE");
     key(&mut ui, KeyCode::Backspace);
     type_text(&mut ui, "Z");
@@ -421,6 +421,49 @@ fn hex_eof_selects_blank_cells_and_restores_the_last_byte_from_either_column() {
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.editor.cursor(), FileOffset::new(5));
     assert_eq!(bytes(&mut ui), b"ABCDE");
+}
+
+#[test]
+fn hex_overwrite_at_eof_extends_the_transaction_from_either_column() {
+    for (source, initial_column) in [(b"AB".as_slice(), 19), (b"".as_slice(), 13)] {
+        let mut ui = ui(source);
+        let eof = FileOffset::new(source.len() as u64);
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        ui.dispatch(Command::GotoHexEof);
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "5");
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal
+            .backend_mut()
+            .assert_cursor_position((initial_column + 1, 1));
+        assert_eq!(ui.editor.cursor(), eof);
+        assert!(ui.editor.document().is_dirty());
+        assert!(!ui.editor.is_inserting());
+        let mut expected = [source, b"P"].concat();
+        assert_eq!(bytes(&mut ui), expected);
+        if !source.is_empty() {
+            key(&mut ui, KeyCode::Backspace);
+            assert!(ui.hex_caret_on_low_digit());
+            assert_eq!(ui.editor.cursor().get(), eof.get() - 1);
+            assert_eq!(bytes(&mut ui), expected);
+            key(&mut ui, KeyCode::Right);
+            key(&mut ui, KeyCode::Right);
+            assert!(ui.hex_caret_on_low_digit());
+        }
+        type_text(&mut ui, "C");
+        *expected.last_mut().unwrap() = 0x5C;
+        assert_eq!(bytes(&mut ui), expected);
+        assert_eq!(ui.editor.cursor().get(), eof.get() + 1);
+        key(&mut ui, KeyCode::Tab);
+        type_text(&mut ui, "FC");
+        expected.extend_from_slice(b"FC");
+        assert_eq!(bytes(&mut ui), expected);
+        assert_eq!(ui.editor.cursor().get(), eof.get() + 3);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor(), eof);
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -2743,6 +2786,11 @@ fn resize_empty_files_and_unicode_labels_render_without_panics() {
     assert!(screen(&mut ui, 132, 50).contains("\\u{1b}[31m\\n\\u{202e}file"));
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "ff");
+    assert_eq!(bytes(&mut ui), [0xFF]);
+    assert!(ui.editor.document().is_dirty());
+    assert!(screen(&mut ui, 132, 50).contains("FF"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(bytes(&mut ui).is_empty());
     assert!(!ui.editor.document().is_dirty());
 }
 
@@ -3896,6 +3944,96 @@ fn text_control_shift_uses_columns_or_the_wrapped_byte_origin() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
     }
     assert_eq!(bytes(&mut ui), fixture.as_bytes());
+}
+
+#[test]
+fn text_goto_centers_the_requested_row_and_switches_modes_at_the_viewport_origin() {
+    let source: Vec<u8> = (0..120)
+        .flat_map(|line| format!("row-{line:03}-{}\r\n", "x".repeat(30)).into_bytes())
+        .collect();
+    for (width, height, top) in [(80, 25, 0x348), (100, 35, 0x280)] {
+        for target in ["500", "518"] {
+            let mut ui = ui(&source);
+            ui.dispatch(Command::SetMode(ViewMode::Text));
+            let initial = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::F(5));
+            type_text(&mut ui, target);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(top));
+            let centered = screen(&mut ui, width, height);
+            assert!(
+                centered
+                    .lines()
+                    .nth(1)
+                    .unwrap()
+                    .contains(&format!("row-{:03}-", top / 40))
+            );
+            assert!(
+                centered
+                    .lines()
+                    .nth(1 + usize::from((height - 2) / 2))
+                    .unwrap()
+                    .contains("row-032-")
+            );
+            key(&mut ui, KeyCode::F(4));
+            key(&mut ui, KeyCode::F(2));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(top));
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.mode(), ViewMode::Text);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            assert_eq!(screen(&mut ui, width, height), initial);
+            assert_eq!(bytes(&mut ui), source);
+        }
+    }
+}
+
+#[test]
+fn legacy_text_startup_aligns_numeric_offsets_to_the_physical_line() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let source = b"01234567890123456789012345678901234567\r\n".repeat(10);
+    let area = Rect::new(0, 0, 80, 25);
+    for (expression, origin) in [("18", 0), ("27", 40), ("30", 40)] {
+        let mut ui = ui(&source);
+        let startup = FileStartup {
+            mode: Some(ViewMode::Text),
+            position: InitialPosition::TextOffset(expression.into()),
+            ..FileStartup::default()
+        };
+        startup.apply(&mut ui.editor).unwrap();
+        ui.apply_text_startup(&startup.position, area);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(origin));
+        assert_eq!(bytes(&mut ui), source);
+    }
+}
+
+#[test]
+fn text_goto_counts_source_cells_for_context_in_wrapped_tabbed_lines() {
+    let source: Vec<u8> = (0..130)
+        .flat_map(|line| {
+            format!("row-{line:03}\t{}\r\n", "x".repeat(10 + line * 47 % 575)).into_bytes()
+        })
+        .collect();
+    for (target, top) in [("500", 0x57), ("6DA", 0x172)] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut ui, KeyCode::F(2));
+        screen(&mut ui, 100, 35);
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, target);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(top));
+        assert!(screen(&mut ui, 100, 35).contains(&format!("{top:08X}")));
+        if target == "6DA" {
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x16A));
+            key(&mut ui, KeyCode::Down);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x1CD));
+            control(&mut ui, KeyCode::PageUp);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x16E));
+        }
+        assert_eq!(bytes(&mut ui), source);
+    }
 }
 
 #[test]

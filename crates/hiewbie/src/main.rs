@@ -1358,6 +1358,16 @@ mod tests {
                 InitialPosition::TextEnd,
             ),
             (
+                vec!["/Ot=27", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::TextOffset("27".into()),
+            ),
+            (
+                vec!["--mode=text", "--offset=27", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::Offset("27".into()),
+            ),
+            (
                 vec!["/OC=Oep", "one.bin", "two.bin"],
                 ViewMode::Code,
                 InitialPosition::Entry,

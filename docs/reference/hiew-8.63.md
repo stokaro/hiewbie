@@ -375,11 +375,24 @@ caret and offset comparisons and in 77 of 88 data-row glyph comparisons.
 The five-byte EOF sequence matched all 11 frames. The remaining caret
 difference and all 11 data-row differences involved incomplete digits.
 That comparison used an earlier hiewbie version that canceled a first digit
-on navigation. HIEW updates its edit buffer after each digit. The hiewbie
-save regression verifies that overwrite stops at
-EOF and an explicit save preserves file length. The original's EOF input
-and post-save transitions are still unverified. Remaining viewport cases
-are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
+on navigation. HIEW updates its edit buffer after each digit.
+
+In the registered 80×25 follow-up, after Right reached EOF, a single Hex
+digit `5` appended `50` and selected its low digit. Right moved to the new
+EOF. Tab from the low digit kept the appended byte and opened its ASCII
+cell. On an empty file selected through F4, entering `FC`, pressing Tab, and
+typing `FC` created `FC 46 43`. F9 saved the exact bytes. Typing a high digit
+at EOF and pressing Backspace kept the append while restoring the previous
+source byte. Escape discarded the append.
+
+F9 kept the EOF position after saving the final existing byte or an appended
+byte. The next F3 edit used the saved file as its byte-restore source and kept
+the `FUO` access indicator. Hiewbie supports these transitions through its
+explicitly staged file edits. A high digit that creates a byte records an
+append, and a later change to its low digit records an overwrite. In one
+150 ms sample after F9, hiewbie was still completing the save and retained
+the edit indicator. The offset and Hex body were already unchanged, and the
+next sample and saved file matched the expected result.
 
 #### Incomplete Hex bytes
 
@@ -586,8 +599,8 @@ offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
 CR, or LF and recognition after
 a long first line are hiewbie behavior. The packaged HIEW configuration
 documents the available delimiters. Exact original classification, scrollbar
-behavior outside the measured corpus, and backward navigation from arbitrary
-mid-line offsets remain open.
+behavior outside the measured corpus, and some tab-sensitive backward row
+boundaries remain open.
 
 #### Supplemental public demo replay
 
@@ -607,15 +620,27 @@ boundaries.
 The demo's Text F5 moves the viewport to show context around the requested
 byte. For example, requesting `5000h` produced top offsets `45B6h` with wrapping
 disabled and `4CF0h` with wrapping enabled at 80×25 on the varied-line fixture.
-The current hiewbie Text viewport starts at the requested byte. These
-measurements separate row movement from the demo's Goto placement.
+These measurements separate row movement from the demo's Goto placement.
 
 A separate 120-line fixture with 40-byte CR/LF rows confirmed the context
 on both sides of the target at 80×25 and 100×35. F5 at `500h` placed the top
 at `348h` and `280h`, respectively. Switching to Hex used that top offset.
 Backspace after a later Goto recovered the preceding context. With wrapping
 disabled, the demo split long lines at 296 bytes. The 8.63 observation
-recorded a 512-cell unwrapped limit. The placement rule for 8.63 remains open.
+recorded a 512-cell unwrapped limit.
+
+Registered 8.63 placed both `500h` and `518h` at the viewport origin `348h`
+on the same 40-byte line fixture at 80×25. Switching to Hex used `348h` and
+Backspace restored the pre-Goto Text view. At 100×35 with wrapped lines of
+varying lengths and tabs, the same reference placed `500h` at `57h` and
+`6DAh` at `172h`. Hiewbie computes context from bounded Text reads and counts
+source tab bytes as single columns while finding the origin. It still expands
+tabs in the displayed frame. In this replay, backward tab expansion uses
+stops measured from the right, and Ctrl+Page Up from `1CDh` returns to
+`16Eh` in both builds. A second 100×35 fixture varied both tab positions on
+each physical line. Up from `2C1h` reached `260h` in the reference and `25Dh`
+in hiewbie. Goto `8A0h` placed the viewport at `2CCh` and `2C8h`, respectively.
+Both fixtures retained the source bytes and modification time.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte
@@ -1210,8 +1235,12 @@ the PE32+ entry point with `/Oc=OEP`. On 41 generated CRLF lines,
 `/Ot=END` opened on line 18 at byte `98` hexadecimal and displayed through
 line 40. Changing to Hex kept byte `98` selected. Hiewbie uses the same
 last-page layout and checks its first argument activation through Files and
-the argument list in the native PTY. Original conflict precedence and
-per-argument startup with nonzero positions remain open.
+the argument list in the native PTY. A registered launch with `/Ot=27` on
+40-byte CRLF lines started on the following line at `28h`. `/Ot=6DA` on the
+varied tabbed fixture started at the physical line origin `5C4h`. Hiewbie
+uses the same line alignment on the first opening of an explicit argument.
+Original conflict precedence and further per-argument startup cases remain
+open.
 
 Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10 Leave were replayed on two
 generated Hex files. ReRead and ReLoad each adopted an in-place byte change

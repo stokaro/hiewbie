@@ -13,7 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 
-use crate::startup::{FileStartup, InitialPosition};
+use crate::startup::FileStartup;
 
 use super::EditorBackend;
 use super::help::{Help, HelpTopic};
@@ -271,8 +271,8 @@ impl FileSession {
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
-        if apply_startup && self.startup.position == InitialPosition::TextEnd {
-            next.start_at_last_text_page(ui.viewport_area);
+        if apply_startup && self.startup.position.needs_text_layout() {
+            next.apply_text_startup(&self.startup.position, ui.viewport_area);
         }
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);

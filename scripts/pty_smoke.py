@@ -2516,10 +2516,9 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
     mtime = path.stat().st_mtime_ns
     row_bytes = 39 * 3
     origin = 100 * row_bytes
-    with PtySession(binary, path, "backward wrapped Unicode beyond the read window") as session:
-        session.send(F4 + F1, "Select Text", expect_output="界".encode())
+    with PtySession(binary, path, "backward wrapped Unicode beyond the read window",
+                    editor_options=("--mode", "text", "--offset", f"{origin:X}")) as session:
         session.send(F2, "Wrap wide characters to the viewport")
-        session.send(F5 + f"{origin:X}\r".encode(), "Goto a complete row deep into the line")
         session.send(DOWN, "Advance one wrapped row")
         session.send(UP, "Return to the same byte at 80 columns")
         start = len(session.output)
@@ -2827,6 +2826,33 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 session.finish()
 
 
+def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "eof.bin"
+    original = bytes.fromhex("10 23 45 67 89")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex append and source restore after save",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"4\r" + F3 + RIGHT + RIGHT, "Enter Hex edit at EOF")
+        session.send(b"5", "Stage a new byte with a zero low digit", expect_output=b"50")
+        session.send(RIGHT, "Move from the low digit to the new EOF")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Save the appended byte from EOF", commit_path=path)
+        saved = original + b"P"
+        session.expect_file(saved)
+        saved_mtime = path.stat().st_mtime_ns
+
+        session.send(F3 + BACKSPACE, "Reenter at EOF and restore the last saved byte")
+        session.send(b"1" + F3, "Restore the appended byte to its saved value and advance")
+        session.send(b"\tFC", "Stage two more bytes from the ASCII column")
+        session.expect_file(saved, mtime_ns=saved_mtime)
+        session.send(ESC, "Discard the second transaction")
+        session.send(F10, "Exit with the timestamp of the completed save", expect_exit=True)
+        session.finish()
+        session.expect_file(saved, mtime_ns=saved_mtime)
+
+
 def hex_backspace_pending_digit(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "nibble-return.bin"
@@ -3119,7 +3145,7 @@ def hex_eof_cursor(binary: Path, directory: Path) -> None:
         session.send(F4 + F2 + F5 + b"4\r", "Select the last byte of the file")
         session.send(RIGHT, "Select the blank cells beyond the final byte")
         session.send(F3, "Begin edit at EOF", expect_output=b"\x1b[2;29H")
-        session.send(b"11", "Reject an overwrite past EOF", expect_output=b"End of file")
+        session.send(b"G", "Reject a non-hex digit at EOF", expect_output=b"Hex entry requires digits")
         session.send(LEFT, "Move back to the final low digit", expect_output=b"\x1b[2;27H")
         session.send(b"9", "Overwrite the final low digit and move to EOF", expect_output=b"\x1b[2;29H")
         session.send(BACKSPACE, "Restore the last byte from EOF", expect_output=b"\x1b[2;26H")
@@ -4574,9 +4600,10 @@ def main() -> int:
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             overwrite_nibbles(binary, root / "overwrite-nibbles")
+            hex_eof_append_and_reedit(binary, root / "hex-eof-append")
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
             search_single_digit(binary, root / "search-digit")
-            print("PASS: individual nibble saves, Backspace restore, and a single Hex Search digit")
+            print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
             print("PASS: Decode Tab loads, replaces, and saves an instruction")
             if sys.platform == "darwin":

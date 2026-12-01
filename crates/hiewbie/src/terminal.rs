@@ -74,7 +74,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
 
-use crate::startup::{FileStartup, InitialPosition};
+use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use backend::EditorBackend;
@@ -225,8 +225,8 @@ fn run_session(
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
-    if startup.position == InitialPosition::TextEnd {
-        ui.start_at_last_text_page(terminal.size()?.into());
+    if startup.position.needs_text_layout() {
+        ui.apply_text_startup(&startup.position, terminal.size()?.into());
     }
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if startup_macro.is_some() {
@@ -2250,7 +2250,9 @@ impl<S: ByteSource> Ui<S> {
             if hex_origin.is_some() {
                 self.hex_edit_origin = hex_origin;
             }
-            self.file_access = FileAccess::Write;
+            if matches!(self.file_access, FileAccess::Read) {
+                self.file_access = FileAccess::Write;
+            }
             if let Some(message) = self.replacement_notice {
                 self.notice(message);
             }
@@ -2425,13 +2427,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn enter_character(&mut self, character: char) -> UiAction {
-        if self.editor.mode() == ViewMode::Hex
+        let extending_hex = self.editor.mode() == ViewMode::Hex
             && !self.editor.is_inserting()
-            && self.editor.cursor().get() == self.editor.document().len()
-        {
-            self.notice("End of file; use Insert to append bytes");
-            return UiAction::Continue;
-        }
+            && self.editor.cursor().get() == self.editor.document().len();
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
@@ -2439,6 +2437,9 @@ impl<S: ByteSource> Ui<S> {
                     self.notice("Hex entry requires digits 0-9 or A-F");
                     return UiAction::Continue;
                 };
+                if extending_hex {
+                    return self.append_hex_edit_byte((digit as u8) << 4, true);
+                }
                 let mut high = self.pending_nibble.take();
                 if self.pointed_low_nibble {
                     let offset = self.editor.cursor();
@@ -2481,6 +2482,8 @@ impl<S: ByteSource> Ui<S> {
                         "ASCII entry accepts printable bytes only; use hex for other bytes",
                     );
                     UiAction::Continue
+                } else if extending_hex {
+                    self.append_hex_edit_byte(character as u8, false)
                 } else {
                     self.hint(if self.editor.is_inserting() {
                         "Byte inserted; F9/Ctrl+S saves; Esc discards"
@@ -2490,6 +2493,21 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::WriteByte(character as u8))
                 }
             }
+        }
+    }
+
+    fn append_hex_edit_byte(&mut self, byte: u8, low_caret: bool) -> UiAction {
+        let command = Command::InsertFill { length: 1, byte };
+        if let Err(error) = self.dispatch_checked(command) {
+            self.notice(error.to_string());
+            return UiAction::Continue;
+        }
+        self.hint("Byte appended; F9 saves; Esc discards");
+        if low_caret {
+            self.pointed_low_nibble = true;
+            UiAction::Continue
+        } else {
+            self.dispatch(Command::GotoHexEof)
         }
     }
 
@@ -2916,14 +2934,17 @@ impl<S: ByteSource> Ui<S> {
                 self.editor
                     .goto_display_expression(value)
                     .map_err(|error| error.to_string())?;
-                if self.editor.mode() == ViewMode::Hex {
+                let target = self.editor.cursor();
+                if self.text_navigation() {
+                    self.place_text_goto(target);
+                } else if self.editor.mode() == ViewMode::Hex {
                     let stride = self.bytes_per_row as u64;
                     let half_page = self.page_step() as u64 / 2;
                     let first = self.editor.cursor().get().saturating_sub(half_page);
                     self.top = first - first % stride;
                     self.hex_unaligned = false;
                 }
-                self.hint(format!("File offset {:016X}", self.editor.cursor().get()));
+                self.hint(format!("File offset {:016X}", target.get()));
                 Ok(())
             }
             PromptKind::RawBase => {
