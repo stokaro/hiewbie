@@ -1059,7 +1059,7 @@ enum Dialog {
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     SearchMiss(Option<FileOffset>),
-    OtherMiss,
+    OtherMiss(Option<FileOffset>),
     ReferenceMiss,
     BlockWrite(BlockWrite),
     BlockRead(BlockRead),
@@ -2736,7 +2736,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
-            Dialog::SearchMiss(_) | Dialog::OtherMiss => UiAction::Continue,
+            Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 self.hint("Dialog canceled");
                 UiAction::Continue
@@ -2944,11 +2944,7 @@ impl<S: ByteSource> Ui<S> {
                 if self.text_navigation() {
                     self.place_text_goto(target);
                 } else if self.editor.mode() == ViewMode::Hex {
-                    let stride = self.bytes_per_row as u64;
-                    let half_page = self.page_step() as u64 / 2;
-                    let first = self.editor.cursor().get().saturating_sub(half_page);
-                    self.top = first - first % stride;
-                    self.hex_unaligned = false;
+                    self.center_hex_position(target);
                 } else if self.code_navigation() {
                     self.place_code_context(self.visible_rows / 2);
                 }

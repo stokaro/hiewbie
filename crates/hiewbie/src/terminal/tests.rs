@@ -2451,7 +2451,7 @@ fn other_uses_distinct_forward_and_backward_exhaustion_in_hex_and_text() {
         ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
         control(&mut ui, KeyCode::F(7));
         ui.advance_search();
-        assert!(matches!(ui.dialog, Some(Dialog::OtherMiss)));
+        assert!(matches!(ui.dialog, Some(Dialog::OtherMiss(None))));
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
         assert!(screen(&mut ui, 80, 25).contains("None"));
         key(&mut ui, KeyCode::Left);
@@ -2459,6 +2459,73 @@ fn other_uses_distinct_forward_and_backward_exhaustion_in_hex_and_text() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
         assert!(!ui.editor.document().is_dirty());
     }
+}
+
+#[test]
+fn other_zero_forward_miss_shows_logical_eof_without_moving_the_view() {
+    let source = [0; 0x708];
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        for (contents, origin) in [(source.as_slice(), 0x10), (&[][..], 0)] {
+            let mut view = ui(contents);
+            view.dispatch(Command::SetMode(mode));
+            view.dispatch(Command::Goto(FileOffset::new(origin)));
+            let before = screen(&mut view, 80, 25);
+            if contents.is_empty() && mode == ViewMode::Code {
+                assert_eq!(before.lines().nth(1), Some("↑ 00000000:"));
+            }
+            control(&mut view, KeyCode::F(7));
+            view.advance_search();
+            assert!(
+                matches!(view.dialog, Some(Dialog::OtherMiss(Some(boundary)))
+                if boundary.get() == contents.len() as u64)
+            );
+            assert_eq!(view.editor.cursor().get(), origin);
+            let popup = screen(&mut view, 80, 25);
+            let title = popup.lines().next().unwrap();
+            assert!(title.contains(&format!("{:08X}│", contents.len())));
+            assert!(!title.contains(['▓', '░']));
+            assert!(popup.contains("None"));
+            assert_eq!(popup.lines().nth(1), before.lines().nth(1));
+            assert_eq!(key(&mut view, KeyCode::F(10)), UiAction::Continue);
+            assert!(view.dialog.is_none());
+            assert_eq!(screen(&mut view, 80, 25), before);
+            assert_eq!(view.editor.cursor().get(), origin);
+            assert!(!view.editor.document().is_dirty());
+            assert_eq!(bytes(&mut view), contents);
+        }
+    }
+}
+
+#[test]
+fn other_centers_the_final_hex_byte_even_if_it_was_visible() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let source = [b'A'; 0x708];
+    let mut view = ui(&source);
+    let startup = FileStartup {
+        mode: Some(ViewMode::Hex),
+        position: InitialPosition::Offset("707".into()),
+        ..FileStartup::default()
+    };
+    startup.apply(&mut view.editor).unwrap();
+    view.apply_startup_viewport(&startup.position, Rect::new(0, 0, 80, 25));
+    let before = screen(&mut view, 80, 25);
+    assert!(before.lines().nth(1).unwrap().contains("00000700:"));
+    control(&mut view, KeyCode::F(7));
+    view.advance_search();
+    assert!(view.dialog.is_none());
+    assert_eq!(view.editor.cursor().get(), 0x707);
+    assert!(
+        screen(&mut view, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("00000640:")
+    );
+    key(&mut view, KeyCode::Backspace);
+    assert_eq!(view.editor.cursor().get(), 0x707);
+    assert_eq!(screen(&mut view, 80, 25), before);
+    assert_eq!(bytes(&mut view), source);
 }
 
 #[test]

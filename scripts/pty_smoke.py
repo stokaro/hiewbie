@@ -2010,6 +2010,30 @@ def different_byte_endpoints(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
 
 
+def other_zero_miss(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "zero-tail.bin"
+    source = b"A" + b"\0" * 1799
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Other at a zero byte", editor_options=("/Oh=241",)) as session:
+        session.send(b"\x1b[18;5~", "Show the forward Other miss", expect_output=b"None")
+        redraw = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        frame = session.output[redraw:]
+        if b"00000708" not in frame or b"00000240:" not in frame:
+            session.fail("Other did not show logical EOF while preserving the Hex viewport")
+        session.send(F10, "Dismiss the alert without quitting")
+        redraw = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[redraw:]
+        if b"00000241" not in frame or b"00000240:" not in frame or b"None" in frame:
+            session.fail("dismissing Other did not preserve the original position and viewport")
+        session.send(F10, "Exit Hex", expect_exit=True)
+        session.finish()
+        session.expect_file(source, mtime_ns=mtime)
+
+
 def encoded_text_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "encoded-search.bin"
@@ -4805,6 +4829,8 @@ def main() -> int:
             print("PASS: a search miss shows its boundary and dismisses without moving the viewport")
             different_byte_endpoints(binary, root / "other-endpoints")
             print("PASS: Other centers the final byte forward and retains the cursor backward")
+            other_zero_miss(binary, root / "other-zero-miss")
+            print("PASS: Other shows logical EOF for a zero-byte miss and keeps the editor open")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             cancel_large_block_edits(binary, root / "block-edit-cancel")

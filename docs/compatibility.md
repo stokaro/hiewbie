@@ -282,8 +282,11 @@ each capability requires independent fixtures and acceptance evidence.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.
-  Forward exhaustion moves to the file end. Backward exhaustion retains the
-  original view and reports `None`.
+  Forward exhaustion from a nonzero byte moves to the file end. After a
+  forward miss from zero or the blank EOF position, `None` shows logical EOF
+  in the title. Backward exhaustion reports `None` at the original position.
+  Dismissing either notice consumes the key and retains the viewport and
+  saved pattern.
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.

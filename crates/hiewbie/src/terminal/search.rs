@@ -1000,7 +1000,7 @@ impl<S: ByteSource> Ui<S> {
                 self.hint("Searching for a different byte; Esc cancels");
             }
             Ok(false) if self.editor.search_direction() == SearchDirection::Backward => {
-                self.dialog = Some(Dialog::OtherMiss);
+                self.dialog = Some(Dialog::OtherMiss(None));
             }
             Ok(false) => {}
             Err(error) => self.notice(format!("Search stopped: {error}")),
@@ -1102,11 +1102,12 @@ impl<S: ByteSource> Ui<S> {
                     offset.get()
                 ));
             }
+            Ok(Some(SearchProgress::DifferentByteMiss { boundary })) => {
+                self.dialog = Some(Dialog::OtherMiss(boundary));
+            }
             Ok(Some(SearchProgress::NotFound)) if different_byte => {
-                if self.editor.search_direction() == SearchDirection::Backward {
-                    self.dialog = Some(Dialog::OtherMiss);
-                } else if previous_mode == ViewMode::Hex {
-                    self.place_hex_search_position(self.editor.cursor());
+                if previous_mode == ViewMode::Hex {
+                    self.center_hex_position(self.editor.cursor());
                 } else if previous_mode == ViewMode::Code {
                     self.place_code_context(self.visible_rows / 2);
                 }

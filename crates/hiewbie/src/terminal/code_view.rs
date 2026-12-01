@@ -35,9 +35,14 @@ impl<S: ByteSource> Ui<S> {
         let length = self.editor.document().len();
         if self.reopen_required || length == 0 {
             let text = if self.reopen_required {
-                "<file was replaced; exit and reopen before analysis>"
+                "<file was replaced; exit and reopen before analysis>".into()
             } else {
-                "<empty file - no instructions>"
+                let (address, mapped) = self.editor.presentation_address(self.editor.cursor());
+                let marker = if mapped { '.' } else { ' ' };
+                format!(
+                    "{}:",
+                    display_address(address, marker, wide_display_address(address))
+                )
             };
             frame.render_widget(
                 Paragraph::new(text).style(BYTE_BODY),

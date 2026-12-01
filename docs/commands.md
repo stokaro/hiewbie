@@ -1114,10 +1114,13 @@ describes the active bindings.
 
 Ctrl+F7 (Other) searches the file for the first byte different from the byte
 under the cursor, following the current direction. The saved pattern keeps
-its own block scope, repeat position, and GoLast hit. A forward miss selects
-the last byte in Hex and reaches EOF in Text. A backward miss opens `None`
-and keeps the cursor in place. Backspace returns from a move made by Other.
-Ctrl+F7 runs Other in view mode.
+its own block scope, repeat position, and GoLast hit. A forward miss from a
+nonzero byte selects the last byte in Hex or Decode and reaches EOF in Text.
+A forward miss from zero or the blank EOF position opens `None` and puts
+logical EOF in the editor title. A backward miss opens `None` at the current position.
+Either alert retains the cursor and the displayed rows. Dismissing it restores
+the ordinary title without running the key's normal command. Backspace returns
+from a move made by Other. Ctrl+F7 runs Other in view mode.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward
@@ -1140,7 +1143,9 @@ columns, and the Decode byte column. It covers the matched byte range,
 including wildcards. Text keeps the visible lines in place when a match is
 already on screen and shows surrounding lines near the middle for an offscreen
 hit. Hex also keeps visible hits in place and centers offscreen hits. Other
-uses the view's ordinary cursor or Text origin. GoLast restores the saved
+uses the view's ordinary cursor or Text origin. When forward Other centers
+the final nonzero Hex byte, Backspace restores the previous window even if
+the selected byte stayed the same. GoLast restores the saved
 pattern highlight. Editing hides the highlight. Changing bytes or reopening
 a file resets it.
 

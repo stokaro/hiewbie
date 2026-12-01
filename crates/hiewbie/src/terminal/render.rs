@@ -378,13 +378,17 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::SearchMiss(boundary)) => boundary,
             _ => None,
         };
+        let other_boundary = match self.dialog {
+            Some(Dialog::OtherMiss(boundary)) => boundary.map(FileOffset::get),
+            _ => None,
+        };
         let show_progress = self.editor.is_searching() || reference_scan || boundary.is_some();
         let next = boundary
             .or(self.scan_position)
             .unwrap_or(self.editor.cursor())
             .get();
         if hex || text {
-            let scan = show_progress.then_some(next);
+            let scan = show_progress.then_some(next).or(other_boundary);
             if hex {
                 self.render_hex_title(frame, title, scan);
             } else {
@@ -429,7 +433,7 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(area.right() - width, area.y, width, 1),
             );
         } else if self.editor.mode() == ViewMode::Code {
-            self.render_code_title(frame, title, None);
+            self.render_code_title(frame, title, other_boundary);
         } else if !hex && !text {
             frame.render_widget(Paragraph::new(header).style(HEADER), title);
         }
@@ -738,7 +742,7 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
-            Some(Dialog::OtherMiss) => render_search_notice(frame, area, "None"),
+            Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => {
                 input.render(frame, area, &self.integer_value_histories)
@@ -1158,7 +1162,10 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => {}
         }
-        if matches!(self.dialog, Some(Dialog::SearchMiss(_) | Dialog::OtherMiss)) {
+        if matches!(
+            self.dialog,
+            Some(Dialog::SearchMiss(_) | Dialog::OtherMiss(_))
+        ) {
             render_function_slot_colors(frame, area, &[""; 10], &[], true, None);
             return;
         }

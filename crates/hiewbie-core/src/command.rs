@@ -935,12 +935,8 @@ impl<S: ByteSource> Editor<S> {
         let direction = self.search_direction();
         let len = self.document.len();
         let mut byte = [0];
-        if self.cursor.get() == len {
-            if len == 0 || direction == SearchDirection::Forward {
-                return Ok(false);
-            }
-            // Backward Other treats the blank cell at EOF as a zero byte.
-        } else if self.document.read_at(self.cursor, &mut byte)? != 1 {
+        // The blank cell at EOF is treated as zero in either direction.
+        if self.cursor.get() != len && self.document.read_at(self.cursor, &mut byte)? != 1 {
             return Ok(false);
         }
         let mut request = SearchRequest::different_byte(byte[0]);
@@ -1018,7 +1014,9 @@ impl<S: ByteSource> Editor<S> {
                 .inspect_err(|_| self.references.cancel())?;
             match progress {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
-                SearchProgress::Found(_) | SearchProgress::NotFound => {
+                SearchProgress::Found(_)
+                | SearchProgress::NotFound
+                | SearchProgress::DifferentByteMiss { .. } => {
                     let revision = self
                         .document
                         .revision()
@@ -1059,10 +1057,7 @@ impl<S: ByteSource> Editor<S> {
             let different_byte_origin = self.navigation.different_byte_origin.take();
             let target = match progress {
                 Ok(Some(SearchProgress::Found(offset))) => Some(offset),
-                Ok(Some(SearchProgress::NotFound))
-                    if different_byte_origin.is_some()
-                        && self.search_direction() == SearchDirection::Forward =>
-                {
+                Ok(Some(SearchProgress::NotFound)) if different_byte_origin.is_some() => {
                     let len = self.document.len();
                     if self.mode == ViewMode::Text {
                         Some(FileOffset::new(len))
@@ -1080,7 +1075,14 @@ impl<S: ByteSource> Editor<S> {
                 };
                 self.dispatch(goto)?;
                 if let Some(origin) = different_byte_origin {
-                    self.remember_navigation(origin);
+                    if self.mode == ViewMode::Hex
+                        && matches!(progress, Ok(Some(SearchProgress::NotFound)))
+                    {
+                        // The adapter centers the endpoint even if the cursor is already there.
+                        self.remember_navigation_origin(origin);
+                    } else {
+                        self.remember_navigation(origin);
+                    }
                 } else if !self.is_editing() && self.document.generation() != u64::MAX {
                     self.navigation
                         .remember_search_hit(self.navigation_position());
@@ -2185,12 +2187,18 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_navigation(&mut self, origin: NavigationPosition) {
+        if origin.offset != self.cursor
+            || origin.mode != self.mode
+            || origin.symbol_mode != self.analysis.symbol_mode
+        {
+            self.remember_navigation_origin(origin);
+        }
+    }
+
+    fn remember_navigation_origin(&mut self, origin: NavigationPosition) {
         if !self.is_editing()
             && origin.generation != u64::MAX
             && origin.generation == self.document.generation()
-            && (origin.offset != self.cursor
-                || origin.mode != self.mode
-                || origin.symbol_mode != self.analysis.symbol_mode)
         {
             self.navigation.remember(origin);
         }

@@ -449,6 +449,9 @@ impl<S: ByteSource> Session<S> {
                     }
                     Some(SearchProgress::Found(hit)) => format!("Match at {:016X}", hit.get()),
                     Some(SearchProgress::NotFound) => "Target not found".into(),
+                    Some(SearchProgress::DifferentByteMiss { .. }) => {
+                        "No different byte found".into()
+                    }
                     None => return Ok(()),
                 };
                 return Ok(());

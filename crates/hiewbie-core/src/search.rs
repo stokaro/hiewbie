@@ -264,9 +264,15 @@ fn pattern_limit() -> Error {
 /// Result of one bounded search step. Drop a pending search to cancel it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SearchProgress {
-    Pending { next: FileOffset },
+    Pending {
+        next: FileOffset,
+    },
     Found(FileOffset),
     NotFound,
+    /// A completed Other scan that leaves the cursor in place.
+    DifferentByteMiss {
+        boundary: Option<FileOffset>,
+    },
 }
 
 /// Incremental search against one document generation.
@@ -669,7 +675,9 @@ impl SearchSession {
         let progress = search.step(document, budget)?;
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
-            SearchProgress::Found(_) | SearchProgress::NotFound => {
+            SearchProgress::Found(_)
+            | SearchProgress::NotFound
+            | SearchProgress::DifferentByteMiss { .. } => {
                 self.ready = Some((request, progress, document.revision()?, repeat));
             }
         }
@@ -695,12 +703,18 @@ impl SearchSession {
                 "document was replaced during search".into(),
             ));
         }
-        if request.is_different_byte() {
-            if matches!(progress, SearchProgress::Found(_))
-                || request.direction == SearchDirection::Forward
-            {
-                self.hide_match_highlight = true;
+        if let SearchPattern::DifferentByte(byte) = &request.pattern {
+            if progress == SearchProgress::NotFound {
+                if request.direction == SearchDirection::Backward {
+                    return Ok(Some(SearchProgress::DifferentByteMiss { boundary: None }));
+                }
+                if *byte == 0 {
+                    return Ok(Some(SearchProgress::DifferentByteMiss {
+                        boundary: Some(FileOffset::new(document.len())),
+                    }));
+                }
             }
+            self.hide_match_highlight = true;
             return Ok(Some(progress));
         }
         if let SearchProgress::Found(hit) = progress {

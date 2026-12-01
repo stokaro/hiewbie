@@ -248,6 +248,13 @@ to `04` backward. After a scoped `41` query hit at `05`, Other still found
 at `01` and Other moved to `04`, F5 GoLast returned to `01`. Without a
 prior pattern hit, F5 remained inactive in the Search prompt.
 
+Registered HIEW and hiewbie searched the same generated input with Alt+?
+between two literal bytes in both the Hex and character fields. Each editor
+found the first hit at `00` and the repeat at `04`, including a Hex run
+that switched fields twice with Tab. A literal `3F` in Hex found `00`.
+The isolated input of one Hex digit followed by `?` or Alt+? did not find
+a match in either editor in this fixture.
+
 In a file of 1,100 equal bytes, forward Other moved Hex from `100h` to
 `44Bh`, with the first row at `390h`, and Text to logical EOF at `44Ch`.
 Other at the last Hex byte left the position in place. Backward exhaustion
@@ -263,10 +270,18 @@ offscreen hit at `5D1h` with the Hex viewport starting at `510h`.
 A registered Windows replay captured a separate forward Other miss when the
 selected byte was zero. In Hex, Text, and Decode on a generated 1,800-byte
 zero-filled file, HIEW displayed `None` and the logical EOF `708h` in the
-title. Dismissing it restored the previous position without executing the
-key. In Hex and Text this also happened after Other moved from `41` to the
-first zero in a `41 00…` file. An empty Text file showed `None` at offset zero.
-Hiewbie's forward path still moves to the endpoint without this notification.
+editor title without the filled progress bar. Dismissing it restored the
+previous position without executing the key. In Hex and Text this also
+happened after Other moved from `41` to the first zero in a `41 00…` file.
+A last byte of zero, the blank EOF position, and an empty file also showed
+`None`. An empty Decode window showed the address row with no instruction.
+A nonzero last Hex byte kept the cursor at `707h` without an alert and
+centered the view at `640h`. Backspace returned the window to `700h` at
+the same byte. Hiewbie uses a temporary title coordinate for the alert
+and leaves the cursor, displayed rows, and retained pattern in place.
+Across 16 paired scenarios, the editors matched in all 119 comparable
+samples for the title position, first row address, alert visibility, and
+progress shading. All 32 files retained their original bytes and timestamps.
 
 F4 switched to Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
@@ -452,8 +467,10 @@ The caret returned to the low digit of byte one. Hiewbie applies both changes
 as one undoable command after checking that the preceding source byte can be
 restored.
 
-An 80×25 Windows console replay saved each nibble separately with F9 in Hex
-and Decode on generated 1,024-byte files. All 23 address rows stayed visible
+An earlier macOS recording showed the editor disappearing while hiewbie
+drew the intermediate Save phases. An 80×25 Windows console replay saved
+each nibble separately with F9 in Hex and Decode on generated 1,024-byte
+files. All 23 address rows stayed visible
 in all 30 samples per save for both registered HIEW and hiewbie. No sample
 showed a Save dialog. The first byte changed from `93` to `53` for the high
 nibble or to `92` for the low nibble, and all other bytes stayed intact. The
