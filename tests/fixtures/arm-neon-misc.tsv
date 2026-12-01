@@ -1,0 +1,529 @@
+# LLVM MC 23.1.6, armv8.6a-none-eabi and thumbv8.6a-none-eabi, -mattr=+neon,+fullfp16,+aes,+sha2,+bf16.
+# Enumerate all A/B/size fields in Arm DDI 0406C.d A7.4.5 with D16 and D30, plus register boundaries.
+# Allocated forms were decoded and reassembled exactly. The overlap annotation follows Arm operation pseudocode.
+# A32 file bytes, T32 file bytes, expected result (- = no LLVM allocation, invalid = odd Q register).
+2e00f0f3	f0ff2e00	vrev64.8 d16, d30
+2e00f4f3	f4ff2e00	vrev64.16 d16, d30
+2e00f8f3	f8ff2e00	vrev64.32 d16, d30
+2e00fcf3	fcff2e00	-
+6e00f0f3	f0ff6e00	vrev64.8 q8, q15
+6e00f4f3	f4ff6e00	vrev64.16 q8, q15
+6e00f8f3	f8ff6e00	vrev64.32 q8, q15
+6e00fcf3	fcff6e00	-
+ae00f0f3	f0ffae00	vrev32.8 d16, d30
+ae00f4f3	f4ffae00	vrev32.16 d16, d30
+ae00f8f3	f8ffae00	-
+ae00fcf3	fcffae00	-
+ee00f0f3	f0ffee00	vrev32.8 q8, q15
+ee00f4f3	f4ffee00	vrev32.16 q8, q15
+ee00f8f3	f8ffee00	-
+ee00fcf3	fcffee00	-
+2e01f0f3	f0ff2e01	vrev16.8 d16, d30
+2e01f4f3	f4ff2e01	-
+2e01f8f3	f8ff2e01	-
+2e01fcf3	fcff2e01	-
+6e01f0f3	f0ff6e01	vrev16.8 q8, q15
+6e01f4f3	f4ff6e01	-
+6e01f8f3	f8ff6e01	-
+6e01fcf3	fcff6e01	-
+ae01f0f3	f0ffae01	-
+ae01f4f3	f4ffae01	-
+ae01f8f3	f8ffae01	-
+ae01fcf3	fcffae01	-
+ee01f0f3	f0ffee01	-
+ee01f4f3	f4ffee01	-
+ee01f8f3	f8ffee01	-
+ee01fcf3	fcffee01	-
+2e02f0f3	f0ff2e02	vpaddl.s8 d16, d30
+2e02f4f3	f4ff2e02	vpaddl.s16 d16, d30
+2e02f8f3	f8ff2e02	vpaddl.s32 d16, d30
+2e02fcf3	fcff2e02	-
+6e02f0f3	f0ff6e02	vpaddl.s8 q8, q15
+6e02f4f3	f4ff6e02	vpaddl.s16 q8, q15
+6e02f8f3	f8ff6e02	vpaddl.s32 q8, q15
+6e02fcf3	fcff6e02	-
+ae02f0f3	f0ffae02	vpaddl.u8 d16, d30
+ae02f4f3	f4ffae02	vpaddl.u16 d16, d30
+ae02f8f3	f8ffae02	vpaddl.u32 d16, d30
+ae02fcf3	fcffae02	-
+ee02f0f3	f0ffee02	vpaddl.u8 q8, q15
+ee02f4f3	f4ffee02	vpaddl.u16 q8, q15
+ee02f8f3	f8ffee02	vpaddl.u32 q8, q15
+ee02fcf3	fcffee02	-
+2e03f0f3	f0ff2e03	aese.8 q8, q15
+2e03f4f3	f4ff2e03	-
+2e03f8f3	f8ff2e03	-
+2e03fcf3	fcff2e03	-
+6e03f0f3	f0ff6e03	aesd.8 q8, q15
+6e03f4f3	f4ff6e03	-
+6e03f8f3	f8ff6e03	-
+6e03fcf3	fcff6e03	-
+ae03f0f3	f0ffae03	aesmc.8 q8, q15
+ae03f4f3	f4ffae03	-
+ae03f8f3	f8ffae03	-
+ae03fcf3	fcffae03	-
+ee03f0f3	f0ffee03	aesimc.8 q8, q15
+ee03f4f3	f4ffee03	-
+ee03f8f3	f8ffee03	-
+ee03fcf3	fcffee03	-
+2e04f0f3	f0ff2e04	vcls.s8 d16, d30
+2e04f4f3	f4ff2e04	vcls.s16 d16, d30
+2e04f8f3	f8ff2e04	vcls.s32 d16, d30
+2e04fcf3	fcff2e04	-
+6e04f0f3	f0ff6e04	vcls.s8 q8, q15
+6e04f4f3	f4ff6e04	vcls.s16 q8, q15
+6e04f8f3	f8ff6e04	vcls.s32 q8, q15
+6e04fcf3	fcff6e04	-
+ae04f0f3	f0ffae04	vclz.i8 d16, d30
+ae04f4f3	f4ffae04	vclz.i16 d16, d30
+ae04f8f3	f8ffae04	vclz.i32 d16, d30
+ae04fcf3	fcffae04	-
+ee04f0f3	f0ffee04	vclz.i8 q8, q15
+ee04f4f3	f4ffee04	vclz.i16 q8, q15
+ee04f8f3	f8ffee04	vclz.i32 q8, q15
+ee04fcf3	fcffee04	-
+2e05f0f3	f0ff2e05	vcnt.8 d16, d30
+2e05f4f3	f4ff2e05	-
+2e05f8f3	f8ff2e05	-
+2e05fcf3	fcff2e05	-
+6e05f0f3	f0ff6e05	vcnt.8 q8, q15
+6e05f4f3	f4ff6e05	-
+6e05f8f3	f8ff6e05	-
+6e05fcf3	fcff6e05	-
+ae05f0f3	f0ffae05	vmvn d16, d30
+ae05f4f3	f4ffae05	-
+ae05f8f3	f8ffae05	-
+ae05fcf3	fcffae05	-
+ee05f0f3	f0ffee05	vmvn q8, q15
+ee05f4f3	f4ffee05	-
+ee05f8f3	f8ffee05	-
+ee05fcf3	fcffee05	-
+2e06f0f3	f0ff2e06	vpadal.s8 d16, d30
+2e06f4f3	f4ff2e06	vpadal.s16 d16, d30
+2e06f8f3	f8ff2e06	vpadal.s32 d16, d30
+2e06fcf3	fcff2e06	-
+6e06f0f3	f0ff6e06	vpadal.s8 q8, q15
+6e06f4f3	f4ff6e06	vpadal.s16 q8, q15
+6e06f8f3	f8ff6e06	vpadal.s32 q8, q15
+6e06fcf3	fcff6e06	-
+ae06f0f3	f0ffae06	vpadal.u8 d16, d30
+ae06f4f3	f4ffae06	vpadal.u16 d16, d30
+ae06f8f3	f8ffae06	vpadal.u32 d16, d30
+ae06fcf3	fcffae06	-
+ee06f0f3	f0ffee06	vpadal.u8 q8, q15
+ee06f4f3	f4ffee06	vpadal.u16 q8, q15
+ee06f8f3	f8ffee06	vpadal.u32 q8, q15
+ee06fcf3	fcffee06	-
+2e07f0f3	f0ff2e07	vqabs.s8 d16, d30
+2e07f4f3	f4ff2e07	vqabs.s16 d16, d30
+2e07f8f3	f8ff2e07	vqabs.s32 d16, d30
+2e07fcf3	fcff2e07	-
+6e07f0f3	f0ff6e07	vqabs.s8 q8, q15
+6e07f4f3	f4ff6e07	vqabs.s16 q8, q15
+6e07f8f3	f8ff6e07	vqabs.s32 q8, q15
+6e07fcf3	fcff6e07	-
+ae07f0f3	f0ffae07	vqneg.s8 d16, d30
+ae07f4f3	f4ffae07	vqneg.s16 d16, d30
+ae07f8f3	f8ffae07	vqneg.s32 d16, d30
+ae07fcf3	fcffae07	-
+ee07f0f3	f0ffee07	vqneg.s8 q8, q15
+ee07f4f3	f4ffee07	vqneg.s16 q8, q15
+ee07f8f3	f8ffee07	vqneg.s32 q8, q15
+ee07fcf3	fcffee07	-
+2e00f1f3	f1ff2e00	vcgt.s8 d16, d30, #0
+2e00f5f3	f5ff2e00	vcgt.s16 d16, d30, #0
+2e00f9f3	f9ff2e00	vcgt.s32 d16, d30, #0
+2e00fdf3	fdff2e00	-
+6e00f1f3	f1ff6e00	vcgt.s8 q8, q15, #0
+6e00f5f3	f5ff6e00	vcgt.s16 q8, q15, #0
+6e00f9f3	f9ff6e00	vcgt.s32 q8, q15, #0
+6e00fdf3	fdff6e00	-
+ae00f1f3	f1ffae00	vcge.s8 d16, d30, #0
+ae00f5f3	f5ffae00	vcge.s16 d16, d30, #0
+ae00f9f3	f9ffae00	vcge.s32 d16, d30, #0
+ae00fdf3	fdffae00	-
+ee00f1f3	f1ffee00	vcge.s8 q8, q15, #0
+ee00f5f3	f5ffee00	vcge.s16 q8, q15, #0
+ee00f9f3	f9ffee00	vcge.s32 q8, q15, #0
+ee00fdf3	fdffee00	-
+2e01f1f3	f1ff2e01	vceq.i8 d16, d30, #0
+2e01f5f3	f5ff2e01	vceq.i16 d16, d30, #0
+2e01f9f3	f9ff2e01	vceq.i32 d16, d30, #0
+2e01fdf3	fdff2e01	-
+6e01f1f3	f1ff6e01	vceq.i8 q8, q15, #0
+6e01f5f3	f5ff6e01	vceq.i16 q8, q15, #0
+6e01f9f3	f9ff6e01	vceq.i32 q8, q15, #0
+6e01fdf3	fdff6e01	-
+ae01f1f3	f1ffae01	vcle.s8 d16, d30, #0
+ae01f5f3	f5ffae01	vcle.s16 d16, d30, #0
+ae01f9f3	f9ffae01	vcle.s32 d16, d30, #0
+ae01fdf3	fdffae01	-
+ee01f1f3	f1ffee01	vcle.s8 q8, q15, #0
+ee01f5f3	f5ffee01	vcle.s16 q8, q15, #0
+ee01f9f3	f9ffee01	vcle.s32 q8, q15, #0
+ee01fdf3	fdffee01	-
+2e02f1f3	f1ff2e02	vclt.s8 d16, d30, #0
+2e02f5f3	f5ff2e02	vclt.s16 d16, d30, #0
+2e02f9f3	f9ff2e02	vclt.s32 d16, d30, #0
+2e02fdf3	fdff2e02	-
+6e02f1f3	f1ff6e02	vclt.s8 q8, q15, #0
+6e02f5f3	f5ff6e02	vclt.s16 q8, q15, #0
+6e02f9f3	f9ff6e02	vclt.s32 q8, q15, #0
+6e02fdf3	fdff6e02	-
+ae02f1f3	f1ffae02	-
+ae02f5f3	f5ffae02	-
+ae02f9f3	f9ffae02	-
+ae02fdf3	fdffae02	-
+ee02f1f3	f1ffee02	-
+ee02f5f3	f5ffee02	-
+ee02f9f3	f9ffee02	sha1h.32 q8, q15
+ee02fdf3	fdffee02	-
+2e03f1f3	f1ff2e03	vabs.s8 d16, d30
+2e03f5f3	f5ff2e03	vabs.s16 d16, d30
+2e03f9f3	f9ff2e03	vabs.s32 d16, d30
+2e03fdf3	fdff2e03	-
+6e03f1f3	f1ff6e03	vabs.s8 q8, q15
+6e03f5f3	f5ff6e03	vabs.s16 q8, q15
+6e03f9f3	f9ff6e03	vabs.s32 q8, q15
+6e03fdf3	fdff6e03	-
+ae03f1f3	f1ffae03	vneg.s8 d16, d30
+ae03f5f3	f5ffae03	vneg.s16 d16, d30
+ae03f9f3	f9ffae03	vneg.s32 d16, d30
+ae03fdf3	fdffae03	-
+ee03f1f3	f1ffee03	vneg.s8 q8, q15
+ee03f5f3	f5ffee03	vneg.s16 q8, q15
+ee03f9f3	f9ffee03	vneg.s32 q8, q15
+ee03fdf3	fdffee03	-
+2e04f1f3	f1ff2e04	-
+2e04f5f3	f5ff2e04	vcgt.f16 d16, d30, #0
+2e04f9f3	f9ff2e04	vcgt.f32 d16, d30, #0
+2e04fdf3	fdff2e04	-
+6e04f1f3	f1ff6e04	-
+6e04f5f3	f5ff6e04	vcgt.f16 q8, q15, #0
+6e04f9f3	f9ff6e04	vcgt.f32 q8, q15, #0
+6e04fdf3	fdff6e04	-
+ae04f1f3	f1ffae04	-
+ae04f5f3	f5ffae04	vcge.f16 d16, d30, #0
+ae04f9f3	f9ffae04	vcge.f32 d16, d30, #0
+ae04fdf3	fdffae04	-
+ee04f1f3	f1ffee04	-
+ee04f5f3	f5ffee04	vcge.f16 q8, q15, #0
+ee04f9f3	f9ffee04	vcge.f32 q8, q15, #0
+ee04fdf3	fdffee04	-
+2e05f1f3	f1ff2e05	-
+2e05f5f3	f5ff2e05	vceq.f16 d16, d30, #0
+2e05f9f3	f9ff2e05	vceq.f32 d16, d30, #0
+2e05fdf3	fdff2e05	-
+6e05f1f3	f1ff6e05	-
+6e05f5f3	f5ff6e05	vceq.f16 q8, q15, #0
+6e05f9f3	f9ff6e05	vceq.f32 q8, q15, #0
+6e05fdf3	fdff6e05	-
+ae05f1f3	f1ffae05	-
+ae05f5f3	f5ffae05	vcle.f16 d16, d30, #0
+ae05f9f3	f9ffae05	vcle.f32 d16, d30, #0
+ae05fdf3	fdffae05	-
+ee05f1f3	f1ffee05	-
+ee05f5f3	f5ffee05	vcle.f16 q8, q15, #0
+ee05f9f3	f9ffee05	vcle.f32 q8, q15, #0
+ee05fdf3	fdffee05	-
+2e06f1f3	f1ff2e06	-
+2e06f5f3	f5ff2e06	vclt.f16 d16, d30, #0
+2e06f9f3	f9ff2e06	vclt.f32 d16, d30, #0
+2e06fdf3	fdff2e06	-
+6e06f1f3	f1ff6e06	-
+6e06f5f3	f5ff6e06	vclt.f16 q8, q15, #0
+6e06f9f3	f9ff6e06	vclt.f32 q8, q15, #0
+6e06fdf3	fdff6e06	-
+ae06f1f3	f1ffae06	-
+ae06f5f3	f5ffae06	-
+ae06f9f3	f9ffae06	-
+ae06fdf3	fdffae06	-
+ee06f1f3	f1ffee06	-
+ee06f5f3	f5ffee06	-
+ee06f9f3	f9ffee06	-
+ee06fdf3	fdffee06	-
+2e07f1f3	f1ff2e07	-
+2e07f5f3	f5ff2e07	vabs.f16 d16, d30
+2e07f9f3	f9ff2e07	vabs.f32 d16, d30
+2e07fdf3	fdff2e07	-
+6e07f1f3	f1ff6e07	-
+6e07f5f3	f5ff6e07	vabs.f16 q8, q15
+6e07f9f3	f9ff6e07	vabs.f32 q8, q15
+6e07fdf3	fdff6e07	-
+ae07f1f3	f1ffae07	-
+ae07f5f3	f5ffae07	vneg.f16 d16, d30
+ae07f9f3	f9ffae07	vneg.f32 d16, d30
+ae07fdf3	fdffae07	-
+ee07f1f3	f1ffee07	-
+ee07f5f3	f5ffee07	vneg.f16 q8, q15
+ee07f9f3	f9ffee07	vneg.f32 q8, q15
+ee07fdf3	fdffee07	-
+2e00f2f3	f2ff2e00	vswp d16, d30
+2e00f6f3	f6ff2e00	-
+2e00faf3	faff2e00	-
+2e00fef3	feff2e00	-
+6e00f2f3	f2ff6e00	vswp q8, q15
+6e00f6f3	f6ff6e00	-
+6e00faf3	faff6e00	-
+6e00fef3	feff6e00	-
+ae00f2f3	f2ffae00	vtrn.8 d16, d30
+ae00f6f3	f6ffae00	vtrn.16 d16, d30
+ae00faf3	faffae00	vtrn.32 d16, d30
+ae00fef3	feffae00	-
+ee00f2f3	f2ffee00	vtrn.8 q8, q15
+ee00f6f3	f6ffee00	vtrn.16 q8, q15
+ee00faf3	faffee00	vtrn.32 q8, q15
+ee00fef3	feffee00	-
+2e01f2f3	f2ff2e01	vuzp.8 d16, d30
+2e01f6f3	f6ff2e01	vuzp.16 d16, d30
+2e01faf3	faff2e01	-
+2e01fef3	feff2e01	-
+6e01f2f3	f2ff6e01	vuzp.8 q8, q15
+6e01f6f3	f6ff6e01	vuzp.16 q8, q15
+6e01faf3	faff6e01	vuzp.32 q8, q15
+6e01fef3	feff6e01	-
+ae01f2f3	f2ffae01	vzip.8 d16, d30
+ae01f6f3	f6ffae01	vzip.16 d16, d30
+ae01faf3	faffae01	-
+ae01fef3	feffae01	-
+ee01f2f3	f2ffee01	vzip.8 q8, q15
+ee01f6f3	f6ffee01	vzip.16 q8, q15
+ee01faf3	faffee01	vzip.32 q8, q15
+ee01fef3	feffee01	-
+2e02f2f3	f2ff2e02	vmovn.i16 d16, q15
+2e02f6f3	f6ff2e02	vmovn.i32 d16, q15
+2e02faf3	faff2e02	vmovn.i64 d16, q15
+2e02fef3	feff2e02	-
+6e02f2f3	f2ff6e02	vqmovun.s16 d16, q15
+6e02f6f3	f6ff6e02	vqmovun.s32 d16, q15
+6e02faf3	faff6e02	vqmovun.s64 d16, q15
+6e02fef3	feff6e02	-
+ae02f2f3	f2ffae02	vqmovn.s16 d16, q15
+ae02f6f3	f6ffae02	vqmovn.s32 d16, q15
+ae02faf3	faffae02	vqmovn.s64 d16, q15
+ae02fef3	feffae02	-
+ee02f2f3	f2ffee02	vqmovn.u16 d16, q15
+ee02f6f3	f6ffee02	vqmovn.u32 d16, q15
+ee02faf3	faffee02	vqmovn.u64 d16, q15
+ee02fef3	feffee02	-
+2e03f2f3	f2ff2e03	vshll.i8 q8, d30, #8
+2e03f6f3	f6ff2e03	vshll.i16 q8, d30, #16
+2e03faf3	faff2e03	vshll.i32 q8, d30, #32
+2e03fef3	feff2e03	-
+6e03f2f3	f2ff6e03	-
+6e03f6f3	f6ff6e03	-
+6e03faf3	faff6e03	-
+6e03fef3	feff6e03	-
+ae03f2f3	f2ffae03	-
+ae03f6f3	f6ffae03	-
+ae03faf3	faffae03	sha1su1.32 q8, q15
+ae03fef3	feffae03	-
+ee03f2f3	f2ffee03	-
+ee03f6f3	f6ffee03	-
+ee03faf3	faffee03	sha256su0.32 q8, q15
+ee03fef3	feffee03	-
+2e04f2f3	f2ff2e04	-
+2e04f6f3	f6ff2e04	vrintn.f16 d16, d30
+2e04faf3	faff2e04	vrintn.f32 d16, d30
+2e04fef3	feff2e04	-
+6e04f2f3	f2ff6e04	-
+6e04f6f3	f6ff6e04	vrintn.f16 q8, q15
+6e04faf3	faff6e04	vrintn.f32 q8, q15
+6e04fef3	feff6e04	-
+ae04f2f3	f2ffae04	-
+ae04f6f3	f6ffae04	vrintx.f16 d16, d30
+ae04faf3	faffae04	vrintx.f32 d16, d30
+ae04fef3	feffae04	-
+ee04f2f3	f2ffee04	-
+ee04f6f3	f6ffee04	vrintx.f16 q8, q15
+ee04faf3	faffee04	vrintx.f32 q8, q15
+ee04fef3	feffee04	-
+2e05f2f3	f2ff2e05	-
+2e05f6f3	f6ff2e05	vrinta.f16 d16, d30
+2e05faf3	faff2e05	vrinta.f32 d16, d30
+2e05fef3	feff2e05	-
+6e05f2f3	f2ff6e05	-
+6e05f6f3	f6ff6e05	vrinta.f16 q8, q15
+6e05faf3	faff6e05	vrinta.f32 q8, q15
+6e05fef3	feff6e05	-
+ae05f2f3	f2ffae05	-
+ae05f6f3	f6ffae05	vrintz.f16 d16, d30
+ae05faf3	faffae05	vrintz.f32 d16, d30
+ae05fef3	feffae05	-
+ee05f2f3	f2ffee05	-
+ee05f6f3	f6ffee05	vrintz.f16 q8, q15
+ee05faf3	faffee05	vrintz.f32 q8, q15
+ee05fef3	feffee05	-
+2e06f2f3	f2ff2e06	-
+2e06f6f3	f6ff2e06	vcvt.f16.f32 d16, q15
+2e06faf3	faff2e06	-
+2e06fef3	feff2e06	-
+6e06f2f3	f2ff6e06	-
+6e06f6f3	f6ff6e06	vcvt.bf16.f32 d16, q15
+6e06faf3	faff6e06	-
+6e06fef3	feff6e06	-
+ae06f2f3	f2ffae06	-
+ae06f6f3	f6ffae06	vrintm.f16 d16, d30
+ae06faf3	faffae06	vrintm.f32 d16, d30
+ae06fef3	feffae06	-
+ee06f2f3	f2ffee06	-
+ee06f6f3	f6ffee06	vrintm.f16 q8, q15
+ee06faf3	faffee06	vrintm.f32 q8, q15
+ee06fef3	feffee06	-
+2e07f2f3	f2ff2e07	-
+2e07f6f3	f6ff2e07	vcvt.f32.f16 q8, d30
+2e07faf3	faff2e07	-
+2e07fef3	feff2e07	-
+6e07f2f3	f2ff6e07	-
+6e07f6f3	f6ff6e07	-
+6e07faf3	faff6e07	-
+6e07fef3	feff6e07	-
+ae07f2f3	f2ffae07	-
+ae07f6f3	f6ffae07	vrintp.f16 d16, d30
+ae07faf3	faffae07	vrintp.f32 d16, d30
+ae07fef3	feffae07	-
+ee07f2f3	f2ffee07	-
+ee07f6f3	f6ffee07	vrintp.f16 q8, q15
+ee07faf3	faffee07	vrintp.f32 q8, q15
+ee07fef3	feffee07	-
+2e00f3f3	f3ff2e00	-
+2e00f7f3	f7ff2e00	vcvta.s16.f16 d16, d30
+2e00fbf3	fbff2e00	vcvta.s32.f32 d16, d30
+2e00fff3	ffff2e00	-
+6e00f3f3	f3ff6e00	-
+6e00f7f3	f7ff6e00	vcvta.s16.f16 q8, q15
+6e00fbf3	fbff6e00	vcvta.s32.f32 q8, q15
+6e00fff3	ffff6e00	-
+ae00f3f3	f3ffae00	-
+ae00f7f3	f7ffae00	vcvta.u16.f16 d16, d30
+ae00fbf3	fbffae00	vcvta.u32.f32 d16, d30
+ae00fff3	ffffae00	-
+ee00f3f3	f3ffee00	-
+ee00f7f3	f7ffee00	vcvta.u16.f16 q8, q15
+ee00fbf3	fbffee00	vcvta.u32.f32 q8, q15
+ee00fff3	ffffee00	-
+2e01f3f3	f3ff2e01	-
+2e01f7f3	f7ff2e01	vcvtn.s16.f16 d16, d30
+2e01fbf3	fbff2e01	vcvtn.s32.f32 d16, d30
+2e01fff3	ffff2e01	-
+6e01f3f3	f3ff6e01	-
+6e01f7f3	f7ff6e01	vcvtn.s16.f16 q8, q15
+6e01fbf3	fbff6e01	vcvtn.s32.f32 q8, q15
+6e01fff3	ffff6e01	-
+ae01f3f3	f3ffae01	-
+ae01f7f3	f7ffae01	vcvtn.u16.f16 d16, d30
+ae01fbf3	fbffae01	vcvtn.u32.f32 d16, d30
+ae01fff3	ffffae01	-
+ee01f3f3	f3ffee01	-
+ee01f7f3	f7ffee01	vcvtn.u16.f16 q8, q15
+ee01fbf3	fbffee01	vcvtn.u32.f32 q8, q15
+ee01fff3	ffffee01	-
+2e02f3f3	f3ff2e02	-
+2e02f7f3	f7ff2e02	vcvtp.s16.f16 d16, d30
+2e02fbf3	fbff2e02	vcvtp.s32.f32 d16, d30
+2e02fff3	ffff2e02	-
+6e02f3f3	f3ff6e02	-
+6e02f7f3	f7ff6e02	vcvtp.s16.f16 q8, q15
+6e02fbf3	fbff6e02	vcvtp.s32.f32 q8, q15
+6e02fff3	ffff6e02	-
+ae02f3f3	f3ffae02	-
+ae02f7f3	f7ffae02	vcvtp.u16.f16 d16, d30
+ae02fbf3	fbffae02	vcvtp.u32.f32 d16, d30
+ae02fff3	ffffae02	-
+ee02f3f3	f3ffee02	-
+ee02f7f3	f7ffee02	vcvtp.u16.f16 q8, q15
+ee02fbf3	fbffee02	vcvtp.u32.f32 q8, q15
+ee02fff3	ffffee02	-
+2e03f3f3	f3ff2e03	-
+2e03f7f3	f7ff2e03	vcvtm.s16.f16 d16, d30
+2e03fbf3	fbff2e03	vcvtm.s32.f32 d16, d30
+2e03fff3	ffff2e03	-
+6e03f3f3	f3ff6e03	-
+6e03f7f3	f7ff6e03	vcvtm.s16.f16 q8, q15
+6e03fbf3	fbff6e03	vcvtm.s32.f32 q8, q15
+6e03fff3	ffff6e03	-
+ae03f3f3	f3ffae03	-
+ae03f7f3	f7ffae03	vcvtm.u16.f16 d16, d30
+ae03fbf3	fbffae03	vcvtm.u32.f32 d16, d30
+ae03fff3	ffffae03	-
+ee03f3f3	f3ffee03	-
+ee03f7f3	f7ffee03	vcvtm.u16.f16 q8, q15
+ee03fbf3	fbffee03	vcvtm.u32.f32 q8, q15
+ee03fff3	ffffee03	-
+2e04f3f3	f3ff2e04	-
+2e04f7f3	f7ff2e04	-
+2e04fbf3	fbff2e04	vrecpe.u32 d16, d30
+2e04fff3	ffff2e04	-
+6e04f3f3	f3ff6e04	-
+6e04f7f3	f7ff6e04	-
+6e04fbf3	fbff6e04	vrecpe.u32 q8, q15
+6e04fff3	ffff6e04	-
+ae04f3f3	f3ffae04	-
+ae04f7f3	f7ffae04	-
+ae04fbf3	fbffae04	vrsqrte.u32 d16, d30
+ae04fff3	ffffae04	-
+ee04f3f3	f3ffee04	-
+ee04f7f3	f7ffee04	-
+ee04fbf3	fbffee04	vrsqrte.u32 q8, q15
+ee04fff3	ffffee04	-
+2e05f3f3	f3ff2e05	-
+2e05f7f3	f7ff2e05	vrecpe.f16 d16, d30
+2e05fbf3	fbff2e05	vrecpe.f32 d16, d30
+2e05fff3	ffff2e05	-
+6e05f3f3	f3ff6e05	-
+6e05f7f3	f7ff6e05	vrecpe.f16 q8, q15
+6e05fbf3	fbff6e05	vrecpe.f32 q8, q15
+6e05fff3	ffff6e05	-
+ae05f3f3	f3ffae05	-
+ae05f7f3	f7ffae05	vrsqrte.f16 d16, d30
+ae05fbf3	fbffae05	vrsqrte.f32 d16, d30
+ae05fff3	ffffae05	-
+ee05f3f3	f3ffee05	-
+ee05f7f3	f7ffee05	vrsqrte.f16 q8, q15
+ee05fbf3	fbffee05	vrsqrte.f32 q8, q15
+ee05fff3	ffffee05	-
+2e06f3f3	f3ff2e06	-
+2e06f7f3	f7ff2e06	vcvt.f16.s16 d16, d30
+2e06fbf3	fbff2e06	vcvt.f32.s32 d16, d30
+2e06fff3	ffff2e06	-
+6e06f3f3	f3ff6e06	-
+6e06f7f3	f7ff6e06	vcvt.f16.s16 q8, q15
+6e06fbf3	fbff6e06	vcvt.f32.s32 q8, q15
+6e06fff3	ffff6e06	-
+ae06f3f3	f3ffae06	-
+ae06f7f3	f7ffae06	vcvt.f16.u16 d16, d30
+ae06fbf3	fbffae06	vcvt.f32.u32 d16, d30
+ae06fff3	ffffae06	-
+ee06f3f3	f3ffee06	-
+ee06f7f3	f7ffee06	vcvt.f16.u16 q8, q15
+ee06fbf3	fbffee06	vcvt.f32.u32 q8, q15
+ee06fff3	ffffee06	-
+2e07f3f3	f3ff2e07	-
+2e07f7f3	f7ff2e07	vcvt.s16.f16 d16, d30
+2e07fbf3	fbff2e07	vcvt.s32.f32 d16, d30
+2e07fff3	ffff2e07	-
+6e07f3f3	f3ff6e07	-
+6e07f7f3	f7ff6e07	vcvt.s16.f16 q8, q15
+6e07fbf3	fbff6e07	vcvt.s32.f32 q8, q15
+6e07fff3	ffff6e07	-
+ae07f3f3	f3ffae07	-
+ae07f7f3	f7ffae07	vcvt.u16.f16 d16, d30
+ae07fbf3	fbffae07	vcvt.u32.f32 d16, d30
+ae07fff3	ffffae07	-
+ee07f3f3	f3ffee07	-
+ee07f7f3	f7ffee07	vcvt.u16.f16 q8, q15
+ee07fbf3	fbffee07	vcvt.u32.f32 q8, q15
+ee07fff3	ffffee07	-
+0100b0f3	b0ff0100	vrev64.8 d0, d1
+2ef2f6f3	f6ff2ef2	vmovn.i32 d31, q15
+2fe3f2f3	f2ff2fe3	vshll.i8 q15, d31, #8
+2001f2f3	f2ff2001	vuzp.8 d16, d16 ; overlapping registers give an unpredictable result
+6ee0f2f3	f2ff6ee0	vswp q15, q15 ; overlapping registers give an unpredictable result
+2ef6f6f3	f6ff2ef6	vcvt.f16.f32 d31, q15
+2fe7f6f3	f6ff2fe7	vcvt.f32.f16 q15, d31
+6e10f0f3	f0ff6e10	invalid
+6f00f0f3	f0ff6f00	invalid
+2e13f0f3	f0ff2e13	invalid
+2f02f6f3	f6ff2f02	invalid
+2ef3f2f3	f2ff2ef3	invalid
+2ef7f6f3	f6ff2ef7	invalid

@@ -101,6 +101,22 @@ fn identical_pe_and_arm64_macho_workflows_are_independent_of_host_cpu() {
     }
 }
 
+#[test]
+fn aarch64_macho_branch_does_not_follow_into_a_partial_zero_fill_word() {
+    let mut bytes = arm64_macho();
+    put64(&mut bytes, 80, 0x209);
+    let mut editor = editor(bytes);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let entry = editor.cursor();
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(row.branch_target().unwrap().address.get(), 0x100000208);
+    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    assert!(error.to_string().contains("zero-fill"), "{error}");
+    assert_eq!(editor.cursor(), entry);
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+}
+
 fn complete_reference_search(editor: &mut Editor<MemorySource>, budget: usize) -> SearchProgress {
     for _ in 0..editor.document().len().max(1) {
         match editor.step_search(budget).unwrap().unwrap() {

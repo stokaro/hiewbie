@@ -15,7 +15,7 @@ use crate::formats::{
     VirtualAddress,
 };
 use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
-use crate::navigation::{NavigationHistory, NavigationPosition};
+use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
     ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
@@ -1100,18 +1100,25 @@ impl<S: ByteSource> Editor<S> {
             if let SearchProgress::Found(offset) = progress {
                 self.analysis.walk.clear();
                 if scan.hit.and_then(ReferenceHit::relocation).is_some() {
-                    let position = self.navigation_position();
+                    let position = NavigationPosition {
+                        kind: NavigationKind::Analysis,
+                        ..self.navigation_position()
+                    };
                     self.set_mode(ViewMode::Hex);
                     self.cursor = offset;
                     self.remember_navigation(position);
                 } else {
                     self.set_mode(ViewMode::Code);
                     self.cursor = offset;
-                    if let Some(origin) = origin.filter(|origin| origin.hex_reference) {
+                    if let Some(origin) =
+                        origin.filter(|origin| origin.kind == NavigationKind::HexReference)
+                    {
                         self.remember_navigation(origin);
                     }
                     self.remember_code_location(LocationKind::ReferenceHit);
-                    if let Some(origin) = origin.filter(|origin| !origin.hex_reference) {
+                    if let Some(origin) =
+                        origin.filter(|origin| origin.kind != NavigationKind::HexReference)
+                    {
                         self.remember_navigation(origin);
                     }
                 }
@@ -1250,7 +1257,10 @@ impl<S: ByteSource> Editor<S> {
             .and_then(|list| list.hits().get(index))
             .copied()
             .ok_or(Error::Unavailable("The reference is unavailable or stale"))?;
-        let origin = self.navigation_position();
+        let origin = NavigationPosition {
+            kind: NavigationKind::ReferenceList,
+            ..self.navigation_position()
+        };
         self.analysis.walk.clear();
         self.set_mode(if hit.kind.is_data() {
             ViewMode::Hex
@@ -1382,8 +1392,27 @@ impl<S: ByteSource> Editor<S> {
         let mut recording = self.recording.take();
         let reference_context = self.analysis.reference_context();
         let result = self.dispatch_command(command);
-        self.analysis
+        let context_changed = self
+            .analysis
             .note_reference_context_change(reference_context);
+        // Mode exchanges during navigation can be reversed. Explicit changes
+        // retire origins derived from the previous decoder or address mapping.
+        if context_changed
+            && result.is_ok()
+            && matches!(
+                command,
+                Command::SetDecodeMode(_)
+                    | Command::SetArmRevision(_)
+                    | Command::SetEndian(_)
+                    | Command::SetRawBase(_)
+                    | Command::SetRaw(_)
+            )
+        {
+            let (interpretation, symbol_mode) = self.analysis.reference_context();
+            self.navigation
+                .invalidate_analysis_origins(interpretation, symbol_mode);
+            self.analysis.history.clear();
+        }
         if result.is_ok()
             && !matches!(command, Command::FillBlock(_))
             && let Some(recording) = &mut recording
@@ -1939,7 +1968,6 @@ impl<S: ByteSource> Editor<S> {
                 if self.analysis.interpretation.arm_revision != revision {
                     self.analysis.interpretation.arm_revision = revision;
                     self.analysis.reset_code_window();
-                    self.clear_navigation_history();
                 }
             }
             Command::SetEndian(endian) => {
@@ -2075,7 +2103,7 @@ impl<S: ByteSource> Editor<S> {
             self.block = None;
         }
         self.document.rebase(source);
-        self.navigation.clear();
+        self.clear_navigation_history();
         self.analysis.invalidate();
         self.edit_session = None;
         self.insert_mode = false;
@@ -2278,9 +2306,7 @@ impl<S: ByteSource> Editor<S> {
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = self.numbered_branch_row(number)?;
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
-            let offset = self
-                .analysis
-                .branch_offset(branch.address, self.document.len())?;
+            let offset = self.analysis.branch_offset(branch, self.document.len())?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode
@@ -2401,25 +2427,32 @@ impl<S: ByteSource> Editor<S> {
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
-            let mut origin = self.navigation_position();
-            origin.hex_reference = !resume || self.reference_relocation().is_none();
-            origin
+            let kind = if !resume || self.reference_relocation().is_none() {
+                NavigationKind::HexReference
+            } else {
+                NavigationKind::Analysis
+            };
+            NavigationPosition {
+                kind,
+                ..self.navigation_position()
+            }
         });
         self.references.pending = Some(scan);
         Ok(())
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
-        let order = match kind {
-            LocationKind::ReferenceHit => self.navigation.next_order(),
-            LocationKind::Branch | LocationKind::DecodeContextBranch(_) => {
-                self.navigation.remember(self.navigation_position())
-            }
-            LocationKind::DataOperand { top } => {
-                let mut position = self.navigation_position();
+        let order = if matches!(kind, LocationKind::ReferenceHit) {
+            self.navigation.next_order()
+        } else {
+            let mut position = NavigationPosition {
+                kind: NavigationKind::Analysis,
+                ..self.navigation_position()
+            };
+            if let LocationKind::DataOperand { top } = kind {
                 position.viewport.top = top;
-                self.navigation.remember(position)
             }
+            self.navigation.remember(position)
         };
         self.analysis.remember(Location {
             offset: self.cursor,
@@ -2495,7 +2528,7 @@ impl<S: ByteSource> Editor<S> {
                 .symbol_mode
                 .filter(|_| self.analysis.is_current(generation)),
             generation,
-            hex_reference: false,
+            kind: NavigationKind::Position,
         }
     }
 
@@ -2535,7 +2568,7 @@ impl<S: ByteSource> Editor<S> {
         let position = self.navigation.next_return(wrap, |saved, origin| {
             saved > order
                 && current(origin.generation)
-                && (self.mode != ViewMode::Code || !origin.hex_reference)
+                && (self.mode != ViewMode::Code || origin.kind != NavigationKind::HexReference)
         });
         if self.mode == ViewMode::Code
             && let Some(index) = self.analysis.history.iter().rposition(|location| {

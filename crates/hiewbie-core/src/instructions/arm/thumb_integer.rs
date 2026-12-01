@@ -2,19 +2,81 @@
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
-    let (first, second) = halfwords(bytes)?;
-    if first & 0xfff0 != 0xfb70 {
+use super::{ArmRevision, DecodeStatus, VirtualAddress};
+
+pub(super) fn special_data_problem(
+    bytes: &[u8],
+    address: VirtualAddress,
+    revision: Option<ArmRevision>,
+) -> Option<(DecodeStatus, &'static str)> {
+    let &[low, opcode @ 0x44..=0x47, ..] = bytes else {
         return None;
+    };
+    let rm = (low >> 3) & 15;
+    let rdn = ((low >> 4) & 8) | (low & 7);
+    let status = DecodeStatus::InvalidEncoding;
+    // Arm DDI 0406C.d, A6-224/308/348/351/370. ADD and CMP here use
+    // the special register encodings, distinct from the ordinary low forms.
+    match opcode {
+        0x44 if rdn < 8 && rm < 8 && revision == Some(ArmRevision::V6) => Some((
+            DecodeStatus::Unsupported,
+            "this Thumb ADD encoding requires ARMv6T2",
+        )),
+        0x44 if rdn == 15 && rm == 15 => Some((status, "invalid Thumb ADD operands")),
+        0x45 if rdn == 15 || rm == 15 || rdn < 8 && rm < 8 => {
+            Some((status, "invalid Thumb CMP operands"))
+        }
+        0x47 if low & 7 == 4 && !matches!(rm, 13 | 15) => Some((
+            DecodeStatus::Unsupported,
+            "BXNS and BLXNS require the Armv8-M Security Extension",
+        )),
+        0x47 if low & 7 != 0 => Some((status, "invalid Thumb BX or BLX fixed bits")),
+        0x47 if low == 0xf8 => Some((status, "invalid Thumb BLX PC operand")),
+        0x47 if low == 0x78 && !address.get().is_multiple_of(4) => Some((
+            status,
+            "Thumb BX PC requires a word-aligned instruction address",
+        )),
+        _ => None,
     }
-    // USAD8 and USADA8 use a zero operation field. The pinned backend
-    // rejects that field and accepts a reserved neighboring value.
+}
+
+pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
+    let (first, second) = multiply_halfwords(bytes)?;
+    let opcode = (first >> 4) & 15;
+    let selector = (second >> 4) & 15;
     let rn = first & 15;
     let rm = second & 15;
     let rd = (second >> 8) & 15;
     let ra = second >> 12;
-    if second & 0xf0 != 0 || ![rn, rm, rd].into_iter().all(ordinary) || ra == 13 {
-        return Some(Err("invalid Thumb USAD8 or USADA8 encoding or operands"));
+
+    // Arm DDI 0406C.d, A6-247 and A6-248. The decoder accepts reserved
+    // selectors for several multiply forms and ignores the divide fixed field.
+    let allocated = match (opcode, selector) {
+        (0, 0 | 1) | (1, 0..=3) | (2..=6, 0 | 1) | (7, 0) => true,
+        (8 | 10 | 12 | 14, 0) | (12, 8..=13) | (13, 12 | 13) | (14, 6) => true,
+        (9 | 11, 15) => ra == 15,
+        _ => false,
+    };
+    if !allocated {
+        return Some(Err("unallocated Thumb multiply or divide encoding"));
+    }
+
+    // In the short forms R15 selects a no-accumulate variant where allocated.
+    // In the long forms this field holds RdLo, except for divide's fixed bits.
+    let valid_auxiliary = match opcode {
+        0 if selector == 1 => ra != 15,
+        6 => ra != 15,
+        0..=7 | 9 | 11 => true,
+        _ => ra != 15 && ra != rd,
+    };
+    if [rn, rm, rd].contains(&15) || !valid_auxiliary {
+        return Some(Err("invalid Thumb multiply or divide register operands"));
+    }
+
+    // USAD8 and USADA8 use a zero operation field. The pinned backend
+    // rejects that field and accepts a reserved neighboring value.
+    if opcode != 7 {
+        return None;
     }
     Some(Ok(Instruction {
         opcode: if ra == 15 {
@@ -36,6 +98,92 @@ pub(super) fn decode(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> 
         thumb: true,
         ..Instruction::default()
     }))
+}
+
+pub(super) fn armv8m_pacbti(bytes: &[u8]) -> bool {
+    let Some((first, second)) = multiply_halfwords(bytes) else {
+        return false;
+    };
+    // These Armv8.1-M encodings overlap otherwise invalid A-profile
+    // multiply operand fields. The selected decoder does not cover PACBTI.
+    match (first >> 4) & 15 {
+        5 => matches!(second & 0x0ff0, 0x0f00 | 0x0f10), // AUTG, BXAUT
+        6 => second & 0xf0f0 == 0xf000,                  // PACG
+        _ => false,
+    }
+}
+
+pub(super) fn register_encoding_problem(bytes: &[u8]) -> Option<&'static str> {
+    let (first, second) = halfwords(bytes)?;
+    if first >> 8 != 0xfa {
+        return None;
+    }
+    let opcode = (first >> 4) & 15;
+    let selector = (second >> 4) & 15;
+    let rn = first & 15;
+    let rd = (second >> 8) & 15;
+    let rm = second & 15;
+
+    // Arm DDI 0406C.d, A6-243 through A6-246. The extend group has
+    // a should-be-zero bit next to its rotate field.
+    let extend = matches!((opcode, selector), (0..=5, 8..=11));
+    let allocated = extend
+        || matches!(
+            (opcode, selector),
+            (0..=7, 0)
+                | (8..=10 | 12..=14, 0..=2 | 4..=6)
+                | (8 | 9, 8..=11)
+                | (10 | 11, 8)
+        );
+    if second >> 12 != 15 || !allocated {
+        return Some("invalid Thumb register data-processing encoding");
+    }
+
+    // R15 selects extend-only forms. The reverse, RBIT and CLZ encodings
+    // repeat the source register in both fields.
+    let repeated_source = matches!((opcode, selector), (9, 8..=11) | (11, 8));
+    if rd == 15 || rm == 15 || rn == 15 && !extend || repeated_source && rn != rm {
+        return Some("invalid Thumb data-processing register operands");
+    }
+    None
+}
+
+pub(super) fn uses_later_sp_operand(bytes: &[u8]) -> bool {
+    let Some((first, second)) = halfwords(bytes) else {
+        return false;
+    };
+    let sp_auxiliary = first >> 8 == 0xfb && second >> 12 == 13;
+    matches!(first >> 8, 0xfa | 0xfb)
+        && (sp_auxiliary || [first & 15, second & 15, (second >> 8) & 15].contains(&13))
+}
+
+pub(super) fn correct_multiply_text(decoded: &Instruction, bytes: &[u8], text: &mut String) {
+    let Some((_, second)) = multiply_halfwords(bytes) else {
+        return;
+    };
+    let (from, to) = match (decoded.opcode, second & 16 != 0) {
+        (Opcode::SMLAD, true) => ("smlad", "smladx"),
+        (Opcode::SMUAD, true) => ("smuad", "smuadx"),
+        (Opcode::SMLSD, true) => ("smlsd", "smlsdx"),
+        (Opcode::SMUSD, true) => ("smusd", "smusdx"),
+        (Opcode::SMMUL, true) => ("smmul", "smmulr"),
+        (Opcode::SMLALD(false), _) => ("smlaldb", "smlald"),
+        (Opcode::SMLALD(true), _) => ("smlaldt", "smlaldx"),
+        (Opcode::SMLSLD(false), _) => ("smlsldb", "smlsld"),
+        (Opcode::SMLSLD(true), _) => ("smlsldt", "smlsldx"),
+        _ => return,
+    };
+    // Preserve the formatter's condition, width, and operands.
+    if text.starts_with(from)
+        && text.len() - from.len() + to.len() <= super::super::MAX_INSTRUCTION_TEXT_BYTES
+    {
+        text.replace_range(..from.len(), to);
+    }
+}
+
+fn multiply_halfwords(bytes: &[u8]) -> Option<(u16, u16)> {
+    let (first, second) = halfwords(bytes)?;
+    (first & 0xff00 == 0xfb00).then_some((first, second))
 }
 
 pub(super) fn normalize(decoded: &mut Instruction, bytes: &[u8]) -> Result<(), &'static str> {

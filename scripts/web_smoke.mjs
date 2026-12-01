@@ -548,6 +548,200 @@ try {
     assert.deepEqual(await readFile(authFixture), authBytes);
     console.log("PASS: Chromium decoded arm64e calls, returns, and PAuth_LR modifiers.");
 
+    const shortBranchFixture = join(directory, "aarch64-short-branch.bin");
+    const shortBranchBytes = Buffer.from("01000014C0", "hex"); // b #4, first byte of ret
+    await writeFile(shortBranchFixture, shortBranchBytes);
+    await selectFile("#file", shortBranchFixture);
+    await poll("the short AArch64 branch fixture", async () =>
+        (await text("#filename")) === "aarch64-short-branch.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await key("1");
+    await waitStatus("AArch64 code destination");
+    await waitPosition("0000000000000000");
+    await goto("4");
+    assert.deepEqual(await readFile(shortBranchFixture), shortBranchBytes);
+    console.log("PASS: Chromium refused an incomplete AArch64 branch target and allowed Goto to its raw bytes.");
+
+    const neonArm = join(directory, "arm-neon.bin");
+    const neonArmBytes = Buffer.from("020801F2540C12F2440C02F3", "hex");
+    await writeFile(neonArm, neonArmBytes);
+    await selectFile("#file", neonArm);
+    await poll("A32 NEON fixture", async () => (await text("#filename")) === "arm-neon.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 Advanced SIMD", async () => {
+        const viewport = await text("#viewport");
+        return ["vadd.i8 d0, d1, d2", "vfma.f16 q0, q1, q2", "sha256h.32 q0, q1, q2"]
+            .every((row) => viewport.includes(row));
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await poll("A32 NEON revision limit", async () =>
+        (await text("#viewport")).includes("outside the qualified armv6t2 integer profile"));
+    assert.deepEqual(await readFile(neonArm), neonArmBytes);
+
+    const neonThumb = join(directory, "thumb-neon-it.bin");
+    const neonThumbBytes = Buffer.from("0CBF01EF020802EF54010920", "hex");
+    await writeFile(neonThumb, neonThumbBytes);
+    await selectFile("#file", neonThumb);
+    await poll("T32 NEON fixture", async () => (await text("#filename")) === "thumb-neon-it.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Decode");
+    await poll("T32 Advanced SIMD in an IT block", async () => {
+        const viewport = await text("#viewport");
+        return ["vaddeq.i8 d0, d1, d2", "vandne q0, q1, q2", "movs r0, 0x9"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(neonThumb), neonThumbBytes);
+    console.log("PASS: Chromium decoded A32 and T32 Advanced SIMD, including Thumb IT and ARMv6T2 rejection.");
+
+    const structureArm = join(directory, "arm-neon-structures.bin");
+    const structureArmBytes = Buffer.from("42E86DF48DA526F4ED0A04F4", "hex");
+    await writeFile(structureArm, structureArmBytes);
+    await selectFile("#file", structureArm);
+    await poll("A32 structure fixture", async () =>
+        (await text("#filename")) === "arm-neon-structures.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 Advanced SIMD structure transfers", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vld2.16 {d30, d31}, [sp], r2",
+            "vld3.32 {d10, d12, d14}, [r6]!",
+            "vst1.64 {d0, d1}, [r4:128]!",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(structureArm), structureArmBytes);
+
+    const structureThumb = join(directory, "thumb-neon-structures-be32.bin");
+    const structureThumbBytes = Buffer.from("BF0CF9E78FDDF98585D62009", "hex");
+    await writeFile(structureThumb, structureThumbBytes);
+    await selectFile("#file", structureThumb);
+    await poll("T32 BE32 structure fixture", async () =>
+        (await text("#filename")) === "thumb-neon-structures-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 BE32 Advanced SIMD structure transfers in IT", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vld4eq.32 {d24[], d25[], d26[], d27[]}, [r7:128]!",
+            "vst2ne.16 {d8[3], d9[3]}, [r5:32], r6",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(structureThumb), structureThumbBytes);
+    console.log("PASS: Chromium decoded A32 and BE32 T32 Advanced SIMD structure, lane, and replicate transfers.");
+
+    const miscArm = join(directory, "arm-neon-misc.bin");
+    const miscArmBytes = Buffer.from("6E06F6F32FE3F2F32E03F0F3", "hex");
+    await writeFile(miscArm, miscArmBytes);
+    await selectFile("#file", miscArm);
+    await poll("A32 two-register NEON fixture", async () =>
+        (await text("#filename")) === "arm-neon-misc.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 two-register Advanced SIMD", async () => {
+        const viewport = await text("#viewport");
+        return ["vcvt.bf16.f32 d16, q15", "vshll.i8 q15, d31, #8", "aese.8 q8, q15"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(miscArm), miscArmBytes);
+
+    const miscThumb = join(directory, "thumb-neon-misc-be32.bin");
+    const miscThumbBytes = Buffer.from("BF0CFFF00062FFB602222009BF08FF020C442109", "hex");
+    await writeFile(miscThumb, miscThumbBytes);
+    await selectFile("#file", miscThumb);
+    await poll("T32 two-register NEON fixture", async () =>
+        (await text("#filename")) === "thumb-neon-misc-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 two-register SIMD and forbidden SHA in IT", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vrev64eq.8 q8, q9",
+            "vmovnne.i32 d0, q9",
+            "not permitted in a Thumb IT block",
+            "movs r1, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(miscThumb), miscThumbBytes);
+    console.log("PASS: Chromium decoded NEON narrowing, widening and BF16, and rejected SHA inside Thumb IT.");
+
+    const immediateArm = join(directory, "arm-neon-immediates.bin");
+    const immediateArmBytes = Buffer.from("7A0EC2F3500FC7F2", "hex");
+    await writeFile(immediateArm, immediateArmBytes);
+    await selectFile("#file", immediateArm);
+    await poll("A32 NEON immediate fixture", async () =>
+        (await text("#filename")) === "arm-neon-immediates.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 Advanced SIMD modified immediates", async () => {
+        const viewport = await text("#viewport");
+        return ["vmov.i64 q8, #0xff00ff00ff00ff00", "vmov.f32 q8, #1.0"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(immediateArm), immediateArmBytes);
+
+    const immediateThumb = join(directory, "thumb-neon-immediates-be32.bin");
+    const immediateThumbBytes = Buffer.from("BF0CEFC000F2FFF00D722009", "hex");
+    await writeFile(immediateThumb, immediateThumbBytes);
+    await selectFile("#file", immediateThumb);
+    await poll("T32 NEON immediate fixture", async () =>
+        (await text("#filename")) === "thumb-neon-immediates-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 Advanced SIMD immediate shifts and fixed-point conversion in IT", async () => {
+        const viewport = await text("#viewport");
+        return ["vshreq.s64 q8, q9, #64", "vcvtne.u16.f16 q8, q9, #16", "movs r0, 0x9"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(immediateThumb), immediateThumbBytes);
+    console.log("PASS: Chromium decoded NEON modified immediates, shifts and fixed-point conversions.");
+
+    const mixedArm = join(directory, "arm-neon-mixed.bin");
+    const mixedArmBytes = Buffer.from("AE01D8F3AE0EE8F2AFFBFCF3", "hex");
+    await writeFile(mixedArm, mixedArmBytes);
+    await selectFile("#file", mixedArm);
+    await poll("A32 mixed-width NEON fixture", async () =>
+        (await text("#filename")) === "arm-neon-mixed.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 mixed-width arithmetic and register tables", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vaddw.u16 q8, q12, d30",
+            "vmull.p64 q8, d24, d30",
+            "vtbl.8 d31, {d28, d29, d30, d31}, d31",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(mixedArm), mixedArmBytes);
+
+    const mixedThumb = join(directory, "thumb-neon-permute-be32.bin");
+    const mixedThumbBytes = Buffer.from("BF0CFFD801AEEFE802EEBF0CEFF808EEFFFE0C6EBF08EFE80EAE2009", "hex");
+    await writeFile(mixedThumb, mixedThumbBytes);
+    await selectFile("#file", mixedThumb);
+    await poll("T32 lane and permutation fixture", async () =>
+        (await text("#filename")) === "thumb-neon-permute-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 lane decode, permitted IT and forbidden polynomial multiply", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vaddweq.u16 q8, q12, d30",
+            "vmlalne.s32 q8, d24, d14[1]",
+            "vexteq.64 q8, q12, q15, #1",
+            "vdupne.16 q8, d30[3]",
+            "not permitted in a Thumb IT block",
+            "movs r0, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(mixedThumb), mixedThumbBytes);
+    console.log("PASS: Chromium decoded mixed-width NEON, vector lanes and register tables, and checked Thumb IT.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

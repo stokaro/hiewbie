@@ -783,6 +783,20 @@ fn arm32_pc_wrapping_is_separate_from_64_bit_file_positions() {
         0,
         DecodeMode::Arm,
     );
+    branch(
+        &[0x1f, 0xff, 0x2f, 0xe1],
+        DecodeMode::Arm,
+        0xffff_fffc,
+        4,
+        DecodeMode::Arm,
+    );
+    branch(
+        &[0x78, 0x47],
+        DecodeMode::Thumb,
+        0xffff_fffc,
+        0,
+        DecodeMode::Arm,
+    );
     let high = decode(&[0, 0, 0, 0xea], DecodeMode::Arm, 0x1_0000_0000);
     assert_eq!(high.status, DecodeStatus::Decoded);
     assert_eq!(high.direct_branch, None);

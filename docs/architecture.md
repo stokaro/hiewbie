@@ -142,7 +142,11 @@ one overwrite or piece-table change per character.
   from earlier document generations. Save, file replacement, and member
   selection prevent return to a stale image. The adapter reapplies the saved
   viewport to the current terminal dimensions. Code branches and the reference
-  hit cycle retain their own history and the dedicated `0` binding.
+  hit cycle retain their own history and the dedicated `0` binding. Explicit
+  decoder or raw mapping changes discard branch, operand, and F6 reference
+  origins from both return paths. Ordinary Goto and search origins stay
+  available. Returning to a reference-list query uses the new interpretation.
+  A mode exchange performed by a branch keeps its origin available for return.
 - External modification, truncation, replacement, and loss of permissions must
   be handled explicitly. A naive file-wide mapping can fault when another
   process truncates the file; choose paging or a controlled mapping strategy.
@@ -362,6 +366,14 @@ ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
+A-profile `BX PC` is a static ARM branch from a word-aligned A32 or Thumb
+source. It uses the architecture's state-specific PC bias and 32-bit
+wrapping. Direct A32 and Thumb branch follow checks the destination's
+alignment, minimum instruction span, and automatic mapping-symbol range
+before recording return history.
+An AArch64 branch checks four-byte alignment and a complete, contiguous,
+unambiguous virtual-to-file destination before moving the cursor. Manual
+resynchronization can still inspect an unaligned file position.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
 slot as an indirect operand. Analysis checks the whole word and reads stored
 values in image data order or the raw profile's byte order. It resolves the

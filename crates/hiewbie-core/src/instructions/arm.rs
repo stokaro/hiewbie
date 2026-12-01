@@ -14,6 +14,8 @@ mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
+mod arm_crc;
+mod arm_neon;
 mod armv6_media;
 mod armv6_system;
 mod revision;
@@ -161,6 +163,91 @@ fn decode_arm_inner(
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
+    if let Some(neon) = arm_neon::decode(input, thumb) {
+        let neon = match neon {
+            Ok(neon) => neon,
+            Err(reason) => {
+                return instruction(
+                    bytes,
+                    address,
+                    reason.into(),
+                    DecodeStatus::InvalidEncoding,
+                    None,
+                );
+            }
+        };
+        if let Some(revision) = revision {
+            return revision_rejected(bytes, address, revision);
+        }
+        let condition = if let Some(state) = thumb_it
+            && let Some(active) = state.filter(|state| state.active())
+        {
+            if !neon.allowed_in_thumb_it() {
+                *state = None;
+                return fallback_with_reason(
+                    bytes,
+                    address,
+                    DecodeStatus::InvalidEncoding,
+                    "Advanced SIMD instruction is not permitted in a Thumb IT block",
+                );
+            }
+            *state = Some(active.advance());
+            active.condition()
+        } else {
+            armv7::ConditionCode::AL
+        };
+        let text = if render_text {
+            neon.render(condition)
+        } else {
+            String::new()
+        };
+        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
+    }
+    if thumb
+        && let Some((status, reason)) =
+            thumb_integer::special_data_problem(input, address, revision)
+    {
+        return fallback_with_reason(&bytes[..2], address, status, reason);
+    }
+    if let Some(crc) = arm_crc::decode(input, thumb, render_text && revision.is_none()) {
+        let (text, status) = match crc {
+            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+            Ok(_)
+                if thumb_it
+                    .as_deref()
+                    .is_some_and(|state| state.is_some_and(ThumbItState::active)) =>
+            {
+                (
+                    "CRC instruction is not permitted in a Thumb IT block".into(),
+                    DecodeStatus::InvalidEncoding,
+                )
+            }
+            Ok(text) => {
+                if let Some(revision) = revision {
+                    return revision_rejected(bytes, address, revision);
+                }
+                (text, DecodeStatus::Decoded)
+            }
+        };
+        return instruction(bytes, address, text, status, None);
+    }
+    if thumb && thumb_integer::armv8m_pacbti(input) {
+        return fallback_with_reason(
+            bytes,
+            address,
+            DecodeStatus::Unsupported,
+            "Armv8.1-M PACBTI requires an M-profile decoder",
+        );
+    }
+    if thumb && let Some(reason) = thumb_integer::register_encoding_problem(input) {
+        return instruction(
+            bytes,
+            address,
+            reason.into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
+    }
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -259,8 +346,12 @@ fn decode_arm_inner(
     let text = if render_text {
         let mut text = TextBuffer::new();
         let _ = write!(text, "{decoded}");
+        let mut text = text.finish();
+        if thumb {
+            thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
+        }
         pc_relative_text(
-            text.finish(),
+            text,
             branch.map(|target| target.map(|branch| branch.address)),
         )
     } else {
@@ -634,21 +725,26 @@ fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
     None
 }
 
-/// The backend's ARM/Thumb operand offsets include inconsistent PC biases.
-/// Extract direct-branch displacement from the original encoding instead;
-/// register-indirect control flow is deliberately left unresolved.
+/// Use architectural PC biases from the original encoding. A register branch
+/// is resolved here only when its input is the architectural PC.
 fn arm_branch(
     decoded: &armv7::Instruction,
     bytes: &[u8],
     address: VirtualAddress,
 ) -> Option<Option<BranchTarget>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?);
+    if decoded.opcode == armv7::Opcode::BX && word & 0x0fff_ffff == 0x012f_ff1f {
+        return Some(
+            relative_arm32_target(address, 8, DecodeMode::Arm)
+                .filter(|_| address.get().is_multiple_of(4)),
+        );
+    }
     if !matches!(
         decoded.opcode,
         armv7::Opcode::B | armv7::Opcode::BL | armv7::Opcode::BLX
     ) {
         return None;
     }
-    let word = u32::from_le_bytes(bytes[..4].try_into().ok()?);
     if word & 0x0e00_0000 != 0x0a00_0000 {
         return None;
     }
@@ -673,6 +769,11 @@ fn thumb_branch(
     bytes: &[u8],
     address: VirtualAddress,
 ) -> Option<Option<BranchTarget>> {
+    if decoded.opcode == armv7::Opcode::BX && bytes.starts_with(&[0x78, 0x47]) {
+        // The narrow BX PC uses PC+4 without silently aligning it down.
+        // Special-data validation has already checked the address.
+        return Some(relative_arm32_target(address, 4, DecodeMode::Arm));
+    }
     if !matches!(
         decoded.opcode,
         armv7::Opcode::B

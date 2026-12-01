@@ -8,38 +8,60 @@ use hiewbie_core::{
 
 pub fn check() -> usize {
     let mut cases = 0;
-    for row in include_str!("thumb-integer.tsv").lines() {
+    for row in include_str!("thumb-integer.tsv")
+        .lines()
+        .chain(include_str!("thumb-multiply.tsv").lines())
+        .chain(include_str!("thumb-register.tsv").lines())
+    {
         if row.starts_with('#') {
             continue;
         }
         let fields: Vec<_> = row.split('\t').collect();
-        let [_, encoding, expected] = fields.as_slice() else {
-            panic!("malformed fixture row: {row}");
+        let (encoding, expected, v6t2_override) = match fields.as_slice() {
+            [_, encoding, expected] => (*encoding, *expected, None),
+            [_, encoding, expected, "unsupported"] => {
+                (*encoding, *expected, Some(DecodeStatus::Unsupported))
+            }
+            _ => panic!("malformed fixture row: {row}"),
         };
         let bytes = std::array::from_fn::<_, 4, _>(|index| {
             u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap()
         });
-        let status = match *expected {
+        let unrestricted_status = match expected {
             "invalid" => DecodeStatus::InvalidEncoding,
             "unknown" => DecodeStatus::Unknown,
+            "unsupported" => DecodeStatus::Unsupported,
             _ => DecodeStatus::Decoded,
         };
         for endian in [Endian::Little, Endian::Big] {
             let data = storage(&bytes, endian);
-            for revision in [None, Some(ArmRevision::V6T2)] {
+            for (revision, status) in [
+                (None, unrestricted_status),
+                (
+                    Some(ArmRevision::V6T2),
+                    v6t2_override.unwrap_or(unrestricted_status),
+                ),
+            ] {
                 let mut editor = code_editor(data.clone(), endian, revision);
                 let rows = editor.code_rows(1).unwrap();
                 let instruction = &rows[0].instruction;
                 assert_eq!(instruction.bytes(), data, "{row}, {endian:?}");
-                assert_eq!(instruction.status, status, "{row}, {endian:?}");
+                assert_eq!(
+                    instruction.status, status,
+                    "{row}, {endian:?}, {revision:?}"
+                );
+                assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
                 assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
                 assert!(rows[0].operand.is_none(), "{row}, {endian:?}");
                 if status == DecodeStatus::Decoded {
-                    assert_eq!(instruction.text, *expected, "{row}, {endian:?}");
+                    assert_eq!(
+                        instruction.text, expected,
+                        "{row}, {endian:?}, {revision:?}"
+                    );
                 }
                 cases += 1;
             }
-            if status != DecodeStatus::Decoded {
+            if unrestricted_status != DecodeStatus::Decoded {
                 continue;
             }
             let mut legacy = code_editor(data.clone(), endian, Some(ArmRevision::V6));
@@ -60,7 +82,50 @@ pub fn check() -> usize {
             }
         }
     }
-    cases + check_it_and_references()
+    cases + check_special_data() + check_it_and_references()
+}
+
+fn check_special_data() -> usize {
+    let mut cases = 0;
+    for row in include_str!("thumb-special.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let mut columns = row.split('\t');
+        let encoding = u16::from_str_radix(columns.next().unwrap(), 16)
+            .unwrap()
+            .to_be_bytes();
+        let expected = columns.next().unwrap();
+        let legacy = columns.next().unwrap_or(expected);
+        for endian in [Endian::Little, Endian::Big] {
+            let bytes = storage(&encoding, endian);
+            for (revision, expected) in [
+                (None, expected),
+                (Some(ArmRevision::V6), legacy),
+                (Some(ArmRevision::V6T2), expected),
+            ] {
+                let mut editor = code_editor(bytes.clone(), endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let decoded = &rows[0].instruction;
+                assert_eq!(decoded.bytes(), bytes, "{row}, {endian:?}, {revision:?}");
+                let status = match expected {
+                    "invalid" => DecodeStatus::InvalidEncoding,
+                    "unsupported" => DecodeStatus::Unsupported,
+                    _ => DecodeStatus::Decoded,
+                };
+                assert_eq!(decoded.status, status, "{row}, {endian:?}, {revision:?}");
+                if status == DecodeStatus::Decoded {
+                    assert_eq!(decoded.text, expected, "{row}, {endian:?}, {revision:?}");
+                }
+                if expected != "bx pc" {
+                    assert!(rows[0].branch_target().is_none(), "{row}, {endian:?}");
+                    assert!(rows[0].branch_number.is_none(), "{row}, {endian:?}");
+                }
+                cases += 1;
+            }
+        }
+    }
+    cases
 }
 
 fn check_it_and_references() -> usize {
@@ -74,40 +139,64 @@ fn check_it_and_references() -> usize {
         assert_eq!(rows[2].offset.get(), 6);
         assert!(!rows[2].thumb_it_unknown);
 
-        // The second halfword of the unknown instruction looks like a branch
-        // to offset 6. Only the actual instruction beginning at offset 4 hits.
-        let stream = [0xff, 0xff, 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
-        for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
-            let mut editor = code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
-            if bytewise {
-                editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+        // The multiply variant suffix must precede the condition and width.
+        let stream = [0x0c, 0xbf, 0x23, 0xfb, 0x14, 0x52, 0x01, 0x20];
+        let mut editor = code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[1].instruction.text, "smladxeq.w r2, r3, r4, r5");
+        assert_eq!(rows[2].instruction.text, "movne r0, 0x1");
+        assert_eq!(rows[2].offset.get(), 6);
+
+        // A branch-looking tail of a wide unknown, invalid, or unsupported row
+        // is independently decoded in byte-stepping only. Both branches
+        // target the same file byte using different displacements.
+        for (prefix, status) in [
+            ([0xb0, 0xff, 0x80, 0xe1], DecodeStatus::Unknown),
+            ([0xff, 0xff, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x03, 0xfa, 0x80, 0xe1], DecodeStatus::InvalidEncoding),
+            ([0x80, 0xff, 0x80, 0xe1], DecodeStatus::Unsupported),
+        ] {
+            let mut stream = [0; 0x308];
+            stream[..4].copy_from_slice(&prefix);
+            stream[4..8].copy_from_slice(&[0x7f, 0xe1, 0x00, 0xbf]);
+            for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
+                let mut editor =
+                    code_editor(storage(&stream, endian), endian, Some(ArmRevision::V6T2));
+                let first = &editor.code_rows(1).unwrap()[0].instruction;
+                assert_eq!(first.status, status);
+                assert_eq!(first.bytes(), storage(&prefix, endian));
+                if bytewise {
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor
+                    .dispatch(Command::Goto(FileOffset::new(0x306)))
+                    .unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: Some(false),
+                    })
+                    .unwrap();
+                let progress = (0..stream.len())
+                    .map(|_| editor.step_reference_list(64).unwrap())
+                    .find(|&progress| progress != ReferenceListProgress::Scanning);
+                assert_eq!(progress, Some(ReferenceListProgress::Complete));
+                let page = editor.reference_list().unwrap();
+                assert_eq!(page.query().bytewise, bytewise);
+                let offsets: Vec<_> = page
+                    .hits()
+                    .iter()
+                    .map(|hit| hit.source.offset.get())
+                    .collect();
+                assert_eq!(offsets, expected);
+                assert_eq!(
+                    page.hits().last().unwrap().bytes(),
+                    storage(&stream[4..6], endian)
+                );
             }
-            editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
-            editor
-                .dispatch(Command::OpenReferenceList {
-                    scope: None,
-                    raw_pointers: Some(false),
-                })
-                .unwrap();
-            let progress = (0..stream.len())
-                .map(|_| editor.step_reference_list(64).unwrap())
-                .find(|&progress| progress != ReferenceListProgress::Scanning);
-            assert_eq!(progress, Some(ReferenceListProgress::Complete));
-            let page = editor.reference_list().unwrap();
-            assert_eq!(page.query().bytewise, bytewise);
-            let offsets: Vec<_> = page
-                .hits()
-                .iter()
-                .map(|hit| hit.source.offset.get())
-                .collect();
-            assert_eq!(offsets, expected);
-            assert_eq!(
-                page.hits().last().unwrap().bytes(),
-                storage(&stream[4..6], endian)
-            );
         }
     }
-    6
+    20
 }
 
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {

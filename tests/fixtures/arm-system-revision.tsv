@@ -50,3 +50,19 @@ arm	950F27EE	mcr p15, #1, r0, c7, c5, #4	mcr p15, 1, r0, c7, c5, 4	unsupported	u
 thumb	07EE95DF	Thumb ISB with Rt=SP	invalid	invalid	invalid
 thumb	07EE95FF	Thumb ISB with Rt=PC	invalid	invalid	invalid
 thumb	07EE950E	Thumb ISB field with coprocessor 14	unknown	unknown-halfword	unknown
+# CRC forms assembled by LLVM MC 23.1.6 for armv8a-none-eabi with +crc.
+arm	442003e1	crc32b r2, r3, r4	crc32b r2, r3, r4	unsupported	unsupported
+arm	4ae02be1	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
+arm	442043e1	crc32w r2, r3, r4	crc32w r2, r3, r4	unsupported	unsupported
+arm	460205e1	crc32cb r0, r5, r6	crc32cb r0, r5, r6	unsupported	unsupported
+arm	47c228e1	crc32ch r12, r8, r7	crc32ch r12, r8, r7	unsupported	unsupported
+arm	4ed246e1	crc32cw sp, r6, lr	crc32cw sp, r6, lr	unsupported	unsupported
+thumb	cbfa9afe	crc32h lr, r11, r10	crc32h lr, r11, r10	unsupported	unsupported
+thumb	d5fa86f0	crc32cb r0, r5, r6	crc32cb r0, r5, r6	unsupported	unsupported
+thumb	d8fa97fc	crc32ch r12, r8, r7	crc32ch r12, r8, r7	unsupported	unsupported
+thumb	d6faaefd	crc32cw sp, r6, lr	crc32cw sp, r6, lr	unsupported	unsupported
+arm	44200311	non-AL condition	invalid	invalid	invalid
+arm	442063e1	reserved size field	invalid	invalid	invalid
+arm	44f003e1	PC output register	invalid	invalid	invalid
+thumb	c3fab4f2	reserved size field	invalid	invalid	invalid
+thumb	c3fa8ff2	PC data register	invalid	invalid	invalid

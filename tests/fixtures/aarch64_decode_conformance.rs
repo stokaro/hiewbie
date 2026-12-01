@@ -1,9 +1,13 @@
 //! Run the same AArch64 known-answer fixtures in native tests and WASM replay.
 
 use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ViewMode,
     formats::{Endian, VirtualAddress},
     instructions::{AddressOperand, BranchTarget, DecodeMode, DecodeStatus, decode_one},
 };
+
+#[path = "aarch64_images.rs"]
+mod aarch64_images;
 
 fn word_bytes(text: &str) -> [u8; 4] {
     u32::from_str_radix(text, 16).unwrap().to_be_bytes()
@@ -135,4 +139,117 @@ pub fn check_pc_relative_corpus() -> usize {
         cases += 1;
     }
     cases
+}
+
+pub fn check_branch_destination_spans() -> usize {
+    use aarch64_images::{ARM64_BASE, ARM64_CODE_OFFSET, arm64_elf};
+
+    // LLVM MC 23.1.6, aarch64-none-elf: b #4, ret.
+    let raw = [0x01, 0x00, 0x00, 0x14, 0xc0, 0x03, 0x5f, 0xd6];
+    let mut cases = 0;
+    for (length, base, expected_problem) in [
+        (5, 0, Some("AArch64 code destination")),
+        (6, 0, Some("AArch64 code destination")),
+        (7, 0, Some("AArch64 code destination")),
+        (4, 0, Some("AArch64 code destination")),
+        (8, 0, None),
+        (8, 1, Some("misaligned")),
+        (8, u64::MAX - 7, None),
+    ] {
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(raw[..length].to_vec())),
+            false,
+        );
+        editor.dispatch(Command::SetRaw(true)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+            .unwrap();
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+            .unwrap();
+        check_branch(&mut editor, 0, 4, base + 4, expected_problem);
+        cases += 1;
+    }
+
+    for big_endian in [false, true] {
+        for (file_size, second_region, expected_problem) in [
+            (0x1c, None, None),
+            (0x19, None, Some("zero-fill")),
+            (0x19, Some((0x19, 0x19)), None),
+            (0x19, Some((0x19, 0x30)), Some("noncontiguous")),
+            (0x1c, Some((0x19, 0x30)), Some("overlapping mappings")),
+            (0x1c, Some((0x30, 0x19)), Some("ambiguous")),
+        ] {
+            let mut elf = arm64_elf(big_endian);
+            let mut put64 = |at: usize, value: u64| {
+                let bytes = if big_endian {
+                    value.to_be_bytes()
+                } else {
+                    value.to_le_bytes()
+                };
+                elf[at..at + 8].copy_from_slice(&bytes);
+            };
+            put64(96, file_size);
+            if let Some((va, file)) = second_region {
+                // A second PT_LOAD starts after the first byte of the target
+                // in one or both coordinate systems.
+                if file_size == 0x19 {
+                    put64(104, file_size);
+                }
+                put64(128, ARM64_CODE_OFFSET + file);
+                put64(136, ARM64_BASE + va);
+                put64(144, ARM64_BASE + va);
+                put64(152, 3);
+                put64(160, 3);
+                put64(168, 1);
+                elf[56 + usize::from(big_endian)] = 2;
+                elf[120 + 3 * usize::from(big_endian)] = 1; // PT_LOAD
+                elf[124 + 3 * usize::from(big_endian)] = 5; // PF_R | PF_X
+            }
+            let mut editor = Editor::new(Document::new(MemorySource::new(elf)), false);
+            // The ELF fixture contains b #8 at image offset 0x10.
+            check_branch(
+                &mut editor,
+                ARM64_CODE_OFFSET + 0x10,
+                ARM64_CODE_OFFSET + 0x18,
+                ARM64_BASE + 0x18,
+                expected_problem,
+            );
+            cases += 1;
+        }
+    }
+    cases
+}
+
+fn check_branch(
+    editor: &mut Editor<MemorySource>,
+    origin: u64,
+    target: u64,
+    address: u64,
+    expected_problem: Option<&str>,
+) {
+    let origin = FileOffset::new(origin);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(origin)).unwrap();
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(
+        row.branch_target(),
+        Some(BranchTarget {
+            address: VirtualAddress::new(address),
+            mode: DecodeMode::Aarch64,
+        })
+    );
+    let result = editor.dispatch(Command::FollowBranch(1));
+    if let Some(expected_problem) = expected_problem {
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains(expected_problem), "{error}");
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    } else {
+        result.unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(target));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+    }
+    assert_eq!(editor.cursor(), origin);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert!(!editor.document().is_dirty());
 }

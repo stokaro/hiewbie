@@ -15,6 +15,11 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
+| Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
+| Advanced SIMD mixed register widths, lane multiplication, and register permutations | Outside profile | Outside profile |
+| Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
+| Advanced SIMD modified immediates and shifts by immediate | Outside profile | Outside profile |
+| Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -49,6 +54,122 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 #0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
+
+## Advanced SIMD with three registers of the same length
+
+Unrestricted ARM and Thumb Decode recognize integer, polynomial, and
+floating-point operations in the three-register, same-length encoding class.
+This includes FP16, SHA-1 and SHA-256 rounds, Armv8.1 rounding multiply,
+and floating-point numeric minimum and maximum. The decoder checks register
+width and element size, formats the `VMOV` alias for identical `VORR`
+sources, and consumes one IT slot per permitted T32 operation. SHA rounds,
+FP16 arithmetic, rounding multiply-accumulate, and numeric floating-point
+minimum and maximum are invalid inside Thumb IT.
+Both qualified integer profiles report known encodings in this class as unsupported and retain the
+full four-byte instruction. These register-only operations produce no
+branch or memory reference.
+[Arm same-length SIMD encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
+[Armv8.1 rounding multiply](https://support.arm.com/documentation/ddi0487/mc/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-2-Armv8-A-architecture-extensions/-A2-2-2-The-Armv8-1-architecture-extension?lang=en)
+
+The [selector matrix](../tests/fixtures/arm-neon-three-same.tsv) varies
+all values of the A, B, U, C, and Q fields over both encodings and checks
+extra register boundaries and aliases. The 388 allocated selector
+combinations per mode were independently assembled and decoded with
+LLVM MC 23.1.6 targeting `armv8.6a-none-eabi` and `thumbv8.6a-none-eabi`
+with `+neon,+fullfp16,+sha2,+dotprod,+bf16,+i8mm`. The native and WASM replay
+check both byte orders, truncated tails, and Thumb IT polarity.
+
+## Miscellaneous two-register Advanced SIMD operations
+
+The A32 and T32 miscellaneous class covers register shuffles, reversal,
+leading-bit counts, tests against zero, widening and narrowing, estimates,
+rounding and conversions, and AES and SHA operations. The decoder uses
+separate D/Q widths for narrowing, widening, and FP16/BF16 conversions. It
+retains the mnemonic with a diagnostic when identical shuffle operands give an
+unpredictable result. Raw bytes remain visible for invalid Q register fields
+and reserved sizes. T32 accepts an IT condition on permitted operations,
+and reports a four-byte invalid row when AES, SHA, unpredicable rounding, or
+FP16 arithmetic and integer-conversion forms occur inside IT. FP16/FP32
+format conversions keep their conditions.
+[Arm two-register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=265) ·
+[Arm A32/T32 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0597/latest/SIMD-FP-Instructions)
+
+The [two-register matrix](../tests/fixtures/arm-neon-misc.tsv) enumerates 512
+group, operation, and size combinations in each mode. LLVM MC 23.1.6 targeting
+`armv8.6a-none-eabi` and `thumbv8.6a-none-eabi` with
+`+neon,+fullfp16,+aes,+sha2,+bf16` decoded and exactly reassembled 261 allocated
+combinations per mode. The shared native and WASM replay check both storage
+orders, loss of IT context after invalid rows, profile rejection,
+and the additional register-limit cases.
+
+## Advanced SIMD modified immediates and shifts
+
+The A32 and T32 encodings cover the modified-immediate forms of
+`VMOV`, `VMVN`, `VORR`, and `VBIC`. Decode expands the encoded element
+constant, including I64 byte masks and FP32 constants. Immediate shifts
+include accumulating, rounding, saturation, insertion, narrowing, and
+widening. A widening shift by zero renders as `VMOVL`. Fixed-point `VCVT`
+allows 1 to 16 fractional bits for FP16 and 1 to 32 for FP32. An invalid
+FP16 count or odd encoded Q register retains its four bytes with a
+diagnostic.
+[Arm shifts and immediate generation](https://support.arm.com/documentation/ddi0487/mc/-Part-F-The-AArch32-Instruction-Sets/-Chapter-F4-A32-Instruction-Set-Encoding/-F4-1-A32-instruction-set-encoding/-F4-1-22-Advanced-SIMD-shifts-and-immediate-generation) ·
+[Arm fixed-point conversion](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/vcvt_xs.html)
+
+The [immediate matrix](../tests/fixtures/arm-neon-immediates.tsv) checks
+1,372 patterns per mode. It crosses every shift opcode and selector
+with element-width and fraction-count boundaries, and covers all
+256 FP32 constants. LLVM MC 23.1.6 targeting Armv8.6-A with
+`+neon,+fullfp16` independently decodes the allocated forms. Equivalent
+modified-immediate encodings can reassemble to the same canonical bytes.
+For FP16 counts above 16, the matrix follows the architecture
+constraint. Native and WASM replay check both storage orders, rejection
+under the qualified integer profiles, exact byte spans, and T32 IT
+conditions.
+
+## Advanced SIMD mixed widths, lanes, and permutations
+
+The mixed-width forms cover widening and narrowing add and subtract,
+absolute differences, multiply and accumulate, saturation, and polynomial
+multiplication. The lane forms distinguish 16-bit lanes of D0 through D7
+from 32-bit lanes of D0 through D15. The decoder checks Q register pairs in
+each operand and handles FP16, 64-bit polynomial multiply, and rounding
+doubling multiply-accumulate as invalid inside Thumb IT.
+
+`VEXT` shows the encoded byte displacement in the largest equivalent
+element width. `VTBL` and `VTBX` display the table registers explicitly and
+diagnose a list that crosses D31. Lane `VDUP` shows the element width and
+index encoded by the selector.
+[Arm Advanced SIMD data processing](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
+[Arm polynomial multiply](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/vmull_i.html)
+
+The [mixed-width and permutation matrix](../tests/fixtures/arm-neon-mixed-and-permute.tsv)
+checks 427 patterns per mode. LLVM MC 23.1.6 targeting Armv8.6-A decoded and
+exactly reassembled 308 patterns in each mode. Native and WASM replay cover
+both storage orders, truncation, integer-profile rejection, and conditional
+lane and permutation forms. Forbidden Thumb IT encodings retain their four
+bytes and give the following row unknown IT state.
+
+## Advanced SIMD element and structure transfers
+
+Unrestricted A32 and T32 Decode render `VLD1`–`VLD4` and
+`VST1`–`VST4` for whole-register lists, one lane per register, and
+loads replicated across lanes. The renderer shows the encoded register
+spacing, alignment, and address update. Reserved sizes and alignments
+produce four-byte diagnostics. A PC base or a list that runs past D31
+is reported as unpredictable. The underlying addresses depend on
+runtime registers, so these encodings contribute no static reference.
+The qualified integer profiles report the supported transfer forms as
+unsupported with their original four bytes.
+[Arm transfer classes and addressing modes](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=273)
+
+The [transfer matrix](../tests/fixtures/arm-neon-structures.tsv) enumerates
+all 1,024 allocation and operand-field combinations in each mode. LLVM MC
+23.1.6 targeting `armv7a-none-eabi` and `thumbv7a-none-eabi` with `+neon`
+decoded and reassembled 510 allocated combinations per mode. Additional
+cases check register-list boundaries, alignment, and writeback. The native
+and WASM replay check both storage orders, the integer profiles, and the
+conditions of T32 lane and replicate transfers inside IT. Optional extension
+and SIMD register-transfer coverage remain incomplete.
 
 ## System instruction revision boundaries
 
@@ -116,3 +237,93 @@ halfword as a separate candidate.
 [Arm Thumb encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=232) ·
 [Arm USADA8](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=795) ·
 [Arm SRS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1990)
+
+
+## Thumb-2 multiply and divide
+
+The [multiply fixture](../tests/fixtures/thumb-multiply.tsv) covers all 512
+opcode, selector, and auxiliary-field combinations for a fixed register set.
+It also covers PC operands, paired result registers, SP forms, and truncated
+tails. Replay checks preserve the full four-byte span and withhold references
+for rejected words. Exchange and rounding suffixes distinguish the actual
+operation. The instruction condition follows the variant suffix inside Thumb IT.
+
+ARMv6T2 accepts the assembled multiply forms with ordinary operands. The
+unrestricted profile also decodes the tested SP forms permitted by Armv8-A
+and both hardware divide instructions. ARMv6T2 reports those encodings as
+outside its revision. An independent 1,024-word LLVM MC 23.1.6 sweep compared
+allocation and operands across four register tuples. Exact reassembly with
+hardware divide enabled confirmed 93 words. The assembler rejected PC
+operands and equal paired destinations that LLVM's disassembler alone accepts. All 1,024 results agreed with those expectations after normalizing
+register aliases and width suffixes.
+[Arm Thumb multiply allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=247) ·
+[Arm Thumb long multiply and divide allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=248) ·
+[Arm A32/T32 instruction constraints](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=421)
+
+
+## Thumb-2 register data processing and CRC
+
+The [register conformance corpus](../tests/fixtures/thumb-register.tsv) varies
+both selectors across four register and fixed-field combinations, with additional
+SP and PC cases. It covers register shifts, extend and rotate, signed and unsigned
+parallel arithmetic, saturation, reversal, selection, and count leading zeros.
+The adapter checks the fixed second-halfword nibble, the extension rotation
+encoding, and the repeated source in the reverse and count encodings.
+Invalid words retain the complete row and do not produce reference metadata.
+ARMv6T2 excludes SP operands that Armv8-A permits in these instruction groups.
+
+A separate 3,072-word sweep with LLVM MC 23.1.6 used isolated disassembly and
+exact reassembly under `thumbv8a-none-eabi`. The 518 expected valid words exclude
+four `SEL` forms with PC, which the Arm instruction constraints mark
+unpredictable. The decoder agrees on allocation, operands, and mnemonics after
+normalizing numeric syntax and width suffixes. Aligned reference replay skips
+the entire invalid row even when its second halfword resembles a branch.
+[Arm register data-processing allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=243) ·
+[Arm miscellaneous operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=246) ·
+[Arm SEL operands](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=392)
+
+The unrestricted profile recognizes all six A32 and T32 CRC32 and CRC32C
+mnemonics. The qualified ARMv6 and ARMv6T2 profiles retain the bytes and report
+these Armv8-A instructions as unsupported. Reserved widths, PC operands, A32
+conditions other than AL, and CRCs within a known Thumb IT block are rejected.
+Tests use LLVM MC with `armv8a-none-eabi` and `+crc` and replay both
+instruction byte orders. The Armv8.1-M PACG, AUTG, and BXAUT encodings that
+overlap the multiply groups retain raw bytes and report their M-profile
+requirement.
+[Arm CRC32 and CRC32C encodings](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=95) ·
+[Armv8.1-M PACBTI instruction families](https://documentation-service.arm.com/static/65f03302e1542617e2aa538a#page=13)
+
+
+## 16-bit special register operations and static BX
+
+The [special-register corpus](../tests/fixtures/thumb-special.tsv) checks all
+1,024 encodings in the 16-bit special data and exchange group. Both supported
+instruction byte orders run under the unrestricted, ARMv6, and ARMv6T2
+profiles. LLVM MC 23.1.6 isolated disassembly and exact reassembly supply
+the expected mnemonics. Arm operand rules refine the assembler results for
+PC operands and the Armv8-M Security Extension. ARMv6 rejects the special
+low-register `ADD` form. High-format `CMP` requires a high register and
+disallows PC. Altered `BX` and `BLX` fixed bits do not create A-profile
+branches. Recognized `BXNS` and `BLXNS` words retain their bytes and report the
+M-profile extension. Ordinary register destinations require runtime state.
+[Arm special data allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=224) ·
+[Arm CMP operands](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=370) ·
+[Armv8-M register exchange](https://documentation-service.arm.com/static/66b9cafa32f35b31ceb30a11#page=584)
+
+Word-aligned A-profile `BX PC` has a static ARM destination at source VA + 8
+in A32 and source VA + 4 in Thumb, modulo the 32-bit address space. A
+halfword-only aligned Thumb source is invalid. The Thumb form can occupy the
+final IT slot and contributes a branch reference. Follow checks the entire
+minimum instruction span and any automatic mapping-symbol boundary before
+recording history. Return restores the source interpretation.
+[Arm BX with PC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=351)
+
+
+Changing the explicit architecture, ARM revision, instruction byte order,
+raw mode, or raw base invalidates the branch labels, reference results, and
+branch, operand, and F6 reference return positions derived from the previous
+analysis context. A branch-driven mode exchange keeps its return position,
+and ordinary Goto and byte search retain their history. The reference-list
+query position remains available under the new interpretation.
+The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
+checks both return keys before and after an instruction byte-order change.

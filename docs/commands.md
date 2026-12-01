@@ -437,7 +437,9 @@ opened at an explicit offset, its entry point, or its end begins with empty
 return history. Duplicate positions are coalesced. Ordinary movement and
 failed or canceled jumps leave the cycle intact. Byte changes, saving or
 replacing the document, and selecting a container member invalidate earlier
-positions.
+positions. Explicit changes to the architecture, ARM revision, instruction byte
+order, raw mode, or raw base retire recorded branch, operand, and F6
+reference positions. Goto and byte search retain their own return positions.
 Numbered bookmarks and byte search continuation stay independent.
 
 A successful F6 search from Hex also records the original Hex viewport.
@@ -1504,7 +1506,9 @@ Instruction movement and aligned F6 searches share these boundaries.
 Headless `--disassemble` uses the portable decoder's instruction interpretation.
 
 In Code view outside edit mode, the displayed labels follow destinations in the
-current window. The default keys are 1–9 and A–Z. Direct branches keep Code open. In a mapped x86 image,
+current window. The default keys are 1–9 and A–Z. Direct branches keep Code open.
+An AArch64 branch requires an aligned destination with all four instruction
+bytes backed by a contiguous file span. In a mapped x86 image,
 fixed-address and PC-relative memory operands and address-like MOV literals
 open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
@@ -1533,7 +1537,7 @@ Use `--arm-revision armv6` or `--arm-revision armv6t2` with either ARM or Thumb.
 In the Decode profile dialog, A cycles the active revision between unrestricted,
 ARMv6 integer, and ARMv6T2 integer. The revision stays selected when a checked
 branch exchanges ARM and Thumb states. Changing it resets cached decode state
-and navigation history.
+and retires analysis-derived navigation history.
 
 The revision profiles qualify integer instruction families. ARMv6 includes
 classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2
@@ -1544,6 +1548,14 @@ unqualified extensions need unrestricted Decode. Unknown and truncated inputs
 remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
 of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
 same boundary. See the [revision coverage](arm-revision-coverage.md).
+
+Unrestricted Decode includes A32 and T32 Advanced SIMD same- and mixed-width
+register arithmetic, lane multiplication and permutations, miscellaneous
+two-register operations, modified immediates and shifts, and element and
+structure loads and stores. T32 displays the active IT condition
+on permitted forms and reports forbidden ones with their raw bytes. The
+qualified ARMv6 and ARMv6T2 integer profiles mark recognized forms as
+unsupported with all four original bytes.
 
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
@@ -1676,7 +1688,9 @@ at different offsets, both keep their own source bytes and navigation target.
 
 Page Down and Page Up move through the results. Enter opens the selected
 source in Decode for instructions or Hex for data. Backspace restores the
-query target, page, and selected row. Esc closes the list. The scanner keeps
+query target, page, and selected row. After an explicit interpretation change,
+Backspace returns to the query's file position and viewport under the new
+interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
 relocation metadata. Edits and analysis-context changes invalidate results.

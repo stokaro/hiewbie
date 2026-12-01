@@ -1,0 +1,1027 @@
+# LLVM MC 23.1.6 exact Thumbv6, Thumbv6T2, Thumbv8-A and Thumbv8-M reassembly.
+# Arm DDI 0406C and DDI 0553 operand rules override permissive assembly results.
+# Stored LE bytes, unrestricted expectation, optional ARMv6 override.
+0044	add r0, r0	unsupported
+0144	add r1, r0	unsupported
+0244	add r2, r0	unsupported
+0344	add r3, r0	unsupported
+0444	add r4, r0	unsupported
+0544	add r5, r0	unsupported
+0644	add r6, r0	unsupported
+0744	add r7, r0	unsupported
+0844	add r0, r1	unsupported
+0944	add r1, r1	unsupported
+0a44	add r2, r1	unsupported
+0b44	add r3, r1	unsupported
+0c44	add r4, r1	unsupported
+0d44	add r5, r1	unsupported
+0e44	add r6, r1	unsupported
+0f44	add r7, r1	unsupported
+1044	add r0, r2	unsupported
+1144	add r1, r2	unsupported
+1244	add r2, r2	unsupported
+1344	add r3, r2	unsupported
+1444	add r4, r2	unsupported
+1544	add r5, r2	unsupported
+1644	add r6, r2	unsupported
+1744	add r7, r2	unsupported
+1844	add r0, r3	unsupported
+1944	add r1, r3	unsupported
+1a44	add r2, r3	unsupported
+1b44	add r3, r3	unsupported
+1c44	add r4, r3	unsupported
+1d44	add r5, r3	unsupported
+1e44	add r6, r3	unsupported
+1f44	add r7, r3	unsupported
+2044	add r0, r4	unsupported
+2144	add r1, r4	unsupported
+2244	add r2, r4	unsupported
+2344	add r3, r4	unsupported
+2444	add r4, r4	unsupported
+2544	add r5, r4	unsupported
+2644	add r6, r4	unsupported
+2744	add r7, r4	unsupported
+2844	add r0, r5	unsupported
+2944	add r1, r5	unsupported
+2a44	add r2, r5	unsupported
+2b44	add r3, r5	unsupported
+2c44	add r4, r5	unsupported
+2d44	add r5, r5	unsupported
+2e44	add r6, r5	unsupported
+2f44	add r7, r5	unsupported
+3044	add r0, r6	unsupported
+3144	add r1, r6	unsupported
+3244	add r2, r6	unsupported
+3344	add r3, r6	unsupported
+3444	add r4, r6	unsupported
+3544	add r5, r6	unsupported
+3644	add r6, r6	unsupported
+3744	add r7, r6	unsupported
+3844	add r0, r7	unsupported
+3944	add r1, r7	unsupported
+3a44	add r2, r7	unsupported
+3b44	add r3, r7	unsupported
+3c44	add r4, r7	unsupported
+3d44	add r5, r7	unsupported
+3e44	add r6, r7	unsupported
+3f44	add r7, r7	unsupported
+4044	add r0, r8
+4144	add r1, r8
+4244	add r2, r8
+4344	add r3, r8
+4444	add r4, r8
+4544	add r5, r8
+4644	add r6, r8
+4744	add r7, r8
+4844	add r0, sb
+4944	add r1, sb
+4a44	add r2, sb
+4b44	add r3, sb
+4c44	add r4, sb
+4d44	add r5, sb
+4e44	add r6, sb
+4f44	add r7, sb
+5044	add r0, r10
+5144	add r1, r10
+5244	add r2, r10
+5344	add r3, r10
+5444	add r4, r10
+5544	add r5, r10
+5644	add r6, r10
+5744	add r7, r10
+5844	add r0, fp
+5944	add r1, fp
+5a44	add r2, fp
+5b44	add r3, fp
+5c44	add r4, fp
+5d44	add r5, fp
+5e44	add r6, fp
+5f44	add r7, fp
+6044	add r0, ip
+6144	add r1, ip
+6244	add r2, ip
+6344	add r3, ip
+6444	add r4, ip
+6544	add r5, ip
+6644	add r6, ip
+6744	add r7, ip
+6844	add r0, sp
+6944	add r1, sp
+6a44	add r2, sp
+6b44	add r3, sp
+6c44	add r4, sp
+6d44	add r5, sp
+6e44	add r6, sp
+6f44	add r7, sp
+7044	add r0, lr
+7144	add r1, lr
+7244	add r2, lr
+7344	add r3, lr
+7444	add r4, lr
+7544	add r5, lr
+7644	add r6, lr
+7744	add r7, lr
+7844	add r0, pc
+7944	add r1, pc
+7a44	add r2, pc
+7b44	add r3, pc
+7c44	add r4, pc
+7d44	add r5, pc
+7e44	add r6, pc
+7f44	add r7, pc
+8044	add r8, r0
+8144	add sb, r0
+8244	add r10, r0
+8344	add fp, r0
+8444	add ip, r0
+8544	add sp, r0
+8644	add lr, r0
+8744	add pc, r0
+8844	add r8, r1
+8944	add sb, r1
+8a44	add r10, r1
+8b44	add fp, r1
+8c44	add ip, r1
+8d44	add sp, r1
+8e44	add lr, r1
+8f44	add pc, r1
+9044	add r8, r2
+9144	add sb, r2
+9244	add r10, r2
+9344	add fp, r2
+9444	add ip, r2
+9544	add sp, r2
+9644	add lr, r2
+9744	add pc, r2
+9844	add r8, r3
+9944	add sb, r3
+9a44	add r10, r3
+9b44	add fp, r3
+9c44	add ip, r3
+9d44	add sp, r3
+9e44	add lr, r3
+9f44	add pc, r3
+a044	add r8, r4
+a144	add sb, r4
+a244	add r10, r4
+a344	add fp, r4
+a444	add ip, r4
+a544	add sp, r4
+a644	add lr, r4
+a744	add pc, r4
+a844	add r8, r5
+a944	add sb, r5
+aa44	add r10, r5
+ab44	add fp, r5
+ac44	add ip, r5
+ad44	add sp, r5
+ae44	add lr, r5
+af44	add pc, r5
+b044	add r8, r6
+b144	add sb, r6
+b244	add r10, r6
+b344	add fp, r6
+b444	add ip, r6
+b544	add sp, r6
+b644	add lr, r6
+b744	add pc, r6
+b844	add r8, r7
+b944	add sb, r7
+ba44	add r10, r7
+bb44	add fp, r7
+bc44	add ip, r7
+bd44	add sp, r7
+be44	add lr, r7
+bf44	add pc, r7
+c044	add r8, r8
+c144	add sb, r8
+c244	add r10, r8
+c344	add fp, r8
+c444	add ip, r8
+c544	add sp, r8
+c644	add lr, r8
+c744	add pc, r8
+c844	add r8, sb
+c944	add sb, sb
+ca44	add r10, sb
+cb44	add fp, sb
+cc44	add ip, sb
+cd44	add sp, sb
+ce44	add lr, sb
+cf44	add pc, sb
+d044	add r8, r10
+d144	add sb, r10
+d244	add r10, r10
+d344	add fp, r10
+d444	add ip, r10
+d544	add sp, r10
+d644	add lr, r10
+d744	add pc, r10
+d844	add r8, fp
+d944	add sb, fp
+da44	add r10, fp
+db44	add fp, fp
+dc44	add ip, fp
+dd44	add sp, fp
+de44	add lr, fp
+df44	add pc, fp
+e044	add r8, ip
+e144	add sb, ip
+e244	add r10, ip
+e344	add fp, ip
+e444	add ip, ip
+e544	add sp, ip
+e644	add lr, ip
+e744	add pc, ip
+e844	add r8, sp
+e944	add sb, sp
+ea44	add r10, sp
+eb44	add fp, sp
+ec44	add ip, sp
+ed44	add sp, sp
+ee44	add lr, sp
+ef44	add pc, sp
+f044	add r8, lr
+f144	add sb, lr
+f244	add r10, lr
+f344	add fp, lr
+f444	add ip, lr
+f544	add sp, lr
+f644	add lr, lr
+f744	add pc, lr
+f844	add r8, pc
+f944	add sb, pc
+fa44	add r10, pc
+fb44	add fp, pc
+fc44	add ip, pc
+fd44	add sp, pc
+fe44	add lr, pc
+ff44	invalid
+0045	invalid
+0145	invalid
+0245	invalid
+0345	invalid
+0445	invalid
+0545	invalid
+0645	invalid
+0745	invalid
+0845	invalid
+0945	invalid
+0a45	invalid
+0b45	invalid
+0c45	invalid
+0d45	invalid
+0e45	invalid
+0f45	invalid
+1045	invalid
+1145	invalid
+1245	invalid
+1345	invalid
+1445	invalid
+1545	invalid
+1645	invalid
+1745	invalid
+1845	invalid
+1945	invalid
+1a45	invalid
+1b45	invalid
+1c45	invalid
+1d45	invalid
+1e45	invalid
+1f45	invalid
+2045	invalid
+2145	invalid
+2245	invalid
+2345	invalid
+2445	invalid
+2545	invalid
+2645	invalid
+2745	invalid
+2845	invalid
+2945	invalid
+2a45	invalid
+2b45	invalid
+2c45	invalid
+2d45	invalid
+2e45	invalid
+2f45	invalid
+3045	invalid
+3145	invalid
+3245	invalid
+3345	invalid
+3445	invalid
+3545	invalid
+3645	invalid
+3745	invalid
+3845	invalid
+3945	invalid
+3a45	invalid
+3b45	invalid
+3c45	invalid
+3d45	invalid
+3e45	invalid
+3f45	invalid
+4045	cmp r0, r8
+4145	cmp r1, r8
+4245	cmp r2, r8
+4345	cmp r3, r8
+4445	cmp r4, r8
+4545	cmp r5, r8
+4645	cmp r6, r8
+4745	cmp r7, r8
+4845	cmp r0, sb
+4945	cmp r1, sb
+4a45	cmp r2, sb
+4b45	cmp r3, sb
+4c45	cmp r4, sb
+4d45	cmp r5, sb
+4e45	cmp r6, sb
+4f45	cmp r7, sb
+5045	cmp r0, r10
+5145	cmp r1, r10
+5245	cmp r2, r10
+5345	cmp r3, r10
+5445	cmp r4, r10
+5545	cmp r5, r10
+5645	cmp r6, r10
+5745	cmp r7, r10
+5845	cmp r0, fp
+5945	cmp r1, fp
+5a45	cmp r2, fp
+5b45	cmp r3, fp
+5c45	cmp r4, fp
+5d45	cmp r5, fp
+5e45	cmp r6, fp
+5f45	cmp r7, fp
+6045	cmp r0, ip
+6145	cmp r1, ip
+6245	cmp r2, ip
+6345	cmp r3, ip
+6445	cmp r4, ip
+6545	cmp r5, ip
+6645	cmp r6, ip
+6745	cmp r7, ip
+6845	cmp r0, sp
+6945	cmp r1, sp
+6a45	cmp r2, sp
+6b45	cmp r3, sp
+6c45	cmp r4, sp
+6d45	cmp r5, sp
+6e45	cmp r6, sp
+6f45	cmp r7, sp
+7045	cmp r0, lr
+7145	cmp r1, lr
+7245	cmp r2, lr
+7345	cmp r3, lr
+7445	cmp r4, lr
+7545	cmp r5, lr
+7645	cmp r6, lr
+7745	cmp r7, lr
+7845	invalid
+7945	invalid
+7a45	invalid
+7b45	invalid
+7c45	invalid
+7d45	invalid
+7e45	invalid
+7f45	invalid
+8045	cmp r8, r0
+8145	cmp sb, r0
+8245	cmp r10, r0
+8345	cmp fp, r0
+8445	cmp ip, r0
+8545	cmp sp, r0
+8645	cmp lr, r0
+8745	invalid
+8845	cmp r8, r1
+8945	cmp sb, r1
+8a45	cmp r10, r1
+8b45	cmp fp, r1
+8c45	cmp ip, r1
+8d45	cmp sp, r1
+8e45	cmp lr, r1
+8f45	invalid
+9045	cmp r8, r2
+9145	cmp sb, r2
+9245	cmp r10, r2
+9345	cmp fp, r2
+9445	cmp ip, r2
+9545	cmp sp, r2
+9645	cmp lr, r2
+9745	invalid
+9845	cmp r8, r3
+9945	cmp sb, r3
+9a45	cmp r10, r3
+9b45	cmp fp, r3
+9c45	cmp ip, r3
+9d45	cmp sp, r3
+9e45	cmp lr, r3
+9f45	invalid
+a045	cmp r8, r4
+a145	cmp sb, r4
+a245	cmp r10, r4
+a345	cmp fp, r4
+a445	cmp ip, r4
+a545	cmp sp, r4
+a645	cmp lr, r4
+a745	invalid
+a845	cmp r8, r5
+a945	cmp sb, r5
+aa45	cmp r10, r5
+ab45	cmp fp, r5
+ac45	cmp ip, r5
+ad45	cmp sp, r5
+ae45	cmp lr, r5
+af45	invalid
+b045	cmp r8, r6
+b145	cmp sb, r6
+b245	cmp r10, r6
+b345	cmp fp, r6
+b445	cmp ip, r6
+b545	cmp sp, r6
+b645	cmp lr, r6
+b745	invalid
+b845	cmp r8, r7
+b945	cmp sb, r7
+ba45	cmp r10, r7
+bb45	cmp fp, r7
+bc45	cmp ip, r7
+bd45	cmp sp, r7
+be45	cmp lr, r7
+bf45	invalid
+c045	cmp r8, r8
+c145	cmp sb, r8
+c245	cmp r10, r8
+c345	cmp fp, r8
+c445	cmp ip, r8
+c545	cmp sp, r8
+c645	cmp lr, r8
+c745	invalid
+c845	cmp r8, sb
+c945	cmp sb, sb
+ca45	cmp r10, sb
+cb45	cmp fp, sb
+cc45	cmp ip, sb
+cd45	cmp sp, sb
+ce45	cmp lr, sb
+cf45	invalid
+d045	cmp r8, r10
+d145	cmp sb, r10
+d245	cmp r10, r10
+d345	cmp fp, r10
+d445	cmp ip, r10
+d545	cmp sp, r10
+d645	cmp lr, r10
+d745	invalid
+d845	cmp r8, fp
+d945	cmp sb, fp
+da45	cmp r10, fp
+db45	cmp fp, fp
+dc45	cmp ip, fp
+dd45	cmp sp, fp
+de45	cmp lr, fp
+df45	invalid
+e045	cmp r8, ip
+e145	cmp sb, ip
+e245	cmp r10, ip
+e345	cmp fp, ip
+e445	cmp ip, ip
+e545	cmp sp, ip
+e645	cmp lr, ip
+e745	invalid
+e845	cmp r8, sp
+e945	cmp sb, sp
+ea45	cmp r10, sp
+eb45	cmp fp, sp
+ec45	cmp ip, sp
+ed45	cmp sp, sp
+ee45	cmp lr, sp
+ef45	invalid
+f045	cmp r8, lr
+f145	cmp sb, lr
+f245	cmp r10, lr
+f345	cmp fp, lr
+f445	cmp ip, lr
+f545	cmp sp, lr
+f645	cmp lr, lr
+f745	invalid
+f845	invalid
+f945	invalid
+fa45	invalid
+fb45	invalid
+fc45	invalid
+fd45	invalid
+fe45	invalid
+ff45	invalid
+0046	mov r0, r0
+0146	mov r1, r0
+0246	mov r2, r0
+0346	mov r3, r0
+0446	mov r4, r0
+0546	mov r5, r0
+0646	mov r6, r0
+0746	mov r7, r0
+0846	mov r0, r1
+0946	mov r1, r1
+0a46	mov r2, r1
+0b46	mov r3, r1
+0c46	mov r4, r1
+0d46	mov r5, r1
+0e46	mov r6, r1
+0f46	mov r7, r1
+1046	mov r0, r2
+1146	mov r1, r2
+1246	mov r2, r2
+1346	mov r3, r2
+1446	mov r4, r2
+1546	mov r5, r2
+1646	mov r6, r2
+1746	mov r7, r2
+1846	mov r0, r3
+1946	mov r1, r3
+1a46	mov r2, r3
+1b46	mov r3, r3
+1c46	mov r4, r3
+1d46	mov r5, r3
+1e46	mov r6, r3
+1f46	mov r7, r3
+2046	mov r0, r4
+2146	mov r1, r4
+2246	mov r2, r4
+2346	mov r3, r4
+2446	mov r4, r4
+2546	mov r5, r4
+2646	mov r6, r4
+2746	mov r7, r4
+2846	mov r0, r5
+2946	mov r1, r5
+2a46	mov r2, r5
+2b46	mov r3, r5
+2c46	mov r4, r5
+2d46	mov r5, r5
+2e46	mov r6, r5
+2f46	mov r7, r5
+3046	mov r0, r6
+3146	mov r1, r6
+3246	mov r2, r6
+3346	mov r3, r6
+3446	mov r4, r6
+3546	mov r5, r6
+3646	mov r6, r6
+3746	mov r7, r6
+3846	mov r0, r7
+3946	mov r1, r7
+3a46	mov r2, r7
+3b46	mov r3, r7
+3c46	mov r4, r7
+3d46	mov r5, r7
+3e46	mov r6, r7
+3f46	mov r7, r7
+4046	mov r0, r8
+4146	mov r1, r8
+4246	mov r2, r8
+4346	mov r3, r8
+4446	mov r4, r8
+4546	mov r5, r8
+4646	mov r6, r8
+4746	mov r7, r8
+4846	mov r0, sb
+4946	mov r1, sb
+4a46	mov r2, sb
+4b46	mov r3, sb
+4c46	mov r4, sb
+4d46	mov r5, sb
+4e46	mov r6, sb
+4f46	mov r7, sb
+5046	mov r0, r10
+5146	mov r1, r10
+5246	mov r2, r10
+5346	mov r3, r10
+5446	mov r4, r10
+5546	mov r5, r10
+5646	mov r6, r10
+5746	mov r7, r10
+5846	mov r0, fp
+5946	mov r1, fp
+5a46	mov r2, fp
+5b46	mov r3, fp
+5c46	mov r4, fp
+5d46	mov r5, fp
+5e46	mov r6, fp
+5f46	mov r7, fp
+6046	mov r0, ip
+6146	mov r1, ip
+6246	mov r2, ip
+6346	mov r3, ip
+6446	mov r4, ip
+6546	mov r5, ip
+6646	mov r6, ip
+6746	mov r7, ip
+6846	mov r0, sp
+6946	mov r1, sp
+6a46	mov r2, sp
+6b46	mov r3, sp
+6c46	mov r4, sp
+6d46	mov r5, sp
+6e46	mov r6, sp
+6f46	mov r7, sp
+7046	mov r0, lr
+7146	mov r1, lr
+7246	mov r2, lr
+7346	mov r3, lr
+7446	mov r4, lr
+7546	mov r5, lr
+7646	mov r6, lr
+7746	mov r7, lr
+7846	mov r0, pc
+7946	mov r1, pc
+7a46	mov r2, pc
+7b46	mov r3, pc
+7c46	mov r4, pc
+7d46	mov r5, pc
+7e46	mov r6, pc
+7f46	mov r7, pc
+8046	mov r8, r0
+8146	mov sb, r0
+8246	mov r10, r0
+8346	mov fp, r0
+8446	mov ip, r0
+8546	mov sp, r0
+8646	mov lr, r0
+8746	mov pc, r0
+8846	mov r8, r1
+8946	mov sb, r1
+8a46	mov r10, r1
+8b46	mov fp, r1
+8c46	mov ip, r1
+8d46	mov sp, r1
+8e46	mov lr, r1
+8f46	mov pc, r1
+9046	mov r8, r2
+9146	mov sb, r2
+9246	mov r10, r2
+9346	mov fp, r2
+9446	mov ip, r2
+9546	mov sp, r2
+9646	mov lr, r2
+9746	mov pc, r2
+9846	mov r8, r3
+9946	mov sb, r3
+9a46	mov r10, r3
+9b46	mov fp, r3
+9c46	mov ip, r3
+9d46	mov sp, r3
+9e46	mov lr, r3
+9f46	mov pc, r3
+a046	mov r8, r4
+a146	mov sb, r4
+a246	mov r10, r4
+a346	mov fp, r4
+a446	mov ip, r4
+a546	mov sp, r4
+a646	mov lr, r4
+a746	mov pc, r4
+a846	mov r8, r5
+a946	mov sb, r5
+aa46	mov r10, r5
+ab46	mov fp, r5
+ac46	mov ip, r5
+ad46	mov sp, r5
+ae46	mov lr, r5
+af46	mov pc, r5
+b046	mov r8, r6
+b146	mov sb, r6
+b246	mov r10, r6
+b346	mov fp, r6
+b446	mov ip, r6
+b546	mov sp, r6
+b646	mov lr, r6
+b746	mov pc, r6
+b846	mov r8, r7
+b946	mov sb, r7
+ba46	mov r10, r7
+bb46	mov fp, r7
+bc46	mov ip, r7
+bd46	mov sp, r7
+be46	mov lr, r7
+bf46	mov pc, r7
+c046	mov r8, r8
+c146	mov sb, r8
+c246	mov r10, r8
+c346	mov fp, r8
+c446	mov ip, r8
+c546	mov sp, r8
+c646	mov lr, r8
+c746	mov pc, r8
+c846	mov r8, sb
+c946	mov sb, sb
+ca46	mov r10, sb
+cb46	mov fp, sb
+cc46	mov ip, sb
+cd46	mov sp, sb
+ce46	mov lr, sb
+cf46	mov pc, sb
+d046	mov r8, r10
+d146	mov sb, r10
+d246	mov r10, r10
+d346	mov fp, r10
+d446	mov ip, r10
+d546	mov sp, r10
+d646	mov lr, r10
+d746	mov pc, r10
+d846	mov r8, fp
+d946	mov sb, fp
+da46	mov r10, fp
+db46	mov fp, fp
+dc46	mov ip, fp
+dd46	mov sp, fp
+de46	mov lr, fp
+df46	mov pc, fp
+e046	mov r8, ip
+e146	mov sb, ip
+e246	mov r10, ip
+e346	mov fp, ip
+e446	mov ip, ip
+e546	mov sp, ip
+e646	mov lr, ip
+e746	mov pc, ip
+e846	mov r8, sp
+e946	mov sb, sp
+ea46	mov r10, sp
+eb46	mov fp, sp
+ec46	mov ip, sp
+ed46	mov sp, sp
+ee46	mov lr, sp
+ef46	mov pc, sp
+f046	mov r8, lr
+f146	mov sb, lr
+f246	mov r10, lr
+f346	mov fp, lr
+f446	mov ip, lr
+f546	mov sp, lr
+f646	mov lr, lr
+f746	mov pc, lr
+f846	mov r8, pc
+f946	mov sb, pc
+fa46	mov r10, pc
+fb46	mov fp, pc
+fc46	mov ip, pc
+fd46	mov sp, pc
+fe46	mov lr, pc
+ff46	mov pc, pc
+0047	bx r0
+0147	invalid
+0247	invalid
+0347	invalid
+0447	unsupported
+0547	invalid
+0647	invalid
+0747	invalid
+0847	bx r1
+0947	invalid
+0a47	invalid
+0b47	invalid
+0c47	unsupported
+0d47	invalid
+0e47	invalid
+0f47	invalid
+1047	bx r2
+1147	invalid
+1247	invalid
+1347	invalid
+1447	unsupported
+1547	invalid
+1647	invalid
+1747	invalid
+1847	bx r3
+1947	invalid
+1a47	invalid
+1b47	invalid
+1c47	unsupported
+1d47	invalid
+1e47	invalid
+1f47	invalid
+2047	bx r4
+2147	invalid
+2247	invalid
+2347	invalid
+2447	unsupported
+2547	invalid
+2647	invalid
+2747	invalid
+2847	bx r5
+2947	invalid
+2a47	invalid
+2b47	invalid
+2c47	unsupported
+2d47	invalid
+2e47	invalid
+2f47	invalid
+3047	bx r6
+3147	invalid
+3247	invalid
+3347	invalid
+3447	unsupported
+3547	invalid
+3647	invalid
+3747	invalid
+3847	bx r7
+3947	invalid
+3a47	invalid
+3b47	invalid
+3c47	unsupported
+3d47	invalid
+3e47	invalid
+3f47	invalid
+4047	bx r8
+4147	invalid
+4247	invalid
+4347	invalid
+4447	unsupported
+4547	invalid
+4647	invalid
+4747	invalid
+4847	bx sb
+4947	invalid
+4a47	invalid
+4b47	invalid
+4c47	unsupported
+4d47	invalid
+4e47	invalid
+4f47	invalid
+5047	bx r10
+5147	invalid
+5247	invalid
+5347	invalid
+5447	unsupported
+5547	invalid
+5647	invalid
+5747	invalid
+5847	bx fp
+5947	invalid
+5a47	invalid
+5b47	invalid
+5c47	unsupported
+5d47	invalid
+5e47	invalid
+5f47	invalid
+6047	bx ip
+6147	invalid
+6247	invalid
+6347	invalid
+6447	unsupported
+6547	invalid
+6647	invalid
+6747	invalid
+6847	bx sp
+6947	invalid
+6a47	invalid
+6b47	invalid
+6c47	invalid
+6d47	invalid
+6e47	invalid
+6f47	invalid
+7047	bx lr
+7147	invalid
+7247	invalid
+7347	invalid
+7447	unsupported
+7547	invalid
+7647	invalid
+7747	invalid
+7847	bx pc
+7947	invalid
+7a47	invalid
+7b47	invalid
+7c47	invalid
+7d47	invalid
+7e47	invalid
+7f47	invalid
+8047	blx r0
+8147	invalid
+8247	invalid
+8347	invalid
+8447	unsupported
+8547	invalid
+8647	invalid
+8747	invalid
+8847	blx r1
+8947	invalid
+8a47	invalid
+8b47	invalid
+8c47	unsupported
+8d47	invalid
+8e47	invalid
+8f47	invalid
+9047	blx r2
+9147	invalid
+9247	invalid
+9347	invalid
+9447	unsupported
+9547	invalid
+9647	invalid
+9747	invalid
+9847	blx r3
+9947	invalid
+9a47	invalid
+9b47	invalid
+9c47	unsupported
+9d47	invalid
+9e47	invalid
+9f47	invalid
+a047	blx r4
+a147	invalid
+a247	invalid
+a347	invalid
+a447	unsupported
+a547	invalid
+a647	invalid
+a747	invalid
+a847	blx r5
+a947	invalid
+aa47	invalid
+ab47	invalid
+ac47	unsupported
+ad47	invalid
+ae47	invalid
+af47	invalid
+b047	blx r6
+b147	invalid
+b247	invalid
+b347	invalid
+b447	unsupported
+b547	invalid
+b647	invalid
+b747	invalid
+b847	blx r7
+b947	invalid
+ba47	invalid
+bb47	invalid
+bc47	unsupported
+bd47	invalid
+be47	invalid
+bf47	invalid
+c047	blx r8
+c147	invalid
+c247	invalid
+c347	invalid
+c447	unsupported
+c547	invalid
+c647	invalid
+c747	invalid
+c847	blx sb
+c947	invalid
+ca47	invalid
+cb47	invalid
+cc47	unsupported
+cd47	invalid
+ce47	invalid
+cf47	invalid
+d047	blx r10
+d147	invalid
+d247	invalid
+d347	invalid
+d447	unsupported
+d547	invalid
+d647	invalid
+d747	invalid
+d847	blx fp
+d947	invalid
+da47	invalid
+db47	invalid
+dc47	unsupported
+dd47	invalid
+de47	invalid
+df47	invalid
+e047	blx ip
+e147	invalid
+e247	invalid
+e347	invalid
+e447	unsupported
+e547	invalid
+e647	invalid
+e747	invalid
+e847	blx sp
+e947	invalid
+ea47	invalid
+eb47	invalid
+ec47	invalid
+ed47	invalid
+ee47	invalid
+ef47	invalid
+f047	blx lr
+f147	invalid
+f247	invalid
+f347	invalid
+f447	unsupported
+f547	invalid
+f647	invalid
+f747	invalid
+f847	invalid
+f947	invalid
+fa47	invalid
+fb47	invalid
+fc47	invalid
+fd47	invalid
+fe47	invalid
+ff47	invalid
