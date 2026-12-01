@@ -8,6 +8,8 @@ use super::{
 };
 use crate::ByteSource;
 
+mod tables;
+
 const HEADER_SIZE: usize = 64;
 const SEGMENT_SIZE: usize = 8;
 const MAX_SECTOR_SHIFT: u16 = (u64::BITS - u16::BITS) as u16;
@@ -182,6 +184,7 @@ pub(super) fn parse<S: ByteSource>(
             return Err(reader.invalid("NE file-backed segments overlap", pair[1].offset.get()));
         }
     }
+    tables::inspect(reader, &mut result, &bytes, offset, metadata_end)?;
     Ok(result)
 }
 

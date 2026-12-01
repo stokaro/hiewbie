@@ -158,3 +158,310 @@ fn malformed_ne_keeps_the_valid_dos_stub_and_raw_bytes() {
     bytes.truncate(HEADER + 3);
     assert_eq!(inspect_bytes(bytes).format, BinaryFormat::Mz);
 }
+
+#[test]
+fn ne_loader_records_follow_exact_entries_names_and_imports() {
+    let bytes = fixtures::with_loader();
+    let image = inspect_bytes(bytes.clone());
+    assert!(image.notes.is_empty(), "{:?}", image.notes);
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| matches!(row.name.as_str(), "Entry #2" | "Entry #3"))
+    );
+    for (name, source, target, detail, status) in [
+        (
+            "Entry #1",
+            range(0x102, 3),
+            Some(range(ENTRY, 1)),
+            "fixed 0001:0004",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "Entry #4",
+            range(0x109, 6),
+            Some(range(DATA + 2, 1)),
+            "movable 0002:0002",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "Entry #5",
+            range(0x10f, 6),
+            None,
+            "allocation only",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "Entry #6",
+            range(0x117, 3),
+            None,
+            "constant 1234",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "Entry #7",
+            range(0x11c, 3),
+            None,
+            "invalid segment address",
+            StructureStatus::Unsupported,
+        ),
+        (
+            "ResidentName DEMO",
+            range(0xe0, 7),
+            None,
+            "module identity",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "ResidentName First",
+            range(0xe7, 8),
+            Some(range(ENTRY, 1)),
+            "entry #1",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "ResidentName G",
+            range(0xef, 4),
+            None,
+            "unresolved entry #2",
+            StructureStatus::Unsupported,
+        ),
+        (
+            "NonresidentName Movable",
+            range(0x357, 10),
+            Some(range(DATA + 2, 1)),
+            "entry #4",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "ModuleRef #1 GDI",
+            range(0xf4, 2),
+            Some(range(0xf9, 4)),
+            "offset 0001",
+            StructureStatus::Interpreted,
+        ),
+        (
+            "ModuleRef #2 IO",
+            range(0xf6, 2),
+            Some(range(0xfd, 3)),
+            "offset 0005",
+            StructureStatus::Interpreted,
+        ),
+    ] {
+        let row = image
+            .records
+            .iter()
+            .find(|row| row.name == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(
+            (row.record, row.target, row.status),
+            (source, target, status),
+            "{name}"
+        );
+        assert!(row.detail.contains(detail), "{name}: {}", row.detail);
+    }
+
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == "NonresidentName Movable")
+        .unwrap();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.refresh_analysis();
+    let selection = editor.executable().unwrap().structure_ref(index).unwrap();
+    editor
+        .dispatch(Command::GotoStructureRecord(selection))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(0x357));
+    editor.dispatch(Command::GotoStructure(selection)).unwrap();
+    assert_eq!(editor.cursor(), offset(DATA + 2));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0x7f)).unwrap();
+    assert!(editor.dispatch(Command::GotoStructure(selection)).is_err());
+}
+
+#[test]
+fn malformed_ne_loader_tables_preserve_checked_segments_and_other_tables() {
+    use fixtures::with_loader;
+    for (at, value, note, missing) in [
+        (HEADER + 0x06, 0xffff, "entry table", "Entry #1"),
+        (0xe0, 0x00ff, "resident names", "ResidentName"),
+        (
+            HEADER + 0x2c,
+            CODE as u16,
+            "nonresident names",
+            "NonresidentName",
+        ),
+        (HEADER + 0x1e, u16::MAX, "module references", "ModuleRef"),
+    ] {
+        let mut bytes = with_loader();
+        put16(&mut bytes, at, value);
+        let image = inspect_bytes(bytes);
+        assert_eq!(image.format, BinaryFormat::Ne);
+        assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+        assert!(
+            image.notes.iter().any(|text| text.contains(note)),
+            "{:?}",
+            image.notes
+        );
+        assert!(
+            !image
+                .records
+                .iter()
+                .any(|row| row.name.starts_with(missing))
+        );
+    }
+    let mut bytes = with_loader();
+    bytes[0x10a] = 0;
+    let image = inspect_bytes(bytes);
+    let row = image
+        .records
+        .iter()
+        .find(|row| row.name == "Entry #4")
+        .unwrap();
+    assert_eq!(row.record, range(0x109, 6));
+    assert_eq!(row.target, None);
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert!(row.detail.contains("invalid movable entry marker"));
+}
+
+#[test]
+fn ne_windows_and_os2_resources_preserve_distinct_payload_domains() {
+    for (os2, expected) in [
+        (
+            false,
+            vec![
+                (
+                    "Resource type #10 / id #3",
+                    range(0xea, 12),
+                    Some(range(0x380, 4)),
+                    StructureStatus::Interpreted,
+                ),
+                (
+                    "Resource type \"DATA\" / id \"Named\"",
+                    range(0xfe, 12),
+                    Some(range(0x390, 8)),
+                    StructureStatus::Interpreted,
+                ),
+            ],
+        ),
+        (
+            true,
+            vec![
+                (
+                    "Resource type #5 / id #1",
+                    range(0xe0, 4),
+                    Some(range(DATA, 0x10)),
+                    StructureStatus::Interpreted,
+                ),
+                (
+                    "Resource type #5 / id #2",
+                    range(0xe4, 4),
+                    None,
+                    StructureStatus::Interpreted,
+                ),
+                (
+                    "Resource type #5 / id #3",
+                    range(0xe8, 4),
+                    None,
+                    StructureStatus::Unsupported,
+                ),
+            ],
+        ),
+    ] {
+        let bytes = fixtures::with_resources(os2);
+        let image = inspect_bytes(bytes.clone());
+        assert!(image.notes.is_empty(), "{:?}", image.notes);
+        let rows: Vec<_> = image
+            .records
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.kind == StructureKind::ResourceData)
+            .collect();
+        assert_eq!(rows.len(), expected.len());
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        for ((index, row), (name, record, target, status)) in rows.into_iter().zip(expected) {
+            assert_eq!(
+                (row.name.as_str(), row.record, row.target, row.status),
+                (name, record, target, status)
+            );
+            let selection = editor.executable().unwrap().structure_ref(index).unwrap();
+            editor
+                .dispatch(Command::GotoStructureRecord(selection))
+                .unwrap();
+            assert_eq!(editor.cursor(), record.offset);
+            let result = editor.dispatch(Command::GotoStructure(selection));
+            if let Some(target) = target {
+                result.unwrap();
+                assert_eq!(editor.cursor(), target.offset);
+            } else {
+                assert!(result.is_err());
+                assert_eq!(editor.cursor(), record.offset);
+            }
+        }
+    }
+}
+
+#[test]
+fn ne_resource_errors_keep_raw_records_and_other_directories() {
+    for (at, value, reason) in [
+        (0xea, 0x30, "payload overlaps loader tables"),
+        (0xea, 0xffff, "payload exceeds file"),
+        (0xf0, 0x2d, "invalid resource identifier"),
+    ] {
+        let mut bytes = fixtures::with_resources(false);
+        put16(&mut bytes, at, value);
+        let image = inspect_bytes(bytes);
+        let row = image
+            .records
+            .iter()
+            .find(|row| row.record == range(0xea, 12))
+            .unwrap();
+        assert_eq!(
+            (row.target, row.status),
+            (None, StructureStatus::Unsupported)
+        );
+        assert!(row.detail.contains(reason));
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.target == Some(range(0x390, 8)))
+        );
+        assert_eq!(image.entry, Some(address(1, 4)));
+    }
+    for (os2, at, value, reason) in [
+        (false, 0xe0, u16::MAX, "alignment shift"),
+        (false, 0xe4, u16::MAX, "NE resources"),
+        (
+            true,
+            HEADER + 0x34,
+            5,
+            "resource count exceeds the segment count",
+        ),
+    ] {
+        let mut bytes = fixtures::with_resources(os2);
+        put16(&mut bytes, at, value);
+        let image = inspect_bytes(bytes);
+        assert!(
+            image.notes.iter().any(|note| note.contains(reason)),
+            "{:?}",
+            image.notes
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .all(|row| row.kind != StructureKind::ResourceData)
+        );
+        assert!(image.records.iter().any(|row| row.name == "Entry #4"));
+    }
+    let mut bytes = fixtures::with_resources(false);
+    bytes[HEADER + 0x36] = 4;
+    let image = inspect_bytes(bytes);
+    assert_eq!(image.format, BinaryFormat::Ne);
+    assert!(image.notes[0].contains("target OS 4 are unsupported"));
+    assert_eq!(image.records.len(), 4);
+}

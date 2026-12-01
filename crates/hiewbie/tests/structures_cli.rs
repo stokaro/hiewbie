@@ -561,3 +561,37 @@ fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
         assert_eq!(fs::read(&path).unwrap(), original);
     }
 }
+
+#[test]
+fn ne_cli_lists_loader_records_and_save_only_edits_requested_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loader.exe");
+    let mut original = ne::with_loader();
+    fs::write(&path, &original).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "Entry #4",
+        "Record: FO 0000000000000109+6",
+        "Target: FO 0000000000000302+1",
+        "NonresidentName Movable",
+        "Record: FO 0000000000000357+A",
+        "ModuleRef #2 IO",
+        "Target: FO 00000000000000FD+3",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new((ne::DATA + 2) as u64), &[0x7f])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::DATA + 2] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--structures"])), structures);
+    for (os2, target) in [(false, "0000000000000390+8"), (true, "0000000000000300+10")] {
+        fs::write(&path, ne::with_resources(os2)).unwrap();
+        let inspected = text(invoke(&path, &["--structures"]));
+        assert!(inspected.contains("Resource type"));
+        assert!(inspected.contains(&format!("Target: FO {target}")));
+    }
+}

@@ -48,3 +48,82 @@ pub fn ne() -> Vec<u8> {
     bytes[DATA] = 0x42;
     bytes
 }
+
+pub fn with_loader() -> Vec<u8> {
+    let mut bytes = ne();
+    for (field, value) in [
+        (0x04, 0x80), // Entry table at 100h
+        (0x06, 0x20),
+        (0x1e, 2),
+        (0x20, 0x12),
+        (0x26, 0x60),  // Resident names at E0h
+        (0x28, 0x74),  // Module references at F4h
+        (0x2a, 0x78),  // Imported names at F8h
+        (0x2c, 0x350), // Nonresident names, absolute
+        (0x30, 2),
+    ] {
+        put16(&mut bytes, HEADER + field, value);
+    }
+    let entries = [
+        1, 1, 1, 4, 0, // Fixed #1 points to 0001:0004.
+        2, 0, // Unused entries #2 and #3.
+        2, 0xff, 1, 0xcd, 0x3f, 2, 2, 0, // Movable #4 points to 0002:0002.
+        1, 0xcd, 0x3f, 3, 0x28, 0, // Movable #5 points to allocation-only 0003:0028.
+        1, 0xfe, 1, 0x34, 0x12, // Constant #6 has no address.
+        1, 9, 1, 0, 0, // Fixed #7 names an invalid segment.
+        0,
+    ];
+    bytes[0x100..0x100 + entries.len()].copy_from_slice(&entries);
+    let resident = b"\x04DEMO\0\0\x05First\x01\0\x01G\x02\0\0";
+    bytes[0xe0..0xe0 + resident.len()].copy_from_slice(resident);
+    let nonresident = b"\x04Demo\0\0\x07Movable\x04\0\0";
+    bytes[0x350..0x350 + nonresident.len()].copy_from_slice(nonresident);
+    put16(&mut bytes, 0xf4, 1);
+    put16(&mut bytes, 0xf6, 5);
+    bytes[0xf8..0x100].copy_from_slice(b"\0\x03GDI\x02IO");
+    bytes
+}
+
+pub fn with_resources(os2: bool) -> Vec<u8> {
+    let mut bytes = with_loader();
+    bytes.copy_within(0xe0..0x120, 0x120);
+    bytes[0xe0..0x120].fill(0);
+    for field in [0x04, 0x26, 0x28, 0x2a] {
+        let at = HEADER + field;
+        let value = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        put16(&mut bytes, at, value + 0x40);
+    }
+    put16(&mut bytes, HEADER + 0x24, 0x60);
+    if os2 {
+        bytes[HEADER + 0x36] = 1;
+        bytes[0x156] = 1; // OS/2 uses a fixed entry in place of the Win16 constant.
+        put16(&mut bytes, 0x158, 0x0a);
+        put16(&mut bytes, HEADER + 0x34, 3);
+        for (index, value) in [5, 1, 5, 2, 5, 3].into_iter().enumerate() {
+            put16(&mut bytes, 0xe0 + index * 2, value);
+        }
+        return bytes;
+    }
+    for (at, value) in [
+        (0xe0, 2), // Both file offsets and lengths use 4-byte alignment units.
+        (0xe2, 0x800a),
+        (0xe4, 1),
+        (0xea, 0xe0),
+        (0xec, 1),
+        (0xee, 0x0030),
+        (0xf0, 0x8003),
+        (0xf6, 0x2c),
+        (0xf8, 1),
+        (0xfe, 0xe4),
+        (0x100, 2),
+        (0x102, 0x0040),
+        (0x104, 0x31),
+    ] {
+        put16(&mut bytes, at, value);
+    }
+    let names = b"\x04DATA\x05Named\0";
+    bytes[0x10c..0x10c + names.len()].copy_from_slice(names);
+    bytes[0x380..0x384].copy_from_slice(b"data");
+    bytes[0x390..0x398].copy_from_slice(b"resource");
+    bytes
+}

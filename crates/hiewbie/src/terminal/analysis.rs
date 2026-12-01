@@ -44,6 +44,7 @@ pub(super) enum AnalysisPage {
     PeDirectories,
     PeResources,
     PeResourceStrings,
+    NeSegments,
     LinearObjects,
     LinearImports,
     LinearExports,
@@ -66,6 +67,7 @@ impl AnalysisPage {
                 | Self::PeDirectories
                 | Self::PeResources
                 | Self::PeResourceStrings
+                | Self::NeSegments
                 | Self::LinearObjects
                 | Self::LinearImports
                 | Self::LinearExports
@@ -87,7 +89,7 @@ impl AnalysisPage {
                     matches!(row.kind, StructureKind::ResourceString { .. })
                         && !row.detail.is_empty()
                 }
-                Self::LinearObjects => row.kind == StructureKind::Segment,
+                Self::NeSegments | Self::LinearObjects => row.kind == StructureKind::Segment,
                 Self::LinearImports => row.kind == StructureKind::Import,
                 Self::LinearExports => {
                     matches!(row.kind, StructureKind::Name | StructureKind::EntryPoint)
@@ -207,7 +209,7 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 5] {
             "No file-backed NE header",
         ),
         ENTRY,
-        Binding::new(6, "SegTbl", AnalysisAction::Page(AnalysisPage::Structures))
+        Binding::new(6, "SegTbl", AnalysisAction::Page(AnalysisPage::NeSegments))
             .documented("Inspect the segment table"),
         header_jump(
             2,
@@ -444,6 +446,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
+            | AnalysisPage::NeSegments
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports => dialog.structure_rows(executable).count(),
@@ -1130,6 +1133,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
+            | AnalysisPage::NeSegments
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports

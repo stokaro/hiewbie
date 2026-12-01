@@ -1402,8 +1402,9 @@ This command catalog entry is a hiewbie addition.
 
 In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
 the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the
-table bytes directly. H opens exact header fields. Outside the dialog, F5
-Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
+table bytes directly. H opens exact header fields. T opens all loader
+records. Use Enter to follow a checked target and R to follow the exact
+source record. Outside the dialog, F5 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 

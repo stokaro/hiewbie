@@ -791,3 +791,41 @@ fn linear_object_jump_retains_selection_when_target_is_unbacked_or_stale() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(ui.message.contains("stale"));
 }
+
+#[test]
+fn ne_segment_shortcut_and_all_loader_records_keep_distinct_selection() {
+    let original = ne::with_loader();
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    assert!(screen(&mut ui, 110, 30).contains("4 records"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), (ne::SEGMENTS + 24) as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    for _ in 0..5 {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 110, 30).contains("Entry #4"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), (ne::DATA + 2) as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 110, 30).contains("ModuleRef #2 IO"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0xfd);
+    assert_eq!(bytes(&mut ui), original);
+    let resources = ne::with_resources(false);
+    let mut resource_ui = self::ui(&resources);
+    key(&mut resource_ui, KeyCode::F(8));
+    key(&mut resource_ui, KeyCode::Char('t'));
+    key(&mut resource_ui, KeyCode::End);
+    assert!(screen(&mut resource_ui, 110, 30).contains("Resource type"));
+    key(&mut resource_ui, KeyCode::Enter);
+    assert_eq!(resource_ui.editor.cursor().get(), 0x390);
+    assert_eq!(bytes(&mut resource_ui), resources);
+}
