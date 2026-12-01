@@ -448,8 +448,10 @@ use the same model. Coverage uses [generated fixtures](../tests/fixtures/netware
 and a [native terminal replay](evidence/native-netware.cast).
 
 Packed modules, other header versions and module types, auxiliary headers,
-autoload, symbols, imports, fixups and original HIEW dialog appearance remain
-open. This reader performs ordinary file inspection.
+autoload, symbols, imports, and fixups remain open. The registered Windows
+reference establishes the summary geometry and five navigation targets for
+the generated fixtures. Candidate dialog parity remains open.
+[Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
 
 ## TE and TE64
 
