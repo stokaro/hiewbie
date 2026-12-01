@@ -53,7 +53,8 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - In Hex edit, Tab switches between hex and printable ASCII entry. In Decode
   edit, Tab opens the assembler with the selected instruction. The terminal
   backend flushes changed cells with the final caret position and updates
-  caret visibility only when focus changes.
+  caret visibility only when focus changes. Quick F9 saves keep the editor
+  visible. After 300 ms, ongoing save progress appears over its last frame.
 - Ctrl+E/G/F/S/Z/Y provide edit/goto/search/save/undo/redo alternatives. Shift+F7
   and Ctrl+Enter repeat search; Ctrl+R is an alternative because legacy terminals
   often cannot distinguish Ctrl+Enter. Context is resolved before these aliases.

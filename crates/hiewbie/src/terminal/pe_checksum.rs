@@ -197,6 +197,7 @@ pub(super) fn calculate<S: ByteSource + Send>(
         },
         next_event,
         redraw,
+        None,
     )?;
     Ok(outcome.map(|()| proposal.expect("completed checksum scan returns a proposal")))
 }

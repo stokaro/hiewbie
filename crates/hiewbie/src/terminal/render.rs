@@ -15,8 +15,8 @@ use super::modal_keys::{self, Bar};
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
-    Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, Ui, escaped_text,
-    printable,
+    Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, SaveFeedback, Ui,
+    escaped_text, printable,
 };
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
@@ -35,23 +35,25 @@ pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 /// Redraw the write phase without reading from the active document.
 pub(super) fn render_finishing_write(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     write: FileWrite,
     phase: PublicationPhase,
 ) {
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_finishing_dialog(frame, area, write, phase);
 }
 
 pub(super) fn render_staging(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     progress: super::staging::Progress,
     canceled: bool,
 ) {
     use super::staging::Progress;
 
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     let (title, cancel_status) = match progress {
         Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
         Progress::Block(..) | Progress::Patch(..) => (" Export ", "Canceling export"),
@@ -105,6 +107,7 @@ pub(super) enum FilePreparation {
 
 pub(super) fn render_file_preparation(
     frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
     preparation: FilePreparation,
     canceled: bool,
 ) {
@@ -153,7 +156,7 @@ pub(super) fn render_file_preparation(
         [work, "Esc cancels"]
     };
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_write_notice(
         frame,
         area,
@@ -162,10 +165,23 @@ pub(super) fn render_file_preparation(
     );
 }
 
-pub(super) fn render_syncing_checkpoint(frame: &mut Frame<'_>, canceled: bool) {
+pub(super) fn render_syncing_checkpoint(
+    frame: &mut Frame<'_>,
+    feedback: Option<&SaveFeedback>,
+    canceled: bool,
+) {
     let area = frame.area();
-    frame.render_widget(Block::default().style(BYTE_BODY), area);
+    render_write_background(frame, feedback);
     render_checkpoint_sync_dialog(frame, area, canceled);
+}
+
+fn render_write_background(frame: &mut Frame<'_>, feedback: Option<&SaveFeedback>) {
+    let area = frame.area();
+    if let Some(feedback) = feedback.filter(|feedback| feedback.background.area == area) {
+        frame.buffer_mut().clone_from(&feedback.background);
+    } else {
+        frame.render_widget(Block::default().style(BYTE_BODY), area);
+    }
 }
 
 fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bool) {

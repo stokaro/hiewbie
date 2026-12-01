@@ -56,7 +56,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
@@ -70,6 +70,7 @@ use hiewbie_core::{
 };
 use ratatui::Terminal;
 use ratatui::backend::Backend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::startup::FileStartup;
@@ -170,6 +171,11 @@ fn redraw_after_worker_resume(
     Ok(())
 }
 
+struct SaveFeedback {
+    background: Buffer,
+    show_at: Instant,
+}
+
 fn run_session(
     start: Option<OpenedArgument<'_>>,
     read_only: bool,
@@ -229,6 +235,7 @@ fn run_session(
     let mut patch_export: Option<PatchExport> = None;
     let mut screen_destination: Option<(ScreenDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
+    let mut save_feedback: Option<SaveFeedback> = None;
     let mut deferred_keys = VecDeque::new();
     let mut scan_events = VecDeque::new();
     let mut scan_background = None;
@@ -243,7 +250,9 @@ fn run_session(
         }
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| render::render_syncing_checkpoint(frame, false))?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| render::render_syncing_checkpoint(frame, None, false))?;
+            }
             let document = ui.editor.document();
             let resumed = Cell::new(false);
             let result = save::prepare_with_events(
@@ -255,9 +264,12 @@ fn run_session(
                 |timeout| guard.poll_worker_event(timeout, &resumed),
                 |canceled| {
                     redraw_after_worker_resume(&mut terminal, &resumed)?;
-                    terminal.draw(|frame| render::render_syncing_checkpoint(frame, canceled))?;
+                    terminal.draw(|frame| {
+                        render::render_syncing_checkpoint(frame, save_feedback.as_ref(), canceled)
+                    })?;
                     Ok(())
                 },
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             redraw_after_worker_resume(&mut terminal, &resumed)?;
             ui.complete_checkpoint_sync(&mut save, result);
@@ -266,13 +278,16 @@ fn run_session(
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             ui.clear_held_modifiers();
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| {
-                render::render_finishing_write(
-                    frame,
-                    write,
-                    hiewbie::file::PublicationPhase::Preparing,
-                )
-            })?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| {
+                    render::render_finishing_write(
+                        frame,
+                        None,
+                        write,
+                        hiewbie::file::PublicationPhase::Preparing,
+                    )
+                })?;
+            }
             let document = ui.editor.document();
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
@@ -313,10 +328,13 @@ fn run_session(
                     if redraw_after_resume.replace(false) {
                         redraw_terminal(&mut terminal)?;
                     }
-                    terminal.draw(|frame| render::render_finishing_write(frame, write, phase))?;
+                    terminal.draw(|frame| {
+                        render::render_finishing_write(frame, save_feedback.as_ref(), write, phase)
+                    })?;
                     Ok(())
                 },
                 &mut deferred_keys,
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             if redraw_after_resume.replace(false) {
                 redraw_terminal(&mut terminal)?;
@@ -341,7 +359,9 @@ fn run_session(
 
             let initial = job.progress();
             guard.set_input_caret(false)?;
-            terminal.draw(|frame| render::render_staging(frame, initial, false))?;
+            if save_feedback.is_none() {
+                terminal.draw(|frame| render::render_staging(frame, None, initial, false))?;
+            }
             let resumed = Cell::new(false);
             let result = staging::with_events(
                 initial,
@@ -349,9 +369,12 @@ fn run_session(
                 |timeout| guard.poll_worker_event(timeout, &resumed),
                 |progress, canceled| {
                     redraw_after_worker_resume(&mut terminal, &resumed)?;
-                    terminal.draw(|frame| render::render_staging(frame, progress, canceled))?;
+                    terminal.draw(|frame| {
+                        render::render_staging(frame, save_feedback.as_ref(), progress, canceled)
+                    })?;
                     Ok(())
                 },
+                save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             redraw_after_worker_resume(&mut terminal, &resumed)?;
             ui.clear_dialog_pointer();
@@ -380,6 +403,7 @@ fn run_session(
                             &mut terminal,
                             &mut guard,
                             FilePreparation::ImportVerify,
+                            None,
                             || operation.prepare_apply(&ui.editor),
                         )?,
                         Err(error) => Err(error),
@@ -400,6 +424,7 @@ fn run_session(
             continue 'draw;
         }
         scan_background = None;
+        save_feedback = None;
         let input_caret = ui.has_input_caret();
         guard.set_input_caret(input_caret)?;
         if !input_caret && ui.screen_export.is_some() {
@@ -485,6 +510,12 @@ fn run_session(
                     }
                     _ => UiAction::Continue,
                 };
+                if matches!(action, UiAction::Save | UiAction::SaveDense(_)) {
+                    save_feedback = Some(SaveFeedback {
+                        background: completed.buffer.clone(),
+                        show_at: Instant::now() + Duration::from_millis(300),
+                    });
+                }
                 let snapshot = match action {
                     UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer)),
                     UiAction::CaptureEditorScreen => {
@@ -581,6 +612,7 @@ fn run_session(
                     &mut guard,
                     SaveDestination::Original,
                     false,
+                    save_feedback.as_ref(),
                 )?;
             }
             UiAction::SaveCopy(path) => {
@@ -591,11 +623,19 @@ fn run_session(
                     &mut guard,
                     SaveDestination::Copy(path),
                     false,
+                    None,
                 )?;
             }
             UiAction::SaveDense(destination) => {
                 ui.clear_held_modifiers();
-                save = prepare_save(&mut ui, &mut terminal, &mut guard, destination, true)?;
+                save = prepare_save(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    destination,
+                    true,
+                    save_feedback.as_ref(),
+                )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
             UiAction::ExportBlock(request) => {
@@ -603,6 +643,7 @@ fn run_session(
                     &mut terminal,
                     &mut guard,
                     FilePreparation::BlockExport,
+                    None,
                     || {
                         BlockExport::begin_with_format(
                             ui.editor.document(),
@@ -635,6 +676,7 @@ fn run_session(
                     &mut terminal,
                     &mut guard,
                     FilePreparation::ImportReview,
+                    None,
                     || {
                         BlockImport::prepare(
                             &ui.editor,
@@ -666,6 +708,7 @@ fn run_session(
                         &mut terminal,
                         &mut guard,
                         FilePreparation::ImportStart,
+                        None,
                         || operation.start(&import_budget),
                     )?;
                     match prepared {
@@ -696,6 +739,7 @@ fn run_session(
                         &mut terminal,
                         &mut guard,
                         FilePreparation::PatchExport,
+                        None,
                         || {
                             PatchExport::begin(
                                 ui.editor.document(),
@@ -740,6 +784,7 @@ fn run_session(
                             &mut terminal,
                             &mut guard,
                             FilePreparation::ScreenExport,
+                            None,
                             || prompt.prepare_destination(ui.editor.document().source()),
                         )?,
                     };
@@ -771,19 +816,25 @@ fn prepare_file<T: Send>(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     preparation: FilePreparation,
+    feedback: Option<&SaveFeedback>,
     work: impl FnOnce() -> Result<T, SaveError> + Send,
 ) -> io::Result<Result<T, SaveError>> {
     guard.set_input_caret(false)?;
-    terminal.draw(|frame| render::render_file_preparation(frame, preparation, false))?;
+    if feedback.is_none() {
+        terminal.draw(|frame| render::render_file_preparation(frame, None, preparation, false))?;
+    }
     let resumed = Cell::new(false);
     let result = save::prepare_with_events(
         work,
         |timeout| guard.poll_worker_event(timeout, &resumed),
         |canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;
-            terminal.draw(|frame| render::render_file_preparation(frame, preparation, canceled))?;
+            terminal.draw(|frame| {
+                render::render_file_preparation(frame, feedback, preparation, canceled)
+            })?;
             Ok(())
         },
+        feedback.map(|feedback| feedback.show_at),
     )?;
     redraw_after_worker_resume(terminal, &resumed)?;
     Ok(result)
@@ -795,9 +846,10 @@ fn prepare_save(
     guard: &mut TerminalGuard,
     destination: SaveDestination,
     allow_dense: bool,
+    feedback: Option<&SaveFeedback>,
 ) -> io::Result<Option<SaveJob>> {
     let document = ui.editor.document();
-    let result = prepare_file(terminal, guard, FilePreparation::Save, || {
+    let result = prepare_file(terminal, guard, FilePreparation::Save, feedback, || {
         destination.prepare(document, allow_dense)
     })?;
     Ok(ui.complete_save_preparation(destination, result))

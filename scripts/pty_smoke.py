@@ -1402,21 +1402,19 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
 
     with PtySession(binary, path, "cancel save staging and retain the edit") as session:
         session.send(F4 + F2 + F3 + b"58", "Enter Hex overwrite and replace the first byte")
-        before = len(session.output)
-        # The progress dialog draws before staging begins. Poll for that frame
-        # without the ordinary post-action quiet period.
+        # Wait for the private stage to contain bytes before sending Escape.
         if os.write(session.master, F9) != len(F9):
             session.fail("incomplete F9 write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
         while time.monotonic() < deadline:
-            if session.output.find(b"Syncing", before) >= 0 and any(
+            if any(
                 (metadata := file_stat(stage)) is not None and metadata.st_size >= 2
                 for stage in directory.glob(".hiewbie-save-*")
             ):
                 break
             session.read_available(0.025)
         else:
-            session.fail("save did not report checkpoint sync and then write staging data")
+            session.fail("save did not write staging data")
         cancel_started = time.monotonic()
         session.send(ESC, "Cancel an active save", expect_output=b"Save canceled")
         cancel_elapsed = time.monotonic() - cancel_started
@@ -2784,7 +2782,14 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 if b"\x1b[?25h" in delta or b"\x1b[?25l" in delta:
                     session.fail("editing one nibble reset the active caret's visibility")
                 session.expect_file(original)
+                before = len(session.output)
                 session.send(F9, "Save without typing the other digit", commit_path=path)
+                saved = session.output[before:]
+                if any(marker in saved for marker in (
+                    b"Checking the save path", b"recovery checkpoint", b"Finishing file replacement",
+                    b"Published replacement", b"\x1b[2J",
+                )) or len(saved) > 1024:
+                    session.fail(f"fast F9 save repainted the editor: {bytes(saved[:512])!r}")
                 session.expect_file((b"\x92" if low else b"\x53") + original[1:])
                 session.send(F10, "Exit from view", expect_exit=True)
                 session.finish()
@@ -4102,7 +4107,7 @@ def symbols_edit_save(binary: Path, directory: Path, *, record: bool) -> list[li
         expected[0x200] = 0xCC
         session.expect_file(bytes(expected))
         session.send(F8 + F9 + DOWN, "Select forwarded export, which has no local target")
-        session.send(b"\r", "Enter refuses the unresolved destination and keeps the dialog")
+        session.send(b"\r", "Enter leaves the unresolved destination selected", require_output=False)
         session.send(b"r", "R: follow its export address-table record at file 444")
         session.send(F3 + b"91", "Change only the forwarded export record's first byte")
         session.send(F9, "F9: save ordinary metadata bytes without rebuilding", commit_path=path)

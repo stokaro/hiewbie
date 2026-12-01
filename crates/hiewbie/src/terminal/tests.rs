@@ -575,6 +575,7 @@ fn stage_save(ui: &mut Ui<FileSource>, save: &mut Option<hiewbie::file::SaveJob>
         || job.step(&mut ui.editor),
         |_| Ok(None),
         |_, _| Ok(()),
+        None,
     )
     .unwrap();
     ui.complete_save_staging(save, result);
@@ -662,7 +663,9 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         |phase| {
             let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
+                .draw(|frame| {
+                    render::render_finishing_write(frame, None, FileWrite::Replace, phase)
+                })
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -690,6 +693,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
             Ok(())
         },
         &mut deferred,
+        None,
     )
     .unwrap();
     assert_eq!(displayed.first(), Some(&PublicationPhase::Preparing));
@@ -749,7 +753,9 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
         |phase| {
             let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_finishing_write(frame, FileWrite::Replace, phase))
+                .draw(|frame| {
+                    render::render_finishing_write(frame, None, FileWrite::Replace, phase)
+                })
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -763,6 +769,7 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
             Ok(())
         },
         &mut deferred,
+        None,
     )
     .unwrap();
     assert!(matches!(result, Err(SaveError::Canceled)));
@@ -829,7 +836,7 @@ fn escape_during_save_preparation_discards_the_result_of_pending_io() {
             let mut terminal = Terminal::new(TestBackend::new(66, 18)).unwrap();
             terminal
                 .draw(|frame| {
-                    render::render_file_preparation(frame, FilePreparation::Save, canceled)
+                    render::render_file_preparation(frame, None, FilePreparation::Save, canceled)
                 })
                 .unwrap();
             let cells: String = terminal
@@ -847,6 +854,7 @@ fn escape_during_save_preparation_discards_the_result_of_pending_io() {
             frames.push(canceled);
             Ok(())
         },
+        None,
     )
     .unwrap();
 
@@ -938,7 +946,7 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
             assert_eq!(std::fs::read(&path).unwrap(), original);
             let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_staging(frame, progress, canceled))
+                .draw(|frame| render::render_staging(frame, None, progress, canceled))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -955,6 +963,7 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
             frames.push(canceled);
             Ok(())
         },
+        None,
     )
     .unwrap();
     assert!(matches!(result, Err(SaveError::Canceled)));
@@ -1012,6 +1021,7 @@ fn escape_after_import_stages_all_bytes_prevents_applying_the_snapshot() {
             Ok(None)
         },
         |_, _| Ok(()),
+        None,
     )
     .unwrap();
     assert!(matches!(result, Err(SaveError::Canceled)));
@@ -1080,7 +1090,7 @@ fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
         |canceled| {
             let mut terminal = Terminal::new(TestBackend::new(62, 14)).unwrap();
             terminal
-                .draw(|frame| render::render_syncing_checkpoint(frame, canceled))
+                .draw(|frame| render::render_syncing_checkpoint(frame, None, canceled))
                 .unwrap();
             let text: String = terminal
                 .backend()
@@ -1097,6 +1107,7 @@ fn cancel_during_checkpoint_sync_redraws_joins_and_retains_the_current_edit() {
             redraws.push(canceled);
             Ok(())
         },
+        None,
     )
     .unwrap();
     assert_eq!(redraws, [false, true, true]);
@@ -1152,6 +1163,7 @@ fn terminal_io_failure_joins_the_finishing_save() {
         },
         |_| unreachable!("no resize arrived"),
         &mut deferred,
+        None,
     )
     .err()
     .unwrap();
