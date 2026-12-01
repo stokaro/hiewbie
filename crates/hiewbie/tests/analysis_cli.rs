@@ -389,18 +389,18 @@ fn arm64_big_endian_elf_disassembly_uses_little_endian_code_and_checked_addresse
 }
 
 #[test]
-fn arm64_macho_and_explicit_raw_mode_share_scalable_vector_decoding() {
+fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
+    // LLVM MC 23.1.6. SVE, SVE2, signed widening, and a narrowing store.
+    let code = [0x2598_e3e0_u32, 0x0421_3840, 0xa51e_43ff, 0xe57e_43ff]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>();
     let temporary = tempfile::tempdir().unwrap();
     let path = temporary.path().join("generated-arm64.macho");
     let mut image = macho(0x0100_000c);
-    image[0x100..0x108].copy_from_slice(&[0xe0, 0xe3, 0x98, 0x25, 0x40, 0x38, 0x21, 0x04]);
+    image[0x100..0x100 + code.len()].copy_from_slice(&code);
     fs::write(&path, image).unwrap();
     let mapped = text(&invoke(&path, &["--disassemble", "--entry"]));
-    assert!(mapped.contains("E0E39825  ptrue p0.s"), "{mapped}");
-    assert!(
-        mapped.contains("40382104  eor3 z0.d, z0.d, z1.d, z2.d"),
-        "{mapped}"
-    );
     let raw = text(&invoke(
         &path,
         &[
@@ -412,11 +412,22 @@ fn arm64_macho_and_explicit_raw_mode_share_scalable_vector_decoding() {
             "100",
         ],
     ));
-    assert!(raw.contains("E0E39825  ptrue p0.s"), "{raw}");
-    assert!(
-        raw.contains("40382104  eor3 z0.d, z0.d, z1.d, z2.d"),
-        "{raw}"
-    );
+    let elf_path = temporary.path().join("generated-arm64-be.elf");
+    let mut elf = aarch64_images::arm64_elf(true);
+    let at = aarch64_images::ARM64_CODE_OFFSET as usize;
+    elf[at..at + code.len()].copy_from_slice(&code);
+    fs::write(&elf_path, elf).unwrap();
+    let big_endian = text(&invoke(&elf_path, &["--disassemble", "--entry"]));
+    for report in [mapped, raw, big_endian] {
+        for expected in [
+            "E0E39825  ptrue p0.s",
+            "40382104  eor3 z0.d, z0.d, z1.d, z2.d",
+            "FF431EA5  ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]",
+            "FF437EE5  st1w { z31.d }, p0, [sp, x30, lsl #2]",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
+    }
 }
 
 #[test]

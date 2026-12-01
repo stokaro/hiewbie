@@ -9,6 +9,8 @@ mod formats;
 mod search;
 mod source;
 
+#[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
+mod aarch64_decode_conformance;
 #[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
 mod x86_decode_conformance;
 
@@ -69,6 +71,8 @@ pub fn replay(target: Target) -> usize {
         x86_decode_conformance::check_portable_corpus()
             + x86_decode_conformance::check_legacy_mode_diagnostics()
             + x86_decode_conformance::check_branch_widths()
+            + aarch64_decode_conformance::check_versioned_corpus()
+            + aarch64_decode_conformance::check_pc_relative_corpus()
     } else {
         0
     };

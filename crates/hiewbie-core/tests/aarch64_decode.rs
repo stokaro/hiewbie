@@ -1,0 +1,12 @@
+#[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
+mod conformance;
+
+#[test]
+fn aarch64_versioned_baseline_and_extension_vectors() {
+    assert!(conformance::check_versioned_corpus() > 0);
+}
+
+#[test]
+fn aarch64_branch_and_pc_relative_data_use_checked_architectural_addresses() {
+    assert!(conformance::check_pc_relative_corpus() > 0);
+}

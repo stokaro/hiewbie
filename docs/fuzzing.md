@@ -209,6 +209,9 @@ The decoder target includes the native test suite's known-answer checks for
 the portable x86 corpus. Both runtimes check exact bytes, lengths, mnemonic
 and operand text, truncated and mode-invalid status, and wrapped branch
 destinations. [x86 decode corpus](x86-decode-coverage.md)
+It also checks the AArch64 baseline, extension text, contiguous SVE memory
+families, and PC-relative destinations against the same fixtures.
+[AArch64 decode corpus](aarch64-decode-coverage.md)
 
 The small adapter exports an integer-only entry point and does not import host
 functions. It executes the same source-generated seeds and deterministic

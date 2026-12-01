@@ -44,7 +44,7 @@ and architecture-revision filtering remain separate work.
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
 | Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and same-size contiguous LD1/ST1 with scalar base and signed vector-length immediate | Indexed fused operations, widening loads, gather/scatter, and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and single-vector contiguous scalar-address loads and stores across all SVE element widths | Gather/scatter, multi-vector memory, replicated loads, indexed fused operations, and other forms remain open |
 | SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
 
@@ -53,6 +53,30 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## SVE contiguous scalar-address memory
+
+`LD1` and `ST1` support a scalar base or SP, a signed vector-length
+immediate, and a scalar index scaled by the memory element width. Loads
+include zero-extension and sign-extension to wider lanes. Stores accept
+wider lanes and write the selected narrow memory element width. `LDFF1`
+uses a scalar index or a base-only address, `LDNF1` uses a vector-length
+immediate, and `LDNT1` and `STNT1` support both scalar address forms with
+matching lane and memory widths. Address operands are register-dependent.
+[Arm scalar-index LD1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2788) ·
+[Arm scalar-index LDFF1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2982) ·
+[Arm scalar-index STNT1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3747)
+
+The [contiguous memory fixture](../tests/fixtures/aarch64-sve-contiguous.tsv)
+has 116 positive encodings, including SP, high registers, signed-immediate
+endpoints, and the base-only first-fault alias. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve -show-encoding`.
+Six reserved neighbors were checked with LLVM objdump. A separate
+comparison swept all 4,096 opcode-group, dtype, and index combinations
+with SP, Z31, and P7 held fixed. The 2,366 single-vector transfers in
+scope matched LLVM 23.1.6. Native tests and Node WASM replay run the
+fixture with the earlier decoder and PC-relative corpora, including
+byte preservation on truncation.
 
 ## Reproduce the corpus
 
