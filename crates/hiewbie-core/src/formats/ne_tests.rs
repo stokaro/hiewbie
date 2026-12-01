@@ -465,3 +465,288 @@ fn ne_resource_errors_keep_raw_records_and_other_directories() {
     assert!(image.notes[0].contains("target OS 4 are unsupported"));
     assert_eq!(image.records.len(), 4);
 }
+
+#[test]
+fn ne_fixups_expose_raw_records_separate_sites_and_checked_targets() {
+    let bytes = fixtures::with_fixups();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert!(image.notes.is_empty(), "{:?}", image.notes);
+    assert_eq!(
+        image
+            .records
+            .iter()
+            .filter(|row| row.name == "ImportedName Foreign")
+            .count(),
+        1
+    );
+    let cases = [
+        (
+            "Segment 1 fixups",
+            range(0x220, 2),
+            Some(range(0x222, 72)),
+            "9 relocation record(s)",
+            true,
+        ),
+        (
+            "NE.Fixup[1:1]",
+            range(0x222, 8),
+            Some(range(DATA + 4, 1)),
+            "chain, 2 source site(s)",
+            true,
+        ),
+        (
+            "NE.Fixup[1:1].Source[1]",
+            range(CODE + 8, 2),
+            Some(range(DATA + 4, 1)),
+            "stored chain link",
+            true,
+        ),
+        (
+            "NE.Fixup[1:1].Source[2]",
+            range(CODE + 0x10, 2),
+            Some(range(DATA + 4, 1)),
+            "stored chain link",
+            true,
+        ),
+        (
+            "NE.Fixup[1:2]",
+            range(0x22a, 8),
+            Some(range(DATA + 2, 1)),
+            "entry #4, movable 0002:0002",
+            true,
+        ),
+        (
+            "NE.Fixup[1:2].Source[1]",
+            range(CODE + 0x14, 4),
+            Some(range(DATA + 2, 1)),
+            "stored addend",
+            true,
+        ),
+        (
+            "NE.Fixup[1:3]",
+            range(0x232, 8),
+            None,
+            "external IO.#7, unresolved",
+            true,
+        ),
+        (
+            "NE.Fixup[1:3].Source[1]",
+            range(CODE + 0x1e, 2),
+            None,
+            "selector",
+            true,
+        ),
+        (
+            "NE.Fixup[1:4].Source[1]",
+            range(CODE + 0x18, 4),
+            None,
+            "external GDI.Foreign, unresolved",
+            true,
+        ),
+        (
+            "ImportedName Foreign",
+            range(0x100, 8),
+            None,
+            "external destination unresolved",
+            true,
+        ),
+        (
+            "NE.Fixup[1:5].Source[1]",
+            range(CODE, 4),
+            None,
+            "allocation only",
+            true,
+        ),
+        (
+            "NE.Fixup[1:6].Source[1]",
+            range(CODE + 0x0a, 6),
+            Some(range(CODE + 0x0a, 1)),
+            "far pointer 16:32",
+            true,
+        ),
+        (
+            "NE.Fixup[1:7].Source[1]",
+            range(CODE + 0x1c, 1),
+            None,
+            "low byte",
+            true,
+        ),
+        (
+            "NE.Fixup[1:8]",
+            range(0x25a, 8),
+            None,
+            "operating-system-specific fixup",
+            false,
+        ),
+        (
+            "NE.Fixup[1:9]",
+            range(0x262, 8),
+            None,
+            "unsupported source type 7F",
+            false,
+        ),
+    ];
+    for (name, record, target, detail, interpreted) in cases {
+        let image = editor.executable().unwrap();
+        let (index, row) = image
+            .records
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.name == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert_eq!((row.record, row.target), (record, target), "{name}");
+        assert_eq!(
+            row.status == StructureStatus::Interpreted,
+            interpreted,
+            "{name}"
+        );
+        assert!(row.detail.contains(detail), "{name}: {}", row.detail);
+        let selection = image.structure_ref(index).unwrap();
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), record.offset);
+        let result = editor.dispatch(Command::GotoStructure(selection));
+        if let Some(target) = target {
+            result.unwrap();
+            assert_eq!(editor.cursor(), target.offset);
+        } else {
+            assert!(result.is_err());
+            assert_eq!(editor.cursor(), record.offset);
+        }
+    }
+    assert!(!editor.document().is_dirty());
+    let image = editor.executable().unwrap();
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == "NE.Fixup[1:1]")
+        .unwrap();
+    let selection = image.structure_ref(index).unwrap();
+    editor.dispatch(Command::Goto(offset(CODE + 8))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(8)).unwrap();
+    assert!(
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .is_err()
+    );
+    let mut edited = vec![0; bytes.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut edited)
+        .unwrap();
+    let mut expected = bytes;
+    expected[CODE + 8] = 8;
+    assert_eq!(edited, expected);
+}
+
+#[test]
+fn ne_malformed_fixup_chains_keep_exact_raw_records_and_other_targets() {
+    for (at, value, reason) in [
+        (CODE + 0x10, 8, "cycle in NE fixup source chain"),
+        (CODE + 8, 9, "overlapping NE fixup source sites"),
+        (CODE + 8, 0x1f, "NE record exceeds its table"),
+        (0x224, 0xffff, "NE fixup chain has no source site"),
+        (0x226, 0x1002, "nonzero reserved byte"),
+    ] {
+        let mut bytes = fixtures::with_fixups();
+        put16(&mut bytes, at, value);
+        let image = inspect_bytes(bytes);
+        let row = image
+            .records
+            .iter()
+            .find(|row| row.name == "NE.Fixup[1:1]")
+            .unwrap();
+        assert_eq!(
+            (row.record, row.target, row.status),
+            (range(0x222, 8), None, StructureStatus::Unsupported)
+        );
+        assert!(row.detail.contains(reason), "{}", row.detail);
+        assert!(
+            !image
+                .records
+                .iter()
+                .any(|row| row.name.starts_with("NE.Fixup[1:1].Source"))
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name == "NE.Fixup[1:2]" && row.target.is_some())
+        );
+        assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+    }
+    let mut bytes = fixtures::with_fixups();
+    put16(&mut bytes, 0x220, 0x1c);
+    let image = inspect_bytes(bytes);
+    assert!(image.notes.iter().any(|note| note.contains("NE fixups")));
+    let count = image
+        .records
+        .iter()
+        .find(|row| row.name == "Segment 1 fixups")
+        .unwrap();
+    assert_eq!(
+        (count.record, count.target, count.status),
+        (range(0x220, 2), None, StructureStatus::Unsupported)
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("NE.Fixup"))
+    );
+    assert!(
+        image
+            .records
+            .iter()
+            .any(|row| row.name == "ModuleRef #1 GDI")
+    );
+}
+
+#[test]
+fn ne_chain_work_budget_applies_before_retaining_any_partial_sources() {
+    let mut bytes = fixtures::with_fixups();
+    const STORED: usize = 0x2400;
+    let table = CODE + STORED;
+    bytes.resize(table + 10, 0);
+    put16(&mut bytes, HEADER + 0x1c, 1);
+    put16(&mut bytes, HEADER + 0x20, 0);
+    put16(&mut bytes, SEGMENTS + 2, STORED as u16);
+    for index in 0..=MAX_FORMAT_ENTRIES {
+        let next = if index == MAX_FORMAT_ENTRIES {
+            0xffff
+        } else {
+            (index as u16 + 1) * 2
+        };
+        put16(&mut bytes, CODE + index * 2, next);
+    }
+    for (index, value) in [1, 5, 0, 1, 4].into_iter().enumerate() {
+        put16(&mut bytes, table + index * 2, value);
+    }
+    let image = inspect_bytes(bytes);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("NE fixup chain steps"))
+    );
+    let row = image
+        .records
+        .iter()
+        .find(|row| row.name == "NE.Fixup[1:1]")
+        .unwrap();
+    assert_eq!(
+        (row.record, row.target, row.status),
+        (range(table + 2, 8), None, StructureStatus::Unsupported)
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.contains(".Source["))
+    );
+    assert!(image.va_to_file(address(1, 0)).is_ok());
+}

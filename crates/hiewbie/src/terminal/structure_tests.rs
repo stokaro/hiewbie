@@ -829,3 +829,41 @@ fn ne_segment_shortcut_and_all_loader_records_keep_distinct_selection() {
     assert_eq!(resource_ui.editor.cursor().get(), 0x390);
     assert_eq!(bytes(&mut resource_ui), resources);
 }
+
+#[test]
+fn ne_fixup_navigation_separates_local_targets_from_external_source_sites() {
+    let original = ne::with_fixups();
+    let mut ui = ui(&original);
+    for (name, action, expected) in [
+        ("NE.Fixup[1:1]", KeyCode::Enter, ne::DATA + 4),
+        (
+            "NE.Fixup[1:4].Source[1]",
+            KeyCode::Char('r'),
+            ne::CODE + 0x18,
+        ),
+        ("ImportedName Foreign", KeyCode::Char('r'), 0x100),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let selected = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        for _ in 0..selected {
+            key(&mut ui, KeyCode::Down);
+        }
+        assert!(screen(&mut ui, 110, 30).contains(name));
+        if name.starts_with("NE.Fixup[1:4]") {
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.message.contains("no file-backed target"));
+            assert_eq!(ui.editor.cursor().get(), (ne::DATA + 4) as u64);
+        }
+        key(&mut ui, action);
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
+    assert_eq!(bytes(&mut ui), original);
+}

@@ -595,3 +595,33 @@ fn ne_cli_lists_loader_records_and_save_only_edits_requested_byte() {
         assert!(inspected.contains(&format!("Target: FO {target}")));
     }
 }
+
+#[test]
+fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ne-fixups.exe");
+    let mut original = ne::with_fixups();
+    fs::write(&path, &original).unwrap();
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "Record: FO 0000000000000222+8",
+        "Record: FO 0000000000000210+2",
+        "Target: FO 0000000000000304+1",
+        "external GDI.Foreign, unresolved",
+        "ImportedName Foreign",
+        "Record: FO 0000000000000100+8",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new((ne::CODE + 8) as u64), &[8])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::CODE + 8] = 8;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("cycle in NE fixup source chain"));
+    assert!(!structures.contains("NE.Fixup[1:1].Source"));
+    assert!(structures.contains("Record: FO 0000000000000222+8"));
+}

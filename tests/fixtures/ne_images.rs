@@ -127,3 +127,32 @@ pub fn with_resources(os2: bool) -> Vec<u8> {
     bytes[0x390..0x398].copy_from_slice(b"resource");
     bytes
 }
+
+pub fn with_fixups() -> Vec<u8> {
+    let mut bytes = with_loader();
+    bytes.copy_within(0x100..0x120, 0x120);
+    put16(&mut bytes, HEADER + 4, 0xa0);
+    bytes[0x100..0x108].copy_from_slice(b"\x07Foreign");
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, CODE + 8, 0x10);
+    put16(&mut bytes, CODE + 0x10, 0xffff);
+    put16(&mut bytes, CODE + 0x18, 0xffff);
+    let records = [
+        [0x0005, 0x08, 2, 4],    // Chained offset16, local segment.
+        [0x0403, 0x14, 0xff, 4], // Additive far pointer, movable entry ordinal.
+        [0x0502, 0x1e, 2, 7],    // Additive selector, imported procedure ordinal.
+        [0x0203, 0x18, 1, 8],    // Chained far pointer, imported procedure name.
+        [0x040d, 0x00, 3, 0x20], // Additive offset32, allocation-only target.
+        [0x040b, 0x0a, 1, 0x0a], // Additive far pointer 16:32, fixed entry.
+        [0x0600, 0x1c, 1, 8],    // Additive low byte, same imported name.
+        [0x0305, 0x00, 0, 0],    // Operating-system-specific fixup.
+        [0x007f, 0x00, 1, 4],    // Unknown source encoding.
+    ];
+    put16(&mut bytes, CODE + 0x20, records.len() as u16);
+    for (index, record) in records.into_iter().enumerate() {
+        for (field, value) in record.into_iter().enumerate() {
+            put16(&mut bytes, CODE + 0x22 + index * 8 + field * 2, value);
+        }
+    }
+    bytes
+}

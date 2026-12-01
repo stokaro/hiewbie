@@ -161,16 +161,17 @@ pub(super) fn parse<S: ByteSource>(
     }
 
     let metadata_end = segment_table.map_or(offset + HEADER_SIZE as u64, |range| table + range.len);
+    let mut segment_flags = Vec::with_capacity(count);
     for index in 0..count {
         let at = table + (index * SEGMENT_SIZE) as u64;
-        parse_segment(
+        segment_flags.push(parse_segment(
             reader,
             &mut result,
             at,
             index as u16 + 1,
             shift,
             metadata_end,
-        )?;
+        )?);
     }
     let mut ranges = result
         .regions
@@ -184,7 +185,14 @@ pub(super) fn parse<S: ByteSource>(
             return Err(reader.invalid("NE file-backed segments overlap", pair[1].offset.get()));
         }
     }
-    tables::inspect(reader, &mut result, &bytes, offset, metadata_end)?;
+    tables::inspect(
+        reader,
+        &mut result,
+        &bytes,
+        offset,
+        metadata_end,
+        &segment_flags,
+    )?;
     Ok(result)
 }
 
@@ -195,7 +203,7 @@ fn parse_segment<S: ByteSource>(
     ordinal: u16,
     shift: u16,
     metadata_end: u64,
-) -> Result<(), FormatError> {
+) -> Result<u16, FormatError> {
     let bytes = reader.read::<SEGMENT_SIZE>(at)?;
     let sector = u16_at(&bytes, 0, Endian::Little);
     let stored = segment_len(u16_at(&bytes, 2, Endian::Little));
@@ -249,7 +257,8 @@ fn parse_segment<S: ByteSource>(
             "{}; {backing}; sector {sector:04X}, length {stored:X}, flags {flags:04X}, minimum allocation {allocation:X}",
             if executable { "code" } else { "data" },
         ),
-    })
+    })?;
+    Ok(flags)
 }
 
 fn address(segment: u16, offset: u16) -> Option<NeAddress> {

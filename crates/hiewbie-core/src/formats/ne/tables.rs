@@ -7,6 +7,7 @@ use crate::formats::{
     StructureRecord, StructureStatus, name, u16_at, u32_at,
 };
 
+mod fixups;
 mod resources;
 
 fn word(bytes: &[u8], at: usize) -> u16 {
@@ -95,6 +96,7 @@ pub(super) fn inspect(
     header: &[u8],
     base: u64,
     metadata_end: u64,
+    segment_flags: &[u16],
 ) -> Result<(), FormatError> {
     let target_os = header[0x36];
     if !matches!(target_os, 1 | 2) {
@@ -147,16 +149,21 @@ pub(super) fn inspect(
             .and_then(|table| export_names(reader, image, table, &entries, "ResidentName"));
         report_table(reader, image, "resident names", result)?;
     }
+    let mut nonresident_names = None;
     if nonresident_size != 0 {
-        let result = nonresident_table(reader, image, &layout, nonresident_size)
-            .and_then(|table| export_names(reader, image, table, &entries, "NonresidentName"));
+        let result =
+            nonresident_table(reader, image, &layout, nonresident_size).and_then(|table| {
+                nonresident_names = Some(table);
+                export_names(reader, image, table, &entries, "NonresidentName")
+            });
         report_table(reader, image, "nonresident names", result)?;
     }
     let module_count = usize::from(word(header, 0x1e));
+    let mut modules = Vec::new();
     if module_count != 0 {
         let result = layout.table(reader, MODULE).and_then(|table| {
             let imports = layout.table(reader, IMPORT)?;
-            module_references(reader, image, table, imports, module_count)
+            module_references(reader, image, table, imports, module_count, &mut modules)
         });
         report_table(reader, image, "module references", result)?;
     }
@@ -187,7 +194,17 @@ pub(super) fn inspect(
     } else {
         Ok(())
     };
-    report_table(reader, image, "resources", resources)
+    report_table(reader, image, "resources", resources)?;
+    let result = fixups::inspect(
+        reader,
+        image,
+        &entries,
+        &modules,
+        segment_flags,
+        layout.table(reader, IMPORT).ok(),
+        nonresident_names,
+    );
+    report_table(reader, image, "fixups", result)
 }
 
 fn report_table(
@@ -407,18 +424,14 @@ fn module_references(
     table: Table,
     imports: Table,
     count: usize,
+    modules: &mut Vec<String>,
 ) -> Result<(), FormatError> {
     reader.table(table.start, count, 2)?;
     table.range(reader, table.start, (count * 2) as u64)?;
     for index in 0..count {
         let at = table.start + (index * 2) as u64;
         let offset = u16::from_le_bytes(table.read(reader, at)?);
-        let start = imports.start + u64::from(offset);
-        let [len] = imports.read::<1>(reader, start)?;
-        if len == 0 {
-            return Err(reader.invalid("NE module reference has an empty name", start));
-        }
-        let name = imports.name(reader, start + 1, len)?;
+        let (name, target) = imported_name(reader, imports, offset)?;
         let ordinal = index + 1;
         reader.record(
             image,
@@ -426,11 +439,26 @@ fn module_references(
                 name: format!("ModuleRef #{ordinal} {name}"),
                 kind: StructureKind::Import,
                 record: table.range(reader, at, 2)?,
-                target: Some(imports.range(reader, start, u64::from(len) + 1)?),
+                target: Some(target),
                 status: StructureStatus::Interpreted,
                 detail: format!("imported name table offset {offset:04X}"),
             },
         )?;
+        modules.push(name);
     }
     Ok(())
+}
+
+fn imported_name(
+    reader: &mut Reader<'_, impl ByteSource>,
+    imports: Table,
+    offset: u16,
+) -> Result<(String, FileRange), FormatError> {
+    let start = imports.start + u64::from(offset);
+    let [len] = imports.read::<1>(reader, start)?;
+    if len == 0 {
+        return Err(reader.invalid("NE imported name is empty", start));
+    }
+    let record = imports.range(reader, start, u64::from(len) + 1)?;
+    Ok((imports.name(reader, start + 1, len)?, record))
 }

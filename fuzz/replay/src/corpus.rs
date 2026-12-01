@@ -217,6 +217,7 @@ pub fn seeds() -> Vec<Seed> {
         ("ne-loader-entries-and-names", ne_fixture::with_loader()),
         ("ne-windows-resources", ne_fixture::with_resources(false)),
         ("ne-os2-resources", ne_fixture::with_resources(true)),
+        ("ne-relocations", ne_fixture::with_fixups()),
         ("netware-nlm", netware_fixture::netware(0)),
         ("netware-lan", netware_fixture::netware(1)),
         ("netware-dsk", netware_fixture::netware(2)),
