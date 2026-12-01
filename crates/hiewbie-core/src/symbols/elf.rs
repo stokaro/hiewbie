@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     ArmMapping, ArmMappingKind, BinaryFormat, Endian, Executable, FormatError,
     MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
-    VirtualAddress, u16_at, u32_at, u64_at,
+    VirtualAddress, merged_spans, u16_at, u32_at, u64_at,
 };
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
@@ -317,7 +317,32 @@ pub(super) fn relocation_references<S: ByteSource>(
         Some(DynamicMetadata::Unavailable) => return Ok((Vec::new(), true)),
         None => return Ok((Vec::new(), false)),
     };
-    let compressed = merged_spans(
+    dynamic::relocation_references(reader, image, table, &relocation_compressed_spans(image))
+}
+
+pub(super) fn branch_pointer<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    slot: VirtualAddress,
+    width: usize,
+) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+    let Some(DynamicMetadata::Table(table)) = &image.elf_dynamic else {
+        return Err(FormatError::Unsupported(
+            "ELF dynamic relocation metadata is unavailable",
+        ));
+    };
+    dynamic::branch_pointer(
+        reader,
+        image,
+        table,
+        &relocation_compressed_spans(image),
+        slot,
+        width,
+    )
+}
+
+fn relocation_compressed_spans(image: &Executable) -> Vec<(u64, u64)> {
+    merged_spans(
         image
             .compressed_sections()
             .iter()
@@ -336,8 +361,7 @@ pub(super) fn relocation_references<S: ByteSource>(
                 Some((start, end))
             })
             .collect(),
-    );
-    dynamic::relocation_references(reader, image, table, &compressed)
+    )
 }
 
 // GNU .zdebug markers live in the section name table. Unavailable section
@@ -380,19 +404,6 @@ fn compressed_spans<S: ByteSource>(
         }
     }
     Ok(merged_spans(compressed))
-}
-
-fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    spans.sort_unstable();
-    let mut merged: Vec<(u64, u64)> = Vec::new();
-    for (start, end) in spans {
-        if let Some(last) = merged.last_mut().filter(|last| start <= last.1) {
-            last.1 = last.1.max(end);
-        } else if start < end {
-            merged.push((start, end));
-        }
-    }
-    merged
 }
 
 fn read_sections<S: ByteSource>(

@@ -20,6 +20,8 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
+        .chain(include_str!("aarch64-ordered-memory.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-structures.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -44,6 +46,8 @@ pub fn check_versioned_corpus() -> usize {
                 "{family}: {source}: {}",
                 decoded.text
             );
+        } else if expected == "invalid" {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{source}");
         } else {
             assert_eq!(decoded.status, DecodeStatus::Decoded, "{family}: {source}");
             assert_eq!(decoded.text, expected, "{family}: {source}");
@@ -61,6 +65,11 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-indexed"
                 | "sme-matrix"
                 | "pauth-boundaries"
+                | "lse"
+                | "lse128"
+                | "rcpc3"
+                | "ordered-neighbor"
+                | "advsimd-boundaries"
         ) {
             for length in 1..4 {
                 let tail = decode_one(

@@ -41,8 +41,10 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
-| Floating point and Advanced SIMD | Representative scalar and vector arithmetic | Full formats and optional revisions need qualification |
-| AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
+| Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
+| AES, SHA2 and CRC32 | Representative crypto and checksum encodings | Other encodings require separate qualification |
+| LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
+| RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
@@ -58,6 +60,44 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Advanced SIMD structure transfers
+
+The [structure-transfer corpus](../tests/fixtures/aarch64-advsimd-structures.tsv)
+checks 318 vector-list transfers, 720 single-lane transfers, and 96 replicate
+loads. It covers each permitted arrangement, lane index, and register count,
+with no offset, immediate post-index, and register post-index forms. The
+fixtures include register-list wrap from V31 to V0, SP as a base, and the same
+register in the base and index positions.
+
+The decoder checks the fixed zero bit in the multiple-structure class and
+rejects the reserved `.1d` arrangement for interleaved two-, three-, and
+four-element structures. `LD1` and `ST1` allow `.1d` with any of their four
+register counts. Reserved words retain four bytes and contribute no static
+addresses. The corpus checks 42 of these words and six unallocated neighbors,
+with truncated tails for each boundary word. Reassemble the positive source
+column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
+[Arm LD2 encoding and arrangements](https://support.arm.com/documentation/ddi0602/2021-12/SIMD-FP-Instructions/LD2--multiple-structures---Load-multiple-2-element-structures-to-two-registers-)
+
+## Ordered memory and atomics
+
+The [ordered-memory corpus](../tests/fixtures/aarch64-ordered-memory.tsv)
+contains 522 independently assembled forms and 14 boundary cases. The LSE
+matrix varies every scalar size and acquire/release combination. It checks
+the CASP register pairs and the `ST<OP>` aliases. LSE128 covers both operand
+positions and each ordering of `LDCLRP`, `LDSETP`, and `SWPP`. Its data fields
+require ordinary X registers, and `SP` remains available as the memory base.
+
+RCpc3 covers 32- and 64-bit `LDIAPP`/`STILP` with and without writeback and
+the indexed `LDAPR`/`STLR` forms. SIMD fixtures cover the unscaled signed
+offset endpoints for every width and both D lanes of `LDAP1`/`STL1`. These
+instructions use runtime addresses. Reference scans retain their width and
+status without producing a static destination. Allocated encodings with
+constrained-unpredictable register overlap keep their mnemonic and show a
+short comment. Unallocated operands keep the original bytes with a diagnostic.
+[Arm LSE and LSE128](https://documentation-service.arm.com/static/68c223238a337a2bc6645c0a#page=9) ·
+[Arm LSE128 encodings](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=484) ·
+[Arm RCpc3](https://documentation-service.arm.com/static/668bf39069e89f01e39c46dd#page=97)
 
 ## Apple arm64e and enhanced return authentication
 

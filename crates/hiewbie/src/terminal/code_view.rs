@@ -301,9 +301,9 @@ fn instruction_spans(
     offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
-    let legacy_lock_spelling = instruction.status == DecodeStatus::InvalidEncoding
-        && instruction.text.starts_with("lock ");
-    if instruction.status != DecodeStatus::Decoded && !legacy_lock_spelling {
+    let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
+        && (instruction.text.starts_with("lock ") || instruction.text.starts_with("#3D "));
+    if instruction.status != DecodeStatus::Decoded && !invalid_with_operands {
         if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
             return vec![Span::raw("#UD(64)")];
         }
@@ -385,29 +385,25 @@ fn instruction_spans(
             | "vpslld"
             | "vpsrlw"
             | "vpshufd"
+            | "pclmulqdq"
+            | "vpclmulqdq"
     ) && matches!(width, 1 | 2 | 4 | 8)
     {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
     } else {
         None
     };
-    let sized_operand = if name == "fld" {
-        operands = operands.strip_prefix("st,").unwrap_or(operands);
-        Some(operands)
-    } else if long_mode
-        || immediate.is_some()
-        || !lock.is_empty()
-        || (matches!(name, "jmp" | "call")
-            && matches!(
-                instruction.address_operand,
-                Some(AddressOperand::Indirect { .. })
-            ))
-    {
-        Some(operands)
-    } else {
-        None
-    };
-    let memory_size = sized_operand.and_then(|memory| {
+    let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or_else(|| {
+        long_mode
+            || immediate.is_some()
+            || !lock.is_empty()
+            || (matches!(name, "jmp" | "call")
+                && matches!(
+                    instruction.address_operand,
+                    Some(AddressOperand::Indirect { .. })
+                ))
+    });
+    let memory_size = qualify_memory.then_some(operands).and_then(|memory| {
         [
             ("byte ptr ", "b,"),
             ("word ptr ", "w,"),
@@ -423,24 +419,19 @@ fn instruction_spans(
             })
         })
     });
-    let mut selector = None;
-    let (name, operands) = match name {
+    let (name, operands) = x87_stack_spelling(name, bytes).unwrap_or_else(|| match name {
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
         "je" => ("jz", operands),
         "jb" if long_mode => ("jc", operands),
         name if long_mode && string_io(name) => (name, ""),
-        "vmrun" | "vmload" | "vmsave" => (name, ""),
+        "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
-        "pclmullqlqdq" | "pclmulhqlqdq" | "pclmullqhqdq" | "pclmulhqhqdq" => {
-            selector = instruction.bytes().last().copied();
-            ("pclmulqdq", operands)
-        }
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
         _ => (name, operands),
-    };
+    });
     let mnemonic_style = if name == "retn" {
         BYTE_BODY.fg(Color::Cyan)
     } else {
@@ -494,13 +485,6 @@ fn instruction_spans(
                 colors,
             ));
         }
-        if let Some(selector) = selector {
-            spans.push(Span::raw(","));
-            spans.push(Span::styled(
-                hex_literal(&format!("{selector:x}")),
-                dos_style(colors.number),
-            ));
-        }
     }
     if !matches!(offsets, CodeOffsets::Edit(_)) {
         append_branch_indicator(&mut spans, row);
@@ -523,6 +507,57 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         spans.push(Span::raw(format!(" --{arrow}")));
         spans.push(Span::styled(label.to_string(), BRANCH));
     }
+}
+
+fn x87_memory_size(name: &str, operands: &mut &str) -> Option<bool> {
+    if !operands.contains('[') {
+        return None;
+    }
+    let show_size = match name {
+        "fldenv" | "fldcw" | "fnstenv" | "fstenv" | "fnstcw" | "fstcw" | "frstor" | "fnsave"
+        | "fsave" | "fnstsw" | "fstsw" => false,
+        "fisttp" if operands.starts_with("word ptr ") => false,
+        "fld" | "fst" | "fstp" | "fild" | "fist" | "fistp" | "fisttp" | "fbld" | "fbstp"
+        | "fadd" | "fmul" | "fcom" | "fcomp" | "fsub" | "fsubr" | "fdiv" | "fdivr" | "fiadd"
+        | "fimul" | "ficom" | "ficomp" | "fisub" | "fisubr" | "fidiv" | "fidivr" => true,
+        _ => return None,
+    };
+    for register in ["st,", "st(0),"] {
+        *operands = operands.strip_prefix(register).unwrap_or(operands);
+    }
+    for register in [",st", ",st(0)"] {
+        *operands = operands.strip_suffix(register).unwrap_or(operands);
+    }
+    if !show_size && let Some((_, address)) = operands.split_once(" ptr ") {
+        *operands = address;
+    }
+    Some(show_size)
+}
+
+fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'static str)> {
+    let &[.., escape @ 0xd8..=0xdf, modrm @ 0xc0..=0xff] = bytes else {
+        return None;
+    };
+    let mnemonic = match (escape, modrm & 0xf8, name) {
+        (0xd8, 0xd0 | 0xd8, "fcom" | "fcomp")
+        | (0xd9, 0xc0, "fld")
+        | (0xd9, 0xc8, "fxch")
+        | (0xdd, 0xd0 | 0xd8 | 0xe0 | 0xe8, "fst" | "fstp" | "fucom" | "fucomp") => name,
+        // These are reference-view labels for alternate encodings.
+        (0xd9, 0xd8, "fstpnce") => "fstp1",
+        (0xdc, 0xd0, "fcom") => "fcom2",
+        (0xdc, 0xd8, "fcomp") => "fcomp3",
+        (0xdd, 0xc8, "fxch") => "fxch4",
+        (0xde, 0xd0, "fcomp") => "fcomp5",
+        (0xdf, 0xc8, "fxch") => "fxch7",
+        (0xdf, 0xd0, "fstp") => "fstp8",
+        (0xdf, 0xd8, "fstp") => "fstp9",
+        _ => return None,
+    };
+    const STACK: [&str; 8] = [
+        "st(0)", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)",
+    ];
+    Some((mnemonic, STACK[usize::from(modrm & 7)]))
 }
 
 fn string_io(name: &str) -> bool {
@@ -609,7 +644,7 @@ fn operand_spans(
                 dos_style(colors.memory),
             ));
             source = &memory[end + 1..];
-        } else if let Some((register, remaining)) = x87_register(source) {
+        } else if let Some((register, remaining)) = punctuated_register(source) {
             spans.push(Span::styled(
                 register.to_owned(),
                 BYTE_BODY.fg(Color::Reset),
@@ -691,7 +726,10 @@ fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator
     ));
 }
 
-fn x87_register(source: &str) -> Option<(&str, &str)> {
+fn punctuated_register(source: &str) -> Option<(&str, &str)> {
+    if let Some(tail) = source.strip_prefix("mm?") {
+        return Some(("mm?", tail));
+    }
     let tail = source.strip_prefix("st")?;
     if matches!(tail.as_bytes(), [b'(', b'0'..=b'7', b')', ..]) {
         Some(source.split_at(5))

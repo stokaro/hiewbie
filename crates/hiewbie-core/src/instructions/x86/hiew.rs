@@ -1,7 +1,8 @@
 //! Instruction boundaries and spellings observed in HIEW 8.63.
 
 use iced_x86::{
-    Code, Decoder, DecoderOptions, EncodingKind, Instruction, Mnemonic, OpKind, Register,
+    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, Instruction,
+    Mnemonic, OpKind, Register,
 };
 
 use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
@@ -41,6 +42,8 @@ pub(super) fn rejected_row(
         )
     } else {
         group_rejection(opcode, prefixes)
+            .or_else(|| x87_rejection(opcode, prefixes, profile.mode))
+            .or_else(|| system_rejection(opcode, prefixes, profile.mode))
             .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
             .or_else(|| {
                 (profile.mode != DecodeMode::X86_16)
@@ -50,6 +53,83 @@ pub(super) fn rejected_row(
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
+}
+
+pub(super) fn reserved_3dnow(
+    bytes: &[u8],
+    address: u64,
+    profile: InstructionProfile,
+    length: usize,
+    error: DecoderError,
+) -> Option<(Instruction, ConstantOffsets)> {
+    if !profile.hiew_x86
+        || error != DecoderError::InvalidInstruction
+        || length > MAX_INSTRUCTION_BYTES
+    {
+        return None;
+    }
+    let row = bytes.get(..length)?;
+    let start = opcode_start(row, profile.mode)?;
+    if !matches!(&row[start..], [0x0f, 0x0f, _, _, ..]) {
+        return None;
+    }
+    // The decoder consumed the complete ModR/M, address and selector. Change
+    // only the selector in scratch bytes to recover the common operand layout.
+    let mut scratch = [0; MAX_INSTRUCTION_BYTES];
+    scratch[..length].copy_from_slice(row);
+    scratch[length - 1] = 0x9e; // PFADD uses the same operand layout.
+    let mut probe = Decoder::with_ip(
+        profile.mode.bitness(),
+        &scratch[..length],
+        address,
+        DecoderOptions::NONE,
+    );
+    let operands = probe.decode();
+    (!operands.is_invalid() && operands.len() == length)
+        .then(|| (operands, probe.get_constant_offsets(&operands)))
+}
+
+pub(super) fn d3now_unknown_source(
+    bytes: &[u8],
+    decoded: &Instruction,
+    profile: InstructionProfile,
+) -> bool {
+    profile.hiew_x86
+        && profile.mode == DecodeMode::X86_64
+        && decoded.encoding() == EncodingKind::D3NOW
+        && decoded.op1_kind() == OpKind::Register
+        && opcode_start(bytes, profile.mode)
+            .and_then(|start| start.checked_sub(1))
+            .is_some_and(|rex| bytes[rex] & 0xf1 == 0x41)
+}
+
+fn x87_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let &[escape @ 0xd8..=0xdf, modrm, ..] = opcode else {
+        return None;
+    };
+    if active_lock(prefixes) {
+        return Some((1, "#UD(lock)"));
+    }
+    // The register forms are complete after ModR/M. Memory forms can still
+    // need SIB or displacement bytes, so classify their reserved selectors
+    // directly and preserve truncation for valid selectors.
+    let invalid = if modrm >= 0xc0 {
+        // HIEW rejects the historical FNSETPM encoding.
+        (escape, modrm) == (0xdb, 0xe4)
+            || Decoder::new(mode.bitness(), &opcode[..2], DecoderOptions::NONE)
+                .decode()
+                .is_invalid()
+    } else {
+        matches!(
+            (escape, (modrm >> 3) & 7),
+            (0xd9, 1) | (0xdb, 4 | 6) | (0xdd, 5)
+        )
+    };
+    invalid.then_some((2, "#UD"))
 }
 
 fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {
@@ -189,6 +269,47 @@ fn lock_rejection(
     Some((length, "#UD(lock)"))
 }
 
+fn system_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let &[0x0f, group @ (0x01 | 0xae), modrm, ..] = opcode else {
+        return None;
+    };
+    let mandatory = prefixes
+        .iter()
+        .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
+
+    // The observed unprefixed SWAPGS reports its mode before its LOCK error.
+    if group == 0x01 && modrm == 0xf8 && mandatory.is_none() {
+        match mode {
+            DecodeMode::X86_16 => return Some((2, "#UD(16)")),
+            DecodeMode::X86_32 => return Some((2, "#UD(32)")),
+            _ => {}
+        }
+    }
+    if active_lock(prefixes) {
+        return Some((2, "#UD(lock)"));
+    }
+
+    let selector = (modrm >> 3) & 7;
+    let invalid = match (group, modrm) {
+        // Reserved memory forms leave the address bytes for the next row.
+        (0x01, 0x00..=0xbf) => selector == 5,
+        (0xae, 0x00..=0xbf) => selector == 6,
+        // SMSW and LMSW have register operands and accept operand-size prefixes.
+        (0x01, 0xe0..=0xe7 | 0xf0..=0xf7) => false,
+        (0x01, 0xc1..=0xc4 | 0xc8 | 0xc9 | 0xd0 | 0xd1 | 0xd8..=0xdf | 0xf8 | 0xf9) => {
+            mandatory.is_some()
+        }
+        // The F3 FSGSBASE forms and newer encodings are outside this profile.
+        (0xae, 0xe8..=0xff) => false,
+        _ => true,
+    };
+    invalid.then_some((3, "#UD"))
+}
+
 fn legacy_extension_rejection(
     opcode: &[u8],
     prefixes: &[u8],
@@ -198,7 +319,8 @@ fn legacy_extension_rejection(
         .iter()
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     match opcode {
-        [0x0f, 0x05 | 0x07, ..] | [0x0f, 0x01, 0xf8, ..] if mode != DecodeMode::X86_64 => Some((
+        [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
+        [0x0f, 0x05 | 0x07, ..] if mode != DecodeMode::X86_64 => Some((
             2,
             if mode == DecodeMode::X86_16 {
                 "#UD(16)"
@@ -207,10 +329,6 @@ fn legacy_extension_rejection(
             },
         )),
         [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
-        // CLWB consumes the group selector but leaves SIB and displacement bytes.
-        [0x0f, 0xae, 0x30..=0x37 | 0x70..=0x77 | 0xb0..=0xb7, ..] if mandatory == Some(&0x66) => {
-            Some((3, "#UD"))
-        }
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
@@ -225,9 +343,7 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         [0xc4, map, flags, ..] if long || map & 0xc0 == 0xc0 => {
             vex_rejection(opcode, prefixes, map & 0x1f, *flags, 3)
         }
-        [0x0f, 0x01, 0xd5 | 0xd6 | 0xee | 0xef, ..] => Some((3, "#UD")),
         [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
-        [0x0f, 0xae, 0xc0..=0xdf, ..] if has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
 }
@@ -287,6 +403,20 @@ pub(super) fn display_instruction(
         Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
         Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
         Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        // The observed comparison names use only the predicate field.
+        // Keep the original immediate for byte spans and metadata.
+        Code::Cmpps_xmm_xmmm128_imm8
+        | Code::Cmppd_xmm_xmmm128_imm8
+        | Code::Cmpss_xmm_xmmm32_imm8
+        | Code::Cmpsd_xmm_xmmm64_imm8 => displayed.set_immediate8(decoded.immediate8() & 7),
+        Code::VEX_Vcmpps_xmm_xmm_xmmm128_imm8
+        | Code::VEX_Vcmpps_ymm_ymm_ymmm256_imm8
+        | Code::VEX_Vcmppd_xmm_xmm_xmmm128_imm8
+        | Code::VEX_Vcmppd_ymm_ymm_ymmm256_imm8
+        | Code::VEX_Vcmpss_xmm_xmm_xmmm32_imm8
+        | Code::VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 => {
+            displayed.set_immediate8(decoded.immediate8() & 31);
+        }
         _ if profile.mode == DecodeMode::X86_16 => display_movbe_16(&mut displayed),
         _ if matches!(
             decoded.mnemonic(),
@@ -339,13 +469,37 @@ pub(super) struct PrefixOverride {
     pub ignored: usize,
     pub rejection: Option<&'static str>,
     pub display_only_lock: bool,
+    pub waiting_code: Option<Code>,
 }
 
-pub(super) fn memory_prefix(bytes: &[u8], profile: InstructionProfile) -> PrefixOverride {
+pub(super) fn prefix_override(bytes: &[u8], profile: InstructionProfile) -> PrefixOverride {
+    if !profile.hiew_x86 {
+        return PrefixOverride::default();
+    }
+    if let Some(waiting_code) = waiting_code(bytes, profile.mode) {
+        return PrefixOverride {
+            ignored: 1,
+            waiting_code: Some(waiting_code),
+            ..PrefixOverride::default()
+        };
+    }
+    if let Some(start) = opcode_start(bytes, profile.mode)
+        && start > 0
+        && matches!(&bytes[start..], [0x0f, 0xae, 0xe8..=0xff, ..])
+        && bytes[..start]
+            .iter()
+            .all(|prefix| matches!(prefix, 0x66 | 0xf2 | 0xf3))
+    {
+        // HIEW retains the prefix bytes in the row and uses the legacy fence.
+        return PrefixOverride {
+            ignored: start,
+            ..PrefixOverride::default()
+        };
+    }
     let [0xf3, 0x0f, 0xae, modrm, ..] = bytes else {
         return PrefixOverride::default();
     };
-    if !profile.hiew_x86 || profile.mode == DecodeMode::X86_16 || *modrm >= 0xc0 {
+    if profile.mode == DecodeMode::X86_16 || *modrm >= 0xc0 {
         return PrefixOverride::default();
     }
     let rejection = match modrm & 0x38 {
@@ -361,4 +515,24 @@ pub(super) fn memory_prefix(bytes: &[u8], profile: InstructionProfile) -> Prefix
         rejection,
         ..PrefixOverride::default()
     }
+}
+
+fn waiting_code(bytes: &[u8], mode: DecodeMode) -> Option<Code> {
+    // HIEW joins WAIT only with an immediately adjacent, complete no-wait form.
+    if !matches!(bytes, [0x9b, 0xd9 | 0xdb | 0xdd | 0xdf, _, ..]) {
+        return None;
+    }
+    let decoded = Decoder::new(mode.bitness(), &bytes[1..], DecoderOptions::NONE).decode();
+    Some(match decoded.code() {
+        Code::Fnstenv_m14byte => Code::Fstenv_m14byte,
+        Code::Fnstenv_m28byte => Code::Fstenv_m28byte,
+        Code::Fnstcw_m2byte => Code::Fstcw_m2byte,
+        Code::Fnclex => Code::Fclex,
+        Code::Fninit => Code::Finit,
+        Code::Fnsave_m94byte => Code::Fsave_m94byte,
+        Code::Fnsave_m108byte => Code::Fsave_m108byte,
+        Code::Fnstsw_m2byte => Code::Fstsw_m2byte,
+        Code::Fnstsw_AX => Code::Fstsw_AX,
+        _ => return None,
+    })
 }

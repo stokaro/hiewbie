@@ -1,0 +1,38 @@
+# LLVM MC 23.1.6 -triple=thumbv6t2-none-eabi -show-encoding, .syntax unified and .thumb.
+# Source or negative mutation, Thumb bytes in little-endian halfword order, expected text or status.
+bfi r2, r3, #12, #20	63f31f32	bfi r2, r3, 0xc, 0x14
+bfi lr, r4, #31, #1	64f3df7e	bfi lr, r4, 0x1f, 0x1
+bfi r0, r1, #0, #32	61f31f00	bfi r0, r1, 0x0, 0x20
+bfc r8, #17, #15	6ff35f48	bfc r8, 0x11, 0xf
+bfc r0, #0, #16	6ff30f00	bfc r0, 0x0, 0x10
+bfc r1, #31, #1	6ff3df71	bfc r1, 0x1f, 0x1
+bfc r7, #8, #9	6ff31027	bfc r7, 0x8, 0x9
+sbfx r0, r1, #0, #32	41f31f00	sbfx r0, r1, 0x0, 0x20
+sbfx lr, r12, #31, #1	4cf3c07e	sbfx lr, ip, 0x1f, 0x1
+ubfx r6, r7, #23, #9	c7f3c856	ubfx r6, r7, 0x17, 0x9
+ubfx r1, r2, #0, #1	c2f30001	ubfx r1, r2, 0x0, 0x1
+usad8 r2, r3, r4	73fb04f2	usad8 r2, r3, r4
+usad8 lr, r12, r0	7cfb00fe	usad8 lr, ip, r0
+usada8 r2, r3, r4, r5	73fb0452	usada8 r2, r3, r4, r5
+usada8 r0, r1, r2, lr	71fb02e0	usada8 r0, r1, r2, lr
+lsr.w r1, r2, #32	4fea1201	lsr.w r1, r2, 0x20
+asrs.w r3, r4, #32	5fea2403	asrs.w r3, r4, 0x20
+lsr.w r5, r6, #31	4fead675	lsr.w r5, r6, 0x1f
+lsr.w r7, r8, r10	28fa0af7	lsr.w r7, r8, r10
+srsdb sp!, #0x13	2de813c0	srsdb.w sp!, 0x13
+srsia sp, #0x12	8de912c0	srsia.w sp, 0x12
+srsdb sp, #0x1b	0de81bc0	srsdb.w sp, 0x1b
+srsia sp!, #0x1f	ade91fc0	srsia.w sp!, 0x1f
+BFI with most significant bit below least significant bit	63f30b32	invalid
+BFI with SP as source	6df31f32	invalid
+BFC with PC as destination	6ff35f4f	invalid
+BFC with reserved bit set	6ff37f48	invalid
+SBFX extending beyond bit 31	4cf3c17e	invalid
+UBFX with PC as source	cff3c856	invalid
+USAD8 with PC as destination	73fb04ff	invalid
+USADA8 with SP as second operand	73fb0d52	invalid
+USADA8 with SP as accumulator	73fb04d2	invalid
+USADA8 with reserved bit set	73fb1452	invalid
+SRS with a non-SP base	2ce813c0	invalid
+SRS with reserved bit set	2de833c0	invalid
+Unknown 32-bit prefix with a branch-shaped second halfword	ffff00e0	unknown

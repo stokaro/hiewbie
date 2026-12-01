@@ -1407,19 +1407,53 @@ controls are additive hiewbie behavior, without an original HIEW table-layout
 or contextual-key parity claim. No navigation command applies a relocation,
 reconstructs a header or repairs a file.
 
-In a Mach-O with dyld fixups or indirect pointer sections, a numbered
-Decode indirect operand opens its pointer slot in Hex when the entire slot
-maps to contiguous file bytes. The usual return command restores the Decode
-viewport. The import dialog can follow the same slot, and R follows its source
-metadata. F6 searches for x86 operands referencing the slot under the existing
-reference-scan profile.
+In x86 Mach-O with dyld fixups or indirect pointer sections, following a
+numbered branch loads the selected member's relocation records on demand.
+A matching classic pointer rebase or a supported unauthenticated chained
+rebase can take Decode to its checked code destination. An import binding,
+a conflicting indirect symbol, incomplete metadata, or a destination
+outside the mapped file leaves the cursor and return history intact.
 
-With an explicit raw virtual base in x86-64 Decode, statically addressed
-near indirect operands can open the pointer slot in Hex or follow the value
+Use `navigate.open-branch-slot` to open a complete, file-backed slot in
+Hex. The Imports dialog also opens an import slot, and R follows its source
+record. Return restores the Decode viewport. F6 can find the operand that
+names the slot or the rebase that names the code destination. Overlapping
+import and rebase records do not produce a guessed destination.
+
+An x86-64 indirect jump assembled with Apple clang and linked with
+`-fixup_chains` and `-no_fixup_chains` exercised follow, slot inspection,
+and return in the native CLI and Chromium. Native PTY tests exercised
+the numbered branch and return keys for both files. CLI reference lists retained
+the preferred destination, the encoded pointer bytes, and the distinct
+classic rebase record or in-slot chained record.
+[Apple chained fixup layouts](https://raw.githubusercontent.com/apple-oss-distributions/dyld/main/include/mach-o/fixup-chains.h)
+
+In PE32 and PE32+, following an indirect branch checks the ordinary, bound,
+and delay IAT slots on demand. A pointer overlapping an import slot needs
+runtime loader state, even when the file contains a VA within the current
+image. Use `navigate.open-branch-slot` to open the bytes in Hex. Imports
+also link to the slot and the original lookup record. A checked pointer
+outside the IAT can still follow its stored destination.
+[Microsoft PE import tables](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-address-table)
+
+With an explicit flat raw virtual base in x86-32 or x86-64 Decode, statically
+addressed near indirect operands can open the slot in Hex or follow the value
 stored in the slot to Code. Both actions check the file mapping, and return
-restores the original Decode viewport. FS/GS-relative and register-indirect
-destinations still require runtime state.
+restores the original Decode viewport. An x86-32 pointer cannot wrap across
+the 32-bit address limit. FS/GS-relative and register-indirect destinations
+still require runtime state.
 [Intel 64 address calculations](https://cdrdv2-public.intel.com/812382/253665-sdm-vol-1.pdf#page=72)
+
+In x86 ELF images with loader metadata, the Decode label identifies the slot.
+Following the label checks the dynamic relocations on demand. A full-width
+relative relocation uses the explicit RELA addend or the value stored at a
+REL or RELR slot. An ELF executable with fixed addresses can also follow
+a stored pointer after the loader tables establish that its slot has no
+applicable relocation. Bindings and resolver slots require runtime loader state.
+Incomplete, overlapping, and unsupported relocation metadata can prevent
+following a slot. The pointer remains separately available in Hex. These
+checks use the logical bytes and preferred virtual addresses.
+[ELF gABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
 
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
@@ -1432,9 +1466,13 @@ A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
 Decode labels use the latter action. A resolved branch restores its source
 viewport and interpretation on return. `--disassemble` displays the pointer
-slot and destination separately. Dynamic or relocatable objects may expose a
-checked slot with an unresolved destination. Register-dependent ARM and
-AArch64 branches report that the runtime register state is required.
+slot and any destination available to the viewport without a loader scan.
+For linked ARM ELF32 with PT_DYNAMIC, follow checks the relocation table on
+demand. A unique symbol-zero R_ARM_RELATIVE or RELR entry that covers the
+word can supply a preferred pointer. Bindings, overlapping writes, and
+unavailable metadata leave the checked slot inspectable in Hex.
+Register-dependent ARM and AArch64 branches require runtime register state.
+[Arm ELF32 dynamic relocation rules](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations)
 
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
@@ -1503,7 +1541,9 @@ adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
 `SEV`. Known encodings outside the selected profile are reported with their
 original bytes and without derived targets. Generic coprocessor and other
 unqualified extensions need unrestricted Decode. Unknown and truncated inputs
-remain visible. See the [revision coverage](arm-revision-coverage.md).
+remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
+of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
+same boundary. See the [revision coverage](arm-revision-coverage.md).
 
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
@@ -1574,11 +1614,17 @@ continues forward from Decode or after a relocation hit in Hex. Esc cancels an i
 keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte.
 
+In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
+Ctrl+F6 continues the query.
+
 Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
-operands in raw files. In mapped images it also matches RIP/EIP-relative and
-fixed-address memory operands and full-width address-like immediates. For
+operands in raw files. An explicit flat x86-32 or x86-64 raw base also enables
+references to complete, file-backed near indirect jump and call slots.
+Search from the slot address to find the instruction that reads it.
+In mapped images the scan also matches RIP/EIP-relative and fixed-address
+memory operands and full-width address-like immediates. For
 A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
 operands. These include A32 and Thumb ADR and word LDR literals with register
 destinations including the slot of a literal load into PC, and AArch64 ADR,
@@ -1592,9 +1638,19 @@ uses the current decoder profile. A relocation hit opens the validated source
 bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
-The destination is a unique file-backed preferred address. On-demand ELF
-loader coverage includes DT_REL, DT_RELA, and DT_RELR in PT_DYNAMIC, including
-sectionless files. Mach-O covers classic pointer rebases and supported untagged,
+The destination is a unique file-backed preferred address. A Decode query
+on a checked ARM ELF32 Thumb location also matches relocation-backed
+words with the Thumb state bit set. The query keeps the aligned code
+address, and the result preserves the original pointer bytes and record.
+Hex queries use the exact numeric address.
+[Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
+
+On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in
+PT_DYNAMIC, including sectionless files. A write that intersects any byte of an ELF pointer slot
+suppresses the conflicting result. Unaffected slots retain their exact bytes
+and record offsets. Unknown write extents limit the usable range, and unreadable
+loader tables can leave the entire ELF relocation inventory unavailable.
+Mach-O covers classic pointer rebases and supported untagged,
 unauthenticated chained rebases. The record offset is the emitting opcode for
 classic rebases and the encoded word for chained rebases. Unresolved binds,
 runtime resolvers, and general pointer tables are outside the search's scope.

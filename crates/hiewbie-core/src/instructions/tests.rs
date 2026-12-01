@@ -1,3 +1,4 @@
+use super::X86ReferenceOperands::{Branches, Mapped};
 use super::*;
 
 fn decode(bytes: &[u8], mode: DecodeMode, address: u64) -> DecodedInstruction {
@@ -80,7 +81,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
             continue;
         }
         let fields: Vec<_> = row.split('\t').collect();
-        let [_, offset, _, encoded, _, portable, shown, original] = fields.as_slice() else {
+        let [_, offset, family, encoded, _, portable, shown, original] = fields.as_slice() else {
             panic!("malformed fixture row: {row}");
         };
         let bytes: Vec<_> = (0..encoded.len())
@@ -112,7 +113,12 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
             assert_eq!(compatible.status, DecodeStatus::InvalidEncoding, "{row}");
             assert_eq!(compatible.text, *original, "{row}");
         } else {
-            assert_eq!(compatible, decoded, "{row}");
+            let mut expected = decoded;
+            if *family == "PCLMULQDQ" {
+                // In the HIEW profile the observed selector stays explicit.
+                expected.text = "pclmulqdq xmm1,xmm2,0x1".into();
+            }
+            assert_eq!(compatible, expected, "{row}");
         }
     }
 }
@@ -237,7 +243,7 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
                 address,
                 profile,
                 target,
-                false,
+                Branches,
                 bytewise
             ),
             expected,
@@ -330,7 +336,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
     );
     let target = VirtualAddress::new(0x4030_2010);
     assert_eq!(
-        scan_references(&bytes, 1, address, profile, target, true, false),
+        scan_references(&bytes, 1, address, profile, target, Mapped, false),
         (bytes.len(), None)
     );
 }
@@ -500,7 +506,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         assert_eq!(row.bytes(), bytes);
         assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
         assert_eq!(
-            scan_references(&bytes, bytes.len(), address, profile, target, true, false),
+            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false),
             (
                 bytes.len(),
                 Some(crate::references::InstructionReference {
@@ -527,7 +533,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
                 address,
                 profile,
                 target,
-                true,
+                Mapped,
                 false
             ),
             (rejected.len(), None),
@@ -573,7 +579,7 @@ fn hiew_64_legacy_mode_rejections_stop_at_the_opcode() {
             address,
             profile,
             VirtualAddress::new(5),
-            false,
+            Branches,
             false
         ),
         (
@@ -1236,13 +1242,13 @@ fn arm_and_thumb_big_endian_decode_preserve_stored_bytes_and_pc_semantics() {
     .unwrap();
     assert_eq!(row.text, "mov.w r1, 0x80");
     assert_eq!(row.bytes(), &wide);
-    for (mode, stored, consumed) in [
-        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..], 3),
-        (DecodeMode::Thumb, &wide[..3], 2),
+    for (mode, stored) in [
+        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..]),
+        (DecodeMode::Thumb, &wide[..3]),
     ] {
         let row = decode_one(stored, VirtualAddress::new(0), mode, Endian::Big).unwrap();
         assert_eq!(row.status, DecodeStatus::Truncated);
-        assert_eq!(row.bytes(), &stored[..consumed]);
+        assert_eq!(row.bytes(), stored);
     }
 }
 
@@ -1342,6 +1348,186 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
 }
 
 #[test]
+fn hiew_fp_predicate_keeps_the_rip_relative_reference() {
+    let bytes = [0xc5, 0xe8, 0xc2, 0x0d, 0x04, 0, 0, 0, 0xff];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x100d);
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+    assert_eq!(row.status, DecodeStatus::Decoded);
+    assert_eq!(row.bytes(), bytes);
+    assert_eq!(row.x86_immediate_bytes, 1);
+    assert!(row.text.starts_with("vcmptrue_usps "));
+    assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
+    let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+    let hit = hit.unwrap();
+    assert_eq!(hit.start, 0);
+    assert_eq!(hit.len, bytes.len());
+    assert_eq!(hit.kind, crate::ReferenceKind::PcRelative);
+}
+
+#[test]
+fn hiew_system_group_rejection_leaves_displacement_available_to_aligned_references() {
+    let bytes = [0x0f, 0xae, 0x70, 0xeb, 0x01, 0x90, 0xc3];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1006);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(row.bytes(), &bytes[..3]);
+        assert!(row.address_operand.is_none());
+
+        let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+        let hit = hit.unwrap();
+        assert_eq!(hit.start, 3);
+        assert_eq!(hit.len, 2);
+        assert_eq!(hit.kind, crate::ReferenceKind::Branch);
+
+        let truncated = [0x0f, 0xae, 0x68];
+        let row = decode_in_profile(&truncated, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::Truncated);
+        assert_eq!(row.bytes(), &truncated[..1]);
+    }
+}
+
+#[test]
+fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
+    let bytes = [0x0f, 0x0f, 0xca, 0xeb, 0x03, 0xc0, 0xeb, 0x00, 0xc3];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1008);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(row.bytes(), &bytes[..4]);
+        assert_eq!(row.text, "#3D mm1,mm2");
+        assert!(row.direct_branch.is_none());
+        assert!(row.address_operand.is_none());
+
+        let locked = [0xf0, 0x0f, 0x0f, 0xca, 0x9e];
+        let row = decode_in_profile(&locked, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.bytes(), &locked[..3]);
+        assert_eq!(row.text, "#UD(lock)");
+
+        for (bytewise, expected) in [(false, 6), (true, 3)] {
+            let (_, hit) = scan_references(
+                &bytes,
+                bytes.len(),
+                start,
+                profile,
+                target,
+                Mapped,
+                bytewise,
+            );
+            let hit = hit.unwrap();
+            assert_eq!(hit.start, expected);
+            assert_eq!(hit.len, 2);
+            assert_eq!(hit.kind, crate::ReferenceKind::Branch);
+        }
+
+        let incomplete = decode_in_profile(&bytes[..3], start, profile, Endian::Little).unwrap();
+        assert_eq!(incomplete.status, DecodeStatus::Truncated);
+        assert_eq!(incomplete.bytes(), &bytes[..1]);
+
+        let portable = decode_one(&bytes, start, mode, Endian::Little).unwrap();
+        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.bytes(), &bytes[..1]);
+    }
+}
+
+#[test]
+fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1007);
+    let bytes = [0x9b, 0xd9, 0x3d, 0, 0, 0, 0];
+    let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), &bytes);
+    assert!(decoded.text.starts_with("fstcw "), "{}", decoded.text);
+    assert_eq!(
+        decoded.address_operand,
+        Some(AddressOperand::Memory(target))
+    );
+
+    for length in 1..bytes.len() {
+        let incomplete =
+            decode_in_profile(&bytes[..length], address, profile, Endian::Little).unwrap();
+        assert_eq!(incomplete.status, DecodeStatus::Decoded);
+        assert_eq!(incomplete.bytes(), &[0x9b]);
+        assert_eq!(incomplete.text, "fwait");
+    }
+
+    let portable = InstructionProfile {
+        hiew_x86: false,
+        ..profile
+    };
+    let standalone = decode_in_profile(&bytes, address, portable, Endian::Little).unwrap();
+    assert_eq!(standalone.bytes(), &[0x9b]);
+    assert_eq!(standalone.text, "fwait");
+    for (profile, start) in [(profile, 0), (portable, 1)] {
+        let (next, found) =
+            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+        assert_eq!(next, bytes.len());
+        let hit = found.unwrap();
+        assert_eq!((hit.start, hit.len), (start, bytes.len() - start));
+    }
+}
+
+#[test]
+fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1009);
+    let mut bytes = [0xd9, 0x8d, 0xe8, 0x02, 0, 0, 0, 0x90, 0x90, 0xc3];
+    let rejected = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(rejected.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rejected.bytes(), &bytes[..2]);
+    assert_eq!(rejected.text, "#UD");
+    assert!(rejected.address_operand.is_none());
+    assert!(rejected.direct_branch.is_none());
+
+    let (next, found) =
+        scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+    assert_eq!(next, 7);
+    let hit = found.unwrap();
+    assert_eq!((hit.start, hit.len), (2, 5));
+
+    bytes[1] = 0x85; // The adjacent FLD selector consumes the full displacement.
+    let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), &bytes[..6]);
+    let shortened = decode_in_profile(&bytes[..5], address, profile, Endian::Little).unwrap();
+    assert_eq!(shortened.status, DecodeStatus::Truncated);
+    assert_eq!(shortened.bytes(), &bytes[..1]);
+    let (next, found) =
+        scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
+    assert_eq!(next, bytes.len());
+    assert!(found.is_none());
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
@@ -1351,8 +1537,15 @@ fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let bytes = [0xfe, 0xf3, 0xeb, 0x02, 0x90, 0x90, 0xc3];
     let address = VirtualAddress::new(0);
     let target = VirtualAddress::new(6);
-    let (next, found) =
-        scan_references(&bytes, bytes.len(), address, profile, target, false, false);
+    let (next, found) = scan_references(
+        &bytes,
+        bytes.len(),
+        address,
+        profile,
+        target,
+        Branches,
+        false,
+    );
     assert_eq!(next, 4);
     let hit = found.unwrap();
     assert_eq!((hit.start, hit.len), (2, 2));
@@ -1380,7 +1573,7 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
         assert_eq!(decoded.address_operand, None);
 
         let (next, found) =
-            scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+            scan_references(&bytes, bytes.len(), address, profile, target, Mapped, false);
         assert_eq!(next, 6);
         let hit = found.unwrap();
         assert_eq!((hit.start, hit.len), (4, 2));
@@ -1393,7 +1586,7 @@ fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
                 ..profile
             },
             target,
-            true,
+            Mapped,
             false,
         );
         assert!(portable.is_none());

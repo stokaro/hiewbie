@@ -648,6 +648,82 @@ fn explicit_raw_x86_64_base_links_a_checked_indirect_slot_and_destination() {
 }
 
 #[test]
+fn explicit_raw_x86_32_base_links_near_pointers_with_both_operand_widths() {
+    for (base, prefix, width) in [(0x401000_u32, &[][..], 4), (0x4000, &[0x66][..], 2)] {
+        let mut bytes = vec![0x90; 0x28];
+        bytes[..prefix.len()].copy_from_slice(prefix);
+        let at = prefix.len();
+        bytes[at..at + 2].copy_from_slice(&[0xff, 0x15]); // call [disp32]
+        put32(&mut bytes, at + 2, base + 0x10);
+        bytes[0x10..0x10 + width].copy_from_slice(&(base + 0x20).to_le_bytes()[..width]);
+        let mut editor = raw(bytes, DecodeMode::X86_32);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        assert_eq!(editor.code_rows(1).unwrap()[0].branch_number, None);
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(u64::from(base))))
+            .unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.branch_number, Some(1));
+        assert_eq!(
+            row.operand,
+            Some(AddressOperand::Indirect {
+                slot: VirtualAddress::new(u64::from(base + 0x10)),
+                width,
+            })
+        );
+        assert_eq!(
+            row.indirect_target,
+            Some(VirtualAddress::new(u64::from(base + 0x20)))
+        );
+
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x10));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.mode(), ViewMode::Code);
+
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x20));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.decode_context().base.get(), u64::from(base));
+    }
+}
+
+#[test]
+fn explicit_raw_x86_32_indirect_slots_reject_address_wrap_and_segment_state() {
+    let source = FileOffset::new(0);
+    for (opcode, slot, problem) in [
+        (&[0xff, 0x25][..], 0xffff_fffe_u32, "32-bit address space"),
+        (
+            &[0x64, 0xff, 0x25][..],
+            0xffff_fff0,
+            "register or segment state",
+        ),
+    ] {
+        let mut bytes = vec![0x90; 0x28];
+        bytes[..opcode.len()].copy_from_slice(opcode);
+        put32(&mut bytes, opcode.len(), slot);
+        put32(&mut bytes, 0x1e, 0xffff_fff0);
+        let mut editor = raw(bytes, DecodeMode::X86_32);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0xffff_ffe0)))
+            .unwrap();
+        editor.code_rows(1).unwrap();
+        let history = editor.navigation_order();
+        for command in [Command::FollowBranch(1), Command::OpenBranchSlot(1)] {
+            let error = editor.dispatch(command).unwrap_err().to_string();
+            assert!(error.contains(problem), "{error}");
+            assert_eq!(editor.cursor(), source);
+            assert_eq!(editor.mode(), ViewMode::Code);
+            assert_eq!(editor.navigation_order(), history);
+        }
+    }
+}
+
+#[test]
 fn indirect_pointer_is_revalidated_after_edits_and_rejects_unbacked_targets() {
     let mut editor = editor(pe32_operand_navigation());
     editor
@@ -1361,6 +1437,7 @@ fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
         overlap[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
     }
     let mut dynamic = image;
+    dynamic[16..18].copy_from_slice(&3_u16.to_be_bytes());
     dynamic[44..46].copy_from_slice(&2_u16.to_be_bytes());
     for (offset, value) in [
         (84, 2_u32),
@@ -1377,7 +1454,7 @@ fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
     for (image, reason) in [
         (zero_fill, "zero-fill"),
         (overlap, "overlapping mappings"),
-        (dynamic, "requires a resolved loader value"),
+        (dynamic, "requires a proven ELF pointer relocation"),
     ] {
         let start = FileOffset::new(0x100);
         let mut editor = editor(image);

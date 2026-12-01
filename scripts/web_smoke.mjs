@@ -506,6 +506,27 @@ try {
     assert.deepEqual(await readFile(smeFixture), smeBytes);
     console.log("PASS: Chromium decoded AArch64 matrix and streaming-length instructions.");
 
+    const orderedFixture = join(directory, "aarch64-ordered-memory.bin");
+    const orderedBytes = Buffer.from("FE33F319FE0B5FD9FE0B1FD9FFFBCF1DFF87414D5F102119", "hex");
+    await writeFile(orderedFixture, orderedBytes);
+    await selectFile("#file", orderedFixture);
+    await poll("the ordered-memory fixture", async () => (await text("#filename")) === "aarch64-ordered-memory.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 LSE128 and RCpc3 in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "ldsetpal x30, x19, [sp]",
+            "ldiapp x30, xzr, [sp], #16",
+            "stilp x30, xzr, [sp, #-16]!",
+            "ldapur q31, [sp, #255]",
+            "ldap1 { v31.d }[1], [sp]",
+            "unallocated AArch64 LSE128 data register",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(orderedFixture), orderedBytes);
+    console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
+
     const authFixture = join(directory, "arm64e-auth.bin");
     const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
     await writeFile(authFixture, authBytes);
@@ -590,6 +611,16 @@ try {
     await mode("Hex");
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await goto("300");
+    await evaluate(`document.querySelector('#keys [aria-label="F6 DatRef"]').focus()`);
+    await clickLabel("F6 DatRef");
+    await waitPosition("0000000000000000");
+    await poll("F6 reference hit in Decode", async () =>
+        (await text("#position")).includes(" Decode "));
+    assert.equal(await evaluate(`document.querySelector('#keys [aria-label="F6 Refer"]').disabled`), false);
+    await key("F6", true);
+    await waitPosition("0000000000000005");
+    await mode("Hex");
+    await goto("300");
     await runNamed("analysis.reference-list");
     const referenceRows = '#dialog-form select[aria-label="Reference results"]';
     const referenceSummary = "#dialog-form p:nth-of-type(2)";
@@ -626,29 +657,91 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
-    const rawBranchFixture = join(directory, "raw-rip-branch.bin");
-    const rawBranchBytes = Buffer.alloc(0x28, 0x90);
-    Buffer.from("FF1506000000", "hex").copy(rawBranchBytes, 4);
-    rawBranchBytes.writeBigUInt64LE(0x100000020n, 0x10);
-    rawBranchBytes[0x20] = 0xc3;
-    await writeFile(rawBranchFixture, rawBranchBytes);
-    await selectFile("#file", rawBranchFixture);
-    await poll("the raw x86-64 branch fixture", async () => (await text("#filename")) === "raw-rip-branch.bin");
-    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
-    await runNamed("analysis.set-raw-base", '{"address":"0x100000000"}');
+    for (const [modeName, rawBase, callBytes] of [
+        ["x86-32", 0x401000n, "FF1510104000"],
+        ["x86-64", 0x100000000n, "FF1506000000"],
+    ]) {
+        const name = `raw-${modeName}-branch.bin`;
+        const fixture = join(directory, name);
+        const bytes = Buffer.alloc(0x28, 0x90);
+        Buffer.from(callBytes, "hex").copy(bytes, 4);
+        if (modeName === "x86-32") {
+            bytes.writeUInt32LE(Number(rawBase + 0x20n), 0x10);
+        } else {
+            bytes.writeBigUInt64LE(rawBase + 0x20n, 0x10);
+        }
+        bytes[0x20] = 0xc3;
+        await writeFile(fixture, bytes);
+        await selectFile("#file", fixture);
+        await poll(`the raw ${modeName} branch fixture`, async () => (await text("#filename")) === name);
+        await runNamed("analysis.set-architecture", JSON.stringify({ mode: modeName }));
+        await runNamed("analysis.set-raw-base", JSON.stringify({ address: `0x${rawBase.toString(16)}` }));
+        await mode("Decode");
+        await runNamed("navigate.goto", '{"offset":4}');
+        await waitPosition("0000000000000004");
+        await runNamed("navigate.open-branch-slot", '{"index":1}');
+        await waitPosition("0000000000000010");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text("#dialog-form"), /Branch, indirect slot/);
+        assert.match(await text(referenceRows), new RegExp(`0000000000000004.*${callBytes}`));
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000004");
+        await key("Backspace");
+        await waitPosition("0000000000000010");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
+        await key("Backspace");
+        await waitPosition("0000000000000004");
+        await runNamed("navigate.follow-branch", '{"index":1}');
+        await waitPosition("0000000000000020");
+        await key("Backspace");
+        await waitPosition("0000000000000004");
+        assert.deepEqual(await readFile(fixture), bytes);
+        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, browsed its references, followed the target, and returned.`);
+    }
+
+    const peImportFixture = join(directory, "pe-import-pointer.exe");
+    const peImportBytes = Buffer.alloc(0x400);
+    peImportBytes.write("MZ", 0);
+    peImportBytes.write("PE\0\0", 0x80);
+    // PE32 with one section and a declared, file-backed import address table.
+    const optional = 0x98;
+    const iatDirectory = optional + 96 + 12 * 8;
+    const section = optional + 224;
+    for (const [offset, value] of [[0x84, 0x14c], [0x86, 1], [0x94, 224], [optional, 0x10b]]) {
+        peImportBytes.writeUInt16LE(value, offset);
+    }
+    for (const [offset, value] of [
+        [0x3c, 0x80], [optional + 16, 0x1000], [optional + 28, 0x400000],
+        [optional + 32, 0x1000], [optional + 36, 0x200], [optional + 56, 0x2000],
+        [optional + 60, 0x200], [optional + 92, 16], [iatDirectory, 0x1040],
+        [iatDirectory + 4, 8], [section + 8, 0x200], [section + 12, 0x1000],
+        [section + 16, 0x200], [section + 20, 0x200], [section + 36, 0x60000020],
+        [0x202, 0x401040], [0x240, 0x401020],
+    ]) {
+        peImportBytes.writeUInt32LE(value, offset);
+    }
+    peImportBytes.write(".text", section);
+    peImportBytes[0x200] = 0xff; // call dword ptr [0x401040]
+    peImportBytes[0x201] = 0x15;
+    peImportBytes[0x220] = 0xc3;
+    await writeFile(peImportFixture, peImportBytes);
+    await selectFile("#file", peImportFixture);
+    await poll("the PE import fixture", async () => (await text("#filename")) === "pe-import-pointer.exe");
     await mode("Decode");
-    await runNamed("navigate.goto", '{"offset":4}');
-    await waitPosition("0000000000000004");
-    await runNamed("navigate.open-branch-slot", '{"index":1}');
-    await waitPosition("0000000000000010");
-    await key("Backspace");
-    await waitPosition("0000000000000004");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await waitPosition("0000000000000200");
     await runNamed("navigate.follow-branch", '{"index":1}');
-    await waitPosition("0000000000000020");
+    await waitStatus("PE import slot destination requires runtime loader state");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000240");
+    await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
     await key("Backspace");
-    await waitPosition("0000000000000004");
-    assert.deepEqual(await readFile(rawBranchFixture), rawBranchBytes);
-    console.log("PASS: Chromium opened an explicit-base raw x86-64 slot, followed the target, and returned.");
+    await waitPosition("0000000000000200");
+    assert.deepEqual(await readFile(peImportFixture), peImportBytes);
+    console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
 
     const overlapFixture = join(directory, "overlap.bin");
     const overlapBytes = Buffer.alloc(0x1704, 0x90);

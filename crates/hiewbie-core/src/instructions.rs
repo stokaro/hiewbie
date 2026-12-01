@@ -14,7 +14,7 @@ mod arm;
 pub(crate) use arm::{ThumbItState, decode_reference_candidate, decode_thumb_with_it};
 mod x86;
 
-pub(crate) use x86::scan_references;
+pub(crate) use x86::{X86ReferenceOperands, scan_references, x86_flat_span_fits};
 
 #[cfg(test)]
 mod aarch64_tests;
@@ -311,6 +311,14 @@ fn fallback(
     mode: DecodeMode,
     status: DecodeStatus,
 ) -> DecodedInstruction {
+    fallback_span(&bytes[..bytes.len().min(mode.alignment())], address, status)
+}
+
+fn fallback_span(
+    bytes: &[u8],
+    address: VirtualAddress,
+    status: DecodeStatus,
+) -> DecodedInstruction {
     let reason = match status {
         DecodeStatus::Decoded => "",
         DecodeStatus::Data => "ELF $d mapping",
@@ -320,17 +328,15 @@ fn fallback(
         DecodeStatus::Truncated => "truncated instruction",
         DecodeStatus::Unsupported => "unsupported instruction endianness",
     };
-    fallback_with_reason(bytes, address, mode, status, reason)
+    fallback_with_reason(bytes, address, status, reason)
 }
 
 fn fallback_with_reason(
     bytes: &[u8],
     address: VirtualAddress,
-    mode: DecodeMode,
     status: DecodeStatus,
     reason: &str,
 ) -> DecodedInstruction {
-    let bytes = &bytes[..bytes.len().min(mode.alignment())];
     let mut text = TextBuffer::new();
     text.append("db ");
     for (index, byte) in bytes.iter().enumerate() {

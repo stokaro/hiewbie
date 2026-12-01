@@ -7,6 +7,31 @@ use crate::{ByteSource, FileOffset};
 
 const SECTION_ALIGNMENT: &str = "Optional.SectionAlignment";
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Directory {
+    pub rva: u64,
+    pub size: u64,
+}
+
+impl Directory {
+    pub fn present(self) -> bool {
+        self.rva != 0 || self.size != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ImportDirectories {
+    pub ordinary: Directory,
+    pub iat: Directory,
+    pub delay: Directory,
+}
+
+impl ImportDirectories {
+    pub fn present(self) -> bool {
+        self.ordinary.present() || self.iat.present() || self.delay.present()
+    }
+}
+
 // Independently implemented from Microsoft's PE/COFF image layout specification.
 // Ordinary symbol resolution and loader policy are separate from inspection.
 mod directories;

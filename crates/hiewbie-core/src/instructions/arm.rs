@@ -5,17 +5,19 @@ use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
-    InstructionProfile, TextBuffer, fallback, fallback_with_reason, instruction,
+    InstructionProfile, TextBuffer, fallback, fallback_span, fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
+mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
 mod armv6_media;
 mod armv6_system;
 mod revision;
+mod thumb_integer;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
     use armv7::ConditionCode::*;
@@ -135,7 +137,7 @@ fn decode_arm_inner(
     }
     if mode == DecodeMode::Arm
         && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word))
+        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word), revision)
     {
         if let Some(revision) = revision
             && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
@@ -148,32 +150,76 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    let mut reader = U8Reader::new(input);
+    let thumb = mode == DecodeMode::Thumb;
+    // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
+    // them. Thumb-1 has different rules for these first halfwords.
+    let thumb2_prefix = thumb
+        && revision != Some(ArmRevision::V6)
+        && input
+            .get(1)
+            .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
+    if thumb2_prefix && input.len() < 4 {
+        return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
     let decoder = armv7::InstDecoder::default()
-        .with_thumb_mode(mode == DecodeMode::Thumb)
+        .with_thumb_mode(thumb)
         .allow_nonconforming(false);
-    let mut decoded = match decoder.decode(&mut reader) {
-        Ok(value) => value,
-        Err(error) => {
-            let status = if error == armv7::DecodeError::ExhaustedInput {
-                DecodeStatus::Truncated
-            } else {
-                DecodeStatus::Unknown
-            };
-            return fallback(bytes, address, mode, status);
+    let supplement = if thumb {
+        armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
+    } else {
+        None
+    };
+    let mut decoded = match supplement {
+        Some(Ok(value)) => value,
+        Some(Err(reason)) => {
+            return instruction(
+                bytes,
+                address,
+                reason.into(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
         }
+        None => match decoder.decode(&mut U8Reader::new(input)) {
+            Ok(value) => value,
+            Err(error) => {
+                let status = if error == armv7::DecodeError::ExhaustedInput {
+                    DecodeStatus::Truncated
+                } else {
+                    DecodeStatus::Unknown
+                };
+                return if thumb2_prefix {
+                    fallback_span(bytes, address, status)
+                } else {
+                    fallback(bytes, address, mode, status)
+                };
+            }
+        },
     };
     let length = decoded.len().to_const() as usize;
     if length == 0 || length > bytes.len() {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
-    if let Some(revision) = revision
-        && !revision::qualifies(revision, &decoded, &input[..length])
+    if let Some(revision) = revision {
+        if !revision::qualifies(revision, &decoded, &input[..length]) {
+            return revision_rejected(&bytes[..length], address, revision);
+        }
+        revision::normalize_thumb_hint(revision, &mut decoded);
+    }
+    if thumb
+        && length == 4
+        && let Err(reason) = thumb_integer::normalize(&mut decoded, input)
     {
-        return revision_rejected(&bytes[..length], address, revision);
+        return instruction(
+            &bytes[..length],
+            address,
+            reason.into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
     }
     if matches!(decoded.opcode, armv7::Opcode::TBB | armv7::Opcode::TBH)
         && !valid_thumb_table_branch(&input[..length])
@@ -353,14 +399,21 @@ fn revision_rejected(
     )
 }
 
-fn decode_a32_supplement(word: u32) -> Option<Result<String, &'static str>> {
+fn decode_a32_supplement(
+    word: u32,
+    revision: Option<ArmRevision>,
+) -> Option<Result<String, &'static str>> {
     let condition = (word >> 28) as u8;
     if condition != 0xf && word & 0x0fff_ff00 == 0x0320_f000 {
-        // Named A32 hints. Other immediates can name extensions or share the
-        // hint space. Leave those to the normal decoder.
         const HINTS: [&str; 6] = ["nop", "yield", "wfe", "wfi", "sev", "sevl"];
-        let name = HINTS.get(usize::from(word as u8))?;
-        return Some(Ok(format!("{name}{}", condition_from_bits(condition))));
+        let condition = condition_from_bits(condition);
+        let hint = word as u8;
+        let text = match (revision, hint) {
+            (Some(ArmRevision::V6T2), 1..=4 | 0xf0..=0xff) => format!("nop{condition}"),
+            (_, 0xf0..=0xff) => format!("dbg{condition} 0x{:x}", hint & 15),
+            _ => format!("{}{condition}", HINTS.get(usize::from(hint))?),
+        };
+        return Some(Ok(text));
     }
     armv6_media::decode(word).or_else(|| armv6_system::decode(word))
 }
@@ -429,6 +482,16 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
+    if let Some(reason) = a64_simd_structure_encoding_problem(word) {
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
+    }
+    if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
+        let (text, status) = match supplement {
+            Ok(text) => (text, DecodeStatus::Decoded),
+            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+        };
+        return instruction(bytes, address, text, status, None);
+    }
     if render_text && let Some(text) = a64_extensions::decode(word) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
@@ -442,7 +505,6 @@ fn decode_aarch64_inner(
             return fallback_with_reason(
                 bytes,
                 address,
-                mode,
                 DecodeStatus::Unsupported,
                 "encoding class unimplemented by AArch64 decoder",
             );
@@ -459,7 +521,6 @@ fn decode_aarch64_inner(
                 return fallback_with_reason(
                     bytes,
                     address,
-                    mode,
                     DecodeStatus::Unknown,
                     "reserved PAuth_LR operand field",
                 );
@@ -553,6 +614,24 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERETAB
     );
     row
+}
+
+fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
+    // Advanced SIMD multiple structures, with or without post-indexing.
+    // Single-lane and replicate transfers have a different class and use bit 21.
+    if word & 0xbf00_0000 != 0x0c00_0000 {
+        return None;
+    }
+    if word & (1 << 21) != 0 {
+        return Some("reserved bit 21 in Advanced SIMD multiple-structure transfer");
+    }
+    // Q = 0 and size = 3 select .1d. Only LD1 and ST1 permit it.
+    let one_doubleword = word & 0x4000_0c00 == 0x0000_0c00;
+    let interleaved = matches!((word >> 12) & 0xf, 0 | 4 | 8);
+    if one_doubleword && interleaved {
+        return Some(".1d is reserved for interleaved Advanced SIMD multiple structures");
+    }
+    None
 }
 
 /// The backend's ARM/Thumb operand offsets include inconsistent PC biases.

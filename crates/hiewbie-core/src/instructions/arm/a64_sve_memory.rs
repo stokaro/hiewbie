@@ -162,7 +162,7 @@ fn load_sizes(memory: usize, lane: usize) -> (usize, usize, &'static str) {
     }
 }
 
-fn scalar_base(word: u32) -> String {
+pub(super) fn scalar_base(word: u32) -> String {
     let base = (word >> 5) & 31;
     if base == 31 {
         "sp".into()

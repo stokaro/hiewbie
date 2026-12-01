@@ -11,8 +11,10 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
-| A32 hints and wide move immediates | The legacy MOV spelling for NOP | Named hints `NOP` to `SEV`, and qualified wide immediates |
-| Directly encoded A32/T32 barriers introduced in ARMv7, later extensions, and generic coprocessor operations | Outside profile | Outside profile |
+| Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
+| Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
+| CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
+| A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -48,6 +50,28 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
 
+## System instruction revision boundaries
+
+The [system fixture](../tests/fixtures/arm-system-revision.tsv) uses LLVM MC
+23.1.6 encodings across ARM and Thumb, with a few field mutations. The
+unrestricted view retains named hints and decodes the allocated exclusive
+forms. ARMv6T2 renders its documented no-op hint encodings as `nop` or
+`nop.w`, retaining the condition and original bytes. The byte, halfword,
+and doubleword exclusive encodings and `CLREX` belong to ARMv6K in A32 and
+ARMv7 in T32. They remain outside the two qualified profiles.
+[A32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2497) ·
+[T32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2498) ·
+[Arm A32 and T32 hints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
+
+CP15 barrier and wait rows show the encoded `MCR` operands. The T32
+supplement handles the four checked CP15 operations and rejects SP and
+PC as transfer registers. Nearby coprocessor encodings keep their
+independent decode status. Native and WASM replay check exact text and
+spans in little-endian and BE32 storage and verify a Thumb IT block
+containing a CP15 write and a wide no-op hint.
+[Arm CP15 operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2523) ·
+[Arm MCR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=477)
+
 ## PC writes and Thumb IT
 
 Decode treats register branches, register-list loads into PC, data-processing
@@ -71,3 +95,24 @@ encodings, ordinary instructions that read PC, and reserved table-branch
 neighbors. Native and WASM replay exercise little-endian and BE32 storage,
 both IT positions, and failed branch navigation with an unchanged cursor
 and history.
+
+## Thumb-2 integer operands and instruction boundaries
+
+The [Thumb-2 integer fixture](../tests/fixtures/thumb-integer.tsv) verifies
+bit-field insert, clear and extract, `USAD8` and `USADA8`, immediate `LSR` and
+`ASR`, and both `SRS` address forms. `BFI` and `BFC` show the field width,
+and `SRS` shows all five bits of its destination mode. The LLVM-assembled
+examples run in unrestricted and qualified profile checks. The qualified
+ARMv6 profile reports the complete Thumb-2 forms as outside its revision.
+The tests also cover mutated fixed bits and invalid registers or ranges,
+truncated rows, the condition on `USADA8` in an IT block, and both
+little-endian and BE32 storage.
+
+Unrestricted Thumb and `armv6t2` retain all four bytes when the first halfword
+identifies an unknown 32-bit encoding. A truncated 32-bit row retains the
+available bytes. Decode and instruction-aligned reference scanning resume at
+the following instruction. Byte-stepping can still investigate the second
+halfword as a separate candidate.
+[Arm Thumb encoding](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=232) ·
+[Arm USADA8](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=795) ·
+[Arm SRS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1990)

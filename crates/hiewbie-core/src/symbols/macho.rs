@@ -74,7 +74,7 @@ pub(super) fn parse<S: ByteSource>(
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
     let mut result = SymbolTable::new(image);
-    let metadata = load_commands(reader, image, false)?;
+    let metadata = load_commands(reader, image)?;
     dyld::parse(reader, image, &metadata, &mut result)?;
     if let Some(symtab) = &metadata.symtab {
         let text = reader.text_bytes;
@@ -115,7 +115,7 @@ pub(super) fn relocation_references<S: ByteSource>(
     {
         return Ok((Vec::new(), false));
     }
-    let metadata = load_commands(reader, image, true)?;
+    let metadata = load_commands(reader, image)?;
     let mut result = SymbolTable::new(image);
     result.dyld_reference_sources = Some(Default::default());
     dyld::parse(reader, image, &metadata, &mut result)?;
@@ -326,7 +326,6 @@ fn string<S: ByteSource>(
 fn load_commands<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
-    references_only: bool,
 ) -> Result<Metadata, FormatError> {
     let header = reader.read::<28>(0)?;
     let endian = image.endian;
@@ -370,7 +369,7 @@ fn load_commands<S: ByteSource>(
             ));
         }
         match kind {
-            LC_SYMTAB if !references_only => {
+            LC_SYMTAB => {
                 if size != 24 || metadata.symtab.is_some() {
                     return Err(
                         reader.invalid("Mach-O LC_SYMTAB is duplicated or has the wrong size", at)
@@ -411,7 +410,7 @@ fn load_commands<S: ByteSource>(
                 reader.retain_text(library.len())?;
                 metadata.libraries.push(library);
             }
-            LC_DYSYMTAB if !references_only => {
+            LC_DYSYMTAB => {
                 if size != 80 {
                     return Err(reader.invalid("Mach-O LC_DYSYMTAB has the wrong size", at));
                 }

@@ -1,5 +1,7 @@
 //! PE image directory inventory and bounded, read-only structure traversal.
 
+use super::Directory;
+
 mod arm64_exception;
 mod codeview;
 mod exception;
@@ -51,11 +53,14 @@ pub(super) fn inspect<S: ByteSource>(
         let fields = reader.read::<8>(offset)?;
         let address = le32(&fields, 0);
         let size = le32(&fields, 4);
-        if index == 3 {
-            exception_rva = address;
-        }
-        if index == 5 {
-            relocation_rva = address;
+        let directory = Directory { rva: address, size };
+        match index {
+            1 => image.pe_imports.ordinary = directory,
+            3 => exception_rva = address,
+            5 => relocation_rva = address,
+            12 => image.pe_imports.iat = directory,
+            13 => image.pe_imports.delay = directory,
+            _ => {}
         }
         let domain = if index == 4 { "file offset" } else { "RVA" };
         let name = NAMES.get(index).copied().unwrap_or("Unknown");

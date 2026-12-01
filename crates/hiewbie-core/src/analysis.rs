@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::formats::{
     self, BinaryFormat, DosAddress, Endian, EntryMode, Executable, Machine, NeAddress,
-    VirtualAddress,
+    RelocatedValue, VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
     InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
-    decode_thumb_with_it, mapped_arm_data,
+    decode_thumb_with_it, mapped_arm_data, x86_flat_span_fits,
 };
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -147,6 +147,7 @@ pub(crate) struct Analysis {
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
+    pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     generation: Option<u64>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -191,6 +192,7 @@ impl Analysis {
         self.generation = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -209,6 +211,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -254,7 +257,14 @@ impl Analysis {
             return Ok(());
         }
         if let Some(image) = &mut self.executable {
+            // The ELF loader check includes section candidates. When loader
+            // metadata cannot be read, those candidates lack conflict evidence.
+            let checked_elf = image.elf_dynamic.is_some();
             match symbols::inspect_loader_relocations(document, image) {
+                Ok((pointers, incomplete)) if checked_elf => {
+                    image.pointer_relocations = pointers;
+                    image.pointer_relocations_incomplete |= incomplete;
+                }
                 Ok((mut pointers, incomplete)) => {
                     let sort_required = !pointers.is_empty();
                     image.pointer_relocations.append(&mut pointers);
@@ -263,7 +273,12 @@ impl Analysis {
                     image.pointer_relocations_incomplete |= incomplete || overlaps;
                 }
                 Err(formats::FormatError::Document(error)) => return Err(error),
-                Err(_) => image.pointer_relocations_incomplete = true,
+                Err(_) => {
+                    if checked_elf {
+                        image.pointer_relocations.clear();
+                    }
+                    image.pointer_relocations_incomplete = true;
+                }
             }
         }
         self.loader_relocations_loaded = true;
@@ -579,34 +594,109 @@ impl Analysis {
         Ok(target)
     }
 
-    pub fn indirect_destination<S: ByteSource>(
-        &self,
+    pub(crate) fn follow_indirect_destination<S: ByteSource>(
+        &mut self,
         document: &mut Document<S>,
         slot: VirtualAddress,
         width: usize,
         mode: DecodeMode,
     ) -> Result<(BranchTarget, FileOffset), Error> {
-        if self.has_macho_loader_pointers() {
-            return Err(analysis_error(
-                "Mach-O loader pointer has no static code destination",
-            ));
+        if mode.is_x86() && self.has_macho_loader_pointers() {
+            self.branch_pointer_span(slot, width, mode, document.len())?;
+            self.load_reference_relocations(document)?;
         }
+        if self.pe_import_spans.is_none()
+            && mode.is_x86()
+            && let Some(image) = &self.executable
+            && image.pe_imports.present()
+        {
+            self.branch_pointer_span(slot, width, mode, document.len())?;
+            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
+                Ok(spans) => Ok(spans),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => Err(format!(
+                    "cannot resolve PE pointer with incomplete import metadata: {error}"
+                )),
+            });
+        }
+        self.indirect_destination(document, slot, width, mode, true)
+    }
+
+    fn indirect_destination<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        slot: VirtualAddress,
+        width: usize,
+        mode: DecodeMode,
+        resolve_loader: bool,
+    ) -> Result<(BranchTarget, FileOffset), Error> {
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
         let len = document.len();
-        let start = self.indirect_pointer_span(slot, width, len)?;
+        let start = self.branch_pointer_span(slot, width, mode, len)?;
         if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
             if width != 4 {
                 return Err(analysis_error("an ARM literal pointer requires one word"));
             }
-            return self.arm_literal_destination(document, slot, start);
+            return self.arm_literal_destination(document, slot, start, resolve_loader);
         }
-        let mut bytes = [0; 8];
-        if document.read_at(start, &mut bytes[..width])? != width {
-            return Err(analysis_error("indirect pointer is truncated"));
+        if let Some(image) = &self.executable
+            && image.pe_imports.present()
+        {
+            let spans = self
+                .pe_import_spans
+                .as_ref()
+                .ok_or_else(|| analysis_error("PE import slots are checked on follow"))?
+                .as_ref()
+                .map_err(analysis_error)?;
+            let at = start.get() - image.slice.offset.get();
+            let index = spans.partition_point(|&(_, end)| end <= at);
+            if spans
+                .get(index)
+                .is_some_and(|&(first, _)| first < at + width as u64)
+            {
+                return Err(analysis_error(
+                    "PE import slot destination requires runtime loader state",
+                ));
+            }
         }
-        let address = VirtualAddress::new(u64::from_le_bytes(bytes));
+        let value = if let Some(image) = &self.executable
+            && image.mach_o_dyld.pointer_fixups
+        {
+            if !self.loader_relocations_loaded {
+                return Err(analysis_error(
+                    "Mach-O pointer relocation is checked on follow",
+                ));
+            }
+            macho_branch_pointer(image, start, width)?
+        } else if let Some(image) = &self.executable
+            && image.elf_dynamic.is_some()
+        {
+            elf_branch_pointer_value(document, image, slot, width, resolve_loader)?
+        } else {
+            RelocatedValue::Stored
+        };
+        let address = match value {
+            RelocatedValue::Stored => {
+                let mut bytes = [0; 8];
+                if document.read_at(start, &mut bytes[..width])? != width {
+                    return Err(analysis_error("indirect pointer is truncated"));
+                }
+                if self.executable.as_ref().is_some_and(|image| {
+                    image.mach_o_dyld.pointer_fixups && image.endian == Endian::Big
+                }) {
+                    bytes[..width].reverse();
+                }
+                VirtualAddress::new(u64::from_le_bytes(bytes))
+            }
+            RelocatedValue::Preferred(address) => address,
+            RelocatedValue::RuntimeDependent => {
+                return Err(analysis_error(
+                    "ELF pointer destination requires runtime loader state",
+                ));
+            }
+        };
         let offset = self.operand_offset(address, len)?;
         Ok((BranchTarget { address, mode }, offset))
     }
@@ -616,36 +706,52 @@ impl Analysis {
         document: &mut Document<S>,
         slot: VirtualAddress,
         start: FileOffset,
+        resolve_loader: bool,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !slot.get().is_multiple_of(4) {
             return Err(analysis_error(
                 "ARM literal pointer slot is not word-aligned",
             ));
         }
-        let endian = if let Some(image) = &self.executable {
-            let linked_static_arm = image.format == BinaryFormat::Elf32
-                && image.machine == Machine::Arm
-                && image.elf_dynamic.is_none()
-                && image
-                    .fields
-                    .iter()
-                    .any(|field| field.name == "ELF.Type" && field.value == 2);
-            if !linked_static_arm {
+        let (endian, value) = if let Some(image) = &self.executable {
+            if image.format != BinaryFormat::Elf32 || image.machine != Machine::Arm {
                 return Err(analysis_error(
                     "ARM literal pointer requires a resolved loader value",
                 ));
             }
-            image.endian
+            let value = match (elf_file_type(image), image.elf_dynamic.is_some()) {
+                (Some(2 | 3), true) => {
+                    elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+                }
+                (Some(2), false) => RelocatedValue::Stored,
+                _ => {
+                    return Err(analysis_error(
+                        "ARM literal pointer requires a resolved loader value",
+                    ));
+                }
+            };
+            (image.endian, value)
         } else {
-            self.context().endian
+            (self.context().endian, RelocatedValue::Stored)
         };
-        let mut bytes = [0; 4];
-        if document.read_at(start, &mut bytes)? != bytes.len() {
-            return Err(analysis_error("ARM literal pointer is truncated"));
-        }
-        let pointer = match endian {
-            Endian::Little => u32::from_le_bytes(bytes),
-            Endian::Big => u32::from_be_bytes(bytes),
+        let pointer = match value {
+            RelocatedValue::Stored => {
+                let mut bytes = [0; 4];
+                if document.read_at(start, &mut bytes)? != bytes.len() {
+                    return Err(analysis_error("ARM literal pointer is truncated"));
+                }
+                match endian {
+                    Endian::Little => u32::from_le_bytes(bytes),
+                    Endian::Big => u32::from_be_bytes(bytes),
+                }
+            }
+            RelocatedValue::Preferred(address) => u32::try_from(address.get())
+                .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
+            RelocatedValue::RuntimeDependent => {
+                return Err(analysis_error(
+                    "ARM literal pointer destination requires runtime loader state",
+                ));
+            }
         };
         let (mode, address) = match pointer & 3 {
             0 => (DecodeMode::Arm, pointer),
@@ -657,8 +763,18 @@ impl Analysis {
             }
         };
         let address = VirtualAddress::new(u64::from(address));
+        let offset = self.arm_code_offset(address, mode, document.len())?;
+        Ok((BranchTarget { address, mode }, offset))
+    }
+
+    pub(crate) fn arm_code_offset(
+        &self,
+        address: VirtualAddress,
+        mode: DecodeMode,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
         let offset = self
-            .indirect_pointer_span(address, mode.alignment(), document.len())
+            .indirect_pointer_span(address, mode.alignment(), len)
             .map_err(|error| analysis_error(format!("ARM literal destination: {error}")))?;
         let mapping = self.arm_mapping_window(offset);
         if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
@@ -670,7 +786,22 @@ impl Analysis {
                 "ARM literal destination disagrees with the code mapping",
             ));
         }
-        Ok((BranchTarget { address, mode }, offset))
+        Ok(offset)
+    }
+
+    pub(crate) fn branch_pointer_span(
+        &self,
+        slot: VirtualAddress,
+        width: usize,
+        mode: DecodeMode,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
+        if mode == DecodeMode::X86_32 && !x86_flat_span_fits(mode, slot, width) {
+            return Err(analysis_error(
+                "indirect pointer exceeds the 32-bit address space",
+            ));
+        }
+        self.indirect_pointer_span(slot, width, len)
     }
 
     pub(crate) fn indirect_pointer_span(
@@ -937,7 +1068,8 @@ impl Analysis {
                 instruction.length = length;
                 instruction.bytes[..length].fill(first);
             }
-            let raw_x86_slot = mode == DecodeMode::X86_64 && self.interpretation.base.is_some();
+            let raw_x86_slot = self.interpretation.base.is_some()
+                && x86_flat_span_fits(mode, address, instruction.length);
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some()
@@ -1019,7 +1151,7 @@ impl Analysis {
                 });
             let resolved_indirect = match (numbered, operand, dos_far_target, branch_problem) {
                 (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                    .indirect_destination(document, slot, width, mode)
+                    .indirect_destination(document, slot, width, mode, false)
                     .ok()
                     .map(|(target, _)| target),
                 _ => None,
@@ -1134,6 +1266,61 @@ fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error
         });
     }
     Ok(offset)
+}
+
+fn macho_branch_pointer(
+    image: &Executable,
+    slot: FileOffset,
+    width: usize,
+) -> Result<RelocatedValue, Error> {
+    if image.pointer_relocations_incomplete {
+        return Err(analysis_error(
+            "Mach-O pointer relocation metadata is incomplete or conflicting",
+        ));
+    }
+    let relocations = &image.pointer_relocations;
+    let index = relocations.partition_point(|entry| entry.source.offset < slot);
+    let relocation = relocations
+        .get(index)
+        .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
+        .ok_or_else(|| {
+            analysis_error("Mach-O pointer lacks a checked rebase or requires runtime loader state")
+        })?;
+    Ok(relocation.value)
+}
+
+fn elf_file_type(image: &Executable) -> Option<u64> {
+    image
+        .fields
+        .iter()
+        .find(|field| field.name == "ELF.Type")
+        .map(|field| field.value)
+}
+
+fn elf_branch_pointer_value<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    slot: VirtualAddress,
+    width: usize,
+    resolve_loader: bool,
+) -> Result<RelocatedValue, Error> {
+    if !resolve_loader {
+        return Err(analysis_error(
+            "ELF pointer relocation is checked on follow",
+        ));
+    }
+    match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(|error| {
+        match error {
+            formats::FormatError::Document(error) => error,
+            other => analysis_error(other),
+        }
+    })? {
+        Some(relocation) => Ok(relocation),
+        None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
+        None => Err(analysis_error(
+            "indirect branch requires a proven ELF pointer relocation",
+        )),
+    }
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {

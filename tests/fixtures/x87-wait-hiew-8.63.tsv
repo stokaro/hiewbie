@@ -1,0 +1,57 @@
+# Licensed Windows x64 HIEW 8.63, 100x58, generated raw files.
+# Bitness, family, offset, assembly source, input, visible bytes, instruction cells.
+# Hand-encoded samples. Pad each input to 16 bytes with NOP.
+16	x87-wait-00	0000	-	9B	9B	fwait
+16	x87-wait-00	0010	-	9BD938	9BD938	fstcw        [bx][si]
+16	x87-wait-00	0020	-	9BD930	9BD930	fstenv       [bx][si]
+16	x87-wait-00	0030	-	9BDBE2	9BDBE2	fclex
+16	x87-wait-00	0040	-	9BDBE3	9BDBE3	finit
+16	x87-wait-00	0050	-	9BDD30	9BDD30	fsave        [bx][si]
+16	x87-wait-00	0060	-	9BDD38	9BDD38	fstsw        [bx][si]
+16	x87-wait-00	0070	-	9BDFE0	9BDFE0	fstsw        ax
+16	x87-wait-00	0080	-	9BD8C1	9B	fwait
+16	x87-wait-00	0090	-	9BF3D9E8	9B	fwait
+16	x87-wait-00	00A0	-	9B66D930	9B	fwait
+16	x87-wait-00	00B0	-	9B67D930	9B	fwait
+16	x87-wait-00	00C0	-	9B64D930	9B	fwait
+16	x87-wait-00	00D0	-	9B90	9B	fwait
+16	x87-wait-00	00E0	-	9B9B	9B	fwait
+16	x87-wait-00	00F0	-	9BDBE0	9B	fwait
+16	x87-wait-01	0000	-	9BDBE1	9B	fwait
+16	x87-wait-01	0010	-	9BDBE4	9B	fwait
+32	x87-wait-00	0000	-	9B	9B	fwait
+32	x87-wait-00	0010	-	9BD938	9BD938	fstcw        [eax]
+32	x87-wait-00	0020	-	9BD930	9BD930	fstenv       [eax]
+32	x87-wait-00	0030	-	9BDBE2	9BDBE2	fclex
+32	x87-wait-00	0040	-	9BDBE3	9BDBE3	finit
+32	x87-wait-00	0050	-	9BDD30	9BDD30	fsave        [eax]
+32	x87-wait-00	0060	-	9BDD38	9BDD38	fstsw        [eax]
+32	x87-wait-00	0070	-	9BDFE0	9BDFE0	fstsw        ax
+32	x87-wait-00	0080	-	9BD8C1	9B	fwait
+32	x87-wait-00	0090	-	9BF3D9E8	9B	fwait
+32	x87-wait-00	00A0	-	9B66D930	9B	fwait
+32	x87-wait-00	00B0	-	9B67D930	9B	fwait
+32	x87-wait-00	00C0	-	9B64D930	9B	fwait
+32	x87-wait-00	00D0	-	9B90	9B	fwait
+32	x87-wait-00	00E0	-	9B9B	9B	fwait
+32	x87-wait-00	00F0	-	9BDBE0	9B	fwait
+32	x87-wait-01	0000	-	9BDBE1	9B	fwait
+32	x87-wait-01	0010	-	9BDBE4	9B	fwait
+64	x87-wait-00	0000	-	9B	9B	fwait
+64	x87-wait-00	0010	-	9BD938	9BD938	fstcw        [rax]
+64	x87-wait-00	0020	-	9BD930	9BD930	fstenv       [rax]
+64	x87-wait-00	0030	-	9BDBE2	9BDBE2	fclex
+64	x87-wait-00	0040	-	9BDBE3	9BDBE3	finit
+64	x87-wait-00	0050	-	9BDD30	9BDD30	fsave        [rax]
+64	x87-wait-00	0060	-	9BDD38	9BDD38	fstsw        [rax]
+64	x87-wait-00	0070	-	9BDFE0	9BDFE0	fstsw        ax
+64	x87-wait-00	0080	-	9BD8C1	9B	fwait
+64	x87-wait-00	0090	-	9BF3D9E8	9B	fwait
+64	x87-wait-00	00A0	-	9B66D930	9B	fwait
+64	x87-wait-00	00B0	-	9B67D930	9B	fwait
+64	x87-wait-00	00C0	-	9B64D930	9B	fwait
+64	x87-wait-00	00D0	-	9B90	9B	fwait
+64	x87-wait-00	00E0	-	9B9B	9B	fwait
+64	x87-wait-00	00F0	-	9BDBE0	9B	fwait
+64	x87-wait-01	0000	-	9BDBE1	9B	fwait
+64	x87-wait-01	0010	-	9BDBE4	9B	fwait

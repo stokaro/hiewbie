@@ -14,10 +14,14 @@ pub(super) fn parse<S: ByteSource>(
     count: u64,
     output: &mut SymbolTable,
 ) -> Result<(), FormatError> {
+    let include_stubs = output.dyld_reference_sources.is_none();
     let mut sections = metadata
         .sections
         .iter()
-        .filter(|section| matches!(section.kind, 6..=8 | 0x10 | 0x14) && section.size != 0)
+        .filter(|section| {
+            (matches!(section.kind, 6 | 7 | 0x10 | 0x14) || (include_stubs && section.kind == 8))
+                && section.size != 0
+        })
         .peekable();
     if count == 0 && sections.peek().is_none() {
         return Ok(());

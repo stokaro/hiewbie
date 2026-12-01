@@ -7,6 +7,26 @@ fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
 }
 
 #[test]
+fn hiew_fp_comparisons_and_clmul_preserve_predicate_bytes() {
+    assert_eq!(conformance::check_hiew_predicate_boundaries(), 1058);
+}
+
+#[test]
+fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
+    assert_eq!(conformance::check_hiew_system_boundaries(), 673);
+}
+
+#[test]
+fn hiew_3dnow_rows_preserve_full_selectors_and_truncation() {
+    assert!(conformance::check_hiew_3dnow_boundaries() > 0);
+}
+
+#[test]
+fn hiew_x87_rows_preserve_observed_boundaries_and_diagnostics() {
+    assert!(conformance::check_hiew_x87_boundaries() > 0);
+}
+
+#[test]
 fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
     assert!(conformance::check_legacy_mode_diagnostics() > 0);
 }

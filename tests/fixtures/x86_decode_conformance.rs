@@ -1,6 +1,7 @@
-//! Run the same portable decoder checks in native Cargo tests and WASM replay.
+//! Run shared-core decoder checks in native Cargo tests and WASM replay.
 
 use hiewbie_core::{
+    Command, Document, Editor, MemorySource,
     formats::{Endian, VirtualAddress},
     instructions::{BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, decode_one},
 };
@@ -54,6 +55,145 @@ pub fn check_portable_corpus() -> usize {
         }
     }
     cases + check_extension_profile_neighbors()
+}
+
+pub fn check_hiew_x87_boundaries() -> usize {
+    let cases = check_hiew_boundaries(&[
+        include_str!("x87-wait-hiew-8.63.tsv"),
+        include_str!("x87-opcodes-hiew-8.63.tsv"),
+    ]);
+
+    let legacy = decode(&[0xdb, 0xe4], DecodeMode::X86_16, 0);
+    assert_eq!(legacy.status, DecodeStatus::Decoded);
+    assert_eq!(legacy.bytes(), &[0xdb, 0xe4]);
+    assert_eq!(legacy.text, "fnsetpm");
+    cases + 1
+}
+
+pub fn check_hiew_system_boundaries() -> usize {
+    let cases = check_hiew_boundaries(&[include_str!("x86-system-hiew-8.63.tsv")]);
+
+    let bytes = [0x66, 0x0f, 0xae, 0xf0];
+    let portable = decode(&bytes, DecodeMode::X86_64, 0);
+    assert_eq!(portable.status, DecodeStatus::Decoded);
+    assert_eq!(portable.bytes(), &bytes);
+    assert_eq!(portable.text, "tpause eax");
+    cases + 1
+}
+
+pub fn check_hiew_predicate_boundaries() -> usize {
+    let count = check_hiew_boundaries(&[include_str!("x86-predicate-hiew-8.63.tsv")]);
+    let bytes = [0xc5, 0xe8, 0xc2, 0xcb, 0xff];
+    let portable = decode(&bytes, DecodeMode::X86_64, 0);
+    assert_eq!(portable.status, DecodeStatus::Decoded);
+    assert_eq!(portable.bytes(), &bytes);
+    assert_eq!(portable.text, "vcmpps xmm1,xmm2,xmm3,0xff");
+    assert_eq!(portable.x86_immediate_bytes, 1);
+    let cutoff = decode(&bytes[..4], DecodeMode::X86_64, 0);
+    assert_eq!(cutoff.status, DecodeStatus::Truncated);
+    assert_eq!(cutoff.bytes(), &bytes[..1]);
+    count + 2
+}
+
+fn check_hiew_boundaries(corpora: &[&str]) -> usize {
+    let rows = corpora
+        .iter()
+        .flat_map(|corpus| corpus.lines())
+        .filter(|row| !row.starts_with('#'));
+    let mut cases = 0;
+    for row in rows {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        assert!(input.starts_with(shown), "{row}");
+        let mut bytes = vec![0x90; 16];
+        for (index, byte) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *byte = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let expected_bytes = bytes[..shown.len() / 2].to_vec();
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        let decoded = &rows[0].instruction;
+        assert_eq!(decoded.bytes(), expected_bytes, "{row}");
+        assert!(rows[0].branch_target().is_none(), "{row}");
+        if expected.starts_with("#UD") {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{row}");
+            assert_eq!(decoded.text, *expected, "{row}");
+            assert!(decoded.address_operand.is_none(), "{row}");
+        } else {
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
+        }
+        cases += 1;
+    }
+
+    cases
+}
+
+pub fn check_hiew_3dnow_boundaries() -> usize {
+    let mut cases = 0;
+    for row in include_str!("x86-3dnow-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = input
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect();
+        let length = shown.len() / 2;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false)
+            .with_hiew_x86_decode();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        let instruction = &rows[0].instruction;
+        assert_eq!(instruction.bytes(), &bytes[..length], "{row}");
+        assert_eq!(
+            instruction.text.split_ascii_whitespace().next(),
+            expected.split_ascii_whitespace().next(),
+            "{row}"
+        );
+        assert_eq!(
+            instruction.text.ends_with(",mm?"),
+            expected.ends_with(",mm?"),
+            "{row}"
+        );
+        assert!(rows[0].branch_target().is_none(), "{row}");
+        assert!(instruction.address_operand.is_none(), "{row}");
+        assert_eq!(
+            instruction.status,
+            if expected.starts_with('#') {
+                DecodeStatus::InvalidEncoding
+            } else {
+                DecodeStatus::Decoded
+            },
+            "{row}"
+        );
+        cases += 1;
+
+        if expected.starts_with("#3D") || !expected.starts_with('#') && length >= 4 {
+            let portable = decode(&bytes[..length], mode, 0);
+            let short = decode(&bytes[..length - 1], mode, 0);
+            if expected.starts_with("#3D") {
+                assert_eq!(portable.status, DecodeStatus::Unknown, "{row}");
+                assert_eq!(portable.bytes(), &bytes[..1], "{row}");
+            } else {
+                assert_eq!(portable.status, DecodeStatus::Decoded, "{row}");
+                assert_eq!(portable.bytes(), &bytes[..length], "{row}");
+            }
+            assert_eq!(short.status, DecodeStatus::Truncated, "{row}");
+            cases += 2;
+        }
+    }
+    cases
 }
 
 fn check_extension_profile_neighbors() -> usize {

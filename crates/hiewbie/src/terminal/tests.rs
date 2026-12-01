@@ -5972,8 +5972,67 @@ fn decode_scalar_immediates_match_windows_instruction_cells() {
 
 #[test]
 fn decode_extension_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_vector_predicates_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-predicate-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_system_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-system-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_3dnow_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-3dnow-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_3dnow_unknown_register_keeps_the_register_color() {
+    let mut ui = ui(&[0x41, 0x0f, 0x0f, 0xca, 0x9e, 0x41, 0x0f, 0x0f, 0xca, 0]);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    for row in [1, 2] {
+        assert_eq!(buffer[(62, row)].symbol(), "?");
+        assert_eq!(buffer[(62, row)].fg, ratatui::style::Color::Reset);
+    }
+}
+
+#[test]
+fn decode_x87_wait_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x87-wait-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_x87_opcode_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x87-opcodes-hiew-8.63.tsv"
+    ));
+}
+
+fn assert_observed_instruction_cells(corpus: &str) {
     let mut differences = Vec::new();
-    for record in include_str!("../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv").lines() {
+    for record in corpus.lines() {
         if record.starts_with('#') {
             continue;
         }

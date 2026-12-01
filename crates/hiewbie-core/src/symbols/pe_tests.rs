@@ -749,6 +749,138 @@ fn edited_int_drops_stale_delay_targets_without_touching_the_iat() {
 }
 
 #[test]
+fn pe_ordinary_and_bound_import_branches_keep_stored_addresses_out_of_code_navigation() {
+    use crate::{Command, Editor, ViewMode};
+
+    for (bits, bound_without_lookup, directory_only) in [
+        (32, false, false),
+        (64, false, false),
+        (32, true, false),
+        (64, false, true),
+    ] {
+        let mut bytes = fixture(bits);
+        if bound_without_lookup {
+            put32(&mut bytes, 0x400, 0);
+            put32(&mut bytes, 0x404, 0x1234_5678);
+        }
+        let source = 0x800;
+        let slot = 0x540;
+        let target = 0x810;
+        let width = usize::from(bits / 8);
+        if directory_only {
+            dir(&mut bytes, bits, 1, 0, 0);
+            dir(&mut bytes, bits, 12, 0x1340, (3 * width) as u32);
+        }
+        let local_slot = slot - width;
+        let local_source = source + 0x20;
+        for (at, pointer) in [(source, slot), (local_source, local_slot)] {
+            bytes[at..at + 2].copy_from_slice(&[0xff, 0x15]);
+            let operand = if bits == 32 {
+                (base(bits) + 0xe00 + pointer as u64) as u32
+            } else {
+                (pointer as i32 - at as i32 - 6) as u32
+            };
+            put32(&mut bytes, at + 2, operand);
+            set_thunk(
+                &mut bytes,
+                bits,
+                pointer,
+                base(bits) + 0xe00 + target as u64,
+            );
+        }
+        bytes[target] = 0xc3;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        let source = FileOffset::new(source as u64);
+        let history = editor.navigation_order();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.branch_number, Some(1));
+        assert_eq!(row.indirect_target, None);
+
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains("PE import slot"), "{error}");
+        assert_eq!(editor.cursor(), source);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.navigation_order(), history);
+
+        editor
+            .dispatch(Command::Goto(FileOffset::new(local_source as u64)))
+            .unwrap();
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0]
+                .indirect_target
+                .unwrap()
+                .get(),
+            base(bits) + 0xe00 + target as u64
+        );
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(target as u64));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), source);
+    }
+}
+
+#[test]
+fn pe_delay_import_branch_uses_edited_metadata_without_replacing_slot_contents() {
+    use crate::{Command, Editor, ViewMode};
+    use loader_fixture as f;
+
+    for (bits, legacy_va) in [(32, false), (32, true), (64, false)] {
+        let bytes = f::image(bits, legacy_va);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        let source = FileOffset::new(f::CODE as u64);
+        let slot = FileOffset::new(f::IAT as u64);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains("PE import slot"), "{error}");
+        assert_eq!(editor.cursor(), source);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.symbols().is_none());
+
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), slot);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+
+        // Invalid attributes must not turn a stored helper VA into a code target.
+        let descriptor = FileOffset::new(f::DELAY as u64);
+        editor
+            .document_mut()
+            .overwrite(descriptor, &2_u32.to_le_bytes())
+            .unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains("reserved attributes"), "{error}");
+        assert_eq!(editor.cursor(), source);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::Undo).unwrap();
+
+        let directory = OPTIONAL + if bits == 64 { 112 } else { 96 } + 13 * 8;
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(directory as u64), &[0; 8])
+            .unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(f::CODE as u64 + 6));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        editor.dispatch(Command::Undo).unwrap();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains("PE import slot"), "{error}");
+        assert_eq!(editor.cursor(), source);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(editor.document().source().as_slice(), &bytes);
+    }
+}
+
+#[test]
 fn pe_delay_slot_supports_bounded_code_reference_search() {
     use crate::{Command, Editor, SearchProgress, ViewMode};
     use loader_fixture as f;

@@ -358,6 +358,150 @@ mod tests {
     }
 
     #[test]
+    fn based_raw_indirect_slot_references_keep_both_scan_strides_and_return_state() {
+        use crate::formats::VirtualAddress;
+        use crate::instructions::DecodeMode;
+
+        let slot = FileOffset::new(0x40);
+        let target = FileOffset::new(0x58);
+        for (mode, base, width, kind) in [
+            (
+                DecodeMode::X86_32,
+                0x401000_u64,
+                4,
+                ReferenceKind::AbsoluteMemory,
+            ),
+            (
+                DecodeMode::X86_64,
+                0x1_0000_0000,
+                8,
+                ReferenceKind::PcRelative,
+            ),
+        ] {
+            let mut bytes = vec![0x90; 0x60];
+            for (at, opcode) in [(0, 0xff), (0x10, 0xff), (0x20, 0x8b), (0x31, 0xff)] {
+                bytes[at..at + 2].copy_from_slice(&[opcode, 0x15]);
+                let operand = match mode {
+                    DecodeMode::X86_32 => (base + slot.get()) as u32,
+                    _ => (slot.get() as i32 - at as i32 - 6) as u32,
+                };
+                bytes[at + 2..at + 6].copy_from_slice(&operand.to_le_bytes());
+            }
+            bytes[0x30] = 0x64; // FS segment state is unknown in the aligned scan.
+            bytes[0x40..0x40 + width]
+                .copy_from_slice(&(base + target.get()).to_le_bytes()[..width]);
+            bytes[0x58] = 0xc3;
+            for (bytewise, expected) in [(false, &[0, 0x10][..]), (true, &[0, 0x10, 0x31][..])] {
+                let mut editor =
+                    Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+                editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+                editor
+                    .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+                    .unwrap();
+                if bytewise {
+                    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                }
+                editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                editor.dispatch(Command::Goto(slot)).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: None,
+                    })
+                    .unwrap();
+                assert_eq!(
+                    finish_with_budget(&mut editor, 3),
+                    ReferenceListProgress::Complete
+                );
+                let list = editor.reference_list().unwrap();
+                assert!(list.query().classes().contains("indirect slot"));
+                assert_eq!(list.query().bytewise, bytewise);
+                assert_eq!(list.hits().len(), expected.len());
+                for (hit, &at) in list.hits().iter().zip(expected) {
+                    assert_eq!(hit.source.offset, FileOffset::new(at as u64));
+                    assert_eq!(hit.kind, kind);
+                    assert_eq!(hit.destination.get(), base + slot.get());
+                    assert_eq!(hit.bytes(), &bytes[at..at + 6]);
+                }
+                let selected = *list.hits().last().unwrap();
+                editor
+                    .dispatch(Command::FollowReferenceHit(expected.len() - 1))
+                    .unwrap();
+                assert_eq!(editor.mode(), ViewMode::Code);
+                assert_eq!(editor.cursor(), selected.source.offset);
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.mode(), ViewMode::Hex);
+                assert_eq!(editor.cursor(), slot);
+                assert_eq!(
+                    editor.reference_list().unwrap().hits().last(),
+                    Some(&selected)
+                );
+
+                editor.dispatch(Command::FindReferences).unwrap();
+                for expected in expected
+                    .iter()
+                    .map(|&at| SearchProgress::Found(FileOffset::new(at as u64)))
+                    .chain([SearchProgress::NotFound])
+                {
+                    let result = (0..64)
+                        .find_map(|_| match editor.step_search(3).unwrap() {
+                            Some(SearchProgress::Pending { .. }) => None,
+                            terminal => Some(terminal),
+                        })
+                        .expect("slot reference scan terminates");
+                    assert_eq!(result, Some(expected));
+                    if matches!(expected, SearchProgress::Found(_)) {
+                        editor.dispatch(Command::NextReference).unwrap();
+                    }
+                }
+
+                editor.dispatch(Command::Goto(target)).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: None,
+                    })
+                    .unwrap();
+                assert_eq!(finish(&mut editor), ReferenceListProgress::Complete);
+                assert!(editor.reference_list().unwrap().hits().is_empty());
+                assert_eq!(editor.cursor(), target);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+
+    #[test]
+    fn based_raw_indirect_references_require_the_full_slot_to_fit() {
+        use crate::formats::VirtualAddress;
+        use crate::instructions::DecodeMode;
+
+        for (base, size, offset) in [(0x401000_u32, 0x21, 0x20_u32), (0xffff_ffe0, 0x28, 0x1e)] {
+            let mut bytes = vec![0x90; size];
+            bytes[..2].copy_from_slice(&[0xff, 0x25]);
+            bytes[2..6].copy_from_slice(&(base + offset).to_le_bytes());
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+            editor
+                .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+                .unwrap();
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(u64::from(base))))
+                .unwrap();
+            editor
+                .dispatch(Command::Goto(FileOffset::new(u64::from(offset))))
+                .unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            assert_eq!(finish(&mut editor), ReferenceListProgress::Complete);
+            assert!(editor.reference_list().unwrap().hits().is_empty());
+        }
+    }
+
+    #[test]
     fn overlapping_instruction_and_relocation_hits_cross_the_page_boundary() {
         use crate::formats::{FileRange, VirtualAddress};
         use crate::pe_directory_fixture::overlapping_reference_sample;

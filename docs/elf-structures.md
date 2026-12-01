@@ -121,6 +121,25 @@ is performed.
 Without an affected-section link, mapped targets follow PT_LOAD backing;
 an explicit compressed target uses the checked decoded section and its logical offset.
 
+Following an A32 or Thumb-2 literal branch checks the full slot against the
+linked image's dynamic relocation tables on demand. A symbol-zero
+R_ARM_RELATIVE uses the preferred address in the REL word or the RELA addend.
+RELR uses the stored word. The least significant bit selects Thumb state.
+The destination must back a complete minimum instruction span and agree
+with any applicable mapping symbol. ARM FDPIC may have different load
+adjustments per segment and requires runtime segment state.
+[Arm ELF32 dynamic relocation rules](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations)
+
+The reference scan checks the same dynamic write widths when it combines
+section-backed and loader-sourced pointers. A known write can rule out a
+pointer even when only the intersecting part of the write has file bytes.
+An unknown write width rules out candidates whose ranges extend past the
+write address. Unaffected results keep their exact bytes and record
+provenance. A malformed loader table with no established write bounds can
+make the whole relocation inventory unavailable. In both cases the scanner
+can still find instruction references and reports incomplete metadata.
+[ELF gABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
+
 ### Qualified scalar types
 
 The implementation qualifies the following data-field families. Type numbers

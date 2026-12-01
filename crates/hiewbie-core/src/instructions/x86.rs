@@ -37,12 +37,16 @@ pub(super) fn decode(
     let (mut decoder, prefix) = decoder_at(bytes, address.get(), profile, &mut scratch);
     let decoded = decoder.decode();
     let length = decoded.len() + prefix.ignored;
+    let error = decoder.last_error();
+    let recovered = hiew::reserved_3dnow(bytes, address.get(), profile, length, error);
+    let reserved_3dnow = recovered.is_some();
+    let decoded = recovered.map_or(decoded, |(operands, _)| operands);
     if decoded.is_invalid() || decoded.len() == 0 || length > bytes.len() {
         let status = if mode == DecodeMode::X86_64 && recognized_legacy_only(bytes, address) {
             // For an otherwise undefined opcode the backend may report
             // NoMoreBytes at EOF even when the legacy encoding is complete.
             DecodeStatus::InvalidForMode
-        } else if decoder.last_error() == DecoderError::NoMoreBytes {
+        } else if error == DecoderError::NoMoreBytes {
             DecodeStatus::Truncated
         } else {
             DecodeStatus::Unknown
@@ -76,10 +80,29 @@ pub(super) fn decode(
             .set_memory_size_options(MemorySizeOptions::Never);
     }
     let mut text = TextBuffer::new();
-    if profile.hiew_x86 && decoded.mnemonic() == Mnemonic::Vpclmulqdq {
+    if profile.hiew_x86
+        && matches!(
+            decoded.mnemonic(),
+            Mnemonic::Pclmulqdq
+                | Mnemonic::Vpclmulqdq
+                | Mnemonic::Faddp
+                | Mnemonic::Fmulp
+                | Mnemonic::Fsubp
+                | Mnemonic::Fsubrp
+                | Mnemonic::Fdivp
+                | Mnemonic::Fdivrp
+        )
+    {
+        // HIEW shows the immediate or stack operands even for pseudo-op encodings.
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile);
+    if let Some(waiting_code) = prefix.waiting_code {
+        displayed.set_code(waiting_code);
+        formatter
+            .options_mut()
+            .set_memory_size_options(MemorySizeOptions::Never);
+    }
     if profile.hiew_x86 && displayed.has_lock_prefix() {
         if prefix.display_only_lock || displayed.has_xacquire_prefix() {
             displayed.set_has_xacquire_prefix(false);
@@ -88,8 +111,24 @@ pub(super) fn decode(
             displayed.set_has_xrelease_prefix(false);
         }
     }
-    formatter.format(&displayed, &mut text);
-    let (status, direct_branch) = if prefix.display_only_lock {
+    let unknown_mmx_source = hiew::d3now_unknown_source(&bytes[..length], &decoded, profile);
+    if reserved_3dnow || unknown_mmx_source {
+        if reserved_3dnow {
+            text.append("#3D");
+        } else {
+            formatter.format_mnemonic(&displayed, &mut text);
+        }
+        text.append(" ");
+        if unknown_mmx_source {
+            let _ = formatter.format_operand(&displayed, &mut text, 0);
+            text.append(",mm?");
+        } else {
+            formatter.format_all_operands(&displayed, &mut text);
+        }
+    } else {
+        formatter.format(&displayed, &mut text);
+    }
+    let (status, direct_branch) = if prefix.display_only_lock || reserved_3dnow {
         (DecodeStatus::InvalidEncoding, None)
     } else {
         (
@@ -104,7 +143,10 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
-    let constants = decoder.get_constant_offsets(&decoded);
+    let constants = recovered.map_or_else(
+        || decoder.get_constant_offsets(&decoded),
+        |(_, offsets)| offsets,
+    );
     if status == DecodeStatus::Decoded {
         result.address_operand = address_operand(&decoded);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
@@ -145,7 +187,7 @@ fn decoder_at<'a>(
 ) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
     let (bytes, display_only_lock) = hiew::normalized_bytes(bytes, profile, scratch);
-    let mut prefix = hiew::memory_prefix(bytes, profile);
+    let mut prefix = hiew::prefix_override(bytes, profile);
     prefix.display_only_lock = display_only_lock;
     let options = if display_only_lock {
         DecoderOptions::NO_INVALID_CHECK
@@ -173,13 +215,29 @@ fn static_memory_address(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.memory_displacement64()))
 }
 
+fn indirect_memory_width(instruction: &Instruction) -> Option<usize> {
+    (instruction.is_jmp_near_indirect() || instruction.is_call_near_indirect())
+        .then(|| instruction.memory_size().size())
+}
+
+pub(crate) fn x86_flat_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) -> bool {
+    width
+        .checked_sub(1)
+        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
+        .is_some_and(|last| match mode {
+            DecodeMode::X86_32 => u32::try_from(last).is_ok(),
+            DecodeMode::X86_64 => true,
+            _ => false,
+        })
+}
+
 fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
     if instruction.op_kinds().any(|kind| kind == OpKind::Memory) {
         let address = static_memory_address(instruction)?;
-        if instruction.is_jmp_near_indirect() || instruction.is_call_near_indirect() {
+        if let Some(width) = indirect_memory_width(instruction) {
             return Some(AddressOperand::Indirect {
                 slot: address,
-                width: instruction.memory_size().size(),
+                width,
             });
         }
         return Some(AddressOperand::Memory(address));
@@ -282,6 +340,13 @@ fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<R
         })
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum X86ReferenceOperands {
+    Branches,
+    IndirectSlots { bytes_available: u64 },
+    Mapped,
+}
+
 /// Scan instruction starts within `limit`, using any remaining bytes as lookahead.
 /// Return the next starting position and the optional match within this buffer.
 pub(crate) fn scan_references(
@@ -290,7 +355,7 @@ pub(crate) fn scan_references(
     address: VirtualAddress,
     profile: InstructionProfile,
     target: VirtualAddress,
-    mapped: bool,
+    operands: X86ReferenceOperands,
     bytewise: bool,
 ) -> (usize, Option<InstructionReference>) {
     let mut start = 0;
@@ -306,26 +371,51 @@ pub(crate) fn scan_references(
         let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile, &mut scratch);
         let instruction = decoder.decode();
         let valid = !instruction.is_invalid();
+        let length = instruction.len() + prefix.ignored;
         let next = start
-            + if valid && !bytewise {
-                (instruction.len() + prefix.ignored).max(1)
+            + if !bytewise
+                && (valid
+                    || hiew::reserved_3dnow(
+                        &bytes[start..],
+                        ip,
+                        profile,
+                        length,
+                        decoder.last_error(),
+                    )
+                    .is_some())
+            {
+                length.max(1)
             } else {
                 1
             };
         if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
             let kind = if near_branch(&instruction) == Some(target) {
                 Some(ReferenceKind::Branch)
-            } else if mapped {
-                data_reference(&instruction, target)
             } else {
-                None
+                match operands {
+                    X86ReferenceOperands::Branches => None,
+                    X86ReferenceOperands::Mapped => data_reference(&instruction, target),
+                    X86ReferenceOperands::IndirectSlots { bytes_available } => {
+                        indirect_memory_width(&instruction)
+                            .filter(|&width| {
+                                width as u64 <= bytes_available
+                                    && x86_flat_span_fits(profile.mode, target, width)
+                                    && x86_flat_span_fits(
+                                        profile.mode,
+                                        VirtualAddress::new(ip),
+                                        length,
+                                    )
+                            })
+                            .and_then(|_| data_reference(&instruction, target))
+                    }
+                }
             };
             if let Some(kind) = kind {
                 return (
                     next,
                     Some(InstructionReference {
                         start,
-                        len: instruction.len() + prefix.ignored,
+                        len: length,
                         kind,
                     }),
                 );

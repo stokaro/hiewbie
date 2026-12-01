@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn aarch64_ordered_memory_has_the_same_status_during_reference_scans() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::Aarch64,
+        hiew_x86: false,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1ffc);
+    for (word, status) in [
+        (0xd95f_0bfe_u32, DecodeStatus::Decoded), // LDIAPP with SP writeback
+        (0x4d41_87ff, DecodeStatus::Decoded),     // LDAP1 to vector lane 1
+        (0x19f3_33fe, DecodeStatus::Decoded),     // LDSETPAL with SP base
+        (0x1921_105f, DecodeStatus::InvalidEncoding), // unallocated LSE128 XZR
+        (0x5dc0_0800, DecodeStatus::InvalidEncoding), // reserved SIMD size
+    ] {
+        let bytes = word.to_le_bytes();
+        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        assert_eq!(row.status, status, "{word:08x}");
+        assert_eq!(row.bytes(), bytes);
+        assert!(row.direct_branch.is_none());
+        assert!(row.address_operand.is_none());
+        assert!(!row.indirect_branch);
+        if status == DecodeStatus::Decoded {
+            assert!(row.text.is_empty());
+        }
+    }
+}
+
+#[test]
 fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
     for (bytes, status, reason) in [
         (

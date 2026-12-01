@@ -1,0 +1,1971 @@
+# Licensed Windows x64 HIEW 8.63, 100x58, generated raw files.
+# Bitness, family, offset, assembly source, input, visible bytes, instruction cells.
+# Hand-encoded samples. Pad each input to 16 bytes with NOP.
+16	memory00	0000	-	D800	D800	fadd         d,[bx][si]
+32	memory00	0000	-	D800	D800	fadd         d,[eax]
+64	memory00	0000	-	D800	D800	fadd         d,[rax]
+16	memory00	0010	-	D808	D808	fmul         d,[bx][si]
+32	memory00	0010	-	D808	D808	fmul         d,[eax]
+64	memory00	0010	-	D808	D808	fmul         d,[rax]
+16	memory00	0020	-	D810	D810	fcom         d,[bx][si]
+32	memory00	0020	-	D810	D810	fcom         d,[eax]
+64	memory00	0020	-	D810	D810	fcom         d,[rax]
+16	memory00	0030	-	D818	D818	fcomp        d,[bx][si]
+32	memory00	0030	-	D818	D818	fcomp        d,[eax]
+64	memory00	0030	-	D818	D818	fcomp        d,[rax]
+16	memory00	0040	-	D820	D820	fsub         d,[bx][si]
+32	memory00	0040	-	D820	D820	fsub         d,[eax]
+64	memory00	0040	-	D820	D820	fsub         d,[rax]
+16	memory00	0050	-	D828	D828	fsubr        d,[bx][si]
+32	memory00	0050	-	D828	D828	fsubr        d,[eax]
+64	memory00	0050	-	D828	D828	fsubr        d,[rax]
+16	memory00	0060	-	D830	D830	fdiv         d,[bx][si]
+32	memory00	0060	-	D830	D830	fdiv         d,[eax]
+64	memory00	0060	-	D830	D830	fdiv         d,[rax]
+16	memory00	0070	-	D838	D838	fdivr        d,[bx][si]
+32	memory00	0070	-	D838	D838	fdivr        d,[eax]
+64	memory00	0070	-	D838	D838	fdivr        d,[rax]
+16	memory00	0080	-	D84022	D84022	fadd         d,[bx][si][022]
+32	memory00	0080	-	D84022	D84022	fadd         d,[eax][022]
+64	memory00	0080	-	D84022	D84022	fadd         d,[rax][022]
+16	memory00	0090	-	D84822	D84822	fmul         d,[bx][si][022]
+32	memory00	0090	-	D84822	D84822	fmul         d,[eax][022]
+64	memory00	0090	-	D84822	D84822	fmul         d,[rax][022]
+16	memory00	00A0	-	D85022	D85022	fcom         d,[bx][si][022]
+32	memory00	00A0	-	D85022	D85022	fcom         d,[eax][022]
+64	memory00	00A0	-	D85022	D85022	fcom         d,[rax][022]
+16	memory00	00B0	-	D85822	D85822	fcomp        d,[bx][si][022]
+32	memory00	00B0	-	D85822	D85822	fcomp        d,[eax][022]
+64	memory00	00B0	-	D85822	D85822	fcomp        d,[rax][022]
+16	memory00	00C0	-	D86022	D86022	fsub         d,[bx][si][022]
+32	memory00	00C0	-	D86022	D86022	fsub         d,[eax][022]
+64	memory00	00C0	-	D86022	D86022	fsub         d,[rax][022]
+16	memory00	00D0	-	D86822	D86822	fsubr        d,[bx][si][022]
+32	memory00	00D0	-	D86822	D86822	fsubr        d,[eax][022]
+64	memory00	00D0	-	D86822	D86822	fsubr        d,[rax][022]
+16	memory00	00E0	-	D87022	D87022	fdiv         d,[bx][si][022]
+32	memory00	00E0	-	D87022	D87022	fdiv         d,[eax][022]
+64	memory00	00E0	-	D87022	D87022	fdiv         d,[rax][022]
+16	memory00	00F0	-	D87822	D87822	fdivr        d,[bx][si][022]
+32	memory00	00F0	-	D87822	D87822	fdivr        d,[eax][022]
+64	memory00	00F0	-	D87822	D87822	fdivr        d,[rax][022]
+16	memory01	0000	-	D900	D900	fld          d,[bx][si]
+32	memory01	0000	-	D900	D900	fld          d,[eax]
+64	memory01	0000	-	D900	D900	fld          d,[rax]
+16	memory01	0010	-	D908	D908	#UD
+32	memory01	0010	-	D908	D908	#UD
+64	memory01	0010	-	D908	D908	#UD
+16	memory01	0020	-	D910	D910	fst          d,[bx][si]
+32	memory01	0020	-	D910	D910	fst          d,[eax]
+64	memory01	0020	-	D910	D910	fst          d,[rax]
+16	memory01	0030	-	D918	D918	fstp         d,[bx][si]
+32	memory01	0030	-	D918	D918	fstp         d,[eax]
+64	memory01	0030	-	D918	D918	fstp         d,[rax]
+16	memory01	0040	-	D920	D920	fldenv       [bx][si]
+32	memory01	0040	-	D920	D920	fldenv       [eax]
+64	memory01	0040	-	D920	D920	fldenv       [rax]
+16	memory01	0050	-	D928	D928	fldcw        [bx][si]
+32	memory01	0050	-	D928	D928	fldcw        [eax]
+64	memory01	0050	-	D928	D928	fldcw        [rax]
+16	memory01	0060	-	D930	D930	fnstenv      [bx][si]
+32	memory01	0060	-	D930	D930	fnstenv      [eax]
+64	memory01	0060	-	D930	D930	fnstenv      [rax]
+16	memory01	0070	-	D938	D938	fnstcw       [bx][si]
+32	memory01	0070	-	D938	D938	fnstcw       [eax]
+64	memory01	0070	-	D938	D938	fnstcw       [rax]
+16	memory01	0080	-	D94022	D94022	fld          d,[bx][si][022]
+32	memory01	0080	-	D94022	D94022	fld          d,[eax][022]
+64	memory01	0080	-	D94022	D94022	fld          d,[rax][022]
+16	memory01	0090	-	D94822	D948	#UD
+32	memory01	0090	-	D94822	D948	#UD
+64	memory01	0090	-	D94822	D948	#UD
+16	memory01	00A0	-	D95022	D95022	fst          d,[bx][si][022]
+32	memory01	00A0	-	D95022	D95022	fst          d,[eax][022]
+64	memory01	00A0	-	D95022	D95022	fst          d,[rax][022]
+16	memory01	00B0	-	D95822	D95822	fstp         d,[bx][si][022]
+32	memory01	00B0	-	D95822	D95822	fstp         d,[eax][022]
+64	memory01	00B0	-	D95822	D95822	fstp         d,[rax][022]
+16	memory01	00C0	-	D96022	D96022	fldenv       [bx][si][022]
+32	memory01	00C0	-	D96022	D96022	fldenv       [eax][022]
+64	memory01	00C0	-	D96022	D96022	fldenv       [rax][022]
+16	memory01	00D0	-	D96822	D96822	fldcw        [bx][si][022]
+32	memory01	00D0	-	D96822	D96822	fldcw        [eax][022]
+64	memory01	00D0	-	D96822	D96822	fldcw        [rax][022]
+16	memory01	00E0	-	D97022	D97022	fnstenv      [bx][si][022]
+32	memory01	00E0	-	D97022	D97022	fnstenv      [eax][022]
+64	memory01	00E0	-	D97022	D97022	fnstenv      [rax][022]
+16	memory01	00F0	-	D97822	D97822	fnstcw       [bx][si][022]
+32	memory01	00F0	-	D97822	D97822	fnstcw       [eax][022]
+64	memory01	00F0	-	D97822	D97822	fnstcw       [rax][022]
+16	memory02	0000	-	DA00	DA00	fiadd        d,[bx][si]
+32	memory02	0000	-	DA00	DA00	fiadd        d,[eax]
+64	memory02	0000	-	DA00	DA00	fiadd        d,[rax]
+16	memory02	0010	-	DA08	DA08	fimul        d,[bx][si]
+32	memory02	0010	-	DA08	DA08	fimul        d,[eax]
+64	memory02	0010	-	DA08	DA08	fimul        d,[rax]
+16	memory02	0020	-	DA10	DA10	ficom        d,[bx][si]
+32	memory02	0020	-	DA10	DA10	ficom        d,[eax]
+64	memory02	0020	-	DA10	DA10	ficom        d,[rax]
+16	memory02	0030	-	DA18	DA18	ficomp       d,[bx][si]
+32	memory02	0030	-	DA18	DA18	ficomp       d,[eax]
+64	memory02	0030	-	DA18	DA18	ficomp       d,[rax]
+16	memory02	0040	-	DA20	DA20	fisub        d,[bx][si]
+32	memory02	0040	-	DA20	DA20	fisub        d,[eax]
+64	memory02	0040	-	DA20	DA20	fisub        d,[rax]
+16	memory02	0050	-	DA28	DA28	fisubr       d,[bx][si]
+32	memory02	0050	-	DA28	DA28	fisubr       d,[eax]
+64	memory02	0050	-	DA28	DA28	fisubr       d,[rax]
+16	memory02	0060	-	DA30	DA30	fidiv        d,[bx][si]
+32	memory02	0060	-	DA30	DA30	fidiv        d,[eax]
+64	memory02	0060	-	DA30	DA30	fidiv        d,[rax]
+16	memory02	0070	-	DA38	DA38	fidivr       d,[bx][si]
+32	memory02	0070	-	DA38	DA38	fidivr       d,[eax]
+64	memory02	0070	-	DA38	DA38	fidivr       d,[rax]
+16	memory02	0080	-	DA4022	DA4022	fiadd        d,[bx][si][022]
+32	memory02	0080	-	DA4022	DA4022	fiadd        d,[eax][022]
+64	memory02	0080	-	DA4022	DA4022	fiadd        d,[rax][022]
+16	memory02	0090	-	DA4822	DA4822	fimul        d,[bx][si][022]
+32	memory02	0090	-	DA4822	DA4822	fimul        d,[eax][022]
+64	memory02	0090	-	DA4822	DA4822	fimul        d,[rax][022]
+16	memory02	00A0	-	DA5022	DA5022	ficom        d,[bx][si][022]
+32	memory02	00A0	-	DA5022	DA5022	ficom        d,[eax][022]
+64	memory02	00A0	-	DA5022	DA5022	ficom        d,[rax][022]
+16	memory02	00B0	-	DA5822	DA5822	ficomp       d,[bx][si][022]
+32	memory02	00B0	-	DA5822	DA5822	ficomp       d,[eax][022]
+64	memory02	00B0	-	DA5822	DA5822	ficomp       d,[rax][022]
+16	memory02	00C0	-	DA6022	DA6022	fisub        d,[bx][si][022]
+32	memory02	00C0	-	DA6022	DA6022	fisub        d,[eax][022]
+64	memory02	00C0	-	DA6022	DA6022	fisub        d,[rax][022]
+16	memory02	00D0	-	DA6822	DA6822	fisubr       d,[bx][si][022]
+32	memory02	00D0	-	DA6822	DA6822	fisubr       d,[eax][022]
+64	memory02	00D0	-	DA6822	DA6822	fisubr       d,[rax][022]
+16	memory02	00E0	-	DA7022	DA7022	fidiv        d,[bx][si][022]
+32	memory02	00E0	-	DA7022	DA7022	fidiv        d,[eax][022]
+64	memory02	00E0	-	DA7022	DA7022	fidiv        d,[rax][022]
+16	memory02	00F0	-	DA7822	DA7822	fidivr       d,[bx][si][022]
+32	memory02	00F0	-	DA7822	DA7822	fidivr       d,[eax][022]
+64	memory02	00F0	-	DA7822	DA7822	fidivr       d,[rax][022]
+16	memory03	0000	-	DB00	DB00	fild         d,[bx][si]
+32	memory03	0000	-	DB00	DB00	fild         d,[eax]
+64	memory03	0000	-	DB00	DB00	fild         d,[rax]
+16	memory03	0010	-	DB08	DB08	fisttp       d,[bx][si]
+32	memory03	0010	-	DB08	DB08	fisttp       d,[eax]
+64	memory03	0010	-	DB08	DB08	fisttp       d,[rax]
+16	memory03	0020	-	DB10	DB10	fist         d,[bx][si]
+32	memory03	0020	-	DB10	DB10	fist         d,[eax]
+64	memory03	0020	-	DB10	DB10	fist         d,[rax]
+16	memory03	0030	-	DB18	DB18	fistp        d,[bx][si]
+32	memory03	0030	-	DB18	DB18	fistp        d,[eax]
+64	memory03	0030	-	DB18	DB18	fistp        d,[rax]
+16	memory03	0040	-	DB20	DB20	#UD
+32	memory03	0040	-	DB20	DB20	#UD
+64	memory03	0040	-	DB20	DB20	#UD
+16	memory03	0050	-	DB28	DB28	fld          t,[bx][si]
+32	memory03	0050	-	DB28	DB28	fld          t,[eax]
+64	memory03	0050	-	DB28	DB28	fld          t,[rax]
+16	memory03	0060	-	DB30	DB30	#UD
+32	memory03	0060	-	DB30	DB30	#UD
+64	memory03	0060	-	DB30	DB30	#UD
+16	memory03	0070	-	DB38	DB38	fstp         t,[bx][si]
+32	memory03	0070	-	DB38	DB38	fstp         t,[eax]
+64	memory03	0070	-	DB38	DB38	fstp         t,[rax]
+16	memory03	0080	-	DB4022	DB4022	fild         d,[bx][si][022]
+32	memory03	0080	-	DB4022	DB4022	fild         d,[eax][022]
+64	memory03	0080	-	DB4022	DB4022	fild         d,[rax][022]
+16	memory03	0090	-	DB4822	DB4822	fisttp       d,[bx][si][022]
+32	memory03	0090	-	DB4822	DB4822	fisttp       d,[eax][022]
+64	memory03	0090	-	DB4822	DB4822	fisttp       d,[rax][022]
+16	memory03	00A0	-	DB5022	DB5022	fist         d,[bx][si][022]
+32	memory03	00A0	-	DB5022	DB5022	fist         d,[eax][022]
+64	memory03	00A0	-	DB5022	DB5022	fist         d,[rax][022]
+16	memory03	00B0	-	DB5822	DB5822	fistp        d,[bx][si][022]
+32	memory03	00B0	-	DB5822	DB5822	fistp        d,[eax][022]
+64	memory03	00B0	-	DB5822	DB5822	fistp        d,[rax][022]
+16	memory03	00C0	-	DB6022	DB60	#UD
+32	memory03	00C0	-	DB6022	DB60	#UD
+64	memory03	00C0	-	DB6022	DB60	#UD
+16	memory03	00D0	-	DB6822	DB6822	fld          t,[bx][si][022]
+32	memory03	00D0	-	DB6822	DB6822	fld          t,[eax][022]
+64	memory03	00D0	-	DB6822	DB6822	fld          t,[rax][022]
+16	memory03	00E0	-	DB7022	DB70	#UD
+32	memory03	00E0	-	DB7022	DB70	#UD
+64	memory03	00E0	-	DB7022	DB70	#UD
+16	memory03	00F0	-	DB7822	DB7822	fstp         t,[bx][si][022]
+32	memory03	00F0	-	DB7822	DB7822	fstp         t,[eax][022]
+64	memory03	00F0	-	DB7822	DB7822	fstp         t,[rax][022]
+16	memory04	0000	-	DC00	DC00	fadd         q,[bx][si]
+32	memory04	0000	-	DC00	DC00	fadd         q,[eax]
+64	memory04	0000	-	DC00	DC00	fadd         q,[rax]
+16	memory04	0010	-	DC08	DC08	fmul         q,[bx][si]
+32	memory04	0010	-	DC08	DC08	fmul         q,[eax]
+64	memory04	0010	-	DC08	DC08	fmul         q,[rax]
+16	memory04	0020	-	DC10	DC10	fcom         q,[bx][si]
+32	memory04	0020	-	DC10	DC10	fcom         q,[eax]
+64	memory04	0020	-	DC10	DC10	fcom         q,[rax]
+16	memory04	0030	-	DC18	DC18	fcomp        q,[bx][si]
+32	memory04	0030	-	DC18	DC18	fcomp        q,[eax]
+64	memory04	0030	-	DC18	DC18	fcomp        q,[rax]
+16	memory04	0040	-	DC20	DC20	fsub         q,[bx][si]
+32	memory04	0040	-	DC20	DC20	fsub         q,[eax]
+64	memory04	0040	-	DC20	DC20	fsub         q,[rax]
+16	memory04	0050	-	DC28	DC28	fsubr        q,[bx][si]
+32	memory04	0050	-	DC28	DC28	fsubr        q,[eax]
+64	memory04	0050	-	DC28	DC28	fsubr        q,[rax]
+16	memory04	0060	-	DC30	DC30	fdiv         q,[bx][si]
+32	memory04	0060	-	DC30	DC30	fdiv         q,[eax]
+64	memory04	0060	-	DC30	DC30	fdiv         q,[rax]
+16	memory04	0070	-	DC38	DC38	fdivr        q,[bx][si]
+32	memory04	0070	-	DC38	DC38	fdivr        q,[eax]
+64	memory04	0070	-	DC38	DC38	fdivr        q,[rax]
+16	memory04	0080	-	DC4022	DC4022	fadd         q,[bx][si][022]
+32	memory04	0080	-	DC4022	DC4022	fadd         q,[eax][022]
+64	memory04	0080	-	DC4022	DC4022	fadd         q,[rax][022]
+16	memory04	0090	-	DC4822	DC4822	fmul         q,[bx][si][022]
+32	memory04	0090	-	DC4822	DC4822	fmul         q,[eax][022]
+64	memory04	0090	-	DC4822	DC4822	fmul         q,[rax][022]
+16	memory04	00A0	-	DC5022	DC5022	fcom         q,[bx][si][022]
+32	memory04	00A0	-	DC5022	DC5022	fcom         q,[eax][022]
+64	memory04	00A0	-	DC5022	DC5022	fcom         q,[rax][022]
+16	memory04	00B0	-	DC5822	DC5822	fcomp        q,[bx][si][022]
+32	memory04	00B0	-	DC5822	DC5822	fcomp        q,[eax][022]
+64	memory04	00B0	-	DC5822	DC5822	fcomp        q,[rax][022]
+16	memory04	00C0	-	DC6022	DC6022	fsub         q,[bx][si][022]
+32	memory04	00C0	-	DC6022	DC6022	fsub         q,[eax][022]
+64	memory04	00C0	-	DC6022	DC6022	fsub         q,[rax][022]
+16	memory04	00D0	-	DC6822	DC6822	fsubr        q,[bx][si][022]
+32	memory04	00D0	-	DC6822	DC6822	fsubr        q,[eax][022]
+64	memory04	00D0	-	DC6822	DC6822	fsubr        q,[rax][022]
+16	memory04	00E0	-	DC7022	DC7022	fdiv         q,[bx][si][022]
+32	memory04	00E0	-	DC7022	DC7022	fdiv         q,[eax][022]
+64	memory04	00E0	-	DC7022	DC7022	fdiv         q,[rax][022]
+16	memory04	00F0	-	DC7822	DC7822	fdivr        q,[bx][si][022]
+32	memory04	00F0	-	DC7822	DC7822	fdivr        q,[eax][022]
+64	memory04	00F0	-	DC7822	DC7822	fdivr        q,[rax][022]
+16	memory05	0000	-	DD00	DD00	fld          q,[bx][si]
+32	memory05	0000	-	DD00	DD00	fld          q,[eax]
+64	memory05	0000	-	DD00	DD00	fld          q,[rax]
+16	memory05	0010	-	DD08	DD08	fisttp       q,[bx][si]
+32	memory05	0010	-	DD08	DD08	fisttp       q,[eax]
+64	memory05	0010	-	DD08	DD08	fisttp       q,[rax]
+16	memory05	0020	-	DD10	DD10	fst          q,[bx][si]
+32	memory05	0020	-	DD10	DD10	fst          q,[eax]
+64	memory05	0020	-	DD10	DD10	fst          q,[rax]
+16	memory05	0030	-	DD18	DD18	fstp         q,[bx][si]
+32	memory05	0030	-	DD18	DD18	fstp         q,[eax]
+64	memory05	0030	-	DD18	DD18	fstp         q,[rax]
+16	memory05	0040	-	DD20	DD20	frstor       [bx][si]
+32	memory05	0040	-	DD20	DD20	frstor       [eax]
+64	memory05	0040	-	DD20	DD20	frstor       [rax]
+16	memory05	0050	-	DD28	DD28	#UD
+32	memory05	0050	-	DD28	DD28	#UD
+64	memory05	0050	-	DD28	DD28	#UD
+16	memory05	0060	-	DD30	DD30	fnsave       [bx][si]
+32	memory05	0060	-	DD30	DD30	fnsave       [eax]
+64	memory05	0060	-	DD30	DD30	fnsave       [rax]
+16	memory05	0070	-	DD38	DD38	fnstsw       [bx][si]
+32	memory05	0070	-	DD38	DD38	fnstsw       [eax]
+64	memory05	0070	-	DD38	DD38	fnstsw       [rax]
+16	memory05	0080	-	DD4022	DD4022	fld          q,[bx][si][022]
+32	memory05	0080	-	DD4022	DD4022	fld          q,[eax][022]
+64	memory05	0080	-	DD4022	DD4022	fld          q,[rax][022]
+16	memory05	0090	-	DD4822	DD4822	fisttp       q,[bx][si][022]
+32	memory05	0090	-	DD4822	DD4822	fisttp       q,[eax][022]
+64	memory05	0090	-	DD4822	DD4822	fisttp       q,[rax][022]
+16	memory05	00A0	-	DD5022	DD5022	fst          q,[bx][si][022]
+32	memory05	00A0	-	DD5022	DD5022	fst          q,[eax][022]
+64	memory05	00A0	-	DD5022	DD5022	fst          q,[rax][022]
+16	memory05	00B0	-	DD5822	DD5822	fstp         q,[bx][si][022]
+32	memory05	00B0	-	DD5822	DD5822	fstp         q,[eax][022]
+64	memory05	00B0	-	DD5822	DD5822	fstp         q,[rax][022]
+16	memory05	00C0	-	DD6022	DD6022	frstor       [bx][si][022]
+32	memory05	00C0	-	DD6022	DD6022	frstor       [eax][022]
+64	memory05	00C0	-	DD6022	DD6022	frstor       [rax][022]
+16	memory05	00D0	-	DD6822	DD68	#UD
+32	memory05	00D0	-	DD6822	DD68	#UD
+64	memory05	00D0	-	DD6822	DD68	#UD
+16	memory05	00E0	-	DD7022	DD7022	fnsave       [bx][si][022]
+32	memory05	00E0	-	DD7022	DD7022	fnsave       [eax][022]
+64	memory05	00E0	-	DD7022	DD7022	fnsave       [rax][022]
+16	memory05	00F0	-	DD7822	DD7822	fnstsw       [bx][si][022]
+32	memory05	00F0	-	DD7822	DD7822	fnstsw       [eax][022]
+64	memory05	00F0	-	DD7822	DD7822	fnstsw       [rax][022]
+16	memory06	0000	-	DE00	DE00	fiadd        w,[bx][si]
+32	memory06	0000	-	DE00	DE00	fiadd        w,[eax]
+64	memory06	0000	-	DE00	DE00	fiadd        w,[rax]
+16	memory06	0010	-	DE08	DE08	fimul        w,[bx][si]
+32	memory06	0010	-	DE08	DE08	fimul        w,[eax]
+64	memory06	0010	-	DE08	DE08	fimul        w,[rax]
+16	memory06	0020	-	DE10	DE10	ficom        w,[bx][si]
+32	memory06	0020	-	DE10	DE10	ficom        w,[eax]
+64	memory06	0020	-	DE10	DE10	ficom        w,[rax]
+16	memory06	0030	-	DE18	DE18	ficomp       w,[bx][si]
+32	memory06	0030	-	DE18	DE18	ficomp       w,[eax]
+64	memory06	0030	-	DE18	DE18	ficomp       w,[rax]
+16	memory06	0040	-	DE20	DE20	fisub        w,[bx][si]
+32	memory06	0040	-	DE20	DE20	fisub        w,[eax]
+64	memory06	0040	-	DE20	DE20	fisub        w,[rax]
+16	memory06	0050	-	DE28	DE28	fisubr       w,[bx][si]
+32	memory06	0050	-	DE28	DE28	fisubr       w,[eax]
+64	memory06	0050	-	DE28	DE28	fisubr       w,[rax]
+16	memory06	0060	-	DE30	DE30	fidiv        w,[bx][si]
+32	memory06	0060	-	DE30	DE30	fidiv        w,[eax]
+64	memory06	0060	-	DE30	DE30	fidiv        w,[rax]
+16	memory06	0070	-	DE38	DE38	fidivr       w,[bx][si]
+32	memory06	0070	-	DE38	DE38	fidivr       w,[eax]
+64	memory06	0070	-	DE38	DE38	fidivr       w,[rax]
+16	memory06	0080	-	DE4022	DE4022	fiadd        w,[bx][si][022]
+32	memory06	0080	-	DE4022	DE4022	fiadd        w,[eax][022]
+64	memory06	0080	-	DE4022	DE4022	fiadd        w,[rax][022]
+16	memory06	0090	-	DE4822	DE4822	fimul        w,[bx][si][022]
+32	memory06	0090	-	DE4822	DE4822	fimul        w,[eax][022]
+64	memory06	0090	-	DE4822	DE4822	fimul        w,[rax][022]
+16	memory06	00A0	-	DE5022	DE5022	ficom        w,[bx][si][022]
+32	memory06	00A0	-	DE5022	DE5022	ficom        w,[eax][022]
+64	memory06	00A0	-	DE5022	DE5022	ficom        w,[rax][022]
+16	memory06	00B0	-	DE5822	DE5822	ficomp       w,[bx][si][022]
+32	memory06	00B0	-	DE5822	DE5822	ficomp       w,[eax][022]
+64	memory06	00B0	-	DE5822	DE5822	ficomp       w,[rax][022]
+16	memory06	00C0	-	DE6022	DE6022	fisub        w,[bx][si][022]
+32	memory06	00C0	-	DE6022	DE6022	fisub        w,[eax][022]
+64	memory06	00C0	-	DE6022	DE6022	fisub        w,[rax][022]
+16	memory06	00D0	-	DE6822	DE6822	fisubr       w,[bx][si][022]
+32	memory06	00D0	-	DE6822	DE6822	fisubr       w,[eax][022]
+64	memory06	00D0	-	DE6822	DE6822	fisubr       w,[rax][022]
+16	memory06	00E0	-	DE7022	DE7022	fidiv        w,[bx][si][022]
+32	memory06	00E0	-	DE7022	DE7022	fidiv        w,[eax][022]
+64	memory06	00E0	-	DE7022	DE7022	fidiv        w,[rax][022]
+16	memory06	00F0	-	DE7822	DE7822	fidivr       w,[bx][si][022]
+32	memory06	00F0	-	DE7822	DE7822	fidivr       w,[eax][022]
+64	memory06	00F0	-	DE7822	DE7822	fidivr       w,[rax][022]
+16	memory07	0000	-	DF00	DF00	fild         w,[bx][si]
+32	memory07	0000	-	DF00	DF00	fild         w,[eax]
+64	memory07	0000	-	DF00	DF00	fild         w,[rax]
+16	memory07	0010	-	DF08	DF08	fisttp       [bx][si]
+32	memory07	0010	-	DF08	DF08	fisttp       [eax]
+64	memory07	0010	-	DF08	DF08	fisttp       [rax]
+16	memory07	0020	-	DF10	DF10	fist         w,[bx][si]
+32	memory07	0020	-	DF10	DF10	fist         w,[eax]
+64	memory07	0020	-	DF10	DF10	fist         w,[rax]
+16	memory07	0030	-	DF18	DF18	fistp        w,[bx][si]
+32	memory07	0030	-	DF18	DF18	fistp        w,[eax]
+64	memory07	0030	-	DF18	DF18	fistp        w,[rax]
+16	memory07	0040	-	DF20	DF20	fbld         t,[bx][si]
+32	memory07	0040	-	DF20	DF20	fbld         t,[eax]
+64	memory07	0040	-	DF20	DF20	fbld         t,[rax]
+16	memory07	0050	-	DF28	DF28	fild         q,[bx][si]
+32	memory07	0050	-	DF28	DF28	fild         q,[eax]
+64	memory07	0050	-	DF28	DF28	fild         q,[rax]
+16	memory07	0060	-	DF30	DF30	fbstp        t,[bx][si]
+32	memory07	0060	-	DF30	DF30	fbstp        t,[eax]
+64	memory07	0060	-	DF30	DF30	fbstp        t,[rax]
+16	memory07	0070	-	DF38	DF38	fistp        q,[bx][si]
+32	memory07	0070	-	DF38	DF38	fistp        q,[eax]
+64	memory07	0070	-	DF38	DF38	fistp        q,[rax]
+16	memory07	0080	-	DF4022	DF4022	fild         w,[bx][si][022]
+32	memory07	0080	-	DF4022	DF4022	fild         w,[eax][022]
+64	memory07	0080	-	DF4022	DF4022	fild         w,[rax][022]
+16	memory07	0090	-	DF4822	DF4822	fisttp       [bx][si][022]
+32	memory07	0090	-	DF4822	DF4822	fisttp       [eax][022]
+64	memory07	0090	-	DF4822	DF4822	fisttp       [rax][022]
+16	memory07	00A0	-	DF5022	DF5022	fist         w,[bx][si][022]
+32	memory07	00A0	-	DF5022	DF5022	fist         w,[eax][022]
+64	memory07	00A0	-	DF5022	DF5022	fist         w,[rax][022]
+16	memory07	00B0	-	DF5822	DF5822	fistp        w,[bx][si][022]
+32	memory07	00B0	-	DF5822	DF5822	fistp        w,[eax][022]
+64	memory07	00B0	-	DF5822	DF5822	fistp        w,[rax][022]
+16	memory07	00C0	-	DF6022	DF6022	fbld         t,[bx][si][022]
+32	memory07	00C0	-	DF6022	DF6022	fbld         t,[eax][022]
+64	memory07	00C0	-	DF6022	DF6022	fbld         t,[rax][022]
+16	memory07	00D0	-	DF6822	DF6822	fild         q,[bx][si][022]
+32	memory07	00D0	-	DF6822	DF6822	fild         q,[eax][022]
+64	memory07	00D0	-	DF6822	DF6822	fild         q,[rax][022]
+16	memory07	00E0	-	DF7022	DF7022	fbstp        t,[bx][si][022]
+32	memory07	00E0	-	DF7022	DF7022	fbstp        t,[eax][022]
+64	memory07	00E0	-	DF7022	DF7022	fbstp        t,[rax][022]
+16	memory07	00F0	-	DF7822	DF7822	fistp        q,[bx][si][022]
+32	memory07	00F0	-	DF7822	DF7822	fistp        q,[eax][022]
+64	memory07	00F0	-	DF7822	DF7822	fistp        q,[rax][022]
+16	prefix01	0020	-	F0D9D1	F0D9	#UD(lock)
+32	prefix01	0020	-	F0D9D1	F0D9	#UD(lock)
+64	prefix01	0020	-	F0D9D1	F0D9	#UD(lock)
+16	prefix01	0030	-	F3D9D1	F3D9D1	#UD
+32	prefix01	0030	-	F3D9D1	F3D9D1	#UD
+64	prefix01	0030	-	F3D9D1	F3D9D1	#UD
+16	prefix01	0040	-	66D9D1	66D9D1	#UD
+32	prefix01	0040	-	66D9D1	66D9D1	#UD
+64	prefix01	0040	-	66D9D1	66D9D1	#UD
+16	prefix01	0050	-	F0D908	F0D9	#UD(lock)
+32	prefix01	0050	-	F0D908	F0D9	#UD(lock)
+64	prefix01	0050	-	F0D908	F0D9	#UD(lock)
+16	prefix01	0060	-	F3D908	F3D908	#UD
+32	prefix01	0060	-	F3D908	F3D908	#UD
+64	prefix01	0060	-	F3D908	F3D908	#UD
+16	prefix01	0070	-	F2D9E8	F2D9E8	fld1
+32	prefix01	0070	-	F2D9E8	F2D9E8	fld1
+64	prefix01	0070	-	F2D9E8	F2D9E8	fld1
+16	prefix01	0080	-	66D920	66D920	fldenv       [bx][si]
+32	prefix01	0080	-	66D920	66D920	fldenv       [eax]
+64	prefix01	0080	-	66D920	66D920	fldenv       [rax]
+16	prefix01	0090	-	67D920	67D920	fldenv       [eax]
+32	prefix01	0090	-	67D920	67D920	fldenv       [bx][si]
+64	prefix01	0090	-	67D920	67D920	fldenv       [eax]
+16	prefix01	00A0	-	64D920	64D920	fldenv       fs:[bx][si]
+32	prefix01	00A0	-	64D920	64D920	fldenv       fs:[eax]
+64	prefix01	00A0	-	64D920	64D920	fldenv       fs:[rax]
+16	prefix01	00B0	-	66DD20	66DD20	frstor       [bx][si]
+32	prefix01	00B0	-	66DD20	66DD20	frstor       [eax]
+64	prefix01	00B0	-	66DD20	66DD20	frstor       [rax]
+16	prefix01	00C0	-	67DD20	67DD20	frstor       [eax]
+32	prefix01	00C0	-	67DD20	67DD20	frstor       [bx][si]
+64	prefix01	00C0	-	67DD20	67DD20	frstor       [eax]
+16	prefix01	00D0	-	64DD20	64DD20	frstor       fs:[bx][si]
+32	prefix01	00D0	-	64DD20	64DD20	frstor       fs:[eax]
+64	prefix01	00D0	-	64DD20	64DD20	frstor       fs:[rax]
+16	prefix01	00E0	-	41D9C3	41	inc          cx
+32	prefix01	00E0	-	41D9C3	41	inc          ecx
+64	prefix01	00E0	-	41D9C3	41D9C3	fld          st(3)
+16	prefix01	00F0	-	44D9C3	44	inc          sp
+32	prefix01	00F0	-	44D9C3	44	inc          esp
+64	prefix01	00F0	-	44D9C3	44D9C3	fld          st(3)
+16	prefix02	0000	-	48D920	48	dec          ax
+32	prefix02	0000	-	48D920	48	dec          eax
+64	prefix02	0000	-	48D920	48D920	fldenv       [rax]
+16	prefix02	0010	-	48DD20	48	dec          ax
+32	prefix02	0010	-	48DD20	48	dec          eax
+64	prefix02	0010	-	48DD20	48DD20	frstor       [rax]
+16	regextra00	0010	-	D8C1	D8C1	fadd         st(0),st(1)
+32	regextra00	0010	-	D8C1	D8C1	fadd         st(0),st(1)
+64	regextra00	0010	-	D8C1	D8C1	fadd         st(0),st(1)
+16	regextra00	0020	-	D8C2	D8C2	fadd         st(0),st(2)
+32	regextra00	0020	-	D8C2	D8C2	fadd         st(0),st(2)
+64	regextra00	0020	-	D8C2	D8C2	fadd         st(0),st(2)
+16	regextra00	0030	-	D8C4	D8C4	fadd         st(0),st(4)
+32	regextra00	0030	-	D8C4	D8C4	fadd         st(0),st(4)
+64	regextra00	0030	-	D8C4	D8C4	fadd         st(0),st(4)
+16	regextra00	0040	-	D8C5	D8C5	fadd         st(0),st(5)
+32	regextra00	0040	-	D8C5	D8C5	fadd         st(0),st(5)
+64	regextra00	0040	-	D8C5	D8C5	fadd         st(0),st(5)
+16	regextra00	0050	-	D8C6	D8C6	fadd         st(0),st(6)
+32	regextra00	0050	-	D8C6	D8C6	fadd         st(0),st(6)
+64	regextra00	0050	-	D8C6	D8C6	fadd         st(0),st(6)
+16	regextra00	0060	-	D8C9	D8C9	fmul         st(0),st(1)
+32	regextra00	0060	-	D8C9	D8C9	fmul         st(0),st(1)
+64	regextra00	0060	-	D8C9	D8C9	fmul         st(0),st(1)
+16	regextra00	0070	-	D8CA	D8CA	fmul         st(0),st(2)
+32	regextra00	0070	-	D8CA	D8CA	fmul         st(0),st(2)
+64	regextra00	0070	-	D8CA	D8CA	fmul         st(0),st(2)
+16	regextra00	0080	-	D8CC	D8CC	fmul         st(0),st(4)
+32	regextra00	0080	-	D8CC	D8CC	fmul         st(0),st(4)
+64	regextra00	0080	-	D8CC	D8CC	fmul         st(0),st(4)
+16	regextra00	0090	-	D8CD	D8CD	fmul         st(0),st(5)
+32	regextra00	0090	-	D8CD	D8CD	fmul         st(0),st(5)
+64	regextra00	0090	-	D8CD	D8CD	fmul         st(0),st(5)
+16	regextra00	00A0	-	D8CE	D8CE	fmul         st(0),st(6)
+32	regextra00	00A0	-	D8CE	D8CE	fmul         st(0),st(6)
+64	regextra00	00A0	-	D8CE	D8CE	fmul         st(0),st(6)
+16	regextra00	00B0	-	D8D1	D8D1	fcom         st(1)
+32	regextra00	00B0	-	D8D1	D8D1	fcom         st(1)
+64	regextra00	00B0	-	D8D1	D8D1	fcom         st(1)
+16	regextra00	00C0	-	D8D2	D8D2	fcom         st(2)
+32	regextra00	00C0	-	D8D2	D8D2	fcom         st(2)
+64	regextra00	00C0	-	D8D2	D8D2	fcom         st(2)
+16	regextra00	00D0	-	D8D4	D8D4	fcom         st(4)
+32	regextra00	00D0	-	D8D4	D8D4	fcom         st(4)
+64	regextra00	00D0	-	D8D4	D8D4	fcom         st(4)
+16	regextra00	00E0	-	D8D5	D8D5	fcom         st(5)
+32	regextra00	00E0	-	D8D5	D8D5	fcom         st(5)
+64	regextra00	00E0	-	D8D5	D8D5	fcom         st(5)
+16	regextra00	00F0	-	D8D6	D8D6	fcom         st(6)
+32	regextra00	00F0	-	D8D6	D8D6	fcom         st(6)
+64	regextra00	00F0	-	D8D6	D8D6	fcom         st(6)
+16	regextra00	0100	-	D8D9	D8D9	fcomp        st(1)
+32	regextra00	0100	-	D8D9	D8D9	fcomp        st(1)
+64	regextra00	0100	-	D8D9	D8D9	fcomp        st(1)
+16	regextra00	0110	-	D8DA	D8DA	fcomp        st(2)
+32	regextra00	0110	-	D8DA	D8DA	fcomp        st(2)
+64	regextra00	0110	-	D8DA	D8DA	fcomp        st(2)
+16	regextra00	0120	-	D8DC	D8DC	fcomp        st(4)
+32	regextra00	0120	-	D8DC	D8DC	fcomp        st(4)
+64	regextra00	0120	-	D8DC	D8DC	fcomp        st(4)
+16	regextra00	0130	-	D8DD	D8DD	fcomp        st(5)
+32	regextra00	0130	-	D8DD	D8DD	fcomp        st(5)
+64	regextra00	0130	-	D8DD	D8DD	fcomp        st(5)
+16	regextra00	0140	-	D8DE	D8DE	fcomp        st(6)
+32	regextra00	0140	-	D8DE	D8DE	fcomp        st(6)
+64	regextra00	0140	-	D8DE	D8DE	fcomp        st(6)
+16	regextra00	0150	-	D8E1	D8E1	fsub         st(0),st(1)
+32	regextra00	0150	-	D8E1	D8E1	fsub         st(0),st(1)
+64	regextra00	0150	-	D8E1	D8E1	fsub         st(0),st(1)
+16	regextra00	0160	-	D8E2	D8E2	fsub         st(0),st(2)
+32	regextra00	0160	-	D8E2	D8E2	fsub         st(0),st(2)
+64	regextra00	0160	-	D8E2	D8E2	fsub         st(0),st(2)
+16	regextra00	0170	-	D8E4	D8E4	fsub         st(0),st(4)
+32	regextra00	0170	-	D8E4	D8E4	fsub         st(0),st(4)
+64	regextra00	0170	-	D8E4	D8E4	fsub         st(0),st(4)
+16	regextra00	0180	-	D8E5	D8E5	fsub         st(0),st(5)
+32	regextra00	0180	-	D8E5	D8E5	fsub         st(0),st(5)
+64	regextra00	0180	-	D8E5	D8E5	fsub         st(0),st(5)
+16	regextra01	0010	-	D8E6	D8E6	fsub         st(0),st(6)
+32	regextra01	0010	-	D8E6	D8E6	fsub         st(0),st(6)
+64	regextra01	0010	-	D8E6	D8E6	fsub         st(0),st(6)
+16	regextra01	0020	-	D8E9	D8E9	fsubr        st(0),st(1)
+32	regextra01	0020	-	D8E9	D8E9	fsubr        st(0),st(1)
+64	regextra01	0020	-	D8E9	D8E9	fsubr        st(0),st(1)
+16	regextra01	0030	-	D8EA	D8EA	fsubr        st(0),st(2)
+32	regextra01	0030	-	D8EA	D8EA	fsubr        st(0),st(2)
+64	regextra01	0030	-	D8EA	D8EA	fsubr        st(0),st(2)
+16	regextra01	0040	-	D8EC	D8EC	fsubr        st(0),st(4)
+32	regextra01	0040	-	D8EC	D8EC	fsubr        st(0),st(4)
+64	regextra01	0040	-	D8EC	D8EC	fsubr        st(0),st(4)
+16	regextra01	0050	-	D8ED	D8ED	fsubr        st(0),st(5)
+32	regextra01	0050	-	D8ED	D8ED	fsubr        st(0),st(5)
+64	regextra01	0050	-	D8ED	D8ED	fsubr        st(0),st(5)
+16	regextra01	0060	-	D8EE	D8EE	fsubr        st(0),st(6)
+32	regextra01	0060	-	D8EE	D8EE	fsubr        st(0),st(6)
+64	regextra01	0060	-	D8EE	D8EE	fsubr        st(0),st(6)
+16	regextra01	0070	-	D8F1	D8F1	fdiv         st(0),st(1)
+32	regextra01	0070	-	D8F1	D8F1	fdiv         st(0),st(1)
+64	regextra01	0070	-	D8F1	D8F1	fdiv         st(0),st(1)
+16	regextra01	0080	-	D8F2	D8F2	fdiv         st(0),st(2)
+32	regextra01	0080	-	D8F2	D8F2	fdiv         st(0),st(2)
+64	regextra01	0080	-	D8F2	D8F2	fdiv         st(0),st(2)
+16	regextra01	0090	-	D8F4	D8F4	fdiv         st(0),st(4)
+32	regextra01	0090	-	D8F4	D8F4	fdiv         st(0),st(4)
+64	regextra01	0090	-	D8F4	D8F4	fdiv         st(0),st(4)
+16	regextra01	00A0	-	D8F5	D8F5	fdiv         st(0),st(5)
+32	regextra01	00A0	-	D8F5	D8F5	fdiv         st(0),st(5)
+64	regextra01	00A0	-	D8F5	D8F5	fdiv         st(0),st(5)
+16	regextra01	00B0	-	D8F6	D8F6	fdiv         st(0),st(6)
+32	regextra01	00B0	-	D8F6	D8F6	fdiv         st(0),st(6)
+64	regextra01	00B0	-	D8F6	D8F6	fdiv         st(0),st(6)
+16	regextra01	00C0	-	D8F9	D8F9	fdivr        st(0),st(1)
+32	regextra01	00C0	-	D8F9	D8F9	fdivr        st(0),st(1)
+64	regextra01	00C0	-	D8F9	D8F9	fdivr        st(0),st(1)
+16	regextra01	00D0	-	D8FA	D8FA	fdivr        st(0),st(2)
+32	regextra01	00D0	-	D8FA	D8FA	fdivr        st(0),st(2)
+64	regextra01	00D0	-	D8FA	D8FA	fdivr        st(0),st(2)
+16	regextra01	00E0	-	D8FC	D8FC	fdivr        st(0),st(4)
+32	regextra01	00E0	-	D8FC	D8FC	fdivr        st(0),st(4)
+64	regextra01	00E0	-	D8FC	D8FC	fdivr        st(0),st(4)
+16	regextra01	00F0	-	D8FD	D8FD	fdivr        st(0),st(5)
+32	regextra01	00F0	-	D8FD	D8FD	fdivr        st(0),st(5)
+64	regextra01	00F0	-	D8FD	D8FD	fdivr        st(0),st(5)
+16	regextra01	0100	-	D8FE	D8FE	fdivr        st(0),st(6)
+32	regextra01	0100	-	D8FE	D8FE	fdivr        st(0),st(6)
+64	regextra01	0100	-	D8FE	D8FE	fdivr        st(0),st(6)
+16	regextra01	0110	-	D9C1	D9C1	fld          st(1)
+32	regextra01	0110	-	D9C1	D9C1	fld          st(1)
+64	regextra01	0110	-	D9C1	D9C1	fld          st(1)
+16	regextra01	0120	-	D9C2	D9C2	fld          st(2)
+32	regextra01	0120	-	D9C2	D9C2	fld          st(2)
+64	regextra01	0120	-	D9C2	D9C2	fld          st(2)
+16	regextra01	0130	-	D9C4	D9C4	fld          st(4)
+32	regextra01	0130	-	D9C4	D9C4	fld          st(4)
+64	regextra01	0130	-	D9C4	D9C4	fld          st(4)
+16	regextra01	0140	-	D9C5	D9C5	fld          st(5)
+32	regextra01	0140	-	D9C5	D9C5	fld          st(5)
+64	regextra01	0140	-	D9C5	D9C5	fld          st(5)
+16	regextra01	0150	-	D9C6	D9C6	fld          st(6)
+32	regextra01	0150	-	D9C6	D9C6	fld          st(6)
+64	regextra01	0150	-	D9C6	D9C6	fld          st(6)
+16	regextra01	0160	-	D9C9	D9C9	fxch         st(1)
+32	regextra01	0160	-	D9C9	D9C9	fxch         st(1)
+64	regextra01	0160	-	D9C9	D9C9	fxch         st(1)
+16	regextra01	0170	-	D9CA	D9CA	fxch         st(2)
+32	regextra01	0170	-	D9CA	D9CA	fxch         st(2)
+64	regextra01	0170	-	D9CA	D9CA	fxch         st(2)
+16	regextra01	0180	-	D9CC	D9CC	fxch         st(4)
+32	regextra01	0180	-	D9CC	D9CC	fxch         st(4)
+64	regextra01	0180	-	D9CC	D9CC	fxch         st(4)
+16	regextra02	0010	-	D9CD	D9CD	fxch         st(5)
+32	regextra02	0010	-	D9CD	D9CD	fxch         st(5)
+64	regextra02	0010	-	D9CD	D9CD	fxch         st(5)
+16	regextra02	0020	-	D9CE	D9CE	fxch         st(6)
+32	regextra02	0020	-	D9CE	D9CE	fxch         st(6)
+64	regextra02	0020	-	D9CE	D9CE	fxch         st(6)
+16	regextra02	0030	-	D9D1	D9D1	#UD
+32	regextra02	0030	-	D9D1	D9D1	#UD
+64	regextra02	0030	-	D9D1	D9D1	#UD
+16	regextra02	0040	-	D9D2	D9D2	#UD
+32	regextra02	0040	-	D9D2	D9D2	#UD
+64	regextra02	0040	-	D9D2	D9D2	#UD
+16	regextra02	0050	-	D9D4	D9D4	#UD
+32	regextra02	0050	-	D9D4	D9D4	#UD
+64	regextra02	0050	-	D9D4	D9D4	#UD
+16	regextra02	0060	-	D9D5	D9D5	#UD
+32	regextra02	0060	-	D9D5	D9D5	#UD
+64	regextra02	0060	-	D9D5	D9D5	#UD
+16	regextra02	0070	-	D9D6	D9D6	#UD
+32	regextra02	0070	-	D9D6	D9D6	#UD
+64	regextra02	0070	-	D9D6	D9D6	#UD
+16	regextra02	0080	-	D9D9	D9D9	fstp1        st(1)
+32	regextra02	0080	-	D9D9	D9D9	fstp1        st(1)
+64	regextra02	0080	-	D9D9	D9D9	fstp1        st(1)
+16	regextra02	0090	-	D9DA	D9DA	fstp1        st(2)
+32	regextra02	0090	-	D9DA	D9DA	fstp1        st(2)
+64	regextra02	0090	-	D9DA	D9DA	fstp1        st(2)
+16	regextra02	00A0	-	D9DC	D9DC	fstp1        st(4)
+32	regextra02	00A0	-	D9DC	D9DC	fstp1        st(4)
+64	regextra02	00A0	-	D9DC	D9DC	fstp1        st(4)
+16	regextra02	00B0	-	D9DD	D9DD	fstp1        st(5)
+32	regextra02	00B0	-	D9DD	D9DD	fstp1        st(5)
+64	regextra02	00B0	-	D9DD	D9DD	fstp1        st(5)
+16	regextra02	00C0	-	D9DE	D9DE	fstp1        st(6)
+32	regextra02	00C0	-	D9DE	D9DE	fstp1        st(6)
+64	regextra02	00C0	-	D9DE	D9DE	fstp1        st(6)
+16	regextra02	00D0	-	D9E1	D9E1	fabs
+32	regextra02	00D0	-	D9E1	D9E1	fabs
+64	regextra02	00D0	-	D9E1	D9E1	fabs
+16	regextra02	00E0	-	D9E2	D9E2	#UD
+32	regextra02	00E0	-	D9E2	D9E2	#UD
+64	regextra02	00E0	-	D9E2	D9E2	#UD
+16	regextra02	00F0	-	D9E4	D9E4	ftst
+32	regextra02	00F0	-	D9E4	D9E4	ftst
+64	regextra02	00F0	-	D9E4	D9E4	ftst
+16	regextra02	0100	-	D9E5	D9E5	fxam
+32	regextra02	0100	-	D9E5	D9E5	fxam
+64	regextra02	0100	-	D9E5	D9E5	fxam
+16	regextra02	0110	-	D9E6	D9E6	#UD
+32	regextra02	0110	-	D9E6	D9E6	#UD
+64	regextra02	0110	-	D9E6	D9E6	#UD
+16	regextra02	0120	-	D9E9	D9E9	fldl2t
+32	regextra02	0120	-	D9E9	D9E9	fldl2t
+64	regextra02	0120	-	D9E9	D9E9	fldl2t
+16	regextra02	0130	-	D9EA	D9EA	fldl2e
+32	regextra02	0130	-	D9EA	D9EA	fldl2e
+64	regextra02	0130	-	D9EA	D9EA	fldl2e
+16	regextra02	0140	-	D9EC	D9EC	fldlg2
+32	regextra02	0140	-	D9EC	D9EC	fldlg2
+64	regextra02	0140	-	D9EC	D9EC	fldlg2
+16	regextra02	0150	-	D9ED	D9ED	fldln2
+32	regextra02	0150	-	D9ED	D9ED	fldln2
+64	regextra02	0150	-	D9ED	D9ED	fldln2
+16	regextra02	0160	-	D9EE	D9EE	fldz
+32	regextra02	0160	-	D9EE	D9EE	fldz
+64	regextra02	0160	-	D9EE	D9EE	fldz
+16	regextra02	0170	-	D9F1	D9F1	fyl2x
+32	regextra02	0170	-	D9F1	D9F1	fyl2x
+64	regextra02	0170	-	D9F1	D9F1	fyl2x
+16	regextra02	0180	-	D9F2	D9F2	fptan
+32	regextra02	0180	-	D9F2	D9F2	fptan
+64	regextra02	0180	-	D9F2	D9F2	fptan
+16	regextra03	0010	-	D9F4	D9F4	fxtract
+32	regextra03	0010	-	D9F4	D9F4	fxtract
+64	regextra03	0010	-	D9F4	D9F4	fxtract
+16	regextra03	0020	-	D9F5	D9F5	fprem1
+32	regextra03	0020	-	D9F5	D9F5	fprem1
+64	regextra03	0020	-	D9F5	D9F5	fprem1
+16	regextra03	0030	-	D9F6	D9F6	fdecstp
+32	regextra03	0030	-	D9F6	D9F6	fdecstp
+64	regextra03	0030	-	D9F6	D9F6	fdecstp
+16	regextra03	0040	-	D9F9	D9F9	fyl2xp1
+32	regextra03	0040	-	D9F9	D9F9	fyl2xp1
+64	regextra03	0040	-	D9F9	D9F9	fyl2xp1
+16	regextra03	0050	-	D9FA	D9FA	fsqrt
+32	regextra03	0050	-	D9FA	D9FA	fsqrt
+64	regextra03	0050	-	D9FA	D9FA	fsqrt
+16	regextra03	0060	-	D9FC	D9FC	frndint
+32	regextra03	0060	-	D9FC	D9FC	frndint
+64	regextra03	0060	-	D9FC	D9FC	frndint
+16	regextra03	0070	-	D9FD	D9FD	fscale
+32	regextra03	0070	-	D9FD	D9FD	fscale
+64	regextra03	0070	-	D9FD	D9FD	fscale
+16	regextra03	0080	-	D9FE	D9FE	fsin
+32	regextra03	0080	-	D9FE	D9FE	fsin
+64	regextra03	0080	-	D9FE	D9FE	fsin
+16	regextra03	0090	-	DAC1	DAC1	fcmovb       st(0),st(1)
+32	regextra03	0090	-	DAC1	DAC1	fcmovb       st(0),st(1)
+64	regextra03	0090	-	DAC1	DAC1	fcmovb       st(0),st(1)
+16	regextra03	00A0	-	DAC2	DAC2	fcmovb       st(0),st(2)
+32	regextra03	00A0	-	DAC2	DAC2	fcmovb       st(0),st(2)
+64	regextra03	00A0	-	DAC2	DAC2	fcmovb       st(0),st(2)
+16	regextra03	00B0	-	DAC4	DAC4	fcmovb       st(0),st(4)
+32	regextra03	00B0	-	DAC4	DAC4	fcmovb       st(0),st(4)
+64	regextra03	00B0	-	DAC4	DAC4	fcmovb       st(0),st(4)
+16	regextra03	00C0	-	DAC5	DAC5	fcmovb       st(0),st(5)
+32	regextra03	00C0	-	DAC5	DAC5	fcmovb       st(0),st(5)
+64	regextra03	00C0	-	DAC5	DAC5	fcmovb       st(0),st(5)
+16	regextra03	00D0	-	DAC6	DAC6	fcmovb       st(0),st(6)
+32	regextra03	00D0	-	DAC6	DAC6	fcmovb       st(0),st(6)
+64	regextra03	00D0	-	DAC6	DAC6	fcmovb       st(0),st(6)
+16	regextra03	00E0	-	DAC9	DAC9	fcmove       st(0),st(1)
+32	regextra03	00E0	-	DAC9	DAC9	fcmove       st(0),st(1)
+64	regextra03	00E0	-	DAC9	DAC9	fcmove       st(0),st(1)
+16	regextra03	00F0	-	DACA	DACA	fcmove       st(0),st(2)
+32	regextra03	00F0	-	DACA	DACA	fcmove       st(0),st(2)
+64	regextra03	00F0	-	DACA	DACA	fcmove       st(0),st(2)
+16	regextra03	0100	-	DACC	DACC	fcmove       st(0),st(4)
+32	regextra03	0100	-	DACC	DACC	fcmove       st(0),st(4)
+64	regextra03	0100	-	DACC	DACC	fcmove       st(0),st(4)
+16	regextra03	0110	-	DACD	DACD	fcmove       st(0),st(5)
+32	regextra03	0110	-	DACD	DACD	fcmove       st(0),st(5)
+64	regextra03	0110	-	DACD	DACD	fcmove       st(0),st(5)
+16	regextra03	0120	-	DACE	DACE	fcmove       st(0),st(6)
+32	regextra03	0120	-	DACE	DACE	fcmove       st(0),st(6)
+64	regextra03	0120	-	DACE	DACE	fcmove       st(0),st(6)
+16	regextra03	0130	-	DAD1	DAD1	fcmovbe      st(0),st(1)
+32	regextra03	0130	-	DAD1	DAD1	fcmovbe      st(0),st(1)
+64	regextra03	0130	-	DAD1	DAD1	fcmovbe      st(0),st(1)
+16	regextra03	0140	-	DAD2	DAD2	fcmovbe      st(0),st(2)
+32	regextra03	0140	-	DAD2	DAD2	fcmovbe      st(0),st(2)
+64	regextra03	0140	-	DAD2	DAD2	fcmovbe      st(0),st(2)
+16	regextra03	0150	-	DAD4	DAD4	fcmovbe      st(0),st(4)
+32	regextra03	0150	-	DAD4	DAD4	fcmovbe      st(0),st(4)
+64	regextra03	0150	-	DAD4	DAD4	fcmovbe      st(0),st(4)
+16	regextra03	0160	-	DAD5	DAD5	fcmovbe      st(0),st(5)
+32	regextra03	0160	-	DAD5	DAD5	fcmovbe      st(0),st(5)
+64	regextra03	0160	-	DAD5	DAD5	fcmovbe      st(0),st(5)
+16	regextra03	0170	-	DAD6	DAD6	fcmovbe      st(0),st(6)
+32	regextra03	0170	-	DAD6	DAD6	fcmovbe      st(0),st(6)
+64	regextra03	0170	-	DAD6	DAD6	fcmovbe      st(0),st(6)
+16	regextra03	0180	-	DAD9	DAD9	fcmovu       st(0),st(1)
+32	regextra03	0180	-	DAD9	DAD9	fcmovu       st(0),st(1)
+64	regextra03	0180	-	DAD9	DAD9	fcmovu       st(0),st(1)
+16	regextra06	0010	-	DBE6	DBE6	#UD
+32	regextra06	0010	-	DBE6	DBE6	#UD
+64	regextra06	0010	-	DBE6	DBE6	#UD
+16	regextra06	0020	-	DBE9	DBE9	fucomi       st(0),st(1)
+32	regextra06	0020	-	DBE9	DBE9	fucomi       st(0),st(1)
+64	regextra06	0020	-	DBE9	DBE9	fucomi       st(0),st(1)
+16	regextra06	0030	-	DBEA	DBEA	fucomi       st(0),st(2)
+32	regextra06	0030	-	DBEA	DBEA	fucomi       st(0),st(2)
+64	regextra06	0030	-	DBEA	DBEA	fucomi       st(0),st(2)
+16	regextra06	0040	-	DBEC	DBEC	fucomi       st(0),st(4)
+32	regextra06	0040	-	DBEC	DBEC	fucomi       st(0),st(4)
+64	regextra06	0040	-	DBEC	DBEC	fucomi       st(0),st(4)
+16	regextra06	0050	-	DBED	DBED	fucomi       st(0),st(5)
+32	regextra06	0050	-	DBED	DBED	fucomi       st(0),st(5)
+64	regextra06	0050	-	DBED	DBED	fucomi       st(0),st(5)
+16	regextra06	0060	-	DBEE	DBEE	fucomi       st(0),st(6)
+32	regextra06	0060	-	DBEE	DBEE	fucomi       st(0),st(6)
+64	regextra06	0060	-	DBEE	DBEE	fucomi       st(0),st(6)
+16	regextra06	0070	-	DBF1	DBF1	fcomi        st(0),st(1)
+32	regextra06	0070	-	DBF1	DBF1	fcomi        st(0),st(1)
+64	regextra06	0070	-	DBF1	DBF1	fcomi        st(0),st(1)
+16	regextra06	0080	-	DBF2	DBF2	fcomi        st(0),st(2)
+32	regextra06	0080	-	DBF2	DBF2	fcomi        st(0),st(2)
+64	regextra06	0080	-	DBF2	DBF2	fcomi        st(0),st(2)
+16	regextra06	0090	-	DBF4	DBF4	fcomi        st(0),st(4)
+32	regextra06	0090	-	DBF4	DBF4	fcomi        st(0),st(4)
+64	regextra06	0090	-	DBF4	DBF4	fcomi        st(0),st(4)
+16	regextra06	00A0	-	DBF5	DBF5	fcomi        st(0),st(5)
+32	regextra06	00A0	-	DBF5	DBF5	fcomi        st(0),st(5)
+64	regextra06	00A0	-	DBF5	DBF5	fcomi        st(0),st(5)
+16	regextra06	00B0	-	DBF6	DBF6	fcomi        st(0),st(6)
+32	regextra06	00B0	-	DBF6	DBF6	fcomi        st(0),st(6)
+64	regextra06	00B0	-	DBF6	DBF6	fcomi        st(0),st(6)
+16	regextra06	00C0	-	DBF9	DBF9	#UD
+32	regextra06	00C0	-	DBF9	DBF9	#UD
+64	regextra06	00C0	-	DBF9	DBF9	#UD
+16	regextra06	00D0	-	DBFA	DBFA	#UD
+32	regextra06	00D0	-	DBFA	DBFA	#UD
+64	regextra06	00D0	-	DBFA	DBFA	#UD
+16	regextra06	00E0	-	DBFC	DBFC	#UD
+32	regextra06	00E0	-	DBFC	DBFC	#UD
+64	regextra06	00E0	-	DBFC	DBFC	#UD
+16	regextra06	00F0	-	DBFD	DBFD	#UD
+32	regextra06	00F0	-	DBFD	DBFD	#UD
+64	regextra06	00F0	-	DBFD	DBFD	#UD
+16	regextra06	0100	-	DBFE	DBFE	#UD
+32	regextra06	0100	-	DBFE	DBFE	#UD
+64	regextra06	0100	-	DBFE	DBFE	#UD
+16	regextra06	0110	-	DCC1	DCC1	fadd         st(1),st(0)
+32	regextra06	0110	-	DCC1	DCC1	fadd         st(1),st(0)
+64	regextra06	0110	-	DCC1	DCC1	fadd         st(1),st(0)
+16	regextra06	0120	-	DCC2	DCC2	fadd         st(2),st(0)
+32	regextra06	0120	-	DCC2	DCC2	fadd         st(2),st(0)
+64	regextra06	0120	-	DCC2	DCC2	fadd         st(2),st(0)
+16	regextra06	0130	-	DCC4	DCC4	fadd         st(4),st(0)
+32	regextra06	0130	-	DCC4	DCC4	fadd         st(4),st(0)
+64	regextra06	0130	-	DCC4	DCC4	fadd         st(4),st(0)
+16	regextra06	0140	-	DCC5	DCC5	fadd         st(5),st(0)
+32	regextra06	0140	-	DCC5	DCC5	fadd         st(5),st(0)
+64	regextra06	0140	-	DCC5	DCC5	fadd         st(5),st(0)
+16	regextra06	0150	-	DCC6	DCC6	fadd         st(6),st(0)
+32	regextra06	0150	-	DCC6	DCC6	fadd         st(6),st(0)
+64	regextra06	0150	-	DCC6	DCC6	fadd         st(6),st(0)
+16	regextra06	0160	-	DCC9	DCC9	fmul         st(1),st(0)
+32	regextra06	0160	-	DCC9	DCC9	fmul         st(1),st(0)
+64	regextra06	0160	-	DCC9	DCC9	fmul         st(1),st(0)
+16	regextra06	0170	-	DCCA	DCCA	fmul         st(2),st(0)
+32	regextra06	0170	-	DCCA	DCCA	fmul         st(2),st(0)
+64	regextra06	0170	-	DCCA	DCCA	fmul         st(2),st(0)
+16	regextra06	0180	-	DCCC	DCCC	fmul         st(4),st(0)
+32	regextra06	0180	-	DCCC	DCCC	fmul         st(4),st(0)
+64	regextra06	0180	-	DCCC	DCCC	fmul         st(4),st(0)
+16	regextra07	0010	-	DCCD	DCCD	fmul         st(5),st(0)
+32	regextra07	0010	-	DCCD	DCCD	fmul         st(5),st(0)
+64	regextra07	0010	-	DCCD	DCCD	fmul         st(5),st(0)
+16	regextra07	0020	-	DCCE	DCCE	fmul         st(6),st(0)
+32	regextra07	0020	-	DCCE	DCCE	fmul         st(6),st(0)
+64	regextra07	0020	-	DCCE	DCCE	fmul         st(6),st(0)
+16	regextra07	0030	-	DCD1	DCD1	fcom2        st(1)
+32	regextra07	0030	-	DCD1	DCD1	fcom2        st(1)
+64	regextra07	0030	-	DCD1	DCD1	fcom2        st(1)
+16	regextra07	0040	-	DCD2	DCD2	fcom2        st(2)
+32	regextra07	0040	-	DCD2	DCD2	fcom2        st(2)
+64	regextra07	0040	-	DCD2	DCD2	fcom2        st(2)
+16	regextra07	0050	-	DCD4	DCD4	fcom2        st(4)
+32	regextra07	0050	-	DCD4	DCD4	fcom2        st(4)
+64	regextra07	0050	-	DCD4	DCD4	fcom2        st(4)
+16	regextra07	0060	-	DCD5	DCD5	fcom2        st(5)
+32	regextra07	0060	-	DCD5	DCD5	fcom2        st(5)
+64	regextra07	0060	-	DCD5	DCD5	fcom2        st(5)
+16	regextra07	0070	-	DCD6	DCD6	fcom2        st(6)
+32	regextra07	0070	-	DCD6	DCD6	fcom2        st(6)
+64	regextra07	0070	-	DCD6	DCD6	fcom2        st(6)
+16	regextra07	0080	-	DCD9	DCD9	fcomp3       st(1)
+32	regextra07	0080	-	DCD9	DCD9	fcomp3       st(1)
+64	regextra07	0080	-	DCD9	DCD9	fcomp3       st(1)
+16	regextra07	0090	-	DCDA	DCDA	fcomp3       st(2)
+32	regextra07	0090	-	DCDA	DCDA	fcomp3       st(2)
+64	regextra07	0090	-	DCDA	DCDA	fcomp3       st(2)
+16	regextra07	00A0	-	DCDC	DCDC	fcomp3       st(4)
+32	regextra07	00A0	-	DCDC	DCDC	fcomp3       st(4)
+64	regextra07	00A0	-	DCDC	DCDC	fcomp3       st(4)
+16	regextra07	00B0	-	DCDD	DCDD	fcomp3       st(5)
+32	regextra07	00B0	-	DCDD	DCDD	fcomp3       st(5)
+64	regextra07	00B0	-	DCDD	DCDD	fcomp3       st(5)
+16	regextra07	00C0	-	DCDE	DCDE	fcomp3       st(6)
+32	regextra07	00C0	-	DCDE	DCDE	fcomp3       st(6)
+64	regextra07	00C0	-	DCDE	DCDE	fcomp3       st(6)
+16	regextra07	00D0	-	DCE1	DCE1	fsubr        st(1),st(0)
+32	regextra07	00D0	-	DCE1	DCE1	fsubr        st(1),st(0)
+64	regextra07	00D0	-	DCE1	DCE1	fsubr        st(1),st(0)
+16	regextra07	00E0	-	DCE2	DCE2	fsubr        st(2),st(0)
+32	regextra07	00E0	-	DCE2	DCE2	fsubr        st(2),st(0)
+64	regextra07	00E0	-	DCE2	DCE2	fsubr        st(2),st(0)
+16	regextra07	00F0	-	DCE4	DCE4	fsubr        st(4),st(0)
+32	regextra07	00F0	-	DCE4	DCE4	fsubr        st(4),st(0)
+64	regextra07	00F0	-	DCE4	DCE4	fsubr        st(4),st(0)
+16	regextra07	0100	-	DCE5	DCE5	fsubr        st(5),st(0)
+32	regextra07	0100	-	DCE5	DCE5	fsubr        st(5),st(0)
+64	regextra07	0100	-	DCE5	DCE5	fsubr        st(5),st(0)
+16	regextra07	0110	-	DCE6	DCE6	fsubr        st(6),st(0)
+32	regextra07	0110	-	DCE6	DCE6	fsubr        st(6),st(0)
+64	regextra07	0110	-	DCE6	DCE6	fsubr        st(6),st(0)
+16	regextra07	0120	-	DCE9	DCE9	fsub         st(1),st(0)
+32	regextra07	0120	-	DCE9	DCE9	fsub         st(1),st(0)
+64	regextra07	0120	-	DCE9	DCE9	fsub         st(1),st(0)
+16	regextra07	0130	-	DCEA	DCEA	fsub         st(2),st(0)
+32	regextra07	0130	-	DCEA	DCEA	fsub         st(2),st(0)
+64	regextra07	0130	-	DCEA	DCEA	fsub         st(2),st(0)
+16	regextra07	0140	-	DCEC	DCEC	fsub         st(4),st(0)
+32	regextra07	0140	-	DCEC	DCEC	fsub         st(4),st(0)
+64	regextra07	0140	-	DCEC	DCEC	fsub         st(4),st(0)
+16	regextra07	0150	-	DCED	DCED	fsub         st(5),st(0)
+32	regextra07	0150	-	DCED	DCED	fsub         st(5),st(0)
+64	regextra07	0150	-	DCED	DCED	fsub         st(5),st(0)
+16	regextra07	0160	-	DCEE	DCEE	fsub         st(6),st(0)
+32	regextra07	0160	-	DCEE	DCEE	fsub         st(6),st(0)
+64	regextra07	0160	-	DCEE	DCEE	fsub         st(6),st(0)
+16	regextra07	0170	-	DCF1	DCF1	fdivr        st(1),st(0)
+32	regextra07	0170	-	DCF1	DCF1	fdivr        st(1),st(0)
+64	regextra07	0170	-	DCF1	DCF1	fdivr        st(1),st(0)
+16	regextra07	0180	-	DCF2	DCF2	fdivr        st(2),st(0)
+32	regextra07	0180	-	DCF2	DCF2	fdivr        st(2),st(0)
+64	regextra07	0180	-	DCF2	DCF2	fdivr        st(2),st(0)
+16	regextra08	0010	-	DCF4	DCF4	fdivr        st(4),st(0)
+32	regextra08	0010	-	DCF4	DCF4	fdivr        st(4),st(0)
+64	regextra08	0010	-	DCF4	DCF4	fdivr        st(4),st(0)
+16	regextra08	0020	-	DCF5	DCF5	fdivr        st(5),st(0)
+32	regextra08	0020	-	DCF5	DCF5	fdivr        st(5),st(0)
+64	regextra08	0020	-	DCF5	DCF5	fdivr        st(5),st(0)
+16	regextra08	0030	-	DCF6	DCF6	fdivr        st(6),st(0)
+32	regextra08	0030	-	DCF6	DCF6	fdivr        st(6),st(0)
+64	regextra08	0030	-	DCF6	DCF6	fdivr        st(6),st(0)
+16	regextra08	0040	-	DCF9	DCF9	fdiv         st(1),st(0)
+32	regextra08	0040	-	DCF9	DCF9	fdiv         st(1),st(0)
+64	regextra08	0040	-	DCF9	DCF9	fdiv         st(1),st(0)
+16	regextra08	0050	-	DCFA	DCFA	fdiv         st(2),st(0)
+32	regextra08	0050	-	DCFA	DCFA	fdiv         st(2),st(0)
+64	regextra08	0050	-	DCFA	DCFA	fdiv         st(2),st(0)
+16	regextra08	0060	-	DCFC	DCFC	fdiv         st(4),st(0)
+32	regextra08	0060	-	DCFC	DCFC	fdiv         st(4),st(0)
+64	regextra08	0060	-	DCFC	DCFC	fdiv         st(4),st(0)
+16	regextra08	0070	-	DCFD	DCFD	fdiv         st(5),st(0)
+32	regextra08	0070	-	DCFD	DCFD	fdiv         st(5),st(0)
+64	regextra08	0070	-	DCFD	DCFD	fdiv         st(5),st(0)
+16	regextra08	0080	-	DCFE	DCFE	fdiv         st(6),st(0)
+32	regextra08	0080	-	DCFE	DCFE	fdiv         st(6),st(0)
+64	regextra08	0080	-	DCFE	DCFE	fdiv         st(6),st(0)
+16	regextra08	0090	-	DDC1	DDC1	ffree        st(1)
+32	regextra08	0090	-	DDC1	DDC1	ffree        st(1)
+64	regextra08	0090	-	DDC1	DDC1	ffree        st(1)
+16	regextra08	00A0	-	DDC2	DDC2	ffree        st(2)
+32	regextra08	00A0	-	DDC2	DDC2	ffree        st(2)
+64	regextra08	00A0	-	DDC2	DDC2	ffree        st(2)
+16	regextra08	00B0	-	DDC4	DDC4	ffree        st(4)
+32	regextra08	00B0	-	DDC4	DDC4	ffree        st(4)
+64	regextra08	00B0	-	DDC4	DDC4	ffree        st(4)
+16	regextra08	00C0	-	DDC5	DDC5	ffree        st(5)
+32	regextra08	00C0	-	DDC5	DDC5	ffree        st(5)
+64	regextra08	00C0	-	DDC5	DDC5	ffree        st(5)
+16	regextra08	00D0	-	DDC6	DDC6	ffree        st(6)
+32	regextra08	00D0	-	DDC6	DDC6	ffree        st(6)
+64	regextra08	00D0	-	DDC6	DDC6	ffree        st(6)
+16	regextra08	00E0	-	DDC9	DDC9	fxch4        st(1)
+32	regextra08	00E0	-	DDC9	DDC9	fxch4        st(1)
+64	regextra08	00E0	-	DDC9	DDC9	fxch4        st(1)
+16	regextra08	00F0	-	DDCA	DDCA	fxch4        st(2)
+32	regextra08	00F0	-	DDCA	DDCA	fxch4        st(2)
+64	regextra08	00F0	-	DDCA	DDCA	fxch4        st(2)
+16	regextra08	0100	-	DDCC	DDCC	fxch4        st(4)
+32	regextra08	0100	-	DDCC	DDCC	fxch4        st(4)
+64	regextra08	0100	-	DDCC	DDCC	fxch4        st(4)
+16	regextra08	0110	-	DDCD	DDCD	fxch4        st(5)
+32	regextra08	0110	-	DDCD	DDCD	fxch4        st(5)
+64	regextra08	0110	-	DDCD	DDCD	fxch4        st(5)
+16	regextra08	0120	-	DDCE	DDCE	fxch4        st(6)
+32	regextra08	0120	-	DDCE	DDCE	fxch4        st(6)
+64	regextra08	0120	-	DDCE	DDCE	fxch4        st(6)
+16	regextra08	0130	-	DDD1	DDD1	fst          st(1)
+32	regextra08	0130	-	DDD1	DDD1	fst          st(1)
+64	regextra08	0130	-	DDD1	DDD1	fst          st(1)
+16	regextra08	0140	-	DDD2	DDD2	fst          st(2)
+32	regextra08	0140	-	DDD2	DDD2	fst          st(2)
+64	regextra08	0140	-	DDD2	DDD2	fst          st(2)
+16	regextra08	0150	-	DDD4	DDD4	fst          st(4)
+32	regextra08	0150	-	DDD4	DDD4	fst          st(4)
+64	regextra08	0150	-	DDD4	DDD4	fst          st(4)
+16	regextra08	0160	-	DDD5	DDD5	fst          st(5)
+32	regextra08	0160	-	DDD5	DDD5	fst          st(5)
+64	regextra08	0160	-	DDD5	DDD5	fst          st(5)
+16	regextra08	0170	-	DDD6	DDD6	fst          st(6)
+32	regextra08	0170	-	DDD6	DDD6	fst          st(6)
+64	regextra08	0170	-	DDD6	DDD6	fst          st(6)
+16	regextra08	0180	-	DDD9	DDD9	fstp         st(1)
+32	regextra08	0180	-	DDD9	DDD9	fstp         st(1)
+64	regextra08	0180	-	DDD9	DDD9	fstp         st(1)
+16	regextra09	0010	-	DDDA	DDDA	fstp         st(2)
+32	regextra09	0010	-	DDDA	DDDA	fstp         st(2)
+64	regextra09	0010	-	DDDA	DDDA	fstp         st(2)
+16	regextra09	0020	-	DDDC	DDDC	fstp         st(4)
+32	regextra09	0020	-	DDDC	DDDC	fstp         st(4)
+64	regextra09	0020	-	DDDC	DDDC	fstp         st(4)
+16	regextra09	0030	-	DDDD	DDDD	fstp         st(5)
+32	regextra09	0030	-	DDDD	DDDD	fstp         st(5)
+64	regextra09	0030	-	DDDD	DDDD	fstp         st(5)
+16	regextra09	0040	-	DDDE	DDDE	fstp         st(6)
+32	regextra09	0040	-	DDDE	DDDE	fstp         st(6)
+64	regextra09	0040	-	DDDE	DDDE	fstp         st(6)
+16	regextra09	0050	-	DDE1	DDE1	fucom        st(1)
+32	regextra09	0050	-	DDE1	DDE1	fucom        st(1)
+64	regextra09	0050	-	DDE1	DDE1	fucom        st(1)
+16	regextra09	0060	-	DDE2	DDE2	fucom        st(2)
+32	regextra09	0060	-	DDE2	DDE2	fucom        st(2)
+64	regextra09	0060	-	DDE2	DDE2	fucom        st(2)
+16	regextra09	0070	-	DDE4	DDE4	fucom        st(4)
+32	regextra09	0070	-	DDE4	DDE4	fucom        st(4)
+64	regextra09	0070	-	DDE4	DDE4	fucom        st(4)
+16	regextra09	0080	-	DDE5	DDE5	fucom        st(5)
+32	regextra09	0080	-	DDE5	DDE5	fucom        st(5)
+64	regextra09	0080	-	DDE5	DDE5	fucom        st(5)
+16	regextra09	0090	-	DDE6	DDE6	fucom        st(6)
+32	regextra09	0090	-	DDE6	DDE6	fucom        st(6)
+64	regextra09	0090	-	DDE6	DDE6	fucom        st(6)
+16	regextra09	00A0	-	DDE9	DDE9	fucomp       st(1)
+32	regextra09	00A0	-	DDE9	DDE9	fucomp       st(1)
+64	regextra09	00A0	-	DDE9	DDE9	fucomp       st(1)
+16	regextra09	00B0	-	DDEA	DDEA	fucomp       st(2)
+32	regextra09	00B0	-	DDEA	DDEA	fucomp       st(2)
+64	regextra09	00B0	-	DDEA	DDEA	fucomp       st(2)
+16	regextra09	00C0	-	DDEC	DDEC	fucomp       st(4)
+32	regextra09	00C0	-	DDEC	DDEC	fucomp       st(4)
+64	regextra09	00C0	-	DDEC	DDEC	fucomp       st(4)
+16	regextra09	00D0	-	DDED	DDED	fucomp       st(5)
+32	regextra09	00D0	-	DDED	DDED	fucomp       st(5)
+64	regextra09	00D0	-	DDED	DDED	fucomp       st(5)
+16	regextra09	00E0	-	DDEE	DDEE	fucomp       st(6)
+32	regextra09	00E0	-	DDEE	DDEE	fucomp       st(6)
+64	regextra09	00E0	-	DDEE	DDEE	fucomp       st(6)
+16	regextra09	00F0	-	DDF1	DDF1	#UD
+32	regextra09	00F0	-	DDF1	DDF1	#UD
+64	regextra09	00F0	-	DDF1	DDF1	#UD
+16	regextra09	0100	-	DDF2	DDF2	#UD
+32	regextra09	0100	-	DDF2	DDF2	#UD
+64	regextra09	0100	-	DDF2	DDF2	#UD
+16	regextra09	0110	-	DDF4	DDF4	#UD
+32	regextra09	0110	-	DDF4	DDF4	#UD
+64	regextra09	0110	-	DDF4	DDF4	#UD
+16	regextra09	0120	-	DDF5	DDF5	#UD
+32	regextra09	0120	-	DDF5	DDF5	#UD
+64	regextra09	0120	-	DDF5	DDF5	#UD
+16	regextra09	0130	-	DDF6	DDF6	#UD
+32	regextra09	0130	-	DDF6	DDF6	#UD
+64	regextra09	0130	-	DDF6	DDF6	#UD
+16	regextra09	0140	-	DDF9	DDF9	#UD
+32	regextra09	0140	-	DDF9	DDF9	#UD
+64	regextra09	0140	-	DDF9	DDF9	#UD
+16	regextra09	0150	-	DDFA	DDFA	#UD
+32	regextra09	0150	-	DDFA	DDFA	#UD
+64	regextra09	0150	-	DDFA	DDFA	#UD
+16	regextra09	0160	-	DDFC	DDFC	#UD
+32	regextra09	0160	-	DDFC	DDFC	#UD
+64	regextra09	0160	-	DDFC	DDFC	#UD
+16	regextra09	0170	-	DDFD	DDFD	#UD
+32	regextra09	0170	-	DDFD	DDFD	#UD
+64	regextra09	0170	-	DDFD	DDFD	#UD
+16	regextra09	0180	-	DDFE	DDFE	#UD
+32	regextra09	0180	-	DDFE	DDFE	#UD
+64	regextra09	0180	-	DDFE	DDFE	#UD
+16	regextra10	0010	-	DEC1	DEC1	faddp        st(1),st(0)
+32	regextra10	0010	-	DEC1	DEC1	faddp        st(1),st(0)
+64	regextra10	0010	-	DEC1	DEC1	faddp        st(1),st(0)
+16	regextra10	0020	-	DEC2	DEC2	faddp        st(2),st(0)
+32	regextra10	0020	-	DEC2	DEC2	faddp        st(2),st(0)
+64	regextra10	0020	-	DEC2	DEC2	faddp        st(2),st(0)
+16	regextra10	0030	-	DEC4	DEC4	faddp        st(4),st(0)
+32	regextra10	0030	-	DEC4	DEC4	faddp        st(4),st(0)
+64	regextra10	0030	-	DEC4	DEC4	faddp        st(4),st(0)
+16	regextra10	0040	-	DEC5	DEC5	faddp        st(5),st(0)
+32	regextra10	0040	-	DEC5	DEC5	faddp        st(5),st(0)
+64	regextra10	0040	-	DEC5	DEC5	faddp        st(5),st(0)
+16	regextra10	0050	-	DEC6	DEC6	faddp        st(6),st(0)
+32	regextra10	0050	-	DEC6	DEC6	faddp        st(6),st(0)
+64	regextra10	0050	-	DEC6	DEC6	faddp        st(6),st(0)
+16	regextra10	0060	-	DEC9	DEC9	fmulp        st(1),st(0)
+32	regextra10	0060	-	DEC9	DEC9	fmulp        st(1),st(0)
+64	regextra10	0060	-	DEC9	DEC9	fmulp        st(1),st(0)
+16	regextra10	0070	-	DECA	DECA	fmulp        st(2),st(0)
+32	regextra10	0070	-	DECA	DECA	fmulp        st(2),st(0)
+64	regextra10	0070	-	DECA	DECA	fmulp        st(2),st(0)
+16	regextra10	0080	-	DECC	DECC	fmulp        st(4),st(0)
+32	regextra10	0080	-	DECC	DECC	fmulp        st(4),st(0)
+64	regextra10	0080	-	DECC	DECC	fmulp        st(4),st(0)
+16	regextra10	0090	-	DECD	DECD	fmulp        st(5),st(0)
+32	regextra10	0090	-	DECD	DECD	fmulp        st(5),st(0)
+64	regextra10	0090	-	DECD	DECD	fmulp        st(5),st(0)
+16	regextra10	00A0	-	DECE	DECE	fmulp        st(6),st(0)
+32	regextra10	00A0	-	DECE	DECE	fmulp        st(6),st(0)
+64	regextra10	00A0	-	DECE	DECE	fmulp        st(6),st(0)
+16	regextra10	00B0	-	DED1	DED1	fcomp5       st(1)
+32	regextra10	00B0	-	DED1	DED1	fcomp5       st(1)
+64	regextra10	00B0	-	DED1	DED1	fcomp5       st(1)
+16	regextra10	00C0	-	DED2	DED2	fcomp5       st(2)
+32	regextra10	00C0	-	DED2	DED2	fcomp5       st(2)
+64	regextra10	00C0	-	DED2	DED2	fcomp5       st(2)
+16	regextra10	00D0	-	DED4	DED4	fcomp5       st(4)
+32	regextra10	00D0	-	DED4	DED4	fcomp5       st(4)
+64	regextra10	00D0	-	DED4	DED4	fcomp5       st(4)
+16	regextra10	00E0	-	DED5	DED5	fcomp5       st(5)
+32	regextra10	00E0	-	DED5	DED5	fcomp5       st(5)
+64	regextra10	00E0	-	DED5	DED5	fcomp5       st(5)
+16	regextra10	00F0	-	DED6	DED6	fcomp5       st(6)
+32	regextra10	00F0	-	DED6	DED6	fcomp5       st(6)
+64	regextra10	00F0	-	DED6	DED6	fcomp5       st(6)
+16	regextra10	0100	-	DED9	DED9	fcompp
+32	regextra10	0100	-	DED9	DED9	fcompp
+64	regextra10	0100	-	DED9	DED9	fcompp
+16	regextra10	0110	-	DEDA	DEDA	#UD
+32	regextra10	0110	-	DEDA	DEDA	#UD
+64	regextra10	0110	-	DEDA	DEDA	#UD
+16	regextra10	0120	-	DEDC	DEDC	#UD
+32	regextra10	0120	-	DEDC	DEDC	#UD
+64	regextra10	0120	-	DEDC	DEDC	#UD
+16	regextra10	0130	-	DEDD	DEDD	#UD
+32	regextra10	0130	-	DEDD	DEDD	#UD
+64	regextra10	0130	-	DEDD	DEDD	#UD
+16	regextra10	0140	-	DEDE	DEDE	#UD
+32	regextra10	0140	-	DEDE	DEDE	#UD
+64	regextra10	0140	-	DEDE	DEDE	#UD
+16	regextra10	0150	-	DEE1	DEE1	fsubrp       st(1),st(0)
+32	regextra10	0150	-	DEE1	DEE1	fsubrp       st(1),st(0)
+64	regextra10	0150	-	DEE1	DEE1	fsubrp       st(1),st(0)
+16	regextra10	0160	-	DEE2	DEE2	fsubrp       st(2),st(0)
+32	regextra10	0160	-	DEE2	DEE2	fsubrp       st(2),st(0)
+64	regextra10	0160	-	DEE2	DEE2	fsubrp       st(2),st(0)
+16	regextra10	0170	-	DEE4	DEE4	fsubrp       st(4),st(0)
+32	regextra10	0170	-	DEE4	DEE4	fsubrp       st(4),st(0)
+64	regextra10	0170	-	DEE4	DEE4	fsubrp       st(4),st(0)
+16	regextra10	0180	-	DEE5	DEE5	fsubrp       st(5),st(0)
+32	regextra10	0180	-	DEE5	DEE5	fsubrp       st(5),st(0)
+64	regextra10	0180	-	DEE5	DEE5	fsubrp       st(5),st(0)
+16	regextra11	0010	-	DEE6	DEE6	fsubrp       st(6),st(0)
+32	regextra11	0010	-	DEE6	DEE6	fsubrp       st(6),st(0)
+64	regextra11	0010	-	DEE6	DEE6	fsubrp       st(6),st(0)
+16	regextra11	0020	-	DEE9	DEE9	fsubp        st(1),st(0)
+32	regextra11	0020	-	DEE9	DEE9	fsubp        st(1),st(0)
+64	regextra11	0020	-	DEE9	DEE9	fsubp        st(1),st(0)
+16	regextra11	0030	-	DEEA	DEEA	fsubp        st(2),st(0)
+32	regextra11	0030	-	DEEA	DEEA	fsubp        st(2),st(0)
+64	regextra11	0030	-	DEEA	DEEA	fsubp        st(2),st(0)
+16	regextra11	0040	-	DEEC	DEEC	fsubp        st(4),st(0)
+32	regextra11	0040	-	DEEC	DEEC	fsubp        st(4),st(0)
+64	regextra11	0040	-	DEEC	DEEC	fsubp        st(4),st(0)
+16	regextra11	0050	-	DEED	DEED	fsubp        st(5),st(0)
+32	regextra11	0050	-	DEED	DEED	fsubp        st(5),st(0)
+64	regextra11	0050	-	DEED	DEED	fsubp        st(5),st(0)
+16	regextra11	0060	-	DEEE	DEEE	fsubp        st(6),st(0)
+32	regextra11	0060	-	DEEE	DEEE	fsubp        st(6),st(0)
+64	regextra11	0060	-	DEEE	DEEE	fsubp        st(6),st(0)
+16	regextra11	0070	-	DEF1	DEF1	fdivrp       st(1),st(0)
+32	regextra11	0070	-	DEF1	DEF1	fdivrp       st(1),st(0)
+64	regextra11	0070	-	DEF1	DEF1	fdivrp       st(1),st(0)
+16	regextra11	0080	-	DEF2	DEF2	fdivrp       st(2),st(0)
+32	regextra11	0080	-	DEF2	DEF2	fdivrp       st(2),st(0)
+64	regextra11	0080	-	DEF2	DEF2	fdivrp       st(2),st(0)
+16	regextra11	0090	-	DEF4	DEF4	fdivrp       st(4),st(0)
+32	regextra11	0090	-	DEF4	DEF4	fdivrp       st(4),st(0)
+64	regextra11	0090	-	DEF4	DEF4	fdivrp       st(4),st(0)
+16	regextra11	00A0	-	DEF5	DEF5	fdivrp       st(5),st(0)
+32	regextra11	00A0	-	DEF5	DEF5	fdivrp       st(5),st(0)
+64	regextra11	00A0	-	DEF5	DEF5	fdivrp       st(5),st(0)
+16	regextra11	00B0	-	DEF6	DEF6	fdivrp       st(6),st(0)
+32	regextra11	00B0	-	DEF6	DEF6	fdivrp       st(6),st(0)
+64	regextra11	00B0	-	DEF6	DEF6	fdivrp       st(6),st(0)
+16	regextra11	00C0	-	DEF9	DEF9	fdivp        st(1),st(0)
+32	regextra11	00C0	-	DEF9	DEF9	fdivp        st(1),st(0)
+64	regextra11	00C0	-	DEF9	DEF9	fdivp        st(1),st(0)
+16	regextra11	00D0	-	DEFA	DEFA	fdivp        st(2),st(0)
+32	regextra11	00D0	-	DEFA	DEFA	fdivp        st(2),st(0)
+64	regextra11	00D0	-	DEFA	DEFA	fdivp        st(2),st(0)
+16	regextra11	00E0	-	DEFC	DEFC	fdivp        st(4),st(0)
+32	regextra11	00E0	-	DEFC	DEFC	fdivp        st(4),st(0)
+64	regextra11	00E0	-	DEFC	DEFC	fdivp        st(4),st(0)
+16	regextra11	00F0	-	DEFD	DEFD	fdivp        st(5),st(0)
+32	regextra11	00F0	-	DEFD	DEFD	fdivp        st(5),st(0)
+64	regextra11	00F0	-	DEFD	DEFD	fdivp        st(5),st(0)
+16	regextra11	0100	-	DEFE	DEFE	fdivp        st(6),st(0)
+32	regextra11	0100	-	DEFE	DEFE	fdivp        st(6),st(0)
+64	regextra11	0100	-	DEFE	DEFE	fdivp        st(6),st(0)
+16	regextra11	0110	-	DFC1	DFC1	ffreep       st(1)
+32	regextra11	0110	-	DFC1	DFC1	ffreep       st(1)
+64	regextra11	0110	-	DFC1	DFC1	ffreep       st(1)
+16	regextra11	0120	-	DFC2	DFC2	ffreep       st(2)
+32	regextra11	0120	-	DFC2	DFC2	ffreep       st(2)
+64	regextra11	0120	-	DFC2	DFC2	ffreep       st(2)
+16	regextra11	0130	-	DFC4	DFC4	ffreep       st(4)
+32	regextra11	0130	-	DFC4	DFC4	ffreep       st(4)
+64	regextra11	0130	-	DFC4	DFC4	ffreep       st(4)
+16	regextra11	0140	-	DFC5	DFC5	ffreep       st(5)
+32	regextra11	0140	-	DFC5	DFC5	ffreep       st(5)
+64	regextra11	0140	-	DFC5	DFC5	ffreep       st(5)
+16	regextra11	0150	-	DFC6	DFC6	ffreep       st(6)
+32	regextra11	0150	-	DFC6	DFC6	ffreep       st(6)
+64	regextra11	0150	-	DFC6	DFC6	ffreep       st(6)
+16	regextra11	0160	-	DFC9	DFC9	fxch7        st(1)
+32	regextra11	0160	-	DFC9	DFC9	fxch7        st(1)
+64	regextra11	0160	-	DFC9	DFC9	fxch7        st(1)
+16	regextra11	0170	-	DFCA	DFCA	fxch7        st(2)
+32	regextra11	0170	-	DFCA	DFCA	fxch7        st(2)
+64	regextra11	0170	-	DFCA	DFCA	fxch7        st(2)
+16	regextra11	0180	-	DFCC	DFCC	fxch7        st(4)
+32	regextra11	0180	-	DFCC	DFCC	fxch7        st(4)
+64	regextra11	0180	-	DFCC	DFCC	fxch7        st(4)
+16	regextra12	0010	-	DFCD	DFCD	fxch7        st(5)
+32	regextra12	0010	-	DFCD	DFCD	fxch7        st(5)
+64	regextra12	0010	-	DFCD	DFCD	fxch7        st(5)
+16	regextra12	0020	-	DFCE	DFCE	fxch7        st(6)
+32	regextra12	0020	-	DFCE	DFCE	fxch7        st(6)
+64	regextra12	0020	-	DFCE	DFCE	fxch7        st(6)
+16	regextra12	0030	-	DFD1	DFD1	fstp8        st(1)
+32	regextra12	0030	-	DFD1	DFD1	fstp8        st(1)
+64	regextra12	0030	-	DFD1	DFD1	fstp8        st(1)
+16	regextra12	0040	-	DFD2	DFD2	fstp8        st(2)
+32	regextra12	0040	-	DFD2	DFD2	fstp8        st(2)
+64	regextra12	0040	-	DFD2	DFD2	fstp8        st(2)
+16	regextra12	0050	-	DFD4	DFD4	fstp8        st(4)
+32	regextra12	0050	-	DFD4	DFD4	fstp8        st(4)
+64	regextra12	0050	-	DFD4	DFD4	fstp8        st(4)
+16	regextra12	0060	-	DFD5	DFD5	fstp8        st(5)
+32	regextra12	0060	-	DFD5	DFD5	fstp8        st(5)
+64	regextra12	0060	-	DFD5	DFD5	fstp8        st(5)
+16	regextra12	0070	-	DFD6	DFD6	fstp8        st(6)
+32	regextra12	0070	-	DFD6	DFD6	fstp8        st(6)
+64	regextra12	0070	-	DFD6	DFD6	fstp8        st(6)
+16	regextra12	0080	-	DFD9	DFD9	fstp9        st(1)
+32	regextra12	0080	-	DFD9	DFD9	fstp9        st(1)
+64	regextra12	0080	-	DFD9	DFD9	fstp9        st(1)
+16	regextra12	0090	-	DFDA	DFDA	fstp9        st(2)
+32	regextra12	0090	-	DFDA	DFDA	fstp9        st(2)
+64	regextra12	0090	-	DFDA	DFDA	fstp9        st(2)
+16	regextra12	00A0	-	DFDC	DFDC	fstp9        st(4)
+32	regextra12	00A0	-	DFDC	DFDC	fstp9        st(4)
+64	regextra12	00A0	-	DFDC	DFDC	fstp9        st(4)
+16	regextra12	00B0	-	DFDD	DFDD	fstp9        st(5)
+32	regextra12	00B0	-	DFDD	DFDD	fstp9        st(5)
+64	regextra12	00B0	-	DFDD	DFDD	fstp9        st(5)
+16	regextra12	00C0	-	DFDE	DFDE	fstp9        st(6)
+32	regextra12	00C0	-	DFDE	DFDE	fstp9        st(6)
+64	regextra12	00C0	-	DFDE	DFDE	fstp9        st(6)
+16	regextra12	00D0	-	DFE1	DFE1	#UD
+32	regextra12	00D0	-	DFE1	DFE1	#UD
+64	regextra12	00D0	-	DFE1	DFE1	#UD
+16	regextra12	00E0	-	DFE2	DFE2	#UD
+32	regextra12	00E0	-	DFE2	DFE2	#UD
+64	regextra12	00E0	-	DFE2	DFE2	#UD
+16	regextra12	00F0	-	DFE4	DFE4	#UD
+32	regextra12	00F0	-	DFE4	DFE4	#UD
+64	regextra12	00F0	-	DFE4	DFE4	#UD
+16	regextra12	0100	-	DFE5	DFE5	#UD
+32	regextra12	0100	-	DFE5	DFE5	#UD
+64	regextra12	0100	-	DFE5	DFE5	#UD
+16	regextra12	0110	-	DFE6	DFE6	#UD
+32	regextra12	0110	-	DFE6	DFE6	#UD
+64	regextra12	0110	-	DFE6	DFE6	#UD
+16	regextra12	0120	-	DFE9	DFE9	fucomip      st(0),st(1)
+32	regextra12	0120	-	DFE9	DFE9	fucomip      st(0),st(1)
+64	regextra12	0120	-	DFE9	DFE9	fucomip      st(0),st(1)
+16	regextra12	0130	-	DFEA	DFEA	fucomip      st(0),st(2)
+32	regextra12	0130	-	DFEA	DFEA	fucomip      st(0),st(2)
+64	regextra12	0130	-	DFEA	DFEA	fucomip      st(0),st(2)
+16	regextra12	0140	-	DFEC	DFEC	fucomip      st(0),st(4)
+32	regextra12	0140	-	DFEC	DFEC	fucomip      st(0),st(4)
+64	regextra12	0140	-	DFEC	DFEC	fucomip      st(0),st(4)
+16	regextra12	0150	-	DFED	DFED	fucomip      st(0),st(5)
+32	regextra12	0150	-	DFED	DFED	fucomip      st(0),st(5)
+64	regextra12	0150	-	DFED	DFED	fucomip      st(0),st(5)
+16	regextra12	0160	-	DFEE	DFEE	fucomip      st(0),st(6)
+32	regextra12	0160	-	DFEE	DFEE	fucomip      st(0),st(6)
+64	regextra12	0160	-	DFEE	DFEE	fucomip      st(0),st(6)
+16	regextra12	0170	-	DFF1	DFF1	fcomip       st(0),st(1)
+32	regextra12	0170	-	DFF1	DFF1	fcomip       st(0),st(1)
+64	regextra12	0170	-	DFF1	DFF1	fcomip       st(0),st(1)
+16	regextra12	0180	-	DFF2	DFF2	fcomip       st(0),st(2)
+32	regextra12	0180	-	DFF2	DFF2	fcomip       st(0),st(2)
+64	regextra12	0180	-	DFF2	DFF2	fcomip       st(0),st(2)
+16	regextra13	0010	-	DFF4	DFF4	fcomip       st(0),st(4)
+32	regextra13	0010	-	DFF4	DFF4	fcomip       st(0),st(4)
+64	regextra13	0010	-	DFF4	DFF4	fcomip       st(0),st(4)
+16	regextra13	0020	-	DFF5	DFF5	fcomip       st(0),st(5)
+32	regextra13	0020	-	DFF5	DFF5	fcomip       st(0),st(5)
+64	regextra13	0020	-	DFF5	DFF5	fcomip       st(0),st(5)
+16	regextra13	0030	-	DFF6	DFF6	fcomip       st(0),st(6)
+32	regextra13	0030	-	DFF6	DFF6	fcomip       st(0),st(6)
+64	regextra13	0030	-	DFF6	DFF6	fcomip       st(0),st(6)
+16	regextra13	0040	-	DFF9	DFF9	#UD
+32	regextra13	0040	-	DFF9	DFF9	#UD
+64	regextra13	0040	-	DFF9	DFF9	#UD
+16	regextra13	0050	-	DFFA	DFFA	#UD
+32	regextra13	0050	-	DFFA	DFFA	#UD
+64	regextra13	0050	-	DFFA	DFFA	#UD
+16	regextra13	0060	-	DFFC	DFFC	#UD
+32	regextra13	0060	-	DFFC	DFFC	#UD
+64	regextra13	0060	-	DFFC	DFFC	#UD
+16	regextra13	0070	-	DFFD	DFFD	#UD
+32	regextra13	0070	-	DFFD	DFFD	#UD
+64	regextra13	0070	-	DFFD	DFFD	#UD
+16	regextra13	0080	-	DFFE	DFFE	#UD
+32	regextra13	0080	-	DFFE	DFFE	#UD
+64	regextra13	0080	-	DFFE	DFFE	#UD
+16	regfix00	0010	-	DADA	DADA	fcmovu       st(0),st(2)
+32	regfix00	0010	-	DADA	DADA	fcmovu       st(0),st(2)
+64	regfix00	0010	-	DADA	DADA	fcmovu       st(0),st(2)
+16	regfix00	0020	-	DADC	DADC	fcmovu       st(0),st(4)
+32	regfix00	0020	-	DADC	DADC	fcmovu       st(0),st(4)
+64	regfix00	0020	-	DADC	DADC	fcmovu       st(0),st(4)
+16	regfix00	0030	-	DADD	DADD	fcmovu       st(0),st(5)
+32	regfix00	0030	-	DADD	DADD	fcmovu       st(0),st(5)
+64	regfix00	0030	-	DADD	DADD	fcmovu       st(0),st(5)
+16	regfix00	0040	-	DADE	DADE	fcmovu       st(0),st(6)
+32	regfix00	0040	-	DADE	DADE	fcmovu       st(0),st(6)
+64	regfix00	0040	-	DADE	DADE	fcmovu       st(0),st(6)
+16	regfix00	0050	-	DAE1	DAE1	#UD
+32	regfix00	0050	-	DAE1	DAE1	#UD
+64	regfix00	0050	-	DAE1	DAE1	#UD
+16	regfix00	0060	-	DAE2	DAE2	#UD
+32	regfix00	0060	-	DAE2	DAE2	#UD
+64	regfix00	0060	-	DAE2	DAE2	#UD
+16	regfix00	0070	-	DAE4	DAE4	#UD
+32	regfix00	0070	-	DAE4	DAE4	#UD
+64	regfix00	0070	-	DAE4	DAE4	#UD
+16	regfix00	0080	-	DAE5	DAE5	#UD
+32	regfix00	0080	-	DAE5	DAE5	#UD
+64	regfix00	0080	-	DAE5	DAE5	#UD
+16	regfix00	0090	-	DAE6	DAE6	#UD
+32	regfix00	0090	-	DAE6	DAE6	#UD
+64	regfix00	0090	-	DAE6	DAE6	#UD
+16	regfix00	00A0	-	DAE9	DAE9	fucompp
+32	regfix00	00A0	-	DAE9	DAE9	fucompp
+64	regfix00	00A0	-	DAE9	DAE9	fucompp
+16	regfix00	00B0	-	DAEA	DAEA	#UD
+32	regfix00	00B0	-	DAEA	DAEA	#UD
+64	regfix00	00B0	-	DAEA	DAEA	#UD
+16	regfix00	00C0	-	DAEC	DAEC	#UD
+32	regfix00	00C0	-	DAEC	DAEC	#UD
+64	regfix00	00C0	-	DAEC	DAEC	#UD
+16	regfix00	00D0	-	DAED	DAED	#UD
+32	regfix00	00D0	-	DAED	DAED	#UD
+64	regfix00	00D0	-	DAED	DAED	#UD
+16	regfix00	00E0	-	DAEE	DAEE	#UD
+32	regfix00	00E0	-	DAEE	DAEE	#UD
+64	regfix00	00E0	-	DAEE	DAEE	#UD
+16	regfix00	00F0	-	DAF1	DAF1	#UD
+32	regfix00	00F0	-	DAF1	DAF1	#UD
+64	regfix00	00F0	-	DAF1	DAF1	#UD
+16	regfix00	0100	-	DAF2	DAF2	#UD
+32	regfix00	0100	-	DAF2	DAF2	#UD
+64	regfix00	0100	-	DAF2	DAF2	#UD
+16	regfix01	0010	-	DAF4	DAF4	#UD
+32	regfix01	0010	-	DAF4	DAF4	#UD
+64	regfix01	0010	-	DAF4	DAF4	#UD
+16	regfix01	0020	-	DAF5	DAF5	#UD
+32	regfix01	0020	-	DAF5	DAF5	#UD
+64	regfix01	0020	-	DAF5	DAF5	#UD
+16	regfix01	0030	-	DAF6	DAF6	#UD
+32	regfix01	0030	-	DAF6	DAF6	#UD
+64	regfix01	0030	-	DAF6	DAF6	#UD
+16	regfix01	0040	-	DAF9	DAF9	#UD
+32	regfix01	0040	-	DAF9	DAF9	#UD
+64	regfix01	0040	-	DAF9	DAF9	#UD
+16	regfix01	0050	-	DAFA	DAFA	#UD
+32	regfix01	0050	-	DAFA	DAFA	#UD
+64	regfix01	0050	-	DAFA	DAFA	#UD
+16	regfix01	0060	-	DAFC	DAFC	#UD
+32	regfix01	0060	-	DAFC	DAFC	#UD
+64	regfix01	0060	-	DAFC	DAFC	#UD
+16	regfix01	0070	-	DAFD	DAFD	#UD
+32	regfix01	0070	-	DAFD	DAFD	#UD
+64	regfix01	0070	-	DAFD	DAFD	#UD
+16	regfix01	0080	-	DAFE	DAFE	#UD
+32	regfix01	0080	-	DAFE	DAFE	#UD
+64	regfix01	0080	-	DAFE	DAFE	#UD
+16	regfix01	0090	-	DBC1	DBC1	fcmovnb      st(0),st(1)
+32	regfix01	0090	-	DBC1	DBC1	fcmovnb      st(0),st(1)
+64	regfix01	0090	-	DBC1	DBC1	fcmovnb      st(0),st(1)
+16	regfix01	00A0	-	DBC2	DBC2	fcmovnb      st(0),st(2)
+32	regfix01	00A0	-	DBC2	DBC2	fcmovnb      st(0),st(2)
+64	regfix01	00A0	-	DBC2	DBC2	fcmovnb      st(0),st(2)
+16	regfix01	00B0	-	DBC4	DBC4	fcmovnb      st(0),st(4)
+32	regfix01	00B0	-	DBC4	DBC4	fcmovnb      st(0),st(4)
+64	regfix01	00B0	-	DBC4	DBC4	fcmovnb      st(0),st(4)
+16	regfix01	00C0	-	DBC5	DBC5	fcmovnb      st(0),st(5)
+32	regfix01	00C0	-	DBC5	DBC5	fcmovnb      st(0),st(5)
+64	regfix01	00C0	-	DBC5	DBC5	fcmovnb      st(0),st(5)
+16	regfix01	00D0	-	DBC6	DBC6	fcmovnb      st(0),st(6)
+32	regfix01	00D0	-	DBC6	DBC6	fcmovnb      st(0),st(6)
+64	regfix01	00D0	-	DBC6	DBC6	fcmovnb      st(0),st(6)
+16	regfix01	00E0	-	DBC9	DBC9	fcmovne      st(0),st(1)
+32	regfix01	00E0	-	DBC9	DBC9	fcmovne      st(0),st(1)
+64	regfix01	00E0	-	DBC9	DBC9	fcmovne      st(0),st(1)
+16	regfix01	00F0	-	DBCA	DBCA	fcmovne      st(0),st(2)
+32	regfix01	00F0	-	DBCA	DBCA	fcmovne      st(0),st(2)
+64	regfix01	00F0	-	DBCA	DBCA	fcmovne      st(0),st(2)
+16	regfix01	0100	-	DBCC	DBCC	fcmovne      st(0),st(4)
+32	regfix01	0100	-	DBCC	DBCC	fcmovne      st(0),st(4)
+64	regfix01	0100	-	DBCC	DBCC	fcmovne      st(0),st(4)
+16	regfix02	0010	-	DBCD	DBCD	fcmovne      st(0),st(5)
+32	regfix02	0010	-	DBCD	DBCD	fcmovne      st(0),st(5)
+64	regfix02	0010	-	DBCD	DBCD	fcmovne      st(0),st(5)
+16	regfix02	0020	-	DBCE	DBCE	fcmovne      st(0),st(6)
+32	regfix02	0020	-	DBCE	DBCE	fcmovne      st(0),st(6)
+64	regfix02	0020	-	DBCE	DBCE	fcmovne      st(0),st(6)
+16	regfix02	0030	-	DBD1	DBD1	fcmovnbe     st(0),st(1)
+32	regfix02	0030	-	DBD1	DBD1	fcmovnbe     st(0),st(1)
+64	regfix02	0030	-	DBD1	DBD1	fcmovnbe     st(0),st(1)
+16	regfix02	0040	-	DBD2	DBD2	fcmovnbe     st(0),st(2)
+32	regfix02	0040	-	DBD2	DBD2	fcmovnbe     st(0),st(2)
+64	regfix02	0040	-	DBD2	DBD2	fcmovnbe     st(0),st(2)
+16	regfix02	0050	-	DBD4	DBD4	fcmovnbe     st(0),st(4)
+32	regfix02	0050	-	DBD4	DBD4	fcmovnbe     st(0),st(4)
+64	regfix02	0050	-	DBD4	DBD4	fcmovnbe     st(0),st(4)
+16	regfix02	0060	-	DBD5	DBD5	fcmovnbe     st(0),st(5)
+32	regfix02	0060	-	DBD5	DBD5	fcmovnbe     st(0),st(5)
+64	regfix02	0060	-	DBD5	DBD5	fcmovnbe     st(0),st(5)
+16	regfix02	0070	-	DBD6	DBD6	fcmovnbe     st(0),st(6)
+32	regfix02	0070	-	DBD6	DBD6	fcmovnbe     st(0),st(6)
+64	regfix02	0070	-	DBD6	DBD6	fcmovnbe     st(0),st(6)
+16	regfix02	0080	-	DBD9	DBD9	fcmovnu      st(0),st(1)
+32	regfix02	0080	-	DBD9	DBD9	fcmovnu      st(0),st(1)
+64	regfix02	0080	-	DBD9	DBD9	fcmovnu      st(0),st(1)
+16	regfix02	0090	-	DBDA	DBDA	fcmovnu      st(0),st(2)
+32	regfix02	0090	-	DBDA	DBDA	fcmovnu      st(0),st(2)
+64	regfix02	0090	-	DBDA	DBDA	fcmovnu      st(0),st(2)
+16	regfix02	00A0	-	DBDC	DBDC	fcmovnu      st(0),st(4)
+32	regfix02	00A0	-	DBDC	DBDC	fcmovnu      st(0),st(4)
+64	regfix02	00A0	-	DBDC	DBDC	fcmovnu      st(0),st(4)
+16	regfix02	00B0	-	DBDD	DBDD	fcmovnu      st(0),st(5)
+32	regfix02	00B0	-	DBDD	DBDD	fcmovnu      st(0),st(5)
+64	regfix02	00B0	-	DBDD	DBDD	fcmovnu      st(0),st(5)
+16	regfix02	00C0	-	DBDE	DBDE	fcmovnu      st(0),st(6)
+32	regfix02	00C0	-	DBDE	DBDE	fcmovnu      st(0),st(6)
+64	regfix02	00C0	-	DBDE	DBDE	fcmovnu      st(0),st(6)
+16	regfix02	00D0	-	DBE1	DBE1	fndisi
+32	regfix02	00D0	-	DBE1	DBE1	fndisi
+64	regfix02	00D0	-	DBE1	DBE1	fndisi
+16	regfix02	00E0	-	DBE2	DBE2	fnclex
+32	regfix02	00E0	-	DBE2	DBE2	fnclex
+64	regfix02	00E0	-	DBE2	DBE2	fnclex
+16	regfix02	00F0	-	DBE4	DBE4	#UD
+32	regfix02	00F0	-	DBE4	DBE4	#UD
+64	regfix02	00F0	-	DBE4	DBE4	#UD
+16	regfix02	0100	-	DBE5	DBE5	#UD
+32	regfix02	0100	-	DBE5	DBE5	#UD
+64	regfix02	0100	-	DBE5	DBE5	#UD
+16	register00	0000	-	D8C0	D8C0	fadd         st(0),st(0)
+32	register00	0000	-	D8C0	D8C0	fadd         st(0),st(0)
+64	register00	0000	-	D8C0	D8C0	fadd         st(0),st(0)
+16	register00	0010	-	D8C3	D8C3	fadd         st(0),st(3)
+32	register00	0010	-	D8C3	D8C3	fadd         st(0),st(3)
+64	register00	0010	-	D8C3	D8C3	fadd         st(0),st(3)
+16	register00	0020	-	D8C7	D8C7	fadd         st(0),st(7)
+32	register00	0020	-	D8C7	D8C7	fadd         st(0),st(7)
+64	register00	0020	-	D8C7	D8C7	fadd         st(0),st(7)
+16	register00	0030	-	D8C8	D8C8	fmul         st(0),st(0)
+32	register00	0030	-	D8C8	D8C8	fmul         st(0),st(0)
+64	register00	0030	-	D8C8	D8C8	fmul         st(0),st(0)
+16	register00	0040	-	D8CB	D8CB	fmul         st(0),st(3)
+32	register00	0040	-	D8CB	D8CB	fmul         st(0),st(3)
+64	register00	0040	-	D8CB	D8CB	fmul         st(0),st(3)
+16	register00	0050	-	D8CF	D8CF	fmul         st(0),st(7)
+32	register00	0050	-	D8CF	D8CF	fmul         st(0),st(7)
+64	register00	0050	-	D8CF	D8CF	fmul         st(0),st(7)
+16	register00	0060	-	D8D0	D8D0	fcom         st(0)
+32	register00	0060	-	D8D0	D8D0	fcom         st(0)
+64	register00	0060	-	D8D0	D8D0	fcom         st(0)
+16	register00	0070	-	D8D3	D8D3	fcom         st(3)
+32	register00	0070	-	D8D3	D8D3	fcom         st(3)
+64	register00	0070	-	D8D3	D8D3	fcom         st(3)
+16	register00	0080	-	D8D7	D8D7	fcom         st(7)
+32	register00	0080	-	D8D7	D8D7	fcom         st(7)
+64	register00	0080	-	D8D7	D8D7	fcom         st(7)
+16	register00	0090	-	D8D8	D8D8	fcomp        st(0)
+32	register00	0090	-	D8D8	D8D8	fcomp        st(0)
+64	register00	0090	-	D8D8	D8D8	fcomp        st(0)
+16	register00	00A0	-	D8DB	D8DB	fcomp        st(3)
+32	register00	00A0	-	D8DB	D8DB	fcomp        st(3)
+64	register00	00A0	-	D8DB	D8DB	fcomp        st(3)
+16	register00	00B0	-	D8DF	D8DF	fcomp        st(7)
+32	register00	00B0	-	D8DF	D8DF	fcomp        st(7)
+64	register00	00B0	-	D8DF	D8DF	fcomp        st(7)
+16	register00	00C0	-	D8E0	D8E0	fsub         st(0),st(0)
+32	register00	00C0	-	D8E0	D8E0	fsub         st(0),st(0)
+64	register00	00C0	-	D8E0	D8E0	fsub         st(0),st(0)
+16	register00	00D0	-	D8E3	D8E3	fsub         st(0),st(3)
+32	register00	00D0	-	D8E3	D8E3	fsub         st(0),st(3)
+64	register00	00D0	-	D8E3	D8E3	fsub         st(0),st(3)
+16	register00	00E0	-	D8E7	D8E7	fsub         st(0),st(7)
+32	register00	00E0	-	D8E7	D8E7	fsub         st(0),st(7)
+64	register00	00E0	-	D8E7	D8E7	fsub         st(0),st(7)
+16	register00	00F0	-	D8E8	D8E8	fsubr        st(0),st(0)
+32	register00	00F0	-	D8E8	D8E8	fsubr        st(0),st(0)
+64	register00	00F0	-	D8E8	D8E8	fsubr        st(0),st(0)
+16	register01	0000	-	D8EB	D8EB	fsubr        st(0),st(3)
+32	register01	0000	-	D8EB	D8EB	fsubr        st(0),st(3)
+64	register01	0000	-	D8EB	D8EB	fsubr        st(0),st(3)
+16	register01	0010	-	D8EF	D8EF	fsubr        st(0),st(7)
+32	register01	0010	-	D8EF	D8EF	fsubr        st(0),st(7)
+64	register01	0010	-	D8EF	D8EF	fsubr        st(0),st(7)
+16	register01	0020	-	D8F0	D8F0	fdiv         st(0),st(0)
+32	register01	0020	-	D8F0	D8F0	fdiv         st(0),st(0)
+64	register01	0020	-	D8F0	D8F0	fdiv         st(0),st(0)
+16	register01	0030	-	D8F3	D8F3	fdiv         st(0),st(3)
+32	register01	0030	-	D8F3	D8F3	fdiv         st(0),st(3)
+64	register01	0030	-	D8F3	D8F3	fdiv         st(0),st(3)
+16	register01	0040	-	D8F7	D8F7	fdiv         st(0),st(7)
+32	register01	0040	-	D8F7	D8F7	fdiv         st(0),st(7)
+64	register01	0040	-	D8F7	D8F7	fdiv         st(0),st(7)
+16	register01	0050	-	D8F8	D8F8	fdivr        st(0),st(0)
+32	register01	0050	-	D8F8	D8F8	fdivr        st(0),st(0)
+64	register01	0050	-	D8F8	D8F8	fdivr        st(0),st(0)
+16	register01	0060	-	D8FB	D8FB	fdivr        st(0),st(3)
+32	register01	0060	-	D8FB	D8FB	fdivr        st(0),st(3)
+64	register01	0060	-	D8FB	D8FB	fdivr        st(0),st(3)
+16	register01	0070	-	D8FF	D8FF	fdivr        st(0),st(7)
+32	register01	0070	-	D8FF	D8FF	fdivr        st(0),st(7)
+64	register01	0070	-	D8FF	D8FF	fdivr        st(0),st(7)
+16	register01	0080	-	D9C0	D9C0	fld          st(0)
+32	register01	0080	-	D9C0	D9C0	fld          st(0)
+64	register01	0080	-	D9C0	D9C0	fld          st(0)
+16	register01	0090	-	D9C3	D9C3	fld          st(3)
+32	register01	0090	-	D9C3	D9C3	fld          st(3)
+64	register01	0090	-	D9C3	D9C3	fld          st(3)
+16	register01	00A0	-	D9C7	D9C7	fld          st(7)
+32	register01	00A0	-	D9C7	D9C7	fld          st(7)
+64	register01	00A0	-	D9C7	D9C7	fld          st(7)
+16	register01	00B0	-	D9C8	D9C8	fxch         st(0)
+32	register01	00B0	-	D9C8	D9C8	fxch         st(0)
+64	register01	00B0	-	D9C8	D9C8	fxch         st(0)
+16	register01	00C0	-	D9CB	D9CB	fxch         st(3)
+32	register01	00C0	-	D9CB	D9CB	fxch         st(3)
+64	register01	00C0	-	D9CB	D9CB	fxch         st(3)
+16	register01	00D0	-	D9CF	D9CF	fxch         st(7)
+32	register01	00D0	-	D9CF	D9CF	fxch         st(7)
+64	register01	00D0	-	D9CF	D9CF	fxch         st(7)
+16	register01	00E0	-	D9D0	D9D0	fnop
+32	register01	00E0	-	D9D0	D9D0	fnop
+64	register01	00E0	-	D9D0	D9D0	fnop
+16	register01	00F0	-	D9D3	D9D3	#UD
+32	register01	00F0	-	D9D3	D9D3	#UD
+64	register01	00F0	-	D9D3	D9D3	#UD
+16	register02	0000	-	D9D7	D9D7	#UD
+32	register02	0000	-	D9D7	D9D7	#UD
+64	register02	0000	-	D9D7	D9D7	#UD
+16	register02	0010	-	D9D8	D9D8	fstp1        st(0)
+32	register02	0010	-	D9D8	D9D8	fstp1        st(0)
+64	register02	0010	-	D9D8	D9D8	fstp1        st(0)
+16	register02	0020	-	D9DB	D9DB	fstp1        st(3)
+32	register02	0020	-	D9DB	D9DB	fstp1        st(3)
+64	register02	0020	-	D9DB	D9DB	fstp1        st(3)
+16	register02	0030	-	D9DF	D9DF	fstp1        st(7)
+32	register02	0030	-	D9DF	D9DF	fstp1        st(7)
+64	register02	0030	-	D9DF	D9DF	fstp1        st(7)
+16	register02	0040	-	D9E0	D9E0	fchs
+32	register02	0040	-	D9E0	D9E0	fchs
+64	register02	0040	-	D9E0	D9E0	fchs
+16	register02	0050	-	D9E3	D9E3	#UD
+32	register02	0050	-	D9E3	D9E3	#UD
+64	register02	0050	-	D9E3	D9E3	#UD
+16	register02	0060	-	D9E7	D9E7	#UD
+32	register02	0060	-	D9E7	D9E7	#UD
+64	register02	0060	-	D9E7	D9E7	#UD
+16	register02	0070	-	D9E8	D9E8	fld1
+32	register02	0070	-	D9E8	D9E8	fld1
+64	register02	0070	-	D9E8	D9E8	fld1
+16	register02	0080	-	D9EB	D9EB	fldpi
+32	register02	0080	-	D9EB	D9EB	fldpi
+64	register02	0080	-	D9EB	D9EB	fldpi
+16	register02	0090	-	D9EF	D9EF	#UD
+32	register02	0090	-	D9EF	D9EF	#UD
+64	register02	0090	-	D9EF	D9EF	#UD
+16	register02	00A0	-	D9F0	D9F0	f2xm1
+32	register02	00A0	-	D9F0	D9F0	f2xm1
+64	register02	00A0	-	D9F0	D9F0	f2xm1
+16	register02	00B0	-	D9F3	D9F3	fpatan
+32	register02	00B0	-	D9F3	D9F3	fpatan
+64	register02	00B0	-	D9F3	D9F3	fpatan
+16	register02	00C0	-	D9F7	D9F7	fincstp
+32	register02	00C0	-	D9F7	D9F7	fincstp
+64	register02	00C0	-	D9F7	D9F7	fincstp
+16	register02	00D0	-	D9F8	D9F8	fprem
+32	register02	00D0	-	D9F8	D9F8	fprem
+64	register02	00D0	-	D9F8	D9F8	fprem
+16	register02	00E0	-	D9FB	D9FB	fsincos
+32	register02	00E0	-	D9FB	D9FB	fsincos
+64	register02	00E0	-	D9FB	D9FB	fsincos
+16	register02	00F0	-	D9FF	D9FF	fcos
+32	register02	00F0	-	D9FF	D9FF	fcos
+64	register02	00F0	-	D9FF	D9FF	fcos
+16	register03	0000	-	DAC0	DAC0	fcmovb       st(0),st(0)
+32	register03	0000	-	DAC0	DAC0	fcmovb       st(0),st(0)
+64	register03	0000	-	DAC0	DAC0	fcmovb       st(0),st(0)
+16	register03	0010	-	DAC3	DAC3	fcmovb       st(0),st(3)
+32	register03	0010	-	DAC3	DAC3	fcmovb       st(0),st(3)
+64	register03	0010	-	DAC3	DAC3	fcmovb       st(0),st(3)
+16	register03	0020	-	DAC7	DAC7	fcmovb       st(0),st(7)
+32	register03	0020	-	DAC7	DAC7	fcmovb       st(0),st(7)
+64	register03	0020	-	DAC7	DAC7	fcmovb       st(0),st(7)
+16	register03	0030	-	DAC8	DAC8	fcmove       st(0),st(0)
+32	register03	0030	-	DAC8	DAC8	fcmove       st(0),st(0)
+64	register03	0030	-	DAC8	DAC8	fcmove       st(0),st(0)
+16	register03	0040	-	DACB	DACB	fcmove       st(0),st(3)
+32	register03	0040	-	DACB	DACB	fcmove       st(0),st(3)
+64	register03	0040	-	DACB	DACB	fcmove       st(0),st(3)
+16	register03	0050	-	DACF	DACF	fcmove       st(0),st(7)
+32	register03	0050	-	DACF	DACF	fcmove       st(0),st(7)
+64	register03	0050	-	DACF	DACF	fcmove       st(0),st(7)
+16	register03	0060	-	DAD0	DAD0	fcmovbe      st(0),st(0)
+32	register03	0060	-	DAD0	DAD0	fcmovbe      st(0),st(0)
+64	register03	0060	-	DAD0	DAD0	fcmovbe      st(0),st(0)
+16	register03	0070	-	DAD3	DAD3	fcmovbe      st(0),st(3)
+32	register03	0070	-	DAD3	DAD3	fcmovbe      st(0),st(3)
+64	register03	0070	-	DAD3	DAD3	fcmovbe      st(0),st(3)
+16	register03	0080	-	DAD7	DAD7	fcmovbe      st(0),st(7)
+32	register03	0080	-	DAD7	DAD7	fcmovbe      st(0),st(7)
+64	register03	0080	-	DAD7	DAD7	fcmovbe      st(0),st(7)
+16	register03	0090	-	DAD8	DAD8	fcmovu       st(0),st(0)
+32	register03	0090	-	DAD8	DAD8	fcmovu       st(0),st(0)
+64	register03	0090	-	DAD8	DAD8	fcmovu       st(0),st(0)
+16	register03	00A0	-	DADB	DADB	fcmovu       st(0),st(3)
+32	register03	00A0	-	DADB	DADB	fcmovu       st(0),st(3)
+64	register03	00A0	-	DADB	DADB	fcmovu       st(0),st(3)
+16	register03	00B0	-	DADF	DADF	fcmovu       st(0),st(7)
+32	register03	00B0	-	DADF	DADF	fcmovu       st(0),st(7)
+64	register03	00B0	-	DADF	DADF	fcmovu       st(0),st(7)
+16	register03	00C0	-	DAE0	DAE0	#UD
+32	register03	00C0	-	DAE0	DAE0	#UD
+64	register03	00C0	-	DAE0	DAE0	#UD
+16	register03	00D0	-	DAE3	DAE3	#UD
+32	register03	00D0	-	DAE3	DAE3	#UD
+64	register03	00D0	-	DAE3	DAE3	#UD
+16	register03	00E0	-	DAE7	DAE7	#UD
+32	register03	00E0	-	DAE7	DAE7	#UD
+64	register03	00E0	-	DAE7	DAE7	#UD
+16	register03	00F0	-	DAE8	DAE8	#UD
+32	register03	00F0	-	DAE8	DAE8	#UD
+64	register03	00F0	-	DAE8	DAE8	#UD
+16	register04	0000	-	DAEB	DAEB	#UD
+32	register04	0000	-	DAEB	DAEB	#UD
+64	register04	0000	-	DAEB	DAEB	#UD
+16	register04	0010	-	DAEF	DAEF	#UD
+32	register04	0010	-	DAEF	DAEF	#UD
+64	register04	0010	-	DAEF	DAEF	#UD
+16	register04	0020	-	DAF0	DAF0	#UD
+32	register04	0020	-	DAF0	DAF0	#UD
+64	register04	0020	-	DAF0	DAF0	#UD
+16	register04	0030	-	DAF3	DAF3	#UD
+32	register04	0030	-	DAF3	DAF3	#UD
+64	register04	0030	-	DAF3	DAF3	#UD
+16	register04	0040	-	DAF7	DAF7	#UD
+32	register04	0040	-	DAF7	DAF7	#UD
+64	register04	0040	-	DAF7	DAF7	#UD
+16	register04	0050	-	DAF8	DAF8	#UD
+32	register04	0050	-	DAF8	DAF8	#UD
+64	register04	0050	-	DAF8	DAF8	#UD
+16	register04	0060	-	DAFB	DAFB	#UD
+32	register04	0060	-	DAFB	DAFB	#UD
+64	register04	0060	-	DAFB	DAFB	#UD
+16	register04	0070	-	DAFF	DAFF	#UD
+32	register04	0070	-	DAFF	DAFF	#UD
+64	register04	0070	-	DAFF	DAFF	#UD
+16	register04	0080	-	DBC0	DBC0	fcmovnb      st(0),st(0)
+32	register04	0080	-	DBC0	DBC0	fcmovnb      st(0),st(0)
+64	register04	0080	-	DBC0	DBC0	fcmovnb      st(0),st(0)
+16	register04	0090	-	DBC3	DBC3	fcmovnb      st(0),st(3)
+32	register04	0090	-	DBC3	DBC3	fcmovnb      st(0),st(3)
+64	register04	0090	-	DBC3	DBC3	fcmovnb      st(0),st(3)
+16	register04	00A0	-	DBC7	DBC7	fcmovnb      st(0),st(7)
+32	register04	00A0	-	DBC7	DBC7	fcmovnb      st(0),st(7)
+64	register04	00A0	-	DBC7	DBC7	fcmovnb      st(0),st(7)
+16	register04	00B0	-	DBC8	DBC8	fcmovne      st(0),st(0)
+32	register04	00B0	-	DBC8	DBC8	fcmovne      st(0),st(0)
+64	register04	00B0	-	DBC8	DBC8	fcmovne      st(0),st(0)
+16	register04	00C0	-	DBCB	DBCB	fcmovne      st(0),st(3)
+32	register04	00C0	-	DBCB	DBCB	fcmovne      st(0),st(3)
+64	register04	00C0	-	DBCB	DBCB	fcmovne      st(0),st(3)
+16	register04	00D0	-	DBCF	DBCF	fcmovne      st(0),st(7)
+32	register04	00D0	-	DBCF	DBCF	fcmovne      st(0),st(7)
+64	register04	00D0	-	DBCF	DBCF	fcmovne      st(0),st(7)
+16	register04	00E0	-	DBD0	DBD0	fcmovnbe     st(0),st(0)
+32	register04	00E0	-	DBD0	DBD0	fcmovnbe     st(0),st(0)
+64	register04	00E0	-	DBD0	DBD0	fcmovnbe     st(0),st(0)
+16	register04	00F0	-	DBD3	DBD3	fcmovnbe     st(0),st(3)
+32	register04	00F0	-	DBD3	DBD3	fcmovnbe     st(0),st(3)
+64	register04	00F0	-	DBD3	DBD3	fcmovnbe     st(0),st(3)
+16	register05a	0010	-	DBD7	DBD7	fcmovnbe     st(0),st(7)
+32	register05a	0010	-	DBD7	DBD7	fcmovnbe     st(0),st(7)
+64	register05a	0010	-	DBD7	DBD7	fcmovnbe     st(0),st(7)
+16	register05a	0020	-	DBD8	DBD8	fcmovnu      st(0),st(0)
+32	register05a	0020	-	DBD8	DBD8	fcmovnu      st(0),st(0)
+64	register05a	0020	-	DBD8	DBD8	fcmovnu      st(0),st(0)
+16	register05a	0030	-	DBDB	DBDB	fcmovnu      st(0),st(3)
+32	register05a	0030	-	DBDB	DBDB	fcmovnu      st(0),st(3)
+64	register05a	0030	-	DBDB	DBDB	fcmovnu      st(0),st(3)
+16	register05a	0040	-	DBDF	DBDF	fcmovnu      st(0),st(7)
+32	register05a	0040	-	DBDF	DBDF	fcmovnu      st(0),st(7)
+64	register05a	0040	-	DBDF	DBDF	fcmovnu      st(0),st(7)
+16	register05a	0050	-	DBE0	DBE0	fneni
+32	register05a	0050	-	DBE0	DBE0	fneni
+64	register05a	0050	-	DBE0	DBE0	fneni
+16	register05a	0060	-	DBE3	DBE3	fninit
+32	register05a	0060	-	DBE3	DBE3	fninit
+64	register05a	0060	-	DBE3	DBE3	fninit
+16	register05a	0070	-	DBE7	DBE7	#UD
+32	register05a	0070	-	DBE7	DBE7	#UD
+64	register05a	0070	-	DBE7	DBE7	#UD
+16	register05a	0080	-	DBE8	DBE8	fucomi       st(0),st(0)
+32	register05a	0080	-	DBE8	DBE8	fucomi       st(0),st(0)
+64	register05a	0080	-	DBE8	DBE8	fucomi       st(0),st(0)
+16	register05a	0090	-	DBEB	DBEB	fucomi       st(0),st(3)
+32	register05a	0090	-	DBEB	DBEB	fucomi       st(0),st(3)
+64	register05a	0090	-	DBEB	DBEB	fucomi       st(0),st(3)
+16	register05a	00A0	-	DBEF	DBEF	fucomi       st(0),st(7)
+32	register05a	00A0	-	DBEF	DBEF	fucomi       st(0),st(7)
+64	register05a	00A0	-	DBEF	DBEF	fucomi       st(0),st(7)
+16	register05a	00B0	-	DBF0	DBF0	fcomi        st(0),st(0)
+32	register05a	00B0	-	DBF0	DBF0	fcomi        st(0),st(0)
+64	register05a	00B0	-	DBF0	DBF0	fcomi        st(0),st(0)
+16	register05a	00C0	-	DBF3	DBF3	fcomi        st(0),st(3)
+32	register05a	00C0	-	DBF3	DBF3	fcomi        st(0),st(3)
+64	register05a	00C0	-	DBF3	DBF3	fcomi        st(0),st(3)
+16	register05a	00D0	-	DBF7	DBF7	fcomi        st(0),st(7)
+32	register05a	00D0	-	DBF7	DBF7	fcomi        st(0),st(7)
+64	register05a	00D0	-	DBF7	DBF7	fcomi        st(0),st(7)
+16	register05a	00E0	-	DBF8	DBF8	#UD
+32	register05a	00E0	-	DBF8	DBF8	#UD
+64	register05a	00E0	-	DBF8	DBF8	#UD
+16	register05a	00F0	-	DBFB	DBFB	#UD
+32	register05a	00F0	-	DBFB	DBFB	#UD
+64	register05a	00F0	-	DBFB	DBFB	#UD
+16	register05a	0100	-	DBFF	DBFF	#UD
+32	register05a	0100	-	DBFF	DBFF	#UD
+64	register05a	0100	-	DBFF	DBFF	#UD
+16	register06	0000	-	DCC0	DCC0	fadd         st(0),st(0)
+32	register06	0000	-	DCC0	DCC0	fadd         st(0),st(0)
+64	register06	0000	-	DCC0	DCC0	fadd         st(0),st(0)
+16	register06	0010	-	DCC3	DCC3	fadd         st(3),st(0)
+32	register06	0010	-	DCC3	DCC3	fadd         st(3),st(0)
+64	register06	0010	-	DCC3	DCC3	fadd         st(3),st(0)
+16	register06	0020	-	DCC7	DCC7	fadd         st(7),st(0)
+32	register06	0020	-	DCC7	DCC7	fadd         st(7),st(0)
+64	register06	0020	-	DCC7	DCC7	fadd         st(7),st(0)
+16	register06	0030	-	DCC8	DCC8	fmul         st(0),st(0)
+32	register06	0030	-	DCC8	DCC8	fmul         st(0),st(0)
+64	register06	0030	-	DCC8	DCC8	fmul         st(0),st(0)
+16	register06	0040	-	DCCB	DCCB	fmul         st(3),st(0)
+32	register06	0040	-	DCCB	DCCB	fmul         st(3),st(0)
+64	register06	0040	-	DCCB	DCCB	fmul         st(3),st(0)
+16	register06	0050	-	DCCF	DCCF	fmul         st(7),st(0)
+32	register06	0050	-	DCCF	DCCF	fmul         st(7),st(0)
+64	register06	0050	-	DCCF	DCCF	fmul         st(7),st(0)
+16	register06	0060	-	DCD0	DCD0	fcom2        st(0)
+32	register06	0060	-	DCD0	DCD0	fcom2        st(0)
+64	register06	0060	-	DCD0	DCD0	fcom2        st(0)
+16	register06	0070	-	DCD3	DCD3	fcom2        st(3)
+32	register06	0070	-	DCD3	DCD3	fcom2        st(3)
+64	register06	0070	-	DCD3	DCD3	fcom2        st(3)
+16	register06	0080	-	DCD7	DCD7	fcom2        st(7)
+32	register06	0080	-	DCD7	DCD7	fcom2        st(7)
+64	register06	0080	-	DCD7	DCD7	fcom2        st(7)
+16	register06	0090	-	DCD8	DCD8	fcomp3       st(0)
+32	register06	0090	-	DCD8	DCD8	fcomp3       st(0)
+64	register06	0090	-	DCD8	DCD8	fcomp3       st(0)
+16	register06	00A0	-	DCDB	DCDB	fcomp3       st(3)
+32	register06	00A0	-	DCDB	DCDB	fcomp3       st(3)
+64	register06	00A0	-	DCDB	DCDB	fcomp3       st(3)
+16	register06	00B0	-	DCDF	DCDF	fcomp3       st(7)
+32	register06	00B0	-	DCDF	DCDF	fcomp3       st(7)
+64	register06	00B0	-	DCDF	DCDF	fcomp3       st(7)
+16	register06	00C0	-	DCE0	DCE0	fsubr        st(0),st(0)
+32	register06	00C0	-	DCE0	DCE0	fsubr        st(0),st(0)
+64	register06	00C0	-	DCE0	DCE0	fsubr        st(0),st(0)
+16	register06	00D0	-	DCE3	DCE3	fsubr        st(3),st(0)
+32	register06	00D0	-	DCE3	DCE3	fsubr        st(3),st(0)
+64	register06	00D0	-	DCE3	DCE3	fsubr        st(3),st(0)
+16	register06	00E0	-	DCE7	DCE7	fsubr        st(7),st(0)
+32	register06	00E0	-	DCE7	DCE7	fsubr        st(7),st(0)
+64	register06	00E0	-	DCE7	DCE7	fsubr        st(7),st(0)
+16	register06	00F0	-	DCE8	DCE8	fsub         st(0),st(0)
+32	register06	00F0	-	DCE8	DCE8	fsub         st(0),st(0)
+64	register06	00F0	-	DCE8	DCE8	fsub         st(0),st(0)
+16	register07	0000	-	DCEB	DCEB	fsub         st(3),st(0)
+32	register07	0000	-	DCEB	DCEB	fsub         st(3),st(0)
+64	register07	0000	-	DCEB	DCEB	fsub         st(3),st(0)
+16	register07	0010	-	DCEF	DCEF	fsub         st(7),st(0)
+32	register07	0010	-	DCEF	DCEF	fsub         st(7),st(0)
+64	register07	0010	-	DCEF	DCEF	fsub         st(7),st(0)
+16	register07	0020	-	DCF0	DCF0	fdivr        st(0),st(0)
+32	register07	0020	-	DCF0	DCF0	fdivr        st(0),st(0)
+64	register07	0020	-	DCF0	DCF0	fdivr        st(0),st(0)
+16	register07	0030	-	DCF3	DCF3	fdivr        st(3),st(0)
+32	register07	0030	-	DCF3	DCF3	fdivr        st(3),st(0)
+64	register07	0030	-	DCF3	DCF3	fdivr        st(3),st(0)
+16	register07	0040	-	DCF7	DCF7	fdivr        st(7),st(0)
+32	register07	0040	-	DCF7	DCF7	fdivr        st(7),st(0)
+64	register07	0040	-	DCF7	DCF7	fdivr        st(7),st(0)
+16	register07	0050	-	DCF8	DCF8	fdiv         st(0),st(0)
+32	register07	0050	-	DCF8	DCF8	fdiv         st(0),st(0)
+64	register07	0050	-	DCF8	DCF8	fdiv         st(0),st(0)
+16	register07	0060	-	DCFB	DCFB	fdiv         st(3),st(0)
+32	register07	0060	-	DCFB	DCFB	fdiv         st(3),st(0)
+64	register07	0060	-	DCFB	DCFB	fdiv         st(3),st(0)
+16	register07	0070	-	DCFF	DCFF	fdiv         st(7),st(0)
+32	register07	0070	-	DCFF	DCFF	fdiv         st(7),st(0)
+64	register07	0070	-	DCFF	DCFF	fdiv         st(7),st(0)
+16	register07	0080	-	DDC0	DDC0	ffree        st(0)
+32	register07	0080	-	DDC0	DDC0	ffree        st(0)
+64	register07	0080	-	DDC0	DDC0	ffree        st(0)
+16	register07	0090	-	DDC3	DDC3	ffree        st(3)
+32	register07	0090	-	DDC3	DDC3	ffree        st(3)
+64	register07	0090	-	DDC3	DDC3	ffree        st(3)
+16	register07	00A0	-	DDC7	DDC7	ffree        st(7)
+32	register07	00A0	-	DDC7	DDC7	ffree        st(7)
+64	register07	00A0	-	DDC7	DDC7	ffree        st(7)
+16	register07	00B0	-	DDC8	DDC8	fxch4        st(0)
+32	register07	00B0	-	DDC8	DDC8	fxch4        st(0)
+64	register07	00B0	-	DDC8	DDC8	fxch4        st(0)
+16	register07	00C0	-	DDCB	DDCB	fxch4        st(3)
+32	register07	00C0	-	DDCB	DDCB	fxch4        st(3)
+64	register07	00C0	-	DDCB	DDCB	fxch4        st(3)
+16	register07	00D0	-	DDCF	DDCF	fxch4        st(7)
+32	register07	00D0	-	DDCF	DDCF	fxch4        st(7)
+64	register07	00D0	-	DDCF	DDCF	fxch4        st(7)
+16	register07	00E0	-	DDD0	DDD0	fst          st(0)
+32	register07	00E0	-	DDD0	DDD0	fst          st(0)
+64	register07	00E0	-	DDD0	DDD0	fst          st(0)
+16	register07	00F0	-	DDD3	DDD3	fst          st(3)
+32	register07	00F0	-	DDD3	DDD3	fst          st(3)
+64	register07	00F0	-	DDD3	DDD3	fst          st(3)
+16	register08	0000	-	DDD7	DDD7	fst          st(7)
+32	register08	0000	-	DDD7	DDD7	fst          st(7)
+64	register08	0000	-	DDD7	DDD7	fst          st(7)
+16	register08	0010	-	DDD8	DDD8	fstp         st(0)
+32	register08	0010	-	DDD8	DDD8	fstp         st(0)
+64	register08	0010	-	DDD8	DDD8	fstp         st(0)
+16	register08	0020	-	DDDB	DDDB	fstp         st(3)
+32	register08	0020	-	DDDB	DDDB	fstp         st(3)
+64	register08	0020	-	DDDB	DDDB	fstp         st(3)
+16	register08	0030	-	DDDF	DDDF	fstp         st(7)
+32	register08	0030	-	DDDF	DDDF	fstp         st(7)
+64	register08	0030	-	DDDF	DDDF	fstp         st(7)
+16	register08	0040	-	DDE0	DDE0	fucom        st(0)
+32	register08	0040	-	DDE0	DDE0	fucom        st(0)
+64	register08	0040	-	DDE0	DDE0	fucom        st(0)
+16	register08	0050	-	DDE3	DDE3	fucom        st(3)
+32	register08	0050	-	DDE3	DDE3	fucom        st(3)
+64	register08	0050	-	DDE3	DDE3	fucom        st(3)
+16	register08	0060	-	DDE7	DDE7	fucom        st(7)
+32	register08	0060	-	DDE7	DDE7	fucom        st(7)
+64	register08	0060	-	DDE7	DDE7	fucom        st(7)
+16	register08	0070	-	DDE8	DDE8	fucomp       st(0)
+32	register08	0070	-	DDE8	DDE8	fucomp       st(0)
+64	register08	0070	-	DDE8	DDE8	fucomp       st(0)
+16	register08	0080	-	DDEB	DDEB	fucomp       st(3)
+32	register08	0080	-	DDEB	DDEB	fucomp       st(3)
+64	register08	0080	-	DDEB	DDEB	fucomp       st(3)
+16	register08	0090	-	DDEF	DDEF	fucomp       st(7)
+32	register08	0090	-	DDEF	DDEF	fucomp       st(7)
+64	register08	0090	-	DDEF	DDEF	fucomp       st(7)
+16	register08	00A0	-	DDF0	DDF0	#UD
+32	register08	00A0	-	DDF0	DDF0	#UD
+64	register08	00A0	-	DDF0	DDF0	#UD
+16	register08	00B0	-	DDF3	DDF3	#UD
+32	register08	00B0	-	DDF3	DDF3	#UD
+64	register08	00B0	-	DDF3	DDF3	#UD
+16	register08	00C0	-	DDF7	DDF7	#UD
+32	register08	00C0	-	DDF7	DDF7	#UD
+64	register08	00C0	-	DDF7	DDF7	#UD
+16	register08	00D0	-	DDF8	DDF8	#UD
+32	register08	00D0	-	DDF8	DDF8	#UD
+64	register08	00D0	-	DDF8	DDF8	#UD
+16	register08	00E0	-	DDFB	DDFB	#UD
+32	register08	00E0	-	DDFB	DDFB	#UD
+64	register08	00E0	-	DDFB	DDFB	#UD
+16	register08	00F0	-	DDFF	DDFF	#UD
+32	register08	00F0	-	DDFF	DDFF	#UD
+64	register08	00F0	-	DDFF	DDFF	#UD
+16	register09	0000	-	DEC0	DEC0	faddp        st(0),st(0)
+32	register09	0000	-	DEC0	DEC0	faddp        st(0),st(0)
+64	register09	0000	-	DEC0	DEC0	faddp        st(0),st(0)
+16	register09	0010	-	DEC3	DEC3	faddp        st(3),st(0)
+32	register09	0010	-	DEC3	DEC3	faddp        st(3),st(0)
+64	register09	0010	-	DEC3	DEC3	faddp        st(3),st(0)
+16	register09	0020	-	DEC7	DEC7	faddp        st(7),st(0)
+32	register09	0020	-	DEC7	DEC7	faddp        st(7),st(0)
+64	register09	0020	-	DEC7	DEC7	faddp        st(7),st(0)
+16	register09	0030	-	DEC8	DEC8	fmulp        st(0),st(0)
+32	register09	0030	-	DEC8	DEC8	fmulp        st(0),st(0)
+64	register09	0030	-	DEC8	DEC8	fmulp        st(0),st(0)
+16	register09	0040	-	DECB	DECB	fmulp        st(3),st(0)
+32	register09	0040	-	DECB	DECB	fmulp        st(3),st(0)
+64	register09	0040	-	DECB	DECB	fmulp        st(3),st(0)
+16	register09	0050	-	DECF	DECF	fmulp        st(7),st(0)
+32	register09	0050	-	DECF	DECF	fmulp        st(7),st(0)
+64	register09	0050	-	DECF	DECF	fmulp        st(7),st(0)
+16	register09	0060	-	DED0	DED0	fcomp5       st(0)
+32	register09	0060	-	DED0	DED0	fcomp5       st(0)
+64	register09	0060	-	DED0	DED0	fcomp5       st(0)
+16	register09	0070	-	DED3	DED3	fcomp5       st(3)
+32	register09	0070	-	DED3	DED3	fcomp5       st(3)
+64	register09	0070	-	DED3	DED3	fcomp5       st(3)
+16	register09	0080	-	DED7	DED7	fcomp5       st(7)
+32	register09	0080	-	DED7	DED7	fcomp5       st(7)
+64	register09	0080	-	DED7	DED7	fcomp5       st(7)
+16	register09	0090	-	DED8	DED8	#UD
+32	register09	0090	-	DED8	DED8	#UD
+64	register09	0090	-	DED8	DED8	#UD
+16	register09	00A0	-	DEDB	DEDB	#UD
+32	register09	00A0	-	DEDB	DEDB	#UD
+64	register09	00A0	-	DEDB	DEDB	#UD
+16	register09	00B0	-	DEDF	DEDF	#UD
+32	register09	00B0	-	DEDF	DEDF	#UD
+64	register09	00B0	-	DEDF	DEDF	#UD
+16	register09	00C0	-	DEE0	DEE0	fsubrp       st(0),st(0)
+32	register09	00C0	-	DEE0	DEE0	fsubrp       st(0),st(0)
+64	register09	00C0	-	DEE0	DEE0	fsubrp       st(0),st(0)
+16	register09	00D0	-	DEE3	DEE3	fsubrp       st(3),st(0)
+32	register09	00D0	-	DEE3	DEE3	fsubrp       st(3),st(0)
+64	register09	00D0	-	DEE3	DEE3	fsubrp       st(3),st(0)
+16	register09	00E0	-	DEE7	DEE7	fsubrp       st(7),st(0)
+32	register09	00E0	-	DEE7	DEE7	fsubrp       st(7),st(0)
+64	register09	00E0	-	DEE7	DEE7	fsubrp       st(7),st(0)
+16	register09	00F0	-	DEE8	DEE8	fsubp        st(0),st(0)
+32	register09	00F0	-	DEE8	DEE8	fsubp        st(0),st(0)
+64	register09	00F0	-	DEE8	DEE8	fsubp        st(0),st(0)
+16	register10	0000	-	DEEB	DEEB	fsubp        st(3),st(0)
+32	register10	0000	-	DEEB	DEEB	fsubp        st(3),st(0)
+64	register10	0000	-	DEEB	DEEB	fsubp        st(3),st(0)
+16	register10	0010	-	DEEF	DEEF	fsubp        st(7),st(0)
+32	register10	0010	-	DEEF	DEEF	fsubp        st(7),st(0)
+64	register10	0010	-	DEEF	DEEF	fsubp        st(7),st(0)
+16	register10	0020	-	DEF0	DEF0	fdivrp       st(0),st(0)
+32	register10	0020	-	DEF0	DEF0	fdivrp       st(0),st(0)
+64	register10	0020	-	DEF0	DEF0	fdivrp       st(0),st(0)
+16	register10	0030	-	DEF3	DEF3	fdivrp       st(3),st(0)
+32	register10	0030	-	DEF3	DEF3	fdivrp       st(3),st(0)
+64	register10	0030	-	DEF3	DEF3	fdivrp       st(3),st(0)
+16	register10	0040	-	DEF7	DEF7	fdivrp       st(7),st(0)
+32	register10	0040	-	DEF7	DEF7	fdivrp       st(7),st(0)
+64	register10	0040	-	DEF7	DEF7	fdivrp       st(7),st(0)
+16	register10	0050	-	DEF8	DEF8	fdivp        st(0),st(0)
+32	register10	0050	-	DEF8	DEF8	fdivp        st(0),st(0)
+64	register10	0050	-	DEF8	DEF8	fdivp        st(0),st(0)
+16	register10	0060	-	DEFB	DEFB	fdivp        st(3),st(0)
+32	register10	0060	-	DEFB	DEFB	fdivp        st(3),st(0)
+64	register10	0060	-	DEFB	DEFB	fdivp        st(3),st(0)
+16	register10	0070	-	DEFF	DEFF	fdivp        st(7),st(0)
+32	register10	0070	-	DEFF	DEFF	fdivp        st(7),st(0)
+64	register10	0070	-	DEFF	DEFF	fdivp        st(7),st(0)
+16	register10	0080	-	DFC0	DFC0	ffreep       st(0)
+32	register10	0080	-	DFC0	DFC0	ffreep       st(0)
+64	register10	0080	-	DFC0	DFC0	ffreep       st(0)
+16	register10	0090	-	DFC3	DFC3	ffreep       st(3)
+32	register10	0090	-	DFC3	DFC3	ffreep       st(3)
+64	register10	0090	-	DFC3	DFC3	ffreep       st(3)
+16	register10	00A0	-	DFC7	DFC7	ffreep       st(7)
+32	register10	00A0	-	DFC7	DFC7	ffreep       st(7)
+64	register10	00A0	-	DFC7	DFC7	ffreep       st(7)
+16	register10	00B0	-	DFC8	DFC8	fxch7        st(0)
+32	register10	00B0	-	DFC8	DFC8	fxch7        st(0)
+64	register10	00B0	-	DFC8	DFC8	fxch7        st(0)
+16	register10	00C0	-	DFCB	DFCB	fxch7        st(3)
+32	register10	00C0	-	DFCB	DFCB	fxch7        st(3)
+64	register10	00C0	-	DFCB	DFCB	fxch7        st(3)
+16	register10	00D0	-	DFCF	DFCF	fxch7        st(7)
+32	register10	00D0	-	DFCF	DFCF	fxch7        st(7)
+64	register10	00D0	-	DFCF	DFCF	fxch7        st(7)
+16	register10	00E0	-	DFD0	DFD0	fstp8        st(0)
+32	register10	00E0	-	DFD0	DFD0	fstp8        st(0)
+64	register10	00E0	-	DFD0	DFD0	fstp8        st(0)
+16	register10	00F0	-	DFD3	DFD3	fstp8        st(3)
+32	register10	00F0	-	DFD3	DFD3	fstp8        st(3)
+64	register10	00F0	-	DFD3	DFD3	fstp8        st(3)
+16	register11	0000	-	DFD7	DFD7	fstp8        st(7)
+32	register11	0000	-	DFD7	DFD7	fstp8        st(7)
+64	register11	0000	-	DFD7	DFD7	fstp8        st(7)
+16	register11	0010	-	DFD8	DFD8	fstp9        st(0)
+32	register11	0010	-	DFD8	DFD8	fstp9        st(0)
+64	register11	0010	-	DFD8	DFD8	fstp9        st(0)
+16	register11	0020	-	DFDB	DFDB	fstp9        st(3)
+32	register11	0020	-	DFDB	DFDB	fstp9        st(3)
+64	register11	0020	-	DFDB	DFDB	fstp9        st(3)
+16	register11	0030	-	DFDF	DFDF	fstp9        st(7)
+32	register11	0030	-	DFDF	DFDF	fstp9        st(7)
+64	register11	0030	-	DFDF	DFDF	fstp9        st(7)
+16	register11	0040	-	DFE0	DFE0	fnstsw       ax
+32	register11	0040	-	DFE0	DFE0	fnstsw       ax
+64	register11	0040	-	DFE0	DFE0	fnstsw       ax
+16	register11	0050	-	DFE3	DFE3	#UD
+32	register11	0050	-	DFE3	DFE3	#UD
+64	register11	0050	-	DFE3	DFE3	#UD
+16	register11	0060	-	DFE7	DFE7	#UD
+32	register11	0060	-	DFE7	DFE7	#UD
+64	register11	0060	-	DFE7	DFE7	#UD
+16	register11	0070	-	DFE8	DFE8	fucomip      st(0),st(0)
+32	register11	0070	-	DFE8	DFE8	fucomip      st(0),st(0)
+64	register11	0070	-	DFE8	DFE8	fucomip      st(0),st(0)
+16	register11	0080	-	DFEB	DFEB	fucomip      st(0),st(3)
+32	register11	0080	-	DFEB	DFEB	fucomip      st(0),st(3)
+64	register11	0080	-	DFEB	DFEB	fucomip      st(0),st(3)
+16	register11	0090	-	DFEF	DFEF	fucomip      st(0),st(7)
+32	register11	0090	-	DFEF	DFEF	fucomip      st(0),st(7)
+64	register11	0090	-	DFEF	DFEF	fucomip      st(0),st(7)
+16	register11	00A0	-	DFF0	DFF0	fcomip       st(0),st(0)
+32	register11	00A0	-	DFF0	DFF0	fcomip       st(0),st(0)
+64	register11	00A0	-	DFF0	DFF0	fcomip       st(0),st(0)
+16	register11	00B0	-	DFF3	DFF3	fcomip       st(0),st(3)
+32	register11	00B0	-	DFF3	DFF3	fcomip       st(0),st(3)
+64	register11	00B0	-	DFF3	DFF3	fcomip       st(0),st(3)
+16	register11	00C0	-	DFF7	DFF7	fcomip       st(0),st(7)
+32	register11	00C0	-	DFF7	DFF7	fcomip       st(0),st(7)
+64	register11	00C0	-	DFF7	DFF7	fcomip       st(0),st(7)
+16	register11	00D0	-	DFF8	DFF8	#UD
+32	register11	00D0	-	DFF8	DFF8	#UD
+64	register11	00D0	-	DFF8	DFF8	#UD
+16	register11	00E0	-	DFFB	DFFB	#UD
+32	register11	00E0	-	DFFB	DFFB	#UD
+64	register11	00E0	-	DFFB	DFFB	#UD
+16	register11	00F0	-	DFFF	DFFF	#UD
+32	register11	00F0	-	DFFF	DFFF	#UD
+64	register11	00F0	-	DFFF	DFFF	#UD

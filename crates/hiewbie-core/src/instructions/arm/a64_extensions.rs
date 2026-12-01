@@ -173,7 +173,7 @@ fn predicated_multiply_add(
     ))
 }
 
-fn scalar(width: char, register: u32) -> String {
+pub(super) fn scalar(width: char, register: u32) -> String {
     if register == 31 {
         format!("{width}zr")
     } else {

@@ -363,12 +363,17 @@ execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
-slot as an indirect operand. Analysis checks the whole word and reads it in
-image data order or the raw profile's byte order. It resolves the state bit
-and checks the complete minimum destination instruction span and any
-automatic ARM mapping-symbol boundary. This works for explicitly interpreted
-raw files and static ARM ELF32 executables. A loader-dependent value remains
-unresolved while the checked slot stays available for inspection.
+slot as an indirect operand. Analysis checks the whole word and reads stored
+values in image data order or the raw profile's byte order. It resolves the
+state bit and checks the complete minimum destination instruction span and
+any automatic ARM mapping-symbol boundary. Linked ARM ELF32 with PT_DYNAMIC
+checks the slot's dynamic relocations on follow. A unique full-width
+symbol-zero R_ARM_RELATIVE or RELR update supplies a preferred pointer. A
+fixed-address executable can use its stored word when complete metadata
+proves that loader writes leave the slot alone. This analysis also supports
+explicitly interpreted raw files and static ARM ELF32 executables.
+Loader-dependent values, including ARM FDPIC segment-relative values,
+remain unresolved while the checked slot stays available for inspection.
 The ARM/Thumb decoder classifies PC writes through register operations,
 multiple loads, table branches, and exception returns as control flow. The
 same classification limits those instructions to the final Thumb IT slot
@@ -384,8 +389,11 @@ Changing the interpretation invalidates active scans, results, and page
 checkpoints even when the previous settings are restored. A relocation or
 pointer may start inside a matching instruction. Its distinct offset remains
 pending when the instruction hit is returned. The scan inspects operand metadata without
-building a file-wide index or formatting each decoded instruction. For ARM ELF,
-automatic interpretation also ends each read at a mapping-symbol boundary.
+building a file-wide index or formatting each decoded instruction. Raw x86-32
+and x86-64 queries with an explicit flat base reuse the Decode address checks
+for near indirect call and jump slots. The encoded operand identifies the slot
+and the scan keeps its source bytes and addressing kind. For ARM ELF, automatic
+interpretation also ends each read at a mapping-symbol boundary.
 The aligned Thumb continuation retains known IT state within its contiguous
 span. Terminal adapters use the same progress and cancellation path as byte
 searches. Reference queries reuse typed relocation extents from header
@@ -393,11 +401,17 @@ inspection. The first active scan step prepares Mach-O dyld and ELF
 PT_DYNAMIC pointer sources within the loader metadata budgets. This work
 excludes export tries and symbol inventories and is reused for the current
 image revision. Selecting another Mach-O slice clears the loaded-relocation
-state so the next scan reads the new member's dyld metadata. ELF binding and
-resolver slots suppress overlapping preferred-address candidates. The scan
+state so the next scan reads the new member's dyld metadata. The ELF loader
+check reconciles section and dynamic pointer candidates, including the write
+ranges of scalar relocations, bindings, and resolvers. It checks virtual ranges
+even when the competing write extends past the file-backed area. An unknown
+write width prevents claiming candidates that end after its start. The scan
 keeps a separate continuation for instruction starts. A full-width field or explicit ELF
 addend identifies the preferred VA without applying the relocation. A hit
-retains the source bytes and the record's physical extent. Ambiguous or
+retains the source bytes and the record's physical extent. Thumb code
+queries in ARM ELF32 use a checked, halfword-aligned executable target
+and can also match its state-bearing address. The captured query keeps
+this rule during continuation from a Hex hit. Ambiguous or
 incomplete metadata is reported when the scan exhausts its available scope.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
@@ -412,11 +426,20 @@ In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
 retains its encoded slot address. The analysis layer checks the complete
 pointer span and destination against the current image and logical bytes.
-For raw x86-64 with an explicit virtual base, near indirect operands also
-use those checks. FS/GS-relative and other register-dependent memory operands
-require runtime state. Both actions for a Mach-O loader slot require its
-complete file-backed span. Frontends preserve the originating viewport on
-return from a data operand or a checked indirect code destination.
+Raw x86-32 and x86-64 near indirect operands use those checks with an explicit
+flat virtual base, including the x86-32 address-space limit. FS/GS-relative and
+other register-dependent memory operands require runtime state. Both actions for
+a Mach-O loader slot require its complete file-backed span. PE uses the same
+descriptor and thunk geometry as the Imports view to check ordinary, bound,
+and delay IAT extents on the first indirect follow. The parser scans only
+slot geometry for this action and reuses the bounded interval inventory
+for the current image interpretation. An x86 ELF indirect branch with PT_DYNAMIC
+inspects bounded loader relocations on follow, including
+writes that overlap only part of the slot. A full-width relative relocation
+supplies a preferred destination. For a fixed-address executable, a slot with
+no applicable relocation can use its stored preferred address. Code rendering
+and Hex inspection of the slot leave that metadata work to the follow action. Frontends preserve the
+originating viewport on return from a data operand or a checked code destination.
 
 ## 6. Frontend behavior
 

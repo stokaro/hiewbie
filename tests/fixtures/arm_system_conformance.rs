@@ -1,0 +1,117 @@
+//! Shared native and WASM ARM system-instruction revision checks.
+
+use hiewbie_core::formats::Endian;
+use hiewbie_core::instructions::{ArmRevision, DecodeMode, DecodeStatus};
+use hiewbie_core::{Command, Document, Editor, MemorySource, ViewMode};
+
+pub fn check() -> usize {
+    let mut cases = 0;
+    for row in include_str!("arm-system-revision.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [mode, input, _, unrestricted, v6, v6t2] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = mode.parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = (0..input.len())
+            .step_by(2)
+            .map(|column| u8::from_str_radix(&input[column..column + 2], 16).unwrap())
+            .collect();
+        for endian in [Endian::Little, Endian::Big] {
+            let stored = storage(&bytes, mode, endian);
+            for (revision, expected) in [
+                (None, *unrestricted),
+                (Some(ArmRevision::V6), *v6),
+                (Some(ArmRevision::V6T2), *v6t2),
+            ] {
+                let mut editor = code_editor(stored.clone(), mode, endian, revision);
+                let rows = editor.code_rows(1).unwrap();
+                let instruction = &rows[0].instruction;
+                let span = if expected == "unknown-halfword" {
+                    &stored[..2]
+                } else {
+                    &stored
+                };
+                assert_eq!(instruction.bytes(), span, "{row}, {endian:?} {revision:?}");
+                assert!(rows[0].branch_target().is_none(), "{row}");
+                assert!(rows[0].operand.is_none(), "{row}");
+                let status = match expected {
+                    "unsupported" => DecodeStatus::Unsupported,
+                    "invalid" => DecodeStatus::InvalidEncoding,
+                    "unknown" | "unknown-halfword" => DecodeStatus::Unknown,
+                    _ => DecodeStatus::Decoded,
+                };
+                assert_eq!(instruction.status, status, "{row}, {endian:?} {revision:?}");
+                if status == DecodeStatus::Decoded {
+                    assert_eq!(instruction.text, expected, "{row}, {endian:?} {revision:?}");
+                }
+                cases += 1;
+            }
+
+            let partial = &stored[..stored.len() - 1];
+            let mut editor = code_editor(partial.to_vec(), mode, endian, Some(ArmRevision::V6T2));
+            let rows = editor.code_rows(1).unwrap();
+            assert_eq!(
+                rows[0].instruction.status,
+                DecodeStatus::Truncated,
+                "{row}, {endian:?}"
+            );
+            assert_eq!(rows[0].instruction.bytes(), partial, "{row}, {endian:?}");
+            assert!(rows[0].branch_target().is_none(), "{row}");
+            cases += 1;
+        }
+    }
+
+    for endian in [Endian::Little, Endian::Big] {
+        // ITE EQ, CP15 DMB in the then slot, wide WFI encoding in the else
+        // slot, and an unconditional MOV after the block.
+        let stream = [
+            0x0c, 0xbf, 0x07, 0xee, 0xba, 0xef, 0xaf, 0xf3, 0x03, 0x80, 1, 0x20,
+        ];
+        let mode = DecodeMode::Thumb;
+        let mut editor = code_editor(
+            storage(&stream, mode, endian),
+            mode,
+            endian,
+            Some(ArmRevision::V6T2),
+        );
+        let rows = editor.code_rows(4).unwrap();
+        assert_eq!(rows[1].offset.get(), 2);
+        assert_eq!(rows[1].instruction.text, "mcreq p15, 0, lr, c7, c10, 5");
+        assert_eq!(rows[2].offset.get(), 6);
+        assert_eq!(rows[2].instruction.text, "nopne.w");
+        assert_eq!(rows[3].offset.get(), 10);
+        assert_eq!(rows[3].instruction.text, "movs r0, 0x1");
+        assert!(rows.iter().all(|row| !row.thumb_it_unknown));
+        cases += 1;
+    }
+    cases
+}
+
+fn storage(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    if endian == Endian::Big {
+        let unit = if mode == DecodeMode::Arm { 4 } else { 2 };
+        for unit in bytes.chunks_exact_mut(unit) {
+            unit.reverse();
+        }
+    }
+    bytes
+}
+
+fn code_editor(
+    bytes: Vec<u8>,
+    mode: DecodeMode,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
+    editor.dispatch(Command::SetArmRevision(revision)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+}

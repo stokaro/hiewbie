@@ -2255,14 +2255,15 @@ impl<S: ByteSource> Editor<S> {
 
     fn open_branch_slot(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = self.numbered_branch_row(number)?;
-        let Some(AddressOperand::Indirect { slot, width }) = row.operand else {
+        let (Some(AddressOperand::Indirect { slot, width }), Some(mode)) = (row.operand, row.mode)
+        else {
             return Err(analysis_error(
                 "the selected branch has no checked pointer slot",
             ));
         };
         let offset = self
             .analysis
-            .indirect_pointer_span(slot, width, self.document.len())?;
+            .branch_pointer_span(slot, width, mode, self.document.len())?;
         Ok(self.open_code_operand(offset, top))
     }
 
@@ -2287,15 +2288,9 @@ impl<S: ByteSource> Editor<S> {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
             }
-            if mode.is_x86() && self.analysis.has_macho_loader_pointers() {
-                let offset =
-                    self.analysis
-                        .indirect_pointer_span(slot, width, self.document.len())?;
-                return Ok(self.open_code_operand(offset, top));
-            }
             let (target, offset) =
                 self.analysis
-                    .indirect_destination(&mut self.document, slot, width, mode)?;
+                    .follow_indirect_destination(&mut self.document, slot, width, mode)?;
             (offset, Some(target.mode))
         } else if let Some(operand) = row.operand {
             let offset = self
@@ -2393,6 +2388,7 @@ impl<S: ByteSource> Editor<S> {
                 self.document.len(),
                 generation,
                 self.references.bytewise,
+                target.is_none() && self.mode == ViewMode::Code,
             )
         }
     }

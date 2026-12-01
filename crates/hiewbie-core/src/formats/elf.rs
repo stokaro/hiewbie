@@ -8,6 +8,8 @@ pub(crate) mod dynamic;
 mod layout;
 pub(crate) mod metadata;
 mod relocations;
+
+pub(crate) use relocations::relocation_width;
 pub(crate) mod sections;
 pub(crate) use dynamic::DynamicMetadata;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};

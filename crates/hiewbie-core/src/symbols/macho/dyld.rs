@@ -97,13 +97,19 @@ pub(super) fn parse<S: ByteSource>(
                 matches!(payload.kind, Kind::Bind | Kind::WeakBind | Kind::LazyBind);
         }
     }
-    if !references_only && let Some((offset, count)) = metadata.indirect {
-        preserve_independent(
+    if let Some((offset, count)) = metadata.indirect {
+        let complete = preserve_independent(
             reader,
             result,
             "LC_DYSYMTAB indirect symbols",
             |reader, output| indirect::parse(reader, image, metadata, offset, count, output),
         )?;
+        if !complete && let Some(sources) = &mut result.dyld_reference_sources {
+            // The import table could claim any candidate slot. An incomplete
+            // scan must not publish those rebases as established pointers.
+            sources.pointers.clear();
+            sources.incomplete = true;
+        }
     }
     Ok(())
 }
