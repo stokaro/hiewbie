@@ -40,6 +40,18 @@ pub fn check_miscellaneous() -> usize {
         + check_forbidden_it_forms()
 }
 
+pub fn check_immediates() -> usize {
+    check_matrix(include_str!("arm-neon-immediates.tsv"))
+        + check_thumb_it(
+            // ite eq; vshreq.s64 q8,q9,#64; vcvtne.u16.f16 q8,q9,#16; movs r0,#9.
+            [
+                0x0c, 0xbf, 0xc0, 0xef, 0xf2, 0x00, 0xf0, 0xff, 0x72, 0x0d, 9, 0x20,
+            ],
+            "vshreq.s64 q8, q9, #64",
+            "vcvtne.u16.f16 q8, q9, #16",
+        )
+}
+
 fn check_forbidden_it_forms() -> usize {
     let mut cases = 0;
     for instruction in [

@@ -17,6 +17,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 | Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
 | Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
+| Advanced SIMD modified immediates and shifts by immediate | Outside profile | Outside profile |
 | Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
@@ -97,6 +98,30 @@ group, operation, and size combinations in each mode. LLVM MC 23.1.6 targeting
 combinations per mode. The shared native and WASM replay check both storage
 orders, loss of IT context after invalid rows, profile rejection,
 and the additional register-limit cases.
+
+## Advanced SIMD modified immediates and shifts
+
+The A32 and T32 encodings cover the modified-immediate forms of
+`VMOV`, `VMVN`, `VORR`, and `VBIC`. Decode expands the encoded element
+constant, including I64 byte masks and FP32 constants. Immediate shifts
+include accumulating, rounding, saturation, insertion, narrowing, and
+widening. A widening shift by zero renders as `VMOVL`. Fixed-point `VCVT`
+allows 1 to 16 fractional bits for FP16 and 1 to 32 for FP32. An invalid
+FP16 count or odd encoded Q register retains its four bytes with a
+diagnostic.
+[Arm shifts and immediate generation](https://support.arm.com/documentation/ddi0487/mc/-Part-F-The-AArch32-Instruction-Sets/-Chapter-F4-A32-Instruction-Set-Encoding/-F4-1-A32-instruction-set-encoding/-F4-1-22-Advanced-SIMD-shifts-and-immediate-generation) ·
+[Arm fixed-point conversion](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/vcvt_xs.html)
+
+The [immediate matrix](../tests/fixtures/arm-neon-immediates.tsv) checks
+1,372 patterns per mode. It crosses every shift opcode and selector
+with element-width and fraction-count boundaries, and covers all
+256 FP32 constants. LLVM MC 23.1.6 targeting Armv8.6-A with
+`+neon,+fullfp16` independently decodes the allocated forms. Equivalent
+modified-immediate encodings can reassemble to the same canonical bytes.
+For FP16 counts above 16, the matrix follows the architecture
+constraint. Native and WASM replay check both storage orders, rejection
+under the qualified integer profiles, exact byte spans, and T32 IT
+conditions.
 
 ## Advanced SIMD element and structure transfers
 

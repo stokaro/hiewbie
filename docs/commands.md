@@ -1550,8 +1550,9 @@ of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
 same boundary. See the [revision coverage](arm-revision-coverage.md).
 
 Unrestricted Decode includes the A32 and T32 Advanced SIMD forms with three
-registers of the same length, miscellaneous two-register operations, and
-element and structure loads and stores. T32 displays the active IT condition
+registers of the same length, miscellaneous two-register operations,
+modified immediates and immediate shifts, and element and structure loads
+and stores. T32 displays the active IT condition
 on permitted forms and reports forbidden ones with their raw bytes. The
 qualified ARMv6 and ARMv6T2 integer profiles mark recognized forms as
 unsupported with all four original bytes.

@@ -3,11 +3,13 @@
 
 use yaxpeax_arm::armv7::ConditionCode;
 
+mod immediate;
 mod misc;
 mod structure;
 
 pub(super) enum NeonInstruction {
     Vector(VectorOperation),
+    Immediate(immediate::ImmediateOperation),
     Misc(misc::MiscOperation),
     Structure(structure::StructureTransfer),
 }
@@ -16,6 +18,7 @@ impl NeonInstruction {
     pub(super) fn render(&self, condition: ConditionCode) -> String {
         match self {
             Self::Vector(operation) => operation.render(condition),
+            Self::Immediate(operation) => operation.render(condition),
             Self::Misc(operation) => operation.render(condition),
             Self::Structure(transfer) => transfer.render(condition),
         }
@@ -28,7 +31,7 @@ impl NeonInstruction {
                     && !matches!(operation.mnemonic, "vmaxnm" | "vminnm")
             }
             Self::Misc(operation) => operation.allowed_in_thumb_it,
-            Self::Structure(_) => true,
+            Self::Immediate(_) | Self::Structure(_) => true,
         }
     }
 }
@@ -70,6 +73,15 @@ pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction
     let misc_prefix = if thumb { 0xffb0_0000 } else { 0xf3b0_0000 };
     if word & 0xffb0_0810 == misc_prefix {
         return misc::decode(word).map(|result| result.map(NeonInstruction::Misc));
+    }
+    let (immediate_mask, immediate_prefix) = if thumb {
+        (0xef80_0010, 0xef80_0010)
+    } else {
+        (0xfe80_0010, 0xf280_0010)
+    };
+    if word & immediate_mask == immediate_prefix {
+        let u = word >> if thumb { 28 } else { 24 } & 1;
+        return immediate::decode(word, u).map(|result| result.map(NeonInstruction::Immediate));
     }
     decode_same_length(word, thumb).map(|result| result.map(NeonInstruction::Vector))
 }

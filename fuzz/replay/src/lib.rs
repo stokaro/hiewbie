@@ -89,6 +89,7 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()
             + arm_neon_conformance::check_miscellaneous()
+            + arm_neon_conformance::check_immediates()
             + arm_pc_write_conformance::check()
             + arm_system_conformance::check()
             + thumb_integer_conformance::check()
