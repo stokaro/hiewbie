@@ -2835,9 +2835,7 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to Macros")
         session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
         session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
-        session.send(b"srecording.json\r", "Save the recording to a new path")
-        if not destination.is_file():
-            session.fail("the recording was not saved")
+        session.send(b"srecording.json\r", "Save the recording to a new path", commit_path=destination)
         saved_recording = destination.read_bytes()
         session.send(b"snew.json\x1b[6~", "Open successful save path history", expect_output=b"History")
         session.send(b"\r", "Recall the path without saving", expect_output=b"\x1b[?25h")
