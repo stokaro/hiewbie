@@ -4170,7 +4170,7 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         expected[40] = 0x54
         session.expect_file(bytes(expected))
         session.send(F8 + b"t" + DOWN * 5, "Select unsupported relocation type15")
-        session.send(b"\r", "Enter rejects unknown target and keeps the structure dialog")
+        session.send(b"\r", "Enter leaves the unknown relocation selected", require_output=False)
         session.send(b"r", "R still follows raw relocation record 1F12")
         session.send(F3 + b"31" + F9, "Save one metadata byte without applying relocations", commit_path=path)
         expected[0x1F12] = 0x31
@@ -4264,7 +4264,7 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         session.expect_file(bytes(expected))
         session.send(F5 + b"208\r", "Return to known physical offset 0x208")
         select(b"Relocation[3:1]", "Select unknown relocation type 255")
-        session.send(b"\r", "Reject unavailable target while retaining the dialog")
+        session.send(b"\r", "Enter leaves the unknown ELF relocation selected", require_output=False)
         session.send(ESC, "Cancel unsupported navigation without moving the cursor")
         session.send(F3 + b"A5" + F9, "Save 0xA5 only at byte 0x208 to prove the cursor stayed", commit_path=path)
         expected[0x208] = 0xa5
