@@ -148,3 +148,51 @@ pub fn overlapping_reference_sample() -> Vec<u8> {
     word(&mut image, 0x408, 0x313c); // HIGHLOW at RVA 113ch, file offset 33ch
     image
 }
+
+/// RT_STRING blocks 1 and 2, with two languages for block 1.
+#[allow(
+    dead_code,
+    reason = "The shared fixture is included by multiple test binaries"
+)]
+pub fn string_table_sample(machine: u16) -> Vec<u8> {
+    let mut bytes = sample(machine);
+    let table = 0x98 + if machine == 0x14c { 96 } else { 112 };
+    bytes[table..table + 17 * 8].fill(0);
+    dword(&mut bytes, table + 2 * 8, 0x1100);
+    dword(&mut bytes, table + 2 * 8 + 4, 0x300);
+    bytes[0x300..0x600].fill(0);
+
+    let entry = |bytes: &mut [u8], at, id, target| {
+        dword(bytes, at, id);
+        dword(bytes, at + 4, target);
+    };
+    for (directory, count) in [(0x300, 1), (0x318, 2), (0x338, 2), (0x358, 1)] {
+        word(&mut bytes, directory + 14, count);
+    }
+    entry(&mut bytes, 0x310, 6, 0x8000_0018);
+    entry(&mut bytes, 0x328, 1, 0x8000_0038);
+    entry(&mut bytes, 0x330, 2, 0x8000_0058);
+    entry(&mut bytes, 0x348, 1033, 0x70);
+    entry(&mut bytes, 0x350, 1041, 0x80);
+    entry(&mut bytes, 0x368, 1033, 0x90);
+
+    for (descriptor, base, strings) in [
+        (0x370, 0x500, ["Alpha", "Café"]),
+        (0x380, 0x540, ["Beta", "日本語"]),
+        (0x390, 0x580, ["Gamma", "rocket 🚀"]),
+    ] {
+        let mut at = base;
+        for value in strings.into_iter().chain([""; 14]) {
+            word(&mut bytes, at, value.encode_utf16().count() as u16);
+            at += 2;
+            for unit in value.encode_utf16() {
+                word(&mut bytes, at, unit);
+                at += 2;
+            }
+        }
+        dword(&mut bytes, descriptor, 0xe00 + base as u32);
+        dword(&mut bytes, descriptor + 4, (at - base) as u32);
+        dword(&mut bytes, descriptor + 8, 1200);
+    }
+    bytes
+}

@@ -1,8 +1,8 @@
 //! Native controls for the shared executable/decoder model.
 
 use hiewbie_core::formats::{
-    DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NetWareHeader, StructureKind,
-    StructureRecord, StructureRef,
+    BinaryFormat, DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NetWareHeader,
+    StructureKind, StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
@@ -13,6 +13,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::field::TextField;
 use super::modal_keys::{self, Bar, Binding};
 use super::{
     ByteSource, Command, Dialog, Effect, FileOffset, Help, HelpTopic, KeyCode, KeyEvent,
@@ -42,6 +43,7 @@ pub(super) enum AnalysisPage {
     Structures,
     PeDirectories,
     PeResources,
+    PeResourceStrings,
     Slices,
     Profiles,
     Symbols,
@@ -57,7 +59,7 @@ impl AnalysisPage {
     pub(super) fn is_structures(self) -> bool {
         matches!(
             self,
-            Self::Structures | Self::PeDirectories | Self::PeResources
+            Self::Structures | Self::PeDirectories | Self::PeResources | Self::PeResourceStrings
         )
     }
 
@@ -65,16 +67,19 @@ impl AnalysisPage {
         self,
         image: &Executable,
     ) -> impl Iterator<Item = (usize, &StructureRecord)> {
-        let kind = match self {
-            Self::PeDirectories => Some(StructureKind::DataDirectory),
-            Self::PeResources => Some(StructureKind::ResourceData),
-            _ => None,
-        };
         image
             .records
             .iter()
             .enumerate()
-            .filter(move |(_, row)| kind.is_none_or(|kind| row.kind == kind))
+            .filter(move |(_, row)| match self {
+                Self::PeDirectories => row.kind == StructureKind::DataDirectory,
+                Self::PeResources => row.kind == StructureKind::ResourceData,
+                Self::PeResourceStrings => {
+                    matches!(row.kind, StructureKind::ResourceString { .. })
+                        && !row.detail.is_empty()
+                }
+                _ => true,
+            })
     }
 
     pub(super) fn symbol_kind(self) -> Option<SymbolKind> {
@@ -94,6 +99,7 @@ enum AnalysisAction {
     Page(AnalysisPage),
     Tls,
     Timestamp,
+    ResourceFilter,
     Follow(Command, &'static str),
     Unavailable,
 }
@@ -108,7 +114,7 @@ const fn unavailable(
         .disabled_if(true, reason)
 }
 
-fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 13] {
+fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{Exports, Imports, PeDirectories, PeResources, Regions};
     [
@@ -127,11 +133,18 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 13] {
             .disabled_if(!has_tls, "No stored TLS callback is available"),
         Binding::new(12, "Resour", Page(PeResources))
             .documented("Inspect resource payload records"),
+        Binding::new(6, "StrRes", Page(AnalysisPage::PeResourceStrings))
+            .modified(KeyModifiers::ALT)
+            .documented("Inspect PE string-table resources"),
         Binding::new(9, "UTC", Timestamp)
             .modified(KeyModifiers::ALT)
             .documented("Toggle UTC timestamp display"),
     ]
 }
+
+const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
+    &[Binding::new(9, "Filter", AnalysisAction::ResourceFilter)
+        .documented("Filter PE string values")];
 
 const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
     Binding::new(1, "Help", AnalysisAction::Help),
@@ -291,6 +304,21 @@ pub(super) struct AnalysisDialog {
     pub help: Option<Help>,
     timestamp_utc: bool,
     layout: Option<FileLayout>,
+    structure_origin: Option<(BinaryFormat, StructureRef)>,
+    pub(super) resource_filter_input: Option<Box<TextField>>,
+    resource_filter: String,
+}
+
+impl AnalysisDialog {
+    pub(super) fn structure_rows<'a>(
+        &'a self,
+        image: &'a Executable,
+    ) -> impl Iterator<Item = (usize, &'a StructureRecord)> {
+        self.page.structure_rows(image).filter(|(_, row)| {
+            self.page != AnalysisPage::PeResourceStrings
+                || row.detail.contains(&self.resource_filter)
+        })
+    }
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -307,6 +335,12 @@ impl<S: ByteSource> Ui<S> {
             help: None,
             timestamp_utc: false,
             layout: None,
+            structure_origin: page
+                .is_structures()
+                .then(|| self.structure_origin())
+                .flatten(),
+            resource_filter_input: None,
+            resource_filter: String::new(),
         }));
     }
 
@@ -354,17 +388,23 @@ impl<S: ByteSource> Ui<S> {
                 .as_ref()
                 .map_or(0, |layout| layout.ranges().len()),
             AnalysisPage::Fields => executable.fields.len(),
-            AnalysisPage::Structures | AnalysisPage::PeDirectories | AnalysisPage::PeResources => {
-                page.structure_rows(executable).count()
-            }
+            AnalysisPage::Structures
+            | AnalysisPage::PeDirectories
+            | AnalysisPage::PeResources
+            | AnalysisPage::PeResourceStrings => dialog.structure_rows(executable).count(),
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
     }
 
+    fn structure_origin(&self) -> Option<(BinaryFormat, StructureRef)> {
+        let image = self.editor.executable()?;
+        Some((image.format, image.structure_ref(0)?))
+    }
+
     fn structure_selection(&self, dialog: &AnalysisDialog) -> Option<StructureRef> {
         let image = self.editor.executable()?;
-        let (index, _) = dialog.page.structure_rows(image).nth(dialog.selected)?;
+        let (index, _) = dialog.structure_rows(image).nth(dialog.selected)?;
         image.structure_ref(index)
     }
 
@@ -470,9 +510,18 @@ impl<S: ByteSource> Ui<S> {
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
-        page: AnalysisPage,
+        dialog: &AnalysisDialog,
     ) -> bool {
-        self.with_analysis_bindings(page, |bindings, bar, _| {
+        if dialog.page == AnalysisPage::PeResourceStrings {
+            let bindings = if dialog.resource_filter_input.is_some() {
+                &[][..]
+            } else {
+                PE_RESOURCE_STRING_BINDINGS
+            };
+            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
+            return true;
+        }
+        self.with_analysis_bindings(dialog.page, |bindings, bar, _| {
             modal_keys::render(frame, area, bindings, bar)
         })
         .is_some()
@@ -503,8 +552,16 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisAction::Page(page) => {
                 dialog.page = page;
+                dialog.structure_origin = if page.is_structures() {
+                    self.structure_origin()
+                } else {
+                    None
+                };
                 dialog.selected = 0;
                 dialog.detail_scroll = 0;
+                if page == AnalysisPage::PeResourceStrings {
+                    dialog.resource_filter.clear();
+                }
                 if page.is_symbols() {
                     self.editor.refresh_symbols();
                 }
@@ -516,6 +573,10 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the first stored TLS callback",
                     );
                 }
+            }
+            AnalysisAction::ResourceFilter => {
+                dialog.resource_filter_input =
+                    Some(Box::new(TextField::filter(&dialog.resource_filter)));
             }
             AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
             AnalysisAction::Follow(command, notice) => {
@@ -529,6 +590,20 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn analysis_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent) {
         self.editor.refresh_analysis();
+        if let Some(mut input) = dialog.resource_filter_input.take() {
+            if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+                dialog.resource_filter = input.text();
+                dialog.selected = 0;
+                dialog.detail_scroll = 0;
+            } else if key.code != KeyCode::Esc && !is_control_char(key, 'c') {
+                if let Err(error) = input.edit(key) {
+                    self.notice(error);
+                }
+                dialog.resource_filter_input = Some(input);
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -563,12 +638,15 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        if let Some(command) = self
-            .with_analysis_bindings(dialog.page, |bindings, _, _| {
+        let resource_binding = (dialog.page == AnalysisPage::PeResourceStrings)
+            .then(|| modal_keys::action(PE_RESOURCE_STRING_BINDINGS, key))
+            .flatten();
+        if let Some(command) = resource_binding.or_else(|| {
+            self.with_analysis_bindings(dialog.page, |bindings, _, _| {
                 modal_keys::action(bindings, key)
             })
             .flatten()
-        {
+        }) {
             let close = match command {
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
@@ -579,6 +657,17 @@ impl<S: ByteSource> Ui<S> {
             if !close {
                 self.dialog = Some(Dialog::Analysis(dialog));
             }
+            return;
+        }
+        if dialog.page.is_structures()
+            && matches!(
+                key.code,
+                KeyCode::Enter | KeyCode::Char('d' | 'D' | 'j' | 'J' | 'r' | 'R')
+            )
+            && dialog.structure_origin != self.structure_origin()
+        {
+            self.notice("Structure selection is stale. Reopen the current image's records.");
+            self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
         if dialog.page.is_symbols() {
@@ -626,7 +715,7 @@ impl<S: ByteSource> Ui<S> {
                 let length = self
                     .editor
                     .executable()
-                    .and_then(|image| dialog.page.structure_rows(image).nth(dialog.selected))
+                    .and_then(|image| dialog.structure_rows(image).nth(dialog.selected))
                     .map_or(0, |(_, record)| {
                         escaped_text(&record.detail).chars().count()
                     });
@@ -755,6 +844,14 @@ impl<S: ByteSource> Ui<S> {
                 self.open_logical_section(dialog, source);
                 return;
             }
+            KeyCode::Char('j' | 'J') if dialog.page == AnalysisPage::PeResourceStrings => {
+                if let Some(selection) = self.structure_selection(&dialog) {
+                    close = self.analysis_dispatch(
+                        Command::GotoStructure(selection),
+                        "Moved to the selected UTF-16 resource value",
+                    );
+                }
+            }
             KeyCode::Char('r' | 'R') if dialog.page.is_structures() => {
                 if let Some(selection) = self.structure_selection(&dialog) {
                     close = self.analysis_dispatch(
@@ -794,6 +891,7 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::FileLayout if count > 0 => {
                     close = self.follow_file_layout_range(&dialog, false);
                 }
+                AnalysisPage::PeResourceStrings => {}
                 page if page.is_structures() => {
                     if let Some(selection) = self.structure_selection(&dialog) {
                         close = self.analysis_dispatch(
@@ -832,6 +930,9 @@ impl<S: ByteSource> Ui<S> {
             if previous != (dialog.page, dialog.selected) {
                 dialog.detail_scroll = 0;
             }
+            if previous.0 != dialog.page && dialog.page.is_structures() {
+                dialog.structure_origin = self.structure_origin();
+            }
             if dialog.page.is_symbols() {
                 self.editor.refresh_symbols();
             }
@@ -858,6 +959,10 @@ impl<S: ByteSource> Ui<S> {
             pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
             match dialog.page {
                 AnalysisPage::Overview => return,
+                AnalysisPage::PeResourceStrings => {
+                    pe_header::render_resource_strings(frame, area, image, dialog);
+                    return;
+                }
                 AnalysisPage::Regions => {
                     pe_header::render_sections(frame, area, image, dialog.selected);
                     return;
@@ -892,6 +997,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::FileLayout
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
+            | AnalysisPage::PeResourceStrings
             | AnalysisPage::Symbols
             | AnalysisPage::Imports
             | AnalysisPage::Exports => unreachable!(),

@@ -549,3 +549,103 @@ fn pe_runtime_directory_reads_are_bounded_on_a_large_document() {
         assert!(read_bytes.get() <= 4096, "{} bytes read", read_bytes.get());
     }
 }
+
+#[test]
+fn pe_resource_strings_preserve_language_ordinal_and_exact_utf16_spans() {
+    for machine in [0x14c, 0x8664] {
+        let bytes = fixture::string_table_sample(machine);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(
+            image
+                .records
+                .iter()
+                .filter(|row| matches!(row.kind, StructureKind::ResourceString { .. }))
+                .count(),
+            48
+        );
+        for (prefix, value, offset, units) in [
+            ("ID 0 / language #1033", "Alpha", 0x500, 5),
+            ("ID 0 / language #1041", "Beta", 0x540, 4),
+            ("ID 1 / language #1041", "日本語", 0x54a, 3),
+            ("ID 16 / language #1033", "Gamma", 0x580, 5),
+            ("ID 17 / language #1033", "rocket 🚀", 0x58c, 9),
+        ] {
+            let row = record(image, &format!("PE.ResourceString {prefix}"));
+            assert_eq!(row.detail, value);
+            assert_eq!(row.record, range(offset, units * 2 + 2));
+            assert_eq!(row.target, Some(range(offset + 2, units * 2)));
+        }
+        let empty = record(image, "PE.ResourceString ID 2 / language #1033");
+        assert_eq!(empty.record, range(0x516, 2));
+        assert_eq!(empty.target, None);
+        assert!(empty.detail.is_empty());
+
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "PE.ResourceString ID 17 / language #1033")
+            .unwrap();
+        let selection = image.structure_ref(index).unwrap();
+        editor.dispatch(Command::GotoStructure(selection)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x58e));
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor.dispatch(Command::WriteByte(b'R')).unwrap();
+        let cursor = editor.cursor();
+        let generation = editor.document().generation();
+        assert!(editor.dispatch(Command::GotoStructure(selection)).is_err());
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.document().generation(), generation);
+    }
+}
+
+#[test]
+fn malformed_or_oversized_rt_string_preserves_raw_payload_and_later_languages() {
+    const RAW_ENGLISH: &str = "PE.ResourceData type #6 / name #1 / language #1033";
+    let mut invalid = fixture::string_table_sample(0x14c);
+    fixture::word(&mut invalid, 0x502, 0xd800);
+    let image = parse(invalid);
+    let row = record(&image, "PE.ResourceString ID 0 / language #1033");
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert_eq!(row.record, range(0x500, 12));
+    assert_eq!(row.target, None);
+    assert_eq!(row.detail, "Invalid UTF-16");
+    assert_eq!(record(&image, RAW_ENGLISH).target, Some(range(0x500, 50)));
+    assert_eq!(
+        record(&image, "PE.ResourceString ID 1 / language #1033").detail,
+        "Café"
+    );
+
+    let mut truncated = fixture::string_table_sample(0x14c);
+    fixture::dword(&mut truncated, 0x374, 11);
+    let image = parse(truncated);
+    let raw = record(&image, RAW_ENGLISH);
+    assert_eq!(raw.target, Some(range(0x500, 11)));
+    assert!(raw.detail.contains("truncated RT_STRING value"));
+    assert_eq!(
+        record(&image, "PE.ResourceString ID 0 / language #1041").detail,
+        "Beta"
+    );
+    assert_eq!(
+        record(&image, "PE.ResourceString ID 16 / language #1033").detail,
+        "Gamma"
+    );
+
+    let mut oversized = fixture::string_table_sample(0x14c);
+    oversized.resize(0x12000, 0);
+    fixture::dword(&mut oversized, 0x98 + 56, 0x12000);
+    let section = 0x98 + 96 + 17 * 8;
+    fixture::dword(&mut oversized, section + 8, 0x11000);
+    fixture::dword(&mut oversized, section + 16, 0x11000);
+    fixture::dword(&mut oversized, 0x370, 0x1600);
+    fixture::dword(&mut oversized, 0x374, 0x10001);
+    let image = parse(oversized);
+    let raw = record(&image, RAW_ENGLISH);
+    assert_eq!(raw.target, Some(range(0x800, 0x10001)));
+    assert!(raw.detail.contains("PE string resource payload bytes"));
+    assert_eq!(
+        record(&image, "PE.ResourceString ID 0 / language #1041").detail,
+        "Beta"
+    );
+}

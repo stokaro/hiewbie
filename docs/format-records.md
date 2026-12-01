@@ -157,6 +157,24 @@ hierarchy at three levels and names at 64 UTF-16 code units. It rejects malforme
 UTF-16 and incomplete metadata. Already checked rows and the raw directory
 remain available if traversal stops on malformed content or a resource limit.
 
+Alt+F6 opens the PE string-table list. It keeps numeric IDs in decimal and
+language IDs in four-digit hexadecimal and skips empty slots. F9 opens a
+case-sensitive substring filter. Enter keeps the list open and Esc returns to
+the PE header. J follows the selected UTF-16 value and R follows its length
+word. The list preview follows the observed Western Windows character
+repertoire. The generic structure browser and headless output retain decoded
+Unicode values, empty slots, and unsupported entries.
+
+Each numeric RT_STRING block contributes up to 16 length-prefixed UTF-16LE
+slots. A checked slot's source covers the length word and its stored value.
+Only a nonempty decoded value has a value target. A malformed block keeps its
+raw F12 payload and reports the cause there. A malformed value with a known
+extent keeps its raw record, and parsing continues with the next slot.
+The parser caps string inspection at 64 KiB of cumulative payload and 512
+slots. Longer decoded values use the existing structure text limit.
+[Microsoft resource types](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types).
+[Microsoft LoadStringW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadstringw).
+
 A mapped range must fit entirely in one nonoverlapping file-backed region. A
 partial overlap, cross-region extent, zero-fill, or disk padding yields no
 fabricated target. Security and file-only debug data use raw file offsets.

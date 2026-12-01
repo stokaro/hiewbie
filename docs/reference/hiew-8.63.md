@@ -1414,7 +1414,14 @@ the shared T browser. Bundled `[HeaderPE]` lines 601–605 document F10 Dir,
 F11 TLS navigation, F12 Resour and Alt+F6 resource strings. The candidate
 implements F10, F11, and F12 with the shared record model. F11 follows the
 first stored file-backed callback. The paired original screen geometry
-remains open, and the PE resource string list is tracked in
+remains open for the directory inventory. The registered Alt+F6 list on the
+generated PE string-table fixture uses a cyan panel with decimal ID and
+hexadecimal Lang columns at 80×25 and 100×35. Up and Down move the selected
+row. Enter leaves the selection and panel in place. Esc returns to the PE
+header. F9 opens a nested filter field. Empty slots are hidden, and the
+Western Windows preview substitutes question marks for fixture characters
+outside its repertoire. Hiewbie adds J and R for checked value and source
+navigation. [Paired Windows list evidence](../evidence/hiew-8.63-windows-pe-resource-strings.json).
 [#164](https://github.com/stokaro/hiewbie/issues/164).
 
 The bundled H21 DOS header Help identifies F2 GoOvr, F4 Image, F5 Entry,

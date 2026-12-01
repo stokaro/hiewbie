@@ -1125,7 +1125,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.render_analysis_functions(frame, area, dialog.page)
+            && self.render_analysis_functions(frame, area, dialog)
         {
             return;
         }

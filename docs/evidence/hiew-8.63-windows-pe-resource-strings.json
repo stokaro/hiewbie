@@ -1,0 +1,58 @@
+{
+  "scenario": "H21, Alt+F6 PE string-table resources",
+  "fixture": {
+    "source": "tests/fixtures/pe_directories.rs",
+    "generator": "string_table_sample(0x14c)",
+    "description": "Original synthetic PE32 with RT_STRING blocks 1 and 2, language IDs 0409 and 0411, empty slots, Latin text, Japanese text, and a supplementary character."
+  },
+  "environment": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "candidate": "x86_64-pc-windows-gnu with Rust 1.90.0",
+    "host": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "input": "Windows console key records, including the Alt flag on F6",
+    "coordinate_origin": "Zero-based column and row"
+  },
+  "keys": ["Enter", "F8", "Alt+F6", "Down", "Enter", "Esc", "Esc"],
+  "list_comparisons": [
+    {
+      "columns": 80,
+      "rows": 25,
+      "panel": { "column": 4, "row": 2, "width": 72, "height": 21 },
+      "border_corners": [[6, 3], [73, 21]],
+      "close_marker": [73, 2],
+      "value_start": [19, 4],
+      "compared_frames": ["Alt+F6", "Down", "Enter"],
+      "glyph_differences_in_panel": 0,
+      "foreground_or_background_differences_in_panel": 0
+    },
+    {
+      "columns": 100,
+      "rows": 35,
+      "panel": { "column": 4, "row": 2, "width": 92, "height": 31 },
+      "border_corners": [[6, 3], [93, 31]],
+      "close_marker": [93, 2],
+      "value_start": [19, 4],
+      "compared_frames": ["Alt+F6", "Down", "Enter"],
+      "glyph_differences_in_panel": 0,
+      "foreground_or_background_differences_in_panel": 0
+    }
+  ],
+  "observed_behavior": [
+    "The first nonempty value is selected. Down selects the second. Enter leaves the selection and panel in place.",
+    "Esc returns to the PE header and a second Esc returns to Hex.",
+    "IDs are decimal, languages are four-digit hexadecimal, and the six nonempty fixture strings are listed in resource traversal order.",
+    "On the observed Windows console, glyphs outside the Western repertoire appear as one question mark per UTF-16 code unit.",
+    "F9 opens a separate Enter filter field in the reference. A lowercase b filter returned no rows for the fixture's Beta value."
+  ],
+  "comparison_limits": [
+    "The comparison covers panel cells and palette colors, with the reference's default black background normalized to explicit black.",
+    "The first Alt+F6 frame in the reference omits the Filter label. Hiewbie shows the label on opening.",
+    "At 100 columns, hiewbie distributes function-key slots across the full width. The reference leaves a patterned remainder.",
+    "Background Hex and PE summary cells, native font rasterization, wider locale variants, and paired filter-field geometry are outside this panel comparison."
+  ],
+  "candidate_navigation_regressions": [
+    "J reaches the first checked UTF-16LE value byte and R reaches the source length word.",
+    "Invalid or stale selections preserve the document, cursor, and current generation.",
+    "T and headless structures provide decoded Unicode and exact raw record spans. F12 retains the checked raw resource block."
+  ]
+}

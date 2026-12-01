@@ -1,3 +1,4 @@
+use super::pe_checksum_fixture as pe;
 use super::*;
 use hiewbie_core::formats::{StructureKind, StructureStatus};
 
@@ -424,4 +425,90 @@ fn pe_f11_uses_only_the_first_stored_tls_callback() {
         assert_eq!(bytes(&mut ui), original);
         assert!(!ui.editor.document().is_dirty());
     }
+}
+
+fn open_pe_resource_strings(ui: &mut Ui<MemorySource>) {
+    key(ui, KeyCode::F(8));
+    ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
+}
+
+#[test]
+fn pe_resource_strings_match_list_geometry_and_keep_enter_and_escape_contextual() {
+    let image = pe::string_table_sample(0x14c);
+    let mut ui = ui(&image);
+    open_pe_resource_strings(&mut ui);
+
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        assert_eq!(cells[(6, 3)].symbol(), "╔");
+        assert_eq!(cells[(width - 7, height - 4)].symbol(), "╝");
+        assert_eq!(cells[(width - 7, 2)].symbol(), "[");
+        assert_eq!(cells[(19, 4)].symbol(), "A");
+        assert_eq!(cells[(19, 4)].fg, Color::White);
+        assert_eq!(cells[(19, 4)].bg, Color::Black);
+        assert_eq!(cells[(19, 5)].symbol(), "C");
+        assert_eq!(cells[(19, 5)].fg, Color::Blue);
+        assert_eq!(cells[(19, 5)].bg, Color::Cyan);
+        let row_text = |y| {
+            (0..width)
+                .map(|x| cells[(x, y)].symbol())
+                .collect::<String>()
+        };
+        assert!(!row_text(10).contains("0409"));
+        assert!(row_text(7).contains("0411 ???"));
+        assert!(row_text(9).contains("rocket ??"));
+        assert!(row_text(height - 1).contains("9Filter"));
+    }
+
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("ID Lang"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Count of sections"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    open_pe_resource_strings(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char('j'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x50e));
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn pe_resource_filter_and_stale_or_invalid_rows_preserve_editor_state() {
+    let mut image = pe::string_table_sample(0x14c);
+    pe::word(&mut image, 0x502, 0xd800);
+    let mut ui = ui(&image);
+    open_pe_resource_strings(&mut ui);
+    key(&mut ui, KeyCode::Char('j'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.message.contains("no file-backed target"));
+
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, "Beta");
+    key(&mut ui, KeyCode::Enter);
+    let frame = screen(&mut ui, 100, 35);
+    assert!(frame.contains("0 0411 Beta"));
+    assert!(!frame.contains("Café"));
+
+    let edit = FileOffset::new(0x500);
+    ui.editor.document_mut().overwrite(edit, &[0]).unwrap();
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::Char('j'));
+    assert!(ui.message.contains("stale"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert!(ui.dialog.is_some());
+
+    key(&mut ui, KeyCode::Esc);
+    ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, "Beta");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x540));
 }
