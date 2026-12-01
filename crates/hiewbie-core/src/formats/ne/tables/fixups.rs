@@ -18,13 +18,13 @@ pub(super) fn inspect(
     image: &mut Executable,
     entries: &Entries,
     modules: &[String],
-    segment_flags: &[u16],
     import_names: Option<Table>,
     nonresident_names: Option<Table>,
 ) -> Result<(), FormatError> {
-    if segment_flags
+    if image
+        .ne_segments()
         .iter()
-        .all(|flags| flags & SEGMENT_RELOCATIONS == 0)
+        .all(|segment| segment.flags & SEGMENT_RELOCATIONS == 0)
     {
         return Ok(());
     }
@@ -56,8 +56,8 @@ pub(super) fn inspect(
         steps: 0,
     };
     let mut invalid = None;
-    for (index, &flags) in segment_flags.iter().enumerate() {
-        if flags & SEGMENT_RELOCATIONS == 0 {
+    for index in 0..image.ne_segments().len() {
+        if image.ne_segments()[index].flags & SEGMENT_RELOCATIONS == 0 {
             continue;
         }
         let region = &image.regions[index];

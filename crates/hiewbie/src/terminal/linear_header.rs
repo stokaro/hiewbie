@@ -10,6 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
+    render_header_columns,
 };
 
 const WIDTH: u16 = 76;
@@ -140,49 +141,10 @@ pub(super) fn render(
             ("Debug length", hex("DebugSize")),
         ],
     ];
-    if body.width >= 70 {
-        for (row, [(left, lhs), (right, rhs)]) in
-            rows.into_iter().take(usize::from(body.height)).enumerate()
-        {
-            let y = body.y + row as u16;
-            column(frame, Rect::new(body.x + 1, y, 32, 1), left, &lhs);
-            frame.render_widget(
-                Paragraph::new("│").style(PANEL),
-                Rect::new(body.x + 34, y, 1, 1),
-            );
-            column(frame, Rect::new(body.x + 36, y, 33, 1), right, &rhs);
-        }
-    } else {
-        for (row, (label, value)) in rows
-            .into_iter()
-            .flatten()
-            .take(usize::from(body.height))
-            .enumerate()
-        {
-            column(
-                frame,
-                Rect::new(body.x, body.y + row as u16, body.width, 1),
-                label,
-                &value,
-            );
-        }
-    }
+    render_header_columns(frame, body, rows);
     if let Some(selected) = selected {
         render_objects(frame, area, body, image, selected, cursor);
     }
-}
-
-fn column(frame: &mut Frame<'_>, area: Rect, label: &str, value: &str) {
-    let value_width = (value.len() as u16).min(area.width);
-    let label_width = area.width.saturating_sub(value_width + 1);
-    frame.render_widget(
-        Paragraph::new(label).style(PANEL),
-        Rect::new(area.x, area.y, label_width, 1),
-    );
-    frame.render_widget(
-        Paragraph::new(value).right_aligned().style(PANEL),
-        Rect::new(area.right() - value_width, area.y, value_width, 1),
-    );
 }
 
 fn render_objects(

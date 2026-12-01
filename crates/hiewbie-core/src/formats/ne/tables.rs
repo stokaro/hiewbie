@@ -96,7 +96,6 @@ pub(super) fn inspect(
     header: &[u8],
     base: u64,
     metadata_end: u64,
-    segment_flags: &[u16],
 ) -> Result<(), FormatError> {
     let target_os = header[0x36];
     if !matches!(target_os, 1 | 2) {
@@ -200,7 +199,6 @@ pub(super) fn inspect(
         image,
         &entries,
         &modules,
-        segment_flags,
         layout.table(reader, IMPORT).ok(),
         nonresident_names,
     );

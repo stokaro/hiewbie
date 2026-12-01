@@ -10,7 +10,7 @@ use crate::{ByteSource, Document, Error, FileOffset};
 
 pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader};
-pub use ne::{NeAddress, NeHeader};
+pub use ne::{NeAddress, NeHeader, NeSegment};
 pub use netware::NetWareHeader;
 pub(crate) use pe::Directory as PeDirectory;
 
@@ -382,6 +382,7 @@ pub struct Executable {
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
     pub ne: Option<NeHeader>,
+    ne_segments: Vec<NeSegment>,
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
     pub slice: FileRange,
@@ -453,6 +454,7 @@ impl Executable {
             entry_mode: None,
             dos: None,
             ne: None,
+            ne_segments: Vec::new(),
             netware: None,
             linear_objects: Vec::new(),
             slice,
@@ -474,6 +476,11 @@ impl Executable {
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// On-disk descriptors in the same order as the checked NE regions.
+    pub fn ne_segments(&self) -> &[NeSegment] {
+        &self.ne_segments
     }
 
     /// Object-table order in a checked LE or LX image.

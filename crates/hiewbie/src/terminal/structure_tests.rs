@@ -424,7 +424,7 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 100, 28);
     for expected in [
-        "NE header",
+        "Count of file segments",
         "0001:0004",
         "0003:0028",
         "4GoHdr",
@@ -441,7 +441,7 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 100, 28).contains("Go to the raw segment table bytes"));
-    for _ in 0..3 {
+    for _ in 0..9 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
@@ -449,13 +449,12 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     assert!(ui.dialog.is_none());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    assert!(screen(&mut ui, 100, 28).contains("Segment 1"));
+    assert!(screen(&mut ui, 100, 28).contains("1/0001 CODE"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.message.contains("no file-backed target"));
@@ -798,7 +797,9 @@ fn ne_segment_shortcut_and_all_loader_records_keep_distinct_selection() {
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    assert!(screen(&mut ui, 110, 30).contains("4 records"));
+    let segments = screen(&mut ui, 110, 30);
+    assert!(segments.contains("4/0004 DATA"));
+    assert!(!segments.contains("Entry #4"));
     key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), (ne::SEGMENTS + 24) as u64);
@@ -866,4 +867,70 @@ fn ne_fixup_navigation_separates_local_targets_from_external_source_sites() {
         assert_eq!(ui.editor.cursor().get(), expected as u64);
     }
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for os in [1, 2] {
+            let mut original = ne::ne();
+            original[ne::HEADER + 0x36] = os;
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            let x = (width - 72) / 2;
+            let y = (height - 15) / 2;
+            key(&mut ui, KeyCode::F(8));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x, y)].symbol(), "╔");
+            assert_eq!(cells[(x + 71, y + 14)].symbol(), "╝");
+            assert_eq!(cells[(x, y)].bg, Color::Gray);
+            assert_eq!(cells[(x + 35, y + 1)].symbol(), "│");
+            let summary = screen(&mut ui, width, height);
+            for field in [
+                "1Help",
+                "4GoHdr",
+                "6SegTbl",
+                "7ModRef",
+                "9Export",
+                "0040/000000C0",
+            ] {
+                assert!(summary.contains(field), "{field}\n{summary}");
+            }
+            assert!(summary.contains(if os == 1 {
+                "(0001)       OS/2"
+            } else {
+                "(0002)    Windows"
+            }));
+
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x + 2, y + 3)].symbol(), "╔");
+            assert_eq!(cells[(x + 69, y + 15)].symbol(), "╝");
+            assert_eq!(cells[(x + 2, y + 3)].bg, Color::Cyan);
+            assert_eq!(cells[(x + 4, y + 4)].bg, Color::Black);
+            assert_eq!(cells[(x + 4, y + 4)].fg, Color::White);
+            let segments = screen(&mut ui, width, height);
+            assert!(segments.contains("1/0001 CODE 00000200-00000220 0020 0020 0020"));
+            assert!(segments.contains("3/0003 DATA 00000000-00000000 0000 0000 0040"));
+            assert!(segments.contains("4/0004 DATA 00000320-00000330 0032 0010 0020"));
+            assert!(segments.contains("Offset out"));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert_eq!(terminal.backend().buffer()[(x + 4, y + 5)].bg, Color::Black);
+            assert!(!screen(&mut ui, width, height).contains("Offset out"));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
 }

@@ -48,6 +48,23 @@ fn header_and_segment_records_link_exact_backing_bytes() {
         assert_eq!(field.value, u64::from_le_bytes(word), "{}", field.name);
     }
     assert_eq!(image.records.len(), 4);
+    assert_eq!(image.ne_segments().len(), 4);
+    for (index, segment) in image.ne_segments().iter().enumerate() {
+        let source = SEGMENTS + index * 8;
+        let fields = [
+            segment.sector,
+            segment.image_len,
+            segment.flags,
+            segment.minimum_allocation,
+        ];
+        for (field, value) in fields.into_iter().enumerate() {
+            assert_eq!(
+                value.to_le_bytes(),
+                bytes[source + field * 2..source + field * 2 + 2]
+            );
+        }
+        assert_eq!(image.regions[index].header, range(source, 8));
+    }
     for (index, record) in image.records.iter().enumerate() {
         assert_eq!(record.kind, StructureKind::Segment);
         assert_eq!(record.record, range(SEGMENTS + index * 8, 8));

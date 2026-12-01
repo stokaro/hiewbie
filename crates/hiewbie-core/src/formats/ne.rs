@@ -56,6 +56,24 @@ pub struct NeHeader {
     pub stack: Option<NeAddress>,
 }
 
+/// Encoded words in a segment descriptor. The corresponding region describes
+/// the validated physical backing and virtual allocation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NeSegment {
+    pub sector: u16,
+    pub image_len: u16,
+    pub flags: u16,
+    pub minimum_allocation: u16,
+}
+
+impl NeSegment {
+    /// Size encoded by the length word, before checking physical backing.
+    #[must_use]
+    pub fn declared_len(self) -> u64 {
+        segment_len(self.image_len)
+    }
+}
+
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,
@@ -161,17 +179,17 @@ pub(super) fn parse<S: ByteSource>(
     }
 
     let metadata_end = segment_table.map_or(offset + HEADER_SIZE as u64, |range| table + range.len);
-    let mut segment_flags = Vec::with_capacity(count);
+    result.ne_segments.reserve_exact(count);
     for index in 0..count {
         let at = table + (index * SEGMENT_SIZE) as u64;
-        segment_flags.push(parse_segment(
+        parse_segment(
             reader,
             &mut result,
             at,
             index as u16 + 1,
             shift,
             metadata_end,
-        )?);
+        )?;
     }
     let mut ranges = result
         .regions
@@ -185,14 +203,7 @@ pub(super) fn parse<S: ByteSource>(
             return Err(reader.invalid("NE file-backed segments overlap", pair[1].offset.get()));
         }
     }
-    tables::inspect(
-        reader,
-        &mut result,
-        &bytes,
-        offset,
-        metadata_end,
-        &segment_flags,
-    )?;
+    tables::inspect(reader, &mut result, &bytes, offset, metadata_end)?;
     Ok(result)
 }
 
@@ -203,12 +214,17 @@ fn parse_segment<S: ByteSource>(
     ordinal: u16,
     shift: u16,
     metadata_end: u64,
-) -> Result<u16, FormatError> {
+) -> Result<(), FormatError> {
     let bytes = reader.read::<SEGMENT_SIZE>(at)?;
-    let sector = u16_at(&bytes, 0, Endian::Little);
-    let stored = segment_len(u16_at(&bytes, 2, Endian::Little));
-    let flags = u16_at(&bytes, 4, Endian::Little);
-    let allocation = segment_len(u16_at(&bytes, 6, Endian::Little));
+    let segment = NeSegment {
+        sector: u16_at(&bytes, 0, Endian::Little),
+        image_len: u16_at(&bytes, 2, Endian::Little),
+        flags: u16_at(&bytes, 4, Endian::Little),
+        minimum_allocation: u16_at(&bytes, 6, Endian::Little),
+    };
+    let NeSegment { sector, flags, .. } = segment;
+    let stored = segment.declared_len();
+    let allocation = segment_len(segment.minimum_allocation);
     let executable = flags & SEGMENT_DATA == 0;
     let restricted = flags & SEGMENT_READ_ONLY != 0;
     let iterated = sector != 0 && flags & SEGMENT_ITERATED != 0;
@@ -258,7 +274,8 @@ fn parse_segment<S: ByteSource>(
             if executable { "code" } else { "data" },
         ),
     })?;
-    Ok(flags)
+    result.ne_segments.push(segment);
+    Ok(())
 }
 
 fn address(segment: u16, offset: u16) -> Option<NeAddress> {

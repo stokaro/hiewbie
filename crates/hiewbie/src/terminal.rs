@@ -27,6 +27,7 @@ mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
+mod ne_header;
 mod patches;
 mod pe_checksum;
 mod pe_header;
