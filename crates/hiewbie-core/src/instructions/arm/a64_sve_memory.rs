@@ -1,13 +1,17 @@
 //! Contiguous and replicated scalable-vector memory instructions.
 //! Encodings and operand semantics are from Arm DDI 0602 (2025-03).
 
+mod gather;
+
 use std::fmt::Write as _;
 
 const LANES: [char; 4] = ['b', 'h', 's', 'd'];
 const MEMORY_WIDTHS: [char; 4] = ['b', 'h', 'w', 'd'];
 
 pub(super) fn decode(word: u32) -> Option<String> {
-    contiguous_transfer(word).or_else(|| replicate_load(word))
+    contiguous_transfer(word)
+        .or_else(|| replicate_load(word))
+        .or_else(|| gather::decode(word))
 }
 
 fn contiguous_transfer(word: u32) -> Option<String> {
@@ -151,7 +155,7 @@ fn vector_list(first: u32, count: usize, lane: char) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::decode;
+    use super::{contiguous_transfer, gather, replicate_load};
 
     #[test]
     fn gather_and_vector_base_scatter_do_not_alias_scalar_transfers() {
@@ -160,7 +164,20 @@ mod tests {
             0x8440_0000, // LD1SB gathering via vector index
             0xe400_2000, // STNT1B with vector base
         ] {
-            assert_eq!(decode(word), None, "{word:08X}");
+            assert_eq!(contiguous_transfer(word), None, "{word:08X}");
+            assert_eq!(replicate_load(word), None, "{word:08X}");
+        }
+    }
+
+    #[test]
+    fn prefetch_and_sve2_non_temporal_forms_do_not_alias_gather_scatter() {
+        for word in [
+            0x8420_0000, // PRFB with packed vector index
+            0x8460_4000, // PRFW with signed packed vector index
+            0xc460_c000, // PRFW with 64-bit vector index
+            0xe400_2000, // STNT1B with vector base
+        ] {
+            assert_eq!(gather::decode(word), None, "{word:08X}");
         }
     }
 }

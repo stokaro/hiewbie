@@ -44,7 +44,7 @@ and architecture-revision filtering remain separate work.
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
 | Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication | Gather/scatter, indexed fused operations, and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads and scatter stores | Gather prefetch, indexed fused operations, and other forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
 | SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
@@ -100,6 +100,25 @@ The corpus covers wrapped and unwrapped lists, immediate endpoints, SP and
 high registers, and reserved scalar-index and block-size fields. A sweep
 of 6,144 selector combinations across the contiguous and replicate groups
 matched all 4,894 in-scope instructions against LLVM 23.1.6.
+
+## SVE1 gather and scatter memory
+
+`LD1`, `LDFF1`, and `ST1` use a scalar base or SP plus a vector index,
+or a vector base plus an unsigned displacement. The scalar-base forms
+accept `UXTW` and `SXTW` for packed or unpacked 32-bit indices and accept
+64-bit indices in doubleword lanes. Index and immediate scales follow the
+memory element width. The loads include sign-extension to wider lanes
+and zero inactive lanes. These addresses depend on runtime registers.
+[Arm gather loads and scatter stores](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/SVE%20programmers%20guide/102476_0001_00_en_introduction-to-sve.pdf#page=16)
+
+The [gather and scatter fixture](../tests/fixtures/aarch64-sve-gather-scatter.tsv)
+has 170 assembled forms and eight reserved words. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve -show-encoding`.
+A comparison against LLVM objdump 23.1.6 matched all 996 in-scope words
+in a sweep of 2,304 words across the gather and scatter opcode spaces.
+The sweep varied memory size, addressing selectors, and six sets of
+register operands. Gather prefetch and SVE2 non-temporal transfers
+remain outside this coverage.
 
 ## Reproduce the corpus
 

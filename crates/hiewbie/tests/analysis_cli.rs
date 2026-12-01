@@ -390,7 +390,7 @@ fn arm64_big_endian_elf_disassembly_uses_little_endian_code_and_checked_addresse
 
 #[test]
 fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
-    // LLVM MC 23.1.6. SVE, SVE2, contiguous memory, and replication.
+    // LLVM MC 23.1.6. SVE, SVE2, and scalable-vector memory.
     let code = [
         0x2598_e3e0_u32,
         0x0421_3840,
@@ -398,6 +398,8 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
         0xe57e_43ff,
         0xa5e7_f7fe,
         0xa488_3fff,
+        0xc560_a3c0,
+        0xe57f_a3e0,
     ]
     .into_iter()
     .flat_map(u32::to_le_bytes)
@@ -433,6 +435,8 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
             "FF437EE5  st1w { z31.d }, p0, [sp, x30, lsl #2]",
             "FEF7E7A5  ld4d { z30.d, z31.d, z0.d, z1.d }, p5/z, [sp, #28, mul vl]",
             "FF3F88A4  ld1rqh { z31.h }, p7/z, [sp, #-128]",
+            "C0A360C5  ldff1sw { z0.d }, p0/z, [x30, z0.d, lsl #2]",
+            "E0A37FE5  st1w { z0.s }, p0, [z31.s, #124]",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }
