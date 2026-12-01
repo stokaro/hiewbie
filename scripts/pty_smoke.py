@@ -827,7 +827,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     directory.mkdir()
     raw = directory / "initial.bin"
     program = directory / "entry.exe"
-    raw_data, program_data = b"A" * 32 + b"B", pe_fixture_bytes()
+    raw_data, program_data = b"A" * 20 + b"\r\n" + b"A" * 12 + b"B", pe_fixture_bytes()
     raw.write_bytes(raw_data)
     program.write_bytes(program_data)
     for path, option, expected in (
@@ -871,7 +871,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
 
     with PtySession(binary, raw, "Text at EOF for each argument", read_only=True, record=record,
                     editor_options=("/Ot=END",), additional_files=(newer.name,)) as session:
-        session.send(F5 + b"10\r", "Save a different position in the first file")
+        session.send(DOWN, "Save the second Text row as the first file's position")
         session.send(b"\x1b[24;5~", "Open the next argument at its own EOF", expect_output=b"second.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
@@ -886,7 +886,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000010" not in session.output[before:]:
+        if b"00000016" not in session.output[before:] or b"Wrap" not in session.output[before:]:
             session.fail("the first argument did not recover its saved position")
         session.send(ESC, "Exit the argument session", expect_exit=True)
         session.finish()
@@ -1858,25 +1858,25 @@ def held_shift_search(binary: Path, directory: Path, *, record: bool = False) ->
 def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "direction-other.bin"
-    original = b"aaabaaa"
+    original = b"aaaabaaa"
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "reverse a pattern search after finding a different byte", record=record) as session:
         session.send(F7 + b"6161\r", "Find the first occurrence of 61 61")
-        session.send(SHIFT_F7, "Find the overlapping occurrence")
+        session.send(SHIFT_F7, "Skip the overlapping occurrence and find the match at offset 2")
         session.send(b"\x1b[18;5~", "Ctrl+F7 finds a different byte")
         redraw = len(session.output)
         session.resize(WIDTH + 1, HEIGHT)
-        if b"00000003" not in session.output[redraw:]:
-            session.fail("Ctrl+F7 did not land on the first different byte at offset 3")
+        if b"00000004" not in session.output[redraw:]:
+            session.fail("Ctrl+F7 did not land on the first different byte at offset 4")
         session.send(BACKSPACE, "Return to the pattern hit")
         session.send(b"\x1b[18;3~", "Alt+F7 reverses the saved search", expect_output="↑".encode())
-        session.send(SHIFT_F7, "Repeat toward the start of the file")
+        session.send(SHIFT_F7, "Find the overlapping occurrence at offset 1 in reverse")
         session.send(F3 + b"77", "Stage a marker at the reversed match")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(F9, "Save only that marker", commit_path=path)
-        session.expect_file(b"w" + original[1:])
-        session.send(ESC, "Exit", expect_exit=True)
+        session.expect_file(original[:1] + b"w" + original[2:])
+        session.send(F10, "Exit after saving", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
 
@@ -2814,7 +2814,9 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                     if len(session.output) != before:
                         session.fail("Backspace at offset zero changed the preview or caret")
                 before = len(session.output)
-                session.send(F9, "Save without typing the other digit", commit_path=path)
+                session.send(
+                    F9, "Save without typing the other digit", commit_path=path, expect_output=b"Quit",
+                )
                 saved = session.output[before:]
                 if any(marker in saved for marker in (
                     b"Checking the save path", b"recovery checkpoint", b"Finishing file replacement",
@@ -3664,7 +3666,9 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         if reproduced.read_bytes() != b"ABXYZD":
             session.fail("structural patch does not reproduce the intended source-coordinate edits")
         session.send(ESC, "Close patch review")
-        session.send(F9, "Save only after both independent exports", commit_path=path)
+        session.send(
+            F9, "Save only after both independent exports", commit_path=path, expect_output=b"PutBlk",
+        )
         session.expect_file(b"ABXYZD")
         session.send(ESC, "Exit the saved file", expect_exit=True)
         session.finish()

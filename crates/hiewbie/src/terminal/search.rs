@@ -349,7 +349,8 @@ impl SearchDialog {
                 (*comparison == SearchCase::AsciiInsensitive).then(|| table.search_case()),
             )
             .map_err(|error| error.to_string())?,
-        };
+        }
+        .with_non_overlapping_forward_repeat();
         request.direction = self.direction;
         if let Some(scope) = scope {
             request.scope = Some(scope.offset..scope.end().map_err(|error| error.to_string())?);

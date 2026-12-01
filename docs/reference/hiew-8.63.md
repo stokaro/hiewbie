@@ -224,10 +224,22 @@ while the title still indicated Block. Hiewbie keeps the captured block
 scope in both directions as required by
 [#50](https://github.com/stokaro/hiewbie/issues/50).
 
+In `AAAABAAACCCAAA`, a registered Hex search for `41 41` found `00`, `02`,
+`05`, and `0B` going forward. A registered Text search for `AA` found the
+same offsets. Backward Hex search from the end found `0C`, `0B`, `06`,
+and `05`. Switching from backward to forward at `0B` exhausted the query.
+Hiewbie's terminal uses the same restart rule: forward repeat starts after
+the full match, and backward repeat starts one byte before the match's first
+byte. With a block from `01` through `03`, registered forward Hex search
+found only `01`. On a forward miss, HIEW briefly displayed the file's last
+byte or the marked endpoint behind the alert, then restored the last result
+on dismissal. Hiewbie keeps the last view in place during the alert.
 
 Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
 moved from `03` to `04`, after which the saved `41` pattern still repeated to
-`06`. F4 switched to Block before any mark existed and confirmation produced
+`06`. With `05` through `07` marked, registered Other could cross the mark
+in either direction. Hiewbie keeps Other inside the mark. F4 switched to
+Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
 and continuation active. HIEW reopened Search with the last completed query
 and its active field. A completed miss also prefilled the next prompt. The

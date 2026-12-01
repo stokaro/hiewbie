@@ -1096,10 +1096,10 @@ scope. A scoped query requires the same marked block. An XLT character
 query requires the same translation table and console page.
 F2 switches the draft's direction. Alt+F7 switches direction in view mode and
 updates the arrow in the title. The next prompt inherits that direction.
-With a saved pattern, repeat moves one byte beyond its last hit in the new
-direction. If the pattern had no hit, reversing an exhausted search starts
-from the current cursor. F5 in the dialog jumps to the most recent accepted
-hit in the current document generation. F1 describes the active bindings.
+With a saved pattern, repeat applies the new direction to the last hit. If
+the pattern had no hit, reversing an exhausted search starts from the current
+cursor. F5 in the dialog jumps to the most recent accepted hit in the current
+document generation. F1 describes the active bindings.
 
 Ctrl+F7 (Other) searches for the first byte different from the byte under the
 cursor, following the current direction. A completed block restricts the scan
@@ -1108,8 +1108,9 @@ return. It preserves the saved pattern and where that pattern would repeat.
 A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
-resume one byte beyond the last pattern hit in the current scan direction, allowing
-overlapping matches. Cursor movement and F5 Goto preserve that point.
+resume after the full match when searching forward in the terminal. Backward
+repeat starts one byte before the start of the last hit and can find overlapping
+matches. Cursor movement and F5 Goto preserve that point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
 the saved direction and scope. Cancellation preserves the previous completed
 query and resume point. Searches stop at the

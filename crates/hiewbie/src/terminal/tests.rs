@@ -2242,6 +2242,52 @@ fn shift_f7_repeats_search_only_from_view_without_modifier_collisions() {
 }
 
 #[test]
+fn native_search_skips_forward_overlaps_and_keeps_backward_overlaps() {
+    let fixture = b"AAAABAAACCCAAA";
+    for (mode, pattern) in [
+        (ViewMode::Hex, "4141"),
+        (ViewMode::Hex, "41?1"),
+        (ViewMode::Text, "AA"),
+    ] {
+        let mut ui = ui(fixture);
+        ui.dispatch(Command::SetMode(mode));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, pattern);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+
+        let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+        let reverse = KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT);
+        for offset in [2, 5, 11] {
+            ui.key(repeat);
+            ui.advance_search();
+            assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(offset)));
+        }
+        ui.key(repeat);
+        ui.advance_search();
+        assert!(matches!(
+            ui.dialog,
+            Some(Dialog::SearchNotice("Target not found"))
+        ));
+        key(&mut ui, KeyCode::Esc);
+
+        ui.key(reverse);
+        for offset in [6, 5, 2, 1, 0] {
+            ui.key(repeat);
+            ui.advance_search();
+            assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(offset)));
+        }
+        ui.key(reverse);
+        ui.key(repeat);
+        ui.advance_search();
+        assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(2)));
+        assert_eq!(bytes(&mut ui), fixture);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() {
     let mut ui = ui(b"aaabaaa");
     let direct = KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT);

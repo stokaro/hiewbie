@@ -28,14 +28,6 @@ impl SearchDirection {
             Self::Backward => Self::Forward,
         }
     }
-
-    fn after(self, offset: FileOffset) -> Option<FileOffset> {
-        match self {
-            Self::Forward => offset.get().checked_add(1),
-            Self::Backward => offset.get().checked_sub(1),
-        }
-        .map(FileOffset::new)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -133,6 +125,7 @@ impl SearchFold {
 pub struct SearchRequest {
     pattern: SearchPattern,
     fold: SearchFold,
+    non_overlapping_forward_repeat: bool,
     pub direction: SearchDirection,
     /// Half-open file byte range. A match must fit entirely inside it.
     pub scope: Option<Range<FileOffset>>,
@@ -204,6 +197,25 @@ impl SearchRequest {
         Self::with_hex(pattern, SearchFold::Exact)
     }
 
+    /// Resume a forward repeat after the entire match. Backward repeat still
+    /// starts one byte before the previous match's first byte.
+    #[must_use]
+    pub fn with_non_overlapping_forward_repeat(mut self) -> Self {
+        self.non_overlapping_forward_repeat = true;
+        self
+    }
+
+    fn repeat_after(&self, hit: FileOffset) -> Option<FileOffset> {
+        match self.direction {
+            SearchDirection::Forward if self.non_overlapping_forward_repeat => {
+                hit.get().checked_add(self.pattern.width() as u64)
+            }
+            SearchDirection::Forward => hit.get().checked_add(1),
+            SearchDirection::Backward => hit.get().checked_sub(1),
+        }
+        .map(FileOffset::new)
+    }
+
     fn with_hex(pattern: &HexSearchPattern, fold: SearchFold) -> Self {
         let pattern = pattern.exact_bytes().map_or_else(
             || SearchPattern::Masked(pattern.clone()),
@@ -234,6 +246,7 @@ impl SearchRequest {
         Self {
             pattern,
             fold,
+            non_overlapping_forward_repeat: false,
             direction: SearchDirection::Forward,
             scope: None,
             even: false,
@@ -590,7 +603,7 @@ impl SearchSession {
                         SearchDirection::Backward => len.saturating_sub(1),
                     }))
                 }
-                SearchResume::After(hit) => completed.request.direction.after(hit),
+                SearchResume::After(hit) => completed.request.repeat_after(hit),
                 SearchResume::Exhausted(_) => None,
             }
         } else {
