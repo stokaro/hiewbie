@@ -1354,6 +1354,14 @@ returns to the selected row. Use
 `--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
 command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
 
+For LE and LX, **F8** opens the format summary and **F6** opens the object
+table above it. Up and Down select an object. **Enter** follows its first
+checked stored page, **R** follows the exact object-table record, and **Esc**
+returns to the summary. Opening the table from a mapped byte selects its
+object. **F4 GoHdr** jumps to the linear header and **F5 Entry** follows a
+checked stored entry. **F7 Import** and **F9 Export** open the matching record
+lists. **H** shows numeric header fields and **T** shows all structure records.
+
 For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded
 offset and shows the raw payload separately. **R** follows the exact metadata record from the

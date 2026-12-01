@@ -1452,8 +1452,11 @@ at that address was `90` in the LE run and `C3` in the LX run. Hiewbie uses
 the checked page map and exposes the fixup records separately. In a third
 run with two Open Watcom-linked fixtures, F5 reached `00010000` in both
 formats without a persistent error dialog. Hiewbie's CLI showed the same
-entry bytes and agreed with `wdump` on both fixup records. Paired summary
-and object-table comparison remains open.
+entry bytes and agreed with `wdump` on both fixup records. The paired Windows
+console run at 80×25 and 100×35 matched 37,184 glyph and color cells across 28
+summary and object-table panel states. Escape restores the summary. Enter
+follows the selected object. Reopening from a mapped byte selects its object.
+The title address domain and wide function-key bar still differ.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

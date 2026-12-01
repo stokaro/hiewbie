@@ -78,6 +78,8 @@ pub(super) enum HelpTopic {
     LogicalSection,
     LogicalPage,
     DosHeader,
+    LinearHeader,
+    LinearObjects,
     NeHeader,
     NetwareHeader,
     Decoder,
@@ -133,6 +135,8 @@ impl HelpTopic {
             Self::LogicalSection => "[ELF logical section]",
             Self::LogicalPage => "[LX logical page]",
             Self::DosHeader => "[DOS header]",
+            Self::LinearHeader => "[HeaderLX]",
+            Self::LinearObjects => "[Linear objects]",
             Self::NeHeader => "[NE header]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
@@ -189,7 +193,10 @@ impl HelpTopic {
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection | Self::LogicalPage => [LOGICAL_SECTION, &[], &[]],
-            Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::DosHeader | Self::LinearHeader | Self::NeHeader | Self::NetwareHeader => {
+                [LEGACY_HEADER, &[], &[]]
+            }
+            Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
@@ -582,6 +589,16 @@ const PE_CHECKSUM: &[Entry] = &[
     ),
     key("Esc / Ctrl-C", "Cancel the checksum review"),
     Entry::Text("After staging, F9 saves the edit transaction."),
+];
+
+const LINEAR_OBJECTS: &[Entry] = &[
+    key("Up / Down", "Select a checked object"),
+    key(
+        "Enter",
+        "Follow the first stored page of the selected object",
+    ),
+    key("R", "Go to the exact object-table record"),
+    key("Esc", "Return to the linear header"),
 ];
 
 const LOGICAL_SECTION: &[Entry] = &[

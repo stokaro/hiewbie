@@ -115,5 +115,119 @@
       }
     ],
     "scope": "Original registered Windows entry behavior and independent CLI verification. These two generated images use ordinary stored pages. No paired panel-cell comparison or linker binary is included."
+  },
+  "paired_native_panels": {
+    "reference": "Registered HIEW 8.63",
+    "candidate": "hiewbie x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "host": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "fixture": "Both linked_fixups images above",
+    "console_measurement": "Windows console key records, VT glyph and foreground/background capture. Normalize the default black background and equivalent named palette values. Rectangles include the panel frame, fill, close label and text. Coordinates are zero-based.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F6",
+      "Esc",
+      "F6",
+      "Down",
+      "Enter",
+      "F8",
+      "F6"
+    ],
+    "measured_states": [
+      "Initial summary",
+      "Initial object table",
+      "Summary after Escape",
+      "Reopened object table",
+      "Second object selected with Down",
+      "Summary after Enter jump",
+      "Object table reopened from the mapped byte"
+    ],
+    "comparisons": [
+      {
+        "format": "LE",
+        "columns": 80,
+        "rows": 25,
+        "summary_rect": [
+          2,
+          3,
+          76,
+          20
+        ],
+        "object_rect": [
+          2,
+          7,
+          76,
+          16
+        ],
+        "panel_cells": 9424,
+        "candidate_enter_file_offset": "000011A8",
+        "reference_enter_linear_address": "00020000"
+      },
+      {
+        "format": "LX",
+        "columns": 80,
+        "rows": 25,
+        "summary_rect": [
+          2,
+          3,
+          76,
+          20
+        ],
+        "object_rect": [
+          4,
+          7,
+          72,
+          16
+        ],
+        "panel_cells": 9168,
+        "candidate_enter_file_offset": "000001B6",
+        "reference_enter_linear_address": "00020000"
+      },
+      {
+        "format": "LE",
+        "columns": 100,
+        "rows": 35,
+        "summary_rect": [
+          12,
+          8,
+          76,
+          20
+        ],
+        "object_rect": [
+          12,
+          12,
+          76,
+          16
+        ],
+        "panel_cells": 9424,
+        "candidate_enter_file_offset": "000011A8",
+        "reference_enter_linear_address": "00020000"
+      },
+      {
+        "format": "LX",
+        "columns": 100,
+        "rows": 35,
+        "summary_rect": [
+          12,
+          8,
+          76,
+          20
+        ],
+        "object_rect": [
+          14,
+          12,
+          72,
+          16
+        ],
+        "panel_cells": 9168,
+        "candidate_enter_file_offset": "000001B6",
+        "reference_enter_linear_address": "00020000"
+      }
+    ],
+    "panel_comparisons": 28,
+    "compared_panel_cells": 37184,
+    "panel_glyph_differences": 0,
+    "panel_foreground_or_background_differences": 0,
+    "scope": "Panel rectangles exclude the underlying file viewport, title, function-key bar, and the cast shadow outside each rectangle. At 80 columns the initial F8 and F6 function bar glyphs agreed. At 100 columns the candidate distributes slots across the width. The candidate displays file offsets in the linked-image title while HIEW displays a linear address at the mapped destination. Hardware fonts and actions outside the recorded sequence were not compared."
   }
 }

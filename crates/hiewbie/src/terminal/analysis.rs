@@ -20,7 +20,7 @@ use super::{
     KeyModifiers, PromptKind, Ui, UiAction, ViewMode, escaped_text, is_control_char,
 };
 use super::{
-    pe_header,
+    linear_header, pe_header,
     render::{PANEL, dialog_surface},
 };
 
@@ -44,6 +44,9 @@ pub(super) enum AnalysisPage {
     PeDirectories,
     PeResources,
     PeResourceStrings,
+    LinearObjects,
+    LinearImports,
+    LinearExports,
     Slices,
     Profiles,
     Symbols,
@@ -59,7 +62,13 @@ impl AnalysisPage {
     pub(super) fn is_structures(self) -> bool {
         matches!(
             self,
-            Self::Structures | Self::PeDirectories | Self::PeResources | Self::PeResourceStrings
+            Self::Structures
+                | Self::PeDirectories
+                | Self::PeResources
+                | Self::PeResourceStrings
+                | Self::LinearObjects
+                | Self::LinearImports
+                | Self::LinearExports
         )
     }
 
@@ -77,6 +86,11 @@ impl AnalysisPage {
                 Self::PeResourceStrings => {
                     matches!(row.kind, StructureKind::ResourceString { .. })
                         && !row.detail.is_empty()
+                }
+                Self::LinearObjects => row.kind == StructureKind::Segment,
+                Self::LinearImports => row.kind == StructureKind::Import,
+                Self::LinearExports => {
+                    matches!(row.kind, StructureKind::Name | StructureKind::EntryPoint)
                 }
                 _ => true,
             })
@@ -293,6 +307,40 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
     ]
 }
 
+fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] {
+    use AnalysisAction::Page;
+    use AnalysisPage::{LinearExports, LinearImports, LinearObjects};
+    [
+        ANALYSIS_HELP,
+        unavailable(2, "Flags", "The linear module flags dialog is unavailable"),
+        unavailable(3, "Edit", "Structured linear header editing is unavailable"),
+        header_jump(
+            4,
+            "GoHdr",
+            linear_header::signature_offset(image).map(Command::GotoFileTarget),
+            "Go to the LE or LX signature",
+            "Moved to the linear header bytes",
+            "No file-backed linear header",
+        ),
+        ENTRY,
+        Binding::new(6, "ObjTbl", Page(LinearObjects)).documented("Inspect checked objects"),
+        Binding::new(7, "Import", Page(LinearImports)).documented("Inspect import records"),
+        unavailable(
+            8,
+            "OldHdr",
+            "The DOS stub summary is unavailable from this panel",
+        ),
+        Binding::new(9, "Export", Page(LinearExports))
+            .documented("Inspect names and entry records"),
+        unavailable(10, "EntDDB", "The device descriptor entry is unavailable"),
+    ]
+}
+
+const LINEAR_OBJECT_BINDINGS: &[Binding<AnalysisAction>] = &[
+    ANALYSIS_HELP,
+    unavailable(3, "Edit", "Structured object editing is unavailable"),
+];
+
 fn pe_tls_callback(image: &Executable) -> Option<StructureRef> {
     let index = image
         .records
@@ -395,7 +443,10 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Structures
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
-            | AnalysisPage::PeResourceStrings => dialog.structure_rows(executable).count(),
+            | AnalysisPage::PeResourceStrings
+            | AnalysisPage::LinearObjects
+            | AnalysisPage::LinearImports
+            | AnalysisPage::LinearExports => dialog.structure_rows(executable).count(),
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
@@ -484,6 +535,21 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
         }
+        if linear_header::is_linear(image) {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &linear_summary_bindings(image),
+                    Bar::TwelveSlots,
+                    HelpTopic::LinearHeader,
+                )),
+                AnalysisPage::LinearObjects => Some(use_bindings(
+                    LINEAR_OBJECT_BINDINGS,
+                    Bar::TwelveSlots,
+                    HelpTopic::LinearObjects,
+                )),
+                _ => None,
+            };
+        }
         if page != AnalysisPage::Overview {
             return None;
         }
@@ -561,7 +627,16 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     None
                 };
-                dialog.selected = 0;
+                dialog.selected = if page == AnalysisPage::LinearObjects {
+                    self.editor
+                        .executable()
+                        .and_then(|image| {
+                            linear_header::current_object(image, self.editor.cursor())
+                        })
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
                 dialog.detail_scroll = 0;
                 if page == AnalysisPage::PeResourceStrings {
                     dialog.resource_filter.clear();
@@ -613,8 +688,20 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
+        let is_linear = self
+            .editor
+            .executable()
+            .is_some_and(linear_header::is_linear);
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles) {
+            if (is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
+                || (is_linear
+                    && matches!(
+                        dialog.page,
+                        AnalysisPage::LinearObjects
+                            | AnalysisPage::LinearImports
+                            | AnalysisPage::LinearExports
+                    ))
+            {
                 dialog.page = AnalysisPage::Overview;
                 dialog.selected = 0;
                 dialog.detail_scroll = 0;
@@ -665,14 +752,17 @@ impl<S: ByteSource> Ui<S> {
                 && self
                     .editor
                     .executable()
-                    .is_some_and(|image| image.dos.is_some())
+                    .is_some_and(|image| image.dos.is_some() || linear_header::is_linear(image))
             {
-                // In the DOS header, successful Hex jumps start the visible
-                // page at the target's aligned row, even if it was in view.
+                // For legacy header jumps, anchor Hex at the target row.
                 self.top = self.editor.cursor().get();
                 self.hex_unaligned = false;
                 self.show_hex_message = false;
             }
+            return;
+        }
+        if dialog.page == AnalysisPage::LinearObjects && matches!(key.code, KeyCode::F(_)) {
+            self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
         if dialog.page.is_structures()
@@ -790,6 +880,7 @@ impl<S: ByteSource> Ui<S> {
                 if (dos.is_some()
                     || ne.is_some()
                     || is_pe
+                    || is_linear
                     || self
                         .editor
                         .executable()
@@ -914,6 +1005,14 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoStructure(selection),
                             "Moved to the structure's checked target bytes",
                         );
+                        if close
+                            && dialog.page == AnalysisPage::LinearObjects
+                            && self.editor.mode() == ViewMode::Hex
+                        {
+                            self.top = self.editor.cursor().get();
+                            self.hex_unaligned = false;
+                            self.show_hex_message = false;
+                        }
                     }
                 }
                 AnalysisPage::Fields if count > 0 => {
@@ -986,6 +1085,18 @@ impl<S: ByteSource> Ui<S> {
                 _ => {}
             }
         }
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview | AnalysisPage::LinearObjects
+        ) && let Some(image) = self
+            .editor
+            .executable()
+            .filter(|image| linear_header::is_linear(image))
+        {
+            let selected = (dialog.page == AnalysisPage::LinearObjects).then_some(dialog.selected);
+            linear_header::render(frame, area, image, selected, self.editor.cursor());
+            return;
+        }
         if dialog.page.is_symbols() {
             self.render_symbol_dialog(frame, area, dialog);
             return;
@@ -1019,6 +1130,9 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
+            | AnalysisPage::LinearObjects
+            | AnalysisPage::LinearImports
+            | AnalysisPage::LinearExports
             | AnalysisPage::Symbols
             | AnalysisPage::Imports
             | AnalysisPage::Exports => unreachable!(),

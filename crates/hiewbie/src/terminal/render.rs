@@ -1551,6 +1551,25 @@ pub(super) fn file_prompt_surface(
     )
 }
 
+pub(super) fn nested_table_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> Rect {
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    draw_dialog_at(
+        frame,
+        available,
+        surface.intersection(available),
+        title,
+        HEADER,
+        DialogFrame::TwoTitles(footer),
+    )
+    .content
+}
+
 pub(super) fn byte_chart_surface<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1564,7 +1583,7 @@ pub(super) fn byte_chart_surface<'a>(
         21,
         title,
         PANEL,
-        DialogFrame::ByteChart(color_label),
+        DialogFrame::TwoTitles(color_label),
     )
 }
 
@@ -1601,7 +1620,7 @@ enum DialogFrame<'a> {
     WithoutClose,
     TintedShadow,
     TextTable,
-    ByteChart(Line<'a>),
+    TwoTitles(Line<'a>),
 }
 
 pub(super) fn centered_offset_menu(
@@ -1679,7 +1698,7 @@ fn draw_dialog_at<'a>(
         frame_style,
         DialogFrame::TintedShadow
             | DialogFrame::TextTable
-            | DialogFrame::ByteChart(_)
+            | DialogFrame::TwoTitles(_)
             | DialogFrame::FilePrompt
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
@@ -1755,7 +1774,7 @@ fn draw_dialog_at<'a>(
         .style(style);
     let border = match frame_style {
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
-        DialogFrame::ByteChart(bottom) => border.title(title).title_bottom(bottom),
+        DialogFrame::TwoTitles(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };
     let content = border.inner(inset);

@@ -324,7 +324,11 @@ target it describes. Malformed chains, unsupported source types, and exceeded
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
 
-Use F8 then T or `--structures` for the records. The preferred linear
+F8 opens the two-column summary. F6 opens the object table with page indices,
+sizes, bases, and flags. Enter follows the selected object's checked stored
+page. Esc returns to the summary. The [paired Windows capture](evidence/hiew-8.63-windows-linear-headers.json)
+records the summary and object frames at 80×25 and 100×35. Use F8 then T or `--structures` for all
+records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
 and `--disassemble --entry` follows a checked file-backed entry. For an LX
 page, **D** opens read-only EXEPACK:1 or EXEPACK:2 output. The view separates
@@ -336,7 +340,8 @@ and numeric header remain independently inspectable. Decode holds one page,
 validates token and output bounds, and invalidates previews after changes.
 
 LE packed variants retain their page-table records. Multi-page logical spans,
-chains stored in packed pages, and original dialog parity remain open under
+chains stored in packed pages, and the Flags, OldHdr, and EntDDB surfaces
+remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

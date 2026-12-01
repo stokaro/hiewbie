@@ -367,6 +367,8 @@ pub enum ImageSignature {
     },
 }
 
+pub use linear::LinearObject;
+
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Executable {
@@ -381,6 +383,7 @@ pub struct Executable {
     pub dos: Option<DosHeader>,
     pub ne: Option<NeHeader>,
     pub netware: Option<NetWareHeader>,
+    linear_objects: Vec<LinearObject>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -451,6 +454,7 @@ impl Executable {
             dos: None,
             ne: None,
             netware: None,
+            linear_objects: Vec::new(),
             slice,
             selected_slice: None,
             slices: Vec::new(),
@@ -470,6 +474,11 @@ impl Executable {
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// Object-table order in a checked LE or LX image.
+    pub fn linear_objects(&self) -> &[LinearObject] {
+        &self.linear_objects
     }
 
     pub fn compressed_sections(&self) -> &[compressed::CompressedSection] {

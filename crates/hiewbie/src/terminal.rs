@@ -22,6 +22,7 @@ mod integer_edit;
 mod key_hints;
 mod key_report;
 mod lifecycle;
+mod linear_header;
 mod logical_section;
 mod macros;
 mod mode_view;
