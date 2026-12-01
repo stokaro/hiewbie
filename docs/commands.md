@@ -1433,7 +1433,9 @@ still require runtime state.
 In x86 ELF images with loader metadata, the Decode label identifies the slot.
 Following the label checks the dynamic relocations on demand. A full-width
 relative relocation uses the explicit RELA addend or the value stored at a
-REL or RELR slot. Bindings and resolver slots require runtime loader state.
+REL or RELR slot. An ELF executable with fixed addresses can also follow
+a stored pointer after the loader tables establish that its slot has no
+applicable relocation. Bindings and resolver slots require runtime loader state.
 Incomplete, overlapping, and unsupported relocation metadata can prevent
 following a slot. The pointer remains separately available in Hex. These
 checks use the logical bytes and preferred virtual addresses.

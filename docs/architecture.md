@@ -424,9 +424,10 @@ and delay IAT extents on the first indirect follow. The parser scans only
 slot geometry for this action and reuses the bounded interval inventory
 for the current image interpretation. An x86 ELF indirect branch with PT_DYNAMIC
 inspects bounded loader relocations on follow, including
-writes that overlap only part of the slot. Only a proven full-width relative
-relocation supplies a preferred destination. Code rendering and Hex inspection
-of the slot leave that metadata work to the follow action. Frontends preserve the
+writes that overlap only part of the slot. A full-width relative relocation
+supplies a preferred destination. For a fixed-address executable, a slot with
+no applicable relocation can use its stored preferred address. Code rendering
+and Hex inspection of the slot leave that metadata work to the follow action. Frontends preserve the
 originating viewport on return from a data operand or a checked code destination.
 
 ## 6. Frontend behavior

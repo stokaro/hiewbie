@@ -212,6 +212,48 @@ fn x86_indirect_elf_branch_keeps_runtime_or_conflicting_slots_in_hex() {
 }
 
 #[test]
+fn x86_indirect_elf_exec_branch_follows_ordinary_slots_after_checking_relocations() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    for bits in [32, 64] {
+        let mut file = indirect_branch_fixture(bits);
+        file.half(16, 2); // ET_EXEC retains its linked preferred addresses.
+        file.relocate(REL, 0, 0, 0);
+        let source = FileOffset::new(TEXT as u64);
+        let target = FileOffset::new((TEXT + 8) as u64);
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(source)).unwrap();
+        assert_eq!(editor.code_rows(1).unwrap()[0].indirect_target, None);
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), source);
+
+        // A truncated relocation table cannot establish absence of loader writes.
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let stride = usize::from(bits / 8);
+        let size_tag = FileOffset::new((DYNAMIC + 35 * stride) as u64);
+        editor
+            .document_mut()
+            .overwrite(size_tag, &1_u64.to_le_bytes()[..stride])
+            .unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("truncated ELF dynamic relocation"),
+            "{error}"
+        );
+        assert_eq!(editor.cursor(), source);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
+    }
+}
+
+#[test]
 fn x86_indirect_elf_branch_reads_stored_rel_and_relr_addends() {
     use crate::{Command, Editor, FileOffset, ViewMode};
 

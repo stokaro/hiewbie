@@ -658,14 +658,20 @@ impl Analysis {
                     "ELF pointer relocation is checked on follow",
                 ));
             }
-            symbols::inspect_elf_branch_pointer(document, image, slot, width)
-                .map_err(|error| match error {
+            match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(
+                |error| match error {
                     formats::FormatError::Document(error) => error,
                     other => analysis_error(other),
-                })?
-                .ok_or_else(|| {
-                    analysis_error("indirect branch requires a proven ELF pointer relocation")
-                })?
+                },
+            )? {
+                Some(relocation) => relocation,
+                None if elf_uses_fixed_addresses(image) => RelocatedValue::Stored,
+                None => {
+                    return Err(analysis_error(
+                        "indirect branch requires a proven ELF pointer relocation",
+                    ));
+                }
+            }
         } else {
             RelocatedValue::Stored
         };
@@ -703,10 +709,7 @@ impl Analysis {
             let linked_static_arm = image.format == BinaryFormat::Elf32
                 && image.machine == Machine::Arm
                 && image.elf_dynamic.is_none()
-                && image
-                    .fields
-                    .iter()
-                    .any(|field| field.name == "ELF.Type" && field.value == 2);
+                && elf_uses_fixed_addresses(image);
             if !linked_static_arm {
                 return Err(analysis_error(
                     "ARM literal pointer requires a resolved loader value",
@@ -1227,6 +1230,13 @@ fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error
         });
     }
     Ok(offset)
+}
+
+fn elf_uses_fixed_addresses(image: &Executable) -> bool {
+    image
+        .fields
+        .iter()
+        .any(|field| field.name == "ELF.Type" && field.value == 2)
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {
