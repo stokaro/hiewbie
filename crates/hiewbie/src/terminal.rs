@@ -546,7 +546,10 @@ fn run_session(
                     }
                     _ => UiAction::Continue,
                 };
-                if matches!(action, UiAction::Save | UiAction::SaveDense(_)) {
+                if matches!(
+                    action,
+                    UiAction::Save | UiAction::SaveDense(SaveDestination::Original)
+                ) {
                     save_feedback = Some(SaveFeedback {
                         background: completed.buffer.clone(),
                         show_at: Instant::now() + Duration::from_millis(300),

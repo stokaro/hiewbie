@@ -76,8 +76,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   function-key slots over the full terminal width. Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
-  Keep the editor visible during an ordinary F9 save. A longer save may show
-  cancellable progress over the editor.
+  Keep the editor visible during an F9 save to the original path. If the
+  save takes longer, show progress and cancellation status in the command bar.
 - **UI-009**: Offer original-style colors plus accessible alternatives without workflow changes.
 - **UI-010**: Keep every command reachable when the terminal cannot transmit its usual chord.
 - **UI-011**: Record visible deviations explicitly; never silently redefine a familiar command.

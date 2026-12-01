@@ -3003,11 +3003,12 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                     F9, "Save without typing the other digit", commit_path=path, expect_output=b"Quit",
                 )
                 saved = session.output[before:]
-                if any(marker in saved for marker in (
-                    b"Checking the save path", b"recovery checkpoint", b"Finishing file replacement",
-                    b"Published replacement", b"\x1b[2J",
-                )) or len(saved) > 1024:
-                    session.fail(f"fast F9 save repainted the editor: {bytes(saved[:512])!r}")
+                save_rows = {
+                    int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", saved)
+                }
+                # Slow I/O can update the command bar even on this small file.
+                if b"\x1b[2J" in saved or save_rows - (expected_rows | {50}):
+                    session.fail(f"F9 save repainted unrelated rows: {sorted(save_rows)}")
                 session.expect_file((b"\x92" if low else b"\x53") + original[1:])
                 session.send(F10, "Exit from view", expect_exit=True)
                 session.finish()

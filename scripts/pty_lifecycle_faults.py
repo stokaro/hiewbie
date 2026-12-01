@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from pty_smoke import ESC, F3, F5, F7, F9, F10, FIXTURE_BYTES, PtySession, SmokeFailure, fixture
+from pty_smoke import ESC, F3, F5, F7, F9, F10, FIXTURE_BYTES, HEIGHT, PtySession, SmokeFailure, fixture
 
 
 def build_injector(root: Path) -> dict[str, str]:
@@ -101,8 +101,8 @@ def slow_save(binary: Path, directory: Path, environment: dict[str, str], *, fai
                          expect_output=b"Finishing file replacement")
             save_updates = session.output[before:]
             written_rows = {int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", save_updates)}
-            if b"\x1b[2J" in save_updates or written_rows - set(range(10, 18)):
-                session.fail("slow save painted outside the progress dialog and its shadow")
+            if b"\x1b[2J" in save_updates or written_rows != {HEIGHT}:
+                session.fail(f"slow save changed rows outside the command bar: {written_rows}")
             wait_for_marker(session, directory / ".replacing", present=True)
             if fail_render:
                 marker = directory / ".fail-frame"

@@ -39,9 +39,8 @@ pub(super) fn render_finishing_write(
     write: FileWrite,
     phase: PublicationPhase,
 ) {
-    let area = frame.area();
     render_write_background(frame, feedback);
-    render_finishing_dialog(frame, area, write, phase);
+    render_finishing_feedback(frame, frame.area(), feedback, write, phase);
 }
 
 pub(super) fn render_staging(
@@ -91,7 +90,7 @@ pub(super) fn render_staging(
     if !canceled {
         lines.push(Line::raw("Esc cancels"));
     }
-    render_write_notice(frame, area, title, lines);
+    render_write_feedback(frame, area, feedback, title, lines);
 }
 
 #[derive(Clone, Copy)]
@@ -157,9 +156,10 @@ pub(super) fn render_file_preparation(
     };
     let area = frame.area();
     render_write_background(frame, feedback);
-    render_write_notice(
+    render_write_feedback(
         frame,
         area,
+        feedback,
         title,
         lines.into_iter().map(Line::raw).collect(),
     );
@@ -172,7 +172,7 @@ pub(super) fn render_syncing_checkpoint(
 ) {
     let area = frame.area();
     render_write_background(frame, feedback);
-    render_checkpoint_sync_dialog(frame, area, canceled);
+    render_checkpoint_sync_feedback(frame, area, feedback, canceled);
 }
 
 fn render_write_background(frame: &mut Frame<'_>, feedback: Option<&SaveFeedback>) {
@@ -184,23 +184,30 @@ fn render_write_background(frame: &mut Frame<'_>, feedback: Option<&SaveFeedback
     }
 }
 
-fn render_checkpoint_sync_dialog(frame: &mut Frame<'_>, area: Rect, canceled: bool) {
+fn render_checkpoint_sync_feedback(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    feedback: Option<&SaveFeedback>,
+    canceled: bool,
+) {
     let status = if canceled {
         ["Canceling save", "Waiting for checkpoint I/O"]
     } else {
         ["Syncing recovery checkpoint", "Esc cancels"]
     };
-    render_write_notice(
+    render_write_feedback(
         frame,
         area,
+        feedback,
         " Save ",
         status.into_iter().map(Line::raw).collect(),
     );
 }
 
-fn render_finishing_dialog(
+fn render_finishing_feedback(
     frame: &mut Frame<'_>,
     area: Rect,
+    feedback: Option<&SaveFeedback>,
     write: FileWrite,
     phase: PublicationPhase,
 ) {
@@ -249,12 +256,40 @@ fn render_finishing_dialog(
             },
         ],
     };
-    render_write_notice(
+    render_write_feedback(
         frame,
         area,
+        feedback,
         title,
         lines.into_iter().map(Line::raw).collect(),
     );
+}
+
+fn render_write_feedback(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    feedback: Option<&SaveFeedback>,
+    title: &'static str,
+    lines: Vec<Line<'_>>,
+) {
+    if feedback.is_none() {
+        render_write_notice(frame, area, title, lines);
+        return;
+    }
+    if area.is_empty() {
+        return;
+    }
+
+    // Keep progress within the command bar while the save owns keyboard input.
+    let mut lines = lines.into_iter();
+    let mut status = lines.next().unwrap_or_default();
+    for line in lines {
+        status.spans.push(Span::raw(" | "));
+        status.spans.extend(line.spans);
+    }
+    let footer = row(area, area.height - 1);
+    frame.render_widget(Clear, footer);
+    frame.render_widget(Paragraph::new(status).style(BASE.fg(Color::Yellow)), footer);
 }
 
 pub(super) fn render_write_notice(
@@ -595,11 +630,17 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw("Esc cancels"),
                 ],
                 SaveDisplay::SyncingCheckpoint => {
-                    render_checkpoint_sync_dialog(frame, area, false);
+                    render_checkpoint_sync_feedback(frame, area, None, false);
                     return;
                 }
                 SaveDisplay::Finishing(write) => {
-                    render_finishing_dialog(frame, area, *write, PublicationPhase::Preparing);
+                    render_finishing_feedback(
+                        frame,
+                        area,
+                        None,
+                        *write,
+                        PublicationPhase::Preparing,
+                    );
                     return;
                 }
                 SaveDisplay::DenseChoice { bytes, .. } => vec![
