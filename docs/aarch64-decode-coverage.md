@@ -46,9 +46,10 @@ and architecture-revision filtering remain separate work.
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, and prefetch | Indexed fused operations and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
-| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, and vector-base non-temporal gather and scatter | Other SVE2 families and later revisions remain open |
+| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
+| SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
@@ -172,6 +173,33 @@ A comparison against LLVM objdump 23.1.6 matched all 8,878 instructions in
 a sweep of 16,032 distinct words spanning these opcode spaces, including
 the whole-register displacement range and all scalar-immediate prefetch
 displacements.
+
+## SVE indexed arithmetic
+
+Indexed floating-point, integer, and complex multiply and accumulate forms
+render the vector element or group selected within each 128-bit segment.
+The register and index fields share bits. In non-widening halfword forms
+the highest index bit shares the size selector. Widening forms use separate
+destination and source widths and take the lowest index bit from the opcode
+field. Complex forms display the rotation and dot products retain the input
+lane width alongside the wider accumulator. These encodings have no static
+branch or address operands.
+[Arm FMLA](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2616) ·
+[Arm FCMLA](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2508) ·
+[Arm SQRDMULH](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3545) ·
+[Arm FDOT](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2555)
+
+The [indexed arithmetic fixture](../tests/fixtures/aarch64-sve-indexed.tsv)
+contains 238 assembled examples and nine reserved width selectors. It covers
+zero and maximum lane indices, restricted indexed register ranges, all four
+rotations, and exact byte preservation for incomplete words. The fixture
+header gives the LLVM MC 23.1.6 assembly flags for column 3. A sweep of 98,304
+words through the native CLI matched all 16,896 in-scope indexed decodes
+against LLVM objdump 23.1.6. The sweep varied all opcode and indexed-operand
+fields in the two major groups and used three pairs of vector registers.
+The shared portable replay exercises the fixture and the browser viewport
+checks representative floating-point, complex, widening, BF16, and dot
+product instructions.
 
 ## Reproduce the corpus
 

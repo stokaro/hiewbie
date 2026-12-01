@@ -87,6 +87,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
     }
     predicated_binary(word, destination, first, element)
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
+        .or_else(|| super::a64_sve_indexed::decode(word))
         .or_else(|| super::a64_sve_memory::decode(word))
 }
 

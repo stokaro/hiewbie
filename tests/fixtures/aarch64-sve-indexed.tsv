@@ -1,0 +1,251 @@
+# Indexed scalable-vector multiply, accumulate, and dot product.
+# Columns: family, little-endian bytes, source, expected.
+# LLVM MC 23.1.6, -triple=aarch64-none-elf -mattr=+sve2p1,+sme2,+bf16,+i8mm,+sve-b16b16 -show-encoding.
+sve-indexed	00002064	fmla z0.h, z0.h, z0.h[0]	fmla z0.h, z0.h, z0.h[0]
+sve-indexed	DF037F64	fmla z31.h, z30.h, z7.h[7]	fmla z31.h, z30.h, z7.h[7]
+sve-indexed	0000A064	fmla z0.s, z0.s, z0.s[0]	fmla z0.s, z0.s, z0.s[0]
+sve-indexed	DF03BF64	fmla z31.s, z30.s, z7.s[3]	fmla z31.s, z30.s, z7.s[3]
+sve-indexed	0000E064	fmla z0.d, z0.d, z0.d[0]	fmla z0.d, z0.d, z0.d[0]
+sve-indexed	DF03FF64	fmla z31.d, z30.d, z15.d[1]	fmla z31.d, z30.d, z15.d[1]
+sve-indexed	00042064	fmls z0.h, z0.h, z0.h[0]	fmls z0.h, z0.h, z0.h[0]
+sve-indexed	DF077F64	fmls z31.h, z30.h, z7.h[7]	fmls z31.h, z30.h, z7.h[7]
+sve-indexed	0004A064	fmls z0.s, z0.s, z0.s[0]	fmls z0.s, z0.s, z0.s[0]
+sve-indexed	DF07BF64	fmls z31.s, z30.s, z7.s[3]	fmls z31.s, z30.s, z7.s[3]
+sve-indexed	0004E064	fmls z0.d, z0.d, z0.d[0]	fmls z0.d, z0.d, z0.d[0]
+sve-indexed	DF07FF64	fmls z31.d, z30.d, z15.d[1]	fmls z31.d, z30.d, z15.d[1]
+sve-indexed	00202064	fmul z0.h, z0.h, z0.h[0]	fmul z0.h, z0.h, z0.h[0]
+sve-indexed	DF237F64	fmul z31.h, z30.h, z7.h[7]	fmul z31.h, z30.h, z7.h[7]
+sve-indexed	0020A064	fmul z0.s, z0.s, z0.s[0]	fmul z0.s, z0.s, z0.s[0]
+sve-indexed	DF23BF64	fmul z31.s, z30.s, z7.s[3]	fmul z31.s, z30.s, z7.s[3]
+sve-indexed	0020E064	fmul z0.d, z0.d, z0.d[0]	fmul z0.d, z0.d, z0.d[0]
+sve-indexed	DF23FF64	fmul z31.d, z30.d, z15.d[1]	fmul z31.d, z30.d, z15.d[1]
+sve-indexed	0010A064	fcmla z0.h, z0.h, z0.h[0], #0	fcmla z0.h, z0.h, z0.h[0], #0
+sve-indexed	0014A064	fcmla z0.h, z0.h, z0.h[0], #90	fcmla z0.h, z0.h, z0.h[0], #90
+sve-indexed	0018A064	fcmla z0.h, z0.h, z0.h[0], #180	fcmla z0.h, z0.h, z0.h[0], #180
+sve-indexed	001CA064	fcmla z0.h, z0.h, z0.h[0], #270	fcmla z0.h, z0.h, z0.h[0], #270
+sve-indexed	DF13BF64	fcmla z31.h, z30.h, z7.h[3], #0	fcmla z31.h, z30.h, z7.h[3], #0
+sve-indexed	DF17BF64	fcmla z31.h, z30.h, z7.h[3], #90	fcmla z31.h, z30.h, z7.h[3], #90
+sve-indexed	DF1BBF64	fcmla z31.h, z30.h, z7.h[3], #180	fcmla z31.h, z30.h, z7.h[3], #180
+sve-indexed	DF1FBF64	fcmla z31.h, z30.h, z7.h[3], #270	fcmla z31.h, z30.h, z7.h[3], #270
+sve-indexed	0010E064	fcmla z0.s, z0.s, z0.s[0], #0	fcmla z0.s, z0.s, z0.s[0], #0
+sve-indexed	0014E064	fcmla z0.s, z0.s, z0.s[0], #90	fcmla z0.s, z0.s, z0.s[0], #90
+sve-indexed	0018E064	fcmla z0.s, z0.s, z0.s[0], #180	fcmla z0.s, z0.s, z0.s[0], #180
+sve-indexed	001CE064	fcmla z0.s, z0.s, z0.s[0], #270	fcmla z0.s, z0.s, z0.s[0], #270
+sve-indexed	DF13FF64	fcmla z31.s, z30.s, z15.s[1], #0	fcmla z31.s, z30.s, z15.s[1], #0
+sve-indexed	DF17FF64	fcmla z31.s, z30.s, z15.s[1], #90	fcmla z31.s, z30.s, z15.s[1], #90
+sve-indexed	DF1BFF64	fcmla z31.s, z30.s, z15.s[1], #180	fcmla z31.s, z30.s, z15.s[1], #180
+sve-indexed	DF1FFF64	fcmla z31.s, z30.s, z15.s[1], #270	fcmla z31.s, z30.s, z15.s[1], #270
+sve-indexed	00F82044	mul z0.h, z0.h, z0.h[0]	mul z0.h, z0.h, z0.h[0]
+sve-indexed	DFFB7F44	mul z31.h, z30.h, z7.h[7]	mul z31.h, z30.h, z7.h[7]
+sve-indexed	00F8A044	mul z0.s, z0.s, z0.s[0]	mul z0.s, z0.s, z0.s[0]
+sve-indexed	DFFBBF44	mul z31.s, z30.s, z7.s[3]	mul z31.s, z30.s, z7.s[3]
+sve-indexed	00F8E044	mul z0.d, z0.d, z0.d[0]	mul z0.d, z0.d, z0.d[0]
+sve-indexed	DFFBFF44	mul z31.d, z30.d, z15.d[1]	mul z31.d, z30.d, z15.d[1]
+sve-indexed	00082044	mla z0.h, z0.h, z0.h[0]	mla z0.h, z0.h, z0.h[0]
+sve-indexed	DF0B7F44	mla z31.h, z30.h, z7.h[7]	mla z31.h, z30.h, z7.h[7]
+sve-indexed	0008A044	mla z0.s, z0.s, z0.s[0]	mla z0.s, z0.s, z0.s[0]
+sve-indexed	DF0BBF44	mla z31.s, z30.s, z7.s[3]	mla z31.s, z30.s, z7.s[3]
+sve-indexed	0008E044	mla z0.d, z0.d, z0.d[0]	mla z0.d, z0.d, z0.d[0]
+sve-indexed	DF0BFF44	mla z31.d, z30.d, z15.d[1]	mla z31.d, z30.d, z15.d[1]
+sve-indexed	000C2044	mls z0.h, z0.h, z0.h[0]	mls z0.h, z0.h, z0.h[0]
+sve-indexed	DF0F7F44	mls z31.h, z30.h, z7.h[7]	mls z31.h, z30.h, z7.h[7]
+sve-indexed	000CA044	mls z0.s, z0.s, z0.s[0]	mls z0.s, z0.s, z0.s[0]
+sve-indexed	DF0FBF44	mls z31.s, z30.s, z7.s[3]	mls z31.s, z30.s, z7.s[3]
+sve-indexed	000CE044	mls z0.d, z0.d, z0.d[0]	mls z0.d, z0.d, z0.d[0]
+sve-indexed	DF0FFF44	mls z31.d, z30.d, z15.d[1]	mls z31.d, z30.d, z15.d[1]
+sve-indexed	00F02044	sqdmulh z0.h, z0.h, z0.h[0]	sqdmulh z0.h, z0.h, z0.h[0]
+sve-indexed	DFF37F44	sqdmulh z31.h, z30.h, z7.h[7]	sqdmulh z31.h, z30.h, z7.h[7]
+sve-indexed	00F0A044	sqdmulh z0.s, z0.s, z0.s[0]	sqdmulh z0.s, z0.s, z0.s[0]
+sve-indexed	DFF3BF44	sqdmulh z31.s, z30.s, z7.s[3]	sqdmulh z31.s, z30.s, z7.s[3]
+sve-indexed	00F0E044	sqdmulh z0.d, z0.d, z0.d[0]	sqdmulh z0.d, z0.d, z0.d[0]
+sve-indexed	DFF3FF44	sqdmulh z31.d, z30.d, z15.d[1]	sqdmulh z31.d, z30.d, z15.d[1]
+sve-indexed	00F42044	sqrdmulh z0.h, z0.h, z0.h[0]	sqrdmulh z0.h, z0.h, z0.h[0]
+sve-indexed	DFF77F44	sqrdmulh z31.h, z30.h, z7.h[7]	sqrdmulh z31.h, z30.h, z7.h[7]
+sve-indexed	00F4A044	sqrdmulh z0.s, z0.s, z0.s[0]	sqrdmulh z0.s, z0.s, z0.s[0]
+sve-indexed	DFF7BF44	sqrdmulh z31.s, z30.s, z7.s[3]	sqrdmulh z31.s, z30.s, z7.s[3]
+sve-indexed	00F4E044	sqrdmulh z0.d, z0.d, z0.d[0]	sqrdmulh z0.d, z0.d, z0.d[0]
+sve-indexed	DFF7FF44	sqrdmulh z31.d, z30.d, z15.d[1]	sqrdmulh z31.d, z30.d, z15.d[1]
+sve-indexed	00102044	sqrdmlah z0.h, z0.h, z0.h[0]	sqrdmlah z0.h, z0.h, z0.h[0]
+sve-indexed	DF137F44	sqrdmlah z31.h, z30.h, z7.h[7]	sqrdmlah z31.h, z30.h, z7.h[7]
+sve-indexed	0010A044	sqrdmlah z0.s, z0.s, z0.s[0]	sqrdmlah z0.s, z0.s, z0.s[0]
+sve-indexed	DF13BF44	sqrdmlah z31.s, z30.s, z7.s[3]	sqrdmlah z31.s, z30.s, z7.s[3]
+sve-indexed	0010E044	sqrdmlah z0.d, z0.d, z0.d[0]	sqrdmlah z0.d, z0.d, z0.d[0]
+sve-indexed	DF13FF44	sqrdmlah z31.d, z30.d, z15.d[1]	sqrdmlah z31.d, z30.d, z15.d[1]
+sve-indexed	00142044	sqrdmlsh z0.h, z0.h, z0.h[0]	sqrdmlsh z0.h, z0.h, z0.h[0]
+sve-indexed	DF177F44	sqrdmlsh z31.h, z30.h, z7.h[7]	sqrdmlsh z31.h, z30.h, z7.h[7]
+sve-indexed	0014A044	sqrdmlsh z0.s, z0.s, z0.s[0]	sqrdmlsh z0.s, z0.s, z0.s[0]
+sve-indexed	DF17BF44	sqrdmlsh z31.s, z30.s, z7.s[3]	sqrdmlsh z31.s, z30.s, z7.s[3]
+sve-indexed	0014E044	sqrdmlsh z0.d, z0.d, z0.d[0]	sqrdmlsh z0.d, z0.d, z0.d[0]
+sve-indexed	DF17FF44	sqrdmlsh z31.d, z30.d, z15.d[1]	sqrdmlsh z31.d, z30.d, z15.d[1]
+sve-indexed	0060A044	cmla z0.h, z0.h, z0.h[0], #0	cmla z0.h, z0.h, z0.h[0], #0
+sve-indexed	0064A044	cmla z0.h, z0.h, z0.h[0], #90	cmla z0.h, z0.h, z0.h[0], #90
+sve-indexed	0068A044	cmla z0.h, z0.h, z0.h[0], #180	cmla z0.h, z0.h, z0.h[0], #180
+sve-indexed	006CA044	cmla z0.h, z0.h, z0.h[0], #270	cmla z0.h, z0.h, z0.h[0], #270
+sve-indexed	DF63BF44	cmla z31.h, z30.h, z7.h[3], #0	cmla z31.h, z30.h, z7.h[3], #0
+sve-indexed	DF67BF44	cmla z31.h, z30.h, z7.h[3], #90	cmla z31.h, z30.h, z7.h[3], #90
+sve-indexed	DF6BBF44	cmla z31.h, z30.h, z7.h[3], #180	cmla z31.h, z30.h, z7.h[3], #180
+sve-indexed	DF6FBF44	cmla z31.h, z30.h, z7.h[3], #270	cmla z31.h, z30.h, z7.h[3], #270
+sve-indexed	0060E044	cmla z0.s, z0.s, z0.s[0], #0	cmla z0.s, z0.s, z0.s[0], #0
+sve-indexed	0064E044	cmla z0.s, z0.s, z0.s[0], #90	cmla z0.s, z0.s, z0.s[0], #90
+sve-indexed	0068E044	cmla z0.s, z0.s, z0.s[0], #180	cmla z0.s, z0.s, z0.s[0], #180
+sve-indexed	006CE044	cmla z0.s, z0.s, z0.s[0], #270	cmla z0.s, z0.s, z0.s[0], #270
+sve-indexed	DF63FF44	cmla z31.s, z30.s, z15.s[1], #0	cmla z31.s, z30.s, z15.s[1], #0
+sve-indexed	DF67FF44	cmla z31.s, z30.s, z15.s[1], #90	cmla z31.s, z30.s, z15.s[1], #90
+sve-indexed	DF6BFF44	cmla z31.s, z30.s, z15.s[1], #180	cmla z31.s, z30.s, z15.s[1], #180
+sve-indexed	DF6FFF44	cmla z31.s, z30.s, z15.s[1], #270	cmla z31.s, z30.s, z15.s[1], #270
+sve-indexed	0070A044	sqrdcmlah z0.h, z0.h, z0.h[0], #0	sqrdcmlah z0.h, z0.h, z0.h[0], #0
+sve-indexed	0074A044	sqrdcmlah z0.h, z0.h, z0.h[0], #90	sqrdcmlah z0.h, z0.h, z0.h[0], #90
+sve-indexed	0078A044	sqrdcmlah z0.h, z0.h, z0.h[0], #180	sqrdcmlah z0.h, z0.h, z0.h[0], #180
+sve-indexed	007CA044	sqrdcmlah z0.h, z0.h, z0.h[0], #270	sqrdcmlah z0.h, z0.h, z0.h[0], #270
+sve-indexed	DF73BF44	sqrdcmlah z31.h, z30.h, z7.h[3], #0	sqrdcmlah z31.h, z30.h, z7.h[3], #0
+sve-indexed	DF77BF44	sqrdcmlah z31.h, z30.h, z7.h[3], #90	sqrdcmlah z31.h, z30.h, z7.h[3], #90
+sve-indexed	DF7BBF44	sqrdcmlah z31.h, z30.h, z7.h[3], #180	sqrdcmlah z31.h, z30.h, z7.h[3], #180
+sve-indexed	DF7FBF44	sqrdcmlah z31.h, z30.h, z7.h[3], #270	sqrdcmlah z31.h, z30.h, z7.h[3], #270
+sve-indexed	0070E044	sqrdcmlah z0.s, z0.s, z0.s[0], #0	sqrdcmlah z0.s, z0.s, z0.s[0], #0
+sve-indexed	0074E044	sqrdcmlah z0.s, z0.s, z0.s[0], #90	sqrdcmlah z0.s, z0.s, z0.s[0], #90
+sve-indexed	0078E044	sqrdcmlah z0.s, z0.s, z0.s[0], #180	sqrdcmlah z0.s, z0.s, z0.s[0], #180
+sve-indexed	007CE044	sqrdcmlah z0.s, z0.s, z0.s[0], #270	sqrdcmlah z0.s, z0.s, z0.s[0], #270
+sve-indexed	DF73FF44	sqrdcmlah z31.s, z30.s, z15.s[1], #0	sqrdcmlah z31.s, z30.s, z15.s[1], #0
+sve-indexed	DF77FF44	sqrdcmlah z31.s, z30.s, z15.s[1], #90	sqrdcmlah z31.s, z30.s, z15.s[1], #90
+sve-indexed	DF7BFF44	sqrdcmlah z31.s, z30.s, z15.s[1], #180	sqrdcmlah z31.s, z30.s, z15.s[1], #180
+sve-indexed	DF7FFF44	sqrdcmlah z31.s, z30.s, z15.s[1], #270	sqrdcmlah z31.s, z30.s, z15.s[1], #270
+sve-indexed	00C88044	sdot z0.s, z0.h, z0.h[0]	sdot z0.s, z0.h, z0.h[0]
+sve-indexed	DFCB9F44	sdot z31.s, z30.h, z7.h[3]	sdot z31.s, z30.h, z7.h[3]
+sve-indexed	0000A044	sdot z0.s, z0.b, z0.b[0]	sdot z0.s, z0.b, z0.b[0]
+sve-indexed	DF03BF44	sdot z31.s, z30.b, z7.b[3]	sdot z31.s, z30.b, z7.b[3]
+sve-indexed	0000E044	sdot z0.d, z0.h, z0.h[0]	sdot z0.d, z0.h, z0.h[0]
+sve-indexed	DF03FF44	sdot z31.d, z30.h, z15.h[1]	sdot z31.d, z30.h, z15.h[1]
+sve-indexed	00CC8044	udot z0.s, z0.h, z0.h[0]	udot z0.s, z0.h, z0.h[0]
+sve-indexed	DFCF9F44	udot z31.s, z30.h, z7.h[3]	udot z31.s, z30.h, z7.h[3]
+sve-indexed	0004A044	udot z0.s, z0.b, z0.b[0]	udot z0.s, z0.b, z0.b[0]
+sve-indexed	DF07BF44	udot z31.s, z30.b, z7.b[3]	udot z31.s, z30.b, z7.b[3]
+sve-indexed	0004E044	udot z0.d, z0.h, z0.h[0]	udot z0.d, z0.h, z0.h[0]
+sve-indexed	DF07FF44	udot z31.d, z30.h, z15.h[1]	udot z31.d, z30.h, z15.h[1]
+sve-indexed	0018A044	usdot z0.s, z0.b, z0.b[0]	usdot z0.s, z0.b, z0.b[0]
+sve-indexed	DF1BBF44	usdot z31.s, z30.b, z7.b[3]	usdot z31.s, z30.b, z7.b[3]
+sve-indexed	001CA044	sudot z0.s, z0.b, z0.b[0]	sudot z0.s, z0.b, z0.b[0]
+sve-indexed	DF1FBF44	sudot z31.s, z30.b, z7.b[3]	sudot z31.s, z30.b, z7.b[3]
+sve-indexed	00406064	bfdot z0.s, z0.h, z0.h[0]	bfdot z0.s, z0.h, z0.h[0]
+sve-indexed	DF437F64	bfdot z31.s, z30.h, z7.h[3]	bfdot z31.s, z30.h, z7.h[3]
+sve-indexed	0040A044	cdot z0.s, z0.b, z0.b[0], #0	cdot z0.s, z0.b, z0.b[0], #0
+sve-indexed	0044A044	cdot z0.s, z0.b, z0.b[0], #90	cdot z0.s, z0.b, z0.b[0], #90
+sve-indexed	0048A044	cdot z0.s, z0.b, z0.b[0], #180	cdot z0.s, z0.b, z0.b[0], #180
+sve-indexed	004CA044	cdot z0.s, z0.b, z0.b[0], #270	cdot z0.s, z0.b, z0.b[0], #270
+sve-indexed	DF43BF44	cdot z31.s, z30.b, z7.b[3], #0	cdot z31.s, z30.b, z7.b[3], #0
+sve-indexed	DF47BF44	cdot z31.s, z30.b, z7.b[3], #90	cdot z31.s, z30.b, z7.b[3], #90
+sve-indexed	DF4BBF44	cdot z31.s, z30.b, z7.b[3], #180	cdot z31.s, z30.b, z7.b[3], #180
+sve-indexed	DF4FBF44	cdot z31.s, z30.b, z7.b[3], #270	cdot z31.s, z30.b, z7.b[3], #270
+sve-indexed	0040E044	cdot z0.d, z0.h, z0.h[0], #0	cdot z0.d, z0.h, z0.h[0], #0
+sve-indexed	0044E044	cdot z0.d, z0.h, z0.h[0], #90	cdot z0.d, z0.h, z0.h[0], #90
+sve-indexed	0048E044	cdot z0.d, z0.h, z0.h[0], #180	cdot z0.d, z0.h, z0.h[0], #180
+sve-indexed	004CE044	cdot z0.d, z0.h, z0.h[0], #270	cdot z0.d, z0.h, z0.h[0], #270
+sve-indexed	DF43FF44	cdot z31.d, z30.h, z15.h[1], #0	cdot z31.d, z30.h, z15.h[1], #0
+sve-indexed	DF47FF44	cdot z31.d, z30.h, z15.h[1], #90	cdot z31.d, z30.h, z15.h[1], #90
+sve-indexed	DF4BFF44	cdot z31.d, z30.h, z15.h[1], #180	cdot z31.d, z30.h, z15.h[1], #180
+sve-indexed	DF4FFF44	cdot z31.d, z30.h, z15.h[1], #270	cdot z31.d, z30.h, z15.h[1], #270
+sve-indexed	00C0A044	smullb z0.s, z0.h, z0.h[0]	smullb z0.s, z0.h, z0.h[0]
+sve-indexed	DFCBBF44	smullb z31.s, z30.h, z7.h[7]	smullb z31.s, z30.h, z7.h[7]
+sve-indexed	00C0E044	smullb z0.d, z0.s, z0.s[0]	smullb z0.d, z0.s, z0.s[0]
+sve-indexed	DFCBFF44	smullb z31.d, z30.s, z15.s[3]	smullb z31.d, z30.s, z15.s[3]
+sve-indexed	00C4A044	smullt z0.s, z0.h, z0.h[0]	smullt z0.s, z0.h, z0.h[0]
+sve-indexed	DFCFBF44	smullt z31.s, z30.h, z7.h[7]	smullt z31.s, z30.h, z7.h[7]
+sve-indexed	00C4E044	smullt z0.d, z0.s, z0.s[0]	smullt z0.d, z0.s, z0.s[0]
+sve-indexed	DFCFFF44	smullt z31.d, z30.s, z15.s[3]	smullt z31.d, z30.s, z15.s[3]
+sve-indexed	00D0A044	umullb z0.s, z0.h, z0.h[0]	umullb z0.s, z0.h, z0.h[0]
+sve-indexed	DFDBBF44	umullb z31.s, z30.h, z7.h[7]	umullb z31.s, z30.h, z7.h[7]
+sve-indexed	00D0E044	umullb z0.d, z0.s, z0.s[0]	umullb z0.d, z0.s, z0.s[0]
+sve-indexed	DFDBFF44	umullb z31.d, z30.s, z15.s[3]	umullb z31.d, z30.s, z15.s[3]
+sve-indexed	00D4A044	umullt z0.s, z0.h, z0.h[0]	umullt z0.s, z0.h, z0.h[0]
+sve-indexed	DFDFBF44	umullt z31.s, z30.h, z7.h[7]	umullt z31.s, z30.h, z7.h[7]
+sve-indexed	00D4E044	umullt z0.d, z0.s, z0.s[0]	umullt z0.d, z0.s, z0.s[0]
+sve-indexed	DFDFFF44	umullt z31.d, z30.s, z15.s[3]	umullt z31.d, z30.s, z15.s[3]
+sve-indexed	00E0A044	sqdmullb z0.s, z0.h, z0.h[0]	sqdmullb z0.s, z0.h, z0.h[0]
+sve-indexed	DFEBBF44	sqdmullb z31.s, z30.h, z7.h[7]	sqdmullb z31.s, z30.h, z7.h[7]
+sve-indexed	00E0E044	sqdmullb z0.d, z0.s, z0.s[0]	sqdmullb z0.d, z0.s, z0.s[0]
+sve-indexed	DFEBFF44	sqdmullb z31.d, z30.s, z15.s[3]	sqdmullb z31.d, z30.s, z15.s[3]
+sve-indexed	00E4A044	sqdmullt z0.s, z0.h, z0.h[0]	sqdmullt z0.s, z0.h, z0.h[0]
+sve-indexed	DFEFBF44	sqdmullt z31.s, z30.h, z7.h[7]	sqdmullt z31.s, z30.h, z7.h[7]
+sve-indexed	00E4E044	sqdmullt z0.d, z0.s, z0.s[0]	sqdmullt z0.d, z0.s, z0.s[0]
+sve-indexed	DFEFFF44	sqdmullt z31.d, z30.s, z15.s[3]	sqdmullt z31.d, z30.s, z15.s[3]
+sve-indexed	0080A044	smlalb z0.s, z0.h, z0.h[0]	smlalb z0.s, z0.h, z0.h[0]
+sve-indexed	DF8BBF44	smlalb z31.s, z30.h, z7.h[7]	smlalb z31.s, z30.h, z7.h[7]
+sve-indexed	0080E044	smlalb z0.d, z0.s, z0.s[0]	smlalb z0.d, z0.s, z0.s[0]
+sve-indexed	DF8BFF44	smlalb z31.d, z30.s, z15.s[3]	smlalb z31.d, z30.s, z15.s[3]
+sve-indexed	0084A044	smlalt z0.s, z0.h, z0.h[0]	smlalt z0.s, z0.h, z0.h[0]
+sve-indexed	DF8FBF44	smlalt z31.s, z30.h, z7.h[7]	smlalt z31.s, z30.h, z7.h[7]
+sve-indexed	0084E044	smlalt z0.d, z0.s, z0.s[0]	smlalt z0.d, z0.s, z0.s[0]
+sve-indexed	DF8FFF44	smlalt z31.d, z30.s, z15.s[3]	smlalt z31.d, z30.s, z15.s[3]
+sve-indexed	00A0A044	smlslb z0.s, z0.h, z0.h[0]	smlslb z0.s, z0.h, z0.h[0]
+sve-indexed	DFABBF44	smlslb z31.s, z30.h, z7.h[7]	smlslb z31.s, z30.h, z7.h[7]
+sve-indexed	00A0E044	smlslb z0.d, z0.s, z0.s[0]	smlslb z0.d, z0.s, z0.s[0]
+sve-indexed	DFABFF44	smlslb z31.d, z30.s, z15.s[3]	smlslb z31.d, z30.s, z15.s[3]
+sve-indexed	00A4A044	smlslt z0.s, z0.h, z0.h[0]	smlslt z0.s, z0.h, z0.h[0]
+sve-indexed	DFAFBF44	smlslt z31.s, z30.h, z7.h[7]	smlslt z31.s, z30.h, z7.h[7]
+sve-indexed	00A4E044	smlslt z0.d, z0.s, z0.s[0]	smlslt z0.d, z0.s, z0.s[0]
+sve-indexed	DFAFFF44	smlslt z31.d, z30.s, z15.s[3]	smlslt z31.d, z30.s, z15.s[3]
+sve-indexed	0090A044	umlalb z0.s, z0.h, z0.h[0]	umlalb z0.s, z0.h, z0.h[0]
+sve-indexed	DF9BBF44	umlalb z31.s, z30.h, z7.h[7]	umlalb z31.s, z30.h, z7.h[7]
+sve-indexed	0090E044	umlalb z0.d, z0.s, z0.s[0]	umlalb z0.d, z0.s, z0.s[0]
+sve-indexed	DF9BFF44	umlalb z31.d, z30.s, z15.s[3]	umlalb z31.d, z30.s, z15.s[3]
+sve-indexed	0094A044	umlalt z0.s, z0.h, z0.h[0]	umlalt z0.s, z0.h, z0.h[0]
+sve-indexed	DF9FBF44	umlalt z31.s, z30.h, z7.h[7]	umlalt z31.s, z30.h, z7.h[7]
+sve-indexed	0094E044	umlalt z0.d, z0.s, z0.s[0]	umlalt z0.d, z0.s, z0.s[0]
+sve-indexed	DF9FFF44	umlalt z31.d, z30.s, z15.s[3]	umlalt z31.d, z30.s, z15.s[3]
+sve-indexed	00B0A044	umlslb z0.s, z0.h, z0.h[0]	umlslb z0.s, z0.h, z0.h[0]
+sve-indexed	DFBBBF44	umlslb z31.s, z30.h, z7.h[7]	umlslb z31.s, z30.h, z7.h[7]
+sve-indexed	00B0E044	umlslb z0.d, z0.s, z0.s[0]	umlslb z0.d, z0.s, z0.s[0]
+sve-indexed	DFBBFF44	umlslb z31.d, z30.s, z15.s[3]	umlslb z31.d, z30.s, z15.s[3]
+sve-indexed	00B4A044	umlslt z0.s, z0.h, z0.h[0]	umlslt z0.s, z0.h, z0.h[0]
+sve-indexed	DFBFBF44	umlslt z31.s, z30.h, z7.h[7]	umlslt z31.s, z30.h, z7.h[7]
+sve-indexed	00B4E044	umlslt z0.d, z0.s, z0.s[0]	umlslt z0.d, z0.s, z0.s[0]
+sve-indexed	DFBFFF44	umlslt z31.d, z30.s, z15.s[3]	umlslt z31.d, z30.s, z15.s[3]
+sve-indexed	0020A044	sqdmlalb z0.s, z0.h, z0.h[0]	sqdmlalb z0.s, z0.h, z0.h[0]
+sve-indexed	DF2BBF44	sqdmlalb z31.s, z30.h, z7.h[7]	sqdmlalb z31.s, z30.h, z7.h[7]
+sve-indexed	0020E044	sqdmlalb z0.d, z0.s, z0.s[0]	sqdmlalb z0.d, z0.s, z0.s[0]
+sve-indexed	DF2BFF44	sqdmlalb z31.d, z30.s, z15.s[3]	sqdmlalb z31.d, z30.s, z15.s[3]
+sve-indexed	0024A044	sqdmlalt z0.s, z0.h, z0.h[0]	sqdmlalt z0.s, z0.h, z0.h[0]
+sve-indexed	DF2FBF44	sqdmlalt z31.s, z30.h, z7.h[7]	sqdmlalt z31.s, z30.h, z7.h[7]
+sve-indexed	0024E044	sqdmlalt z0.d, z0.s, z0.s[0]	sqdmlalt z0.d, z0.s, z0.s[0]
+sve-indexed	DF2FFF44	sqdmlalt z31.d, z30.s, z15.s[3]	sqdmlalt z31.d, z30.s, z15.s[3]
+sve-indexed	0030A044	sqdmlslb z0.s, z0.h, z0.h[0]	sqdmlslb z0.s, z0.h, z0.h[0]
+sve-indexed	DF3BBF44	sqdmlslb z31.s, z30.h, z7.h[7]	sqdmlslb z31.s, z30.h, z7.h[7]
+sve-indexed	0030E044	sqdmlslb z0.d, z0.s, z0.s[0]	sqdmlslb z0.d, z0.s, z0.s[0]
+sve-indexed	DF3BFF44	sqdmlslb z31.d, z30.s, z15.s[3]	sqdmlslb z31.d, z30.s, z15.s[3]
+sve-indexed	0034A044	sqdmlslt z0.s, z0.h, z0.h[0]	sqdmlslt z0.s, z0.h, z0.h[0]
+sve-indexed	DF3FBF44	sqdmlslt z31.s, z30.h, z7.h[7]	sqdmlslt z31.s, z30.h, z7.h[7]
+sve-indexed	0034E044	sqdmlslt z0.d, z0.s, z0.s[0]	sqdmlslt z0.d, z0.s, z0.s[0]
+sve-indexed	DF3FFF44	sqdmlslt z31.d, z30.s, z15.s[3]	sqdmlslt z31.d, z30.s, z15.s[3]
+sve-indexed	0040A064	fmlalb z0.s, z0.h, z0.h[0]	fmlalb z0.s, z0.h, z0.h[0]
+sve-indexed	DF4BBF64	fmlalb z31.s, z30.h, z7.h[7]	fmlalb z31.s, z30.h, z7.h[7]
+sve-indexed	0044A064	fmlalt z0.s, z0.h, z0.h[0]	fmlalt z0.s, z0.h, z0.h[0]
+sve-indexed	DF4FBF64	fmlalt z31.s, z30.h, z7.h[7]	fmlalt z31.s, z30.h, z7.h[7]
+sve-indexed	0060A064	fmlslb z0.s, z0.h, z0.h[0]	fmlslb z0.s, z0.h, z0.h[0]
+sve-indexed	DF6BBF64	fmlslb z31.s, z30.h, z7.h[7]	fmlslb z31.s, z30.h, z7.h[7]
+sve-indexed	0064A064	fmlslt z0.s, z0.h, z0.h[0]	fmlslt z0.s, z0.h, z0.h[0]
+sve-indexed	DF6FBF64	fmlslt z31.s, z30.h, z7.h[7]	fmlslt z31.s, z30.h, z7.h[7]
+sve-indexed	0040E064	bfmlalb z0.s, z0.h, z0.h[0]	bfmlalb z0.s, z0.h, z0.h[0]
+sve-indexed	DF4BFF64	bfmlalb z31.s, z30.h, z7.h[7]	bfmlalb z31.s, z30.h, z7.h[7]
+sve-indexed	0044E064	bfmlalt z0.s, z0.h, z0.h[0]	bfmlalt z0.s, z0.h, z0.h[0]
+sve-indexed	DF4FFF64	bfmlalt z31.s, z30.h, z7.h[7]	bfmlalt z31.s, z30.h, z7.h[7]
+sve-indexed	0060E064	bfmlslb z0.s, z0.h, z0.h[0]	bfmlslb z0.s, z0.h, z0.h[0]
+sve-indexed	DF6BFF64	bfmlslb z31.s, z30.h, z7.h[7]	bfmlslb z31.s, z30.h, z7.h[7]
+sve-indexed	0064E064	bfmlslt z0.s, z0.h, z0.h[0]	bfmlslt z0.s, z0.h, z0.h[0]
+sve-indexed	DF6FFF64	bfmlslt z31.s, z30.h, z7.h[7]	bfmlslt z31.s, z30.h, z7.h[7]
+sve-indexed	00082064	bfmla z0.h, z0.h, z0.h[0]	bfmla z0.h, z0.h, z0.h[0]
+sve-indexed	DF0B7F64	bfmla z31.h, z30.h, z7.h[7]	bfmla z31.h, z30.h, z7.h[7]
+sve-indexed	000C2064	bfmls z0.h, z0.h, z0.h[0]	bfmls z0.h, z0.h, z0.h[0]
+sve-indexed	DF0F7F64	bfmls z31.h, z30.h, z7.h[7]	bfmls z31.h, z30.h, z7.h[7]
+sve-indexed	00282064	bfmul z0.h, z0.h, z0.h[0]	bfmul z0.h, z0.h, z0.h[0]
+sve-indexed	DF2B7F64	bfmul z31.h, z30.h, z7.h[7]	bfmul z31.h, z30.h, z7.h[7]
+sve-indexed	00402064	fdot z0.s, z0.h, z0.h[0]	fdot z0.s, z0.h, z0.h[0]
+sve-indexed	DF433F64	fdot z31.s, z30.h, z7.h[3]	fdot z31.s, z30.h, z7.h[3]
+# Reserved width selectors verified with LLVM objdump 23.1.6.
+sve-indexed	00182044	mixed sign dot product with a reserved width selector	-
+sve-indexed	00602044	complex integer multiply with a reserved width selector	-
+sve-indexed	00802044	widening integer multiply-add with a reserved width selector	-
+sve-indexed	00406044	complex dot product with a reserved width selector	-
+sve-indexed	00C06044	widening integer multiply with a reserved width selector	-
+sve-indexed	001CE044	mixed sign dot product with a reserved width selector	-
+sve-indexed	00102064	floating complex multiply with a reserved width selector	-
+sve-indexed	00602064	floating widening multiply-subtract with a reserved width selector	-
+sve-indexed	0008A064	non-widening BF16 multiply-add with a reserved width selector	-
