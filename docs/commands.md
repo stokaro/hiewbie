@@ -1101,14 +1101,16 @@ F2 switches the draft's direction. Alt+F7 switches direction in view mode and
 updates the arrow in the title. The next prompt inherits that direction.
 With a saved pattern, repeat applies the new direction to the last hit. If
 the pattern had no hit, reversing an exhausted search starts from the current
-cursor. F5 in the dialog jumps to the most recent accepted hit in the current
-document generation. F1 describes the active bindings.
+cursor. F5 in the dialog jumps to the most recent accepted pattern hit in the
+current document generation. Without a pattern hit, F5 is inactive. F1
+describes the active bindings.
 
-Ctrl+F7 (Other) searches for the first byte different from the byte under the
-cursor, following the current direction. A completed block restricts the scan
-to its inclusive byte range. The command records a one-byte hit and a Backspace
-return. It preserves the saved pattern and where that pattern would repeat.
-A miss leaves the cursor in place. Ctrl+F7 does this in view mode only.
+Ctrl+F7 (Other) searches the file for the first byte different from the byte
+under the cursor, following the current direction. The saved pattern keeps
+its own block scope, repeat position, and GoLast hit. A forward miss selects
+the last byte in Hex and reaches EOF in Text. A backward miss opens `None`
+and keeps the cursor in place. Backspace returns from a move made by Other.
+Ctrl+F7 runs Other in view mode.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward
@@ -1130,7 +1132,10 @@ The last accepted match uses blue text on a gray background in Text, both Hex
 columns, and the Decode byte column. It covers the matched byte range,
 including wildcards. Text keeps the visible lines in place when a match is
 already on screen and shows surrounding lines near the middle for an offscreen
-hit. Editing hides the highlight. Changing bytes or reopening a file resets it.
+hit. Hex also keeps visible hits in place and centers offscreen hits. Other
+uses the view's ordinary cursor or Text origin. GoLast restores the saved
+pattern highlight. Editing hides the highlight. Changing bytes or reopening
+a file resets it.
 
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. Repeat uses the range captured at confirmation even

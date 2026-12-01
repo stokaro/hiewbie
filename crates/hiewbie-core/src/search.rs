@@ -500,6 +500,7 @@ pub(crate) struct SearchSession {
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<(SearchRequest, SearchProgress, DocumentRevision, bool)>,
     last_hit: Option<(FileRange, u64)>,
+    hide_match_highlight: bool,
     direction: SearchDirection,
 }
 
@@ -525,6 +526,18 @@ impl SearchSession {
             .map(|(range, _)| range)
     }
 
+    pub(crate) fn highlighted_hit(&self, generation: u64) -> Option<FileRange> {
+        if self.hide_match_highlight {
+            None
+        } else {
+            self.last_hit(generation)
+        }
+    }
+
+    pub(crate) fn show_match_highlight(&mut self) {
+        self.hide_match_highlight = false;
+    }
+
     pub(crate) fn is_pending(&self) -> bool {
         self.pending.is_some() || self.ready.is_some()
     }
@@ -548,6 +561,7 @@ impl SearchSession {
             .as_ref()
             .map(|(request, ..)| request)
             .or_else(|| self.ready.as_ref().map(|(request, ..)| request))
+            .filter(|request| !request.is_different_byte())
             .or_else(|| self.completed.as_ref().map(|search| &search.request))
             .is_some_and(|request| request.scope.is_some())
     }
@@ -681,6 +695,14 @@ impl SearchSession {
                 "document was replaced during search".into(),
             ));
         }
+        if request.is_different_byte() {
+            if matches!(progress, SearchProgress::Found(_))
+                || request.direction == SearchDirection::Forward
+            {
+                self.hide_match_highlight = true;
+            }
+            return Ok(Some(progress));
+        }
         if let SearchProgress::Found(hit) = progress {
             self.last_hit = Some((
                 FileRange {
@@ -689,9 +711,7 @@ impl SearchSession {
                 },
                 generation,
             ));
-        }
-        if request.is_different_byte() {
-            return Ok(Some(progress));
+            self.show_match_highlight();
         }
         let resume = if let SearchProgress::Found(hit) = progress {
             SearchResume::After(hit)

@@ -818,7 +818,7 @@ impl<S: ByteSource> Ui<S> {
                 Ok(SearchFunction::OperandSize | SearchFunction::SelectEncoding) => {}
 
                 Err(_)
-                    if key.code == KeyCode::F(6)
+                    if matches!(key.code, KeyCode::F(5 | 6))
                         || (key.code == KeyCode::F(7) && dialog.legacy_unicode) => {}
 
                 Err(reason) => dialog.error = Some(reason.into()),
@@ -999,7 +999,10 @@ impl<S: ByteSource> Ui<S> {
                 self.scan_position = None;
                 self.hint("Searching for a different byte; Esc cancels");
             }
-            Ok(false) => self.dialog = Some(Dialog::SearchNotice("Target not found")),
+            Ok(false) if self.editor.search_direction() == SearchDirection::Backward => {
+                self.dialog = Some(Dialog::OtherMiss);
+            }
+            Ok(false) => {}
             Err(error) => self.notice(format!("Search stopped: {error}")),
         }
     }
@@ -1079,24 +1082,34 @@ impl<S: ByteSource> Ui<S> {
                 ));
             }
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {
+                if previous_mode == ViewMode::Hex {
+                    self.place_hex_search_position(offset);
+                }
                 self.hint(format!("Different byte at {:016X}", offset.get()));
             }
             Ok(Some(SearchProgress::Found(offset))) => {
                 if previous_mode == ViewMode::Text {
                     self.place_text_search_hit(offset);
+                } else if previous_mode == ViewMode::Hex {
+                    self.place_hex_search_position(offset);
                 }
                 self.hint(format!(
                     "Found at {:016X}; Shift+F7/Ctrl+R repeats",
                     offset.get()
                 ));
             }
+            Ok(Some(SearchProgress::NotFound)) if different_byte => {
+                if self.editor.search_direction() == SearchDirection::Backward {
+                    self.dialog = Some(Dialog::OtherMiss);
+                } else if previous_mode == ViewMode::Hex {
+                    self.place_hex_search_position(self.editor.cursor());
+                }
+            }
             Ok(Some(SearchProgress::NotFound)) => {
                 self.hint("No match; search does not wrap");
                 self.dialog = Some(if references {
                     self.scan_position = self.editor.reference_scan_position();
                     Dialog::ReferenceMiss
-                } else if different_byte {
-                    Dialog::SearchNotice("Target not found")
                 } else {
                     Dialog::SearchMiss(self.editor.search_miss_boundary())
                 });

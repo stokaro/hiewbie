@@ -824,6 +824,12 @@ impl<S: ByteSource> Editor<S> {
         self.search.last_hit(self.document.generation())
     }
 
+    /// Most recent pattern range if the current view should highlight it.
+    #[must_use]
+    pub fn highlighted_search_match(&self) -> Option<FileRange> {
+        self.search.highlighted_hit(self.document.generation())
+    }
+
     pub fn start_search(&mut self, request: SearchRequest) {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
@@ -862,25 +868,25 @@ impl<S: ByteSource> Editor<S> {
         self.search.reverse(self.cursor, self.document.generation())
     }
 
-    /// Scan for a byte different from the one under the cursor without
-    /// replacing the last explicit pattern or its repeat point.
+    /// Scan the file for a byte different from the one under the cursor.
+    /// Other preserves the last explicit pattern, its scope, and its repeat point.
     pub fn start_different_byte_search(&mut self) -> Result<bool, Error> {
         if self.is_editing() {
             return Err(analysis_error("Finish the edit transaction first"));
         }
-        let scope = self
-            .block_selection()
-            .filter(|block| !block.is_marking)
-            .map(|block| block.range.end().map(|end| block.range.offset..end))
-            .transpose()
-            .map_err(analysis_error)?;
+        let direction = self.search_direction();
+        let len = self.document.len();
         let mut byte = [0];
-        if self.document.read_at(self.cursor, &mut byte)? != 1 {
+        if self.cursor.get() == len {
+            if len == 0 || direction == SearchDirection::Forward {
+                return Ok(false);
+            }
+            // Backward Other treats the blank cell at EOF as a zero byte.
+        } else if self.document.read_at(self.cursor, &mut byte)? != 1 {
             return Ok(false);
         }
         let mut request = SearchRequest::different_byte(byte[0]);
-        request.direction = self.search_direction();
-        request.scope = scope;
+        request.direction = direction;
         let origin = self.navigation_position();
         self.start_search(request);
         self.navigation.different_byte_origin = Some(origin);
@@ -993,8 +999,28 @@ impl<S: ByteSource> Editor<S> {
         let progress = self.search.accept(&self.document);
         if !matches!(progress, Ok(None)) {
             let different_byte_origin = self.navigation.different_byte_origin.take();
-            if let Ok(Some(SearchProgress::Found(offset))) = progress {
-                self.dispatch(Command::Goto(offset))?;
+            let target = match progress {
+                Ok(Some(SearchProgress::Found(offset))) => Some(offset),
+                Ok(Some(SearchProgress::NotFound))
+                    if different_byte_origin.is_some()
+                        && self.search_direction() == SearchDirection::Forward =>
+                {
+                    let len = self.document.len();
+                    if self.mode == ViewMode::Text {
+                        Some(FileOffset::new(len))
+                    } else {
+                        len.checked_sub(1).map(FileOffset::new)
+                    }
+                }
+                _ => None,
+            };
+            if let Some(offset) = target {
+                let goto = if self.mode == ViewMode::Text && offset.get() == self.document.len() {
+                    Command::GotoTextEof
+                } else {
+                    Command::Goto(offset)
+                };
+                self.dispatch(goto)?;
                 if let Some(origin) = different_byte_origin {
                     self.remember_navigation(origin);
                 } else if !self.is_editing() && self.document.generation() != u64::MAX {
@@ -1569,6 +1595,7 @@ impl<S: ByteSource> Editor<S> {
                 let offset = self.last_search_hit().ok_or_else(|| {
                     analysis_error("no match recorded for the current document bytes")
                 })?;
+                self.search.show_match_highlight();
                 return self.dispatch(Command::Goto(offset));
             }
             Command::SelectSlice(index) => {

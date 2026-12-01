@@ -241,11 +241,26 @@ earlier position in the title. In a separate
 Hex replay, repeating from a hit on the last byte went directly to the alert
 with the ordinary title and without a progress bar.
 
-Ctrl+F7 in Backward moved from `09` to `08` and then `06`. Forward Other
-moved from `03` to `04`, after which the saved `41` pattern still repeated to
-`06`. With `05` through `07` marked, registered Other could cross the mark
-in either direction. Hiewbie keeps Other inside the mark. F4 switched to
-Block before any mark existed and confirmation produced
+Ctrl+F7 Other scans the file in the current direction. On `AAAABAAACCCAAA`
+with `05` through `07` marked, Other moved from `06` to `08` forward and
+to `04` backward. After a scoped `41` query hit at `05`, Other still found
+`08`, and Shift+F7 then found `06` in the block. When the saved search hit
+at `01` and Other moved to `04`, F5 GoLast returned to `01`. Without a
+prior pattern hit, F5 remained inactive in the Search prompt.
+
+In a file of 1,100 equal bytes, forward Other moved Hex from `100h` to
+`44Bh`, with the first row at `390h`, and Text to logical EOF at `44Ch`.
+Other at the last Hex byte left the position in place. Backward exhaustion
+opened `None` at both `100h` and `00h`. Dismissing it kept the cursor in
+place. Backward Other from the blank EOF position skips zero bytes. In Hex it
+found the first nonzero byte before a run of zeros, or showed `None` when the
+whole file was zero. In Text it found the last nonzero byte at the end of a
+file. Backspace returned from both a successful Other move and the forward
+move to EOF. Text moved its origin at a hit with the regular body style.
+On a 1,800-byte file at 80×25, both Other and pattern search displayed an
+offscreen hit at `5D1h` with the Hex viewport starting at `510h`.
+
+F4 switched to Block before any mark existed and confirmation produced
 `Block not marked`. A canceled replacement query left the previous pattern
 and continuation active. HIEW reopened Search with the last completed query
 and its active field. A completed miss also prefilled the next prompt. The
@@ -429,14 +444,15 @@ The caret returned to the low digit of byte one. Hiewbie applies both changes
 as one undoable command after checking that the preceding source byte can be
 restored.
 
-A separate 80×25 Windows console replay saved one high digit with F9 on a
-generated 1,024-byte file. In both registered HIEW and hiewbie, all 23 Hex
-address rows stayed visible in all 30 samples during the first 453 ms. No
-sample showed a Save dialog, and the first byte changed from `93` to `53` on
-disk with all other bytes intact. Hiewbie defers progress feedback until
-300 ms and draws it over the editor if a save takes longer. The macOS PTY
-regression checks both nibbles in Hex and Decode for an exact save without
-a screen clear or progress popup.
+An 80×25 Windows console replay saved each nibble separately with F9 in Hex
+and Decode on generated 1,024-byte files. All 23 address rows stayed visible
+in all 30 samples per save for both registered HIEW and hiewbie. No sample
+showed a Save dialog. The first byte changed from `93` to `53` for the high
+nibble or to `92` for the low nibble, and all other bytes stayed intact. The
+first view-mode sample was at 15–16 ms for HIEW and 140–157 ms for hiewbie
+in that container. Hiewbie defers progress feedback for 300 ms and draws it
+over the editor if a save takes longer. The macOS PTY regression also checks
+exact bytes and incremental terminal output for all four cases.
 
 In Decode edit mode, the supplied Windows screenshot shows Tab opening the
 assembler with the selected instruction in the input and `CommandSelect: Off`

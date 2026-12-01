@@ -1904,6 +1904,33 @@ def search_miss_boundary(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
 
 
+def different_byte_endpoints(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "one-byte-run.bin"
+    original = b"A" * 0x44C
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Other at the file boundaries", read_only=True,
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F5 + b"100\r", "Set the starting offset")
+        session.send(b"\x1b[18;5~", "Ctrl+F7 advances to the last byte")
+        start = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"0000044B" not in session.output[start:] or b"00000390:" not in session.output[start:]:
+            session.fail("Other did not select and center its forward endpoint")
+        session.send(BACKSPACE, "Restore the starting view")
+        session.send(b"\x1b[18;3~", "Alt+F7 reverses search direction")
+        session.send(b"\x1b[18;5~", "Ctrl+F7 backward reports None", expect_output=b"None")
+        session.send(LEFT, "Dismiss None without moving left")
+        start = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"00000100" not in session.output[start:] or b"None" in session.output[start:]:
+            session.fail("dismissing None changed the starting position or retained the alert")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
 def encoded_text_search(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "encoded-search.bin"
@@ -4697,6 +4724,8 @@ def main() -> int:
             search_miss_boundary(binary, root / "search-miss-boundary")
             print("PASS: Alt+F7 reverses pattern repeat and Ctrl+F7 preserves its continuation")
             print("PASS: a search miss shows its boundary and dismisses without moving the viewport")
+            different_byte_endpoints(binary, root / "other-endpoints")
+            print("PASS: Other centers the final byte forward and retains the cursor backward")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
             cancel_large_block_edits(binary, root / "block-edit-cancel")

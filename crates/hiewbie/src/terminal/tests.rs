@@ -2395,6 +2395,100 @@ fn native_search_skips_forward_overlaps_and_keeps_backward_overlaps() {
 }
 
 #[test]
+fn other_preserves_go_last_and_uses_plain_text_at_its_hit() {
+    let mut ui = ui(b"AAAABAAACCCAAA");
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    control(&mut ui, KeyCode::F(7));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert!(ui.editor.last_search_match().is_none());
+    assert!(ui.editor.highlighted_search_match().is_none());
+    key(&mut ui, KeyCode::F(7));
+    let no_match = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(screen(&mut ui, 80, 25), no_match);
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    control(&mut ui, KeyCode::F(7));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert!(ui.editor.highlighted_search_match().is_none());
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.editor.highlighted_search_match().is_some());
+}
+
+#[test]
+fn other_uses_distinct_forward_and_backward_exhaustion_in_hex_and_text() {
+    let bytes = vec![b'A'; 0x44C];
+    for (mode, endpoint) in [(ViewMode::Hex, 0x44B), (ViewMode::Text, 0x44C)] {
+        let mut ui = ui(&bytes);
+        ui.dispatch(Command::SetMode(mode));
+        ui.dispatch(Command::Goto(FileOffset::new(0x100)));
+        let old_viewport = screen(&mut ui, 80, 25);
+        control(&mut ui, KeyCode::F(7));
+        ui.advance_search();
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(endpoint));
+        let end = screen(&mut ui, 80, 25);
+        if mode == ViewMode::Hex {
+            assert!(end.lines().nth(1).unwrap().contains("00000390:"));
+        } else {
+            assert!(!end.lines().nth(1).unwrap().contains('A'));
+        }
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+        assert_eq!(screen(&mut ui, 80, 25), old_viewport);
+
+        ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
+        control(&mut ui, KeyCode::F(7));
+        ui.advance_search();
+        assert!(matches!(ui.dialog, Some(Dialog::OtherMiss)));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+        assert!(screen(&mut ui, 80, 25).contains("None"));
+        key(&mut ui, KeyCode::Left);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn hex_centers_offscreen_search_and_other_hits() {
+    let mut bytes = vec![b'A'; 0x710];
+    bytes[0x5D1] = b'B';
+    for other in [false, true] {
+        let mut ui = ui(&bytes);
+        ui.dispatch(Command::Goto(FileOffset::new(0x40)));
+        screen(&mut ui, 80, 25);
+        if other {
+            control(&mut ui, KeyCode::F(7));
+        } else {
+            key(&mut ui, KeyCode::F(7));
+            type_text(&mut ui, "42");
+            key(&mut ui, KeyCode::Enter);
+        }
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x5D1));
+        assert!(
+            screen(&mut ui, 80, 25)
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains("00000510:")
+        );
+    }
+}
+
+#[test]
 fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() {
     let mut ui = ui(b"aaabaaa");
     let direct = KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT);
@@ -6008,8 +6102,10 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(slot_color(&terminal, 4), Color::Black);
     assert_eq!(slot_color(&terminal, 5), Color::DarkGray);
+    let before = terminal.backend().buffer().clone();
     key(&mut ui, KeyCode::F(5));
-    assert!(screen(&mut ui, 80, 25).contains("No match recorded for the current document bytes"));
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer(), &before);
 
     type_text(&mut ui, "41");
     key(&mut ui, KeyCode::Enter);

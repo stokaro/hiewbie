@@ -94,7 +94,7 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .block_selection()
             .map(|selection| selection.range);
-        let search_match = self.editor.last_search_match();
+        let search_match = self.editor.highlighted_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
         for (row_index, row) in rows.iter().enumerate() {

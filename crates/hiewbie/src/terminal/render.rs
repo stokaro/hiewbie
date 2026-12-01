@@ -738,6 +738,7 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
+            Some(Dialog::OtherMiss) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::Integer(input)) => {
                 input.render(frame, area, &self.integer_value_histories)
@@ -1129,7 +1130,7 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => {}
         }
-        if matches!(self.dialog, Some(Dialog::SearchMiss(_))) {
+        if matches!(self.dialog, Some(Dialog::SearchMiss(_) | Dialog::OtherMiss)) {
             render_function_slot_colors(frame, area, &[""; 10], &[], true, None);
             return;
         }

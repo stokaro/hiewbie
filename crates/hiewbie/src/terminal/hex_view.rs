@@ -206,6 +206,16 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn place_hex_search_position(&mut self, offset: FileOffset) {
+        let stride = self.bytes_per_row as u64;
+        let page = self.visible_rows as u64 * stride;
+        let end = self.top.saturating_add(page);
+        if !(self.top..end).contains(&offset.get()) {
+            self.top = offset.get().saturating_sub(page / 2) / stride * stride;
+            self.hex_unaligned = false;
+        }
+    }
+
     fn hex_format(&self) -> Option<BinaryFormat> {
         if self.editor.is_editing() {
             self.edit_format
@@ -498,7 +508,7 @@ impl<S: ByteSource> Ui<S> {
         let mut spans = vec![Span::raw(format!(" {address}:  "))];
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
-        let search_match = self.editor.last_search_match();
+        let search_match = self.editor.highlighted_search_match();
         for index in 0..layout.bytes_per_row {
             let byte = bytes.get(index).copied();
             let delimiter = if index + 1 < layout.bytes_per_row && index % 4 == 3 {

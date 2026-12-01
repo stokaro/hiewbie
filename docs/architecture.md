@@ -173,6 +173,9 @@ cannot provide.
 
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
+An F9 save to the original path holds the last editor frame and defers progress
+feedback for 300 ms across all save phases. After the delay, progress is
+shown over that frame at the original terminal size.
 Native save then records and syncs the pending edit ranges in a private
 checkpoint. A scoped worker flushes it while the terminal handles resize and
 cancellation. A cancellation request stops full-image staging after a pending
