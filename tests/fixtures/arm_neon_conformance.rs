@@ -27,6 +27,54 @@ pub fn check_structure_transfers() -> usize {
         )
 }
 
+pub fn check_miscellaneous() -> usize {
+    check_matrix(include_str!("arm-neon-misc.tsv"))
+        + check_thumb_it(
+            // ite eq; vrev64eq.8 q8,q9; vmovnne.i32 d0,q9; movs r0,#9.
+            [
+                0x0c, 0xbf, 0xf0, 0xff, 0x62, 0x00, 0xb6, 0xff, 0x22, 0x02, 9, 0x20,
+            ],
+            "vrev64eq.8 q8, q9",
+            "vmovnne.i32 d0, q9",
+        )
+        + check_forbidden_it_forms()
+}
+
+fn check_forbidden_it_forms() -> usize {
+    let mut cases = 0;
+    for instruction in [
+        [0xb0, 0xff, 0x02, 0x03], // aese.8 q0, q1
+        [0xba, 0xff, 0x42, 0x04], // vrintn.f32 q0, q1
+        [0xbb, 0xff, 0x42, 0x00], // vcvta.s32.f32 q0, q1
+        [0x02, 0xff, 0x44, 0x0c], // sha256h.32 q0, q1, q2
+        [0x02, 0xff, 0x54, 0x0f], // vmaxnm.f32 q0, q1, q2
+    ] {
+        for endian in [Endian::Little, Endian::Big] {
+            let mut bytes = vec![0x0c, 0xbf]; // ITE EQ, with a second slot after the rejected row.
+            bytes.extend_from_slice(&instruction);
+            bytes.extend_from_slice(&[9, 0x20]);
+            if endian == Endian::Big {
+                for halfword in bytes.chunks_exact_mut(2) {
+                    halfword.reverse();
+                }
+            }
+            let mut editor = code_editor(&bytes, DecodeMode::Thumb, endian);
+            let rows = editor.code_rows(3).unwrap();
+            assert_eq!(rows.len(), 3);
+            let rejected = &rows[1].instruction;
+            assert_eq!(rejected.status, DecodeStatus::InvalidEncoding);
+            assert_eq!(rejected.bytes(), &bytes[2..6]);
+            assert!(rejected.text.contains("not permitted in a Thumb IT block"));
+            assert!(rows[1].branch_target().is_none());
+            assert_eq!(rows[2].offset.get(), 6);
+            assert_eq!(rows[2].instruction.text, "movs r0, 0x9");
+            assert!(rows[2].thumb_it_unknown);
+            cases += 1;
+        }
+    }
+    cases
+}
+
 fn check_matrix(corpus: &str) -> usize {
     let address = VirtualAddress::new(0);
     let mut cases = 0;

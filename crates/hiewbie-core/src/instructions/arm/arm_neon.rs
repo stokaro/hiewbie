@@ -3,10 +3,12 @@
 
 use yaxpeax_arm::armv7::ConditionCode;
 
+mod misc;
 mod structure;
 
 pub(super) enum NeonInstruction {
     Vector(VectorOperation),
+    Misc(misc::MiscOperation),
     Structure(structure::StructureTransfer),
 }
 
@@ -14,7 +16,19 @@ impl NeonInstruction {
     pub(super) fn render(&self, condition: ConditionCode) -> String {
         match self {
             Self::Vector(operation) => operation.render(condition),
+            Self::Misc(operation) => operation.render(condition),
             Self::Structure(transfer) => transfer.render(condition),
+        }
+    }
+
+    pub(super) fn allowed_in_thumb_it(&self) -> bool {
+        match self {
+            Self::Vector(operation) => {
+                !operation.mnemonic.starts_with("sha")
+                    && !matches!(operation.mnemonic, "vmaxnm" | "vminnm")
+            }
+            Self::Misc(operation) => operation.allowed_in_thumb_it,
+            Self::Structure(_) => true,
         }
     }
 }
@@ -52,6 +66,10 @@ pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction
     let transfer_prefix = if thumb { 0xf900_0000 } else { 0xf400_0000 };
     if word & 0xff10_0000 == transfer_prefix {
         return structure::decode(word).map(|result| result.map(NeonInstruction::Structure));
+    }
+    let misc_prefix = if thumb { 0xffb0_0000 } else { 0xf3b0_0000 };
+    if word & 0xffb0_0810 == misc_prefix {
+        return misc::decode(word).map(|result| result.map(NeonInstruction::Misc));
     }
     decode_same_length(word, thumb).map(|result| result.map(NeonInstruction::Vector))
 }

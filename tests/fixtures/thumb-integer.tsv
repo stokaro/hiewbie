@@ -36,4 +36,5 @@ USADA8 with SP as accumulator	73fb04d2	usada8 r2, r3, r4, sp	unsupported
 USADA8 with reserved bit set	73fb1452	invalid
 SRS with a non-SP base	2ce813c0	invalid
 SRS with reserved bit set	2de833c0	invalid
-Unknown 32-bit prefix with a branch-shaped second halfword	ffff00e0	unknown
+Unknown 32-bit prefix with a branch-shaped second halfword	80ff00e0	unknown
+Reserved VCVTA size with a branch-shaped second halfword	ffff00e0	invalid

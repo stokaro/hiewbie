@@ -10,3 +10,8 @@ fn arm_neon_same_length_matrix_and_thumb_it_state() {
 fn arm_neon_structure_transfer_matrix_and_thumb_it_state() {
     assert!(conformance::check_structure_transfers() > 0);
 }
+
+#[test]
+fn arm_neon_miscellaneous_matrix_and_thumb_it_constraints() {
+    assert!(conformance::check_miscellaneous() > 0);
+}

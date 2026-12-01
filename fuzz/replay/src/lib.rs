@@ -88,6 +88,7 @@ pub fn replay(target: Target) -> usize {
             + aarch64_decode_conformance::check_branch_destination_spans()
             + arm_neon_conformance::check()
             + arm_neon_conformance::check_structure_transfers()
+            + arm_neon_conformance::check_miscellaneous()
             + arm_pc_write_conformance::check()
             + arm_system_conformance::check()
             + thumb_integer_conformance::check()

@@ -149,7 +149,7 @@ fn check_it_and_references() -> usize {
 
         // A branch-looking tail of either a wide unknown or invalid row is
         // visible only to byte-stepping. The aligned branch starts at offset 4.
-        for first in [[0xff, 0xff], [0x03, 0xfa]] {
+        for first in [[0x80, 0xff], [0xff, 0xff], [0x03, 0xfa]] {
             let stream = [first[0], first[1], 0x00, 0xe0, 0xff, 0xe7, 0x00, 0xbf];
             for (bytewise, expected) in [(false, &[4][..]), (true, &[2, 4][..])] {
                 let mut editor =
@@ -183,7 +183,7 @@ fn check_it_and_references() -> usize {
             }
         }
     }
-    12
+    16
 }
 
 fn storage(bytes: &[u8], endian: Endian) -> Vec<u8> {

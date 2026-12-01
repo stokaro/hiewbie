@@ -16,6 +16,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 | Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
+| Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
 | Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
@@ -59,8 +60,9 @@ floating-point operations in the three-register, same-length encoding class.
 This includes FP16, SHA-1 and SHA-256 rounds, Armv8.1 rounding multiply,
 and floating-point numeric minimum and maximum. The decoder checks register
 width and element size, formats the `VMOV` alias for identical `VORR`
-sources, and consumes one IT slot per T32 operation. Both qualified integer
-profiles report known encodings in this class as unsupported and retain the
+sources, and consumes one IT slot per permitted T32 operation. SHA rounds
+and numeric floating-point minimum and maximum are invalid inside Thumb IT.
+Both qualified integer profiles report known encodings in this class as unsupported and retain the
 full four-byte instruction. These register-only operations produce no
 branch or memory reference.
 [Arm same-length SIMD encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
@@ -73,6 +75,28 @@ combinations per mode were independently assembled and decoded with
 LLVM MC 23.1.6 targeting `armv8.6a-none-eabi` and `thumbv8.6a-none-eabi`
 with `+neon,+fullfp16,+sha2,+dotprod,+bf16,+i8mm`. The native and WASM replay
 check both byte orders, truncated tails, and Thumb IT polarity.
+
+## Miscellaneous two-register Advanced SIMD operations
+
+The A32 and T32 miscellaneous class covers register shuffles, reversal,
+leading-bit counts, tests against zero, widening and narrowing, estimates,
+rounding and conversions, and AES and SHA operations. The decoder uses
+separate D/Q widths for narrowing, widening, and FP16/BF16 conversions. It
+retains the mnemonic with a diagnostic when identical shuffle operands give an
+unpredictable result. Raw bytes remain visible for invalid Q register fields
+and reserved sizes. T32 accepts an IT condition on permitted operations,
+and reports a four-byte invalid row when AES, SHA, or unpredicable rounding
+forms occur inside IT.
+[Arm two-register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=265) ·
+[Arm A32/T32 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0597/latest/SIMD-FP-Instructions)
+
+The [two-register matrix](../tests/fixtures/arm-neon-misc.tsv) enumerates 512
+group, operation, and size combinations in each mode. LLVM MC 23.1.6 targeting
+`armv8.6a-none-eabi` and `thumbv8.6a-none-eabi` with
+`+neon,+fullfp16,+aes,+sha2,+bf16` decoded and exactly reassembled 261 allocated
+combinations per mode. The shared native and WASM replay check both storage
+orders, loss of IT context after invalid rows, profile rejection,
+and the additional register-limit cases.
 
 ## Advanced SIMD element and structure transfers
 
@@ -93,8 +117,8 @@ all 1,024 allocation and operand-field combinations in each mode. LLVM MC
 decoded and reassembled 510 allocated combinations per mode. Additional
 cases check register-list boundaries, alignment, and writeback. The native
 and WASM replay check both storage orders, the integer profiles, and the
-conditions of T32 lane and replicate transfers inside IT. Other Advanced
-SIMD data-processing families remain open.
+conditions of T32 lane and replicate transfers inside IT. Other Advanced SIMD
+data-processing families remain open.
 
 ## System instruction revision boundaries
 

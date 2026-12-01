@@ -182,6 +182,15 @@ fn decode_arm_inner(
         let condition = if let Some(state) = thumb_it
             && let Some(active) = state.filter(|state| state.active())
         {
+            if !neon.allowed_in_thumb_it() {
+                *state = None;
+                return fallback_with_reason(
+                    bytes,
+                    address,
+                    DecodeStatus::InvalidEncoding,
+                    "Advanced SIMD instruction is not permitted in a Thumb IT block",
+                );
+            }
             *state = Some(active.advance());
             active.condition()
         } else {

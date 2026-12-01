@@ -633,6 +633,42 @@ try {
     assert.deepEqual(await readFile(structureThumb), structureThumbBytes);
     console.log("PASS: Chromium decoded A32 and BE32 T32 Advanced SIMD structure, lane, and replicate transfers.");
 
+    const miscArm = join(directory, "arm-neon-misc.bin");
+    const miscArmBytes = Buffer.from("6E06F6F32FE3F2F32E03F0F3", "hex");
+    await writeFile(miscArm, miscArmBytes);
+    await selectFile("#file", miscArm);
+    await poll("A32 two-register NEON fixture", async () =>
+        (await text("#filename")) === "arm-neon-misc.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 two-register Advanced SIMD", async () => {
+        const viewport = await text("#viewport");
+        return ["vcvt.bf16.f32 d16, q15", "vshll.i8 q15, d31, #8", "aese.8 q8, q15"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(miscArm), miscArmBytes);
+
+    const miscThumb = join(directory, "thumb-neon-misc-be32.bin");
+    const miscThumbBytes = Buffer.from("BF0CFFF00062FFB602222009BF08FF020C442109", "hex");
+    await writeFile(miscThumb, miscThumbBytes);
+    await selectFile("#file", miscThumb);
+    await poll("T32 two-register NEON fixture", async () =>
+        (await text("#filename")) === "thumb-neon-misc-be32.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await runNamed("analysis.set-endian", '{"order":"big"}');
+    await mode("Decode");
+    await poll("T32 two-register SIMD and forbidden SHA in IT", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "vrev64eq.8 q8, q9",
+            "vmovnne.i32 d0, q9",
+            "not permitted in a Thumb IT block",
+            "movs r1, 0x9",
+        ].every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(miscThumb), miscThumbBytes);
+    console.log("PASS: Chromium decoded NEON narrowing, widening and BF16, and rejected SHA inside Thumb IT.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.
