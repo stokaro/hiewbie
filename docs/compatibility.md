@@ -220,6 +220,9 @@ table does not imply that a selected backend implements every extension.
 
 - **ISA-009**: Report architecture, instruction width, mode, endianness, and backend version.
 - **ISA-010**: Report decoded, explicitly unsupported, or undecodable/unknown results; do not label unknown extensions definitively invalid without backend evidence.
+  For HIEW x86 LOCK rows, preserve the observed byte boundary for Decode and
+  aligned reference search. Display spellings for invalid encodings carry no
+  branch or operand reference metadata.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.

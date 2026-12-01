@@ -305,7 +305,9 @@ fn instruction_spans(
     offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
     let instruction = &row.instruction;
-    if instruction.status != DecodeStatus::Decoded {
+    let legacy_lock_spelling = instruction.status == DecodeStatus::InvalidEncoding
+        && instruction.text.starts_with("lock ");
+    if instruction.status != DecodeStatus::Decoded && !legacy_lock_spelling {
         if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
             return vec![Span::raw("#UD(64)")];
         }

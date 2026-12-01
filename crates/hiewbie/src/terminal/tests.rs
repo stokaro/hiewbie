@@ -6102,6 +6102,27 @@ fn decode_edit_moves_by_real_instruction_boundaries_and_retains_the_digit() {
 }
 
 #[test]
+fn decode_edit_steps_over_a_rejected_lock_opcode_as_one_row() {
+    let original = b"\x90\x91\x92";
+    let editor = Editor::new(Document::new(MemorySource::new(original.to_vec())), false)
+        .with_hiew_x86_decode();
+    let mut ui = Ui::new(editor, "fixture.bin".into());
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "F");
+    key(&mut ui, KeyCode::Down);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("00000000: F091"));
+    assert!(frame.contains("#UD(lock)"));
+    assert!(frame.contains("00000002: 92"));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui), b"\xF0\x91\x92");
+}
+
+#[test]
 fn code_edit_refreshes_branch_bytes_and_undo_without_assembly() {
     let mut ui = code_at_entry();
     key(&mut ui, KeyCode::F(3));

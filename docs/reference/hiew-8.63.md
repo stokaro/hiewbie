@@ -503,7 +503,11 @@ assembler input from Tab or F2 returned to the high digit.
 The paired replay matched final length and byte changes in all 15 sequences.
 The active offset and caret matched in 32 of 33 sampled edit transitions.
 The remaining caret difference came from instruction decoding. HIEW rendered
-`F0 91` as one `#UD(lock)` row while hiewbie kept two separate rows.
+`F0 91` as one `#UD(lock)` row while that hiewbie build kept two rows.
+The subsequent [paired LOCK replay](../x86-decode-coverage.md#lock-prefixes)
+confirmed one `#UD(lock)` row in both editors. Changing the first byte
+from `90` to `F0` and pressing Down selected offset two, with the low-digit
+caret in the same cell. F9 saved that single changed nibble.
 
 ### Block marking, scoped search, and export
 

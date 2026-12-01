@@ -359,8 +359,11 @@ cancellation path as byte searches.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
 The editor shares the resulting instruction boundaries between Decode rows,
-movement, and aligned reference scans. The portable disassembly path uses the
-backend's instruction interpretation directly.
+movement, and aligned reference scans. A rejected LOCK prefix keeps the
+observed opcode span and contributes no reference target. Instruction
+classification may inspect a bounded scratch copy while the resulting row
+contains only bytes read from the document. The portable disassembly path
+uses the backend's instruction interpretation directly.
 
 In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction

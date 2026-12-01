@@ -189,6 +189,169 @@ fn hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte() {
 }
 
 #[test]
+fn hiew_lock_rejection_stops_at_the_opcode_and_keeps_real_truncation() {
+    let address = VirtualAddress::new(0);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+        };
+        let decode = |bytes| decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+        for (bytes, length) in [
+            (&[0xf0, 0x91][..], 2),
+            (&[0xf0, 0x66, 0x91], 3),
+            (&[0xf0, 0x90, 0x90, 0x91], 3),
+            (&[0xf0, 0x8b, 0x43, 0x7f], 2),
+            (&[0xf0, 0xc7, 0x43, 0x7f, 1, 0, 0, 0], 2),
+            (&[0xf0, 0x83, 0xc0, 1], 2),
+            (&[0xf0, 0x83, 0xc0], 2),
+            (&[0xf0, 0x83, 0x38, 1], 2),
+            (&[0xf0, 0xe8], 2),
+            (&[0xf0, 0x0f, 0xb1, 0xc8], 3),
+            (&[0xf0, 0x0f, 0x38, 0xf0, 0x08], 4),
+        ] {
+            let row = decode(bytes);
+            assert_eq!(
+                row.status,
+                DecodeStatus::InvalidEncoding,
+                "{mode:?} {bytes:02x?}"
+            );
+            assert_eq!(row.text, "#UD(lock)");
+            assert_eq!(row.bytes(), &bytes[..length]);
+            assert!(row.direct_branch.is_none());
+            assert!(row.address_operand.is_none());
+        }
+        for bytes in [
+            &[0xf0, 1, 0x18][..],
+            &[0xf0, 0x83, 0, 1],
+            &[0xf0, 0x0f, 0xb1, 8],
+        ] {
+            let row = decode(bytes);
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.bytes(), bytes);
+        }
+        for bytes in [&[0xf0][..], &[0xf0, 0x0f], &[0xf0, 0x83], &[0xf0, 0x83, 0]] {
+            assert_eq!(decode(bytes).status, DecodeStatus::Truncated);
+        }
+        let strict = decode_one(&[0xf0, 0x91], address, mode, Endian::Little).unwrap();
+        assert_eq!(strict.status, DecodeStatus::Unknown);
+        assert_eq!(strict.bytes(), &[0xf0]);
+    }
+}
+
+#[test]
+fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
+    let address = VirtualAddress::new(0);
+    let target = VirtualAddress::new(6);
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+    };
+    let bytes = [0xf0, 0xe8, 0, 0, 0, 0, 0x90];
+    for (bytewise, expected) in [(false, (bytes.len(), None)), (true, (2, Some(1)))] {
+        assert_eq!(
+            scan_references(
+                &bytes,
+                bytes.len(),
+                address,
+                profile,
+                target,
+                false,
+                bytewise
+            ),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn hiew_uses_the_last_lock_or_repeat_prefix_and_omits_hle_spelling() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+    };
+    let address = VirtualAddress::new(0);
+    for (bytes, length, mnemonic) in [
+        (&[0xf0, 0xf2, 0x90, 0x90, 0x91][..], 4, "nop"),
+        (&[0xf0, 0xf3, 0x90, 0x90], 3, "pause"),
+        (&[0xf2, 0xf0, 0x87, 0x08], 4, "lock xchg"),
+        (&[0xf3, 0xf0, 0x83, 0, 1], 5, "lock add"),
+    ] {
+        let row = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), &bytes[..length]);
+        assert!(row.text.starts_with(mnemonic), "{}", row.text);
+    }
+    let strict = decode_one(
+        &[0xf2, 0xf0, 0x87, 8],
+        address,
+        profile.mode,
+        Endian::Little,
+    )
+    .unwrap();
+    assert!(
+        strict.text.starts_with("xacquire lock xchg"),
+        "{}",
+        strict.text
+    );
+}
+
+#[test]
+fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
+    let address = VirtualAddress::new(0);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+        };
+        for (pair, mnemonic) in [
+            ([0x02, 0x03], "lock add"),
+            ([0x0a, 0x0b], "lock or"),
+            ([0x12, 0x13], "lock adc"),
+            ([0x1a, 0x1b], "lock sbb"),
+            ([0x22, 0x23], "lock and"),
+            ([0x2a, 0x2b], "lock sub"),
+            ([0x32, 0x33], "lock xor"),
+        ] {
+            for operation in pair {
+                let bytes = [0xf0, operation, 0x18];
+                let row = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.text.starts_with(mnemonic), "{}", row.text);
+                assert!(row.address_operand.is_none());
+                assert!(row.direct_branch.is_none());
+            }
+        }
+        let short =
+            decode_in_profile(&[0xf0, 0x03, 0x45], address, profile, Endian::Little).unwrap();
+        assert_eq!(short.status, DecodeStatus::Truncated);
+    }
+
+    let mode = DecodeMode::X86_32;
+    let profile = InstructionProfile {
+        mode,
+        hiew_x86: true,
+    };
+    let bytes = [0xf0, 0x03, 0x1d, 0x10, 0x20, 0x30, 0x40];
+    let row = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(row.bytes(), bytes);
+    assert_eq!(row.x86_displacement_bytes, 4);
+    assert_eq!(row.address_operand, None);
+    assert_eq!(
+        decode_one(&bytes, address, mode, Endian::Little)
+            .unwrap()
+            .status,
+        DecodeStatus::Unknown
+    );
+    let target = VirtualAddress::new(0x4030_2010);
+    assert_eq!(
+        scan_references(&bytes, 1, address, profile, target, true, false),
+        (bytes.len(), None)
+    );
+}
+
+#[test]
 fn hiew_wide_extension_corpus_preserves_distinct_portable_and_interactive_boundaries() {
     for row in include_str!("../../../../tests/fixtures/x86-32-64-hiew-8.63.tsv").lines() {
         if row.starts_with('#') {
