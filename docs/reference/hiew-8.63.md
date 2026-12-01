@@ -1474,8 +1474,11 @@ record on R. F2 Flags opens a read-only explanation of the three flag bytes.
 F7 ModRef opens the cyan module list when references exist. Enter and Escape
 return to the header. F8 OldHdr replaces the NE summary with the DOS stub,
 and Escape returns to the document. F9 Export opens a cyan list of names
-with ordinal, file-offset, and name sorts and a nested filter. The native
-export list remains open for implementation.
+with ordinal, file-offset, and name sorts. Sorting preserves the selected
+export. Its nested filter treats `Z*` and `z*` equivalently and Escape
+keeps the active mask. Enter follows the selected export and switches to
+Decode. Reopening from Decode shows packed NE addresses. The native export
+list remains open for implementation.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

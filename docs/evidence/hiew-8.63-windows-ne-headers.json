@@ -254,5 +254,160 @@
       "verified_file_jumps": 18
     },
     "remaining_gaps": "Flags, module references, exports, the DOS stub summary, and self-loader screens remain separate work. The iterated row displays declared placement. The raw record remains available and Enter requires checked standard backing."
+  },
+  "auxiliary_panel_replay": {
+    "candidate_commit": "71f5b1e7b29dd5c4b41e71bd77c764626d5d3b50",
+    "candidate_target": "x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "fixtures": "The Open Watcom-linked Win16 and OS/2 fixtures listed above.",
+    "scope": "Glyphs and foreground/background colors inside the inner frames. The function-key bar, title address domain, close box, shadow, underlying viewport, and physical fonts were outside the cell counts.",
+    "frames": [
+      "F2 Flags",
+      "F7 ModRef",
+      "ModRef after Down with one module",
+      "F8 OldHdr"
+    ],
+    "samples": [
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "flags_frame": [
+          11,
+          3,
+          57,
+          19
+        ],
+        "modules_frame": [
+          30,
+          3,
+          20,
+          19
+        ],
+        "old_dos_frame": [
+          18,
+          4,
+          44,
+          17
+        ],
+        "frames": 4,
+        "cells": 2591,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "flags_frame": [
+          21,
+          8,
+          57,
+          19
+        ],
+        "modules_frame": [
+          40,
+          3,
+          20,
+          29
+        ],
+        "old_dos_frame": [
+          28,
+          9,
+          44,
+          17
+        ],
+        "frames": 4,
+        "cells": 2991,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "flags_frame": [
+          11,
+          3,
+          57,
+          19
+        ],
+        "modules_frame": [
+          30,
+          3,
+          20,
+          19
+        ],
+        "old_dos_frame": [
+          18,
+          4,
+          44,
+          17
+        ],
+        "frames": 4,
+        "cells": 2591,
+        "glyph_differences": 0,
+        "style_differences": 0
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "flags_frame": [
+          21,
+          8,
+          57,
+          19
+        ],
+        "modules_frame": [
+          40,
+          3,
+          20,
+          29
+        ],
+        "old_dos_frame": [
+          28,
+          9,
+          44,
+          17
+        ],
+        "frames": 4,
+        "cells": 2991,
+        "glyph_differences": 0,
+        "style_differences": 0
+      }
+    ],
+    "totals": {
+      "frames": 16,
+      "cells": 11164,
+      "glyph_differences": 0,
+      "style_differences": 0
+    },
+    "returns": "Escape from Flags and Enter from ModRef restored the NE summary. Escape from OldHdr closed the header view. All three transitions passed for each fixture and terminal size. A two-module synthetic image verified the OldHdr / NewHdr toggle and then reached the NE entry viewport at both terminal sizes.",
+    "tests": "The native regression covers two imported modules, exact DOS stub field backing and five DOS stub file jumps, and rejection of an unbacked DOS entry."
+  },
+  "export_reference": {
+    "fixture": "Generated with_loader() image from tests/fixtures/ne_images.rs. The probe replaces the two named exports and the entry bundle so ordinal, file-offset, and name sorts yield different orders. All names and payload bytes are synthetic.",
+    "terminal_sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "layout": "Cyan inner frame at x=6 and y=3 with width terminal width minus 12 and height terminal height minus 6. The selected row has white foreground and black background. The active wildcard appears in the center of the lower border. F9 opens a separate centered filter field.",
+    "sort": "F2 sorts as 1, 2, 4 by ordinal. F3 sorts as 2, 4, 1 by file offset in Hex. F4 sorts as 4, 2, 1 by name. Each sort keeps the same selected export.",
+    "filter": "The default * matches all three entries. Both Z* and z* match only Zebra. Escape from the filter keeps the current mask and selection. Escape from the list returns to the NE summary.",
+    "navigation": "Rows carry r for resident or n for nonresident names. Enter followed ordinal 2 at file offset 0x204 and switched to Decode at NE address 0001:0004. Reopening kept the corresponding row selected and displayed packed NE addresses instead of file offsets."
   }
 }

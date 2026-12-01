@@ -335,7 +335,8 @@ and the checked entry and module-string jumps. The inspected file remained
 byte-identical. OS-specific fixups, iterated segments, self-loading, short
 early NE headers, and the native export list remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
-segment table, including selected rows, reopening, and Escape.
+segment table, including selected rows, reopening, and Escape. A follow-up
+matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·
