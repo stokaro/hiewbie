@@ -343,6 +343,15 @@ fn wildcard_filter_matches_full_names_and_can_retry_a_star() {
         ("*aaba", "aaaaba", true),
         ("*.BIN", "A.bin", true),
         ("a?c", "a中c", true),
+        ("*.*", "file", false),
+        ("*.", "file", false),
+        ("*.txt", "last.TXT", true),
+        ("a.*", "a.b.txt", true),
+        ("?.txt", "ab.txt", false),
+        ("a?.txt", "a.txt", false),
+        ("*.txt;*.bin", "a.txt", false),
+        ("*.txt,*.bin", "a.bin", false),
+        ("*.txt *.bin", "a.txt", false),
         ("x*", "ax", false),
         ("*.bin", "thing.bin.tmp", false),
         ("?", "ab", false),
@@ -350,6 +359,33 @@ fn wildcard_filter_matches_full_names_and_can_retry_a_star() {
     ] {
         assert_eq!(filter::matches(pattern, name), expect, "{pattern} {name}");
     }
+}
+
+#[test]
+fn filename_mask_counts_source_characters_and_opens_the_native_name() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path();
+    for name in ["İ.txt", "IX.txt", "中.txt"] {
+        fs::write(directory.join(name), name.as_bytes()).unwrap();
+    }
+    fs::create_dir(directory.join("subdir")).unwrap();
+    let dotted_i = directory.join("İ.txt");
+    let before = fs::metadata(&dotted_i).unwrap().modified().unwrap();
+
+    let mut picker = FilePicker::new(directory.into(), Some(&dotted_i));
+    picker.reload();
+    press(&mut picker, KeyCode::F(10));
+    press(&mut picker, KeyCode::PageUp);
+    for character in "?.txt".chars() {
+        press(&mut picker, KeyCode::Char(character));
+    }
+    press(&mut picker, KeyCode::Enter);
+
+    assert_eq!(names(&picker), ["..", "subdir", "İ.txt", "中.txt"]);
+    assert_eq!(picker.selected_name(), dotted_i.file_name());
+    assert!(matches!(press(&mut picker, KeyCode::Enter), Action::Open(path) if path == dotted_i));
+    assert_eq!(fs::read(&dotted_i).unwrap(), "İ.txt".as_bytes());
+    assert_eq!(fs::metadata(dotted_i).unwrap().modified().unwrap(), before);
 }
 
 #[cfg(unix)]

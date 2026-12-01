@@ -361,7 +361,7 @@ impl FilePicker {
                 (self.show_hidden || !entry.hidden())
                     && (entry.directory()
                         || self.filter == "*"
-                        || filter::matches(&self.filter, &entry.name_key))
+                        || filter::matches(&self.filter, &entry.name.to_string_lossy()))
             })
             .map(|(index, _)| index)
             .collect();

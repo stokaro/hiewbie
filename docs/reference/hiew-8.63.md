@@ -754,6 +754,23 @@ size, date, and time. Filename masks appear at the bottom border. F2
 shows hidden entries. F8 reverses an active sort. F10 opens a shaded field
 with a native caret and filters files while leaving directories visible.
 
+Registered HIEW and hiewbie produced the same ordered file rows for 12
+masks on a generated directory. `*.*` excluded extensionless names, `*.`
+matched none of the ordinary fixture names, and `a?.txt` matched `ab.txt`
+without matching `a.txt`. A question mark also matched a dot inside a
+filename. Comma, semicolon, and space did not separate patterns. A
+case-insensitive extension wildcard included the uppercase fixture.
+The files checked before and after the replay retained their bytes and
+modification times.
+
+On the same Windows console, HIEW displayed `İ-x.txt` as `I-x.txt` and
+`中-x.txt` as `?-x.txt`. Its mask `I*-x.txt` matched the former and
+`IX-x.txt`. Hiewbie displays the Unicode names and applies the mask to
+that spelling. `?-x.txt` matched both one-character names in both editors,
+and `??-x.txt` matched only `IX-x.txt`. The native regression verifies
+that selecting the dotted-I filename passes its original path to the
+file opener and leaves bytes and modification time intact.
+
 With controlled NTFS timestamps in the Windows test zone, winter times
 used the local standard offset and summer times subtracted the daylight
 advance from that same offset. Odd seconds round upward and the displayed
@@ -1341,8 +1358,19 @@ and `/Oc=241`. Selecting either the other argument or the current argument
 from Ctrl+F9 reapplied `/Oh=241`. Hiewbie reapplies the legacy `/O` option
 on these routes. Hiewbie keeps the saved view with native flags or without
 startup flags, including when revisiting files through History. The observed
-plain HIEW argument shortcuts reopened at offset zero. Original conflict
-precedence and the Decode viewport origin for `/Oc=END` remain open.
+plain HIEW argument shortcuts reopened at offset zero. The
+[paired x86 Decode replay](#x86-decode-viewport) records the first row for
+`/Oc=END` at both tested window sizes.
+
+With multiple legacy `/O` options, registered HIEW used the last option
+for both mode and position. This held in both orders of Hex and Text, both
+orders of Hex and Decode, and with same-mode repeats. `/Oh=ZZ /Oh=21`
+started in Hex at `21h`, and `/Oh= /Ot=38` started in Text at `38h`.
+The editors matched mode, offset, and exit status in all eight runs
+with a valid final option. A final `/Oh=ZZ` or `/Oh=` opened Hex at
+zero in HIEW. Hiewbie reports an error before entering the terminal
+when the effective startup address is invalid. The fixture's bytes and
+modification time remained unchanged in all 20 runs.
 
 Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10 Leave were replayed on two
 generated Hex files. ReRead and ReLoad each adopted an in-place byte change
@@ -1364,12 +1392,11 @@ the assigned directory through a direct letter and through Enter. Hiewbie
 exposes the Unix filesystem root on Unix. Original stored-path
 persistence across sessions remains unobserved.
 
-The original `[HistoryFiles]` Help assigns Ctrl+Enter to an alternate input
-for the selected entry. The candidate opens an editable path and preserves the
-selection on cancellation or the active document on failure. The original form
-and submission policy are still unobserved. Ctrl+Alt continues to open the
-license view requested by the user. The candidate exposes verified file
-metadata from F2 in that view and from the existing Help route to License.
+The [registered History replay](#history-and-command-line-files) confirms
+the Ctrl+Enter path field and cancellation. Hiewbie also preserves the
+active document and History selection on a failed submission. The
+original's handling of an invalid alternate path remains open. Ctrl+Alt
+opens the license view. F2 in that view opens hiewbie's file information.
 
 ### H24 macro files
 

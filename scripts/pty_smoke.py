@@ -851,8 +851,9 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     first_hex.write_bytes(first_bytes)
     next_hex.write_bytes(next_bytes)
     first_hex_mtime, next_hex_mtime = first_hex.stat().st_mtime_ns, next_hex.stat().st_mtime_ns
-    with PtySession(binary, first_hex, "Numeric Hex startup and argument viewport", read_only=True,
-                    editor_options=("/Oh=241",), additional_files=(next_hex.name,)) as session:
+    with PtySession(binary, first_hex, "Last legacy option controls the argument viewport",
+                    read_only=True, editor_options=("/Ot=END", "/Oh=ZZ", "/Oh=241"),
+                    additional_files=(next_hex.name,)) as session:
         if b"00000240:" not in session.output or b"00000230:" in session.output:
             session.fail("Hex cold start did not place the target row at the top")
         session.send(LEFT, "Move to the first byte of the top row")

@@ -631,8 +631,12 @@ reports its modification time in UTC with whole-second precision.
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. F8 reverses the
 active sort. Alt+F4 reloads the current directory from the beginning.
-F10 edits the filename mask with `*` and `?` wildcards while keeping directories
-available. In Files, History, Search, and Strings,
+F10 edits a single filename mask while keeping directories available.
+`*` matches zero or more characters, `?` matches one Unicode scalar, and
+ASCII letters match without regard to case. The match covers the full name.
+A dot is literal, so `*.*` matches only names containing a dot. Commas,
+semicolons, and spaces are literal. Opening a match uses its original native
+path. In Files, History, Search, and Strings,
 F1 opens the current topic. Use the arrows and Space to run a listed action.
 For example, select ReRead in Files Help when the terminal intercepts Alt+F4.
 Unavailable rows display their reason. Enter or Esc closes Help.
@@ -719,9 +723,11 @@ A numeric `/Ot=` opens at the surrounding physical line when its start is in
 the Text read window. If the address points at a line ending, it opens at the
 next line. Native `--offset` selects the exact byte.
 These options and `--mode text|hex|decode` require interactive viewing and an
-explicit file. Native `--offset`, `--entry`, and `--end` are mutually exclusive.
-A legacy `/O` option supplies both the mode and position, so it conflicts with
-all four native options. Use `--` before a path that resembles an option.
+explicit file. The last legacy `/O` option supplies both the mode and position.
+An earlier legacy value can be superseded even if it is invalid. The effective
+legacy option conflicts with `--mode`, `--offset`, `--entry`, and `--end`.
+Native `--offset`, `--entry`, and `--end` are mutually exclusive. Use `--`
+before a path that resembles an option.
 
 Opening an argument with Ctrl+F9 or its shortcuts reapplies a legacy `/O`
 mode and position, even for the current file. Analysis options apply before
@@ -729,9 +735,9 @@ resolving the position and selecting the startup view. With native options,
 the first explicit opening applies startup settings even if Files already
 opened the path. Subsequent visits with native options or without startup
 options use the saved view and position. Duplicate argument slots share one
-saved view per path. History also uses that saved view. An invalid initial
-target exits with status 1 before entering the terminal. A failed argument
-open keeps the active document, cursor, and argument index.
+saved view per path. History also uses that saved view. An invalid effective
+initial target exits with status 1 before entering the terminal. A failed
+argument open keeps the active document, cursor, and argument index.
 
 In view mode, Ctrl+F4 (ReRead) refreshes in-place changes when the path still
 names the same file. Alt+F4 (ReLoad) reopens the current path explicitly,

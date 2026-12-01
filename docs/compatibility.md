@@ -52,8 +52,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-003**: Keep current address, bitness, architecture, mode, and dirty state visible.
 - **UI-004**: Preserve useful position and navigation state across mode switches.
   For numeric Hex startup, keep the first page when it contains the selected
-  byte. Otherwise start on the selected byte's row. Explicit legacy `/O`
-  argument opens reapply the specified mode and position.
+  byte. Otherwise start on the selected byte's row. The last legacy `/O`
+  option in the launch supplies the effective mode and position, and
+  explicit argument opens reapply them.
   For x86 Decode, End on startup and Ctrl+End show the last page. Page Down
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around

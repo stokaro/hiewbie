@@ -354,17 +354,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         _ => None,
                     };
                     if let Some(legacy_mode) = legacy_mode {
-                        if value.is_empty() {
-                            return Err(format!("{flag} requires an offset, END, or OEP"));
-                        }
-                        set_once(
-                            &mut legacy_start,
-                            (
-                                legacy_mode,
-                                InitialPosition::from_legacy(legacy_mode, value),
-                            ),
-                            "/O startup option",
-                        )?;
+                        legacy_start = Some((legacy_mode, value.to_owned()));
                         continue;
                     }
                 }
@@ -608,8 +598,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Err("noninteractive inspection accepts one file".into());
     }
     let legacy_open = legacy_start.is_some();
-    let (mode, position) = if let Some((mode, position)) = legacy_start {
-        (Some(mode), position)
+    let (mode, position) = if let Some((mode, value)) = legacy_start {
+        if value.is_empty() {
+            return Err("/O startup option requires an offset, END, or OEP".into());
+        }
+        (Some(mode), InitialPosition::from_legacy(mode, &value))
     } else {
         let position = if let Some(expression) = offset {
             InitialPosition::Offset(expression)
@@ -1375,6 +1368,21 @@ mod tests {
                 InitialPosition::Entry,
             ),
             (
+                vec!["/Oh=11", "/oT=38", "one.bin", "two.bin"],
+                ViewMode::Text,
+                InitialPosition::TextOffset("38".into()),
+            ),
+            (
+                vec!["/Ot=38", "/Oh=11", "/Oh=21", "one.bin", "two.bin"],
+                ViewMode::Hex,
+                InitialPosition::Offset("21".into()),
+            ),
+            (
+                vec!["/Oh=", "/OC=Oep", "one.bin", "two.bin"],
+                ViewMode::Code,
+                InitialPosition::Entry,
+            ),
+            (
                 vec!["--mode=decode", "--end", "one.bin", "two.bin"],
                 ViewMode::Code,
                 InitialPosition::End,
@@ -1409,7 +1417,7 @@ mod tests {
         for arguments in [
             vec!["/Oh=", "file"],
             vec!["/Oh=0"],
-            vec!["/Oh=0", "/Ot=0", "file"],
+            vec!["/Oh=0", "/Ot=", "file"],
             vec!["/Oh=0", "--offset=1", "file"],
             vec!["/Oh=0", "--mode=text", "file"],
             vec!["/Oh=0", "--dump", "file"],
