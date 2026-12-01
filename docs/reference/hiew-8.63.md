@@ -777,6 +777,17 @@ x86 profiles. Page Down advanced by the visible rows, including grouped NOPs.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-decode.json)
 
+A registered raw x86-32 replay checked Decode near EOF with 1,800 NOP bytes,
+1,800 bytes of repeated `CD 21`, and a 1,799-byte mixture of one-, two-, and
+three-byte instructions. At 80×25, `/Oc=END` put the NOP file's last byte
+`707h` on the last row, with the first row at `5BDh` and 15 NOP bytes on each
+preceding row. Ctrl+End produced the same start. At 100×35 the first row was
+`527h`. In the same file, F5 Goto and Ctrl+F7 Other put `707h` halfway down
+at 80×25, with the first row at `662h`. Other at 100×35 began at `617h`.
+The two-byte and mixed fixtures started at `6DCh` and `6E1h` with `/Oc=END`.
+Hiewbie selected the expected final byte but began the viewport at that byte
+in these cases. Bytes and modification time stayed unchanged in both programs.
+
 On a generated PE32+ image, mapped memory and MOV literal operands had
 numbered arrows. Their shortcuts opened Hex at the data byte. A near
 indirect jump showed the slot address and followed the file-backed pointer
