@@ -322,7 +322,10 @@ spans, and has independent cumulative read, entry, name and retained-text limits
 Its cache keys are document generation and selected image; decoder overrides do
 not reparse format tables. Failure retains raw bytes and usable header mappings.
 The model distinguishes virtual definitions, section-relative file targets,
-import pointer slots, unresolved names and exact source records. Frontends use
+import pointer slots, unresolved names and exact source records. Relocatable
+ARM and Thumb function targets carry an instruction mode and a checked file
+offset. Following one can change automatic Decode mode without applying a
+relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 

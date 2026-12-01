@@ -839,7 +839,8 @@ fn target<S: ByteSource>(
         }
     }
     reader.range(section.offset, section.size)?;
-    let thumb = image.machine == Machine::Arm && entry.kind == 2 && entry.value & 1 != 0;
+    let arm_function = image.machine == Machine::Arm && entry.kind == 2;
+    let thumb = arm_function && entry.value & 1 != 0;
     let value = if thumb { entry.value & !1 } else { entry.value };
     let relative = if file_type == 1 {
         Some(value)
@@ -862,14 +863,16 @@ fn target<S: ByteSource>(
     // The section extent is checked above, and relative is strictly inside it.
     let file = reader.range(section.offset + relative, 1)?.offset;
     if file_type == 1 {
-        return Ok((
-            SymbolTarget::File(file),
-            if thumb {
-                "relocatable section offset; Thumb state bit cleared for file target"
-            } else {
-                "relocatable section offset; no linked virtual address"
-            },
-        ));
+        return Ok(if thumb {
+            (SymbolTarget::ThumbFile(file), "relocatable Thumb function")
+        } else if arm_function && value.is_multiple_of(4) {
+            (SymbolTarget::ArmFile(file), "relocatable ARM function")
+        } else {
+            (
+                SymbolTarget::File(file),
+                "relocatable section offset; no linked virtual address",
+            )
+        });
     }
     let address = VirtualAddress::new(value);
     if image.va_to_file(address).ok() != Some(file) {
@@ -881,14 +884,14 @@ fn target<S: ByteSource>(
     Ok((
         if thumb {
             SymbolTarget::Thumb(VirtualAddress::new(entry.value))
-        } else if image.machine == Machine::Arm && entry.kind == 2 {
+        } else if arm_function {
             SymbolTarget::Arm(address)
         } else {
             SymbolTarget::Virtual(address)
         },
         if thumb {
             "Thumb function address"
-        } else if image.machine == Machine::Arm && entry.kind == 2 {
+        } else if arm_function {
             "ARM function address"
         } else {
             "link-time virtual address"

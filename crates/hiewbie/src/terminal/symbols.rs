@@ -67,6 +67,8 @@ impl<S: ByteSource> Ui<S> {
                     SymbolTarget::Virtual(address) => format!("VA {:X}", address.get()),
                     SymbolTarget::Arm(address) => format!("ARM VA {:X}", address.get()),
                     SymbolTarget::Thumb(address) => format!("Thumb VA {:X}", address.get()),
+                    SymbolTarget::ArmFile(offset) => format!("ARM FO {:X}", offset.get()),
+                    SymbolTarget::ThumbFile(offset) => format!("Thumb FO {:X}", offset.get()),
                     SymbolTarget::File(offset) => format!("FO {:X}", offset.get()),
                     SymbolTarget::ImportSlot(address) => format!("slot VA {:X}", address.get()),
                     SymbolTarget::Unavailable => "no target".to_owned(),

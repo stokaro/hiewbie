@@ -1503,6 +1503,10 @@ instructions, and `$d` displays raw `db` rows for inline data. A row is bounded
 by the next marker or the section end. The headless report names instruction
 modes that differ from its opening profile. Selecting an explicit architecture
 uses that mode throughout. Stripped files use entry and navigation hints.
+In object files, following a tagged ELF32 function or a Mach-O Thumb
+definition selects the indicated mode and opens its file-backed section
+offset. Symbols shows these destinations as `ARM FO` or `Thumb FO`.
+R opens the original symbol record. Return restores the previous Decode mode.
 
 Thumb Decode carries the conditions from an IT instruction through its block,
 including mixed 16- and 32-bit instructions. After a jump, it can recover the

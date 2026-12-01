@@ -30,7 +30,16 @@ Monitor and Hyp mode encodings are outside the qualified profiles.
 [Arm build attributes](https://github.com/ARM-software/abi-aa/blob/main/addenda32/addenda32.rst#the-target-related-attributes)
 record the file producer's intended target and ISA permissions. The profile is
 a user selection. ELF mapping symbols choose ARM, Thumb, or data, according to
-their section-relative scope.
+their section-relative scope. In relocatable ELF32 objects, following an ARM
+function symbol selects its instruction mode and opens its section-relative
+file byte. For Thumb, the low bit of the symbol value encodes the mode.
+In relocatable Mach-O, the Thumb definition flag supplies the mode and the
+declared section supplies the file byte. A verified Thumb symbol start can
+anchor IT recovery when the address or a Thumb mapping span establishes
+instruction alignment. A manual Decode mode takes precedence over symbol
+mode hints.
+[ELF for the Arm architecture](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values) ·
+[Mach-O nlist flags](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/nlist.h)
 
 The [instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) use
 LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and

@@ -1,5 +1,5 @@
 use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, VirtualAddress};
-use crate::instructions::{DecodeStatus, ThumbItState, decode_thumb_with_it};
+use crate::instructions::{DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 use super::{Analysis, ArmMappingKind, ArmMappingWindow, MAX_CODE_ROWS};
@@ -90,6 +90,19 @@ impl Analysis {
                     None => image.entry.is_some_and(|entry| entry.get() & 1 != 0),
                 });
         thumb_entry.then(|| self.entry_offset(len).ok()).flatten()
+    }
+
+    pub(crate) fn anchor_thumb_symbol(&mut self, offset: FileOffset) {
+        let mapping = self.arm_mapping_window(offset);
+        if self.context().mode == Some(DecodeMode::Thumb)
+            && mapping
+                .kind
+                .is_none_or(|kind| kind == ArmMappingKind::Thumb)
+            && let Ok((address, mapped)) = self.address_at(offset)
+            && mapping.thumb_aligned(offset, address, mapped)
+        {
+            self.remember_thumb_it(offset, address, ThumbItState::default());
+        }
     }
 
     pub(crate) fn remember_thumb_it(

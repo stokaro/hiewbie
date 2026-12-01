@@ -441,9 +441,69 @@ fn thumb_function_state_is_separate_from_file_address() {
     let (_, table) = fixture.inspect().unwrap();
     assert_eq!(
         named(&table, "start").target,
-        SymbolTarget::File(FileOffset::new(TEXT as u64 + 8))
+        SymbolTarget::ThumbFile(FileOffset::new(TEXT as u64 + 8))
     );
     assert!(named(&table, "start").detail.contains("Thumb"));
+}
+
+#[test]
+fn relocatable_arm_function_navigation_keeps_the_symbol_instruction_mode() {
+    for endian in [Endian::Little, Endian::Big] {
+        let mut specs = base_specs();
+        specs[2].value = 9;
+        specs[3].value = 16;
+        specs[4].value = 26; // Unaligned ARM symbol remains a byte target.
+        let mut fixture = build_fixture(32, endian, false, &specs);
+        put16(&mut fixture.bytes, 18, 40, endian);
+        put16(&mut fixture.bytes, 16, 1, endian);
+        put16(&mut fixture.bytes, 44, 0, endian);
+        put16(&mut fixture.bytes, TEXT + 8, 0x207f, endian); // movs r0, #127
+        put32(&mut fixture.bytes, TEXT + 16, 0xe3a0_0003, endian); // mov r0, #3
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(fixture.bytes)), false);
+        editor.refresh_symbols();
+        let symbol = editor
+            .symbols()
+            .unwrap()
+            .entries
+            .iter()
+            .position(|entry| entry.name == "start")
+            .unwrap();
+        editor.dispatch(Command::GotoSymbol(symbol)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.mode, Some(DecodeMode::Thumb));
+        assert!(row.instruction.text.starts_with("movs r0,"));
+        assert_eq!(row.instruction.length, 2);
+
+        let table = editor.symbols().unwrap();
+        let arm = table
+            .entries
+            .iter()
+            .position(|entry| entry.name == "weak")
+            .unwrap();
+        assert_eq!(
+            named(table, "weak").target,
+            SymbolTarget::ArmFile(FileOffset::new(TEXT as u64 + 16))
+        );
+        assert_eq!(
+            named(table, "hidden").target,
+            SymbolTarget::File(FileOffset::new(TEXT as u64 + 26))
+        );
+        editor.dispatch(Command::GotoSymbol(arm)).unwrap();
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 4);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
+            .unwrap();
+        editor.dispatch(Command::GotoSymbol(symbol)).unwrap();
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    }
 }
 
 #[test]

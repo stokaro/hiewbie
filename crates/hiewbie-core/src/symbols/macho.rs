@@ -660,11 +660,16 @@ fn section_target<S: ByteSource>(
             symbol
                 .detail
                 .push_str("; unaligned Thumb definition, no interpreted target");
-        } else if metadata.file_type == 1 && !thumb {
-            // MH_OBJECT addresses are link-time section coordinates, even when
-            // the current section mappings happen to be unambiguous.
-            symbol.target = SymbolTarget::File(reader.range(file, 1)?.offset);
-            symbol.detail.push_str("; relocatable file bytes");
+        } else if metadata.file_type == 1 {
+            // MH_OBJECT values are section coordinates in the linker's input.
+            let offset = reader.range(file, 1)?.offset;
+            symbol.target = if thumb {
+                symbol.detail.push_str("; relocatable Thumb definition");
+                SymbolTarget::ThumbFile(offset)
+            } else {
+                symbol.detail.push_str("; relocatable file bytes");
+                SymbolTarget::File(offset)
+            };
         } else if reader.va(image, VirtualAddress::new(value), 1).ok() == Some(file) {
             symbol.target = if thumb {
                 symbol.detail.push_str("; Thumb definition");

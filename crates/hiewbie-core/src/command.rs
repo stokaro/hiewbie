@@ -700,7 +700,9 @@ impl<S: ByteSource> Editor<S> {
         {
             let address = match entry.target {
                 SymbolTarget::Virtual(address) | SymbolTarget::ImportSlot(address) => address,
-                SymbolTarget::File(offset) => {
+                SymbolTarget::File(offset)
+                | SymbolTarget::ArmFile(offset)
+                | SymbolTarget::ThumbFile(offset) => {
                     let (address, true) = self.analysis.address_at(offset).ok()? else {
                         continue;
                     };
@@ -1908,16 +1910,20 @@ impl<S: ByteSource> Editor<S> {
                 if offset.get() >= self.document.len() {
                     return Err(analysis_error("symbol position is outside the document"));
                 }
-                self.analysis.symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
-                    match target {
-                        SymbolTarget::Arm(_) => Some(DecodeMode::Arm),
-                        SymbolTarget::Thumb(_) => Some(DecodeMode::Thumb),
-                        _ => None,
-                    }
+                let symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
+                    target.instruction_mode()
                 } else {
                     None
                 };
-                self.analysis.walk.clear();
+                if self.analysis.symbol_mode != symbol_mode {
+                    self.analysis.symbol_mode = symbol_mode;
+                    self.analysis.reset_code_window();
+                } else {
+                    self.analysis.walk.clear();
+                }
+                if symbol_mode == Some(DecodeMode::Thumb) {
+                    self.analysis.anchor_thumb_symbol(offset);
+                }
                 self.cursor = offset;
             }
             Command::SetDecodeMode(mode) => {

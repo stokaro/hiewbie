@@ -720,6 +720,48 @@ fn relocatable_symbols_use_section_bytes_when_image_mapping_differs() {
 }
 
 #[test]
+fn relocatable_thumb_definition_follows_declared_section_and_seeds_it_context() {
+    let endian = Endian::Little;
+    let mut fixture = fixture(32, endian);
+    put32(&mut fixture.bytes, 12, 1, endian);
+    put16(&mut fixture.bytes, fixture.symbols + 6, 8, endian);
+    let section_field = fixture.sections[0] + 40;
+    let section_file = u32_at(&fixture.bytes, section_field, endian) + 4;
+    put32(&mut fixture.bytes, section_field, section_file, endian);
+    let start = section_file as usize + 4;
+    // movs r0, #1; it ne; movne r1, #2
+    fixture.bytes[start..start + 6].copy_from_slice(&[0x01, 0x20, 0x18, 0xbf, 0x02, 0x21]);
+    let mut editor = Editor::new(Document::new(MemorySource::new(fixture.bytes)), false);
+    editor.refresh_symbols();
+    let symbol_index = editor
+        .symbols()
+        .unwrap()
+        .entries
+        .iter()
+        .position(|entry| entry.name == "_entry")
+        .unwrap();
+
+    assert_eq!(
+        editor.symbols().unwrap().entries[symbol_index].target,
+        SymbolTarget::ThumbFile(FileOffset::new(start as u64))
+    );
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::GotoSymbol(symbol_index)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(start as u64));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    let rows = editor.code_rows(3).unwrap();
+    assert!(!rows[0].thumb_it_unknown);
+    assert!(rows[0].instruction.text.starts_with("movs r0,"));
+    assert!(rows[2].instruction.text.starts_with("movne r1,"));
+    assert_eq!(rows[2].offset, FileOffset::new(start as u64 + 4));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+}
+
+#[test]
 fn section_zero_fill_and_resolvers_never_borrow_unrelated_mapped_bytes() {
     let mut fixture = fixture(64, Endian::Little);
     put64(
