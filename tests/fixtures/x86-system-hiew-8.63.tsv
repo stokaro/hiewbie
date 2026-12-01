@@ -1,0 +1,674 @@
+# Synthetic x86 inputs and observed HIEW 8.63 Decode cells on Windows.
+# bits	batch	offset	probe	input	shown	cells
+16	memory-01	0000	memory ModR/M 0x42	0F014280	0F014280	sgdt         [bp][si][-080]
+32	memory-01	0000	memory ModR/M 0x42	0F014280	0F014280	sgdt         [edx][-080]
+64	memory-01	0000	memory ModR/M 0x42	0F014280	0F014280	sgdt         [rdx][-080]
+16	memory-01	0010	memory ModR/M 0x4A	0F014A80	0F014A80	sidt         [bp][si][-080]
+32	memory-01	0010	memory ModR/M 0x4A	0F014A80	0F014A80	sidt         [edx][-080]
+64	memory-01	0010	memory ModR/M 0x4A	0F014A80	0F014A80	sidt         [rdx][-080]
+16	memory-01	0020	memory ModR/M 0x52	0F015280	0F015280	lgdt         [bp][si][-080]
+32	memory-01	0020	memory ModR/M 0x52	0F015280	0F015280	lgdt         [edx][-080]
+64	memory-01	0020	memory ModR/M 0x52	0F015280	0F015280	lgdt         [rdx][-080]
+16	memory-01	0030	memory ModR/M 0x5A	0F015A80	0F015A80	lidt         [bp][si][-080]
+32	memory-01	0030	memory ModR/M 0x5A	0F015A80	0F015A80	lidt         [edx][-080]
+64	memory-01	0030	memory ModR/M 0x5A	0F015A80	0F015A80	lidt         [rdx][-080]
+16	memory-01	0040	memory ModR/M 0x62	0F016280	0F016280	smsw         [bp][si][-080]
+32	memory-01	0040	memory ModR/M 0x62	0F016280	0F016280	smsw         [edx][-080]
+64	memory-01	0040	memory ModR/M 0x62	0F016280	0F016280	smsw         [rdx][-080]
+16	memory-01	0050	memory ModR/M 0x6A	0F016A80	0F016A	#UD
+32	memory-01	0050	memory ModR/M 0x6A	0F016A80	0F016A	#UD
+64	memory-01	0050	memory ModR/M 0x6A	0F016A80	0F016A	#UD
+16	memory-01	0060	memory ModR/M 0x72	0F017280	0F017280	lmsw         [bp][si][-080]
+32	memory-01	0060	memory ModR/M 0x72	0F017280	0F017280	lmsw         [edx][-080]
+64	memory-01	0060	memory ModR/M 0x72	0F017280	0F017280	lmsw         [rdx][-080]
+16	memory-01	0070	memory ModR/M 0x7A	0F017A80	0F017A80	invlpg       [bp][si][-080]
+32	memory-01	0070	memory ModR/M 0x7A	0F017A80	0F017A80	invlpg       [edx][-080]
+64	memory-01	0070	memory ModR/M 0x7A	0F017A80	0F017A80	invlpg       [rdx][-080]
+16	memory-01	0080	memory ModR/M 0x43	0F014380	0F014380	sgdt         [bp][di][-080]
+32	memory-01	0080	memory ModR/M 0x43	0F014380	0F014380	sgdt         [ebx][-080]
+64	memory-01	0080	memory ModR/M 0x43	0F014380	0F014380	sgdt         [rbx][-080]
+16	memory-01	0090	memory ModR/M 0x4B	0F014B80	0F014B80	sidt         [bp][di][-080]
+32	memory-01	0090	memory ModR/M 0x4B	0F014B80	0F014B80	sidt         [ebx][-080]
+64	memory-01	0090	memory ModR/M 0x4B	0F014B80	0F014B80	sidt         [rbx][-080]
+16	memory-01	00A0	memory ModR/M 0x53	0F015380	0F015380	lgdt         [bp][di][-080]
+32	memory-01	00A0	memory ModR/M 0x53	0F015380	0F015380	lgdt         [ebx][-080]
+64	memory-01	00A0	memory ModR/M 0x53	0F015380	0F015380	lgdt         [rbx][-080]
+16	memory-01	00B0	memory ModR/M 0x5B	0F015B80	0F015B80	lidt         [bp][di][-080]
+32	memory-01	00B0	memory ModR/M 0x5B	0F015B80	0F015B80	lidt         [ebx][-080]
+64	memory-01	00B0	memory ModR/M 0x5B	0F015B80	0F015B80	lidt         [rbx][-080]
+16	memory-01	00C0	memory ModR/M 0x63	0F016380	0F016380	smsw         [bp][di][-080]
+32	memory-01	00C0	memory ModR/M 0x63	0F016380	0F016380	smsw         [ebx][-080]
+64	memory-01	00C0	memory ModR/M 0x63	0F016380	0F016380	smsw         [rbx][-080]
+16	memory-01	00D0	memory ModR/M 0x6B	0F016B80	0F016B	#UD
+32	memory-01	00D0	memory ModR/M 0x6B	0F016B80	0F016B	#UD
+64	memory-01	00D0	memory ModR/M 0x6B	0F016B80	0F016B	#UD
+16	memory-01	00E0	memory ModR/M 0x73	0F017380	0F017380	lmsw         [bp][di][-080]
+32	memory-01	00E0	memory ModR/M 0x73	0F017380	0F017380	lmsw         [ebx][-080]
+64	memory-01	00E0	memory ModR/M 0x73	0F017380	0F017380	lmsw         [rbx][-080]
+16	memory-01	00F0	memory ModR/M 0x7B	0F017B80	0F017B80	invlpg       [bp][di][-080]
+32	memory-01	00F0	memory ModR/M 0x7B	0F017B80	0F017B80	invlpg       [ebx][-080]
+64	memory-01	00F0	memory ModR/M 0x7B	0F017B80	0F017B80	invlpg       [rbx][-080]
+16	memory-ae	0000	memory ModR/M 0x42	0FAE4280	0FAE4280	fxsave       [bp][si][-080]
+32	memory-ae	0000	memory ModR/M 0x42	0FAE4280	0FAE4280	fxsave       [edx][-080]
+64	memory-ae	0000	memory ModR/M 0x42	0FAE4280	0FAE4280	fxsave       [rdx][-080]
+16	memory-ae	0010	memory ModR/M 0x4A	0FAE4A80	0FAE4A80	fxrstor      [bp][si][-080]
+32	memory-ae	0010	memory ModR/M 0x4A	0FAE4A80	0FAE4A80	fxrstor      [edx][-080]
+64	memory-ae	0010	memory ModR/M 0x4A	0FAE4A80	0FAE4A80	fxrstor      [rdx][-080]
+16	memory-ae	0020	memory ModR/M 0x52	0FAE5280	0FAE5280	ldmxcsr      [bp][si][-080]
+32	memory-ae	0020	memory ModR/M 0x52	0FAE5280	0FAE5280	ldmxcsr      [edx][-080]
+64	memory-ae	0020	memory ModR/M 0x52	0FAE5280	0FAE5280	ldmxcsr      [rdx][-080]
+16	memory-ae	0030	memory ModR/M 0x5A	0FAE5A80	0FAE5A80	stmxcsr      [bp][si][-080]
+32	memory-ae	0030	memory ModR/M 0x5A	0FAE5A80	0FAE5A80	stmxcsr      [edx][-080]
+64	memory-ae	0030	memory ModR/M 0x5A	0FAE5A80	0FAE5A80	stmxcsr      [rdx][-080]
+16	memory-ae	0040	memory ModR/M 0x62	0FAE6280	0FAE6280	xsave        [bp][si][-080]
+32	memory-ae	0040	memory ModR/M 0x62	0FAE6280	0FAE6280	xsave        [edx][-080]
+64	memory-ae	0040	memory ModR/M 0x62	0FAE6280	0FAE6280	xsave        [rdx][-080]
+16	memory-ae	0050	memory ModR/M 0x6A	0FAE6A80	0FAE6A80	xrstor       [bp][si][-080]
+32	memory-ae	0050	memory ModR/M 0x6A	0FAE6A80	0FAE6A80	xrstor       [edx][-080]
+64	memory-ae	0050	memory ModR/M 0x6A	0FAE6A80	0FAE6A80	xrstor       [rdx][-080]
+16	memory-ae	0060	memory ModR/M 0x72	0FAE7280	0FAE72	#UD
+32	memory-ae	0060	memory ModR/M 0x72	0FAE7280	0FAE72	#UD
+64	memory-ae	0060	memory ModR/M 0x72	0FAE7280	0FAE72	#UD
+16	memory-ae	0070	memory ModR/M 0x7A	0FAE7A80	0FAE7A80	clflush      [bp][si][-080]
+32	memory-ae	0070	memory ModR/M 0x7A	0FAE7A80	0FAE7A80	clflush      [edx][-080]
+64	memory-ae	0070	memory ModR/M 0x7A	0FAE7A80	0FAE7A80	clflush      [rdx][-080]
+16	memory-ae	0080	memory ModR/M 0x43	0FAE4380	0FAE4380	fxsave       [bp][di][-080]
+32	memory-ae	0080	memory ModR/M 0x43	0FAE4380	0FAE4380	fxsave       [ebx][-080]
+64	memory-ae	0080	memory ModR/M 0x43	0FAE4380	0FAE4380	fxsave       [rbx][-080]
+16	memory-ae	0090	memory ModR/M 0x4B	0FAE4B80	0FAE4B80	fxrstor      [bp][di][-080]
+32	memory-ae	0090	memory ModR/M 0x4B	0FAE4B80	0FAE4B80	fxrstor      [ebx][-080]
+64	memory-ae	0090	memory ModR/M 0x4B	0FAE4B80	0FAE4B80	fxrstor      [rbx][-080]
+16	memory-ae	00A0	memory ModR/M 0x53	0FAE5380	0FAE5380	ldmxcsr      [bp][di][-080]
+32	memory-ae	00A0	memory ModR/M 0x53	0FAE5380	0FAE5380	ldmxcsr      [ebx][-080]
+64	memory-ae	00A0	memory ModR/M 0x53	0FAE5380	0FAE5380	ldmxcsr      [rbx][-080]
+16	memory-ae	00B0	memory ModR/M 0x5B	0FAE5B80	0FAE5B80	stmxcsr      [bp][di][-080]
+32	memory-ae	00B0	memory ModR/M 0x5B	0FAE5B80	0FAE5B80	stmxcsr      [ebx][-080]
+64	memory-ae	00B0	memory ModR/M 0x5B	0FAE5B80	0FAE5B80	stmxcsr      [rbx][-080]
+16	memory-ae	00C0	memory ModR/M 0x63	0FAE6380	0FAE6380	xsave        [bp][di][-080]
+32	memory-ae	00C0	memory ModR/M 0x63	0FAE6380	0FAE6380	xsave        [ebx][-080]
+64	memory-ae	00C0	memory ModR/M 0x63	0FAE6380	0FAE6380	xsave        [rbx][-080]
+16	memory-ae	00D0	memory ModR/M 0x6B	0FAE6B80	0FAE6B80	xrstor       [bp][di][-080]
+32	memory-ae	00D0	memory ModR/M 0x6B	0FAE6B80	0FAE6B80	xrstor       [ebx][-080]
+64	memory-ae	00D0	memory ModR/M 0x6B	0FAE6B80	0FAE6B80	xrstor       [rbx][-080]
+16	memory-ae	00E0	memory ModR/M 0x73	0FAE7380	0FAE73	#UD
+32	memory-ae	00E0	memory ModR/M 0x73	0FAE7380	0FAE73	#UD
+64	memory-ae	00E0	memory ModR/M 0x73	0FAE7380	0FAE73	#UD
+16	memory-ae	00F0	memory ModR/M 0x7B	0FAE7B80	0FAE7B80	clflush      [bp][di][-080]
+32	memory-ae	00F0	memory ModR/M 0x7B	0FAE7B80	0FAE7B80	clflush      [ebx][-080]
+64	memory-ae	00F0	memory ModR/M 0x7B	0FAE7B80	0FAE7B80	clflush      [rbx][-080]
+16	prefix-66	0000	prefix 0x66, register ModR/M 0xC1	660F01C1	660F01C1	#UD
+32	prefix-66	0000	prefix 0x66, register ModR/M 0xC1	660F01C1	660F01C1	#UD
+64	prefix-66	0000	prefix 0x66, register ModR/M 0xC1	660F01C1	660F01C1	#UD
+16	prefix-66	0010	prefix 0x66, register ModR/M 0xC3	660F01C3	660F01C3	#UD
+32	prefix-66	0010	prefix 0x66, register ModR/M 0xC3	660F01C3	660F01C3	#UD
+64	prefix-66	0010	prefix 0x66, register ModR/M 0xC3	660F01C3	660F01C3	#UD
+16	prefix-66	0020	prefix 0x66, register ModR/M 0xC8	660F01C8	660F01C8	#UD
+32	prefix-66	0020	prefix 0x66, register ModR/M 0xC8	660F01C8	660F01C8	#UD
+64	prefix-66	0020	prefix 0x66, register ModR/M 0xC8	660F01C8	660F01C8	#UD
+16	prefix-66	0030	prefix 0x66, register ModR/M 0xD0	660F01D0	660F01D0	#UD
+32	prefix-66	0030	prefix 0x66, register ModR/M 0xD0	660F01D0	660F01D0	#UD
+64	prefix-66	0030	prefix 0x66, register ModR/M 0xD0	660F01D0	660F01D0	#UD
+16	prefix-66	0040	prefix 0x66, register ModR/M 0xD8	660F01D8	660F01D8	#UD
+32	prefix-66	0040	prefix 0x66, register ModR/M 0xD8	660F01D8	660F01D8	#UD
+64	prefix-66	0040	prefix 0x66, register ModR/M 0xD8	660F01D8	660F01D8	#UD
+16	prefix-66	0050	prefix 0x66, register ModR/M 0xE0	660F01E0	660F01E0	smsw         eax
+32	prefix-66	0050	prefix 0x66, register ModR/M 0xE0	660F01E0	660F01E0	smsw         ax
+64	prefix-66	0050	prefix 0x66, register ModR/M 0xE0	660F01E0	660F01E0	smsw         ax
+16	prefix-66	0060	prefix 0x66, register ModR/M 0xF8	660F01F8	660F01F8	#UD
+32	prefix-66	0060	prefix 0x66, register ModR/M 0xF8	660F01F8	660F01F8	#UD
+64	prefix-66	0060	prefix 0x66, register ModR/M 0xF8	660F01F8	660F01F8	#UD
+16	prefix-66	0070	prefix 0x66, register ModR/M 0xF9	660F01F9	660F01F9	#UD
+32	prefix-66	0070	prefix 0x66, register ModR/M 0xF9	660F01F9	660F01F9	#UD
+64	prefix-66	0070	prefix 0x66, register ModR/M 0xF9	660F01F9	660F01F9	#UD
+16	prefix-66	0080	prefix 0x66, register ModR/M 0xC0	660FAEC0	660FAEC0	#UD
+32	prefix-66	0080	prefix 0x66, register ModR/M 0xC0	660FAEC0	660FAEC0	#UD
+64	prefix-66	0080	prefix 0x66, register ModR/M 0xC0	660FAEC0	660FAEC0	#UD
+16	prefix-66	0090	prefix 0x66, register ModR/M 0xC8	660FAEC8	660FAEC8	#UD
+32	prefix-66	0090	prefix 0x66, register ModR/M 0xC8	660FAEC8	660FAEC8	#UD
+64	prefix-66	0090	prefix 0x66, register ModR/M 0xC8	660FAEC8	660FAEC8	#UD
+16	prefix-66	00A0	prefix 0x66, register ModR/M 0xD0	660FAED0	660FAED0	#UD
+32	prefix-66	00A0	prefix 0x66, register ModR/M 0xD0	660FAED0	660FAED0	#UD
+64	prefix-66	00A0	prefix 0x66, register ModR/M 0xD0	660FAED0	660FAED0	#UD
+16	prefix-66	00B0	prefix 0x66, register ModR/M 0xD8	660FAED8	660FAED8	#UD
+32	prefix-66	00B0	prefix 0x66, register ModR/M 0xD8	660FAED8	660FAED8	#UD
+64	prefix-66	00B0	prefix 0x66, register ModR/M 0xD8	660FAED8	660FAED8	#UD
+16	prefix-66	00C0	prefix 0x66, register ModR/M 0xE0	660FAEE0	660FAEE0	#UD
+32	prefix-66	00C0	prefix 0x66, register ModR/M 0xE0	660FAEE0	660FAEE0	#UD
+64	prefix-66	00C0	prefix 0x66, register ModR/M 0xE0	660FAEE0	660FAEE0	#UD
+16	prefix-66	00D0	prefix 0x66, register ModR/M 0xE8	660FAEE8	660FAEE8	lfence
+32	prefix-66	00D0	prefix 0x66, register ModR/M 0xE8	660FAEE8	660FAEE8	lfence
+64	prefix-66	00D0	prefix 0x66, register ModR/M 0xE8	660FAEE8	660FAEE8	lfence
+16	prefix-66	00E0	prefix 0x66, register ModR/M 0xF0	660FAEF0	660FAEF0	mfence
+32	prefix-66	00E0	prefix 0x66, register ModR/M 0xF0	660FAEF0	660FAEF0	mfence
+64	prefix-66	00E0	prefix 0x66, register ModR/M 0xF0	660FAEF0	660FAEF0	mfence
+16	prefix-66	00F0	prefix 0x66, register ModR/M 0xF8	660FAEF8	660FAEF8	sfence
+32	prefix-66	00F0	prefix 0x66, register ModR/M 0xF8	660FAEF8	660FAEF8	sfence
+64	prefix-66	00F0	prefix 0x66, register ModR/M 0xF8	660FAEF8	660FAEF8	sfence
+16	prefix-f0	0000	prefix 0xF0, register ModR/M 0xC1	F00F01C1	F00F01	#UD(lock)
+32	prefix-f0	0000	prefix 0xF0, register ModR/M 0xC1	F00F01C1	F00F01	#UD(lock)
+64	prefix-f0	0000	prefix 0xF0, register ModR/M 0xC1	F00F01C1	F00F01	#UD(lock)
+16	prefix-f0	0010	prefix 0xF0, register ModR/M 0xC3	F00F01C3	F00F01	#UD(lock)
+32	prefix-f0	0010	prefix 0xF0, register ModR/M 0xC3	F00F01C3	F00F01	#UD(lock)
+64	prefix-f0	0010	prefix 0xF0, register ModR/M 0xC3	F00F01C3	F00F01	#UD(lock)
+16	prefix-f0	0020	prefix 0xF0, register ModR/M 0xC8	F00F01C8	F00F01	#UD(lock)
+32	prefix-f0	0020	prefix 0xF0, register ModR/M 0xC8	F00F01C8	F00F01	#UD(lock)
+64	prefix-f0	0020	prefix 0xF0, register ModR/M 0xC8	F00F01C8	F00F01	#UD(lock)
+16	prefix-f0	0030	prefix 0xF0, register ModR/M 0xD0	F00F01D0	F00F01	#UD(lock)
+32	prefix-f0	0030	prefix 0xF0, register ModR/M 0xD0	F00F01D0	F00F01	#UD(lock)
+64	prefix-f0	0030	prefix 0xF0, register ModR/M 0xD0	F00F01D0	F00F01	#UD(lock)
+16	prefix-f0	0040	prefix 0xF0, register ModR/M 0xD8	F00F01D8	F00F01	#UD(lock)
+32	prefix-f0	0040	prefix 0xF0, register ModR/M 0xD8	F00F01D8	F00F01	#UD(lock)
+64	prefix-f0	0040	prefix 0xF0, register ModR/M 0xD8	F00F01D8	F00F01	#UD(lock)
+16	prefix-f0	0050	prefix 0xF0, register ModR/M 0xE0	F00F01E0	F00F01	#UD(lock)
+32	prefix-f0	0050	prefix 0xF0, register ModR/M 0xE0	F00F01E0	F00F01	#UD(lock)
+64	prefix-f0	0050	prefix 0xF0, register ModR/M 0xE0	F00F01E0	F00F01	#UD(lock)
+16	prefix-f0	0060	prefix 0xF0, register ModR/M 0xF8	F00F01F8	F00F01	#UD(16)
+32	prefix-f0	0060	prefix 0xF0, register ModR/M 0xF8	F00F01F8	F00F01	#UD(32)
+64	prefix-f0	0060	prefix 0xF0, register ModR/M 0xF8	F00F01F8	F00F01	#UD(lock)
+16	prefix-f0	0070	prefix 0xF0, register ModR/M 0xF9	F00F01F9	F00F01	#UD(lock)
+32	prefix-f0	0070	prefix 0xF0, register ModR/M 0xF9	F00F01F9	F00F01	#UD(lock)
+64	prefix-f0	0070	prefix 0xF0, register ModR/M 0xF9	F00F01F9	F00F01	#UD(lock)
+16	prefix-f0	0080	prefix 0xF0, register ModR/M 0xC0	F00FAEC0	F00FAE	#UD(lock)
+32	prefix-f0	0080	prefix 0xF0, register ModR/M 0xC0	F00FAEC0	F00FAE	#UD(lock)
+64	prefix-f0	0080	prefix 0xF0, register ModR/M 0xC0	F00FAEC0	F00FAE	#UD(lock)
+16	prefix-f0	0090	prefix 0xF0, register ModR/M 0xC8	F00FAEC8	F00FAE	#UD(lock)
+32	prefix-f0	0090	prefix 0xF0, register ModR/M 0xC8	F00FAEC8	F00FAE	#UD(lock)
+64	prefix-f0	0090	prefix 0xF0, register ModR/M 0xC8	F00FAEC8	F00FAE	#UD(lock)
+16	prefix-f0	00A0	prefix 0xF0, register ModR/M 0xD0	F00FAED0	F00FAE	#UD(lock)
+32	prefix-f0	00A0	prefix 0xF0, register ModR/M 0xD0	F00FAED0	F00FAE	#UD(lock)
+64	prefix-f0	00A0	prefix 0xF0, register ModR/M 0xD0	F00FAED0	F00FAE	#UD(lock)
+16	prefix-f0	00B0	prefix 0xF0, register ModR/M 0xD8	F00FAED8	F00FAE	#UD(lock)
+32	prefix-f0	00B0	prefix 0xF0, register ModR/M 0xD8	F00FAED8	F00FAE	#UD(lock)
+64	prefix-f0	00B0	prefix 0xF0, register ModR/M 0xD8	F00FAED8	F00FAE	#UD(lock)
+16	prefix-f0	00C0	prefix 0xF0, register ModR/M 0xE0	F00FAEE0	F00FAE	#UD(lock)
+32	prefix-f0	00C0	prefix 0xF0, register ModR/M 0xE0	F00FAEE0	F00FAE	#UD(lock)
+64	prefix-f0	00C0	prefix 0xF0, register ModR/M 0xE0	F00FAEE0	F00FAE	#UD(lock)
+16	prefix-f0	00D0	prefix 0xF0, register ModR/M 0xE8	F00FAEE8	F00FAE	#UD(lock)
+32	prefix-f0	00D0	prefix 0xF0, register ModR/M 0xE8	F00FAEE8	F00FAE	#UD(lock)
+64	prefix-f0	00D0	prefix 0xF0, register ModR/M 0xE8	F00FAEE8	F00FAE	#UD(lock)
+16	prefix-f0	00E0	prefix 0xF0, register ModR/M 0xF0	F00FAEF0	F00FAE	#UD(lock)
+32	prefix-f0	00E0	prefix 0xF0, register ModR/M 0xF0	F00FAEF0	F00FAE	#UD(lock)
+64	prefix-f0	00E0	prefix 0xF0, register ModR/M 0xF0	F00FAEF0	F00FAE	#UD(lock)
+16	prefix-f0	00F0	prefix 0xF0, register ModR/M 0xF8	F00FAEF8	F00FAE	#UD(lock)
+32	prefix-f0	00F0	prefix 0xF0, register ModR/M 0xF8	F00FAEF8	F00FAE	#UD(lock)
+64	prefix-f0	00F0	prefix 0xF0, register ModR/M 0xF8	F00FAEF8	F00FAE	#UD(lock)
+16	prefix-f2	0000	prefix 0xF2, register ModR/M 0xC1	F20F01C1	F20F01C1	#UD
+32	prefix-f2	0000	prefix 0xF2, register ModR/M 0xC1	F20F01C1	F20F01C1	#UD
+64	prefix-f2	0000	prefix 0xF2, register ModR/M 0xC1	F20F01C1	F20F01C1	#UD
+16	prefix-f2	0010	prefix 0xF2, register ModR/M 0xC3	F20F01C3	F20F01C3	#UD
+32	prefix-f2	0010	prefix 0xF2, register ModR/M 0xC3	F20F01C3	F20F01C3	#UD
+64	prefix-f2	0010	prefix 0xF2, register ModR/M 0xC3	F20F01C3	F20F01C3	#UD
+16	prefix-f2	0020	prefix 0xF2, register ModR/M 0xC8	F20F01C8	F20F01C8	#UD
+32	prefix-f2	0020	prefix 0xF2, register ModR/M 0xC8	F20F01C8	F20F01C8	#UD
+64	prefix-f2	0020	prefix 0xF2, register ModR/M 0xC8	F20F01C8	F20F01C8	#UD
+16	prefix-f2	0030	prefix 0xF2, register ModR/M 0xD0	F20F01D0	F20F01D0	#UD
+32	prefix-f2	0030	prefix 0xF2, register ModR/M 0xD0	F20F01D0	F20F01D0	#UD
+64	prefix-f2	0030	prefix 0xF2, register ModR/M 0xD0	F20F01D0	F20F01D0	#UD
+16	prefix-f2	0040	prefix 0xF2, register ModR/M 0xD8	F20F01D8	F20F01D8	#UD
+32	prefix-f2	0040	prefix 0xF2, register ModR/M 0xD8	F20F01D8	F20F01D8	#UD
+64	prefix-f2	0040	prefix 0xF2, register ModR/M 0xD8	F20F01D8	F20F01D8	#UD
+16	prefix-f2	0050	prefix 0xF2, register ModR/M 0xE0	F20F01E0	F20F01E0	smsw         ax
+32	prefix-f2	0050	prefix 0xF2, register ModR/M 0xE0	F20F01E0	F20F01E0	smsw         eax
+64	prefix-f2	0050	prefix 0xF2, register ModR/M 0xE0	F20F01E0	F20F01E0	smsw         eax
+16	prefix-f2	0060	prefix 0xF2, register ModR/M 0xF8	F20F01F8	F20F01F8	#UD
+32	prefix-f2	0060	prefix 0xF2, register ModR/M 0xF8	F20F01F8	F20F01F8	#UD
+64	prefix-f2	0060	prefix 0xF2, register ModR/M 0xF8	F20F01F8	F20F01F8	#UD
+16	prefix-f2	0070	prefix 0xF2, register ModR/M 0xF9	F20F01F9	F20F01F9	#UD
+32	prefix-f2	0070	prefix 0xF2, register ModR/M 0xF9	F20F01F9	F20F01F9	#UD
+64	prefix-f2	0070	prefix 0xF2, register ModR/M 0xF9	F20F01F9	F20F01F9	#UD
+16	prefix-f2	0080	prefix 0xF2, register ModR/M 0xC0	F20FAEC0	F20FAEC0	#UD
+32	prefix-f2	0080	prefix 0xF2, register ModR/M 0xC0	F20FAEC0	F20FAEC0	#UD
+64	prefix-f2	0080	prefix 0xF2, register ModR/M 0xC0	F20FAEC0	F20FAEC0	#UD
+16	prefix-f2	0090	prefix 0xF2, register ModR/M 0xC8	F20FAEC8	F20FAEC8	#UD
+32	prefix-f2	0090	prefix 0xF2, register ModR/M 0xC8	F20FAEC8	F20FAEC8	#UD
+64	prefix-f2	0090	prefix 0xF2, register ModR/M 0xC8	F20FAEC8	F20FAEC8	#UD
+16	prefix-f2	00A0	prefix 0xF2, register ModR/M 0xD0	F20FAED0	F20FAED0	#UD
+32	prefix-f2	00A0	prefix 0xF2, register ModR/M 0xD0	F20FAED0	F20FAED0	#UD
+64	prefix-f2	00A0	prefix 0xF2, register ModR/M 0xD0	F20FAED0	F20FAED0	#UD
+16	prefix-f2	00B0	prefix 0xF2, register ModR/M 0xD8	F20FAED8	F20FAED8	#UD
+32	prefix-f2	00B0	prefix 0xF2, register ModR/M 0xD8	F20FAED8	F20FAED8	#UD
+64	prefix-f2	00B0	prefix 0xF2, register ModR/M 0xD8	F20FAED8	F20FAED8	#UD
+16	prefix-f2	00C0	prefix 0xF2, register ModR/M 0xE0	F20FAEE0	F20FAEE0	#UD
+32	prefix-f2	00C0	prefix 0xF2, register ModR/M 0xE0	F20FAEE0	F20FAEE0	#UD
+64	prefix-f2	00C0	prefix 0xF2, register ModR/M 0xE0	F20FAEE0	F20FAEE0	#UD
+16	prefix-f2	00D0	prefix 0xF2, register ModR/M 0xE8	F20FAEE8	F20FAEE8	lfence
+32	prefix-f2	00D0	prefix 0xF2, register ModR/M 0xE8	F20FAEE8	F20FAEE8	lfence
+64	prefix-f2	00D0	prefix 0xF2, register ModR/M 0xE8	F20FAEE8	F20FAEE8	lfence
+16	prefix-f2	00E0	prefix 0xF2, register ModR/M 0xF0	F20FAEF0	F20FAEF0	mfence
+32	prefix-f2	00E0	prefix 0xF2, register ModR/M 0xF0	F20FAEF0	F20FAEF0	mfence
+64	prefix-f2	00E0	prefix 0xF2, register ModR/M 0xF0	F20FAEF0	F20FAEF0	mfence
+16	prefix-f2	00F0	prefix 0xF2, register ModR/M 0xF8	F20FAEF8	F20FAEF8	sfence
+32	prefix-f2	00F0	prefix 0xF2, register ModR/M 0xF8	F20FAEF8	F20FAEF8	sfence
+64	prefix-f2	00F0	prefix 0xF2, register ModR/M 0xF8	F20FAEF8	F20FAEF8	sfence
+16	prefix-f3	0000	prefix 0xF3, register ModR/M 0xC1	F30F01C1	F30F01C1	#UD
+32	prefix-f3	0000	prefix 0xF3, register ModR/M 0xC1	F30F01C1	F30F01C1	#UD
+64	prefix-f3	0000	prefix 0xF3, register ModR/M 0xC1	F30F01C1	F30F01C1	#UD
+16	prefix-f3	0010	prefix 0xF3, register ModR/M 0xC3	F30F01C3	F30F01C3	#UD
+32	prefix-f3	0010	prefix 0xF3, register ModR/M 0xC3	F30F01C3	F30F01C3	#UD
+64	prefix-f3	0010	prefix 0xF3, register ModR/M 0xC3	F30F01C3	F30F01C3	#UD
+16	prefix-f3	0020	prefix 0xF3, register ModR/M 0xC8	F30F01C8	F30F01C8	#UD
+32	prefix-f3	0020	prefix 0xF3, register ModR/M 0xC8	F30F01C8	F30F01C8	#UD
+64	prefix-f3	0020	prefix 0xF3, register ModR/M 0xC8	F30F01C8	F30F01C8	#UD
+16	prefix-f3	0030	prefix 0xF3, register ModR/M 0xD0	F30F01D0	F30F01D0	#UD
+32	prefix-f3	0030	prefix 0xF3, register ModR/M 0xD0	F30F01D0	F30F01D0	#UD
+64	prefix-f3	0030	prefix 0xF3, register ModR/M 0xD0	F30F01D0	F30F01D0	#UD
+16	prefix-f3	0040	prefix 0xF3, register ModR/M 0xD8	F30F01D8	F30F01D8	#UD
+32	prefix-f3	0040	prefix 0xF3, register ModR/M 0xD8	F30F01D8	F30F01D8	#UD
+64	prefix-f3	0040	prefix 0xF3, register ModR/M 0xD8	F30F01D8	F30F01D8	#UD
+16	prefix-f3	0050	prefix 0xF3, register ModR/M 0xE0	F30F01E0	F30F01E0	smsw         ax
+32	prefix-f3	0050	prefix 0xF3, register ModR/M 0xE0	F30F01E0	F30F01E0	smsw         eax
+64	prefix-f3	0050	prefix 0xF3, register ModR/M 0xE0	F30F01E0	F30F01E0	smsw         eax
+16	prefix-f3	0060	prefix 0xF3, register ModR/M 0xF8	F30F01F8	F30F01F8	#UD
+32	prefix-f3	0060	prefix 0xF3, register ModR/M 0xF8	F30F01F8	F30F01F8	#UD
+64	prefix-f3	0060	prefix 0xF3, register ModR/M 0xF8	F30F01F8	F30F01F8	#UD
+16	prefix-f3	0070	prefix 0xF3, register ModR/M 0xF9	F30F01F9	F30F01F9	#UD
+32	prefix-f3	0070	prefix 0xF3, register ModR/M 0xF9	F30F01F9	F30F01F9	#UD
+64	prefix-f3	0070	prefix 0xF3, register ModR/M 0xF9	F30F01F9	F30F01F9	#UD
+16	prefix-f3	0080	prefix 0xF3, register ModR/M 0xC0	F30FAEC0	F30FAEC0	#UD
+32	prefix-f3	0080	prefix 0xF3, register ModR/M 0xC0	F30FAEC0	F30FAEC0	#UD
+64	prefix-f3	0080	prefix 0xF3, register ModR/M 0xC0	F30FAEC0	F30FAEC0	#UD
+16	prefix-f3	0090	prefix 0xF3, register ModR/M 0xC8	F30FAEC8	F30FAEC8	#UD
+32	prefix-f3	0090	prefix 0xF3, register ModR/M 0xC8	F30FAEC8	F30FAEC8	#UD
+64	prefix-f3	0090	prefix 0xF3, register ModR/M 0xC8	F30FAEC8	F30FAEC8	#UD
+16	prefix-f3	00A0	prefix 0xF3, register ModR/M 0xD0	F30FAED0	F30FAED0	#UD
+32	prefix-f3	00A0	prefix 0xF3, register ModR/M 0xD0	F30FAED0	F30FAED0	#UD
+64	prefix-f3	00A0	prefix 0xF3, register ModR/M 0xD0	F30FAED0	F30FAED0	#UD
+16	prefix-f3	00B0	prefix 0xF3, register ModR/M 0xD8	F30FAED8	F30FAED8	#UD
+32	prefix-f3	00B0	prefix 0xF3, register ModR/M 0xD8	F30FAED8	F30FAED8	#UD
+64	prefix-f3	00B0	prefix 0xF3, register ModR/M 0xD8	F30FAED8	F30FAED8	#UD
+16	prefix-f3	00C0	prefix 0xF3, register ModR/M 0xE0	F30FAEE0	F30FAEE0	#UD
+32	prefix-f3	00C0	prefix 0xF3, register ModR/M 0xE0	F30FAEE0	F30FAEE0	#UD
+64	prefix-f3	00C0	prefix 0xF3, register ModR/M 0xE0	F30FAEE0	F30FAEE0	#UD
+16	prefix-f3	00D0	prefix 0xF3, register ModR/M 0xE8	F30FAEE8	F30FAEE8	lfence
+32	prefix-f3	00D0	prefix 0xF3, register ModR/M 0xE8	F30FAEE8	F30FAEE8	lfence
+64	prefix-f3	00D0	prefix 0xF3, register ModR/M 0xE8	F30FAEE8	F30FAEE8	lfence
+16	prefix-f3	00E0	prefix 0xF3, register ModR/M 0xF0	F30FAEF0	F30FAEF0	mfence
+32	prefix-f3	00E0	prefix 0xF3, register ModR/M 0xF0	F30FAEF0	F30FAEF0	mfence
+64	prefix-f3	00E0	prefix 0xF3, register ModR/M 0xF0	F30FAEF0	F30FAEF0	mfence
+16	prefix-f3	00F0	prefix 0xF3, register ModR/M 0xF8	F30FAEF8	F30FAEF8	sfence
+32	prefix-f3	00F0	prefix 0xF3, register ModR/M 0xF8	F30FAEF8	F30FAEF8	sfence
+64	prefix-f3	00F0	prefix 0xF3, register ModR/M 0xF8	F30FAEF8	F30FAEF8	sfence
+16	register-01-c0	0000	register ModR/M 0xC0	0F01C0	0F01C0	#UD
+32	register-01-c0	0000	register ModR/M 0xC0	0F01C0	0F01C0	#UD
+64	register-01-c0	0000	register ModR/M 0xC0	0F01C0	0F01C0	#UD
+16	register-01-c0	0010	register ModR/M 0xC1	0F01C1	0F01C1	vmcall
+32	register-01-c0	0010	register ModR/M 0xC1	0F01C1	0F01C1	vmcall
+64	register-01-c0	0010	register ModR/M 0xC1	0F01C1	0F01C1	vmcall
+16	register-01-c0	0020	register ModR/M 0xC2	0F01C2	0F01C2	vmlaunch
+32	register-01-c0	0020	register ModR/M 0xC2	0F01C2	0F01C2	vmlaunch
+64	register-01-c0	0020	register ModR/M 0xC2	0F01C2	0F01C2	vmlaunch
+16	register-01-c0	0030	register ModR/M 0xC3	0F01C3	0F01C3	vmresume
+32	register-01-c0	0030	register ModR/M 0xC3	0F01C3	0F01C3	vmresume
+64	register-01-c0	0030	register ModR/M 0xC3	0F01C3	0F01C3	vmresume
+16	register-01-c0	0040	register ModR/M 0xC4	0F01C4	0F01C4	vmxoff
+32	register-01-c0	0040	register ModR/M 0xC4	0F01C4	0F01C4	vmxoff
+64	register-01-c0	0040	register ModR/M 0xC4	0F01C4	0F01C4	vmxoff
+16	register-01-c0	0050	register ModR/M 0xC5	0F01C5	0F01C5	#UD
+32	register-01-c0	0050	register ModR/M 0xC5	0F01C5	0F01C5	#UD
+64	register-01-c0	0050	register ModR/M 0xC5	0F01C5	0F01C5	#UD
+16	register-01-c0	0060	register ModR/M 0xC6	0F01C6	0F01C6	#UD
+32	register-01-c0	0060	register ModR/M 0xC6	0F01C6	0F01C6	#UD
+64	register-01-c0	0060	register ModR/M 0xC6	0F01C6	0F01C6	#UD
+16	register-01-c0	0070	register ModR/M 0xC7	0F01C7	0F01C7	#UD
+32	register-01-c0	0070	register ModR/M 0xC7	0F01C7	0F01C7	#UD
+64	register-01-c0	0070	register ModR/M 0xC7	0F01C7	0F01C7	#UD
+16	register-01-c0	0080	register ModR/M 0xC8	0F01C8	0F01C8	monitor
+32	register-01-c0	0080	register ModR/M 0xC8	0F01C8	0F01C8	monitor
+64	register-01-c0	0080	register ModR/M 0xC8	0F01C8	0F01C8	monitor
+16	register-01-c0	0090	register ModR/M 0xC9	0F01C9	0F01C9	mwait
+32	register-01-c0	0090	register ModR/M 0xC9	0F01C9	0F01C9	mwait
+64	register-01-c0	0090	register ModR/M 0xC9	0F01C9	0F01C9	mwait
+16	register-01-c0	00A0	register ModR/M 0xCA	0F01CA	0F01CA	#UD
+32	register-01-c0	00A0	register ModR/M 0xCA	0F01CA	0F01CA	#UD
+64	register-01-c0	00A0	register ModR/M 0xCA	0F01CA	0F01CA	#UD
+16	register-01-c0	00B0	register ModR/M 0xCB	0F01CB	0F01CB	#UD
+32	register-01-c0	00B0	register ModR/M 0xCB	0F01CB	0F01CB	#UD
+64	register-01-c0	00B0	register ModR/M 0xCB	0F01CB	0F01CB	#UD
+16	register-01-c0	00C0	register ModR/M 0xCC	0F01CC	0F01CC	#UD
+32	register-01-c0	00C0	register ModR/M 0xCC	0F01CC	0F01CC	#UD
+64	register-01-c0	00C0	register ModR/M 0xCC	0F01CC	0F01CC	#UD
+16	register-01-c0	00D0	register ModR/M 0xCD	0F01CD	0F01CD	#UD
+32	register-01-c0	00D0	register ModR/M 0xCD	0F01CD	0F01CD	#UD
+64	register-01-c0	00D0	register ModR/M 0xCD	0F01CD	0F01CD	#UD
+16	register-01-c0	00E0	register ModR/M 0xCE	0F01CE	0F01CE	#UD
+32	register-01-c0	00E0	register ModR/M 0xCE	0F01CE	0F01CE	#UD
+64	register-01-c0	00E0	register ModR/M 0xCE	0F01CE	0F01CE	#UD
+16	register-01-c0	00F0	register ModR/M 0xCF	0F01CF	0F01CF	#UD
+32	register-01-c0	00F0	register ModR/M 0xCF	0F01CF	0F01CF	#UD
+64	register-01-c0	00F0	register ModR/M 0xCF	0F01CF	0F01CF	#UD
+16	register-01-d0	0000	register ModR/M 0xD0	0F01D0	0F01D0	xgetbv
+32	register-01-d0	0000	register ModR/M 0xD0	0F01D0	0F01D0	xgetbv
+64	register-01-d0	0000	register ModR/M 0xD0	0F01D0	0F01D0	xgetbv
+16	register-01-d0	0010	register ModR/M 0xD1	0F01D1	0F01D1	xsetbv
+32	register-01-d0	0010	register ModR/M 0xD1	0F01D1	0F01D1	xsetbv
+64	register-01-d0	0010	register ModR/M 0xD1	0F01D1	0F01D1	xsetbv
+16	register-01-d0	0020	register ModR/M 0xD2	0F01D2	0F01D2	#UD
+32	register-01-d0	0020	register ModR/M 0xD2	0F01D2	0F01D2	#UD
+64	register-01-d0	0020	register ModR/M 0xD2	0F01D2	0F01D2	#UD
+16	register-01-d0	0030	register ModR/M 0xD3	0F01D3	0F01D3	#UD
+32	register-01-d0	0030	register ModR/M 0xD3	0F01D3	0F01D3	#UD
+64	register-01-d0	0030	register ModR/M 0xD3	0F01D3	0F01D3	#UD
+16	register-01-d0	0040	register ModR/M 0xD4	0F01D4	0F01D4	#UD
+32	register-01-d0	0040	register ModR/M 0xD4	0F01D4	0F01D4	#UD
+64	register-01-d0	0040	register ModR/M 0xD4	0F01D4	0F01D4	#UD
+16	register-01-d0	0050	register ModR/M 0xD5	0F01D5	0F01D5	#UD
+32	register-01-d0	0050	register ModR/M 0xD5	0F01D5	0F01D5	#UD
+64	register-01-d0	0050	register ModR/M 0xD5	0F01D5	0F01D5	#UD
+16	register-01-d0	0060	register ModR/M 0xD6	0F01D6	0F01D6	#UD
+32	register-01-d0	0060	register ModR/M 0xD6	0F01D6	0F01D6	#UD
+64	register-01-d0	0060	register ModR/M 0xD6	0F01D6	0F01D6	#UD
+16	register-01-d0	0070	register ModR/M 0xD7	0F01D7	0F01D7	#UD
+32	register-01-d0	0070	register ModR/M 0xD7	0F01D7	0F01D7	#UD
+64	register-01-d0	0070	register ModR/M 0xD7	0F01D7	0F01D7	#UD
+16	register-01-d0	0080	register ModR/M 0xD8	0F01D8	0F01D8	vmrun
+32	register-01-d0	0080	register ModR/M 0xD8	0F01D8	0F01D8	vmrun
+64	register-01-d0	0080	register ModR/M 0xD8	0F01D8	0F01D8	vmrun
+16	register-01-d0	0090	register ModR/M 0xD9	0F01D9	0F01D9	vmmcall
+32	register-01-d0	0090	register ModR/M 0xD9	0F01D9	0F01D9	vmmcall
+64	register-01-d0	0090	register ModR/M 0xD9	0F01D9	0F01D9	vmmcall
+16	register-01-d0	00A0	register ModR/M 0xDA	0F01DA	0F01DA	vmload
+32	register-01-d0	00A0	register ModR/M 0xDA	0F01DA	0F01DA	vmload
+64	register-01-d0	00A0	register ModR/M 0xDA	0F01DA	0F01DA	vmload
+16	register-01-d0	00B0	register ModR/M 0xDB	0F01DB	0F01DB	vmsave
+32	register-01-d0	00B0	register ModR/M 0xDB	0F01DB	0F01DB	vmsave
+64	register-01-d0	00B0	register ModR/M 0xDB	0F01DB	0F01DB	vmsave
+16	register-01-d0	00C0	register ModR/M 0xDC	0F01DC	0F01DC	stgi
+32	register-01-d0	00C0	register ModR/M 0xDC	0F01DC	0F01DC	stgi
+64	register-01-d0	00C0	register ModR/M 0xDC	0F01DC	0F01DC	stgi
+16	register-01-d0	00D0	register ModR/M 0xDD	0F01DD	0F01DD	clgi
+32	register-01-d0	00D0	register ModR/M 0xDD	0F01DD	0F01DD	clgi
+64	register-01-d0	00D0	register ModR/M 0xDD	0F01DD	0F01DD	clgi
+16	register-01-d0	00E0	register ModR/M 0xDE	0F01DE	0F01DE	skinit
+32	register-01-d0	00E0	register ModR/M 0xDE	0F01DE	0F01DE	skinit
+64	register-01-d0	00E0	register ModR/M 0xDE	0F01DE	0F01DE	skinit
+16	register-01-d0	00F0	register ModR/M 0xDF	0F01DF	0F01DF	invlpga
+32	register-01-d0	00F0	register ModR/M 0xDF	0F01DF	0F01DF	invlpga
+64	register-01-d0	00F0	register ModR/M 0xDF	0F01DF	0F01DF	invlpga
+16	register-01-e0	0000	register ModR/M 0xE0	0F01E0	0F01E0	smsw         ax
+32	register-01-e0	0000	register ModR/M 0xE0	0F01E0	0F01E0	smsw         eax
+64	register-01-e0	0000	register ModR/M 0xE0	0F01E0	0F01E0	smsw         eax
+16	register-01-e0	0010	register ModR/M 0xE1	0F01E1	0F01E1	smsw         cx
+32	register-01-e0	0010	register ModR/M 0xE1	0F01E1	0F01E1	smsw         ecx
+64	register-01-e0	0010	register ModR/M 0xE1	0F01E1	0F01E1	smsw         ecx
+16	register-01-e0	0020	register ModR/M 0xE2	0F01E2	0F01E2	smsw         dx
+32	register-01-e0	0020	register ModR/M 0xE2	0F01E2	0F01E2	smsw         edx
+64	register-01-e0	0020	register ModR/M 0xE2	0F01E2	0F01E2	smsw         edx
+16	register-01-e0	0030	register ModR/M 0xE3	0F01E3	0F01E3	smsw         bx
+32	register-01-e0	0030	register ModR/M 0xE3	0F01E3	0F01E3	smsw         ebx
+64	register-01-e0	0030	register ModR/M 0xE3	0F01E3	0F01E3	smsw         ebx
+16	register-01-e0	0040	register ModR/M 0xE4	0F01E4	0F01E4	smsw         sp
+32	register-01-e0	0040	register ModR/M 0xE4	0F01E4	0F01E4	smsw         esp
+64	register-01-e0	0040	register ModR/M 0xE4	0F01E4	0F01E4	smsw         esp
+16	register-01-e0	0050	register ModR/M 0xE5	0F01E5	0F01E5	smsw         bp
+32	register-01-e0	0050	register ModR/M 0xE5	0F01E5	0F01E5	smsw         ebp
+64	register-01-e0	0050	register ModR/M 0xE5	0F01E5	0F01E5	smsw         ebp
+16	register-01-e0	0060	register ModR/M 0xE6	0F01E6	0F01E6	smsw         si
+32	register-01-e0	0060	register ModR/M 0xE6	0F01E6	0F01E6	smsw         esi
+64	register-01-e0	0060	register ModR/M 0xE6	0F01E6	0F01E6	smsw         esi
+16	register-01-e0	0070	register ModR/M 0xE7	0F01E7	0F01E7	smsw         di
+32	register-01-e0	0070	register ModR/M 0xE7	0F01E7	0F01E7	smsw         edi
+64	register-01-e0	0070	register ModR/M 0xE7	0F01E7	0F01E7	smsw         edi
+16	register-01-e0	0080	register ModR/M 0xE8	0F01E8	0F01E8	#UD
+32	register-01-e0	0080	register ModR/M 0xE8	0F01E8	0F01E8	#UD
+64	register-01-e0	0080	register ModR/M 0xE8	0F01E8	0F01E8	#UD
+16	register-01-e0	0090	register ModR/M 0xE9	0F01E9	0F01E9	#UD
+32	register-01-e0	0090	register ModR/M 0xE9	0F01E9	0F01E9	#UD
+64	register-01-e0	0090	register ModR/M 0xE9	0F01E9	0F01E9	#UD
+16	register-01-e0	00A0	register ModR/M 0xEA	0F01EA	0F01EA	#UD
+32	register-01-e0	00A0	register ModR/M 0xEA	0F01EA	0F01EA	#UD
+64	register-01-e0	00A0	register ModR/M 0xEA	0F01EA	0F01EA	#UD
+16	register-01-e0	00B0	register ModR/M 0xEB	0F01EB	0F01EB	#UD
+32	register-01-e0	00B0	register ModR/M 0xEB	0F01EB	0F01EB	#UD
+64	register-01-e0	00B0	register ModR/M 0xEB	0F01EB	0F01EB	#UD
+16	register-01-e0	00C0	register ModR/M 0xEC	0F01EC	0F01EC	#UD
+32	register-01-e0	00C0	register ModR/M 0xEC	0F01EC	0F01EC	#UD
+64	register-01-e0	00C0	register ModR/M 0xEC	0F01EC	0F01EC	#UD
+16	register-01-e0	00D0	register ModR/M 0xED	0F01ED	0F01ED	#UD
+32	register-01-e0	00D0	register ModR/M 0xED	0F01ED	0F01ED	#UD
+64	register-01-e0	00D0	register ModR/M 0xED	0F01ED	0F01ED	#UD
+16	register-01-e0	00E0	register ModR/M 0xEE	0F01EE	0F01EE	#UD
+32	register-01-e0	00E0	register ModR/M 0xEE	0F01EE	0F01EE	#UD
+64	register-01-e0	00E0	register ModR/M 0xEE	0F01EE	0F01EE	#UD
+16	register-01-e0	00F0	register ModR/M 0xEF	0F01EF	0F01EF	#UD
+32	register-01-e0	00F0	register ModR/M 0xEF	0F01EF	0F01EF	#UD
+64	register-01-e0	00F0	register ModR/M 0xEF	0F01EF	0F01EF	#UD
+16	register-01-f0	0000	register ModR/M 0xF0	0F01F0	0F01F0	lmsw         ax
+32	register-01-f0	0000	register ModR/M 0xF0	0F01F0	0F01F0	lmsw         ax
+64	register-01-f0	0000	register ModR/M 0xF0	0F01F0	0F01F0	lmsw         ax
+16	register-01-f0	0010	register ModR/M 0xF1	0F01F1	0F01F1	lmsw         cx
+32	register-01-f0	0010	register ModR/M 0xF1	0F01F1	0F01F1	lmsw         cx
+64	register-01-f0	0010	register ModR/M 0xF1	0F01F1	0F01F1	lmsw         cx
+16	register-01-f0	0020	register ModR/M 0xF2	0F01F2	0F01F2	lmsw         dx
+32	register-01-f0	0020	register ModR/M 0xF2	0F01F2	0F01F2	lmsw         dx
+64	register-01-f0	0020	register ModR/M 0xF2	0F01F2	0F01F2	lmsw         dx
+16	register-01-f0	0030	register ModR/M 0xF3	0F01F3	0F01F3	lmsw         bx
+32	register-01-f0	0030	register ModR/M 0xF3	0F01F3	0F01F3	lmsw         bx
+64	register-01-f0	0030	register ModR/M 0xF3	0F01F3	0F01F3	lmsw         bx
+16	register-01-f0	0040	register ModR/M 0xF4	0F01F4	0F01F4	lmsw         sp
+32	register-01-f0	0040	register ModR/M 0xF4	0F01F4	0F01F4	lmsw         sp
+64	register-01-f0	0040	register ModR/M 0xF4	0F01F4	0F01F4	lmsw         sp
+16	register-01-f0	0050	register ModR/M 0xF5	0F01F5	0F01F5	lmsw         bp
+32	register-01-f0	0050	register ModR/M 0xF5	0F01F5	0F01F5	lmsw         bp
+64	register-01-f0	0050	register ModR/M 0xF5	0F01F5	0F01F5	lmsw         bp
+16	register-01-f0	0060	register ModR/M 0xF6	0F01F6	0F01F6	lmsw         si
+32	register-01-f0	0060	register ModR/M 0xF6	0F01F6	0F01F6	lmsw         si
+64	register-01-f0	0060	register ModR/M 0xF6	0F01F6	0F01F6	lmsw         si
+16	register-01-f0	0070	register ModR/M 0xF7	0F01F7	0F01F7	lmsw         di
+32	register-01-f0	0070	register ModR/M 0xF7	0F01F7	0F01F7	lmsw         di
+64	register-01-f0	0070	register ModR/M 0xF7	0F01F7	0F01F7	lmsw         di
+16	register-01-f0	0080	register ModR/M 0xF8	0F01F8	0F01	#UD(16)
+32	register-01-f0	0080	register ModR/M 0xF8	0F01F8	0F01	#UD(32)
+64	register-01-f0	0080	register ModR/M 0xF8	0F01F8	0F01F8	swapgs
+16	register-01-f0	0090	register ModR/M 0xF9	0F01F9	0F01F9	rdtscp
+32	register-01-f0	0090	register ModR/M 0xF9	0F01F9	0F01F9	rdtscp
+64	register-01-f0	0090	register ModR/M 0xF9	0F01F9	0F01F9	rdtscp
+16	register-01-f0	00A0	register ModR/M 0xFA	0F01FA	0F01FA	#UD
+32	register-01-f0	00A0	register ModR/M 0xFA	0F01FA	0F01FA	#UD
+64	register-01-f0	00A0	register ModR/M 0xFA	0F01FA	0F01FA	#UD
+16	register-01-f0	00B0	register ModR/M 0xFB	0F01FB	0F01FB	#UD
+32	register-01-f0	00B0	register ModR/M 0xFB	0F01FB	0F01FB	#UD
+64	register-01-f0	00B0	register ModR/M 0xFB	0F01FB	0F01FB	#UD
+16	register-01-f0	00C0	register ModR/M 0xFC	0F01FC	0F01FC	#UD
+32	register-01-f0	00C0	register ModR/M 0xFC	0F01FC	0F01FC	#UD
+64	register-01-f0	00C0	register ModR/M 0xFC	0F01FC	0F01FC	#UD
+16	register-01-f0	00D0	register ModR/M 0xFD	0F01FD	0F01FD	#UD
+32	register-01-f0	00D0	register ModR/M 0xFD	0F01FD	0F01FD	#UD
+64	register-01-f0	00D0	register ModR/M 0xFD	0F01FD	0F01FD	#UD
+16	register-01-f0	00E0	register ModR/M 0xFE	0F01FE	0F01FE	#UD
+32	register-01-f0	00E0	register ModR/M 0xFE	0F01FE	0F01FE	#UD
+64	register-01-f0	00E0	register ModR/M 0xFE	0F01FE	0F01FE	#UD
+16	register-01-f0	00F0	register ModR/M 0xFF	0F01FF	0F01FF	#UD
+32	register-01-f0	00F0	register ModR/M 0xFF	0F01FF	0F01FF	#UD
+64	register-01-f0	00F0	register ModR/M 0xFF	0F01FF	0F01FF	#UD
+16	register-ae-c0	0000	register ModR/M 0xC0	0FAEC0	0FAEC0	#UD
+32	register-ae-c0	0000	register ModR/M 0xC0	0FAEC0	0FAEC0	#UD
+64	register-ae-c0	0000	register ModR/M 0xC0	0FAEC0	0FAEC0	#UD
+16	register-ae-c0	0010	register ModR/M 0xC1	0FAEC1	0FAEC1	#UD
+32	register-ae-c0	0010	register ModR/M 0xC1	0FAEC1	0FAEC1	#UD
+64	register-ae-c0	0010	register ModR/M 0xC1	0FAEC1	0FAEC1	#UD
+16	register-ae-c0	0020	register ModR/M 0xC2	0FAEC2	0FAEC2	#UD
+32	register-ae-c0	0020	register ModR/M 0xC2	0FAEC2	0FAEC2	#UD
+64	register-ae-c0	0020	register ModR/M 0xC2	0FAEC2	0FAEC2	#UD
+16	register-ae-c0	0030	register ModR/M 0xC3	0FAEC3	0FAEC3	#UD
+32	register-ae-c0	0030	register ModR/M 0xC3	0FAEC3	0FAEC3	#UD
+64	register-ae-c0	0030	register ModR/M 0xC3	0FAEC3	0FAEC3	#UD
+16	register-ae-c0	0040	register ModR/M 0xC4	0FAEC4	0FAEC4	#UD
+32	register-ae-c0	0040	register ModR/M 0xC4	0FAEC4	0FAEC4	#UD
+64	register-ae-c0	0040	register ModR/M 0xC4	0FAEC4	0FAEC4	#UD
+16	register-ae-c0	0050	register ModR/M 0xC5	0FAEC5	0FAEC5	#UD
+32	register-ae-c0	0050	register ModR/M 0xC5	0FAEC5	0FAEC5	#UD
+64	register-ae-c0	0050	register ModR/M 0xC5	0FAEC5	0FAEC5	#UD
+16	register-ae-c0	0060	register ModR/M 0xC6	0FAEC6	0FAEC6	#UD
+32	register-ae-c0	0060	register ModR/M 0xC6	0FAEC6	0FAEC6	#UD
+64	register-ae-c0	0060	register ModR/M 0xC6	0FAEC6	0FAEC6	#UD
+16	register-ae-c0	0070	register ModR/M 0xC7	0FAEC7	0FAEC7	#UD
+32	register-ae-c0	0070	register ModR/M 0xC7	0FAEC7	0FAEC7	#UD
+64	register-ae-c0	0070	register ModR/M 0xC7	0FAEC7	0FAEC7	#UD
+16	register-ae-c0	0080	register ModR/M 0xC8	0FAEC8	0FAEC8	#UD
+32	register-ae-c0	0080	register ModR/M 0xC8	0FAEC8	0FAEC8	#UD
+64	register-ae-c0	0080	register ModR/M 0xC8	0FAEC8	0FAEC8	#UD
+16	register-ae-c0	0090	register ModR/M 0xC9	0FAEC9	0FAEC9	#UD
+32	register-ae-c0	0090	register ModR/M 0xC9	0FAEC9	0FAEC9	#UD
+64	register-ae-c0	0090	register ModR/M 0xC9	0FAEC9	0FAEC9	#UD
+16	register-ae-c0	00A0	register ModR/M 0xCA	0FAECA	0FAECA	#UD
+32	register-ae-c0	00A0	register ModR/M 0xCA	0FAECA	0FAECA	#UD
+64	register-ae-c0	00A0	register ModR/M 0xCA	0FAECA	0FAECA	#UD
+16	register-ae-c0	00B0	register ModR/M 0xCB	0FAECB	0FAECB	#UD
+32	register-ae-c0	00B0	register ModR/M 0xCB	0FAECB	0FAECB	#UD
+64	register-ae-c0	00B0	register ModR/M 0xCB	0FAECB	0FAECB	#UD
+16	register-ae-c0	00C0	register ModR/M 0xCC	0FAECC	0FAECC	#UD
+32	register-ae-c0	00C0	register ModR/M 0xCC	0FAECC	0FAECC	#UD
+64	register-ae-c0	00C0	register ModR/M 0xCC	0FAECC	0FAECC	#UD
+16	register-ae-c0	00D0	register ModR/M 0xCD	0FAECD	0FAECD	#UD
+32	register-ae-c0	00D0	register ModR/M 0xCD	0FAECD	0FAECD	#UD
+64	register-ae-c0	00D0	register ModR/M 0xCD	0FAECD	0FAECD	#UD
+16	register-ae-c0	00E0	register ModR/M 0xCE	0FAECE	0FAECE	#UD
+32	register-ae-c0	00E0	register ModR/M 0xCE	0FAECE	0FAECE	#UD
+64	register-ae-c0	00E0	register ModR/M 0xCE	0FAECE	0FAECE	#UD
+16	register-ae-c0	00F0	register ModR/M 0xCF	0FAECF	0FAECF	#UD
+32	register-ae-c0	00F0	register ModR/M 0xCF	0FAECF	0FAECF	#UD
+64	register-ae-c0	00F0	register ModR/M 0xCF	0FAECF	0FAECF	#UD
+16	register-ae-d0	0000	register ModR/M 0xD0	0FAED0	0FAED0	#UD
+32	register-ae-d0	0000	register ModR/M 0xD0	0FAED0	0FAED0	#UD
+64	register-ae-d0	0000	register ModR/M 0xD0	0FAED0	0FAED0	#UD
+16	register-ae-d0	0010	register ModR/M 0xD1	0FAED1	0FAED1	#UD
+32	register-ae-d0	0010	register ModR/M 0xD1	0FAED1	0FAED1	#UD
+64	register-ae-d0	0010	register ModR/M 0xD1	0FAED1	0FAED1	#UD
+16	register-ae-d0	0020	register ModR/M 0xD2	0FAED2	0FAED2	#UD
+32	register-ae-d0	0020	register ModR/M 0xD2	0FAED2	0FAED2	#UD
+64	register-ae-d0	0020	register ModR/M 0xD2	0FAED2	0FAED2	#UD
+16	register-ae-d0	0030	register ModR/M 0xD3	0FAED3	0FAED3	#UD
+32	register-ae-d0	0030	register ModR/M 0xD3	0FAED3	0FAED3	#UD
+64	register-ae-d0	0030	register ModR/M 0xD3	0FAED3	0FAED3	#UD
+16	register-ae-d0	0040	register ModR/M 0xD4	0FAED4	0FAED4	#UD
+32	register-ae-d0	0040	register ModR/M 0xD4	0FAED4	0FAED4	#UD
+64	register-ae-d0	0040	register ModR/M 0xD4	0FAED4	0FAED4	#UD
+16	register-ae-d0	0050	register ModR/M 0xD5	0FAED5	0FAED5	#UD
+32	register-ae-d0	0050	register ModR/M 0xD5	0FAED5	0FAED5	#UD
+64	register-ae-d0	0050	register ModR/M 0xD5	0FAED5	0FAED5	#UD
+16	register-ae-d0	0060	register ModR/M 0xD6	0FAED6	0FAED6	#UD
+32	register-ae-d0	0060	register ModR/M 0xD6	0FAED6	0FAED6	#UD
+64	register-ae-d0	0060	register ModR/M 0xD6	0FAED6	0FAED6	#UD
+16	register-ae-d0	0070	register ModR/M 0xD7	0FAED7	0FAED7	#UD
+32	register-ae-d0	0070	register ModR/M 0xD7	0FAED7	0FAED7	#UD
+64	register-ae-d0	0070	register ModR/M 0xD7	0FAED7	0FAED7	#UD
+16	register-ae-d0	0080	register ModR/M 0xD8	0FAED8	0FAED8	#UD
+32	register-ae-d0	0080	register ModR/M 0xD8	0FAED8	0FAED8	#UD
+64	register-ae-d0	0080	register ModR/M 0xD8	0FAED8	0FAED8	#UD
+16	register-ae-d0	0090	register ModR/M 0xD9	0FAED9	0FAED9	#UD
+32	register-ae-d0	0090	register ModR/M 0xD9	0FAED9	0FAED9	#UD
+64	register-ae-d0	0090	register ModR/M 0xD9	0FAED9	0FAED9	#UD
+16	register-ae-d0	00A0	register ModR/M 0xDA	0FAEDA	0FAEDA	#UD
+32	register-ae-d0	00A0	register ModR/M 0xDA	0FAEDA	0FAEDA	#UD
+64	register-ae-d0	00A0	register ModR/M 0xDA	0FAEDA	0FAEDA	#UD
+16	register-ae-d0	00B0	register ModR/M 0xDB	0FAEDB	0FAEDB	#UD
+32	register-ae-d0	00B0	register ModR/M 0xDB	0FAEDB	0FAEDB	#UD
+64	register-ae-d0	00B0	register ModR/M 0xDB	0FAEDB	0FAEDB	#UD
+16	register-ae-d0	00C0	register ModR/M 0xDC	0FAEDC	0FAEDC	#UD
+32	register-ae-d0	00C0	register ModR/M 0xDC	0FAEDC	0FAEDC	#UD
+64	register-ae-d0	00C0	register ModR/M 0xDC	0FAEDC	0FAEDC	#UD
+16	register-ae-d0	00D0	register ModR/M 0xDD	0FAEDD	0FAEDD	#UD
+32	register-ae-d0	00D0	register ModR/M 0xDD	0FAEDD	0FAEDD	#UD
+64	register-ae-d0	00D0	register ModR/M 0xDD	0FAEDD	0FAEDD	#UD
+16	register-ae-d0	00E0	register ModR/M 0xDE	0FAEDE	0FAEDE	#UD
+32	register-ae-d0	00E0	register ModR/M 0xDE	0FAEDE	0FAEDE	#UD
+64	register-ae-d0	00E0	register ModR/M 0xDE	0FAEDE	0FAEDE	#UD
+16	register-ae-d0	00F0	register ModR/M 0xDF	0FAEDF	0FAEDF	#UD
+32	register-ae-d0	00F0	register ModR/M 0xDF	0FAEDF	0FAEDF	#UD
+64	register-ae-d0	00F0	register ModR/M 0xDF	0FAEDF	0FAEDF	#UD
+16	register-ae-e0	0000	register ModR/M 0xE0	0FAEE0	0FAEE0	#UD
+32	register-ae-e0	0000	register ModR/M 0xE0	0FAEE0	0FAEE0	#UD
+64	register-ae-e0	0000	register ModR/M 0xE0	0FAEE0	0FAEE0	#UD
+16	register-ae-e0	0010	register ModR/M 0xE1	0FAEE1	0FAEE1	#UD
+32	register-ae-e0	0010	register ModR/M 0xE1	0FAEE1	0FAEE1	#UD
+64	register-ae-e0	0010	register ModR/M 0xE1	0FAEE1	0FAEE1	#UD
+16	register-ae-e0	0020	register ModR/M 0xE2	0FAEE2	0FAEE2	#UD
+32	register-ae-e0	0020	register ModR/M 0xE2	0FAEE2	0FAEE2	#UD
+64	register-ae-e0	0020	register ModR/M 0xE2	0FAEE2	0FAEE2	#UD
+16	register-ae-e0	0030	register ModR/M 0xE3	0FAEE3	0FAEE3	#UD
+32	register-ae-e0	0030	register ModR/M 0xE3	0FAEE3	0FAEE3	#UD
+64	register-ae-e0	0030	register ModR/M 0xE3	0FAEE3	0FAEE3	#UD
+16	register-ae-e0	0040	register ModR/M 0xE4	0FAEE4	0FAEE4	#UD
+32	register-ae-e0	0040	register ModR/M 0xE4	0FAEE4	0FAEE4	#UD
+64	register-ae-e0	0040	register ModR/M 0xE4	0FAEE4	0FAEE4	#UD
+16	register-ae-e0	0050	register ModR/M 0xE5	0FAEE5	0FAEE5	#UD
+32	register-ae-e0	0050	register ModR/M 0xE5	0FAEE5	0FAEE5	#UD
+64	register-ae-e0	0050	register ModR/M 0xE5	0FAEE5	0FAEE5	#UD
+16	register-ae-e0	0060	register ModR/M 0xE6	0FAEE6	0FAEE6	#UD
+32	register-ae-e0	0060	register ModR/M 0xE6	0FAEE6	0FAEE6	#UD
+64	register-ae-e0	0060	register ModR/M 0xE6	0FAEE6	0FAEE6	#UD
+16	register-ae-e0	0070	register ModR/M 0xE7	0FAEE7	0FAEE7	#UD
+32	register-ae-e0	0070	register ModR/M 0xE7	0FAEE7	0FAEE7	#UD
+64	register-ae-e0	0070	register ModR/M 0xE7	0FAEE7	0FAEE7	#UD
+16	register-ae-e0	0080	register ModR/M 0xE8	0FAEE8	0FAEE8	lfence
+32	register-ae-e0	0080	register ModR/M 0xE8	0FAEE8	0FAEE8	lfence
+64	register-ae-e0	0080	register ModR/M 0xE8	0FAEE8	0FAEE8	lfence
+16	register-ae-e0	0090	register ModR/M 0xE9	0FAEE9	0FAEE9	lfence
+32	register-ae-e0	0090	register ModR/M 0xE9	0FAEE9	0FAEE9	lfence
+64	register-ae-e0	0090	register ModR/M 0xE9	0FAEE9	0FAEE9	lfence
+16	register-ae-e0	00A0	register ModR/M 0xEA	0FAEEA	0FAEEA	lfence
+32	register-ae-e0	00A0	register ModR/M 0xEA	0FAEEA	0FAEEA	lfence
+64	register-ae-e0	00A0	register ModR/M 0xEA	0FAEEA	0FAEEA	lfence
+16	register-ae-e0	00B0	register ModR/M 0xEB	0FAEEB	0FAEEB	lfence
+32	register-ae-e0	00B0	register ModR/M 0xEB	0FAEEB	0FAEEB	lfence
+64	register-ae-e0	00B0	register ModR/M 0xEB	0FAEEB	0FAEEB	lfence
+16	register-ae-e0	00C0	register ModR/M 0xEC	0FAEEC	0FAEEC	lfence
+32	register-ae-e0	00C0	register ModR/M 0xEC	0FAEEC	0FAEEC	lfence
+64	register-ae-e0	00C0	register ModR/M 0xEC	0FAEEC	0FAEEC	lfence
+16	register-ae-e0	00D0	register ModR/M 0xED	0FAEED	0FAEED	lfence
+32	register-ae-e0	00D0	register ModR/M 0xED	0FAEED	0FAEED	lfence
+64	register-ae-e0	00D0	register ModR/M 0xED	0FAEED	0FAEED	lfence
+16	register-ae-e0	00E0	register ModR/M 0xEE	0FAEEE	0FAEEE	lfence
+32	register-ae-e0	00E0	register ModR/M 0xEE	0FAEEE	0FAEEE	lfence
+64	register-ae-e0	00E0	register ModR/M 0xEE	0FAEEE	0FAEEE	lfence
+16	register-ae-e0	00F0	register ModR/M 0xEF	0FAEEF	0FAEEF	lfence
+32	register-ae-e0	00F0	register ModR/M 0xEF	0FAEEF	0FAEEF	lfence
+64	register-ae-e0	00F0	register ModR/M 0xEF	0FAEEF	0FAEEF	lfence
+16	register-ae-f0	0000	register ModR/M 0xF0	0FAEF0	0FAEF0	mfence
+32	register-ae-f0	0000	register ModR/M 0xF0	0FAEF0	0FAEF0	mfence
+64	register-ae-f0	0000	register ModR/M 0xF0	0FAEF0	0FAEF0	mfence
+16	register-ae-f0	0010	register ModR/M 0xF1	0FAEF1	0FAEF1	mfence
+32	register-ae-f0	0010	register ModR/M 0xF1	0FAEF1	0FAEF1	mfence
+64	register-ae-f0	0010	register ModR/M 0xF1	0FAEF1	0FAEF1	mfence
+16	register-ae-f0	0020	register ModR/M 0xF2	0FAEF2	0FAEF2	mfence
+32	register-ae-f0	0020	register ModR/M 0xF2	0FAEF2	0FAEF2	mfence
+64	register-ae-f0	0020	register ModR/M 0xF2	0FAEF2	0FAEF2	mfence
+16	register-ae-f0	0030	register ModR/M 0xF3	0FAEF3	0FAEF3	mfence
+32	register-ae-f0	0030	register ModR/M 0xF3	0FAEF3	0FAEF3	mfence
+64	register-ae-f0	0030	register ModR/M 0xF3	0FAEF3	0FAEF3	mfence
+16	register-ae-f0	0040	register ModR/M 0xF4	0FAEF4	0FAEF4	mfence
+32	register-ae-f0	0040	register ModR/M 0xF4	0FAEF4	0FAEF4	mfence
+64	register-ae-f0	0040	register ModR/M 0xF4	0FAEF4	0FAEF4	mfence
+16	register-ae-f0	0050	register ModR/M 0xF5	0FAEF5	0FAEF5	mfence
+32	register-ae-f0	0050	register ModR/M 0xF5	0FAEF5	0FAEF5	mfence
+64	register-ae-f0	0050	register ModR/M 0xF5	0FAEF5	0FAEF5	mfence
+16	register-ae-f0	0060	register ModR/M 0xF6	0FAEF6	0FAEF6	mfence
+32	register-ae-f0	0060	register ModR/M 0xF6	0FAEF6	0FAEF6	mfence
+64	register-ae-f0	0060	register ModR/M 0xF6	0FAEF6	0FAEF6	mfence
+16	register-ae-f0	0070	register ModR/M 0xF7	0FAEF7	0FAEF7	mfence
+32	register-ae-f0	0070	register ModR/M 0xF7	0FAEF7	0FAEF7	mfence
+64	register-ae-f0	0070	register ModR/M 0xF7	0FAEF7	0FAEF7	mfence
+16	register-ae-f0	0080	register ModR/M 0xF8	0FAEF8	0FAEF8	sfence
+32	register-ae-f0	0080	register ModR/M 0xF8	0FAEF8	0FAEF8	sfence
+64	register-ae-f0	0080	register ModR/M 0xF8	0FAEF8	0FAEF8	sfence
+16	register-ae-f0	0090	register ModR/M 0xF9	0FAEF9	0FAEF9	sfence
+32	register-ae-f0	0090	register ModR/M 0xF9	0FAEF9	0FAEF9	sfence
+64	register-ae-f0	0090	register ModR/M 0xF9	0FAEF9	0FAEF9	sfence
+16	register-ae-f0	00A0	register ModR/M 0xFA	0FAEFA	0FAEFA	sfence
+32	register-ae-f0	00A0	register ModR/M 0xFA	0FAEFA	0FAEFA	sfence
+64	register-ae-f0	00A0	register ModR/M 0xFA	0FAEFA	0FAEFA	sfence
+16	register-ae-f0	00B0	register ModR/M 0xFB	0FAEFB	0FAEFB	sfence
+32	register-ae-f0	00B0	register ModR/M 0xFB	0FAEFB	0FAEFB	sfence
+64	register-ae-f0	00B0	register ModR/M 0xFB	0FAEFB	0FAEFB	sfence
+16	register-ae-f0	00C0	register ModR/M 0xFC	0FAEFC	0FAEFC	sfence
+32	register-ae-f0	00C0	register ModR/M 0xFC	0FAEFC	0FAEFC	sfence
+64	register-ae-f0	00C0	register ModR/M 0xFC	0FAEFC	0FAEFC	sfence
+16	register-ae-f0	00D0	register ModR/M 0xFD	0FAEFD	0FAEFD	sfence
+32	register-ae-f0	00D0	register ModR/M 0xFD	0FAEFD	0FAEFD	sfence
+64	register-ae-f0	00D0	register ModR/M 0xFD	0FAEFD	0FAEFD	sfence
+16	register-ae-f0	00E0	register ModR/M 0xFE	0FAEFE	0FAEFE	sfence
+32	register-ae-f0	00E0	register ModR/M 0xFE	0FAEFE	0FAEFE	sfence
+64	register-ae-f0	00E0	register ModR/M 0xFE	0FAEFE	0FAEFE	sfence
+16	register-ae-f0	00F0	register ModR/M 0xFF	0FAEFF	0FAEFF	sfence
+32	register-ae-f0	00F0	register ModR/M 0xFF	0FAEFF	0FAEFF	sfence
+64	register-ae-f0	00F0	register ModR/M 0xFF	0FAEFF	0FAEFF	sfence

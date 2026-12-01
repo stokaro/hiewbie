@@ -31,7 +31,7 @@ file at the offsets in its rows.
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
 | x87 | D8–DF register and memory forms and `fwait` sequences | 16/32/64 | All register ModR/M bytes, two memory address forms for each selector, and selected prefixes are covered. HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. |
-| System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, `xgetbv`, `xsetbv`, VMX, SVM, XSAVE, and XRSTOR | 16/32/64 | Sampled VMX, SVM and XSAVE forms decode in all three views. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
+| System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, VMX, SVM, XSAVE, XRSTOR, and fences | 16/32/64 | The 0F 01 and 0F AE register selectors, representative memory operands, and selected prefixes have recorded boundaries and cells. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, all 256 trailing 3DNow! selector bytes and representative memory/prefix forms | 16/32/64 | MMX and all 24 defined 3DNow! selectors decode. The other selectors show `#3D` with the full instruction bytes and operands. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
@@ -133,6 +133,35 @@ F6. Rejected rows do not emit branch or operand references. The regression
 XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
 boundaries and all 106 rejection texts. The corpus stores sanitized row
 addresses, bytes, and observed text.
+
+### System instruction selectors
+
+The [system corpus](../tests/fixtures/x86-system-hiew-8.63.tsv) captures 672
+rows for 224 synthetic byte sequences at 100×58 in licensed HIEW 8.63 on
+Windows Server Core. In each mode it covers all register ModR/M bytes for
+`0F 01` and `0F AE`, two displaced memory cases per selector, and 16 register
+cases per prefix `66`, `F0`, `F2`, and `F3`. Recreate each input by padding
+the recorded bytes with NOPs to its 16-byte slot. LLVM MC 23.1.6 independently
+confirmed the sampled SGDT, FXSAVE, XSAVE, VMCALL, VMRUN, INVLPGA, and
+canonical fence encodings.
+
+HIEW displays the sampled SVM instructions with implicit operands and the
+register fence names for every low three-bit value. The sampled `66`, `F2`,
+and `F3` fence forms retain their prefixes in the displayed bytes. The
+portable profile still decodes `66 0F AE F0` as `tpause eax`. The table
+records HIEW boundaries and spelling. Processor-specific instruction
+semantics and applicability are tracked in [#181](https://github.com/stokaro/hiewbie/issues/181).
+[Architectural opcode groups](https://cdrdv2-public.intel.com/782163/334569-sdm-vol-2d.pdf#page=172)
+
+The observed invalid selectors consume ModR/M and leave any displacement
+available to the next row. Sampled LOCK rows stop before ModR/M. The Decode
+and aligned F6 regression checks a branch starting at the first unconsumed
+byte of `0F AE /6`. A valid XRSTOR memory operand missing its displacement
+still reports truncation. Native tests compare the observed bytes and
+instruction cells and the shared corpus checks byte spans, diagnostics,
+and the absence of reference metadata on rejected rows. Paired x64 Windows
+console captures matched all 672 rows in opcode cells, instruction text, and
+nonblank cell styles.
 
 ### Scalar immediate display
 

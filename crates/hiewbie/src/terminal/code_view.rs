@@ -424,7 +424,7 @@ fn instruction_spans(
         "je" => ("jz", operands),
         "jb" if long_mode => ("jc", operands),
         name if long_mode && string_io(name) => (name, ""),
-        "vmrun" | "vmload" | "vmsave" => (name, ""),
+        "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),

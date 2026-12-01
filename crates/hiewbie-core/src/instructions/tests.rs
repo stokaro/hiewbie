@@ -1343,6 +1343,35 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
 }
 
 #[test]
+fn hiew_system_group_rejection_leaves_displacement_available_to_aligned_references() {
+    let bytes = [0x0f, 0xae, 0x70, 0xeb, 0x01, 0x90, 0xc3];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1006);
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(row.bytes(), &bytes[..3]);
+        assert!(row.address_operand.is_none());
+
+        let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+        let hit = hit.unwrap();
+        assert_eq!(hit.start, 3);
+        assert_eq!(hit.len, 2);
+        assert_eq!(hit.kind, crate::ReferenceKind::Branch);
+
+        let truncated = [0x0f, 0xae, 0x68];
+        let row = decode_in_profile(&truncated, start, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::Truncated);
+        assert_eq!(row.bytes(), &truncated[..1]);
+    }
+}
+
+#[test]
 fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
     let bytes = [0x0f, 0x0f, 0xca, 0xeb, 0x03, 0xc0, 0xeb, 0x00, 0xc3];
     let start = VirtualAddress::new(0x1000);

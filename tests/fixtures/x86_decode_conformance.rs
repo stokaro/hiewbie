@@ -58,13 +58,34 @@ pub fn check_portable_corpus() -> usize {
 }
 
 pub fn check_hiew_x87_boundaries() -> usize {
-    let rows = [
+    let cases = check_hiew_boundaries(&[
         include_str!("x87-wait-hiew-8.63.tsv"),
         include_str!("x87-opcodes-hiew-8.63.tsv"),
-    ]
-    .into_iter()
-    .flat_map(str::lines)
-    .filter(|row| !row.starts_with('#'));
+    ]);
+
+    let legacy = decode(&[0xdb, 0xe4], DecodeMode::X86_16, 0);
+    assert_eq!(legacy.status, DecodeStatus::Decoded);
+    assert_eq!(legacy.bytes(), &[0xdb, 0xe4]);
+    assert_eq!(legacy.text, "fnsetpm");
+    cases + 1
+}
+
+pub fn check_hiew_system_boundaries() -> usize {
+    let cases = check_hiew_boundaries(&[include_str!("x86-system-hiew-8.63.tsv")]);
+
+    let bytes = [0x66, 0x0f, 0xae, 0xf0];
+    let portable = decode(&bytes, DecodeMode::X86_64, 0);
+    assert_eq!(portable.status, DecodeStatus::Decoded);
+    assert_eq!(portable.bytes(), &bytes);
+    assert_eq!(portable.text, "tpause eax");
+    cases + 1
+}
+
+fn check_hiew_boundaries(corpora: &[&str]) -> usize {
+    let rows = corpora
+        .iter()
+        .flat_map(|corpus| corpus.lines())
+        .filter(|row| !row.starts_with('#'));
     let mut cases = 0;
     for row in rows {
         let fields: Vec<_> = row.split('\t').collect();
@@ -95,11 +116,7 @@ pub fn check_hiew_x87_boundaries() -> usize {
         cases += 1;
     }
 
-    let legacy = decode(&[0xdb, 0xe4], DecodeMode::X86_16, 0);
-    assert_eq!(legacy.status, DecodeStatus::Decoded);
-    assert_eq!(legacy.bytes(), &[0xdb, 0xe4]);
-    assert_eq!(legacy.text, "fnsetpm");
-    cases + 1
+    cases
 }
 
 pub fn check_hiew_3dnow_boundaries() -> usize {

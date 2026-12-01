@@ -43,6 +43,7 @@ pub(super) fn rejected_row(
     } else {
         group_rejection(opcode, prefixes)
             .or_else(|| x87_rejection(opcode, prefixes, profile.mode))
+            .or_else(|| system_rejection(opcode, prefixes, profile.mode))
             .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
             .or_else(|| {
                 (profile.mode != DecodeMode::X86_16)
@@ -268,6 +269,47 @@ fn lock_rejection(
     Some((length, "#UD(lock)"))
 }
 
+fn system_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let &[0x0f, group @ (0x01 | 0xae), modrm, ..] = opcode else {
+        return None;
+    };
+    let mandatory = prefixes
+        .iter()
+        .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
+
+    // The observed unprefixed SWAPGS reports its mode before its LOCK error.
+    if group == 0x01 && modrm == 0xf8 && mandatory.is_none() {
+        match mode {
+            DecodeMode::X86_16 => return Some((2, "#UD(16)")),
+            DecodeMode::X86_32 => return Some((2, "#UD(32)")),
+            _ => {}
+        }
+    }
+    if active_lock(prefixes) {
+        return Some((2, "#UD(lock)"));
+    }
+
+    let selector = (modrm >> 3) & 7;
+    let invalid = match (group, modrm) {
+        // Reserved memory forms leave the address bytes for the next row.
+        (0x01, 0x00..=0xbf) => selector == 5,
+        (0xae, 0x00..=0xbf) => selector == 6,
+        // SMSW and LMSW have register operands and accept operand-size prefixes.
+        (0x01, 0xe0..=0xe7 | 0xf0..=0xf7) => false,
+        (0x01, 0xc1..=0xc4 | 0xc8 | 0xc9 | 0xd0 | 0xd1 | 0xd8..=0xdf | 0xf8 | 0xf9) => {
+            mandatory.is_some()
+        }
+        // The F3 FSGSBASE forms and newer encodings are outside this profile.
+        (0xae, 0xe8..=0xff) => false,
+        _ => true,
+    };
+    invalid.then_some((3, "#UD"))
+}
+
 fn legacy_extension_rejection(
     opcode: &[u8],
     prefixes: &[u8],
@@ -278,7 +320,7 @@ fn legacy_extension_rejection(
         .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
     match opcode {
         [0x0f, 0x0f, ..] if active_lock(prefixes) => Some((2, "#UD(lock)")),
-        [0x0f, 0x05 | 0x07, ..] | [0x0f, 0x01, 0xf8, ..] if mode != DecodeMode::X86_64 => Some((
+        [0x0f, 0x05 | 0x07, ..] if mode != DecodeMode::X86_64 => Some((
             2,
             if mode == DecodeMode::X86_16 {
                 "#UD(16)"
@@ -287,10 +329,6 @@ fn legacy_extension_rejection(
             },
         )),
         [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
-        // CLWB consumes the group selector but leaves SIB and displacement bytes.
-        [0x0f, 0xae, 0x30..=0x37 | 0x70..=0x77 | 0xb0..=0xb7, ..] if mandatory == Some(&0x66) => {
-            Some((3, "#UD"))
-        }
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
         [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
@@ -305,9 +343,7 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         [0xc4, map, flags, ..] if long || map & 0xc0 == 0xc0 => {
             vex_rejection(opcode, prefixes, map & 0x1f, *flags, 3)
         }
-        [0x0f, 0x01, 0xd5 | 0xd6 | 0xee | 0xef, ..] => Some((3, "#UD")),
         [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
-        [0x0f, 0xae, 0xc0..=0xdf, ..] if has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
 }
@@ -430,6 +466,19 @@ pub(super) fn prefix_override(bytes: &[u8], profile: InstructionProfile) -> Pref
         return PrefixOverride {
             ignored: 1,
             waiting_code: Some(waiting_code),
+            ..PrefixOverride::default()
+        };
+    }
+    if let Some(start) = opcode_start(bytes, profile.mode)
+        && start > 0
+        && matches!(&bytes[start..], [0x0f, 0xae, 0xe8..=0xff, ..])
+        && bytes[..start]
+            .iter()
+            .all(|prefix| matches!(prefix, 0x66 | 0xf2 | 0xf3))
+    {
+        // HIEW retains the prefix bytes in the row and uses the legacy fence.
+        return PrefixOverride {
+            ignored: start,
             ..PrefixOverride::default()
         };
     }
