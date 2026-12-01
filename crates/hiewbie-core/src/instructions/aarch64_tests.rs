@@ -25,6 +25,17 @@ fn aarch64_versioned_baseline_and_extension_vectors() {
         assert_eq!(decoded.text, expected, "{family}: {source}");
         assert_eq!(decoded.direct_branch, None);
         assert_eq!(decoded.address_operand, None);
+        if family == "sve-predicated" {
+            let tail = decode_one(
+                &bytes[..3],
+                VirtualAddress::new(0x1000),
+                DecodeMode::Aarch64,
+                Endian::Little,
+            )
+            .unwrap();
+            assert_eq!(tail.status, DecodeStatus::Truncated);
+            assert_eq!(tail.bytes(), &bytes[..3]);
+        }
     }
 }
 
@@ -83,6 +94,16 @@ fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
             DecodeStatus::Unsupported,
             "encoding class",
         ), // SVE FMLA
+        (
+            &[0x00, 0x80, 0x00, 0x65],
+            DecodeStatus::Unsupported,
+            "encoding class",
+        ), // reserved byte-width predicated FADD
+        (
+            &[0x00, 0x00, 0x54, 0x04],
+            DecodeStatus::Unsupported,
+            "encoding class",
+        ), // reserved halfword-width predicated SDIV
         (
             &[0x60, 0x20, 0x84, 0x80],
             DecodeStatus::Unsupported,

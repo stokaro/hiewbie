@@ -44,7 +44,7 @@ and architecture-revision filtering remain separate work.
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
 | Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, unpredicated vector ADD/SUB, and same-size contiguous LD1/ST1 for byte/halfword/word/doubleword with scalar base and signed vector-length immediate | Predicated arithmetic, widening loads, gather/scatter, and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 33 merging-predicate arithmetic and logic mnemonics, and same-size contiguous LD1/ST1 with scalar base and signed vector-length immediate | Predicated fused operations, widening loads, gather/scatter, and other forms remain open |
 | SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
 
