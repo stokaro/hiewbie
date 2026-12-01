@@ -10,7 +10,7 @@ use crate::{ByteSource, Document, Error, FileOffset};
 
 pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader};
-pub use ne::{NeAddress, NeHeader};
+pub use ne::{NeAddress, NeHeader, NeSegment};
 pub use netware::NetWareHeader;
 pub(crate) use pe::Directory as PeDirectory;
 
@@ -367,6 +367,8 @@ pub enum ImageSignature {
     },
 }
 
+pub use linear::LinearObject;
+
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Executable {
@@ -380,7 +382,9 @@ pub struct Executable {
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
     pub ne: Option<NeHeader>,
+    ne_segments: Vec<NeSegment>,
     pub netware: Option<NetWareHeader>,
+    linear_objects: Vec<LinearObject>,
     pub slice: FileRange,
     pub selected_slice: Option<usize>,
     pub slices: Vec<FatSlice>,
@@ -450,7 +454,9 @@ impl Executable {
             entry_mode: None,
             dos: None,
             ne: None,
+            ne_segments: Vec::new(),
             netware: None,
+            linear_objects: Vec::new(),
             slice,
             selected_slice: None,
             slices: Vec::new(),
@@ -470,6 +476,16 @@ impl Executable {
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// On-disk descriptors in the same order as the checked NE regions.
+    pub fn ne_segments(&self) -> &[NeSegment] {
+        &self.ne_segments
+    }
+
+    /// Object-table order in a checked LE or LX image.
+    pub fn linear_objects(&self) -> &[LinearObject] {
+        &self.linear_objects
     }
 
     pub fn compressed_sections(&self) -> &[compressed::CompressedSection] {

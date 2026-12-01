@@ -1,0 +1,462 @@
+//! Bounded inspection of optional NE loader tables.
+
+use super::{MAX_SECTOR_SHIFT, NeAddress, Reader};
+use crate::ByteSource;
+use crate::formats::{
+    AddressError, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, StructureKind,
+    StructureRecord, StructureStatus, name, u16_at, u32_at,
+};
+
+mod fixups;
+mod resources;
+
+fn word(bytes: &[u8], at: usize) -> u16 {
+    u16_at(bytes, at, Endian::Little)
+}
+
+#[derive(Clone, Copy)]
+struct Table {
+    start: u64,
+    end: u64,
+}
+
+impl Table {
+    fn range(
+        self,
+        reader: &Reader<'_, impl ByteSource>,
+        at: u64,
+        len: u64,
+    ) -> Result<FileRange, FormatError> {
+        if at < self.start || at > self.end || len > self.end - at {
+            return Err(reader.invalid("NE record exceeds its table", at));
+        }
+        reader.range(at, len)
+    }
+
+    fn read<const N: usize>(
+        self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        at: u64,
+    ) -> Result<[u8; N], FormatError> {
+        self.range(reader, at, N as u64)?;
+        reader.read(at)
+    }
+
+    fn name(
+        self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        at: u64,
+        len: u8,
+    ) -> Result<String, FormatError> {
+        let len = usize::from(len);
+        self.range(reader, at, len as u64)?;
+        let mut bytes = [0; 255];
+        reader.read_into(at, &mut bytes[..len])?;
+        Ok(name(&bytes[..len]))
+    }
+}
+
+struct Layout {
+    floor: u64,
+    ceiling: u64,
+    starts: [u64; 6],
+}
+
+impl Layout {
+    fn table(
+        &self,
+        reader: &Reader<'_, impl ByteSource>,
+        index: usize,
+    ) -> Result<Table, FormatError> {
+        let start = self.starts[index];
+        if start < self.floor || start > self.ceiling {
+            return Err(reader.invalid("NE table starts outside the loader area", start));
+        }
+        let end = self
+            .starts
+            .iter()
+            .enumerate()
+            .filter(|&(other, &offset)| offset > start || (offset == start && other > index))
+            .map(|(_, &offset)| offset)
+            .fold(self.ceiling, u64::min);
+        Ok(Table { start, end })
+    }
+}
+
+const RESOURCE: usize = 0;
+const RESIDENT: usize = 1;
+const MODULE: usize = 2;
+const IMPORT: usize = 3;
+const ENTRY: usize = 4;
+const NONRESIDENT: usize = 5;
+
+pub(super) fn inspect(
+    reader: &mut Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    header: &[u8],
+    base: u64,
+    metadata_end: u64,
+) -> Result<(), FormatError> {
+    let target_os = header[0x36];
+    if !matches!(target_os, 1 | 2) {
+        return reader.note(
+            image,
+            format!("NE loader tables for target OS {target_os} are unsupported"),
+        );
+    }
+    let nonresident_size = u64::from(word(header, 0x20));
+    let nonresident = if nonresident_size == 0 {
+        0
+    } else {
+        u64::from(u32_at(header, 0x2c, Endian::Little))
+    };
+    let relative = |at| base + u64::from(word(header, at));
+    let ceiling = image
+        .regions
+        .iter()
+        .map(|region| region.file.offset.get())
+        .filter(|&start| start != 0)
+        .fold(reader.slice.len, u64::min);
+    let layout = Layout {
+        floor: metadata_end,
+        ceiling,
+        starts: [
+            relative(0x24),
+            relative(0x26),
+            relative(0x28),
+            relative(0x2a),
+            relative(0x04),
+            nonresident,
+        ],
+    };
+    let mut entries = Vec::new();
+    let entry_size = u64::from(word(header, 0x06));
+    if entry_size != 0 {
+        let result = layout.table(reader, ENTRY).and_then(|table| {
+            table.range(reader, table.start, entry_size)?;
+            let table = Table {
+                end: table.start + entry_size,
+                ..table
+            };
+            entry_points(reader, image, table, target_os == 2, &mut entries)
+        });
+        report_table(reader, image, "entry table", result)?;
+    }
+    if word(header, 0x26) != 0 {
+        let result = layout
+            .table(reader, RESIDENT)
+            .and_then(|table| export_names(reader, image, table, &entries, "ResidentName"));
+        report_table(reader, image, "resident names", result)?;
+    }
+    let mut nonresident_names = None;
+    if nonresident_size != 0 {
+        let result =
+            nonresident_table(reader, image, &layout, nonresident_size).and_then(|table| {
+                nonresident_names = Some(table);
+                export_names(reader, image, table, &entries, "NonresidentName")
+            });
+        report_table(reader, image, "nonresident names", result)?;
+    }
+    let module_count = usize::from(word(header, 0x1e));
+    let mut modules = Vec::new();
+    if module_count != 0 {
+        let result = layout.table(reader, MODULE).and_then(|table| {
+            let imports = layout.table(reader, IMPORT)?;
+            module_references(reader, image, table, imports, module_count, &mut modules)
+        });
+        report_table(reader, image, "module references", result)?;
+    }
+    let resource_count = usize::from(word(header, 0x34));
+    let resources = if target_os == 1 && resource_count != 0 {
+        layout
+            .table(reader, RESOURCE)
+            .and_then(|table| resources::os2(reader, image, table, resource_count))
+    } else if target_os == 2
+        && word(header, 0x24) != 0
+        && layout.starts[RESOURCE] != layout.starts[RESIDENT]
+    {
+        layout.table(reader, RESOURCE).and_then(|table| {
+            let payload_floor = layout.starts[..NONRESIDENT]
+                .iter()
+                .copied()
+                .filter(|&start| start >= layout.floor && start <= layout.ceiling)
+                .max()
+                .unwrap_or(table.end)
+                .max(table.end)
+                .max(
+                    layout.starts[ENTRY]
+                        .saturating_add(entry_size)
+                        .min(layout.ceiling),
+                );
+            resources::windows(reader, image, table, payload_floor)
+        })
+    } else {
+        Ok(())
+    };
+    report_table(reader, image, "resources", resources)?;
+    let result = fixups::inspect(
+        reader,
+        image,
+        &entries,
+        &modules,
+        layout.table(reader, IMPORT).ok(),
+        nonresident_names,
+    );
+    report_table(reader, image, "fixups", result)
+}
+
+fn report_table(
+    reader: &Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    table: &str,
+    result: Result<(), FormatError>,
+) -> Result<(), FormatError> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(error @ FormatError::Document(_)) => Err(error),
+        Err(error) => reader.note(image, format!("NE {table}: {error}")),
+    }
+}
+
+fn nonresident_table(
+    reader: &Reader<'_, impl ByteSource>,
+    image: &Executable,
+    layout: &Layout,
+    size: u64,
+) -> Result<Table, FormatError> {
+    let start = layout.starts[NONRESIDENT];
+    reader.range(start, size)?;
+    let end = start + size;
+    let overlaps_loader = layout.starts[..NONRESIDENT]
+        .iter()
+        .any(|&offset| offset >= layout.floor && offset < layout.ceiling && offset >= start);
+    let overlaps_segment = image.regions.iter().any(|region| {
+        let segment = region.file.offset.get();
+        segment != 0 && start < segment + region.file.len.max(1) && end > segment
+    });
+    if start < layout.floor || overlaps_loader || overlaps_segment {
+        return Err(reader.invalid("NE nonresident names overlap another structure", start));
+    }
+    Ok(Table { start, end })
+}
+
+type Entries = Vec<Option<usize>>;
+
+fn entry_points(
+    reader: &mut Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    table: Table,
+    windows: bool,
+    entries: &mut Entries,
+) -> Result<(), FormatError> {
+    let mut at = table.start;
+    loop {
+        let [count] = table.read::<1>(reader, at)?;
+        if count == 0 {
+            return Ok(());
+        }
+        let [segment] = table.read::<1>(reader, at + 1)?;
+        let count = usize::from(count);
+        let ordinal_end = entries.len() + count;
+        if ordinal_end > MAX_FORMAT_ENTRIES {
+            return Err(FormatError::Limit {
+                resource: "NE entry ordinals",
+                limit: MAX_FORMAT_ENTRIES,
+            });
+        }
+        at += 2;
+        let len = match segment {
+            0 => {
+                entries.resize(ordinal_end, None);
+                continue;
+            }
+            0xff => 6,
+            _ => 3,
+        };
+        table.range(reader, at, (len * count) as u64)?;
+        for ordinal in entries.len() + 1..=ordinal_end {
+            let (flags, detail, target, status) = if segment == 0xff {
+                let [flags, int, vector, segment, low, high] = table.read(reader, at)?;
+                let offset = u16::from_le_bytes([low, high]);
+                if [int, vector] == [0xcd, 0x3f] {
+                    let (detail, target, status) = segment_entry(image, segment, offset);
+                    (flags, format!("movable {detail}"), target, status)
+                } else {
+                    (
+                        flags,
+                        "invalid movable entry marker".to_owned(),
+                        None,
+                        StructureStatus::Unsupported,
+                    )
+                }
+            } else {
+                let [flags, low, high] = table.read(reader, at)?;
+                let offset = u16::from_le_bytes([low, high]);
+                if windows && segment == 0xfe {
+                    (
+                        flags,
+                        format!("constant {offset:04X}"),
+                        None,
+                        StructureStatus::Interpreted,
+                    )
+                } else {
+                    let (detail, target, status) = segment_entry(image, segment, offset);
+                    (flags, format!("fixed {detail}"), target, status)
+                }
+            };
+            let index = image.records.len();
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("Entry #{ordinal}"),
+                    kind: StructureKind::EntryPoint,
+                    record: table.range(reader, at, len as u64)?,
+                    target,
+                    status,
+                    detail: format!("{detail}, flags {flags:02X}"),
+                },
+            )?;
+            entries.push(Some(index));
+            at += len as u64;
+        }
+    }
+}
+
+fn segment_entry(
+    image: &Executable,
+    segment: u8,
+    offset: u16,
+) -> (String, Option<FileRange>, StructureStatus) {
+    let address = NeAddress {
+        segment: u16::from(segment),
+        offset,
+    };
+    match image.va_to_file(address.packed()) {
+        Ok(offset) => (
+            address.to_string(),
+            Some(FileRange { offset, len: 1 }),
+            StructureStatus::Interpreted,
+        ),
+        Err(AddressError::ZeroFill) => (
+            format!("{address}, allocation only at offset"),
+            None,
+            StructureStatus::Interpreted,
+        ),
+        Err(_) => {
+            let iterated = usize::from(segment)
+                .checked_sub(1)
+                .and_then(|index| image.records.get(index))
+                .is_some_and(|record| {
+                    record.kind == StructureKind::Segment
+                        && record.status == StructureStatus::Unsupported
+                });
+            let reason = if iterated {
+                "iterated segment"
+            } else {
+                "invalid segment address"
+            };
+            (
+                format!("{address}, {reason}"),
+                None,
+                StructureStatus::Unsupported,
+            )
+        }
+    }
+}
+
+fn export_names(
+    reader: &mut Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    table: Table,
+    entries: &[Option<usize>],
+    prefix: &str,
+) -> Result<(), FormatError> {
+    let mut at = table.start;
+    loop {
+        let [len] = table.read::<1>(reader, at)?;
+        if len == 0 {
+            return Ok(());
+        }
+        let record = table.range(reader, at, u64::from(len) + 3)?;
+        let name = table.name(reader, at + 1, len)?;
+        let ordinal = u16::from_le_bytes(table.read(reader, at + 1 + u64::from(len))?);
+        let entry = usize::from(ordinal)
+            .checked_sub(1)
+            .and_then(|index| entries.get(index).copied().flatten())
+            .map(|index| &image.records[index]);
+        let (target, status, detail) = match entry {
+            Some(row) => (
+                row.target,
+                row.status,
+                format!("entry #{ordinal}, {}", row.detail),
+            ),
+            None if ordinal == 0 => (
+                None,
+                StructureStatus::Interpreted,
+                "module identity".to_owned(),
+            ),
+            None => (
+                None,
+                StructureStatus::Unsupported,
+                format!("unresolved entry #{ordinal}"),
+            ),
+        };
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("{prefix} {name}"),
+                kind: StructureKind::Name,
+                record,
+                target,
+                status,
+                detail,
+            },
+        )?;
+        at += record.len;
+    }
+}
+
+fn module_references(
+    reader: &mut Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    table: Table,
+    imports: Table,
+    count: usize,
+    modules: &mut Vec<String>,
+) -> Result<(), FormatError> {
+    reader.table(table.start, count, 2)?;
+    table.range(reader, table.start, (count * 2) as u64)?;
+    for index in 0..count {
+        let at = table.start + (index * 2) as u64;
+        let offset = u16::from_le_bytes(table.read(reader, at)?);
+        let (name, target) = imported_name(reader, imports, offset)?;
+        let ordinal = index + 1;
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("ModuleRef #{ordinal} {name}"),
+                kind: StructureKind::Import,
+                record: table.range(reader, at, 2)?,
+                target: Some(target),
+                status: StructureStatus::Interpreted,
+                detail: format!("imported name table offset {offset:04X}"),
+            },
+        )?;
+        modules.push(name);
+    }
+    Ok(())
+}
+
+fn imported_name(
+    reader: &mut Reader<'_, impl ByteSource>,
+    imports: Table,
+    offset: u16,
+) -> Result<(String, FileRange), FormatError> {
+    let start = imports.start + u64::from(offset);
+    let [len] = imports.read::<1>(reader, start)?;
+    if len == 0 {
+        return Err(reader.invalid("NE imported name is empty", start));
+    }
+    let record = imports.range(reader, start, u64::from(len) + 1)?;
+    Ok((imports.name(reader, start + 1, len)?, record))
+}

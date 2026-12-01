@@ -1354,6 +1354,14 @@ returns to the selected row. Use
 `--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
 command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
 
+For LE and LX, **F8** opens the format summary and **F6** opens the object
+table above it. Up and Down select an object. **Enter** follows its first
+checked stored page, **R** follows the exact object-table record, and **Esc**
+returns to the summary. Opening the table from a mapped byte selects its
+object. **F4 GoHdr** jumps to the linear header and **F5 Entry** follows a
+checked stored entry. **F7 Import** and **F9 Export** open the matching record
+lists. **H** shows numeric header fields and **T** shows all structure records.
+
 For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded
 offset and shows the raw payload separately. **R** follows the exact metadata record from the
@@ -1392,10 +1400,15 @@ This command catalog entry is a hiewbie addition.
 [Intel JMP](https://intel.github.io/SDM/instruction/JMP.html)
 [Intel CALL](https://intel.github.io/SDM/instruction/CALL.html)
 
-In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
-the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the
-table bytes directly. H opens exact header fields. Outside the dialog, F5
-Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
+F8 opens the two-column NE header. F4 GoHdr follows the header bytes and
+F5 Entry follows the initial CS:IP. F6 SegTbl opens the nested segment
+list and selects the segment containing the cursor when one is mapped.
+Enter follows that segment's stored bytes and closes both windows. Escape
+from the table returns to the summary. Ctrl+F2 follows the on-disk segment
+table directly. H opens exact header fields. T opens all loader
+records, including fixup records and their separate source sites. Enter
+follows a checked local target. R follows a fixup, source site, or imported
+procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 

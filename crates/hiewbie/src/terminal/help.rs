@@ -78,7 +78,10 @@ pub(super) enum HelpTopic {
     LogicalSection,
     LogicalPage,
     DosHeader,
+    LinearHeader,
+    LinearObjects,
     NeHeader,
+    NeSegments,
     NetwareHeader,
     Decoder,
     OffsetTable,
@@ -133,7 +136,10 @@ impl HelpTopic {
             Self::LogicalSection => "[ELF logical section]",
             Self::LogicalPage => "[LX logical page]",
             Self::DosHeader => "[DOS header]",
+            Self::LinearHeader => "[HeaderLX]",
+            Self::LinearObjects => "[Linear objects]",
             Self::NeHeader => "[NE header]",
+            Self::NeSegments => "[NE segments]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
             Self::OffsetTable => "[Offset table]",
@@ -189,7 +195,10 @@ impl HelpTopic {
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection | Self::LogicalPage => [LOGICAL_SECTION, &[], &[]],
-            Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
+            Self::NeHeader => [NE_HEADER, &[], &[]],
+            Self::NeSegments => [NE_SEGMENTS, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
@@ -582,6 +591,30 @@ const PE_CHECKSUM: &[Entry] = &[
     ),
     key("Esc / Ctrl-C", "Cancel the checksum review"),
     Entry::Text("After staging, F9 saves the edit transaction."),
+];
+
+const NE_HEADER: &[Entry] = &[
+    key("H", "Browse header fields and their backing bytes"),
+    key("T", "Browse all NE structure records"),
+    key("G", "Browse checked file and virtual ranges"),
+    key("Escape", "Return to the document"),
+];
+
+const NE_SEGMENTS: &[Entry] = &[
+    key("Up / Down", "Select a segment"),
+    key("Enter", "Follow the selected segment's stored file bytes"),
+    key("R", "Go to the exact segment-table record"),
+    key("Esc", "Return to the NE header"),
+];
+
+const LINEAR_OBJECTS: &[Entry] = &[
+    key("Up / Down", "Select a checked object"),
+    key(
+        "Enter",
+        "Follow the first stored page of the selected object",
+    ),
+    key("R", "Go to the exact object-table record"),
+    key("Esc", "Return to the linear header"),
 ];
 
 const LOGICAL_SECTION: &[Entry] = &[

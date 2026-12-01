@@ -793,8 +793,8 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["ne", "x86-16"],
         byte_orders: &["little"],
         limitations: &[
-            "NE header fields, segment records, entry point, logical segment:offset navigation and x86-16 near branches. Iterated file data is not mapped.",
-            "Entry bundles, symbols, imports, resources, fixups, OS loader behavior and reference HIEW dialog appearance remain open.",
+            "NE header fields, segment navigation, and x86-16 near branches. Win16 and OS/2 expose entry bundles, export names, module references, resource ranges, and checked stored-segment fixups.",
+            "External destinations remain unresolved. OS-specific fixups, iterated data, self-loading, and reference HIEW dialog appearance remain open.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/ne_tests.rs",

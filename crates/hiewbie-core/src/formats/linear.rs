@@ -61,15 +61,21 @@ impl Header {
     }
 }
 
-struct Object {
-    header: FileRange,
-    address: u64,
-    size: u64,
-    flags: u64,
+/// One validated object-table row. `page_index` uses the image's one-based
+/// numbering and preserves zero when the object declares no page index.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinearObject {
+    pub header: FileRange,
+    pub address: u64,
+    pub size: u64,
+    pub flags: u64,
+    pub page_index: u64,
+    pub pages: u64,
     first_page: u64,
-    pages: u64,
     regions: std::ops::Range<usize>,
 }
+
+use LinearObject as Object;
 
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
@@ -160,6 +166,7 @@ pub(super) fn parse<S: ByteSource>(
         &mut result,
         "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LX pages use a separate logical byte view.",
     )?;
+    result.linear_objects = objects;
     Ok(result)
 }
 
@@ -309,6 +316,7 @@ fn objects<S: ByteSource>(
             address,
             size,
             flags,
+            page_index: first,
             first_page,
             pages,
             regions: 0..0,

@@ -1,0 +1,258 @@
+{
+  "scenario": "H21, MZ-chained NE header and segment table",
+  "reference": "Registered HIEW 8.63",
+  "candidate": {
+    "commit": "cdbab7ce779c4fa6fb46c1ba84695e4104c97b67",
+    "target": "x86_64-pc-windows-msvc",
+    "toolchain": "Rust 1.90.0, static MSVC runtime"
+  },
+  "environment": "Windows Server Core 2022 x64 console in separate Hyper-V containers using the same image and input harness",
+  "fixtures": "Win16 and OS/2 images independently built with Open Watcom. The source and linker recipe are in format-records.md under NE. Each has one stored code segment, a resident export at ordinal 4, and two named-import fixups.",
+  "input": "Windows console key records",
+  "measurement": "Zero-based inner-frame rectangles, specified as x, y, width, height. Compare glyphs and foreground/background on the original rectangle. Normalize equivalent named palette values and default black. Window title, command bar, shadows, background viewport, and physical fonts are outside these cell counts.",
+  "paired_keys": ["Enter", "F8", "F6"],
+  "samples": [
+    {
+      "variant": "Win16",
+      "size": [80, 25],
+      "summary": {"reference_frame": [4, 5, 72, 15], "candidate_frame": [2, 2, 76, 21], "cells": 1080, "glyph_differences": 716, "style_differences": 0},
+      "segments": {"reference_frame": [6, 8, 68, 13], "candidate_frame": [2, 1, 76, 22], "cells": 884, "glyph_differences": 212, "style_differences": 884}
+    },
+    {
+      "variant": "Win16",
+      "size": [100, 35],
+      "summary": {"reference_frame": [14, 10, 72, 15], "candidate_frame": [4, 7, 92, 21], "cells": 1080, "glyph_differences": 708, "style_differences": 0},
+      "segments": {"reference_frame": [16, 13, 68, 13], "candidate_frame": [2, 5, 96, 24], "cells": 884, "glyph_differences": 207, "style_differences": 884}
+    },
+    {
+      "variant": "OS/2",
+      "size": [80, 25],
+      "summary": {"reference_frame": [4, 5, 72, 15], "candidate_frame": [2, 2, 76, 21], "cells": 1080, "glyph_differences": 713, "style_differences": 0},
+      "segments": {"reference_frame": [6, 8, 68, 13], "candidate_frame": [2, 1, 76, 22], "cells": 884, "glyph_differences": 211, "style_differences": 884}
+    },
+    {
+      "variant": "OS/2",
+      "size": [100, 35],
+      "summary": {"reference_frame": [14, 10, 72, 15], "candidate_frame": [4, 7, 92, 21], "cells": 1080, "glyph_differences": 705, "style_differences": 0},
+      "segments": {"reference_frame": [16, 13, 68, 13], "candidate_frame": [2, 5, 96, 24], "cells": 884, "glyph_differences": 207, "style_differences": 884}
+    }
+  ],
+  "totals": {"frames": 8, "cells": 7856, "glyph_differences": 3679, "style_differences": 3536},
+  "reference_behavior": {
+    "summary": "Two columns separated by a vertical rule. The left side shows segment count, alignment, CS:IP, SS:SP, allocation, and table offsets. The right side shows OS, linker, checksum, flags, and table counts. F6 opens the segment table over the summary.",
+    "segments": "Cyan frame. Rows show segment ordinal, type, start and exclusive end file offsets, sector, stored length, minimum allocation, and flags. Initial Hex offset zero displays Offset out. Enter closes both dialogs and follows the selected segment. Reopening from a mapped byte hides Offset out. Escape returns to the summary, then to Hex.",
+    "key_jumps": "Ctrl+F2 from the summary reached the exact segment table at file offset B0 in both fixtures. F5 reached the initial segment-relative address 0001:0000. The entry and first segment begin at file offsets FE in Win16 and FA in OS/2.",
+    "auxiliary_observations": "At 80x25, F2 showed flag explanations, F7 showed the module reference list, and F9 showed the export list. Escape from each returned to the summary. The export listed ordinal 4 with the exact file offset and exposed ordinal, offset, and name sorts plus a filter. Sort and filter actions were outside this capture."
+  },
+  "baseline_gaps": "The candidate uses its generic NE summary and structure list in the measured states. The original summary, segment, flags, module reference, and export displays still need native UI work. This evidence covers conventional stored segments; iterated, self-loading, and older short headers need their own fixtures.",
+  "native_panel_replay": {
+    "candidate_commit": "be0d83a91ddcb712a4dbee478e00e631fda6a5f2",
+    "candidate_target": "x86_64-pc-windows-msvc, Rust 1.90.0, static MSVC runtime",
+    "terminal": "Windows Server Core 2022 x64 console with native Windows key records",
+    "fixtures": "The Open Watcom-linked Win16 and OS/2 fixtures above, plus the synthetic ne() fixture in tests/fixtures/ne_images.rs.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F6",
+      "Down",
+      "Enter",
+      "F8",
+      "F6",
+      "Esc",
+      "Esc",
+      "F8",
+      "Ctrl+F2",
+      "F8",
+      "F5"
+    ],
+    "measured_states": [
+      "Initial summary",
+      "Initial segment list",
+      "Segment list after Down",
+      "Summary after reopening",
+      "Segment list after reopening",
+      "Summary after Escape",
+      "Summary before raw table jump",
+      "Summary before entry jump"
+    ],
+    "scope": "Glyph and foreground/background comparison inside the two inner frames. Height and width, selected-row colors, and Offset out are covered. The function-key bar, title address formatting, close box, shadow, underlying viewport, and physical fonts were outside the cell counts.",
+    "panels": [
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FE",
+          "000000B0",
+          "000000FE"
+        ]
+      },
+      {
+        "fixture": "Win16",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FE",
+          "000000B0",
+          "000000FE"
+        ]
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FA",
+          "000000B0",
+          "000000FA"
+        ]
+      },
+      {
+        "fixture": "OS/2",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "000000FA",
+          "000000B0",
+          "000000FA"
+        ]
+      },
+      {
+        "fixture": "Win16 with four segment rows",
+        "terminal_size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          5,
+          72,
+          15
+        ],
+        "segment_frame": [
+          6,
+          8,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "00000300",
+          "000000C0",
+          "00000204"
+        ]
+      },
+      {
+        "fixture": "Win16 with four segment rows",
+        "terminal_size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          10,
+          72,
+          15
+        ],
+        "segment_frame": [
+          16,
+          13,
+          68,
+          13
+        ],
+        "frames": 8,
+        "cells": 8052,
+        "glyph_differences": 0,
+        "style_differences": 0,
+        "file_jumps_segment_table_entry": [
+          "00000300",
+          "000000C0",
+          "00000204"
+        ]
+      }
+    ],
+    "totals": {
+      "frames": 48,
+      "cells": 48312,
+      "glyph_differences": 0,
+      "style_differences": 0,
+      "verified_file_jumps": 18
+    },
+    "remaining_gaps": "Flags, module references, exports, the DOS stub summary, and self-loader screens remain separate work. The iterated row displays declared placement. The raw record remains available and Enter requires checked standard backing."
+  }
+}

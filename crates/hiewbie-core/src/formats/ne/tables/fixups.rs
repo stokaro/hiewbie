@@ -1,0 +1,411 @@
+//! Relocation records and checked source sites in stored NE segments.
+
+use std::collections::BTreeSet;
+
+use super::{Entries, Table, imported_name, segment_entry, word};
+use crate::ByteSource;
+use crate::formats::{
+    Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Reader,
+    StructureKind, StructureRecord, StructureStatus,
+};
+
+const SEGMENT_RELOCATIONS: u16 = 0x0100;
+const ADDITIVE: u8 = 0x04;
+const END_OF_CHAIN: u16 = 0xffff;
+
+pub(super) fn inspect(
+    reader: &mut Reader<'_, impl ByteSource>,
+    image: &mut Executable,
+    entries: &Entries,
+    modules: &[String],
+    import_names: Option<Table>,
+    nonresident_names: Option<Table>,
+) -> Result<(), FormatError> {
+    if image
+        .ne_segments()
+        .iter()
+        .all(|segment| segment.flags & SEGMENT_RELOCATIONS == 0)
+    {
+        return Ok(());
+    }
+    let image_start = reader.slice.offset.get();
+    let mut boundaries: Vec<_> = image
+        .regions
+        .iter()
+        .map(|region| region.file.offset.get())
+        .chain(
+            image
+                .records
+                .iter()
+                .filter(|row| row.kind == StructureKind::ResourceData)
+                .filter_map(|row| row.target.map(|target| target.offset.get())),
+        )
+        .filter_map(|offset| offset.checked_sub(image_start))
+        .collect();
+    if let Some(table) = nonresident_names {
+        boundaries.push(table.start);
+    }
+    boundaries.push(reader.slice.len);
+    boundaries.sort_unstable();
+
+    let mut context = Fixups {
+        entries,
+        modules,
+        import_names,
+        name_records: BTreeSet::new(),
+        steps: 0,
+    };
+    let mut invalid = None;
+    for index in 0..image.ne_segments().len() {
+        if image.ne_segments()[index].flags & SEGMENT_RELOCATIONS == 0 {
+            continue;
+        }
+        let region = &image.regions[index];
+        let at = region.header.offset.get() - image_start + 4;
+        let file = region.file;
+        let segment = index + 1;
+        if file.len == 0 {
+            let description = if image.records[index].status == StructureStatus::Unsupported {
+                "fixup stream in an iterated segment"
+            } else {
+                "fixup stream without stored segment data"
+            };
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("Segment {segment} fixups"),
+                    kind: StructureKind::Relocation,
+                    record: reader.range(at, 2)?,
+                    target: None,
+                    status: StructureStatus::Unsupported,
+                    detail: description.into(),
+                },
+            )?;
+            continue;
+        }
+        let start = file.offset.get() - image_start;
+        let limit = boundaries.partition_point(|&offset| offset <= start);
+        let table = Table {
+            start: start + file.len,
+            end: boundaries[limit],
+        };
+        let source = Table {
+            start,
+            end: table.start,
+        };
+        match context.segment(reader, image, segment, table, source) {
+            Ok(()) => {}
+            Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
+                return Err(error);
+            }
+            Err(error) => {
+                invalid.get_or_insert(error);
+            }
+        }
+    }
+    invalid.map_or(Ok(()), Err)
+}
+
+struct Fixups<'a> {
+    entries: &'a Entries,
+    modules: &'a [String],
+    import_names: Option<Table>,
+    name_records: BTreeSet<u64>,
+    steps: usize,
+}
+
+struct Target {
+    detail: String,
+    range: Option<FileRange>,
+    status: StructureStatus,
+    import_name: Option<(String, FileRange)>,
+}
+
+impl Fixups<'_> {
+    fn segment(
+        &mut self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        image: &mut Executable,
+        segment: usize,
+        table: Table,
+        source: Table,
+    ) -> Result<(), FormatError> {
+        const ROW_SIZE: u64 = 8;
+        let count = usize::from(u16::from_le_bytes(table.read(reader, table.start)?));
+        let records = table.start + 2;
+        let extent = reader
+            .table(records, count, ROW_SIZE)
+            .and_then(|()| table.range(reader, records, (count as u64) * ROW_SIZE));
+        let (target, status, detail) = match &extent {
+            Ok(range) => (
+                (count != 0).then_some(*range),
+                StructureStatus::Interpreted,
+                format!("{count} relocation record(s)"),
+            ),
+            Err(error) => (
+                None,
+                StructureStatus::Unsupported,
+                format!("{count} relocation record(s), {error}"),
+            ),
+        };
+        reader.record(
+            image,
+            StructureRecord {
+                name: format!("Segment {segment} fixups"),
+                kind: StructureKind::DataDirectory,
+                record: table.range(reader, table.start, 2)?,
+                target,
+                status,
+                detail,
+            },
+        )?;
+        extent?;
+        for index in 0..count {
+            let at = records + (index as u64) * ROW_SIZE;
+            let bytes = table.read::<8>(reader, at)?;
+            let name = format!("NE.Fixup[{segment}:{}]", index + 1);
+            let record = table.range(reader, at, ROW_SIZE)?;
+            self.record(reader, image, source, name, record, bytes)?;
+        }
+        Ok(())
+    }
+
+    fn record(
+        &mut self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        image: &mut Executable,
+        source: Table,
+        name: String,
+        record: FileRange,
+        bytes: [u8; 8],
+    ) -> Result<(), FormatError> {
+        let at = record.offset.get() - reader.slice.offset.get();
+        let mut row = StructureRecord {
+            name,
+            kind: StructureKind::Relocation,
+            record,
+            target: None,
+            status: StructureStatus::Unsupported,
+            detail: String::new(),
+        };
+        let (width, source_kind) = match bytes[0] {
+            0 => (1, "low byte"),
+            2 => (2, "selector"),
+            3 => (4, "far pointer 16:16"),
+            5 => (2, "offset16"),
+            11 => (6, "far pointer 16:32"),
+            13 => (4, "offset32"),
+            other => {
+                row.detail = format!("unsupported source type {other:02X}");
+                return reader.record(image, row);
+            }
+        };
+        let flags = bytes[1];
+        if flags & !0x07 != 0 || flags & 3 == 3 {
+            row.detail = if flags & !0x07 != 0 {
+                format!("unsupported relocation flags {flags:02X}")
+            } else {
+                "operating-system-specific fixup".into()
+            };
+            return reader.record(image, row);
+        }
+        let additive = flags & ADDITIVE != 0;
+        let start = word(&bytes, 2);
+        let fields = format!("{source_kind}, source {start:04X}");
+        let target = match self.target(reader, image, at, &bytes) {
+            Ok(target) => target,
+            Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
+                return Err(error);
+            }
+            Err(error) => {
+                row.detail = format!("{fields}, {error}");
+                return reader.record(image, row);
+            }
+        };
+        let sites = match self.source_sites(reader, source, start, width, additive) {
+            Ok(sites) => sites,
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => {
+                row.detail = format!("{fields}, {error}");
+                reader.record(image, row)?;
+                return if matches!(error, FormatError::Limit { .. }) {
+                    Err(error)
+                } else {
+                    Ok(())
+                };
+            }
+        };
+        let new_name = target
+            .import_name
+            .filter(|(_, range)| !self.name_records.contains(&range.offset.get()));
+        let needed = 1 + sites.len() + usize::from(new_name.is_some());
+        if image.records.len() + needed > MAX_FORMAT_RECORDS {
+            let error = FormatError::Limit {
+                resource: "NE fixup records and sources",
+                limit: MAX_FORMAT_RECORDS,
+            };
+            row.detail = format!("{fields}, {error}");
+            reader.record(image, row)?;
+            return Err(error);
+        }
+        let origin = if additive { "additive" } else { "chain" };
+        row.target = target.range;
+        row.status = target.status;
+        row.detail = format!(
+            "{fields}, {origin}, {} source site(s), {}",
+            sites.len(),
+            target.detail
+        );
+        let source_name = row.name.clone();
+        reader.record(image, row)?;
+        for (index, record) in sites.into_iter().enumerate() {
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("{source_name}.Source[{}]", index + 1),
+                    kind: StructureKind::Relocation,
+                    record,
+                    target: target.range,
+                    status: target.status,
+                    detail: format!(
+                        "{source_kind}, {}, {}",
+                        if additive {
+                            "stored addend"
+                        } else {
+                            "stored chain link"
+                        },
+                        target.detail
+                    ),
+                },
+            )?;
+        }
+        if let Some((name, record)) = new_name {
+            self.name_records.insert(record.offset.get());
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("ImportedName {name}"),
+                    kind: StructureKind::Import,
+                    record,
+                    target: None,
+                    status: StructureStatus::Interpreted,
+                    detail: "Counted procedure name, external destination unresolved".into(),
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    fn target(
+        &self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        image: &Executable,
+        at: u64,
+        bytes: &[u8; 8],
+    ) -> Result<Target, FormatError> {
+        let first = word(bytes, 4);
+        let second = word(bytes, 6);
+        let kind = bytes[1] & 3;
+        if kind == 0 {
+            if bytes[5] != 0 {
+                return Err(reader.invalid("NE internal fixup has a nonzero reserved byte", at));
+            }
+            let (detail, range, status) = if bytes[4] == 0xff {
+                let index = usize::from(second)
+                    .checked_sub(1)
+                    .and_then(|index| self.entries.get(index).copied().flatten())
+                    .ok_or_else(|| reader.invalid("invalid NE fixup entry ordinal", at))?;
+                let row = &image.records[index];
+                (
+                    format!("entry #{second}, {}", row.detail),
+                    row.target,
+                    row.status,
+                )
+            } else {
+                segment_entry(image, bytes[4], second)
+            };
+            return Ok(Target {
+                detail,
+                range,
+                status,
+                import_name: None,
+            });
+        }
+        let module = usize::from(first)
+            .checked_sub(1)
+            .and_then(|index| self.modules.get(index))
+            .ok_or_else(|| reader.invalid("invalid NE fixup module ordinal", at))?;
+        let import_name = if kind == 2 {
+            let names = self
+                .import_names
+                .ok_or_else(|| reader.invalid("missing NE imported name table", at))?;
+            Some(imported_name(reader, names, second)?)
+        } else {
+            if second == 0 {
+                return Err(reader.invalid("invalid NE imported procedure ordinal", at));
+            }
+            None
+        };
+        let symbol = import_name
+            .as_ref()
+            .map_or_else(|| format!("#{second}"), |(name, _)| name.clone());
+        Ok(Target {
+            detail: format!("external {module}.{symbol}, unresolved"),
+            range: None,
+            status: StructureStatus::Interpreted,
+            import_name,
+        })
+    }
+
+    fn source_sites(
+        &mut self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        source: Table,
+        mut offset: u16,
+        width: u64,
+        additive: bool,
+    ) -> Result<Vec<FileRange>, FormatError> {
+        if additive {
+            return Ok(vec![source.range(
+                reader,
+                source.start + u64::from(offset),
+                width,
+            )?]);
+        }
+        let mut seen = BTreeSet::new();
+        let mut sites = Vec::new();
+        let link_width = width.max(2);
+        while offset != END_OF_CHAIN {
+            let at = source.start + u64::from(offset);
+            if seen.contains(&offset) {
+                return Err(reader.invalid("cycle in NE fixup source chain", at));
+            }
+            let start = u64::from(offset);
+            let overlaps_before = seen
+                .range(..offset)
+                .next_back()
+                .is_some_and(|&other| u64::from(other) + link_width > start);
+            let overlaps_after = seen
+                .range(offset..)
+                .next()
+                .is_some_and(|&other| u64::from(other) < start + link_width);
+            if overlaps_before || overlaps_after {
+                return Err(reader.invalid("overlapping NE fixup source sites", at));
+            }
+            seen.insert(offset);
+            if self.steps == MAX_FORMAT_ENTRIES {
+                return Err(FormatError::Limit {
+                    resource: "NE fixup chain steps",
+                    limit: MAX_FORMAT_ENTRIES,
+                });
+            }
+            self.steps += 1;
+            sites.push(source.range(reader, at, link_width)?);
+            offset = u16::from_le_bytes(source.read(reader, at)?);
+        }
+        if sites.is_empty() {
+            return Err(reader.invalid("NE fixup chain has no source site", source.start));
+        }
+        Ok(sites)
+    }
+}

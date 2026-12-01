@@ -1551,6 +1551,72 @@ pub(super) fn file_prompt_surface(
     )
 }
 
+pub(super) fn render_header_columns<const N: usize>(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    rows: [[(&str, String); 2]; N],
+) {
+    if body.width >= 70 {
+        for (row, [(left, lhs), (right, rhs)]) in
+            rows.into_iter().take(usize::from(body.height)).enumerate()
+        {
+            let y = body.y + row as u16;
+            render_header_column(frame, Rect::new(body.x + 1, y, 32, 1), left, &lhs);
+            frame.render_widget(
+                Paragraph::new("│").style(PANEL),
+                Rect::new(body.x + 34, y, 1, 1),
+            );
+            render_header_column(frame, Rect::new(body.x + 36, y, 33, 1), right, &rhs);
+        }
+    } else {
+        for (row, (label, value)) in rows
+            .into_iter()
+            .flatten()
+            .take(usize::from(body.height))
+            .enumerate()
+        {
+            render_header_column(
+                frame,
+                Rect::new(body.x, body.y + row as u16, body.width, 1),
+                label,
+                &value,
+            );
+        }
+    }
+}
+
+fn render_header_column(frame: &mut Frame<'_>, area: Rect, label: &str, value: &str) {
+    let value_width = (value.len() as u16).min(area.width);
+    let label_width = area.width.saturating_sub(value_width + 1);
+    frame.render_widget(
+        Paragraph::new(label).style(PANEL),
+        Rect::new(area.x, area.y, label_width, 1),
+    );
+    frame.render_widget(
+        Paragraph::new(value).right_aligned().style(PANEL),
+        Rect::new(area.right() - value_width, area.y, value_width, 1),
+    );
+}
+
+pub(super) fn nested_table_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> Rect {
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    draw_dialog_at(
+        frame,
+        available,
+        surface.intersection(available),
+        title,
+        HEADER,
+        DialogFrame::TwoTitles(footer),
+    )
+    .content
+}
+
 pub(super) fn byte_chart_surface<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1564,7 +1630,7 @@ pub(super) fn byte_chart_surface<'a>(
         21,
         title,
         PANEL,
-        DialogFrame::ByteChart(color_label),
+        DialogFrame::TwoTitles(color_label),
     )
 }
 
@@ -1601,7 +1667,7 @@ enum DialogFrame<'a> {
     WithoutClose,
     TintedShadow,
     TextTable,
-    ByteChart(Line<'a>),
+    TwoTitles(Line<'a>),
 }
 
 pub(super) fn centered_offset_menu(
@@ -1679,7 +1745,7 @@ fn draw_dialog_at<'a>(
         frame_style,
         DialogFrame::TintedShadow
             | DialogFrame::TextTable
-            | DialogFrame::ByteChart(_)
+            | DialogFrame::TwoTitles(_)
             | DialogFrame::FilePrompt
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
@@ -1755,7 +1821,7 @@ fn draw_dialog_at<'a>(
         .style(style);
     let border = match frame_style {
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
-        DialogFrame::ByteChart(bottom) => border.title(title).title_bottom(bottom),
+        DialogFrame::TwoTitles(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };
     let content = border.inner(inset);

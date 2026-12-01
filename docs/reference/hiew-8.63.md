@@ -1452,14 +1452,27 @@ at that address was `90` in the LE run and `C3` in the LX run. Hiewbie uses
 the checked page map and exposes the fixup records separately. In a third
 run with two Open Watcom-linked fixtures, F5 reached `00010000` in both
 formats without a persistent error dialog. Hiewbie's CLI showed the same
-entry bytes and agreed with `wdump` on both fixup records. Paired summary
-and object-table comparison remains open.
+entry bytes and agreed with `wdump` on both fixup records. The paired Windows
+console run at 80×25 and 100×35 matched 37,184 glyph and color cells across 28
+summary and object-table panel states. Escape restores the summary. Enter
+follows the selected object. Reopening from a mapped byte selects its object.
+The title address domain and wide function-key bar still differ.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2
 for the raw segment-table position. H16's Goto documentation describes
-NE packed and current-segment dotted offsets. Generated tests exercise
-these controls in hiewbie. Original NE dialog geometry remains unobserved.
+NE packed and current-segment dotted offsets. Generated tests exercise these
+controls in hiewbie. The registered Windows comparison measured the original
+NE summary and segment table on linked Win16 and OS/2 images at 80×25 and
+100×35. The original uses a 72×15 summary frame and a 68×13 cyan segment
+frame. Enter from the segment table closes both dialogs and follows the
+selected segment. Escape returns to the summary. F7 and F9 open the module
+reference and export lists. Hiewbie renders the measured F8 and F6 frames
+and follows checked targets. Its F6 area column shows declared placement,
+including allocation-only and iterated rows. An unbacked row keeps the
+cursor in place on Enter and retains the exact raw record on R. The F2,
+F7, and F9 panels remain open for implementation.
+[Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.

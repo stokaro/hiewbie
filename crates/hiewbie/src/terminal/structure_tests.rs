@@ -424,7 +424,7 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 100, 28);
     for expected in [
-        "NE header",
+        "Count of file segments",
         "0001:0004",
         "0003:0028",
         "4GoHdr",
@@ -441,7 +441,7 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 100, 28).contains("Go to the raw segment table bytes"));
-    for _ in 0..3 {
+    for _ in 0..9 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
@@ -449,13 +449,12 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
     assert!(ui.dialog.is_none());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    assert!(screen(&mut ui, 100, 28).contains("Segment 1"));
+    assert!(screen(&mut ui, 100, 28).contains("1/0001 CODE"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.message.contains("no file-backed target"));
@@ -579,7 +578,7 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
         let mut ui = ui(&original);
         let format = if lx { "LX" } else { "LE" };
         key(&mut ui, KeyCode::F(8));
-        assert!(screen(&mut ui, 100, 28).contains(&format!("Format {format}")));
+        assert!(screen(&mut ui, 100, 28).contains("Object table count"));
         key(&mut ui, KeyCode::Char('t'));
         let frame = screen(&mut ui, 100, 28);
         assert!(frame.contains(&format!("{format}.Page[1]")));
@@ -595,6 +594,17 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
             FileOffset::new(linear::SECOND_PAGE as u64)
         );
         assert_eq!(bytes(&mut ui), original);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(7));
+        let imports = screen(&mut ui, 100, 28);
+        assert!(imports.contains(&format!("{format}.ImportModule[1] DOS1")));
+        assert!(!imports.contains(&format!("{format}.Entry[1]")));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::F(9));
+        let exports = screen(&mut ui, 100, 28);
+        assert!(exports.contains(&format!("{format}.Entry[1]")));
+        assert!(!exports.contains(&format!("{format}.ImportModule[1]")));
     }
 }
 
@@ -672,4 +682,255 @@ fn lx_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry
     assert_eq!(screen(&mut ui, 100, 28), selected);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for lx in [false, true] {
+            let mut original = linear::sample(lx);
+            if lx {
+                linear::word(&mut original, linear::PAGES + 22, 3);
+                linear::word(&mut original, linear::PAGES + 28, 0x1000);
+                linear::word(&mut original, linear::PAGES + 30, 0);
+            } else {
+                original[linear::PAGES + 8..linear::PAGES + 16]
+                    .copy_from_slice(&[0, 0, 0, 3, 0, 0, 1, 0]);
+            }
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            let x = (width - 76) / 2;
+            let y = (height - 20u16).div_ceil(2);
+            key(&mut ui, KeyCode::F(8));
+            let summary = screen(&mut ui, width, height);
+            assert!(
+                summary.contains(
+                    "Object table count             2 │ Page count                      2"
+                ),
+                "{summary}"
+            );
+            assert!(summary.contains(if lx {
+                "Page offset shift"
+            } else {
+                "Bytes on last page"
+            }));
+            assert!(summary.contains("6ObjTbl"));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x + 2, y + 1)].symbol(), "╔");
+            assert_eq!(cells[(x + 73, y + 18)].symbol(), "╝");
+            assert_eq!(cells[(x + 2, y + 1)].bg, Color::Gray);
+
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            let object_x = x + if lx { 2 } else { 0 };
+            assert_eq!(cells[(object_x + 2, y + 5)].symbol(), "╔");
+            assert_eq!(cells[(object_x + 2, y + 5)].bg, Color::Cyan);
+            assert_eq!(cells[(object_x + 4, y + 6)].fg, Color::White);
+            assert_eq!(cells[(object_x + 4, y + 6)].bg, Color::Black);
+            let object = screen(&mut ui, width, height);
+            assert!(object.contains("vfBaGT.ZipsdOewr"));
+            assert!(object.contains("1         1         3 00003000 00010000"));
+            assert!(object.contains("2         4         1 00001100 00030000"));
+            key(&mut ui, KeyCode::F(8));
+            assert_eq!(screen(&mut ui, width, height), object);
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Down);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(object_x + 4, y + 6)].bg, Color::Cyan);
+            assert_eq!(cells[(object_x + 4, y + 7)].bg, Color::Black);
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(linear::DATA as u64));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert_eq!(
+                terminal.backend().buffer()[(object_x + 4, y + 7)].bg,
+                Color::Black
+            );
+            assert!(!screen(&mut ui, width, height).contains("Offset out"));
+            key(&mut ui, KeyCode::Esc);
+            key(&mut ui, KeyCode::F(4));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(linear::HEADER as u64));
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(5));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(linear::ENTRY as u64));
+        }
+    }
+}
+
+#[test]
+fn linear_object_jump_retains_selection_when_target_is_unbacked_or_stale() {
+    let original = linear::sample(true);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        matches!(ui.dialog, Some(Dialog::Analysis(ref dialog)) if dialog.page == AnalysisPage::LinearObjects && dialog.selected == 1)
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.message.contains("no file-backed target"));
+    assert!(!screen(&mut ui, 5, 6).contains('\x1b'));
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(linear::DATA as u64), &[0xc3])
+        .unwrap();
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.message.contains("stale"));
+}
+
+#[test]
+fn ne_segment_shortcut_and_all_loader_records_keep_distinct_selection() {
+    let original = ne::with_loader();
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(6));
+    let segments = screen(&mut ui, 110, 30);
+    assert!(segments.contains("4/0004 DATA"));
+    assert!(!segments.contains("Entry #4"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(ui.editor.cursor().get(), (ne::SEGMENTS + 24) as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    for _ in 0..5 {
+        key(&mut ui, KeyCode::Down);
+    }
+    assert!(screen(&mut ui, 110, 30).contains("Entry #4"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), (ne::DATA + 2) as u64);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 110, 30).contains("ModuleRef #2 IO"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0xfd);
+    assert_eq!(bytes(&mut ui), original);
+    let resources = ne::with_resources(false);
+    let mut resource_ui = self::ui(&resources);
+    key(&mut resource_ui, KeyCode::F(8));
+    key(&mut resource_ui, KeyCode::Char('t'));
+    key(&mut resource_ui, KeyCode::End);
+    assert!(screen(&mut resource_ui, 110, 30).contains("Resource type"));
+    key(&mut resource_ui, KeyCode::Enter);
+    assert_eq!(resource_ui.editor.cursor().get(), 0x390);
+    assert_eq!(bytes(&mut resource_ui), resources);
+}
+
+#[test]
+fn ne_fixup_navigation_separates_local_targets_from_external_source_sites() {
+    let original = ne::with_fixups();
+    let mut ui = ui(&original);
+    for (name, action, expected) in [
+        ("NE.Fixup[1:1]", KeyCode::Enter, ne::DATA + 4),
+        (
+            "NE.Fixup[1:4].Source[1]",
+            KeyCode::Char('r'),
+            ne::CODE + 0x18,
+        ),
+        ("ImportedName Foreign", KeyCode::Char('r'), 0x100),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let selected = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        for _ in 0..selected {
+            key(&mut ui, KeyCode::Down);
+        }
+        assert!(screen(&mut ui, 110, 30).contains(name));
+        if name.starts_with("NE.Fixup[1:4]") {
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.message.contains("no file-backed target"));
+            assert_eq!(ui.editor.cursor().get(), (ne::DATA + 4) as u64);
+        }
+        key(&mut ui, action);
+        assert_eq!(ui.editor.cursor().get(), expected as u64);
+    }
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for os in [1, 2] {
+            let mut original = ne::ne();
+            original[ne::HEADER + 0x36] = os;
+            let mut ui = ui(&original);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            let x = (width - 72) / 2;
+            let y = (height - 15) / 2;
+            key(&mut ui, KeyCode::F(8));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x, y)].symbol(), "╔");
+            assert_eq!(cells[(x + 71, y + 14)].symbol(), "╝");
+            assert_eq!(cells[(x, y)].bg, Color::Gray);
+            assert_eq!(cells[(x + 35, y + 1)].symbol(), "│");
+            let summary = screen(&mut ui, width, height);
+            for field in [
+                "1Help",
+                "4GoHdr",
+                "6SegTbl",
+                "7ModRef",
+                "9Export",
+                "0040/000000C0",
+            ] {
+                assert!(summary.contains(field), "{field}\n{summary}");
+            }
+            assert!(summary.contains(if os == 1 {
+                "(0001)       OS/2"
+            } else {
+                "(0002)    Windows"
+            }));
+
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            assert_eq!(cells[(x + 2, y + 3)].symbol(), "╔");
+            assert_eq!(cells[(x + 69, y + 15)].symbol(), "╝");
+            assert_eq!(cells[(x + 2, y + 3)].bg, Color::Cyan);
+            assert_eq!(cells[(x + 4, y + 4)].bg, Color::Black);
+            assert_eq!(cells[(x + 4, y + 4)].fg, Color::White);
+            let segments = screen(&mut ui, width, height);
+            assert!(segments.contains("1/0001 CODE 00000200-00000220 0020 0020 0020"));
+            assert!(segments.contains("3/0003 DATA 00000000-00000000 0000 0000 0040"));
+            assert!(segments.contains("4/0004 DATA 00000320-00000330 0032 0010 0020"));
+            assert!(segments.contains("Offset out"));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Down);
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor().get(), ne::DATA as u64);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            assert_eq!(terminal.backend().buffer()[(x + 4, y + 5)].bg, Color::Black);
+            assert!(!screen(&mut ui, width, height).contains("Offset out"));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
 }
