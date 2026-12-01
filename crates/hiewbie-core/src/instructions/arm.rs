@@ -15,6 +15,7 @@ mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
 mod arm_crc;
+mod arm_neon;
 mod armv6_media;
 mod armv6_system;
 mod revision;
@@ -161,6 +162,37 @@ fn decode_arm_inner(
             .is_some_and(|byte| matches!(byte >> 3, 0x1d..=0x1f));
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
+    }
+    if let Some(vector) = arm_neon::decode(input, thumb) {
+        let vector = match vector {
+            Ok(vector) => vector,
+            Err(reason) => {
+                return instruction(
+                    bytes,
+                    address,
+                    reason.into(),
+                    DecodeStatus::InvalidEncoding,
+                    None,
+                );
+            }
+        };
+        if let Some(revision) = revision {
+            return revision_rejected(bytes, address, revision);
+        }
+        let condition = if let Some(state) = thumb_it
+            && let Some(active) = state.filter(|state| state.active())
+        {
+            *state = Some(active.advance());
+            active.condition()
+        } else {
+            armv7::ConditionCode::AL
+        };
+        let text = if render_text {
+            vector.render(condition)
+        } else {
+            String::new()
+        };
+        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     if thumb
         && let Some((status, reason)) =

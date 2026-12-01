@@ -563,6 +563,38 @@ try {
     assert.deepEqual(await readFile(shortBranchFixture), shortBranchBytes);
     console.log("PASS: Chromium refused an incomplete AArch64 branch target and allowed Goto to its raw bytes.");
 
+    const neonArm = join(directory, "arm-neon.bin");
+    const neonArmBytes = Buffer.from("020801F2540C12F2440C02F3", "hex");
+    await writeFile(neonArm, neonArmBytes);
+    await selectFile("#file", neonArm);
+    await poll("A32 NEON fixture", async () => (await text("#filename")) === "arm-neon.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await poll("A32 Advanced SIMD", async () => {
+        const viewport = await text("#viewport");
+        return ["vadd.i8 d0, d1, d2", "vfma.f16 q0, q1, q2", "sha256h.32 q0, q1, q2"]
+            .every((row) => viewport.includes(row));
+    });
+    await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
+    await poll("A32 NEON revision limit", async () =>
+        (await text("#viewport")).includes("outside the qualified armv6t2 integer profile"));
+    assert.deepEqual(await readFile(neonArm), neonArmBytes);
+
+    const neonThumb = join(directory, "thumb-neon-it.bin");
+    const neonThumbBytes = Buffer.from("0CBF01EF020802EF54010920", "hex");
+    await writeFile(neonThumb, neonThumbBytes);
+    await selectFile("#file", neonThumb);
+    await poll("T32 NEON fixture", async () => (await text("#filename")) === "thumb-neon-it.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
+    await mode("Decode");
+    await poll("T32 Advanced SIMD in an IT block", async () => {
+        const viewport = await text("#viewport");
+        return ["vaddeq.i8 d0, d1, d2", "vandne q0, q1, q2", "movs r0, 0x9"]
+            .every((row) => viewport.includes(row));
+    });
+    assert.deepEqual(await readFile(neonThumb), neonThumbBytes);
+    console.log("PASS: Chromium decoded A32 and T32 Advanced SIMD, including Thumb IT and ARMv6T2 rejection.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.

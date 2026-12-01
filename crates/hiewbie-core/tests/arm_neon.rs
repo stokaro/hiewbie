@@ -1,0 +1,7 @@
+#[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
+mod conformance;
+
+#[test]
+fn arm_neon_same_length_matrix_and_thumb_it_state() {
+    assert!(conformance::check() > 0);
+}

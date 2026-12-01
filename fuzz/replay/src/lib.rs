@@ -11,6 +11,8 @@ mod source;
 
 #[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
 mod aarch64_decode_conformance;
+#[path = "../../../tests/fixtures/arm_neon_conformance.rs"]
+mod arm_neon_conformance;
 #[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
 mod arm_pc_write_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
@@ -84,6 +86,7 @@ pub fn replay(target: Target) -> usize {
             + aarch64_decode_conformance::check_versioned_corpus()
             + aarch64_decode_conformance::check_pc_relative_corpus()
             + aarch64_decode_conformance::check_branch_destination_spans()
+            + arm_neon_conformance::check()
             + arm_pc_write_conformance::check()
             + arm_system_conformance::check()
             + thumb_integer_conformance::check()

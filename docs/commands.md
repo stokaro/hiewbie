@@ -1549,6 +1549,11 @@ remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
 of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
 same boundary. See the [revision coverage](arm-revision-coverage.md).
 
+Unrestricted Decode includes the A32 and T32 Advanced SIMD forms with three
+registers of the same length. T32 displays the active IT condition on these
+instructions. The qualified ARMv6 and ARMv6T2 integer profiles show them as
+unsupported with all four original bytes.
+
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
 instructions, and `$d` displays raw `db` rows for inline data. A row is bounded

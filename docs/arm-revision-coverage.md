@@ -15,6 +15,7 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
 | CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
 | A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
+| Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -49,6 +50,28 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 #0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
+
+## Advanced SIMD with three registers of the same length
+
+Unrestricted ARM and Thumb Decode recognize integer, polynomial, and
+floating-point operations in the three-register, same-length encoding class.
+This includes FP16, SHA-1 and SHA-256 rounds, Armv8.1 rounding multiply,
+and floating-point numeric minimum and maximum. The decoder checks register
+width and element size, formats the `VMOV` alias for identical `VORR`
+sources, and consumes one IT slot per T32 operation. Both qualified integer
+profiles report known encodings in this class as unsupported and retain the
+full four-byte instruction. These register-only operations produce no
+branch or memory reference. Other NEON families remain open.
+[Arm same-length SIMD encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
+[Armv8.1 rounding multiply](https://support.arm.com/documentation/ddi0487/mc/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-2-Armv8-A-architecture-extensions/-A2-2-2-The-Armv8-1-architecture-extension?lang=en)
+
+The [selector matrix](../tests/fixtures/arm-neon-three-same.tsv) varies
+all values of the A, B, U, C, and Q fields over both encodings and checks
+extra register boundaries and aliases. The 388 allocated selector
+combinations per mode were independently assembled and decoded with
+LLVM MC 23.1.6 targeting `armv8.6a-none-eabi` and `thumbv8.6a-none-eabi`
+with `+neon,+fullfp16,+sha2,+dotprod,+bf16,+i8mm`. The native and WASM replay
+check both byte orders, truncated tails, and Thumb IT polarity.
 
 ## System instruction revision boundaries
 
