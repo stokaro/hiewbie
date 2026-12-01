@@ -19,6 +19,7 @@ pub mod compressed;
 mod dos;
 pub(crate) mod elf;
 mod image_layout;
+mod linear;
 pub(crate) mod macho;
 mod ne;
 mod netware;
@@ -33,6 +34,8 @@ pub use image_layout::{FileLayout, FileRangeKind, ImageRange};
 mod dos_tests;
 #[cfg(test)]
 mod elf_structure_tests;
+#[cfg(test)]
+mod linear_tests;
 #[cfg(test)]
 mod macho_tests;
 #[cfg(test)]
@@ -184,6 +187,8 @@ pub enum BinaryFormat {
     Mz,
     Com,
     Ne,
+    Le,
+    Lx,
     Nlm,
     Dsk,
     Lan,
@@ -205,6 +210,8 @@ impl fmt::Display for BinaryFormat {
             Self::Mz => "MZ",
             Self::Com => "COM",
             Self::Ne => "NE",
+            Self::Le => "LE",
+            Self::Lx => "LX",
             Self::Nlm => "NLM",
             Self::Dsk => "DSK",
             Self::Lan => "LAN",
@@ -253,6 +260,9 @@ pub enum EntryMode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StructureKind {
     LoadCommand,
+    Page,
+    Name,
+    Import,
     Segment,
     Section,
     Relocation,
@@ -274,6 +284,9 @@ impl fmt::Display for StructureKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::LoadCommand => "load command",
+            Self::Page => "page",
+            Self::Name => "name",
+            Self::Import => "import",
             Self::Section => "section",
             Self::Segment => "segment",
             Self::Relocation => "relocation",

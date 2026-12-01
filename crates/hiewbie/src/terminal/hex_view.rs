@@ -248,6 +248,8 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::Mz) => "MZ",
             Some(BinaryFormat::Com) => "COM",
             Some(BinaryFormat::Ne) => "NE",
+            Some(BinaryFormat::Le) => "LE",
+            Some(BinaryFormat::Lx) => "LX",
             Some(BinaryFormat::Nlm) => "NLM",
             Some(BinaryFormat::Lan) => "LAN",
             Some(BinaryFormat::Dsk) => "DSK",

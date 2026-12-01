@@ -4,6 +4,8 @@ use hiewbie_core::formats::{StructureKind, StructureStatus};
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../../tests/fixtures/linear_images.rs"]
+mod linear;
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
@@ -568,4 +570,30 @@ fn pe_resource_filter_and_stale_or_invalid_rows_preserve_editor_state() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x540));
+}
+
+#[test]
+fn linear_structure_browser_follows_separate_map_and_page_bytes() {
+    for lx in [false, true] {
+        let original = linear::with_tables(lx);
+        let mut ui = ui(&original);
+        let format = if lx { "LX" } else { "LE" };
+        key(&mut ui, KeyCode::F(8));
+        assert!(screen(&mut ui, 100, 28).contains(&format!("Format {format}")));
+        key(&mut ui, KeyCode::Char('t'));
+        let frame = screen(&mut ui, 100, 28);
+        assert!(frame.contains(&format!("{format}.Page[1]")));
+        assert!(frame.contains("Target FO 1400+60"));
+        key(&mut ui, KeyCode::Char('r'));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(linear::PAGES as u64));
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(
+            ui.editor.cursor(),
+            FileOffset::new(linear::SECOND_PAGE as u64)
+        );
+        assert_eq!(bytes(&mut ui), original);
+    }
 }

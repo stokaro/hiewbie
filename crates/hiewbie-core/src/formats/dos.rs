@@ -99,7 +99,8 @@ enum NewHeader {
     Invalid(u64),
     Pe(u64),
     Ne(u64),
-    Unsupported(u64, &'static str),
+    Le(u64),
+    Lx(u64),
 }
 
 pub(super) fn parse<S: ByteSource>(
@@ -116,7 +117,11 @@ pub(super) fn parse<S: ByteSource>(
     let layout = dos_file_ranges(reader, &bytes, header_bytes, table, relocations);
     // Keep room for the checked DOS relocation table if the newer parser
     // consumes the remaining read budget and then rejects the chain.
-    let reserve = if matches!(new_header, NewHeader::Pe(_) | NewHeader::Ne(_)) && layout.is_ok() {
+    let reserve = if matches!(
+        new_header,
+        NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
+    ) && layout.is_ok()
+    {
         (relocations.min(MAX_FORMAT_RECORDS) * RELOCATION_SIZE)
             .min(MAX_FORMAT_READ_BYTES.saturating_sub(reader.read_bytes))
     } else {
@@ -126,6 +131,16 @@ pub(super) fn parse<S: ByteSource>(
     let interpreted = match new_header {
         NewHeader::Pe(offset) => Some((offset, 4, super::pe::parse(reader, generation, offset))),
         NewHeader::Ne(offset) => Some((offset, 2, super::ne::parse(reader, generation, offset))),
+        NewHeader::Le(offset) => Some((
+            offset,
+            2,
+            super::linear::parse(reader, generation, offset, super::linear::Layout::Le),
+        )),
+        NewHeader::Lx(offset) => Some((
+            offset,
+            2,
+            super::linear::parse(reader, generation, offset, super::linear::Layout::Lx),
+        )),
         _ => None,
     };
     reader.read_bytes -= reserve;
@@ -151,6 +166,12 @@ pub(super) fn parse<S: ByteSource>(
                     NewHeader::Ne(_) => {
                         format!("NE signature at FO 0x{offset:X}; header rejected: {error}")
                     }
+                    NewHeader::Le(_) => {
+                        format!("LE signature at FO 0x{offset:X}; header rejected: {error}")
+                    }
+                    NewHeader::Lx(_) => {
+                        format!("LX signature at FO 0x{offset:X}; header rejected: {error}")
+                    }
                     _ => format!("PE header rejected: {error}"),
                 };
                 reader.note(&mut result, note)?;
@@ -166,14 +187,7 @@ pub(super) fn parse<S: ByteSource>(
             reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
             reader.note(&mut result, format!("Invalid newer-header pointer at 0x3C: no recognized signature at FO 0x{offset:X}."))?;
         }
-        NewHeader::Unsupported(offset, family) => {
-            reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
-            if let Some(dos) = &mut result.dos {
-                dos.newer_header = Some(reader.range(offset, 2)?.offset);
-            }
-            reader.note(&mut result, format!("{family} signature at FO 0x{offset:X}; newer-header interpretation is unavailable."))?;
-        }
-        NewHeader::Pe(_) | NewHeader::Ne(_) => unreachable!(),
+        NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_) => unreachable!(),
     }
     Ok(result)
 }
@@ -208,8 +222,8 @@ fn find_new_header<S: ByteSource>(
             NewHeader::Pe(offset)
         }
         b"NE" => NewHeader::Ne(offset),
-        b"LE" => NewHeader::Unsupported(offset, "LE"),
-        b"LX" => NewHeader::Unsupported(offset, "LX"),
+        b"LE" => NewHeader::Le(offset),
+        b"LX" => NewHeader::Lx(offset),
         _ => NewHeader::Invalid(offset),
     })
 }

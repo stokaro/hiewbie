@@ -209,6 +209,9 @@ pub fn inspect<S: ByteSource>(
             "DOS MZ symbol/import/export tables",
         )),
         BinaryFormat::Ne => Err(FormatError::Unsupported("NE symbol/import/export tables")),
+        BinaryFormat::Le | BinaryFormat::Lx => Err(FormatError::Unsupported(
+            "linear executable symbol/import/export tables",
+        )),
         BinaryFormat::Nlm | BinaryFormat::Dsk | BinaryFormat::Lan => Err(FormatError::Unsupported(
             "NetWare public, import and debug symbols",
         )),

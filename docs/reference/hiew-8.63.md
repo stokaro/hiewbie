@@ -1442,6 +1442,14 @@ reported a range error. Enter still selected `a32` and displayed the short
 branch to 0104h. The explicit checked DOS COM mapping is a hiewbie extension.
 [Registered Windows observations](../evidence/hiew-8.63-windows-com.json)
 
+On the registered Windows build, HIEW identified both generated MZ-chained
+LE and LX files. In Hex, F8 opened the linear executable summary and F6
+opened the object table with two rows. F5 attempted to prepare fixups and
+reported an error on these fixtures. Dismissing it exposed the entry at
+linear address `00010010`. Hiewbie reaches the checked entry via the shared
+map. The original summary and object table still need a paired comparison.
+[Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
+
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2
 for the raw segment-table position. H16's Goto documentation describes
 NE packed and current-segment dotted offsets. Generated tests exercise

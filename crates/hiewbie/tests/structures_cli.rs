@@ -11,6 +11,8 @@ use hiewbie_core::{Document, FileOffset, formats};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear;
 #[path = "../../../tests/fixtures/macho_records.rs"]
 mod macho;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -475,4 +477,37 @@ fn checksum_preview_is_read_only_and_macho_save_preserves_signature_bytes() {
     original[0x300] = b'X';
     assert_eq!(fs::read(&mach).unwrap(), original);
     assert_eq!(text(invoke(&mach, &["--headers"])), output);
+}
+
+#[test]
+fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
+    let directory = tempfile::tempdir().unwrap();
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let path = directory.path().join(format!("{family}.exe"));
+        let mut original = linear::with_tables(lx);
+        fs::write(&path, &original).unwrap();
+        let headers = text(invoke(&path, &["--headers"]));
+        assert!(headers.contains(&format!("Format: {family}\n")));
+        let records = text(invoke(&path, &["--structures"]));
+        for row in ["Page[1]", "Resource[0]", "Entry[3]", "ImportModule[1] DOS1"] {
+            assert!(records.contains(&format!("{family}.{row}")), "{records}");
+        }
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("Profile: x86-32"));
+        assert!(entry.contains("FO 0000000000001410 VA 0000000000010010"));
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(linear::ENTRY as u64), &[0x90])
+            .unwrap();
+        save_document(&mut document).unwrap();
+        original[linear::ENTRY] = 0x90;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let reopened = text(invoke(&path, &["--disassemble", "--entry"]));
+        let row = reopened
+            .lines()
+            .find(|line| line.contains("0000000000001410"))
+            .unwrap();
+        assert!(row.contains("nop"), "{reopened}");
+        assert_eq!(text(invoke(&path, &["--headers"])), headers);
+    }
 }
