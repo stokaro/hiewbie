@@ -90,10 +90,10 @@ fn aarch64_branch_and_pc_relative_data_use_checked_architectural_addresses() {
 fn aarch64_unknown_unsupported_and_truncated_encodings_preserve_raw_bytes() {
     for (bytes, status, reason) in [
         (
-            &[0x20, 0x00, 0xa2, 0x65][..],
+            &[0x20, 0x00, 0x22, 0x65][..],
             DecodeStatus::Unsupported,
             "encoding class",
-        ), // SVE FMLA
+        ), // reserved byte-width predicated FMLA
         (
             &[0x00, 0x80, 0x00, 0x65],
             DecodeStatus::Unsupported,

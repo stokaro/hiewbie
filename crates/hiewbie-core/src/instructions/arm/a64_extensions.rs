@@ -86,6 +86,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
         ));
     }
     predicated_binary(word, destination, first, element)
+        .or_else(|| predicated_multiply_add(word, destination, first, second, element))
         .or_else(|| transfer(word, destination, first))
 }
 
@@ -138,6 +139,35 @@ fn predicated_binary(word: u32, destination: u32, source: u32, element: char) ->
     // The destination is also the first source for these merging forms.
     Some(format!(
         "{mnemonic} z{destination}.{element}, p{predicate}/m, z{destination}.{element}, z{source}.{element}"
+    ))
+}
+
+fn predicated_multiply_add(
+    word: u32,
+    destination: u32,
+    first: u32,
+    second: u32,
+    element: char,
+) -> Option<String> {
+    let (mnemonic, left, right) = match word & 0xff20_e000 {
+        0x0400_4000 => ("mla", first, second),
+        0x0400_6000 => ("mls", first, second),
+        0x0400_c000 => ("mad", second, first),
+        0x0400_e000 => ("msb", second, first),
+        _ if element == 'b' => return None,
+        0x6520_0000 => ("fmla", first, second),
+        0x6520_2000 => ("fmls", first, second),
+        0x6520_4000 => ("fnmla", first, second),
+        0x6520_6000 => ("fnmls", first, second),
+        0x6520_8000 => ("fmad", first, second),
+        0x6520_a000 => ("fmsb", first, second),
+        0x6520_c000 => ("fnmad", first, second),
+        0x6520_e000 => ("fnmsb", first, second),
+        _ => return None,
+    };
+    let predicate = (word >> 10) & 7;
+    Some(format!(
+        "{mnemonic} z{destination}.{element}, p{predicate}/m, z{left}.{element}, z{right}.{element}"
     ))
 }
 
