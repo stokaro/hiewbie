@@ -2437,10 +2437,11 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(ESC, "Dismiss the paste error while keeping the draft")
         session.send(b"\r", "Stage page 1251", expect_output=b"1251/Odd")
         session.send(b"\r", "Apply page and alignment", expect_output="╞eê-".encode())
-        session.send(F8 + F4 + PAGE_DOWN, "Open accepted CodePg history", expect_output=b"History")
-        session.send(b"\r", "Recall 1251 without changing the outer selection")
+        session.send(F8 + F4 + PAGE_DOWN, "Show the registered empty CodePg history",
+                     expect_output=b"No history exists")
+        session.send(b"\r", "Dismiss the alert and retain the accepted 1251 preset")
         before = len(session.output)
-        session.send(LEFT, "Move the caret inside the recalled code page")
+        session.send(LEFT, "Move the caret inside the retained code page")
         moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
         if not moves:
             session.fail("CodePg did not move its native caret")
@@ -2455,7 +2456,7 @@ def text_code_page(binary: Path, directory: Path) -> None:
         moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
         if not moves or moves[-1] != caret:
             session.fail("closing Help moved the CodePg caret")
-        session.send(ESC, "Cancel the recalled code page")
+        session.send(ESC, "Cancel the code-page field")
         session.send(ESC, "Close the table picker")
         session.send(DOWN, "Scroll to the converted row", expect_output="╞eê-".encode())
         snapshot = directory / "frame.txt"

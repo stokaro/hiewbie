@@ -534,9 +534,9 @@ try {
         Send-Key Enter 13
         Expect-Screen 'Last' '1251/Odd'
         Send-Key F8; Send-Key F4; Send-Key PageDown # F8, F4, PgDn
-        Expect-Screen 'History'
+        Expect-Screen 'No history exists'
         Send-Key Enter 13
-        Expect-Screen 'codepage:1251' 'History'
+        Expect-Screen 'codepage:1251' 'No history exists'
         Check-FieldHelp '[StringEdit]' 'codepage:1251'
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged

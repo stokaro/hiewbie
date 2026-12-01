@@ -1387,6 +1387,24 @@ pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     )
 }
 
+pub(super) fn lower_center_dialog_with_dimmed_shadow(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    style: Style,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        5,
+        Line::default(),
+        style,
+        DialogFrame::LowerCenterDimShadow,
+    )
+    .content
+}
+
 pub(super) fn dialog_surface_with_bottom_title<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1468,6 +1486,7 @@ enum DialogFrame<'a> {
     Default,
     LowerCenter,
     LowerCenterCyanShadow,
+    LowerCenterDimShadow,
     BottomTitle,
     FilePrompt,
     WithoutClose,
@@ -1521,7 +1540,9 @@ fn draw_dialog<'a>(
     // The mode and Search frames use the middle screen row as their anchor.
     if matches!(
         frame_style,
-        DialogFrame::LowerCenter | DialogFrame::LowerCenterCyanShadow
+        DialogFrame::LowerCenter
+            | DialogFrame::LowerCenterCyanShadow
+            | DialogFrame::LowerCenterDimShadow
     ) && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
@@ -1552,6 +1573,7 @@ fn draw_dialog_at<'a>(
             | DialogFrame::ByteChart(_)
             | DialogFrame::FilePrompt
             | DialogFrame::LowerCenterCyanShadow
+            | DialogFrame::LowerCenterDimShadow
     ) {
         frame.render_widget(Clear, shadow);
     }
@@ -1565,6 +1587,25 @@ fn draw_dialog_at<'a>(
         shadow_style
     };
     frame.render_widget(Block::default().style(shadow_style), shadow);
+    if matches!(frame_style, DialogFrame::LowerCenterDimShadow) {
+        let buffer = frame.buffer_mut();
+        for y in shadow.y..shadow.bottom() {
+            for x in shadow.x..shadow.right() {
+                let cell = &mut buffer[(x, y)];
+                cell.fg = match cell.fg {
+                    Color::DarkGray => Color::Black,
+                    Color::LightBlue => Color::Blue,
+                    Color::LightGreen => Color::Green,
+                    Color::LightCyan => Color::Cyan,
+                    Color::LightRed => Color::Red,
+                    Color::LightMagenta => Color::Magenta,
+                    Color::LightYellow => Color::Yellow,
+                    Color::White => Color::Gray,
+                    color => color,
+                };
+            }
+        }
+    }
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
     let close = if !matches!(frame_style, DialogFrame::WithoutClose)
@@ -1590,6 +1631,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::TextTable
                         | DialogFrame::LowerCenter
                         | DialogFrame::LowerCenterCyanShadow
+                        | DialogFrame::LowerCenterDimShadow
                 ))
         {
             2

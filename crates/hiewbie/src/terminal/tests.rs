@@ -3218,7 +3218,7 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::PageDown);
-    assert!(screen(&mut ui, 80, 25).contains("History"));
+    assert!(screen(&mut ui, 80, 25).contains("No history exists"));
     assert!(!ui.has_input_caret());
     ui.paste("65001");
     key(&mut ui, KeyCode::Enter);
@@ -3249,6 +3249,54 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     assert_eq!(pointer(&mut ui, Down(Left), 2, 2), Some(UiAction::Continue));
     assert_eq!(ui.editor.cursor().get(), 15);
     assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_code_page_empty_history_uses_the_registered_alert_and_keeps_the_draft() {
+    let mut ui = ui(b"\xff\xfeA\0");
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    for code in [KeyCode::F(8), KeyCode::Down, KeyCode::F(4)] {
+        key(&mut ui, code);
+    }
+    type_text(&mut ui, "1251");
+    key(&mut ui, KeyCode::Left);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((59, 15));
+    let initial = terminal.backend().buffer().clone();
+
+    key(&mut ui, KeyCode::PageDown);
+    ui.paste("866");
+    assert!(!ui.has_input_caret());
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(28, 14)].symbol(), "╔");
+    assert_eq!(cells[(71, 13)].symbol(), "[");
+    assert_eq!(cells[(26, 13)].bg, Color::Red);
+    let message: String = (41..58).map(|x| cells[(x, 15)].symbol()).collect();
+    assert_eq!(message, "No history exists");
+    assert_eq!(cells[(41, 15)].fg, Color::LightYellow);
+    assert_eq!(cells[(74, 15)].fg, Color::Cyan);
+    assert_eq!(cells[(74, 15)].bg, Color::Black);
+
+    for dismiss in [KeyCode::Up, KeyCode::Esc] {
+        key(&mut ui, dismiss);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal.backend_mut().assert_cursor_position((59, 15));
+        assert_eq!(terminal.backend().buffer(), &initial);
+        if dismiss == KeyCode::Up {
+            key(&mut ui, KeyCode::PageDown);
+        }
+    }
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 30);
+    assert!(help.contains("[StringEdit]"));
+    assert!(!help.contains("Recall a previous input"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 100, 30).contains("Unicode 1251/Even"));
+    assert_eq!(bytes(&mut ui), b"\xff\xfeA\0");
     assert!(!ui.editor.document().is_dirty());
 }
 

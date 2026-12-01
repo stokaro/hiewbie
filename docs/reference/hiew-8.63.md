@@ -997,10 +997,18 @@ file with a single-byte prefix.
 A Windows ConPTY CodePg run used the generated UTF-16LE fixture and a
 clipboard containing `1251`. Shift+Insert populated the field. The Ctrl+V
 key record cleared the initial digit without inserting the clipboard text.
-Page Down over a typed value opened a separate list. Enter returned to the
+Page Down over a typed value opened a separate overlay. Enter returned to the
 field, and the next Enter staged `1251` in the table picker. Reopening
 the field before and after applying the table showed `1251`. Source bytes
 and modification time were unchanged when checked in the session.
+
+Direct console capture at 80×25 and 100×30 identified the overlay as a
+48×5 red notice that reads `No history exists`. HIEW showed it both before
+applying the draft and after reopening the field with `1251` applied. Enter,
+Esc, and Down dismissed the notice and left the draft unchanged. Hiewbie
+uses the same alert and retains the applied value as the next preset. All 13
+paired input frames and four notice frames matched panel glyphs, attributes,
+and shadow attributes. The active input caret cells also matched.
 
 Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
 As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
@@ -1124,21 +1132,20 @@ remain unmeasured.
 
 CodePg, the extracted-strings filter, the extension manifest path, and typed
 integer values also use the shared native field editor. The CodePg observation
-covers clipboard insertion and the nested Page Down interaction. The original
-CodePg list appearance remains open in
-[#31](https://github.com/stokaro/hiewbie/issues/31). Further original prompt
+covers clipboard insertion and the nested Page Down notice. Further original prompt
 observations belong to the reference inventory in
 [#24](https://github.com/stokaro/hiewbie/issues/24).
 
 | Field | Input and initial edit mode | When history records a value |
 | --- | --- | --- |
-| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | After the selected Unicode table is applied |
+| CodePg | Decimal digits, up to five. The first edit by typing or paste replaces the preset. | Page Down shows the empty history notice. The applied code page becomes the next preset. |
 | String filter | Unicode scalar values up to the filter limit. The caret starts at the end and inserts by default. | After a valid filter starts a collection |
 | Manifest path | UTF-8, up to 4096 bytes. The field starts empty in overwrite mode. | After the local manifest is loaded and accepted |
 | Dword or Qword value | ASCII, up to 32 bytes. The first edit by typing or paste replaces the preset. | After a checked integer is accepted, with separate histories by width |
 
-These fields support caret motion, clear, trim to end, Insert, and Page Down
-history. Histories hold up to 32 accepted entries per field for the session.
+These fields support caret motion, clear, trim to end, and Insert. Page Down
+opens field history or the CodePg notice. Histories hold up to 32 accepted
+entries per field for the session.
 Enter in history recalls an entry without confirming it. Esc closes nested
 Help, history, or the CodePg error notice before canceling the field. Paste is
 bounded field data and validates before it changes the draft. F1 opens field

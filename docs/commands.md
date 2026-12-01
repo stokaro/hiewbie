@@ -998,8 +998,9 @@ scalar to bytes in the selected numeric code page. Text draws those bytes as
 PC console glyphs. Highlight Unicode and press F4 CodePg to edit the five-digit
 field. Enter stages the number, F6 stages the other word alignment, and Enter
 in the chooser applies both. An invalid number keeps the previous page and
-returns to the field after the error is dismissed. Esc cancels the active
-field or chooser. Applying this profile aligns the origin to the selected
+returns to the field after the error is dismissed. Page Down opens the
+`No history exists` notice. A keypress dismisses it and keeps the current
+number and caret. Esc from the field cancels it, then Esc closes the chooser. Applying this profile aligns the origin to the selected
 byte within its current pair when that byte exists. Every converted cell
 still refers to the original UTF-16 byte range.
 

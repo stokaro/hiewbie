@@ -58,6 +58,7 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    CodePage,
     CommandFilter,
     CommandArguments,
     View(ViewMode),
@@ -108,7 +109,7 @@ impl HelpTopic {
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
-            Self::StringInput => "[StringEdit]",
+            Self::StringInput | Self::CodePage => "[StringEdit]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
@@ -163,7 +164,8 @@ impl HelpTopic {
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
-            Self::StringInput => [FIELD_KEYS, &[], &[]],
+            Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::View(ViewMode::Text) => [TEXT, TEXT_MORE, VIEW_FALLBACKS],
@@ -1235,7 +1237,11 @@ const FIELD_KEYS: &[Entry] = &[
     key("Left / Right", "Move one character"),
     key("Home / End", "Move to the start or end"),
     key("Ctrl-U / PgUp", "Clear the field"),
-    key("PgDn", "Recall a previous input"),
+];
+
+const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
+
+const FIELD_EDITING: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
