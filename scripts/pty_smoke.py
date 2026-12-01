@@ -484,6 +484,10 @@ class PtySession:
         commit = (
             None if commit_path is None else (commit_path, file_stat(commit_path), len(self.output))
         )
+        if commit is not None and data in (F9, CTRL_S) and expect_output is None:
+            # The replacement can be visible on disk before the editor adopts it.
+            # Wait for the view bar even when no intermediate progress was rendered.
+            expect_output = b"Quit"
         output_marker = None if expect_output is None else (len(self.output), expect_output)
         deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
         pending = memoryview(data)
