@@ -1111,18 +1111,21 @@ or recall raw byte patterns or assemble instruction patterns.
 When opened from Text with an XLT table selected, ASCII entry encodes PC
 console glyphs through the table's input map. Its Hex field shows the exact
 encoded bytes. Enter from ASCII compares the stored bytes through the table's
-case map. Enter from Hex compares the bytes directly. Switching fields keeps
+case map. Enter from Hex compares the bytes directly. The XLT prompt leaves
+F3 blank. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
 The retained search keeps its encoding, case comparison, and alignment.
 Query history records accepted matches and misses. A canceled or failed scan
 leaves the history unchanged. F7 reopens the last completed query in the
 field that submitted it when the profile and scope still match. The draft
-keeps the active direction.
+keeps the active direction. In Text, reopening an XLT character query under a
+different table displays its stored bytes through the active table. The
+single-byte As Is view also prefills queries it can display losslessly.
 The first valid character input or paste replaces the prefilled query.
 Move the caret to edit the existing value, or press Page Up to clear it.
 Page Down opens history. Choosing a history row restores its direction and
-scope. A scoped query requires the same marked block. An XLT character
-query requires the same translation table and console page.
+scope. A scoped query requires the same marked block. Explicit history recall
+of an XLT character query requires the same translation table and console page.
 F2 switches the draft's direction. Alt+F7 switches direction in view mode and
 updates the arrow in the title. The next prompt inherits that direction.
 With a saved pattern, repeat applies the new direction to the last hit. If

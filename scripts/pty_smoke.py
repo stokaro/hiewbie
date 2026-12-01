@@ -2535,8 +2535,16 @@ def text_translation_table(binary: Path, directory: Path) -> None:
 
         session.send(F7, "Open Text F7", expect_output=b"ASCII:")
         session.send(b"Q", "Translate the typed glyph to byte 80", expect_output=b"80")
+        before = len(session.output)
+        session.send(F3, "The XLT prompt leaves F3 unbound", require_output=False)
+        if len(session.output) != before:
+            session.fail("F3 changed the XLT search prompt")
         session.send(b"\r", "Find the case-equivalent byte 81")
         check_match("folded.txt", 1)
+        session.send(F8 + HOME + b"\r", "Switch from the generated table to As Is")
+        session.send(F7, "Show the stored search byte under As Is", expect_output=b"80")
+        session.send(ESC, "Keep the completed search and close the draft")
+        session.send(F8 + DOWN + b"\r", "Restore the generated translation table")
         session.send(F5 + b"0\r", "Reset the next search to the start")
         session.send(F7 + b"Q\t", "Confirm the same pattern from Hex", expect_output=b"80")
         session.send(b"\r", "Find byte 80 exactly")

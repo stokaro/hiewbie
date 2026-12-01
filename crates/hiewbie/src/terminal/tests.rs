@@ -6706,7 +6706,7 @@ fn search_history_only_remembers_accepted_queries() {
 }
 
 #[test]
-fn xlt_search_history_checks_the_input_and_output_table_as_well_as_case() {
+fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     let fixture = b"!\x80-\x80";
     let mut ui = ui(fixture);
     let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40".to_vec();
@@ -6737,12 +6737,22 @@ fn xlt_search_history_checks_the_input_and_output_table_as_well_as_case() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::F(7));
+    let prefilled = screen(&mut ui, 80, 25);
+    assert!(prefilled.contains("ASCII: Z░") && prefilled.contains("Hex: 80 ░"));
     type_text(&mut ui, "X");
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
     let rejected = screen(&mut ui, 80, 25);
     assert!(rejected.contains("Switch to the same translation table to recall this input"));
     assert!(rejected.contains("ASCII: X"));
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(7));
+    let as_is = screen(&mut ui, 80, 25);
+    assert!(as_is.contains("ASCII: Ç░") && as_is.contains("Hex: 80 ░"));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
@@ -7011,10 +7021,13 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "QQ");
     key(&mut ui, KeyCode::Backspace);
+    key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "Ж");
     let fields = screen(&mut ui, 80, 25);
     assert!(fields.contains("ASCII: Q░"));
     assert!(fields.contains("Hex: 80 ░"));
+    assert!(fields.contains("noCase"));
+    assert!(!fields.lines().last().unwrap().contains("3Case"));
     assert!(fields.contains("Character is outside the PC console map"));
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();

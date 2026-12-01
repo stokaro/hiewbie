@@ -157,8 +157,9 @@ Hiewbie's paired Search prompt displays character and Hex representations
 of one query. The character field uses the active Text encoding when opened
 from Text and UTF-8 in other views. CP437 and CP866 fold representable case
 pairs. UTF-8 and UTF-16 fold ASCII letters. XLT input and case maps apply when
-a user table is selected. F3 toggles exact comparison in the paired character
-field. F6 switches even or odd alignment for UTF-16. The Hex field compares
+a user table is selected. Hiewbie offers F3 exact comparison in its built-in
+paired character fields. The XLT character field leaves F3 blank, as observed
+in HIEW. F6 switches even or odd alignment for UTF-16. The Hex field compares
 specified nibbles exactly. F2 changes direction and F5 follows the last hit. Shift+F7 uses saved continuation independent of
 cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
 in the saved direction.
@@ -1107,10 +1108,23 @@ section.
 
 F8 in Text selects a display table. In Hex and Decode, F8 opens executable
 information. The documented XLT 5.40 format has separate output, input, and
-case maps. Hiewbie applies the output map to Text display and uses the
-input and case maps in the Text search prompt. The mapping roles come from
-the author documentation. Original runtime comparison of translated field
-entry, case matching, and search after a table change is still pending.
+case maps. A registered 8.63 Windows console replay at 80×25 and 100×25
+used two generated records whose three maps differed. Both editors displayed
+the selected output glyphs, encoded typed characters through the input map,
+applied the case map from ASCII, and compared exact bytes from Hex. Tab
+retained the original byte even for glyphs shared by two source bytes.
+F3 had no binding in the registered XLT prompt. The Hex field provided
+exact matching.
+
+After confirming a new table in HIEW, F7 displayed the previous raw byte
+`80` as `Z` under the new table and as `Ç` under As Is on CP437. The input
+map of the new table still applied to newly typed characters. Hiewbie
+follows this prefill behavior for XLT and losslessly representable As Is
+queries. Explicit Page Down history recall in hiewbie checks the recorded
+translation table. HIEW moved the selected offset to the start of the visible
+Text data and the next Shift+F7 missed after the table change. Hiewbie keeps
+its selected offset and repeats with the original query's case map, as
+required by the retained search contract.
 
 Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
 generated XLT records establish the F8 picker cells. The centered 26-column

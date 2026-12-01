@@ -183,7 +183,6 @@ enum SearchQuery {
     Mapped {
         bytes: Vec<Option<u8>>,
         table: Arc<TranslationTable>,
-        comparison: SearchCase,
     },
 }
 
@@ -203,13 +202,9 @@ impl SearchHistoryEntry {
                 profile.odd,
             ),
             SearchQuery::Hex(pattern) => (format!("Hex    {pattern}"), false, false),
-            SearchQuery::Mapped {
-                bytes, comparison, ..
-            } => (
-                format!("Table  {}", format_hex(bytes)),
-                *comparison == SearchCase::Exact,
-                false,
-            ),
+            SearchQuery::Mapped { bytes, .. } => {
+                (format!("Table  {}", format_hex(bytes)), false, false)
+            }
         };
         let mut label = String::new();
         for (enabled, marker) in [
@@ -286,7 +281,7 @@ impl SearchDialog {
                     "Select a UTF-16 Text encoding to change alignment",
                 ),
         );
-        if self.field == SearchField::Text && !self.legacy_unicode {
+        if self.field == SearchField::Text && !self.legacy_unicode && self.translated.is_none() {
             bindings
                 .push(Binding::new(3, "Case", Case).documented("Toggle character case comparison"));
         }
@@ -328,7 +323,6 @@ impl SearchDialog {
             (SearchField::Text, Some(input)) => SearchQuery::Mapped {
                 bytes: input.bytes.values().to_vec(),
                 table: Arc::clone(&input.table),
-                comparison: self.text_profile.case,
             },
             (SearchField::Text, None) => {
                 SearchQuery::Text(self.input.values().to_vec(), self.text_profile)
@@ -340,15 +334,10 @@ impl SearchDialog {
         let mut request = match &query {
             SearchQuery::Text(text, profile) => profile.request(text)?,
             SearchQuery::Hex(pattern) => SearchRequest::hex(pattern),
-            SearchQuery::Mapped {
-                bytes,
-                table,
-                comparison,
-            } => SearchRequest::byte_units(
-                bytes,
-                (*comparison == SearchCase::AsciiInsensitive).then(|| table.search_case()),
-            )
-            .map_err(|error| error.to_string())?,
+            SearchQuery::Mapped { bytes, table } => {
+                SearchRequest::byte_units(bytes, Some(table.search_case()))
+                    .map_err(|error| error.to_string())?
+            }
         }
         .with_non_overlapping_forward_repeat();
         request.direction = self.direction;
@@ -482,7 +471,27 @@ impl SearchDialog {
 
     fn prefill(&mut self, entry: &SearchHistoryEntry, current_block: Option<FileRange>) {
         let direction = self.direction;
-        if self.recall(entry, current_block).is_err() {
+        if let SearchQuery::Mapped { bytes, .. } = &entry.query {
+            if self.field != SearchField::Text
+                || (entry.scope.is_some() && entry.scope != current_block)
+            {
+                return;
+            }
+            if let Some(input) = &mut self.translated {
+                input.bytes.set(bytes.clone());
+            } else if matches!(
+                self.text_profile.encoding,
+                TextByteEncoding::Cp437 | TextByteEncoding::Cp866
+            ) {
+                let Ok(characters) = self.text_profile.decode(bytes) else {
+                    return;
+                };
+                self.input.set(characters);
+            } else {
+                return;
+            }
+            self.block_area = entry.scope.is_some();
+        } else if self.recall(entry, current_block).is_err() {
             return;
         }
         self.direction = direction;
@@ -523,18 +532,13 @@ impl SearchDialog {
                     .set(pattern.to_string().chars().map(Some).collect());
                 self.field = SearchField::Hex;
             }
-            SearchQuery::Mapped {
-                bytes,
-                table,
-                comparison,
-            } => {
+            SearchQuery::Mapped { bytes, table } => {
                 let input = self
                     .translated
                     .as_mut()
                     .filter(|input| &input.table == table)
                     .ok_or("Switch to the same translation table to recall this input")?;
                 input.bytes.set(bytes.clone());
-                self.text_profile.case = *comparison;
                 self.input.reset(Vec::new(), 0);
                 self.field = SearchField::Text;
             }
