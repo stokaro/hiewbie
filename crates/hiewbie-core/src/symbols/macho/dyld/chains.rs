@@ -1,6 +1,8 @@
 use super::{Data, Segment, library, preferred_base, row, signed_bits};
 use crate::ByteSource;
-use crate::formats::{Endian, Executable, FormatError, VirtualAddress};
+use crate::formats::{
+    Endian, Executable, FormatError, PointerRelocation, RelocatedValue, VirtualAddress,
+};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{
     MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at,
@@ -332,6 +334,9 @@ fn parse_segment<S: ByteSource>(
         || (format == 3) != (layout.image.bitness == 32)
         || endian != Endian::Little
     {
+        if let Some(sources) = &mut output.dyld_reference_sources {
+            sources.incomplete = true;
+        }
         let mut entry = row(
             reader,
             SymbolKind::Fixup,
@@ -529,6 +534,15 @@ impl Pages<'_> {
                     detail,
                 )?;
                 entry.target = target_to_follow;
+                if let SymbolTarget::Virtual(address) = target_to_follow
+                    && let Some(sources) = &mut output.dyld_reference_sources
+                {
+                    sources.pointers.push(PointerRelocation {
+                        source: entry.record,
+                        record: entry.record,
+                        value: RelocatedValue::Preferred(address),
+                    });
+                }
                 entry
             }
         };

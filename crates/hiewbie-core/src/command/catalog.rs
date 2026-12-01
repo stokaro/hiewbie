@@ -14,6 +14,8 @@ use super::{
     ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
+use crate::ReferenceScope;
+use crate::instructions::ArmRevision;
 
 /// The contract version of the machine-readable command catalog.
 pub const COMMAND_SCHEMA_VERSION: u32 = 1;
@@ -369,12 +371,19 @@ macro_rules! choices {
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
+choices!(ArmRevision, "arm-revision", {
+    "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
+});
 choices!(DecodeMode, "decode-mode", {
     "x86-16" => DecodeMode::X86_16, "x86-32" => DecodeMode::X86_32,
     "x86-64" => DecodeMode::X86_64, "arm" => DecodeMode::Arm,
     "thumb" => DecodeMode::Thumb, "aarch64" => DecodeMode::Aarch64,
 });
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
+choices!(ReferenceScope, "reference-scope", {
+    "image" => ReferenceScope::Image, "selection" => ReferenceScope::Selection,
+    "region" => ReferenceScope::Region
+});
 choices!(BlockBoundary, "block-boundary", {"first" => BlockBoundary::First, "last" => BlockBoundary::Last});
 choices!(BlockPlacement, "block-placement", {
     "overwrite" => BlockPlacement::Overwrite, "insert" => BlockPlacement::Insert,
@@ -609,6 +618,8 @@ command_catalog! {
         [index: usize => index] => Command::SelectSlice(index);
     Command::SetDecodeMode(mode) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
         [mode: Option<DecodeMode> => mode] => Command::SetDecodeMode(mode);
+    Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select a qualified ARM integer profile or restore unrestricted decoding", Editor,
+        [revision: Option<ArmRevision> => revision] => Command::SetArmRevision(revision);
     Command::SetEndian(order) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,
         [order: Option<Endian> => order] => Command::SetEndian(order);
     Command::OpenDisplayBase => "view.open-display-base", "Open the presentation base prompt in Hex or Code view", Frontend,
@@ -621,14 +632,24 @@ command_catalog! {
         [address: VirtualAddress => address] => Command::SetRawBase(address);
     Command::SetRaw(raw) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
         [raw: bool => raw] => Command::SetRaw(raw);
-    Command::FindReferences => "analysis.find-references", "Find the first x86 reference to the cursor address", Editor,
+    Command::OpenReferenceList { scope, raw_pointers } => "analysis.reference-list", "Open paged references to the cursor in an image, region, or completed block", Editor,
+        [scope: Option<ReferenceScope> => scope, raw_pointers: Option<bool> => raw_pointers] => Command::OpenReferenceList { scope, raw_pointers };
+    Command::ChangeReferencePage(backward) => "analysis.reference-page", "Read the next or previous reference page", Editor,
+        [backward: bool => backward] => Command::ChangeReferencePage(backward);
+    Command::FollowReferenceHit(index) => "navigate.reference-hit", "Go to a result on the current reference page", Editor,
+        [index: usize => index] => Command::FollowReferenceHit(index);
+    Command::CloseReferenceList => "analysis.close-reference-list", "Close the reference list and cancel its scan", Editor,
+        [] => Command::CloseReferenceList;
+    Command::FindReferences => "analysis.find-references", "Find the first reference to the cursor address", Editor,
         [] => Command::FindReferences;
-    Command::NextReference => "analysis.next-reference", "Continue the current x86 reference search", Editor,
+    Command::NextReference => "analysis.next-reference", "Continue the current reference search", Editor,
         [] => Command::NextReference;
     Command::ToggleReferenceAlignment => "analysis.toggle-reference-alignment", "Toggle between instruction and byte alignment for reference searches", Editor,
         [] => Command::ToggleReferenceAlignment;
-    Command::FollowBranch(index) => "navigate.follow-branch", "Follow a numbered direct destination from freshly decoded bytes", Editor,
+    Command::FollowBranch(index) => "navigate.follow-branch", "Follow a numbered destination from freshly decoded bytes", Editor,
         [index: usize => index] => Command::FollowBranch(index);
+    Command::OpenBranchSlot(index) => "navigate.open-branch-slot", "Open a numbered branch's checked pointer slot in Hex", Editor,
+        [index: usize => index] => Command::OpenBranchSlot(index);
     Command::ReturnBranch => "navigate.return-branch", "Restore the position before a branch or cycle through reference hits", Editor,
         [] => Command::ReturnBranch;
     Command::ReturnNavigation => "navigate.return", "Return from the latest available view navigation", Editor,
@@ -829,6 +850,13 @@ mod tests {
         assert_eq!(
             resolve_command("analysis.set-endian", &Map::new()),
             Ok(Command::SetEndian(None))
+        );
+        assert_eq!(
+            resolve_command(
+                "analysis.set-arm-revision",
+                json!({"revision": "armv6t2"}).as_object().unwrap()
+            ),
+            Ok(Command::SetArmRevision(Some(ArmRevision::V6T2)))
         );
     }
 }

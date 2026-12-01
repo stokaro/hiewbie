@@ -22,6 +22,7 @@ pub mod instructions;
 mod jump_table;
 mod navigation;
 mod offset;
+mod reference_list;
 mod references;
 pub mod screen;
 mod search;
@@ -53,6 +54,11 @@ pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};
+pub use reference_list::{ReferenceList, ReferenceListProgress};
+pub use references::{
+    ReferenceDomain, ReferenceHit, ReferenceKind, ReferenceQuery, ReferenceRelocation,
+    ReferenceScope,
+};
 pub use search::{
     HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection,
     SearchProgress, SearchRepeat, SearchRequest,

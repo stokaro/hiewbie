@@ -204,9 +204,83 @@ fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order
     assert!(output.contains("truncated instruction"));
     let unsupported = text(&invoke(
         &path,
-        &["--disassemble", "--raw", "--arch=arm", "--endian=big"],
+        &["--disassemble", "--raw", "--arch=aarch64", "--endian=big"],
     ));
     assert!(unsupported.contains("unsupported instruction endianness"));
+
+    let bytes = [0xe6, 0xbf, 0x0f, 0x31, 0xea, 0xff, 0xff, 0xfd];
+    fs::write(&path, bytes).unwrap();
+    let arm = text(&invoke(
+        &path,
+        &[
+            "--disassemble",
+            "--raw",
+            "--arch=arm",
+            "--endian=big",
+            "--base=0x1000",
+        ],
+    ));
+    assert!(arm.contains("Profile: arm; big-endian"));
+    assert!(arm.contains("E6BF0F31  rev r0, r1"));
+    assert!(arm.contains("EAFFFFFD  b 0x1000  -> VA 0000000000001000 (arm)"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn cli_disassembly_distinguishes_arm_literal_pc_slot_and_thumb_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("interworking.bin");
+    let mut bytes = vec![0; 0x28];
+    put32(&mut bytes, 0, 0xe59f_f008); // ldr pc, [pc, #8]
+    put32(&mut bytes, 0x10, 0x1021);
+    put16(&mut bytes, 0x20, 0xbf00);
+    fs::write(&path, &bytes).unwrap();
+    let report = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=arm", "--base=0x1000"],
+    ));
+    let entry = report
+        .lines()
+        .find(|line| line.contains("08F09FE5"))
+        .unwrap();
+    assert!(entry.contains("[slot VA 0000000000001010+4]"), "{entry}");
+    assert!(entry.contains("-> VA 0000000000001020 (thumb)"), "{entry}");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("thumb.bin");
+    let bytes = [0x08, 0xba, 0x41, 0xf2, 0x34, 0x20, 0x70, 0x47];
+    fs::write(&path, bytes).unwrap();
+    let v6 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=thumb", "--arm-revision=armv6"],
+    ));
+    assert!(v6.contains("ARM revision: armv6 (qualified integer forms)"));
+    assert!(v6.contains("08BA  rev r0, r1"));
+    assert!(v6.contains("41F23420  encoding outside the qualified armv6 integer profile"));
+    assert!(v6.contains("7047  bx lr"));
+    let thumb2 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=thumb", "--arm-revision=armv6t2"],
+    ));
+    assert!(thumb2.contains("ARM revision: armv6t2 (qualified integer forms)"));
+    assert!(thumb2.contains("41F23420  mov"));
+    assert!(!thumb2.contains("outside the qualified"));
+    for options in [
+        &["--disassemble", "--arch=x86-64", "--arm-revision=armv6"][..],
+        &["--disassemble", "--arm-revision=armv6"][..],
+    ] {
+        let invalid = invoke(&path, options);
+        assert!(!invalid.status.success());
+        assert!(
+            String::from_utf8_lossy(&invalid.stderr)
+                .contains("--arm-revision applies to ARM and Thumb")
+        );
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
 #[test]
@@ -315,18 +389,30 @@ fn arm64_big_endian_elf_disassembly_uses_little_endian_code_and_checked_addresse
 }
 
 #[test]
-fn arm64_macho_and_explicit_raw_mode_share_scalable_vector_decoding() {
+fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
+    // LLVM MC 23.1.6. SVE, SVE2, and scalable-vector memory.
+    let code = [
+        0x2598_e3e0_u32,
+        0x0421_3840,
+        0xa51e_43ff,
+        0xe57e_43ff,
+        0xa5e7_f7fe,
+        0xa488_3fff,
+        0xc560_a3c0,
+        0xe57f_a3e0,
+        0xc460_4009,
+        0xe59f_3fff,
+        0x85a0_03ef,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect::<Vec<_>>();
     let temporary = tempfile::tempdir().unwrap();
     let path = temporary.path().join("generated-arm64.macho");
     let mut image = macho(0x0100_000c);
-    image[0x100..0x108].copy_from_slice(&[0xe0, 0xe3, 0x98, 0x25, 0x40, 0x38, 0x21, 0x04]);
+    image[0x100..0x100 + code.len()].copy_from_slice(&code);
     fs::write(&path, image).unwrap();
     let mapped = text(&invoke(&path, &["--disassemble", "--entry"]));
-    assert!(mapped.contains("E0E39825  ptrue p0.s"), "{mapped}");
-    assert!(
-        mapped.contains("40382104  eor3 z0.d, z0.d, z1.d, z2.d"),
-        "{mapped}"
-    );
     let raw = text(&invoke(
         &path,
         &[
@@ -338,11 +424,70 @@ fn arm64_macho_and_explicit_raw_mode_share_scalable_vector_decoding() {
             "100",
         ],
     ));
-    assert!(raw.contains("E0E39825  ptrue p0.s"), "{raw}");
+    let elf_path = temporary.path().join("generated-arm64-be.elf");
+    let mut elf = aarch64_images::arm64_elf(true);
+    let at = aarch64_images::ARM64_CODE_OFFSET as usize;
+    elf[at..at + code.len()].copy_from_slice(&code);
+    fs::write(&elf_path, elf).unwrap();
+    let big_endian = text(&invoke(&elf_path, &["--disassemble", "--entry"]));
+    for report in [mapped, raw, big_endian] {
+        for expected in [
+            "E0E39825  ptrue p0.s",
+            "40382104  eor3 z0.d, z0.d, z1.d, z2.d",
+            "FF431EA5  ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]",
+            "FF437EE5  st1w { z31.d }, p0, [sp, x30, lsl #2]",
+            "FEF7E7A5  ld4d { z30.d, z31.d, z0.d, z1.d }, p5/z, [sp, #28, mul vl]",
+            "FF3F88A4  ld1rqh { z31.h }, p7/z, [sp, #-128]",
+            "C0A360C5  ldff1sw { z0.d }, p0/z, [x30, z0.d, lsl #2]",
+            "E0A37FE5  st1w { z0.s }, p0, [z31.s, #124]",
+            "094060C4  prfw pstl1strm, p0, [x0, z0.d, sxtw #2]",
+            "FF3F9FE5  stnt1d { z31.d }, p7, [z31.d]",
+            "EF03A085  ldr p15, [sp, #-256, mul vl]",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
+    }
+}
+
+#[test]
+fn arm64e_macho_keeps_authentication_modifiers_separate_from_branch_targets() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join("generated-arm64e.macho");
+    let mut image = macho(0x0100_000c);
+    put32(&mut image, 8, 2); // CPU_SUBTYPE_ARM64E
+    // Apple clang arm64e call/return forms and LLVM MC PAuth_LR forms.
+    for (index, word) in [
+        0xd503_237f, // pacibsp
+        0xd63f_091f, // blraaz x8
+        0xd65f_0fff, // retab
+        0xf380_001f, // autiasppc #0
+        0x5520_003f, // retabsppc #-4
+        0xdac1_97fe, // autibsppcr xzr
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put32(&mut image, 0x100 + index * 4, word);
+    }
+    fs::write(&path, image).unwrap();
+    let report = text(&invoke(&path, &["--disassemble", "--entry"]));
     assert!(
-        raw.contains("40382104  eor3 z0.d, z0.d, z1.d, z2.d"),
-        "{raw}"
+        report.contains("Image: Mach-O64; declared AArch64"),
+        "{report}"
     );
+    for expected in [
+        "7F2303D5  pacibsp",
+        "1F093FD6  blraaz x8",
+        "FF0F5FD6  retab",
+        "1F0080F3  autiasppc 0x10000010c",
+        "3F002055  retabsppc 0x10000010c",
+        "FE97C1DA  autibsppcr xzr",
+    ] {
+        assert!(
+            report.lines().any(|line| line.ends_with(expected)),
+            "{expected}: {report}"
+        );
+    }
 }
 
 #[test]

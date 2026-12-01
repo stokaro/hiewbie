@@ -11,6 +11,7 @@ use std::str::FromStr;
 use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
+pub(crate) use arm::{ThumbItState, decode_reference_candidate, decode_thumb_with_it};
 mod x86;
 
 pub(crate) use x86::scan_references;
@@ -111,9 +112,39 @@ impl FromStr for DecodeMode {
     }
 }
 
+/// Revision checks for qualified A32/T32 integer encodings.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ArmRevision {
+    V6,
+    V6T2,
+}
+
+impl fmt::Display for ArmRevision {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::V6 => "armv6",
+            Self::V6T2 => "armv6t2",
+        })
+    }
+}
+
+impl FromStr for ArmRevision {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "armv6" => Ok(Self::V6),
+            "armv6t2" => Ok(Self::V6T2),
+            _ => Err("expected armv6 or armv6t2"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DecodeStatus {
     Decoded,
+    /// A format record marks these file bytes as data.
+    Data,
     /// Rejected or unknown to this backend; not a definitive ISA-validity claim.
     Unknown,
     /// A recognized encoding is unavailable in the selected instruction mode.
@@ -128,12 +159,30 @@ pub enum DecodeStatus {
 pub(crate) struct InstructionProfile {
     pub mode: DecodeMode,
     pub hiew_x86: bool,
+    pub arm_revision: Option<ArmRevision>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BranchTarget {
     pub address: VirtualAddress,
     pub mode: DecodeMode,
+}
+
+/// An encoded immediate far pointer. Interpreting its segment requires the
+/// executable's loader metadata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct X86FarBranch {
+    pub segment: u16,
+    pub offset: u32,
+    /// Byte offset of the segment word within the complete instruction.
+    pub segment_byte: usize,
+}
+
+/// An absolute, CS-relative far pointer slot encoded in an x86-16 instruction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct X86CsFarSlot {
+    pub offset: u64,
+    pub offset_width: usize,
 }
 
 /// An address encoded by an instruction operand. A memory-indirect control
@@ -164,6 +213,9 @@ pub struct DecodedInstruction {
     pub status: DecodeStatus,
     /// Direct near branches only. Indirect/far destinations remain unresolved.
     pub direct_branch: Option<BranchTarget>,
+    pub x86_far_branch: Option<X86FarBranch>,
+    pub(crate) indirect_branch: bool,
+    pub(crate) x86_cs_far_slot: Option<X86CsFarSlot>,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
     pub x86_displacement_bytes: usize,
@@ -179,10 +231,9 @@ impl DecodedInstruction {
 
 /// Decode at most one instruction. Empty input returns `None`.
 ///
-/// Big-endian instruction interpretations are explicitly unsupported in this
-/// first adapter: ARM BE8/BE32 and container-data endianness are distinct issues.
-/// x86 always uses little-endian instructions. Input beyond the architecture's
-/// maximum instruction length is not passed to a backend.
+/// The byte order describes instruction storage. A32 and Thumb support both
+/// orders. x86 and AArch64 instruction bytes are little-endian. Input beyond
+/// the architecture's maximum instruction length is not passed to a backend.
 pub fn decode_one(
     bytes: &[u8],
     address: VirtualAddress,
@@ -195,6 +246,7 @@ pub fn decode_one(
         InstructionProfile {
             mode,
             hiew_x86: false,
+            arm_revision: None,
         },
         endian,
     )
@@ -211,16 +263,15 @@ pub(crate) fn decode_in_profile(
     }
     let mode = profile.mode;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
-    Some(if endian != Endian::Little {
-        fallback(bytes, address, mode, DecodeStatus::Unsupported)
-    } else {
-        match mode {
-            DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64 => {
-                x86::decode(bytes, address, profile)
-            }
-            DecodeMode::Arm | DecodeMode::Thumb => arm::decode_arm(bytes, address, mode),
-            DecodeMode::Aarch64 => arm::decode_aarch64(bytes, address),
+    Some(match (mode, endian) {
+        (DecodeMode::Arm | DecodeMode::Thumb, _) => {
+            arm::decode_arm(bytes, address, mode, endian, profile.arm_revision)
         }
+        (DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64, Endian::Little) => {
+            x86::decode(bytes, address, profile)
+        }
+        (DecodeMode::Aarch64, Endian::Little) => arm::decode_aarch64(bytes, address),
+        (_, Endian::Big) => fallback(bytes, address, mode, DecodeStatus::Unsupported),
     })
 }
 
@@ -241,10 +292,17 @@ fn instruction(
         text,
         status,
         direct_branch,
+        x86_far_branch: None,
+        indirect_branch: false,
+        x86_cs_far_slot: None,
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,
     }
+}
+
+pub(crate) fn mapped_arm_data(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
+    fallback(bytes, address, DecodeMode::Arm, DecodeStatus::Data)
 }
 
 fn fallback(
@@ -255,6 +313,7 @@ fn fallback(
 ) -> DecodedInstruction {
     let reason = match status {
         DecodeStatus::Decoded => "",
+        DecodeStatus::Data => "ELF $d mapping",
         DecodeStatus::Unknown => "unknown to backend",
         DecodeStatus::InvalidForMode => "invalid in this instruction mode",
         DecodeStatus::InvalidEncoding => "invalid encoding",

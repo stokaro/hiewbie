@@ -19,6 +19,7 @@ use std::process::ExitCode;
 use hiewbie::file::{FileSource, Recovery, RecoveryState};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::instructions::{AddressOperand, ArmRevision};
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
 
@@ -56,6 +57,7 @@ Options:
       --mode MODE     Start in text, hex, or decode when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
+      --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
@@ -112,7 +114,8 @@ PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
 Mach-O/TE expose bounded relocation metadata; relocations are never applied.
 Textual assembly remains planned.
-Big-endian instruction decoding is explicitly unsupported.
+ARM and Thumb support big-endian instruction storage.
+Linked ARM ELF BE8 and AArch64 use little-endian instructions in automatic mode.
 ";
 
 const MAX_HEADER_ITEMS: usize = 64;
@@ -220,6 +223,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut mode = None;
     let mut legacy_start = None;
     let mut architecture = None;
+    let mut arm_revision = None;
     let mut endian = None;
     let mut base = None;
     let mut raw = false;
@@ -384,6 +388,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--mode"
                         | "--arch"
                         | "--endian"
+                        | "--arm-revision"
                         | "--base"
                         | "--slice"
                         | "--structure-page"
@@ -420,6 +425,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 )
                             };
                             set_once(&mut architecture, mode, flag)?;
+                        }
+                        "--arm-revision" => {
+                            let revision = value
+                                .parse::<ArmRevision>()
+                                .map_err(|error| format!("--arm-revision: {error}"))?;
+                            set_once(&mut arm_revision, revision, flag)?;
                         }
                         "--endian" => {
                             let order = match value.as_str() {
@@ -495,6 +506,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || arm_revision.is_some()
             || base.is_some()
             || raw
             || slice.is_some()
@@ -521,6 +533,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || arm_revision.is_some()
             || base.is_some()
             || raw
             || slice.is_some()
@@ -576,6 +589,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if mode_requested && output.is_some() {
         return Err("--mode and /O startup options apply to interactive viewing".into());
     }
+    if arm_revision.is_some()
+        && architecture
+            .flatten()
+            .is_some_and(|mode| !matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
+    {
+        return Err("--arm-revision applies to ARM and Thumb".into());
+    }
     if slice.is_some() && (raw || base.is_some()) {
         return Err("--slice cannot be combined with --raw or --base".into());
     }
@@ -586,6 +606,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || position_requested
             || architecture.is_some()
             || endian.is_some()
+            || arm_revision.is_some()
             || base.is_some()
             || raw
             || slice.is_some()
@@ -625,6 +646,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             position,
             legacy_open,
             architecture: architecture.flatten(),
+            arm_revision,
             endian,
             base,
             raw,
@@ -1086,6 +1108,9 @@ fn write_disassembly<S: ByteSource>(
         .code_rows(MAX_DISASSEMBLY_ROWS)
         .map_err(io::Error::other)?;
     let context = editor.decode_context();
+    if editor.arm_revision_override().is_some() && context.arm_revision.is_none() {
+        return Err(io::Error::other("--arm-revision applies to ARM and Thumb"));
+    }
     let mode = context
         .mode
         .ok_or_else(|| io::Error::other("raw code requires an explicit --arch"))?;
@@ -1101,6 +1126,9 @@ fn write_disassembly<S: ByteSource>(
             ""
         }
     )?;
+    if let Some(revision) = context.arm_revision {
+        writeln!(output, "ARM revision: {revision} (qualified integer forms)")?;
+    }
     if context.raw {
         writeln!(output, "Raw base: VA {:016X}", context.base.get())?;
     }
@@ -1156,7 +1184,22 @@ fn write_disassembly<S: ByteSource>(
             "  {}",
             terminal::escaped_text(&row.instruction.text)
         )?;
-        if let Some(target) = row.instruction.direct_branch {
+        if let Some(row_mode) = row.mode.filter(|&row_mode| row_mode != mode) {
+            write!(output, " ; {row_mode}")?;
+        }
+        if row.thumb_it_unknown {
+            write!(output, " ; Thumb IT context unknown")?;
+        }
+        if (mapped_domain == "DOS" || matches!(row.mode, Some(DecodeMode::Arm | DecodeMode::Thumb)))
+            && let Some(AddressOperand::Indirect { slot, width }) = row.operand
+        {
+            write!(
+                output,
+                "  [slot {mapped_domain} {:016X}+{width:X}]",
+                slot.get()
+            )?;
+        }
+        if let Some(target) = row.branch_target() {
             write!(
                 output,
                 "  -> {mapped_domain} {:016X} ({})",

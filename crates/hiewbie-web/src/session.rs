@@ -4,6 +4,7 @@ use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
     CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, MAX_READ_BYTES,
+    ReferenceDomain, ReferenceKind, ReferenceList, ReferenceListProgress, ReferenceScope,
     ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest,
     ViewMode, resolve_command,
 };
@@ -59,6 +60,7 @@ pub(crate) enum Request {
         backward: bool,
     },
     SearchStep,
+    ReferenceStep,
     SearchCancel,
     MacroStep,
     MacroCancel,
@@ -96,6 +98,99 @@ fn cell(text: impl Into<String>, style: Style) -> Cell {
 }
 
 #[derive(Debug, Serialize)]
+struct ReferenceRow {
+    offset: String,
+    kind: String,
+    bytes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferencePage {
+    title: String,
+    scope: String,
+    classes: &'static str,
+    selected: usize,
+    page: String,
+    state: &'static str,
+    position: String,
+    has_previous: bool,
+    rows: Vec<ReferenceRow>,
+}
+
+impl ReferencePage {
+    fn new(list: &ReferenceList, selected: usize) -> Self {
+        let query = list.query();
+        let domain = if query.domain == ReferenceDomain::Raw {
+            "raw VA"
+        } else {
+            "preferred VA"
+        };
+        let scope = match query.scope {
+            ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "File",
+            ReferenceScope::Image => "Image",
+            ReferenceScope::Selection => "Selection",
+            ReferenceScope::Region => "Region",
+        };
+        let stride = if query.bytewise { "1b" } else { "Cmd" };
+        let starts = query.instruction_starts();
+        let endian = if query.endian == hiewbie_core::formats::Endian::Little {
+            "LE"
+        } else {
+            "BE"
+        };
+        let revision = query
+            .arm_revision
+            .map_or(String::new(), |revision| format!(" {revision}"));
+        let end = query.range.offset.get() + query.range.len;
+        let policy = if query.mode.is_x86() && query.hiew_x86 {
+            " HIEW"
+        } else {
+            ""
+        };
+        Self {
+            title: format!("References to {domain} {:X}", query.destination.get()),
+            scope: format!(
+                "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride} · {starts}",
+                query.range.offset.get(),
+                query.mode
+            ),
+            classes: query.classes(),
+            selected,
+            page: list.page().to_string(),
+            state: match list.progress() {
+                ReferenceListProgress::Scanning => "scanning",
+                ReferenceListProgress::More => "more",
+                ReferenceListProgress::Complete => "complete",
+                ReferenceListProgress::Incomplete => "incomplete",
+            },
+            position: format!("{:X}", list.position().get()),
+            has_previous: list.has_previous_page(),
+            rows: list
+                .hits()
+                .iter()
+                .map(|hit| {
+                    let kind = match hit.kind {
+                        ReferenceKind::Relocation { record } => {
+                            format!("{} ({:X})", hit.kind, record.offset.get())
+                        }
+                        _ => hit.kind.to_string(),
+                    };
+                    ReferenceRow {
+                        offset: format!("{:016X}", hit.source.offset.get()),
+                        kind,
+                        bytes: hit
+                            .bytes()
+                            .iter()
+                            .map(|byte| format!("{byte:02X}"))
+                            .collect(),
+                    }
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     mode: &'static str,
     cursor: String,
@@ -106,6 +201,7 @@ pub(crate) struct Frame {
     ascii_input: bool,
     searching: bool,
     replaying: bool,
+    reference_page: Option<ReferencePage>,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
@@ -133,6 +229,9 @@ pub(crate) struct Session<S: ByteSource> {
     status: String,
     extensions: Catalog,
     replay: Option<ScriptPlayback>,
+    reference_visible: bool,
+    reference_return: Option<(FileOffset, ViewMode)>,
+    reference_selected: usize,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -147,6 +246,9 @@ impl<S: ByteSource> Session<S> {
             status: String::new(),
             extensions: Catalog::default(),
             replay: None,
+            reference_visible: false,
+            reference_return: None,
+            reference_selected: 0,
         }
     }
 
@@ -201,7 +303,10 @@ impl<S: ByteSource> Session<S> {
         }
         if !matches!(
             request,
-            Request::SearchStep | Request::MacroStep | Request::Resize { .. }
+            Request::SearchStep
+                | Request::ReferenceStep
+                | Request::MacroStep
+                | Request::Resize { .. }
         ) {
             self.status.clear();
         }
@@ -443,17 +548,42 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::SearchStep => {
+                let references = self.editor.is_searching_references();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
                         format!("Searching {:016X} · Esc cancels", next.get())
                     }
-                    Some(SearchProgress::Found(hit)) => format!("Match at {:016X}", hit.get()),
+                    Some(SearchProgress::Found(hit)) => {
+                        if references && let Some(relocation) = self.editor.reference_relocation() {
+                            format!(
+                                "Relocated pointer at {:016X} · record {:016X}",
+                                hit.get(),
+                                relocation.record.offset.get(),
+                            )
+                        } else {
+                            format!("Match at {:016X}", hit.get())
+                        }
+                    }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
                     Some(SearchProgress::DifferentByteMiss { .. }) => {
                         "No different byte found".into()
                     }
                     None => return Ok(()),
                 };
+                return Ok(());
+            }
+            Request::ReferenceStep => {
+                if self.reference_visible
+                    && self
+                        .editor
+                        .reference_list()
+                        .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
+                    && let Err(error) = self.editor.step_reference_list(4096)
+                {
+                    self.editor.dispatch(Command::CloseReferenceList)?;
+                    self.reference_visible = false;
+                    return Err(error);
+                }
                 return Ok(());
             }
             Request::SearchCancel => {
@@ -496,7 +626,13 @@ impl<S: ByteSource> Session<S> {
             ));
         }
         self.capture_viewport();
+        let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::OpenReferenceList => {
+                self.reference_visible = true;
+                self.reference_return = None;
+                self.reference_selected = 0;
+            }
             Effect::None => {}
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
                 self.top = viewport.top.get();
@@ -509,6 +645,26 @@ impl<S: ByteSource> Session<S> {
             }
         }
         self.nibble = None;
+        match command {
+            Command::FollowReferenceHit(index) => {
+                self.reference_visible = false;
+                self.reference_return = Some(origin);
+                self.reference_selected = index;
+            }
+            Command::ChangeReferencePage(_) => self.reference_selected = 0,
+            Command::CloseReferenceList => {
+                self.reference_visible = false;
+                self.reference_return = None;
+            }
+            Command::ReturnNavigation
+                if self.reference_return == Some((self.editor.cursor(), self.editor.mode()))
+                    && self.editor.reference_list().is_some() =>
+            {
+                self.reference_return = None;
+                self.reference_visible = true;
+            }
+            _ => {}
+        }
         if command == Command::ToggleBlock {
             self.status = match self.editor.block_selection() {
                 Some(block) if block.is_marking => "Move to the last byte and press *",
@@ -552,6 +708,12 @@ impl<S: ByteSource> Session<S> {
                 Vec::new()
             }
         };
+        let context = self.editor.decode_context();
+        let profile = match (context.mode, context.arm_revision) {
+            (Some(mode), Some(revision)) => format!("{mode} {revision}"),
+            (Some(mode), None) => mode.to_string(),
+            (None, _) => String::new(),
+        };
         let mut frame = Frame {
             mode: match mode {
                 ViewMode::Text => "Text",
@@ -559,17 +721,18 @@ impl<S: ByteSource> Session<S> {
                 ViewMode::Code => "Decode",
             },
             cursor: format!("{cursor:016X}"),
-            profile: self
-                .editor
-                .decode_context()
-                .mode
-                .map_or(String::new(), |mode| mode.to_string()),
+            profile,
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
             generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
             searching: self.editor.is_searching() && self.replay.is_none(),
             replaying: self.replay.is_some(),
+            reference_page: self
+                .editor
+                .reference_list()
+                .filter(|_| self.reference_visible)
+                .map(|list| ReferencePage::new(list, self.reference_selected)),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
@@ -732,8 +895,12 @@ impl<S: ByteSource> Session<S> {
                 } else {
                     Style::Plain
                 };
+                let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![cell(
-                    format!(" {address:08X}: {bytes:<16} {label}  {}", instruction.text),
+                    format!(
+                        " {address:08X}: {bytes:<16} {label}  {context}{}",
+                        instruction.text
+                    ),
                     style,
                 )]
             })
@@ -953,6 +1120,74 @@ mod tests {
         request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
         assert_eq!(session.export().unwrap(), patch);
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+    }
+
+    #[test]
+    fn browser_thumb_decode_reports_unknown_context_and_renders_proven_it_conditions() {
+        let mut bytes = vec![0; 0x400];
+        bytes.extend_from_slice(&[0x08, 0xbf, 0x40, 0x1c, 0, 0xbf]); // it eq; addeq; nop
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"thumb"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x402"}}"#,
+        );
+        let unknown = session.frame();
+        assert_eq!(unknown.profile, "thumb");
+        assert!(
+            unknown.lines[0]
+                .iter()
+                .any(|cell| cell.text.contains("IT? adds"))
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x400"}}"#,
+        );
+        let known = session.frame();
+        assert!(
+            known.lines[1]
+                .iter()
+                .any(|cell| cell.text.contains("addeq"))
+        );
+        assert!(!known.lines[1].iter().any(|cell| cell.text.contains("IT?")));
+        assert!(!known.dirty);
+    }
+
+    #[test]
+    fn browser_uses_the_shared_arm_revision_profile() {
+        let mut session = Session::new(MemorySource::new(vec![
+            0x08, 0xba, 0x41, 0xf2, 0x34, 0x20, 0x70, 0x47,
+        ]));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"thumb"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-arm-revision","arguments":{"revision":"armv6"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "thumb armv6");
+        assert!(
+            frame.lines[1]
+                .iter()
+                .any(|cell| cell.text.contains("outside the qualified armv6"))
+        );
+        assert!(frame.lines[2].iter().all(|cell| !cell.text.contains("IT?")));
+        assert!(!frame.dirty);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-arm-revision","arguments":{"revision":"armv6t2"}}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(frame.profile, "thumb armv6t2");
+        assert!(frame.lines[1].iter().any(|cell| cell.text.contains("mov")));
+        assert!(!frame.dirty);
     }
 
     #[test]

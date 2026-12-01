@@ -1,14 +1,16 @@
 //! On-demand, bounded symbol/import/export metadata over logical document bytes.
 //!
-//! This is separate from opening an executable or rendering Code. Table failures
-//! leave the existing image mappings and raw-byte editing available.
+//! Tables are loaded on demand, including for automatic ARM ELF Decode.
+//! Table failures leave the existing image mappings and raw-byte editing available.
 
 use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
 
 use crate::formats::{
-    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, Rva, VirtualAddress,
+    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, PointerRelocation, Rva,
+    VirtualAddress,
 };
+use crate::instructions::DecodeMode;
 use crate::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
 mod elf;
@@ -59,19 +61,31 @@ pub enum SymbolTarget {
     Arm(VirtualAddress),
     /// An ARM Thumb function pointer; the low bit is state, not a file byte.
     Thumb(VirtualAddress),
+    /// A relocatable ARM definition at a validated file offset.
+    ArmFile(FileOffset),
+    /// A relocatable Thumb definition with the state bit already removed.
+    ThumbFile(FileOffset),
     File(FileOffset),
     ImportSlot(VirtualAddress),
     Unavailable,
 }
 
 impl SymbolTarget {
+    pub(crate) fn instruction_mode(self) -> Option<DecodeMode> {
+        match self {
+            Self::Arm(_) | Self::ArmFile(_) => Some(DecodeMode::Arm),
+            Self::Thumb(_) | Self::ThumbFile(_) => Some(DecodeMode::Thumb),
+            _ => None,
+        }
+    }
+
     pub fn file_offset(self, image: &Executable) -> Result<FileOffset, AddressError> {
         let offset = match self {
             Self::Virtual(address) | Self::Arm(address) | Self::ImportSlot(address) => {
                 image.va_to_file(address)?
             }
             Self::Thumb(address) => image.va_to_file(VirtualAddress::new(address.get() & !1))?,
-            Self::File(offset) => offset,
+            Self::File(offset) | Self::ArmFile(offset) | Self::ThumbFile(offset) => offset,
             Self::Unavailable => return Err(AddressError::Unmapped),
         };
         if image.slice.contains(offset) {
@@ -102,6 +116,36 @@ pub struct SymbolDependency {
     pub record: FileRange,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ArmMappingKind {
+    Arm,
+    Thumb,
+    Data,
+}
+
+impl ArmMappingKind {
+    pub(crate) fn mode(self) -> Option<DecodeMode> {
+        match self {
+            Self::Arm => Some(DecodeMode::Arm),
+            Self::Thumb => Some(DecodeMode::Thumb),
+            Self::Data => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ArmMapping {
+    pub range: FileRange,
+    pub kind: ArmMappingKind,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct DyldReferenceSources {
+    pointers: Vec<PointerRelocation>,
+    incomplete: bool,
+    classic_bindings_incomplete: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -110,6 +154,8 @@ pub struct SymbolTable {
     pub dependencies: Vec<SymbolDependency>,
     logical_records: BTreeMap<usize, LogicalLocation>,
     logical_targets: BTreeMap<usize, LogicalLocation>,
+    pub(crate) arm_mappings: Vec<ArmMapping>,
+    dyld_reference_sources: Option<DyldReferenceSources>,
     /// Coverage limitations, including loader metadata that is not interpreted.
     pub notes: Vec<String>,
 }
@@ -131,6 +177,8 @@ impl SymbolTable {
             dependencies: Vec::new(),
             logical_records: BTreeMap::new(),
             logical_targets: BTreeMap::new(),
+            arm_mappings: Vec::new(),
+            dyld_reference_sources: None,
             notes: Vec::new(),
         }
     }
@@ -167,6 +215,32 @@ pub fn inspect<S: ByteSource>(
         BinaryFormat::Te32 | BinaryFormat::Te64 | BinaryFormat::TeUnknown => {
             Err(FormatError::Unsupported("TE symbol/import/export tables"))
         }
+    }
+}
+
+/// Load candidate pointer slots from loader metadata on the reference worker.
+/// Format inspection already owns the PE, TE, and ELF section records.
+pub(crate) fn inspect_loader_relocations<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    if image.generation == u64::MAX || image.generation != document.generation() {
+        return Err(FormatError::Unsupported(
+            "relocations from stale executable metadata",
+        ));
+    }
+    let mut reader = Reader {
+        document,
+        slice: image.slice,
+        read_bytes: 0,
+        text_bytes: 0,
+    };
+    match image.format {
+        BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
+            macho::relocation_references(&mut reader, image)
+        }
+        BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::relocation_references(&mut reader, image),
+        _ => Ok((Vec::new(), false)),
     }
 }
 
@@ -385,7 +459,10 @@ impl<S: ByteSource> Reader<'_, S> {
             return Err(self.invalid("empty symbol record", relative));
         }
         self.range(relative, symbol.record.len)?;
-        if let SymbolTarget::File(offset) = symbol.target {
+        if let SymbolTarget::File(offset)
+        | SymbolTarget::ArmFile(offset)
+        | SymbolTarget::ThumbFile(offset) = symbol.target
+        {
             let relative = offset
                 .get()
                 .checked_sub(self.slice.offset.get())

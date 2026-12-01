@@ -8,7 +8,7 @@ mod resources;
 mod tls;
 
 use crate::ByteSource;
-use crate::formats::base_relocation::relocation_type;
+use crate::formats::base_relocation::{pointer_relocation, relocation_type};
 use crate::formats::{
     Endian, Executable, FileRange, FormatError, Reader, Rva, StructureKind, StructureRecord,
     StructureStatus, VirtualAddress, u16_at, u32_at,
@@ -98,6 +98,9 @@ pub(super) fn inspect<S: ByteSource>(
                 (StructureStatus::Unsupported, Some(span))
             }
             Err(reason) => {
+                if index == 5 {
+                    image.pointer_relocations_incomplete = true;
+                }
                 detail.push_str("; ");
                 detail.push_str(reason);
                 (StructureStatus::Unsupported, None)
@@ -139,6 +142,10 @@ pub(super) fn inspect<S: ByteSource>(
             Ok(()) => image.records[row].status = StructureStatus::Interpreted,
             Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
                 // Retain the descriptor and every already checked row for inspection.
+                if index == 5 {
+                    image.pointer_relocations.clear();
+                    image.pointer_relocations_incomplete = true;
+                }
                 image.records[row].detail.push_str(&format!("; {error}"));
             }
             Err(error) => return Err(error),
@@ -281,17 +288,19 @@ fn relocations<S: ByteSource>(
                 None => Err("patch width is unknown"),
             };
             let (status, target) = describe_target(&mut detail, mapped);
+            let record = reader.range(entry, slots_used * 2)?;
             reader.record(
                 image,
                 StructureRecord {
                     name: format!("PE.Relocation[{block}:{slot}] {label}"),
                     kind: StructureKind::Relocation,
-                    record: reader.range(entry, slots_used * 2)?,
+                    record,
                     target,
                     status,
                     detail,
                 },
             )?;
+            pointer_relocation(image, kind, record, target);
             slot += slots_used;
         }
         position += size;

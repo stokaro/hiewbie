@@ -9,7 +9,7 @@ use std::{
 
 use hiewbie::file::{FileSource, SaveError};
 use hiewbie_core::{
-    ByteSource, Editor, SearchProgress, ViewMode,
+    ByteSource, Editor, ReferenceListProgress, SearchProgress, ViewMode,
     formats::compressed::{DecodeSection, DecodedSection},
     strings::StringProgress,
 };
@@ -40,6 +40,7 @@ pub(super) enum Scan {
         mode: ViewMode,
     },
     Strings,
+    References,
     Fill,
     Transfer,
     LogicalSection,
@@ -65,6 +66,8 @@ impl Scan {
             Some(Self::Fill)
         } else if ui.editor.block_transfer_position().is_some() {
             Some(Self::Transfer)
+        } else if ui.scanning_reference_list() {
+            Some(Self::References)
         } else if ui.scan_string_list() {
             Some(Self::Strings)
         } else if ui.logical_section_decoding() {
@@ -115,6 +118,12 @@ impl Scan {
                     ui.editor.cancel_strings();
                     ui.dialog = None;
                 }
+                Self::References => {
+                    let _ = ui
+                        .editor
+                        .dispatch(hiewbie_core::Command::CloseReferenceList);
+                    ui.dialog = None;
+                }
                 Self::Fill => ui.cancel_fill(),
                 Self::Transfer => ui.cancel_transfer(),
                 Self::LogicalSection => ui.cancel_logical_section(),
@@ -146,6 +155,11 @@ impl Scan {
             Self::Strings => {
                 if let Err(error) = result {
                     ui.report_strings_error(error);
+                }
+            }
+            Self::References => {
+                if let Err(error) = result {
+                    ui.report_reference_list_error(error);
                 }
             }
             Self::Fill => match result {
@@ -206,6 +220,11 @@ impl Scan {
                         Self::Strings => (
                             ReadResult::Pending,
                             editor.step_strings(strings::STEP_BYTES)? != StringProgress::Scanning,
+                        ),
+                        Self::References => (
+                            ReadResult::Pending,
+                            editor.step_reference_list(super::references::STEP_BYTES)?
+                                != ReferenceListProgress::Scanning,
                         ),
                         Self::Fill => block_read_result(editor.check_block_fill()?),
                         Self::Transfer => block_read_result(editor.check_block_transfer()?),
@@ -270,6 +289,8 @@ impl Scan {
             (Self::Search { .. }, false) => (" Search ", "Processing..."),
             (Self::Strings, true) => (" Strings ", "Canceling string collection"),
             (Self::Strings, false) => (" Strings ", "Collecting strings"),
+            (Self::References, true) => (" References ", "Canceling references"),
+            (Self::References, false) => (" References ", "Collecting references"),
             (Self::Fill, true) => (" Block fill ", "Canceling block fill"),
             (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
             (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),

@@ -720,6 +720,48 @@ fn relocatable_symbols_use_section_bytes_when_image_mapping_differs() {
 }
 
 #[test]
+fn relocatable_thumb_definition_follows_declared_section_and_seeds_it_context() {
+    let endian = Endian::Little;
+    let mut fixture = fixture(32, endian);
+    put32(&mut fixture.bytes, 12, 1, endian);
+    put16(&mut fixture.bytes, fixture.symbols + 6, 8, endian);
+    let section_field = fixture.sections[0] + 40;
+    let section_file = u32_at(&fixture.bytes, section_field, endian) + 4;
+    put32(&mut fixture.bytes, section_field, section_file, endian);
+    let start = section_file as usize + 4;
+    // movs r0, #1; it ne; movne r1, #2
+    fixture.bytes[start..start + 6].copy_from_slice(&[0x01, 0x20, 0x18, 0xbf, 0x02, 0x21]);
+    let mut editor = Editor::new(Document::new(MemorySource::new(fixture.bytes)), false);
+    editor.refresh_symbols();
+    let symbol_index = editor
+        .symbols()
+        .unwrap()
+        .entries
+        .iter()
+        .position(|entry| entry.name == "_entry")
+        .unwrap();
+
+    assert_eq!(
+        editor.symbols().unwrap().entries[symbol_index].target,
+        SymbolTarget::ThumbFile(FileOffset::new(start as u64))
+    );
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::GotoSymbol(symbol_index)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(start as u64));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    let rows = editor.code_rows(3).unwrap();
+    assert!(!rows[0].thumb_it_unknown);
+    assert!(rows[0].instruction.text.starts_with("movs r0,"));
+    assert!(rows[2].instruction.text.starts_with("movne r1,"));
+    assert_eq!(rows[2].offset, FileOffset::new(start as u64 + 4));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+}
+
+#[test]
 fn section_zero_fill_and_resolvers_never_borrow_unrelated_mapped_bytes() {
     let mut fixture = fixture(64, Endian::Little);
     put64(
@@ -890,6 +932,170 @@ fn loader_rows_have_exact_records_with_or_without_nlist() {
         named(&classic, "Rebase").record.offset.get(),
         (f::REBASE + 4) as u64
     );
+}
+
+fn relocation_search<S: ByteSource>(
+    editor: &mut Editor<S>,
+) -> Result<crate::SearchProgress, crate::Error> {
+    for _ in 0..1024 {
+        if let Some(progress) = editor.step_search(13)?
+            && !matches!(progress, crate::SearchProgress::Pending { .. })
+        {
+            return Ok(progress);
+        }
+    }
+    panic!("Mach-O reference search did not complete");
+}
+
+#[test]
+fn macho_relocation_references_distinguish_slots_records_and_encoded_targets() {
+    use dyld_fixture as f;
+    for (bytes, slot, record, width, destination) in [
+        (
+            f::classic(),
+            f::SLOT + 24,
+            f::REBASE + 4,
+            8,
+            f::BASE + f::CODE as u64,
+        ),
+        (
+            f::modern(2),
+            f::SLOT + 8,
+            f::SLOT + 8,
+            8,
+            f::BASE + f::CODE as u64,
+        ),
+        (
+            f::modern(3),
+            f::SLOT + 4,
+            f::SLOT + 4,
+            4,
+            0x1000 + f::CODE as u64,
+        ),
+        (
+            f::modern(6),
+            f::SLOT + 8,
+            f::SLOT + 8,
+            8,
+            f::BASE + f::CODE as u64,
+        ),
+    ] {
+        let stored_slot = bytes[slot..slot + width].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(f::CODE as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::Found(FileOffset::new(slot as u64)),
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.source.offset.get(), slot as u64);
+        assert_eq!(hit.record.offset.get(), record as u64);
+        assert_eq!(hit.destination.get(), destination);
+        assert_eq!(hit.bytes(), stored_slot);
+        assert_eq!(editor.mode(), crate::ViewMode::Hex);
+        assert!(editor.symbols().is_none());
+        editor.dispatch(Command::NextReference).unwrap();
+        assert_eq!(
+            relocation_search(&mut editor).unwrap(),
+            crate::SearchProgress::NotFound
+        );
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor().get(), f::CODE as u64);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn ambiguous_and_incomplete_macho_relocations_do_not_publish_a_guessed_target() {
+    use dyld_fixture as f;
+    let mut conflicting = f::classic();
+    // Declare the previously bound SLOT address in the rebase stream too.
+    conflicting[f::REBASE + 2] = 0x80;
+    let mut unterminated = f::classic();
+    unterminated[f::REBASE + 5] = 0x11;
+    for bytes in [conflicting, unterminated, f::modern(14)] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        let target = FileOffset::new(f::CODE as u64);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert!(
+            relocation_search(&mut editor)
+                .unwrap_err()
+                .to_string()
+                .contains("Reference scan incomplete")
+        );
+        assert!(editor.reference_relocation().is_none());
+        assert_eq!(editor.cursor(), target);
+    }
+    let mut editor = Editor::new(Document::new(MemorySource::new(f::modern(9))), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(f::CODE as u64)))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::NotFound
+    );
+}
+
+#[test]
+fn macho_relocation_search_is_lazy_and_uses_absolute_offsets_in_a_sparse_fat_member() {
+    use dyld_fixture as f;
+    let offset = (1_u64 << 32) + 0x1000;
+    let member = f::modern(6);
+    let mut prefix = vec![0; 40];
+    let big = Endian::Big;
+    put32(&mut prefix, 0, 0xcafe_babf, big);
+    put32(&mut prefix, 4, 1, big);
+    put32(&mut prefix, 8, 0x0100_0007, big);
+    put32(&mut prefix, 12, 3, big);
+    put64(&mut prefix, 16, offset, big);
+    put64(&mut prefix, 24, member.len() as u64, big);
+    put32(&mut prefix, 32, 12, big);
+    let mut editor = Editor::new(
+        Document::new(Sparse {
+            prefix,
+            member,
+            member_offset: offset,
+            bytes_read: 0,
+        }),
+        false,
+    );
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Hex))
+        .unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(offset + f::CODE as u64)))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    let before = editor.document().source().bytes_read;
+    assert!(before < 512);
+    assert!(matches!(
+        editor.step_search(0).unwrap(),
+        Some(crate::SearchProgress::Pending { .. })
+    ));
+    assert_eq!(editor.document().source().bytes_read, before);
+    let slot = FileOffset::new(offset + (f::SLOT + 8) as u64);
+    assert_eq!(
+        relocation_search(&mut editor).unwrap(),
+        crate::SearchProgress::Found(slot)
+    );
+    let hit = editor.reference_relocation().unwrap();
+    assert_eq!(hit.record.offset, slot);
+    assert_eq!(hit.source.offset, slot);
+    assert!(editor.document().source().bytes_read < 8 * 1024);
 }
 
 #[test]

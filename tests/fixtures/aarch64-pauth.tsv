@@ -1,0 +1,88 @@
+# FEAT_PAuth and selected FEAT_PAuth_LR register and hint forms.
+# LLVM MC 23.1.6, -triple=aarch64-none-elf -mattr=+pauth-lr,+pauth -show-encoding.
+# Columns: family, little-endian bytes, source, expected hiewbie text.
+pauth-boundaries	C003C1DA	pacia x0, x30	pacia x0, x30
+pauth-boundaries	FE03C1DA	pacia x30, sp	pacia x30, sp
+pauth-boundaries	FE23C1DA	paciza x30	paciza x30
+pauth-boundaries	C007C1DA	pacib x0, x30	pacib x0, x30
+pauth-boundaries	FE07C1DA	pacib x30, sp	pacib x30, sp
+pauth-boundaries	FE27C1DA	pacizb x30	pacizb x30
+pauth-boundaries	C00BC1DA	pacda x0, x30	pacda x0, x30
+pauth-boundaries	FE0BC1DA	pacda x30, sp	pacda x30, sp
+pauth-boundaries	FE2BC1DA	pacdza x30	pacdza x30
+pauth-boundaries	C00FC1DA	pacdb x0, x30	pacdb x0, x30
+pauth-boundaries	FE0FC1DA	pacdb x30, sp	pacdb x30, sp
+pauth-boundaries	FE2FC1DA	pacdzb x30	pacdzb x30
+pauth-boundaries	1F2103D5	pacia1716	pacia1716
+pauth-boundaries	5F2103D5	pacib1716	pacib1716
+pauth-boundaries	3F2303D5	paciasp	paciasp
+pauth-boundaries	7F2303D5	pacibsp	pacibsp
+pauth-boundaries	1F2303D5	paciaz	paciaz
+pauth-boundaries	5F2303D5	pacibz	pacibz
+pauth-boundaries	C013C1DA	autia x0, x30	autia x0, x30
+pauth-boundaries	FE13C1DA	autia x30, sp	autia x30, sp
+pauth-boundaries	FE33C1DA	autiza x30	autiza x30
+pauth-boundaries	C017C1DA	autib x0, x30	autib x0, x30
+pauth-boundaries	FE17C1DA	autib x30, sp	autib x30, sp
+pauth-boundaries	FE37C1DA	autizb x30	autizb x30
+pauth-boundaries	C01BC1DA	autda x0, x30	autda x0, x30
+pauth-boundaries	FE1BC1DA	autda x30, sp	autda x30, sp
+pauth-boundaries	FE3BC1DA	autdza x30	autdza x30
+pauth-boundaries	C01FC1DA	autdb x0, x30	autdb x0, x30
+pauth-boundaries	FE1FC1DA	autdb x30, sp	autdb x30, sp
+pauth-boundaries	FE3FC1DA	autdzb x30	autdzb x30
+pauth-boundaries	9F2103D5	autia1716	autia1716
+pauth-boundaries	DF2103D5	autib1716	autib1716
+pauth-boundaries	BF2303D5	autiasp	autiasp
+pauth-boundaries	FF2303D5	autibsp	autibsp
+pauth-boundaries	9F2303D5	autiaz	autiaz
+pauth-boundaries	DF2303D5	autibz	autibz
+pauth-boundaries	FE43C1DA	xpaci x30	xpaci x30
+pauth-boundaries	E547C1DA	xpacd x5	xpacd x5
+pauth-boundaries	FF2003D5	xpaclri	xpaclri
+pauth-boundaries	C033DF9A	pacga x0, x30, sp	pacga x0, x30, sp
+pauth-boundaries	FF33C09A	pacga xzr, xzr, x0	pacga xzr, xzr, x0
+pauth-boundaries	DF0B1FD7	braa x30, sp	braa x30, sp
+pauth-boundaries	1E081FD7	braa x0, x30	braa x0, x30
+pauth-boundaries	DF0B1FD6	braaz x30	braaz x30
+pauth-boundaries	DF0F1FD7	brab x30, sp	brab x30, sp
+pauth-boundaries	1E0C1FD7	brab x0, x30	brab x0, x30
+pauth-boundaries	DF0F1FD6	brabz x30	brabz x30
+pauth-boundaries	DF0B3FD7	blraa x30, sp	blraa x30, sp
+pauth-boundaries	1E083FD7	blraa x0, x30	blraa x0, x30
+pauth-boundaries	DF0B3FD6	blraaz x30	blraaz x30
+pauth-boundaries	DF0F3FD7	blrab x30, sp	blrab x30, sp
+pauth-boundaries	1E0C3FD7	blrab x0, x30	blrab x0, x30
+pauth-boundaries	DF0F3FD6	blrabz x30	blrabz x30
+pauth-boundaries	FF0B5FD6	retaa	retaa
+pauth-boundaries	FF0F5FD6	retab	retab
+pauth-boundaries	FF0B9FD6	eretaa	eretaa
+pauth-boundaries	FF0F9FD6	eretab	eretab
+pauth-boundaries	FE0720F8	ldraa x30, [sp]	ldraa x30, [sp]
+pauth-boundaries	FFF73FF8	ldraa xzr, [sp, #4088]	ldraa xzr, [sp, #0xff8]
+pauth-boundaries	230C60F8	ldraa x3, [x1, #-4096]!	ldraa x3, [x1, #-0x1000]!
+pauth-boundaries	62FC3FF8	ldraa x2, [x3, #4088]!	ldraa x2, [x3, #0xff8]!
+pauth-boundaries	FE0F20F8	ldraa x30, [sp, #0]!	ldraa x30, [sp, #0x0]!
+pauth-boundaries	FE07A0F8	ldrab x30, [sp]	ldrab x30, [sp]
+pauth-boundaries	FFF7BFF8	ldrab xzr, [sp, #4088]	ldrab xzr, [sp, #0xff8]
+pauth-boundaries	230CE0F8	ldrab x3, [x1, #-4096]!	ldrab x3, [x1, #-0x1000]!
+pauth-boundaries	62FCBFF8	ldrab x2, [x3, #4088]!	ldrab x2, [x3, #0xff8]!
+pauth-boundaries	FE0FA0F8	ldrab x30, [sp, #0]!	ldrab x30, [sp, #0x0]!
+pauth-boundaries	FF2403D5	pacm	pacm
+pauth-boundaries	FEA3C1DA	paciasppc	paciasppc
+pauth-boundaries	FEA7C1DA	pacibsppc	pacibsppc
+pauth-boundaries	1E90C1DA	autiasppcr x0	autiasppcr x0
+pauth-boundaries	DE93C1DA	autiasppcr x30	autiasppcr x30
+pauth-boundaries	FE93C1DA	autiasppcr xzr	autiasppcr xzr
+pauth-boundaries	1E94C1DA	autibsppcr x0	autibsppcr x0
+pauth-boundaries	DE97C1DA	autibsppcr x30	autibsppcr x30
+pauth-boundaries	FE97C1DA	autibsppcr xzr	autibsppcr xzr
+pauth-boundaries	E80B5FD6	retaasppcr x8	retaasppcr x8
+pauth-boundaries	FE0B5FD6	retaasppcr x30	retaasppcr x30
+pauth-boundaries	E80F5FD6	retabsppcr x8	retabsppcr x8
+pauth-boundaries	FE0F5FD6	retabsppcr x30	retabsppcr x30
+# Reserved neighboring encodings checked using LLVM objdump 23.1.6 with +pauth-lr,+pauth.
+pauth-boundaries	000080F3	AUTIASPPC with reserved low field	-
+pauth-boundaries	3E00A0F3	AUTIBSPPC with reserved low field	-
+pauth-boundaries	FEFF1F55	RETAASPPC with reserved low field	-
+pauth-boundaries	1E002055	RETABSPPC with reserved low field	-

@@ -1,3 +1,4 @@
+use crate::references::{InstructionReference, ReferenceKind};
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, Formatter, FormatterOutput, FormatterTextKind,
     Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
@@ -5,7 +6,7 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, fallback, instruction,
+    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsFarSlot, X86FarBranch, fallback, instruction,
 };
 use crate::formats::VirtualAddress;
 
@@ -75,8 +76,10 @@ pub(super) fn decode(
             .set_memory_size_options(MemorySizeOptions::Never);
     }
     let mut text = TextBuffer::new();
-    let mut displayed = decoded;
-    displayed.set_code(hiew::display_code(decoded.code(), profile));
+    if profile.hiew_x86 && decoded.mnemonic() == Mnemonic::Vpclmulqdq {
+        formatter.options_mut().set_use_pseudo_ops(false);
+    }
+    let mut displayed = hiew::display_instruction(decoded, profile);
     if profile.hiew_x86 && displayed.has_lock_prefix() {
         if prefix.display_only_lock || displayed.has_xacquire_prefix() {
             displayed.set_has_xacquire_prefix(false);
@@ -101,10 +104,34 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
+    let constants = decoder.get_constant_offsets(&decoded);
     if status == DecodeStatus::Decoded {
         result.address_operand = address_operand(&decoded);
+        let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
+        let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
+        result.indirect_branch = far_indirect || near_indirect;
+        if far_indirect
+            && mode == DecodeMode::X86_16
+            && decoded.segment_prefix() == Register::CS
+            && let Some(address) = static_memory_address(&decoded)
+            && matches!(decoded.memory_size().size(), 4 | 6)
+        {
+            result.x86_cs_far_slot = Some(X86CsFarSlot {
+                offset: address.get(),
+                offset_width: decoded.memory_size().size() - 2,
+            });
+        }
+        result.x86_far_branch = match decoded.op0_kind() {
+            OpKind::FarBranch16 => Some(u32::from(decoded.far_branch16())),
+            OpKind::FarBranch32 => Some(decoded.far_branch32()),
+            _ => None,
+        }
+        .map(|offset| X86FarBranch {
+            segment: decoded.far_branch_selector(),
+            offset,
+            segment_byte: prefix.ignored + constants.immediate_offset2(),
+        });
     }
-    let constants = decoder.get_constant_offsets(&decoded);
     result.x86_displacement_bytes = constants.displacement_size();
     result.x86_immediate_bytes = constants.immediate_size();
     result
@@ -174,17 +201,48 @@ fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
     None
 }
 
+fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
+    bytes.iter().position(|&byte| {
+        let legacy_prefix = matches!(
+            byte,
+            0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67 | 0xf0 | 0xf2 | 0xf3
+        );
+        let rex_prefix = mode == DecodeMode::X86_64 && (0x40..=0x4f).contains(&byte);
+        !(legacy_prefix || rex_prefix)
+    })
+}
+
 fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
-    // These unprefixed opcodes have no long-mode meaning. Verify a complete
-    // legacy instruction before classifying a rejection. Shared opcode space
-    // such as BOUND versus EVEX remains Unknown when decoding fails.
+    // Look past legacy prefixes only. A REX byte would instead decode as an
+    // unrelated INC or DEC when checked in a legacy mode.
+    let Some(opcode) = opcode_start(bytes, DecodeMode::X86_32).map(|start| bytes[start]) else {
+        return false;
+    };
+    // These opcodes have no long-mode meaning. Shared opcode space such as
+    // BOUND/EVEX and LES or LDS/VEX stays subject to the backend's diagnostic.
     matches!(
-        bytes.first(),
-        Some(0x27 | 0x2f | 0x37 | 0x3f | 0x60 | 0x61 | 0x9a | 0xce | 0xd4 | 0xd5 | 0xea)
+        opcode,
+        0x06 | 0x07
+            | 0x0e
+            | 0x16
+            | 0x17
+            | 0x1e
+            | 0x1f
+            | 0x27
+            | 0x2f
+            | 0x37
+            | 0x3f
+            | 0x60
+            | 0x61
+            | 0x9a
+            | 0xce
+            | 0xd4
+            | 0xd5
+            | 0xea
     ) && [32, 16].into_iter().any(|bitness| {
-        !Decoder::with_ip(bitness, bytes, address.get(), DecoderOptions::NONE)
-            .decode()
-            .is_invalid()
+        let instruction =
+            Decoder::with_ip(bitness, bytes, address.get(), DecoderOptions::NONE).decode();
+        !instruction.is_invalid()
     })
 }
 
@@ -200,19 +258,27 @@ fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.near_branch_target()))
 }
 
-fn has_data_reference(instruction: &Instruction, target: u64) -> bool {
+fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<ReferenceKind> {
     instruction
         .op_kinds()
         .enumerate()
-        .any(|(index, kind)| match kind {
-            OpKind::Memory => {
-                static_memory_address(instruction) == Some(VirtualAddress::new(target))
+        .find_map(|(index, kind)| match kind {
+            OpKind::Memory if static_memory_address(instruction) == Some(target) => {
+                Some(if instruction.is_ip_rel_memory_operand() {
+                    ReferenceKind::PcRelative
+                } else {
+                    ReferenceKind::AbsoluteMemory
+                })
             }
             OpKind::Immediate16
             | OpKind::Immediate32
             | OpKind::Immediate64
-            | OpKind::Immediate32to64 => instruction.immediate(index as u32) == target,
-            _ => false,
+            | OpKind::Immediate32to64
+                if instruction.immediate(index as u32) == target.get() =>
+            {
+                Some(ReferenceKind::AddressLiteral)
+            }
+            _ => None,
         })
 }
 
@@ -226,7 +292,7 @@ pub(crate) fn scan_references(
     target: VirtualAddress,
     mapped: bool,
     bytewise: bool,
-) -> (usize, Option<usize>) {
+) -> (usize, Option<InstructionReference>) {
     let mut start = 0;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     while start < limit {
@@ -246,13 +312,24 @@ pub(crate) fn scan_references(
             } else {
                 1
             };
-        if valid
-            && prefix.rejection.is_none()
-            && !prefix.display_only_lock
-            && (near_branch(&instruction) == Some(target)
-                || (mapped && has_data_reference(&instruction, target.get())))
-        {
-            return (next, Some(start));
+        if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
+            let kind = if near_branch(&instruction) == Some(target) {
+                Some(ReferenceKind::Branch)
+            } else if mapped {
+                data_reference(&instruction, target)
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                return (
+                    next,
+                    Some(InstructionReference {
+                        start,
+                        len: instruction.len() + prefix.ignored,
+                        kind,
+                    }),
+                );
+            }
         }
         start = next;
     }

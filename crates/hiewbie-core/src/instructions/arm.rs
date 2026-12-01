@@ -4,26 +4,158 @@ use yaxpeax_arch::{Decoder, LengthedInstruction, U8Reader};
 use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
-    AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, TextBuffer,
-    fallback, fallback_with_reason, instruction,
+    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
+    InstructionProfile, TextBuffer, fallback, fallback_with_reason, instruction,
 };
-use crate::formats::VirtualAddress;
+use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
+mod a64_sme;
+mod a64_sve_indexed;
+mod a64_sve_memory;
+mod armv6_media;
+mod armv6_system;
+mod revision;
+
+fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
+    use armv7::ConditionCode::*;
+    const CONDITIONS: [armv7::ConditionCode; 16] = [
+        EQ, NE, HS, LO, MI, PL, VS, VC, HI, LS, GE, LT, GT, LE, AL, AL,
+    ];
+    CONDITIONS[usize::from(bits & 0x0f)]
+}
+
+/// ITSTATE before a Thumb instruction. Zero denotes a proven inactive block.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ThumbItState(u8);
+
+impl ThumbItState {
+    fn active(self) -> bool {
+        self.0 != 0
+    }
+
+    fn last(self) -> bool {
+        self.0 & 7 == 0
+    }
+
+    fn advance(self) -> Self {
+        if self.last() {
+            Self::default()
+        } else {
+            Self(self.0 & 0xe0 | (self.0 << 1) & 0x1f)
+        }
+    }
+
+    fn condition(self) -> armv7::ConditionCode {
+        condition_from_bits(self.0 >> 4)
+    }
+}
 
 pub(super) fn decode_arm(
     bytes: &[u8],
     address: VirtualAddress,
     mode: DecodeMode,
+    endian: Endian,
+    revision: Option<ArmRevision>,
 ) -> DecodedInstruction {
-    let mut reader = U8Reader::new(bytes);
+    decode_arm_inner(bytes, address, mode, endian, revision, None, true)
+}
+
+pub(crate) fn decode_thumb_with_it(
+    bytes: &[u8],
+    address: VirtualAddress,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+    state: &mut Option<ThumbItState>,
+) -> DecodedInstruction {
+    let decoded = decode_arm_inner(
+        bytes,
+        address,
+        DecodeMode::Thumb,
+        endian,
+        revision,
+        Some(state),
+        true,
+    );
+    if decoded.status != DecodeStatus::Decoded {
+        *state = None;
+    }
+    decoded
+}
+
+pub(crate) fn decode_reference_candidate(
+    bytes: &[u8],
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    endian: Endian,
+    thumb_it: Option<&mut Option<ThumbItState>>,
+) -> DecodedInstruction {
+    if profile.mode == DecodeMode::Aarch64 {
+        return decode_aarch64_inner(&bytes[..bytes.len().min(4)], address, false);
+    }
+    decode_arm_inner(
+        bytes,
+        address,
+        profile.mode,
+        endian,
+        profile.arm_revision,
+        thumb_it,
+        false,
+    )
+}
+
+fn decode_arm_inner(
+    bytes: &[u8],
+    address: VirtualAddress,
+    mode: DecodeMode,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+    thumb_it: Option<&mut Option<ThumbItState>>,
+    render_text: bool,
+) -> DecodedInstruction {
+    let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
+    let mut little = [0; 4];
+    let input = match endian {
+        Endian::Little => bytes,
+        Endian::Big => {
+            let normalized = &mut little[..bytes.len()];
+            normalized.copy_from_slice(bytes);
+            // A32 uses a word. Thumb stores its halfwords in instruction
+            // order even when each one has a big-endian byte order.
+            for unit in normalized.chunks_exact_mut(mode.alignment()) {
+                unit.reverse();
+            }
+            normalized
+        }
+    };
+    if let Some(revision) = revision
+        && revision::later_barrier(mode == DecodeMode::Thumb, input)
+    {
+        return revision_rejected(bytes, address, revision);
+    }
+    if mode == DecodeMode::Arm
+        && let Ok(word) = <[u8; 4]>::try_from(input)
+        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word))
+    {
+        if let Some(revision) = revision
+            && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
+        {
+            return revision_rejected(bytes, address, revision);
+        }
+        let (text, status) = match supplement {
+            Ok(text) => (text, DecodeStatus::Decoded),
+            Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
+        };
+        return instruction(bytes, address, text, status, None);
+    }
+    let mut reader = U8Reader::new(input);
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
     let decoder = armv7::InstDecoder::default()
         .with_thumb_mode(mode == DecodeMode::Thumb)
         .allow_nonconforming(false);
-    let decoded = match decoder.decode(&mut reader) {
+    let mut decoded = match decoder.decode(&mut reader) {
         Ok(value) => value,
         Err(error) => {
             let status = if error == armv7::DecodeError::ExhaustedInput {
@@ -38,36 +170,270 @@ pub(super) fn decode_arm(
     if length == 0 || length > bytes.len() {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
+    if let Some(revision) = revision
+        && !revision::qualifies(revision, &decoded, &input[..length])
+    {
+        return revision_rejected(&bytes[..length], address, revision);
+    }
+    if matches!(decoded.opcode, armv7::Opcode::TBB | armv7::Opcode::TBH)
+        && !valid_thumb_table_branch(&input[..length])
+    {
+        return instruction(
+            &bytes[..length],
+            address,
+            "invalid Thumb table branch encoding or operands".into(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
+    }
     let branch = if mode == DecodeMode::Arm {
-        arm_branch(&decoded, bytes, address)
+        arm_branch(&decoded, input, address)
     } else {
-        thumb_branch(&decoded, bytes, address)
+        thumb_branch(&decoded, input, address)
     };
-    let mut text = TextBuffer::new();
-    let _ = write!(text, "{decoded}");
-    let text = pc_relative_text(
-        text.finish(),
-        branch.map(|target| target.map(|branch| branch.address)),
-    );
-    instruction(
+    let operand = arm32_address_operand(&input[..length], address, mode);
+    let indirect = branch.is_none() && arm32_writes_pc(&decoded);
+    if let Some(state) = thumb_it
+        && let Err(reason) = apply_thumb_it(
+            state,
+            &mut decoded,
+            input[0],
+            length,
+            branch.is_some() || indirect,
+        )
+    {
+        return instruction(
+            &bytes[..length],
+            address,
+            reason.to_owned(),
+            DecodeStatus::InvalidEncoding,
+            None,
+        );
+    }
+    let text = if render_text {
+        let mut text = TextBuffer::new();
+        let _ = write!(text, "{decoded}");
+        pc_relative_text(
+            text.finish(),
+            branch.map(|target| target.map(|branch| branch.address)),
+        )
+    } else {
+        String::new()
+    };
+    let mut row = instruction(
         &bytes[..length],
         address,
         text,
         DecodeStatus::Decoded,
         branch.flatten(),
+    );
+    row.address_operand = operand;
+    row.indirect_branch = indirect;
+    row
+}
+
+fn arm32_writes_pc(decoded: &armv7::Instruction) -> bool {
+    use armv7::{Opcode::*, Operand, Reg};
+
+    match decoded.opcode {
+        BX | BXJ | BLX | TBB | TBH | RFE(..) | ERET => true,
+        POP | LDM(..) => decoded
+            .operands
+            .iter()
+            .any(|operand| matches!(operand, Operand::RegList(mask) if mask & 0x8000 != 0)),
+        LDR | AND | EOR | SUB | RSB | ADD | ADC | SBC | RSC | ORR | MOV | BIC | MVN | LSL | LSR
+        | ASR | RRX | ROR => decoded.operands[0] == Operand::Reg(Reg::from_u8(15)),
+        _ => false,
+    }
+}
+
+fn valid_thumb_table_branch(input: &[u8]) -> bool {
+    let [a, b, c, d] = input else {
+        return false;
+    };
+    let first = u16::from_le_bytes([*a, *b]);
+    let second = u16::from_le_bytes([*c, *d]);
+    // The backend leaves some fixed bits and ARMv7 register restrictions
+    // unchecked for TBB and TBH. The table base may be PC, but not SP.
+    first & 0xfff0 == 0xe8d0
+        && second & 0xffe0 == 0xf000
+        && first & 15 != 13
+        && !matches!(second & 15, 13 | 15)
+}
+
+// ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
+// the offset. A word load into PC names a slot, without resolving its value.
+fn arm32_address_operand(
+    bytes: &[u8],
+    address: VirtualAddress,
+    mode: DecodeMode,
+) -> Option<AddressOperand> {
+    let ip = u32::try_from(address.get()).ok()?;
+    let (pc, displacement, memory, load_pc) = match mode {
+        DecodeMode::Arm => {
+            let word = u32::from_le_bytes(bytes.try_into().ok()?);
+            if word >> 28 == 15 {
+                return None;
+            }
+            let pc = ip.wrapping_add(8) & !3;
+            let immediate = (word & 0xff).rotate_right(((word >> 8) & 15) * 2);
+            let pc_destination = (word >> 12) & 15 == 15;
+            match word & 0x0fff_0000 {
+                0x028f_0000 if !pc_destination => (pc, immediate, false, false),
+                0x024f_0000 if !pc_destination => (pc, immediate.wrapping_neg(), false, false),
+                0x059f_0000 => (pc, word & 0xfff, true, pc_destination),
+                0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true, pc_destination),
+                _ => return None,
+            }
+        }
+        DecodeMode::Thumb => {
+            let first = u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?);
+            let pc = ip.wrapping_add(4) & !3;
+            let immediate = u32::from(first & 0xff) * 4;
+            match (bytes.len(), first & 0xf800) {
+                (2, 0xa000) => (pc, immediate, false, false),
+                (2, 0x4800) => (pc, immediate, true, false),
+                (4, _) => {
+                    let second = u16::from_le_bytes(bytes[2..].try_into().ok()?);
+                    if first & 0xff7f == 0xf85f {
+                        let offset = u32::from(second & 0xfff);
+                        let offset = if first & 0x80 == 0 {
+                            offset.wrapping_neg()
+                        } else {
+                            offset
+                        };
+                        (pc, offset, true, second >> 12 == 15)
+                    } else {
+                        let register = (second >> 8) & 15;
+                        if second & 0x8000 != 0 || matches!(register, 13 | 15) {
+                            return None;
+                        }
+                        let offset = u32::from(
+                            (first & 0x0400) << 1 | (second & 0x7000) >> 4 | second & 0x00ff,
+                        );
+                        match first & 0xfbff {
+                            0xf20f => (pc, offset, false, false),
+                            0xf2af => (pc, offset.wrapping_neg(), false, false),
+                            _ => return None,
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    if load_pc && !ip.is_multiple_of(mode.alignment() as u32) {
+        return None;
+    }
+    let address = VirtualAddress::new(u64::from(pc.wrapping_add(displacement)));
+    Some(if load_pc {
+        AddressOperand::Indirect {
+            slot: address,
+            width: 4,
+        }
+    } else if memory {
+        AddressOperand::Memory(address)
+    } else {
+        AddressOperand::Literal(address)
+    })
+}
+
+fn revision_rejected(
+    bytes: &[u8],
+    address: VirtualAddress,
+    revision: ArmRevision,
+) -> DecodedInstruction {
+    instruction(
+        bytes,
+        address,
+        format!("encoding outside the qualified {revision} integer profile"),
+        DecodeStatus::Unsupported,
+        None,
     )
 }
 
+fn decode_a32_supplement(word: u32) -> Option<Result<String, &'static str>> {
+    let condition = (word >> 28) as u8;
+    if condition != 0xf && word & 0x0fff_ff00 == 0x0320_f000 {
+        // Named A32 hints. Other immediates can name extensions or share the
+        // hint space. Leave those to the normal decoder.
+        const HINTS: [&str; 6] = ["nop", "yield", "wfe", "wfi", "sev", "sevl"];
+        let name = HINTS.get(usize::from(word as u8))?;
+        return Some(Ok(format!("{name}{}", condition_from_bits(condition))));
+    }
+    armv6_media::decode(word).or_else(|| armv6_system::decode(word))
+}
+
+fn apply_thumb_it(
+    state: &mut Option<ThumbItState>,
+    decoded: &mut armv7::Instruction,
+    first_byte: u8,
+    length: usize,
+    branch: bool,
+) -> Result<(), &'static str> {
+    use armv7::{ConditionCode, Opcode};
+
+    let active = state.filter(|state| state.active());
+    if decoded.opcode == Opcode::IT {
+        let first = first_byte >> 4;
+        let mask = first_byte & 0x0f;
+        if active.is_some() {
+            return Err("nested Thumb IT instruction");
+        }
+        if mask == 0 || first == 0x0f || (first == 0x0e && mask.count_ones() != 1) {
+            return Err("invalid Thumb IT condition or mask");
+        }
+        *state = Some(ThumbItState(first_byte));
+        return Ok(());
+    }
+    let Some(active) = active else {
+        return Ok(());
+    };
+    if matches!(
+        decoded.opcode,
+        Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND
+    ) {
+        return Err("instruction is not permitted in a Thumb IT block");
+    }
+    if decoded.condition != ConditionCode::AL
+        || matches!(decoded.opcode, Opcode::CBZ | Opcode::CBNZ)
+    {
+        return Err("explicitly conditional instruction inside Thumb IT block");
+    }
+    if branch && !active.last() {
+        return Err("branch before the final instruction of a Thumb IT block");
+    }
+    // BKPT is unconditional even when it occupies a slot in an IT block.
+    if decoded.opcode != Opcode::BKPT {
+        decoded.condition = active.condition();
+    }
+    if length == 2 && !matches!(decoded.opcode, Opcode::CMP | Opcode::CMN | Opcode::TST) {
+        decoded.s = false;
+    }
+    *state = Some(active.advance());
+    Ok(())
+}
+
 pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedInstruction {
+    decode_aarch64_inner(bytes, address, true)
+}
+
+fn decode_aarch64_inner(
+    bytes: &[u8],
+    address: VirtualAddress,
+    render_text: bool,
+) -> DecodedInstruction {
     let mode = DecodeMode::Aarch64;
     let Ok(encoding) = bytes.try_into() else {
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
-    if let Some(text) = a64_extensions::decode(u32::from_le_bytes(encoding)) {
+    let word = u32::from_le_bytes(encoding);
+    if render_text && let Some(text) = a64_extensions::decode(word) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     let mut reader = U8Reader::new(bytes);
-    let decoded = match a64::InstDecoder::default().decode(&mut reader) {
+    let mut decoded = match a64::InstDecoder::default().decode(&mut reader) {
         Ok(value) => value,
         Err(a64::DecodeError::ExhaustedInput) => {
             return fallback(bytes, address, mode, DecodeStatus::Truncated);
@@ -84,6 +450,34 @@ pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedIn
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 
+    let signing_address = match decoded.opcode {
+        a64::Opcode::AUTIASPPC
+        | a64::Opcode::AUTIBSPPC
+        | a64::Opcode::RETAASPPC
+        | a64::Opcode::RETABSPPC => {
+            if word & 31 != 31 {
+                return fallback_with_reason(
+                    bytes,
+                    address,
+                    mode,
+                    DecodeStatus::Unknown,
+                    "reserved PAuth_LR operand field",
+                );
+            }
+            // yaxpeax 0.5.0 complements this field. The ISA subtracts the
+            // unsigned scaled displacement directly from the instruction PC.
+            let displacement = -i64::from(((word >> 5) & 0xffff) << 2);
+            decoded.operands[0] = a64::Operand::PCOffset(displacement);
+            true
+        }
+        a64::Opcode::AUTIASPPCR | a64::Opcode::AUTIBSPPCR => {
+            // Rn names an X register, with XZR for encoding 31.
+            decoded.operands[0] =
+                a64::Operand::Register(a64::SizeCode::X, ((word >> 5) & 31) as u16);
+            false
+        }
+        _ => false,
+    };
     let direct = matches!(
         decoded.opcode,
         a64::Opcode::B
@@ -100,7 +494,7 @@ pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedIn
         decoded.opcode,
         a64::Opcode::LDR | a64::Opcode::LDRSW | a64::Opcode::PRFM
     );
-    let target = if direct || literal || memory {
+    let target = if direct || literal || memory || signing_address {
         decoded.operands.iter().find_map(|operand| {
             let a64::Operand::PCOffset(displacement) = operand else {
                 return None;
@@ -118,15 +512,14 @@ pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedIn
     } else {
         None
     };
-    let mut text = TextBuffer::new();
-    let _ = write!(text, "{decoded}");
-    let mut row = instruction(
-        &bytes[..4],
-        address,
-        pc_relative_text(text.finish(), target),
-        DecodeStatus::Decoded,
-        None,
-    );
+    let text = if render_text {
+        let mut text = TextBuffer::new();
+        let _ = write!(text, "{decoded}");
+        pc_relative_text(text.finish(), target)
+    } else {
+        String::new()
+    };
+    let mut row = instruction(&bytes[..4], address, text, DecodeStatus::Decoded, None);
     if let Some(address) = target.flatten() {
         if direct {
             row.direct_branch = Some(BranchTarget { address, mode });
@@ -136,6 +529,29 @@ pub(super) fn decode_aarch64(bytes: &[u8], address: VirtualAddress) -> DecodedIn
             row.address_operand = Some(AddressOperand::Memory(address));
         }
     }
+    row.indirect_branch = matches!(
+        decoded.opcode,
+        a64::Opcode::BR
+            | a64::Opcode::BLR
+            | a64::Opcode::RET
+            | a64::Opcode::BRAA
+            | a64::Opcode::BRAAZ
+            | a64::Opcode::BRAB
+            | a64::Opcode::BRABZ
+            | a64::Opcode::BLRAA
+            | a64::Opcode::BLRAAZ
+            | a64::Opcode::BLRAB
+            | a64::Opcode::BLRABZ
+            | a64::Opcode::RETAA
+            | a64::Opcode::RETAB
+            | a64::Opcode::RETAASPPC
+            | a64::Opcode::RETABSPPC
+            | a64::Opcode::RETAASPPCR
+            | a64::Opcode::RETABSPPCR
+            | a64::Opcode::ERET
+            | a64::Opcode::ERETAA
+            | a64::Opcode::ERETAB
+    );
     row
 }
 

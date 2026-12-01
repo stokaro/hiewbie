@@ -322,7 +322,10 @@ spans, and has independent cumulative read, entry, name and retained-text limits
 Its cache keys are document generation and selected image; decoder overrides do
 not reparse format tables. Failure retains raw bytes and usable header mappings.
 The model distinguishes virtual definitions, section-relative file targets,
-import pointer slots, unresolved names and exact source records. Frontends use
+import pointer slots, unresolved names and exact source records. Relocatable
+ARM and Thumb function targets carry an instruction mode and a checked file
+offset. Following one can change automatic Decode mode without applying a
+relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
@@ -342,23 +345,57 @@ or a complete generic structure editor.
 
 DOS MZ keeps the initial CS:IP and SS:SP as typed segment:offset pairs. Its
 region maps only stored load-module bytes, with DOS linear addresses relative
-to the load module. Code resolves near branches using the declared initial CS
-within that segment and filters out targets without backing. Runtime segment
-registers, synthesized memory, and DOS relocation application are outside the
-mapping. A recognized PE remains the primary internal format for PE files.
+to the load module. Code uses the declared initial CS for near branches until a
+checked far jump or call establishes another CS. The immediate segment word
+must have exactly one DOS relocation in a complete table, and the rest of the
+instruction must be unaffected by relocations. The resulting target must map
+back to a stored byte. For an absolute CS-relative indirect branch, the
+instruction bytes must be free of relocations. The load module must back the
+entire pointer within the current segment, and its selector must have exactly
+one relocation. The fully backed slot can be opened in Hex independently
+of its resolved code target. Return restores the origin's segment and viewport.
+Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
+and applying relocations to the document are outside the mapping. A recognized
+PE remains the primary internal format for PE files.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
+For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
+slot as an indirect operand. Analysis checks the whole word and reads it in
+image data order or the raw profile's byte order. It resolves the state bit
+and checks the complete minimum destination instruction span and any
+automatic ARM mapping-symbol boundary. This works for explicitly interpreted
+raw files and static ARM ELF32 executables. A loader-dependent value remains
+unresolved while the checked slot stays available for inspection.
+The ARM/Thumb decoder classifies PC writes through register operations,
+multiple loads, table branches, and exception returns as control flow. The
+same classification limits those instructions to the final Thumb IT slot
+and leaves runtime destinations unresolved.
+[Arm interworking instructions](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/branch-and-call-sequences-explained)
 
-The x86 reference scan runs on demand against the same logical bytes, selected
+The instruction reference scan runs on demand against the same logical bytes, selected
 image, and decoder profile. It checks one contiguous address span per step and
 reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
-The continuation stores the next instruction start or byte, along with the
-generation and interpretation. It does not allocate a file-wide index or
-format every instruction. Terminal adapters use the same progress and
-cancellation path as byte searches.
+The continuation stores separate positions for the next instruction and data
+candidate, along with the generation and interpretation. A relocation or
+pointer may start inside a matching instruction. Its distinct offset remains
+pending when the instruction hit is returned. The scan inspects operand metadata without
+building a file-wide index or formatting each decoded instruction. For ARM ELF,
+automatic interpretation also ends each read at a mapping-symbol boundary.
+The aligned Thumb continuation retains known IT state within its contiguous
+span. Terminal adapters use the same progress and cancellation path as byte
+searches. Reference queries reuse typed relocation extents from header
+inspection. The first active scan step prepares Mach-O dyld and ELF
+PT_DYNAMIC pointer sources within the loader metadata budgets. This work
+excludes export tries and symbol inventories and is reused for the current
+image revision. ELF binding and resolver slots suppress overlapping
+preferred-address candidates. The scan checks candidates in each read using
+a separate continuation for instruction starts. A full-width field or explicit ELF
+addend identifies the preferred VA without applying the relocation. A hit
+retains the source bytes and the record's physical extent. Ambiguous or
+incomplete metadata is reported when the scan exhausts its available scope.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
 The editor shares the resulting instruction boundaries between Decode rows,
@@ -416,7 +453,12 @@ document generation.
 Reference search and instruction editing use the editor's context checks
 for catalog rows, function keys, and dispatch. The availability check uses
 cached analysis. Dispatch refreshes metadata and validates file reads when
-it starts a scan or opens an instruction.
+it starts a scan or opens an instruction. The results list uses the same
+incremental reference scanner as F6. Each page retains at most 64 typed hits,
+one lookahead hit, and 32 previous-page checkpoints. The query captures the
+document generation, address domain, profile, and scan range. Frontends
+advance it in background steps. Headless replay advances it within its
+shared 256-step background-work budget and returns the visible page.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection

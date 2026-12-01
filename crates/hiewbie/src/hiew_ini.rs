@@ -31,6 +31,7 @@ impl Default for Settings {
 pub(crate) struct CodeColors {
     pub(crate) number: u8,
     pub(crate) memory: u8,
+    pub(crate) name: u8,
 }
 
 impl Default for CodeColors {
@@ -38,6 +39,7 @@ impl Default for CodeColors {
         Self {
             number: 0x1a,
             memory: 0x1d,
+            name: 0x1e,
         }
     }
 }
@@ -98,6 +100,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut mouse = None;
     let mut number = None;
     let mut memory = None;
+    let mut code_name = None;
     let mut restore_mtime_on_exit = None;
     for line in lines {
         let entry = line.split(';').next().unwrap_or_default().trim();
@@ -128,6 +131,8 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             parse_color(&mut number, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeMemory") {
             parse_color(&mut memory, value)?;
+        } else if name.eq_ignore_ascii_case("ColorCodeName") {
+            parse_color(&mut code_name, value)?;
         }
     }
     let defaults = CodeColors::default();
@@ -137,6 +142,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
         code_colors: CodeColors {
             number: number.unwrap_or(defaults.number),
             memory: memory.unwrap_or(defaults.memory),
+            name: code_name.unwrap_or(defaults.name),
         },
         restore_mtime_on_exit: restore_mtime_on_exit
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),

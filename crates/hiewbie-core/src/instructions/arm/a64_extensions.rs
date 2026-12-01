@@ -85,10 +85,93 @@ pub(super) fn decode(word: u32) -> Option<String> {
             ELEMENTS[size + 1]
         ));
     }
-    transfer(word, destination, first)
+    predicated_binary(word, destination, first, element)
+        .or_else(|| predicated_multiply_add(word, destination, first, second, element))
+        .or_else(|| super::a64_sve_indexed::decode(word))
+        .or_else(|| super::a64_sve_memory::decode(word))
+        .or_else(|| super::a64_sme::decode(word))
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];
+
+fn predicated_binary(word: u32, destination: u32, source: u32, element: char) -> Option<String> {
+    let opcode = word & 0xff3f_e000;
+    if (matches!(opcode, 0x0414_0000..=0x0417_0000) && matches!(element, 'b' | 'h'))
+        || (opcode >> 24 == 0x65 && element == 'b')
+    {
+        return None;
+    }
+    let mnemonic = match opcode {
+        0x0400_0000 => "add",
+        0x0401_0000 => "sub",
+        0x0403_0000 => "subr",
+        0x0408_0000 => "smax",
+        0x0409_0000 => "umax",
+        0x040a_0000 => "smin",
+        0x040b_0000 => "umin",
+        0x040c_0000 => "sabd",
+        0x040d_0000 => "uabd",
+        0x0410_0000 => "mul",
+        0x0412_0000 => "smulh",
+        0x0413_0000 => "umulh",
+        0x0414_0000 => "sdiv",
+        0x0415_0000 => "udiv",
+        0x0416_0000 => "sdivr",
+        0x0417_0000 => "udivr",
+        0x0418_0000 => "orr",
+        0x0419_0000 => "eor",
+        0x041a_0000 => "and",
+        0x041b_0000 => "bic",
+        0x6500_8000 => "fadd",
+        0x6501_8000 => "fsub",
+        0x6502_8000 => "fmul",
+        0x6503_8000 => "fsubr",
+        0x6504_8000 => "fmaxnm",
+        0x6505_8000 => "fminnm",
+        0x6506_8000 => "fmax",
+        0x6507_8000 => "fmin",
+        0x6508_8000 => "fabd",
+        0x6509_8000 => "fscale",
+        0x650a_8000 => "fmulx",
+        0x650c_8000 => "fdivr",
+        0x650d_8000 => "fdiv",
+        _ => return None,
+    };
+    let predicate = (word >> 10) & 7;
+    // The destination is also the first source for these merging forms.
+    Some(format!(
+        "{mnemonic} z{destination}.{element}, p{predicate}/m, z{destination}.{element}, z{source}.{element}"
+    ))
+}
+
+fn predicated_multiply_add(
+    word: u32,
+    destination: u32,
+    first: u32,
+    second: u32,
+    element: char,
+) -> Option<String> {
+    let (mnemonic, left, right) = match word & 0xff20_e000 {
+        0x0400_4000 => ("mla", first, second),
+        0x0400_6000 => ("mls", first, second),
+        0x0400_c000 => ("mad", second, first),
+        0x0400_e000 => ("msb", second, first),
+        _ if element == 'b' => return None,
+        0x6520_0000 => ("fmla", first, second),
+        0x6520_2000 => ("fmls", first, second),
+        0x6520_4000 => ("fnmla", first, second),
+        0x6520_6000 => ("fnmls", first, second),
+        0x6520_8000 => ("fmad", first, second),
+        0x6520_a000 => ("fmsb", first, second),
+        0x6520_c000 => ("fnmad", first, second),
+        0x6520_e000 => ("fnmsb", first, second),
+        _ => return None,
+    };
+    let predicate = (word >> 10) & 7;
+    Some(format!(
+        "{mnemonic} z{destination}.{element}, p{predicate}/m, z{left}.{element}, z{right}.{element}"
+    ))
+}
 
 fn scalar(width: char, register: u32) -> String {
     if register == 31 {
@@ -96,34 +179,4 @@ fn scalar(width: char, register: u32) -> String {
     } else {
         format!("{width}{register}")
     }
-}
-
-fn transfer(word: u32, vector: u32, base: u32) -> Option<String> {
-    let (mnemonic, element, zeroing) = match word & 0xfff0_e000 {
-        0xa400_a000 => ("ld1b", 'b', "/z"),
-        0xa4a0_a000 => ("ld1h", 'h', "/z"),
-        0xa540_a000 => ("ld1w", 's', "/z"),
-        0xa5e0_a000 => ("ld1d", 'd', "/z"),
-        0xe400_e000 => ("st1b", 'b', ""),
-        0xe4a0_e000 => ("st1h", 'h', ""),
-        0xe540_e000 => ("st1w", 's', ""),
-        0xe5e0_e000 => ("st1d", 'd', ""),
-        _ => return None,
-    };
-    let base = if base == 31 {
-        "sp".into()
-    } else {
-        scalar('x', base)
-    };
-    let predicate = (word >> 10) & 7;
-    let displacement = ((word >> 16) & 15) as i32;
-    let displacement = (displacement ^ 8) - 8;
-    let address = if displacement == 0 {
-        base
-    } else {
-        format!("{base}, #{displacement}, mul vl")
-    };
-    Some(format!(
-        "{mnemonic} {{ z{vector}.{element} }}, p{predicate}{zeroing}, [{address}]"
-    ))
 }

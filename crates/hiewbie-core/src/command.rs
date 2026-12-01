@@ -14,9 +14,13 @@ use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef,
     VirtualAddress,
 };
-use crate::instructions::{AddressOperand, DecodeMode};
+use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationPosition};
-use crate::references::{ReferenceScan, ReferenceSearch};
+use crate::reference_list::{ReferenceList, ReferenceListProgress};
+use crate::references::{
+    ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
+    ReferenceSearch,
+};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
@@ -173,6 +177,7 @@ pub enum Command {
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
+    SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
     SetRawBase(VirtualAddress),
     OpenDisplayBase,
@@ -180,8 +185,16 @@ pub enum Command {
     ToggleFileOffsets,
     SetRaw(bool),
     FollowBranch(usize),
+    OpenBranchSlot(usize),
     ReturnBranch,
     ReturnNavigation,
+    OpenReferenceList {
+        scope: Option<ReferenceScope>,
+        raw_pointers: Option<bool>,
+    },
+    ChangeReferencePage(bool),
+    FollowReferenceHit(usize),
+    CloseReferenceList,
     FindReferences,
     NextReference,
     ToggleReferenceAlignment,
@@ -256,6 +269,7 @@ pub enum Effect {
         target: IntegerTarget,
         value: u64,
     },
+    OpenReferenceList,
     OpenStrings,
     OpenExtensions,
     OpenDisplayBase,
@@ -275,6 +289,7 @@ pub struct Editor<S: ByteSource> {
     search: SearchSession,
     strings: Option<(StringScope, StringScan)>,
     references: ReferenceSearch,
+    reference_list: Option<ReferenceList>,
     block: Option<BlockMark>,
     block_fill: Option<BlockFill>,
     block_transfer: Option<PendingTransfer>,
@@ -299,6 +314,7 @@ impl<S: ByteSource> Editor<S> {
             search: SearchSession::default(),
             strings: None,
             references: ReferenceSearch::default(),
+            reference_list: None,
             block: None,
             block_fill: None,
             block_transfer: None,
@@ -378,7 +394,11 @@ impl<S: ByteSource> Editor<S> {
 
     /// Inspect the current logical generation; parser failures preserve raw access.
     pub fn refresh_analysis(&mut self) {
-        self.analysis.refresh(&mut self.document);
+        if self.mode == ViewMode::Code {
+            self.analysis.refresh_code(&mut self.document);
+        } else {
+            self.analysis.refresh(&mut self.document);
+        }
     }
 
     pub fn start_compressed_section(
@@ -410,7 +430,7 @@ impl<S: ByteSource> Editor<S> {
         job.step(&mut self.document)
     }
 
-    /// Read bounded symbol tables only when requested, independently of Code.
+    /// Read bounded symbol tables explicitly for symbol navigation.
     pub fn refresh_symbols(&mut self) {
         self.analysis.refresh_symbols(&mut self.document);
     }
@@ -453,10 +473,17 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.interpretation.mode
     }
 
+    /// Explicit ARM revision profile, kept across ARM/Thumb state exchanges.
+    #[must_use]
+    pub const fn arm_revision_override(&self) -> Option<ArmRevision> {
+        self.analysis.interpretation.arm_revision
+    }
+
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
-        self.analysis.context_at(self.document.generation())
+        self.analysis
+            .context_at(self.document.generation(), self.cursor)
     }
 
     /// Reason an interactive control is unavailable in the current editor state.
@@ -673,7 +700,9 @@ impl<S: ByteSource> Editor<S> {
         {
             let address = match entry.target {
                 SymbolTarget::Virtual(address) | SymbolTarget::ImportSlot(address) => address,
-                SymbolTarget::File(offset) => {
+                SymbolTarget::File(offset)
+                | SymbolTarget::ArmFile(offset)
+                | SymbolTarget::ThumbFile(offset) => {
                     let (address, true) = self.analysis.address_at(offset).ok()? else {
                         continue;
                     };
@@ -984,6 +1013,21 @@ impl<S: ByteSource> Editor<S> {
         self.references.pending.is_some() || self.references.ready.is_some()
     }
 
+    /// The last published relocation-backed reference in the current revision.
+    #[must_use]
+    pub fn reference_relocation(&self) -> Option<ReferenceRelocation> {
+        self.reference_hit().and_then(ReferenceHit::relocation)
+    }
+
+    /// The last published reference hit for the current interpretation.
+    #[must_use]
+    pub fn reference_hit(&self) -> Option<ReferenceHit> {
+        self.references
+            .resume
+            .filter(|scan| scan.is_current(&self.analysis, self.document.generation()))
+            .and_then(|scan| scan.hit)
+    }
+
     /// Scan position for the progress title, including the last completed scan.
     pub fn reference_scan_position(&self) -> Option<FileOffset> {
         self.references
@@ -1015,6 +1059,11 @@ impl<S: ByteSource> Editor<S> {
                 return Err(analysis_error(
                     "document or decode profile changed during reference search",
                 ));
+            }
+            if budget != 0 {
+                self.analysis
+                    .load_reference_relocations(&mut self.document)
+                    .inspect_err(|_| self.references.cancel())?;
             }
             let progress = scan
                 .step(&self.analysis, &mut self.document, budget)
@@ -1049,13 +1098,23 @@ impl<S: ByteSource> Editor<S> {
             }
             self.references.resume = Some(scan);
             if let SearchProgress::Found(offset) = progress {
-                self.set_mode(ViewMode::Code);
                 self.analysis.walk.clear();
-                self.cursor = offset;
-                if let Some(origin) = origin {
-                    self.remember_navigation(origin);
+                if scan.hit.and_then(ReferenceHit::relocation).is_some() {
+                    let position = self.navigation_position();
+                    self.set_mode(ViewMode::Hex);
+                    self.cursor = offset;
+                    self.remember_navigation(position);
+                } else {
+                    self.set_mode(ViewMode::Code);
+                    self.cursor = offset;
+                    if let Some(origin) = origin.filter(|origin| origin.hex_reference) {
+                        self.remember_navigation(origin);
+                    }
+                    self.remember_code_location(LocationKind::ReferenceHit);
+                    if let Some(origin) = origin.filter(|origin| !origin.hex_reference) {
+                        self.remember_navigation(origin);
+                    }
                 }
-                self.remember_code_location(LocationKind::ReferenceHit);
             }
             return Ok(Some(progress));
         }
@@ -1097,6 +1156,110 @@ impl<S: ByteSource> Editor<S> {
             }
         }
         progress
+    }
+
+    fn start_reference_list(
+        &mut self,
+        scope: ReferenceScope,
+        raw_pointers: bool,
+    ) -> Result<(), Error> {
+        self.check_reference_view(false, None)?;
+        self.analysis.refresh_code(&mut self.document);
+        let mut scan = self.prepare_reference_scan(false, None)?;
+        match scope {
+            ReferenceScope::Image => {}
+            ReferenceScope::Selection => {
+                let range = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .map(|block| block.range)
+                    .ok_or(Error::Block("Complete the marked block first"))?;
+                scan.restrict(range)?;
+            }
+            ReferenceScope::Region => {
+                let range = self
+                    .executable()
+                    .and_then(|image| {
+                        image.regions.iter().find_map(|region| {
+                            let range = FileRange {
+                                offset: region.file.offset,
+                                len: region.file.len.min(region.memory_size),
+                            };
+                            range.contains(self.cursor).then_some(range)
+                        })
+                    })
+                    .ok_or(Error::Unavailable(
+                        "The current location has no file-backed region",
+                    ))?;
+                scan.restrict(range)?;
+            }
+        }
+        let domain = if self.executable().is_some() {
+            ReferenceDomain::Preferred
+        } else {
+            ReferenceDomain::Raw
+        };
+        if raw_pointers && domain != ReferenceDomain::Raw {
+            return Err(Error::Unavailable(
+                "Raw pointer candidates require a raw file interpretation",
+            ));
+        }
+        scan.raw_pointers = raw_pointers;
+        let query = scan.query(scope, domain);
+        let revision = self.document.revision()?;
+        self.cancel_search();
+        self.reference_list = Some(ReferenceList::new(query, scan, revision));
+        Ok(())
+    }
+
+    /// The current page, if the document and interpretation still match it.
+    pub fn reference_list(&self) -> Option<&ReferenceList> {
+        self.reference_list.as_ref().filter(|list| {
+            list.query().bytewise == self.references.bytewise
+                && list.is_current(&self.analysis, &self.document)
+        })
+    }
+
+    /// Advance one bounded read without moving the editor cursor.
+    pub fn step_reference_list(&mut self, budget: usize) -> Result<ReferenceListProgress, Error> {
+        if self.reference_list().is_none() {
+            return Err(Error::Unavailable(
+                "The reference list is unavailable or stale",
+            ));
+        }
+        if budget != 0
+            && self
+                .reference_list()
+                .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
+        {
+            self.analysis
+                .load_reference_relocations(&mut self.document)?;
+        }
+        let list = self.reference_list.as_mut().ok_or(Error::Unavailable(
+            "The reference list is unavailable or stale",
+        ))?;
+        list.step(&self.analysis, &mut self.document, budget)
+    }
+
+    fn follow_reference_hit(&mut self, index: usize) -> Result<Effect, Error> {
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        let hit = self
+            .reference_list()
+            .and_then(|list| list.hits().get(index))
+            .copied()
+            .ok_or(Error::Unavailable("The reference is unavailable or stale"))?;
+        let origin = self.navigation_position();
+        self.analysis.walk.clear();
+        self.set_mode(if hit.kind.is_data() {
+            ViewMode::Hex
+        } else {
+            ViewMode::Code
+        });
+        self.cursor = hit.source.offset;
+        self.remember_navigation_origin(origin);
+        Ok(Effect::PositionViewport(self.cursor))
     }
 
     /// Start a read-only collection over the current logical generation. A block
@@ -1623,7 +1786,17 @@ impl<S: ByteSource> Editor<S> {
                 self.refresh_analysis();
                 let offset = self.analysis.entry_offset(self.document.len())?;
                 self.analysis.symbol_mode = None;
-                self.analysis.walk.clear();
+                if self
+                    .analysis
+                    .interpretation
+                    .dos_code_segment
+                    .take()
+                    .is_some()
+                {
+                    self.analysis.reset_code_window();
+                } else {
+                    self.analysis.walk.clear();
+                }
                 self.cursor = offset;
             }
             Command::GotoRegion(index) => {
@@ -1737,25 +1910,38 @@ impl<S: ByteSource> Editor<S> {
                 if offset.get() >= self.document.len() {
                     return Err(analysis_error("symbol position is outside the document"));
                 }
-                self.analysis.symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
-                    match target {
-                        SymbolTarget::Arm(_) => Some(DecodeMode::Arm),
-                        SymbolTarget::Thumb(_) => Some(DecodeMode::Thumb),
-                        _ => None,
-                    }
+                let symbol_mode = if matches!(command, Command::GotoSymbol(_)) {
+                    target.instruction_mode()
                 } else {
                     None
                 };
-                self.analysis.walk.clear();
+                if self.analysis.symbol_mode != symbol_mode {
+                    self.analysis.symbol_mode = symbol_mode;
+                    self.analysis.reset_code_window();
+                } else {
+                    self.analysis.walk.clear();
+                }
+                if symbol_mode == Some(DecodeMode::Thumb) {
+                    self.analysis.anchor_thumb_symbol(offset);
+                }
                 self.cursor = offset;
             }
             Command::SetDecodeMode(mode) => {
                 self.analysis.interpretation.mode = mode;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
             }
+            Command::SetArmRevision(revision) => {
+                if self.analysis.interpretation.arm_revision != revision {
+                    self.analysis.interpretation.arm_revision = revision;
+                    self.analysis.reset_code_window();
+                    self.clear_navigation_history();
+                }
+            }
             Command::SetEndian(endian) => {
                 self.analysis.interpretation.endian = endian;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.reset_code_window();
             }
             Command::OpenDisplayBase | Command::SetDisplayBase(_)
@@ -1782,24 +1968,54 @@ impl<S: ByteSource> Editor<S> {
             Command::SetRawBase(base) => {
                 self.analysis.interpretation.base = Some(base);
                 self.analysis.interpretation.raw = true;
+                self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.invalidate();
             }
             Command::SetRaw(raw) => {
                 self.analysis.interpretation.raw = raw;
+                self.analysis.interpretation.dos_code_segment = None;
                 if !raw {
                     self.analysis.interpretation.base = None;
                 }
                 self.analysis.invalidate();
             }
             Command::FollowBranch(number) => return self.follow_branch(number),
+            Command::OpenBranchSlot(number) => return self.open_branch_slot(number),
             Command::ReturnBranch => return self.return_code(),
             Command::ReturnNavigation => return self.return_navigation(),
+            Command::OpenReferenceList {
+                scope,
+                raw_pointers,
+            } => {
+                self.start_reference_list(
+                    scope.unwrap_or_default(),
+                    raw_pointers.unwrap_or_default(),
+                )?;
+                return Ok(Effect::OpenReferenceList);
+            }
+            Command::ChangeReferencePage(backward) => {
+                if self.reference_list().is_none() {
+                    return Err(Error::Unavailable(
+                        "The reference list is unavailable or stale",
+                    ));
+                }
+                if !self
+                    .reference_list
+                    .as_mut()
+                    .is_some_and(|list| list.change_page(backward))
+                {
+                    return Err(Error::Unavailable("No reference page in that direction"));
+                }
+            }
+            Command::FollowReferenceHit(index) => return self.follow_reference_hit(index),
+            Command::CloseReferenceList => self.reference_list = None,
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment
                 if !self.is_editing() && self.mode == ViewMode::Code =>
             {
                 self.references.bytewise = !self.references.bytewise;
+                self.reference_list = None;
                 self.references.cancel();
                 self.references.resume = None;
             }
@@ -2001,7 +2217,7 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|location| matches!(location.kind, LocationKind::DataOperand { .. }))
     }
 
-    fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
+    fn numbered_branch_row(&mut self, number: usize) -> Result<(CodeRow, FileOffset), Error> {
         if self.analysis.jump_table.label(number).is_none() {
             return Err(analysis_error(
                 "branch label is outside the configured JumpTable",
@@ -2018,51 +2234,124 @@ impl<S: ByteSource> Editor<S> {
         };
         let row = rows
             .iter()
-            .find(|row| row.branch_number == Some(number))
-            .ok_or_else(|| Error::Analysis("no such destination in this code window".into()))?;
-        let (offset, target_mode) = if let Some(branch) = row.instruction.direct_branch {
+            .position(|row| row.branch_number == Some(number))
+            .ok_or_else(|| {
+                let selected = rows.iter().find(|row| {
+                    self.cursor
+                        .get()
+                        .checked_sub(row.offset.get())
+                        .is_some_and(|byte| byte < row.instruction.length as u64)
+                });
+                let problem = selected.and_then(|row| row.branch_problem);
+                analysis_error(problem.unwrap_or("no such destination in this code window"))
+            })?;
+        let top = window.map_or(self.cursor, |window| window.start);
+        let row = rows.into_iter().nth(row).expect("checked branch row");
+        Ok((row, top))
+    }
+
+    fn open_branch_slot(&mut self, number: usize) -> Result<Effect, Error> {
+        let (row, top) = self.numbered_branch_row(number)?;
+        let Some(AddressOperand::Indirect { slot, width }) = row.operand else {
+            return Err(analysis_error(
+                "the selected branch has no checked pointer slot",
+            ));
+        };
+        let offset = self
+            .analysis
+            .indirect_pointer_span(slot, width, self.document.len())?;
+        Ok(self.open_code_operand(offset, top))
+    }
+
+    fn open_code_operand(&mut self, offset: FileOffset, top: FileOffset) -> Effect {
+        self.remember_code_location(LocationKind::DataOperand { top });
+        self.analysis.reset_code_window();
+        self.set_mode(ViewMode::Hex);
+        self.cursor = offset;
+        Effect::PositionViewport(offset)
+    }
+
+    fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
+        let (row, top) = self.numbered_branch_row(number)?;
+        let (offset, target_mode) = if let Some(branch) = row.branch_target() {
             let offset = self
                 .analysis
                 .branch_offset(branch.address, self.document.len())?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
-            && !self.analysis.has_macho_loader_pointers()
+            && let Some(mode) = row.mode
+            && !(mode.is_x86() && self.analysis.has_macho_loader_pointers())
         {
-            let (_, offset) =
+            if let Some(problem) = row.branch_problem {
+                return Err(analysis_error(problem));
+            }
+            let (target, offset) =
                 self.analysis
-                    .indirect_destination(&mut self.document, slot, width)?;
-            (offset, self.decode_context().mode)
+                    .indirect_destination(&mut self.document, slot, width, mode)?;
+            (offset, Some(target.mode))
         } else if let Some(operand) = row.operand {
             let offset = self
                 .analysis
                 .operand_offset(operand.address(), self.document.len())?;
-            self.remember_code_location(LocationKind::DataOperand {
-                top: window.map_or(self.cursor, |window| window.start),
-            });
-            self.analysis.reset_code_window();
-            self.set_mode(ViewMode::Hex);
-            self.cursor = offset;
-            return Ok(Effect::PositionViewport(offset));
+            return Ok(self.open_code_operand(offset, top));
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };
-        self.remember_code_location(LocationKind::Branch);
-        if let Some(target_mode) = target_mode
-            && self.decode_context().mode != Some(target_mode)
+        let origin_mode = self.decode_context().mode;
+        let exchanged_mode = target_mode.filter(|mode| Some(*mode) != origin_mode);
+        let interworking = row
+            .mode
+            .zip(target_mode)
+            .is_some_and(|(source, target)| source != target);
+        let changes_context =
+            row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
+        let arm_literal = matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb))
+            && matches!(row.operand, Some(AddressOperand::Indirect { .. }));
+        let position_viewport = changes_context || arm_literal;
+        let kind = if position_viewport {
+            LocationKind::DecodeContextBranch(self.navigation_position().viewport)
+        } else {
+            LocationKind::Branch
+        };
+        self.remember_code_location(kind);
+        if let Some(target) = row.dos_far_target {
+            self.analysis.interpretation.dos_code_segment =
+                Some((target.segment, self.document.generation()));
+            self.analysis.reset_code_window();
+        }
+        if let Some(target_mode) = exchanged_mode {
+            if self.analysis.interpretation.mode.is_some() {
+                self.analysis.interpretation.mode = Some(target_mode);
+                self.analysis.symbol_mode = None;
+            } else {
+                self.analysis.symbol_mode = Some(target_mode);
+            }
+            self.analysis.reset_code_window();
+        }
+        if (interworking || arm_literal)
+            && target_mode == Some(DecodeMode::Thumb)
+            && let Some(branch) = row.branch_target()
         {
-            self.analysis.interpretation.mode = Some(target_mode);
-            self.analysis.symbol_mode = None;
+            self.analysis
+                .remember_thumb_it(offset, branch.address, Default::default());
         }
         self.analysis.walk.clear();
         self.cursor = offset;
-        Ok(Effect::None)
+        Ok(if position_viewport {
+            Effect::PositionViewport(offset)
+        } else {
+            Effect::None
+        })
     }
 
     fn check_reference_view(&self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         if self.is_editing() {
             return Err(Error::Unavailable("Finish the edit transaction first"));
         }
-        if resume && self.mode != ViewMode::Code {
+        if resume
+            && self.mode != ViewMode::Code
+            && !(self.mode == ViewMode::Hex && self.reference_relocation().is_some())
+        {
             return Err(Error::Unavailable(
                 "Reference continuation requires Code view",
             ));
@@ -2101,14 +2390,14 @@ impl<S: ByteSource> Editor<S> {
 
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
-        self.refresh_analysis();
+        self.analysis.refresh_code(&mut self.document);
         let scan = self.prepare_reference_scan(resume, target)?;
         self.cancel_search();
         // In Decode, Backspace and the JumpTable key both cycle through hits.
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
             let mut origin = self.navigation_position();
-            origin.hex_reference = true;
+            origin.hex_reference = !resume || self.reference_relocation().is_none();
             origin
         });
         self.references.pending = Some(scan);
@@ -2118,7 +2407,9 @@ impl<S: ByteSource> Editor<S> {
     fn remember_code_location(&mut self, kind: LocationKind) {
         let order = match kind {
             LocationKind::ReferenceHit => self.navigation.next_order(),
-            LocationKind::Branch => self.navigation.remember(self.navigation_position()),
+            LocationKind::Branch | LocationKind::DecodeContextBranch(_) => {
+                self.navigation.remember(self.navigation_position())
+            }
             LocationKind::DataOperand { top } => {
                 let mut position = self.navigation_position();
                 position.viewport.top = top;
@@ -2303,6 +2594,11 @@ impl<S: ByteSource> Editor<S> {
         if let LocationKind::DataOperand { top } = location.kind {
             self.set_mode(ViewMode::Code);
             return Ok(Effect::PositionViewport(top));
+        }
+        if let LocationKind::DecodeContextBranch(viewport) = location.kind {
+            self.set_mode(ViewMode::Code);
+            self.set_navigation_viewport(viewport);
+            return Ok(Effect::RestoreNavigation(viewport));
         }
         if matches!(location.kind, LocationKind::ReferenceHit) {
             // HIEW cycles through reference hits, starting with the most recent hit.

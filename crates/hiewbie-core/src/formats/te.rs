@@ -4,7 +4,7 @@
 //! and copied RVAs keep their original PE meaning. Only file pointers lose the
 //! `StrippedSize - 40` prefix. No relocation or PE reconstruction is performed.
 
-use super::base_relocation::relocation_type;
+use super::base_relocation::{pointer_relocation, relocation_type};
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
     StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at,
@@ -460,6 +460,7 @@ fn relocations<S: ByteSource>(
                 )?;
             }
             let entry_name = format!("Relocation[{block_index}:{}]", (slot - 8) / 2);
+            let record = reader.range(entry_at, entry_len)?;
             reader.field(
                 image,
                 format!("{entry_name}.TypeOffset"),
@@ -472,7 +473,7 @@ fn relocations<S: ByteSource>(
                 StructureRecord {
                     name: format!("{entry_name} {label}"),
                     kind: StructureKind::Relocation,
-                    record: reader.range(entry_at, entry_len)?,
+                    record,
                     target,
                     status: if width.is_some() {
                         StructureStatus::Interpreted
@@ -482,6 +483,7 @@ fn relocations<S: ByteSource>(
                     detail,
                 },
             )?;
+            pointer_relocation(image, kind, record, target);
             slot += entry_len;
         }
         consumed += size;

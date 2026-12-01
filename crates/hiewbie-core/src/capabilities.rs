@@ -409,7 +409,8 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["aarch64"],
         byte_orders: &["little"],
         limitations: &[
-            "In-tree BTI, selected SVE/SVE2 and SME mode forms supplement yaxpeax.",
+            "In-tree decoding covers BTI, selected SVE arithmetic, SVE memory and prefetch, SVE2 non-temporal transfers and selected arithmetic, and SME mode forms.",
+            "PAuth_LR signing addresses are checked display operands. Authenticated returns require runtime state.",
             "A64 instruction bytes are always little-endian, including in big-endian images.",
             "Coverage of remaining SVE, SVE2, SME and other extensions is incomplete.",
         ],
@@ -424,10 +425,10 @@ const BUILT_INS: &[Capability<'static>] = &[
         status: Status::Limited,
         backend: Some(ARM),
         modes: &["arm"],
-        byte_orders: &["little"],
+        byte_orders: &["little", "big"],
         limitations: &[
-            "ARM revision filtering and Thumb IT-state propagation are incomplete.",
-            "Big-endian instructions are unsupported.",
+            "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
+            "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
@@ -512,13 +513,15 @@ const BUILT_INS: &[Capability<'static>] = &[
         status: Status::Limited,
         backend: Some(ARM),
         modes: &["thumb"],
-        byte_orders: &["little"],
+        byte_orders: &["little", "big"],
         limitations: &[
-            "ARM revision filtering and Thumb IT-state propagation are incomplete.",
-            "Big-endian instructions are unsupported.",
+            "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
+            "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
+            "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
+            "crates/hiewbie-core/src/analysis_tests.rs",
             "docs/adr/0004-analysis-backends.md",
         ],
     },

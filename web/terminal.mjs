@@ -64,6 +64,8 @@ function chooseFile() {
     if (ready && !exporting && !frame?.replaying) fileInput.click();
 }
 
+let referencePanel = null;
+
 function renderFrame(next, name, id) {
     if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
         invalidateDownload();
@@ -86,6 +88,7 @@ function renderFrame(next, name, id) {
         return row;
     });
     viewport.replaceChildren(...rows);
+    renderReferencePanel(frame.reference_page);
     if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
@@ -195,6 +198,61 @@ function closePanel() {
     keys.inert = false;
     download.inert = false;
     terminal.focus();
+}
+
+function closeReferences() {
+    send("named", { id: "analysis.close-reference-list" });
+    closePanel();
+    referencePanel = null;
+}
+
+function renderReferencePanel(page) {
+    if (!page) {
+        if (referencePanel) closePanel();
+        referencePanel = null;
+        return;
+    }
+    const changePage = (backward) => send("named", { id: "analysis.reference-page", arguments: { backward } });
+    if (!referencePanel) {
+        const scope = document.createElement("p");
+        const summary = document.createElement("p");
+        const rows = document.createElement("select");
+        rows.size = 10;
+        rows.setAttribute("aria-label", "Reference results");
+        const follow = button("Go to source", null, "submit");
+        const previous = button("Previous page", () => changePage(true));
+        const next = button("Next page", () => changePage(false));
+        referencePanel = { scope, summary, rows, follow, previous, next, page: null };
+        openPanel(page.title, [scope, summary, rows, follow, previous, next, button("Close", closeReferences)]);
+        dialogForm.onsubmit = (event) => {
+            event.preventDefault();
+            if (rows.selectedIndex < 0) return;
+            send("named", { id: "navigate.reference-hit", arguments: { index: rows.selectedIndex } });
+        };
+    }
+    const panel = referencePanel;
+    const selected = panel.page === page.page ? panel.rows.selectedIndex : page.selected;
+    panel.page = page.page;
+    panel.scope.textContent = `${page.scope} · ${page.classes}`;
+    const state = {
+        scanning: `Scanning ${page.position}`,
+        more: "More results",
+        complete: page.rows.length ? "End of results" : "No references",
+        incomplete: "Incomplete relocation metadata",
+    };
+    const count = page.rows.length;
+    const hits = count === 1 ? "1 hit" : `${count} hits`;
+    panel.summary.textContent = `Page ${page.page} · ${hits} · ${state[page.state]}`;
+    const options = page.rows.map((row) => {
+        const option = document.createElement("option");
+        option.textContent = `${row.offset}  ${row.kind}  ${row.bytes}`;
+        return option;
+    });
+    panel.rows.replaceChildren(...options);
+    if (options.length) panel.rows.selectedIndex = Math.max(0, Math.min(selected, options.length - 1));
+    panel.follow.disabled = !options.length;
+    panel.previous.disabled = !page.has_previous;
+    panel.next.disabled = page.state !== "more";
 }
 
 function selectMode() {
@@ -600,7 +658,7 @@ terminal.addEventListener("keydown", (event) => {
     }
     let action;
     if (!popup.hidden) {
-        if (key === "Escape") action = closePanel;
+        if (key === "Escape") action = referencePanel ? closeReferences : closePanel;
         if (modes.length && (key === "ArrowUp" || key === "ArrowDown")) {
             action = () => {
                 const index = modes.indexOf(document.activeElement);
@@ -633,6 +691,8 @@ terminal.addEventListener("keydown", (event) => {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
+        } else if (!event.ctrlKey && key === "Backspace") {
+            action = () => send("named", { id: "navigate.return" });
         } else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) {
             action = () => send("mark_block");
         } else if (!event.ctrlKey && frame.mode === "Decode" && /^[0-9a-z]$/i.test(key)) {

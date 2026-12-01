@@ -187,6 +187,28 @@ fn macho_thread_entry_and_object_relocation_records_are_host_independent() {
 }
 
 #[test]
+fn dos_far_pointer_listing_distinguishes_the_slot_and_code_address() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("far-slot.exe");
+    let mut bytes = dos::far_slot_mz(true, true);
+    for relocated in [true, false] {
+        if !relocated {
+            dos::put16(&mut bytes, 6, 0);
+        }
+        fs::write(&path, &bytes).unwrap();
+        let listing = text(invoke(&path, &["--disassemble", "--entry"]));
+        let row = listing
+            .lines()
+            .find(|line| line.starts_with("FO "))
+            .unwrap();
+        assert!(row.contains("2E66FF1E2000"), "{row}");
+        assert!(row.contains("[slot DOS 0000000000000050+6]"), "{row}");
+        assert_eq!(row.contains("-> DOS 0000000000000014 (x86-16)"), relocated);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn dos_headers_entry_segment_goto_and_relocation_word_save() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("program.exe");

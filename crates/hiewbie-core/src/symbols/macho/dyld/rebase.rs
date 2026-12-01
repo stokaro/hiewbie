@@ -1,6 +1,6 @@
 use super::{Data, row};
 use crate::ByteSource;
-use crate::formats::{Executable, FormatError, VirtualAddress};
+use crate::formats::{Executable, FormatError, PointerRelocation, RelocatedValue, VirtualAddress};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{MAX_SYMBOLS, Reader, SymbolKind, SymbolTable, SymbolTarget, u32_at, u64_at};
 
@@ -105,6 +105,13 @@ pub(super) fn parse<S: ByteSource>(
                 let address = VirtualAddress::new(value);
                 if reader.va(image, address, 1).is_ok() {
                     entry.target = SymbolTarget::Virtual(address);
+                    if let Some(sources) = &mut output.dyld_reference_sources {
+                        sources.pointers.push(PointerRelocation {
+                            source: reader.range(file, width)?,
+                            record: entry.record,
+                            value: RelocatedValue::Stored,
+                        });
+                    }
                 }
             }
             reader.push(output, entry)?;

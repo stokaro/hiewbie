@@ -1,8 +1,10 @@
 //! Instruction boundaries and spellings observed in HIEW 8.63.
 
-use iced_x86::{Code, Decoder, DecoderOptions, EncodingKind, Mnemonic, OpKind};
+use iced_x86::{
+    Code, Decoder, DecoderOptions, EncodingKind, Instruction, Mnemonic, OpKind, Register,
+};
 
-use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES};
+use super::{DecodeMode, InstructionProfile, MAX_INSTRUCTION_BYTES, opcode_start};
 
 pub(super) fn rejected_row(
     bytes: &[u8],
@@ -18,11 +20,14 @@ pub(super) fn rejected_row(
     let legacy_mod_error = matches!(opcode, [0x62, 0xc0..=0xff, ..])
         || (profile.mode == DecodeMode::X86_16 && matches!(opcode, [0xc4 | 0xc5, 0xc0..=0xff, ..]));
 
-    let (length, reason) = if long && matches!(opcode[0], 0x1f | 0x62) {
+    let (length, reason) = if long
+        && matches!(
+            opcode[0],
+            0x06 | 0x07 | 0x0e | 0x16 | 0x17 | 0x1e | 0x1f | 0x60 | 0x61 | 0x62 | 0xce | 0xd4
+        ) {
+        // The observed legacy rows keep prefixes and stop at the opcode,
+        // even when a legacy-mode interpretation would use an immediate.
         (1, "#UD(64)")
-    } else if long && opcode.starts_with(&[0xff, 0xff]) {
-        // The observed x64 row consumes both bytes of this invalid group form.
-        (2, "#UD")
     } else if legacy_mod_error {
         // BOUND, LES, and LDS require memory. The original leaves the
         // register-only ModR/M byte at the start of the next row.
@@ -35,27 +40,50 @@ pub(super) fn rejected_row(
             },
         )
     } else {
-        (profile.mode != DecodeMode::X86_16)
-            .then(|| wide_rejection(opcode, prefixes, long))
-            .flatten()
+        group_rejection(opcode, prefixes)
+            .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
+            .or_else(|| {
+                (profile.mode != DecodeMode::X86_16)
+                    .then(|| wide_rejection(opcode, prefixes, long))
+                    .flatten()
+            })
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
 }
 
-fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
-    bytes.iter().position(|&byte| {
-        let legacy_prefix = matches!(
-            byte,
-            0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67 | 0xf0 | 0xf2 | 0xf3
-        );
-        let rex_prefix = mode == DecodeMode::X86_64 && (0x40..=0x4f).contains(&byte);
-        !(legacy_prefix || rex_prefix)
-    })
+fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {
+    let (&modrm, escape_len) = match opcode {
+        [0x0f, 0xba, modrm, ..] => (modrm, 1),
+        [0x8f | 0xc6 | 0xc7 | 0xfe | 0xff, modrm, ..] => (modrm, 0),
+        _ => return None,
+    };
+    let selector = (modrm >> 3) & 7;
+    let invalid = match opcode[0] {
+        0x0f => selector < 4,
+        0xfe => selector >= 2,
+        0xff => selector == 7 || (modrm >= 0xc0 && matches!(selector, 3 | 5)),
+        // HIEW interprets the XOP and transaction opcode space as legacy groups.
+        _ => selector != 0,
+    };
+    if !invalid {
+        return None;
+    }
+    // Active LOCK stops at the opcode. Otherwise the ModR/M selector is
+    // consumed without any addressing bytes or immediate that follow it.
+    if active_lock(prefixes) {
+        Some((escape_len + 1, "#UD(lock)"))
+    } else {
+        Some((escape_len + 2, "#UD"))
+    }
 }
 
 fn lock_or_rep(byte: u8) -> bool {
     matches!(byte, 0xf0 | 0xf2 | 0xf3)
+}
+
+fn active_lock(prefixes: &[u8]) -> bool {
+    prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) == Some(&0xf0)
 }
 
 pub(super) fn normalized_bytes<'a>(
@@ -125,9 +153,7 @@ fn lock_rejection(
     prefixes: &[u8],
     mode: DecodeMode,
 ) -> Option<(usize, &'static str)> {
-    if prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) != Some(&0xf0)
-        || legacy_locked_source(opcode)
-    {
+    if !active_lock(prefixes) || legacy_locked_source(opcode) {
         return None;
     }
     let opcode_len = match opcode {
@@ -163,11 +189,36 @@ fn lock_rejection(
     Some((length, "#UD(lock)"))
 }
 
+fn legacy_extension_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let mandatory = prefixes
+        .iter()
+        .rfind(|&&byte| matches!(byte, 0x66 | 0xf2 | 0xf3));
+    match opcode {
+        [0x0f, 0x05 | 0x07, ..] | [0x0f, 0x01, 0xf8, ..] if mode != DecodeMode::X86_64 => Some((
+            2,
+            if mode == DecodeMode::X86_16 {
+                "#UD(16)"
+            } else {
+                "#UD(32)"
+            },
+        )),
+        [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
+        // CLWB consumes the group selector but leaves SIB and displacement bytes.
+        [0x0f, 0xae, 0x30..=0x37 | 0x70..=0x77 | 0xb0..=0xb7, ..] if mandatory == Some(&0x66) => {
+            Some((3, "#UD"))
+        }
+        [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
+        _ => None,
+    }
+}
+
 fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, &'static str)> {
     match opcode {
-        // HIEW consumes the invalid POP group selector, including XOP maps.
-        [0x8f, _, ..] if prefixes.contains(&0xf0) => Some((1, "#UD(lock)")),
-        [0x8f, modrm, ..] if modrm & 0x38 != 0 => Some((2, "#UD")),
         [0xc5, flags, ..] if long || flags & 0xc0 == 0xc0 => {
             vex_rejection(opcode, prefixes, 1, *flags, 2)
         }
@@ -176,7 +227,6 @@ fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, 
         }
         [0x0f, 0x01, 0xd5 | 0xd6 | 0xee | 0xef, ..] => Some((3, "#UD")),
         [0x0f, 0x38, 0xc8 | 0xcb | 0xcd, ..] => Some((3, "#UD")),
-        [0x0f, 0x38, 0xf6, ..] if prefixes.contains(&0x66) || has_rep(prefixes) => Some((3, "#UD")),
         [0x0f, 0xae, 0xc0..=0xdf, ..] if has_rep(prefixes) => Some((3, "#UD")),
         _ => None,
     }
@@ -209,24 +259,79 @@ fn vex_rejection(
     // Preserve the validated 128-bit forms and opcode neighbors. The
     // unavailable forms below stop at the opcode, before the ModR/M byte.
     let reason = match (map, operation, mandatory) {
-        (1, 0xef | 0xfe, 1) | (2, 0x00, 1) if wide_vector => Some("#UD(vex.L)"),
-        (2, 0x58, 1) | (3, 0x46, 1) | (2, 0xf2, 0) | (2, 0xf5, 0 | 2 | 3) => Some("#UD"),
+        (1, 0xd4 | 0xef | 0xfe, 1) | (2, 0x00 | 0x40, 1) if wide_vector => Some("#UD(vex.L)"),
+        (2, 0x18 | 0x19, 1) if matches!(opcode.get(header + 1), Some(0xc0..=0xff)) => {
+            Some("#UD(mod)")
+        }
+        (2, 0x13 | 0x36 | 0x58 | 0x59 | 0x8c, 1)
+        | (3, 0x00 | 0x02 | 0x1d | 0x46 | 0x68, 1)
+        | (2, 0xf2 | 0xf3 | 0xf7, 0)
+        | (2, 0xf5, 0 | 2 | 3)
+        | (2, 0xf6, 3)
+        | (3, 0xf0, 3) => Some("#UD"),
         _ => None,
     }?;
     Some((header + 1, reason))
 }
 
-pub(super) fn display_code(code: Code, profile: InstructionProfile) -> Code {
-    if !profile.hiew_x86 || profile.mode == DecodeMode::X86_16 {
-        return code;
+pub(super) fn display_instruction(
+    decoded: Instruction,
+    profile: InstructionProfile,
+) -> Instruction {
+    if !profile.hiew_x86 {
+        return decoded;
     }
-    match code {
-        Code::Tzcnt_r16_rm16 => Code::Bsf_r16_rm16,
-        Code::Tzcnt_r32_rm32 => Code::Bsf_r32_rm32,
-        Code::Tzcnt_r64_rm64 => Code::Bsf_r64_rm64,
-        Code::Clflushopt_m8 => Code::Clflush_m8,
-        _ => code,
+    let mut displayed = decoded;
+    match decoded.code() {
+        Code::Tzcnt_r16_rm16 => displayed.set_code(Code::Bsf_r16_rm16),
+        Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
+        Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
+        Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        _ if profile.mode == DecodeMode::X86_16 => display_movbe_16(&mut displayed),
+        _ if matches!(
+            decoded.mnemonic(),
+            Mnemonic::Vmaskmovps | Mnemonic::Vmaskmovpd
+        ) && decoded.op0_kind() == OpKind::Memory =>
+        {
+            // HIEW prints data before mask on the store forms.
+            displayed.set_op1_register(decoded.op2_register());
+            displayed.set_op2_register(decoded.op1_register());
+        }
+        _ => {}
     }
+    displayed
+}
+
+fn display_movbe_16(displayed: &mut Instruction) {
+    // HIEW uses a 32-bit default operand width for MOVBE in its 16-bit view.
+    let (code, operand, use_word) = match displayed.code() {
+        Code::Movbe_r16_m16 => (Code::Movbe_r32_m32, 0, false),
+        Code::Movbe_m16_r16 => (Code::Movbe_m32_r32, 1, false),
+        Code::Movbe_r32_m32 => (Code::Movbe_r16_m16, 0, true),
+        Code::Movbe_m32_r32 => (Code::Movbe_m16_r16, 1, true),
+        _ => return,
+    };
+    let original = displayed.op_register(operand);
+    let register = if use_word {
+        const WORD: [Register; 8] = [
+            Register::AX,
+            Register::CX,
+            Register::DX,
+            Register::BX,
+            Register::SP,
+            Register::BP,
+            Register::SI,
+            Register::DI,
+        ];
+        let Some(&word) = WORD.get(original.number()) else {
+            return;
+        };
+        word
+    } else {
+        original.full_register32()
+    };
+    displayed.set_code(code);
+    displayed.set_op_register(operand, register);
 }
 
 #[derive(Default)]

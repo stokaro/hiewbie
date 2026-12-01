@@ -1,0 +1,79 @@
+# LLVM MC 23.1.6, armv6-none-eabi, .syntax unified, .arch armv6, .arm
+# Little-endian bytes	LLVM source	Expected Decode text
+113200e7	smlad r0, r1, r2, r3	smlad r0, r1, r2, r3
+35760417	smladxne r4, r5, r6, r7	smladxne r4, r5, r6, r7
+564507e7	smlsd r7, r6, r5, r4	smlsd r7, r6, r5, r4
+13f501e7	smuad r1, r3, r5	smuad r1, r3, r5
+74f602e7	smusdx r2, r4, r6	smusdx r2, r4, r6
+164745e7	smlald r4, r5, r6, r7	smlald r4, r5, r6, r7
+740642e7	smlsldx r0, r2, r4, r6	smlsldx r0, r2, r4, r6
+120153e7	smmla r3, r2, r1, r0	smmla r3, r2, r1, r0
+320153e7	smmlar r3, r2, r1, r0	smmlar r3, r2, r1, r0
+d13250e7	smmls r0, r1, r2, r3	smmls r0, r1, r2, r3
+f13250e7	smmlsr r0, r1, r2, r3	smmlsr r0, r1, r2, r3
+35f357e7	smmulr r7, r5, r3	smmulr r7, r5, r3
+12f183e7	usad8 r3, r2, r1	usad8 r3, r2, r1
+120183e7	usada8 r3, r2, r1, r0	usada8 r3, r2, r1, r0
+1100a7e6	ssat r0, #8, r1	ssat r0, 0x8, r1
+5540bf16	ssatne r4, #32, r5, asr #32	ssatne r4, 0x20, r5, asr 0x20
+987fe0e6	usat r7, #0, r8, lsl #31	usat r7, 0x0, r8, lsl 0x1f
+332fafe6	ssat16 r2, #16, r3	ssat16 r2, 0x10, r3
+376fefe6	usat16 r6, #15, r7	usat16 r6, 0xf, r7
+b20f81e6	sel r0, r1, r2	sel r0, r1, r2
+b27f8306	seleq r7, r3, r2	seleq r7, r3, r2
+120481e6	pkhbt r0, r1, r2, lsl #8	pkhbt r0, r1, r2, lsl 0x8
+1a8089e6	pkhbt r8, r9, r10	pkhbt r8, r9, r10
+564085e6	pkhtb r4, r5, r6, asr #32	pkhtb r4, r5, r6, asr 0x20
+d64385e6	pkhtb r4, r5, r6, asr #7	pkhtb r4, r5, r6, asr 0x7
+000001f1	setend le	setend le
+000201f1	setend be	setend be
+80000cf1	cpsid i	cpsid i
+d3010af1	cpsie aif, #19	cpsie aif, 0x13
+1f0002f1	cps #31	cps 0x1f
+00f0d0f5	pld [r0]	pld [r0]
+ffffd4f5	pld [r4, #4095]	pld [r4, 0xfff]
+10f055f5	pld [r5, #-16]	pld [r5, -0x10]
+00f056f5	pld [r6, #-0]	pld [r6, -0x0]
+08f05ff5	pld [pc, #-8]	pld [pc, -0x8]
+08f0d7f7	pld [r7, r8]	pld [r7, r8]
+83f152f7	pld [r2, -r3, lsl #3]	pld [r2, -r3, lsl 0x3]
+25f0d4f7	pld [r4, r5, lsr #32]	pld [r4, r5, lsr 0x20]
+47f0d6f7	pld [r6, r7, asr #32]	pld [r6, r7, asr 0x20]
+69f0d8f7	pld [r8, r9, rrx]	pld [r8, r9, rrx]
+6bf2daf7	pld [r10, r11, ror #4]	pld [r10, r11, ror 0x4]
+120f11e6	sadd16 r0, r1, r2	sadd16 r0, r1, r2
+320f11e6	sasx r0, r1, r2	sasx r0, r1, r2
+520f11e6	ssax r0, r1, r2	ssax r0, r1, r2
+720f11e6	ssub16 r0, r1, r2	ssub16 r0, r1, r2
+920f11e6	sadd8 r0, r1, r2	sadd8 r0, r1, r2
+f20f11e6	ssub8 r0, r1, r2	ssub8 r0, r1, r2
+120f21e6	qadd16 r0, r1, r2	qadd16 r0, r1, r2
+320f21e6	qasx r0, r1, r2	qasx r0, r1, r2
+520f21e6	qsax r0, r1, r2	qsax r0, r1, r2
+720f21e6	qsub16 r0, r1, r2	qsub16 r0, r1, r2
+920f21e6	qadd8 r0, r1, r2	qadd8 r0, r1, r2
+f20f21e6	qsub8 r0, r1, r2	qsub8 r0, r1, r2
+120f31e6	shadd16 r0, r1, r2	shadd16 r0, r1, r2
+320f31e6	shasx r0, r1, r2	shasx r0, r1, r2
+520f31e6	shsax r0, r1, r2	shsax r0, r1, r2
+720f31e6	shsub16 r0, r1, r2	shsub16 r0, r1, r2
+920f31e6	shadd8 r0, r1, r2	shadd8 r0, r1, r2
+f20f31e6	shsub8 r0, r1, r2	shsub8 r0, r1, r2
+120f51e6	uadd16 r0, r1, r2	uadd16 r0, r1, r2
+320f51e6	uasx r0, r1, r2	uasx r0, r1, r2
+520f51e6	usax r0, r1, r2	usax r0, r1, r2
+720f51e6	usub16 r0, r1, r2	usub16 r0, r1, r2
+920f51e6	uadd8 r0, r1, r2	uadd8 r0, r1, r2
+f20f51e6	usub8 r0, r1, r2	usub8 r0, r1, r2
+120f61e6	uqadd16 r0, r1, r2	uqadd16 r0, r1, r2
+320f61e6	uqasx r0, r1, r2	uqasx r0, r1, r2
+520f61e6	uqsax r0, r1, r2	uqsax r0, r1, r2
+720f61e6	uqsub16 r0, r1, r2	uqsub16 r0, r1, r2
+920f61e6	uqadd8 r0, r1, r2	uqadd8 r0, r1, r2
+f20f61e6	uqsub8 r0, r1, r2	uqsub8 r0, r1, r2
+120f71e6	uhadd16 r0, r1, r2	uhadd16 r0, r1, r2
+320f71e6	uhasx r0, r1, r2	uhasx r0, r1, r2
+520f71e6	uhsax r0, r1, r2	uhsax r0, r1, r2
+720f71e6	uhsub16 r0, r1, r2	uhsub16 r0, r1, r2
+920f71e6	uhadd8 r0, r1, r2	uhadd8 r0, r1, r2
+f20f71e6	uhsub8 r0, r1, r2	uhsub8 r0, r1, r2

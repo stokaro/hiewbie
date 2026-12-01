@@ -75,8 +75,12 @@ Metadata is derived from the current logical document, including pending edits,
 and guarded by its generation. Editing, undoing, or discarding bytes invalidates
 stale interpretation. The parsed machine is separate from an explicit decoder
 override. PE Thumb/ARMNT machine values infer Thumb directly; generic ARM metadata
-can use an odd entry address to indicate Thumb. Per-region ARM mapping symbols
-and exhaustive mixed ARM/Thumb analysis remain future work.
+can use an odd entry address to indicate Thumb. Automatic ARM ELF32 Decode
+loads the existing bounded symbol reader on demand. A checked section becomes
+half-open spans from its local `$a`, `$t`, and `$d` symbols. Decode switches mode
+at those boundaries and displays `$d` bytes as data. A manual mode uses the
+chosen decoder throughout. A stripped or unqualified section falls back to
+its other mode hints. See [Arm ELF ABI](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#mapping-symbols).
 
 ### Decoder contract and progress
 
@@ -90,26 +94,40 @@ An empty input returns no row. Every nonempty input makes positive progress,
 including a truncated tail or an encoding the backend rejects. Fallback consumes
 one byte for x86, up to two for Thumb, and up to four for ARM/AArch64, limited by
 the available input. Status distinguishes `Decoded`, `Unknown`, `Truncated`, and
-`Unsupported`. `Unknown` means unknown or rejected by the selected backend; it
+`Unsupported`. A checked `$d` region yields `Data` with its raw bytes.
+`Unknown` means unknown or rejected by the selected backend; it
 does not prove that the bytes are invalid for every CPU revision.
 
-The adapter currently accepts little-endian instruction interpretation only.
-An explicit big-endian interpretation produces `Unsupported` rows with the raw
-bytes preserved. Successful parsing of big-endian ELF or Mach-O metadata does not
-establish support for every machine's instruction order. A64 automatically
-selects little-endian instruction bytes independently of the executable's
-data byte order. Covering ARM BE8/BE32 remains separate work.
+ARM and Thumb accept little-endian and BE32 instruction storage. The adapter
+normalizes BE32 by swapping each A32 word or each Thumb halfword for the backend.
+Decode rows and fallback diagnostics retain the stored bytes. Automatic ARM
+ELF32 selection uses little-endian instruction storage when a linked image has
+`EF_ARM_BE8`. Its headers and data still use the ELF byte order. An explicit
+instruction order overrides metadata. A64 automatically selects little-endian
+instructions with either container data order. An explicit big-endian override
+for x86 or A64 produces `Unsupported` rows with the stored bytes.
+[Arm ELF ABI](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst)
 [AArch64 Decode coverage](../aarch64-decode-coverage.md)
 
 Decoding may start at an unaligned byte address for deliberate resynchronization
-while inspecting a file. A recognized row does not assert that a CPU could execute
-that instruction at the supplied address. The adapter also does not maintain
-Thumb IT-block condition state between rows.
+while inspecting a file. A recognized row does not assert CPU executability at
+the supplied address. Thumb Decode carries IT conditions across instruction
+rows and suppresses implicit flag-setting suffixes on the affected 16-bit
+forms. Its shared analysis can recover state by decoding up to 18 contiguous
+bytes from a known instruction start, including a declared Thumb entry or the
+start of a checked `$t` span.
+Without that evidence the first row reports unknown context. Changes to bytes,
+interpretation, or synchronization clear retained boundaries. An ARM-to-Thumb
+mode exchange starts with inactive IT state.
+
+[Arm conditional execution](https://support.arm.com/documentation/den0013/0400/ARM-Thumb-Unified-Assembly-Language-Instructions/Instruction-set-basics/Conditional-execution)
 
 ### Direct targets and navigation
 
 x86 direct near targets retain the decoder's architectural 16/32/64-bit address
-semantics. Far and register-indirect targets are not resolved. The ARM/Thumb
+semantics. DOS immediate far branches can use an unambiguous load relocation
+and a file-backed destination. Other selectors and register-indirect targets
+still need runtime state. The ARM/Thumb
 adapter independently extracts direct-branch fields from the original bytes,
 applies the ARM PC+8 or Thumb PC+4 bias, handles Thumb BLX PC alignment, and records
 mode exchange. This avoids relying on inconsistent relative-operand biases in
@@ -197,10 +215,14 @@ not an exhaustive proof of decoder safety or ISA coverage.
 
 ## Capability gaps and alternatives
 
-yaxpeax-arm's ARM revision filters are not enforced by the selected release.
-Common ARMv6 encodings can be decoded through its ARMv7 implementation, but the
-adapter does not promise strict ARMv6-only validation. ARMv7 NEON and AArch64
-SVE/SVE2 remain upstream gaps. Thumb IT state, segmented x86 address resolution,
+The selected yaxpeax-arm release does not enforce its revision selectors.
+The adapter provides [qualified ARMv6 and ARMv6T2 integer profiles](../arm-revision-coverage.md)
+with explicit positive families and checks for version-sensitive encodings.
+Unrestricted decoding remains the default. Generated fixtures verify integer,
+media, hint, system, and branch-exchange instructions. The A32 supplement
+handles known decoder gaps in multiply, saturation, pack, select, parallel
+arithmetic, endianness and processor state, and data preload. Whole-ISA revision
+validation and wider ARMv7 NEON and AArch64 SVE/SVE2 coverage remain gaps. Broader segmented x86 address resolution,
 indirect targets, complete cross references, and the unimplemented executable
 structures remain explicit work in the compatibility ledger. This selection
 does not remove them from the baseline.

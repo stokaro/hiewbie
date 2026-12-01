@@ -144,7 +144,10 @@ class and leaves missing execution evidence incomplete.
 Format/architecture inspection must reject a host binary packaged under a target name.
 
 Both qualification builders pin the SHA-256 and Ubuntu archive signature of
-the chosen Noble release metadata. APT uses that local metadata to fetch
+the chosen Noble release metadata. The first APT invocation uses HTTPS with
+the CA bundle mounted from a digest-pinned Alpine 3.23.8 build stage.
+The same installation step installs Ubuntu's `ca-certificates` package for
+subsequent connections. APT uses the local signed metadata to fetch
 indexes by hash and verify packages, with alternate origins at the MIT mirror,
 the Ubuntu archive, and Ubuntu Snapshot. The RISC-V guest packages still use
 Ubuntu Ports. The build stops if the expected release metadata, index, or exact

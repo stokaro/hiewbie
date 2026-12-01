@@ -3,17 +3,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    BinaryFormat, Endian, Executable, FormatError, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader,
-    Symbol, SymbolKind, SymbolTable, SymbolTarget, VirtualAddress, u16_at, u32_at, u64_at,
+    ArmMapping, ArmMappingKind, BinaryFormat, Endian, Executable, FormatError,
+    MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    VirtualAddress, u16_at, u32_at, u64_at,
 };
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
 use crate::formats::elf::sections::Section;
 use crate::formats::elf::{DynamicMetadata, Layout, SHN_LORESERVE, SHN_XINDEX};
-use crate::formats::{MAX_FORMAT_ENTRIES, Machine};
+use crate::formats::{FileRange, MAX_FORMAT_ENTRIES, Machine, PointerRelocation};
 use crate::{ByteSource, FileOffset};
 
+mod arm_mapping;
 mod dynamic;
+
+use arm_mapping::Marker;
 
 const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
@@ -39,6 +43,7 @@ struct TargetSections<'a> {
     metadata: Metadata,
     decoded_names: Option<Contents>,
     loader_records: BTreeSet<FileOffset>,
+    arm_markers: Vec<Marker>,
     encodings: BTreeMap<usize, SectionEncoding>,
 }
 
@@ -165,6 +170,7 @@ pub(super) fn parse<S: ByteSource>(
         metadata: Metadata::default(),
         decoded_names: None,
         loader_records: BTreeSet::new(),
+        arm_markers: Vec::new(),
     };
     if let Some(names) = targets
         .names
@@ -251,11 +257,12 @@ pub(super) fn parse<S: ByteSource>(
                     );
             }
 
-            let (entries_start, text_start, notes_start, records_start) = (
+            let (entries_start, text_start, notes_start, records_start, markers_start) = (
                 result.entries.len(),
                 reader.text_bytes,
                 result.notes.len(),
                 records,
+                targets.arm_markers.len(),
             );
             let parsed = parse_table(
                 reader,
@@ -270,6 +277,7 @@ pub(super) fn parse<S: ByteSource>(
                 Ok(()) => {}
                 Err(error @ FormatError::Document(_)) => return Err(error),
                 Err(error) if has_loader || encoded => {
+                    targets.arm_markers.truncate(markers_start);
                     result.entries.truncate(entries_start);
                     result.logical_records.retain(|&row, _| row < entries_start);
                     result.logical_targets.retain(|&row, _| row < entries_start);
@@ -296,7 +304,40 @@ pub(super) fn parse<S: ByteSource>(
             "ELF symbol tables contain no available named records.",
         )?;
     }
+    result.arm_mappings = arm_mapping::ranges(reader, image, &mut targets, file_type);
     Ok(result)
+}
+
+pub(super) fn relocation_references<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    let table = match &image.elf_dynamic {
+        Some(DynamicMetadata::Table(table)) => table,
+        Some(DynamicMetadata::Unavailable) => return Ok((Vec::new(), true)),
+        None => return Ok((Vec::new(), false)),
+    };
+    let compressed = merged_spans(
+        image
+            .compressed_sections()
+            .iter()
+            .filter_map(|section| {
+                let start = section
+                    .compression_header
+                    .offset
+                    .get()
+                    .checked_sub(image.slice.offset.get())?;
+                let end = section
+                    .payload
+                    .end()
+                    .ok()?
+                    .get()
+                    .checked_sub(image.slice.offset.get())?;
+                Some((start, end))
+            })
+            .collect(),
+    );
+    dynamic::relocation_references(reader, image, table, &compressed)
 }
 
 // GNU .zdebug markers live in the section name table. Unavailable section
@@ -588,6 +629,14 @@ fn parse_table<S: ByteSource>(
         }
         let (target, interpretation) =
             target(reader, image, targets, section_index, entry, file_type)?;
+        if image.format == BinaryFormat::Elf32
+            && image.machine == Machine::Arm
+            && section.kind == SHT_SYMTAB
+            && let Some(section_index) = section_index
+            && let Some(marker) = Marker::new(image, section_index, entry, &name, target)
+        {
+            targets.arm_markers.push(marker);
+        }
         let table_name = if section.kind == SHT_DYNSYM {
             "dynsym"
         } else {
@@ -790,7 +839,8 @@ fn target<S: ByteSource>(
         }
     }
     reader.range(section.offset, section.size)?;
-    let thumb = image.machine == Machine::Arm && entry.kind == 2 && entry.value & 1 != 0;
+    let arm_function = image.machine == Machine::Arm && entry.kind == 2;
+    let thumb = arm_function && entry.value & 1 != 0;
     let value = if thumb { entry.value & !1 } else { entry.value };
     let relative = if file_type == 1 {
         Some(value)
@@ -813,14 +863,16 @@ fn target<S: ByteSource>(
     // The section extent is checked above, and relative is strictly inside it.
     let file = reader.range(section.offset + relative, 1)?.offset;
     if file_type == 1 {
-        return Ok((
-            SymbolTarget::File(file),
-            if thumb {
-                "relocatable section offset; Thumb state bit cleared for file target"
-            } else {
-                "relocatable section offset; no linked virtual address"
-            },
-        ));
+        return Ok(if thumb {
+            (SymbolTarget::ThumbFile(file), "relocatable Thumb function")
+        } else if arm_function && value.is_multiple_of(4) {
+            (SymbolTarget::ArmFile(file), "relocatable ARM function")
+        } else {
+            (
+                SymbolTarget::File(file),
+                "relocatable section offset; no linked virtual address",
+            )
+        });
     }
     let address = VirtualAddress::new(value);
     if image.va_to_file(address).ok() != Some(file) {
@@ -832,14 +884,14 @@ fn target<S: ByteSource>(
     Ok((
         if thumb {
             SymbolTarget::Thumb(VirtualAddress::new(entry.value))
-        } else if image.machine == Machine::Arm && entry.kind == 2 {
+        } else if arm_function {
             SymbolTarget::Arm(address)
         } else {
             SymbolTarget::Virtual(address)
         },
         if thumb {
             "Thumb function address"
-        } else if image.machine == Machine::Arm && entry.kind == 2 {
+        } else if arm_function {
             "ARM function address"
         } else {
             "link-time virtual address"

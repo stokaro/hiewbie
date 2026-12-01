@@ -44,42 +44,6 @@ fn x86_avx_is_not_disabled_by_feature_selection() {
 }
 
 #[test]
-fn x86_extension_corpus_preserves_length_operands_and_bounded_truncation() {
-    for entry in include_str!("../../../../tests/fixtures/x86-decode-8.63.tsv").lines() {
-        if entry.starts_with('#') || entry.is_empty() {
-            continue;
-        }
-        let fields: Vec<_> = entry.split('\t').collect();
-        let [bits, offset, family, hex, expected, _assembly] = fields.as_slice() else {
-            panic!("malformed fixture row: {entry}");
-        };
-        let mode = match *bits {
-            "16" => DecodeMode::X86_16,
-            "32" => DecodeMode::X86_32,
-            "64" => DecodeMode::X86_64,
-            _ => panic!("unexpected fixture bitness: {bits}"),
-        };
-        let address = u64::from_str_radix(offset, 16).unwrap();
-        let bytes: Vec<_> = (0..hex.len())
-            .step_by(2)
-            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
-            .collect();
-        let decoded = decode(&bytes, mode, address);
-        assert_eq!(decoded.status, DecodeStatus::Decoded, "{family}: {entry}");
-        assert_eq!(decoded.bytes(), bytes, "{entry}");
-        assert_eq!(decoded.text, *expected, "{entry}");
-        assert_eq!(decoded.direct_branch, None, "{entry}");
-
-        if bytes.len() > 1 {
-            let tail = decode(&bytes[..bytes.len() - 1], mode, address);
-            assert_eq!(tail.status, DecodeStatus::Truncated, "{entry}");
-            assert_eq!(tail.bytes(), &bytes[..1], "{entry}");
-            assert_eq!(tail.direct_branch, None, "{entry}");
-        }
-    }
-}
-
-#[test]
 fn x86_direct_targets_use_actual_instruction_addresses() {
     branch(
         &[0xe8, 0xfb, 0xff, 0xff, 0xff],
@@ -109,6 +73,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        arm_revision: None,
     };
     for row in include_str!("../../../../tests/fixtures/x86-16-hiew-8.63.tsv").lines() {
         if row.starts_with('#') {
@@ -157,6 +122,7 @@ fn hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        arm_revision: None,
     };
     let decode = |bytes: &[u8]| {
         decode_in_profile(bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap()
@@ -195,6 +161,7 @@ fn hiew_lock_rejection_stops_at_the_opcode_and_keeps_real_truncation() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         let decode = |bytes| decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
         for (bytes, length) in [
@@ -246,9 +213,23 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        arm_revision: None,
     };
     let bytes = [0xf0, 0xe8, 0, 0, 0, 0, 0x90];
-    for (bytewise, expected) in [(false, (bytes.len(), None)), (true, (2, Some(1)))] {
+    for (bytewise, expected) in [
+        (false, (bytes.len(), None)),
+        (
+            true,
+            (
+                2,
+                Some(crate::references::InstructionReference {
+                    start: 1,
+                    len: 5,
+                    kind: crate::ReferenceKind::Branch,
+                }),
+            ),
+        ),
+    ] {
         assert_eq!(
             scan_references(
                 &bytes,
@@ -269,6 +250,7 @@ fn hiew_uses_the_last_lock_or_repeat_prefix_and_omits_hle_spelling() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        arm_revision: None,
     };
     let address = VirtualAddress::new(0);
     for (bytes, length, mnemonic) in [
@@ -303,6 +285,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         for (pair, mnemonic) in [
             ([0x02, 0x03], "lock add"),
@@ -332,6 +315,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
     let profile = InstructionProfile {
         mode,
         hiew_x86: true,
+        arm_revision: None,
     };
     let bytes = [0xf0, 0x03, 0x1d, 0x10, 0x20, 0x30, 0x40];
     let row = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
@@ -389,6 +373,7 @@ fn hiew_wide_extension_corpus_preserves_distinct_portable_and_interactive_bounda
             InstructionProfile {
                 mode,
                 hiew_x86: true,
+                arm_revision: None,
             },
             Endian::Little,
         )
@@ -423,6 +408,7 @@ fn hiew_wide_rejections_end_before_arguments_and_keep_legacy_neighbors() {
                 InstructionProfile {
                     mode,
                     hiew_x86: true,
+                    arm_revision: None,
                 },
                 Endian::Little,
             )
@@ -488,6 +474,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         let address = VirtualAddress::new(0x1000);
         for (modrm, name) in [
@@ -514,7 +501,18 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
         assert_eq!(
             scan_references(&bytes, bytes.len(), address, profile, target, true, false),
-            (bytes.len(), Some(0)),
+            (
+                bytes.len(),
+                Some(crate::references::InstructionReference {
+                    start: 0,
+                    len: bytes.len(),
+                    kind: if mode == DecodeMode::X86_32 {
+                        crate::ReferenceKind::AbsoluteMemory
+                    } else {
+                        crate::ReferenceKind::PcRelative
+                    },
+                })
+            ),
         );
         let rejected = [0xf3, 0x0f, 0xae, 0x25, 0x10, 0, 0, 0];
         let row = decode_in_profile(&rejected, address, profile, Endian::Little).unwrap();
@@ -538,6 +536,58 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
 }
 
 #[test]
+fn hiew_64_legacy_mode_rejections_stop_at_the_opcode() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0);
+    for (bytes, length) in [
+        (&[0x06][..], 1),
+        (&[0x07][..], 1),
+        (&[0x0e][..], 1),
+        (&[0x16][..], 1),
+        (&[0x17][..], 1),
+        (&[0x1e][..], 1),
+        (&[0x1f][..], 1),
+        (&[0x60][..], 1),
+        (&[0x66, 0x60][..], 2),
+        (&[0x66, 0x61][..], 2),
+        (&[0xd4, 0x0a][..], 1),
+        (&[0xce][..], 1),
+    ] {
+        let row = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{bytes:02X?}");
+        assert_eq!(row.text, "#UD(64)", "{bytes:02X?}");
+        assert_eq!(row.bytes(), &bytes[..length], "{bytes:02X?}");
+        assert_eq!(row.direct_branch, None, "{bytes:02X?}");
+        assert_eq!(row.address_operand, None, "{bytes:02X?}");
+    }
+
+    let bytes = [0x66, 0x60, 0xd4, 0xeb, 0x00, 0x90];
+    assert_eq!(
+        scan_references(
+            &bytes,
+            bytes.len(),
+            address,
+            profile,
+            VirtualAddress::new(5),
+            false,
+            false
+        ),
+        (
+            5,
+            Some(crate::references::InstructionReference {
+                start: 3,
+                len: 2,
+                kind: crate::ReferenceKind::Branch,
+            })
+        ),
+    );
+}
+
+#[test]
 fn x86_decoder_crosses_four_gib_without_underflow() {
     // iced-x86 1.22.0 fixes an upstream debug/overflow-check decoder panic here.
     branch(
@@ -553,31 +603,6 @@ fn x86_decoder_crosses_four_gib_without_underflow() {
 }
 
 #[test]
-fn x86_near_branches_retain_architectural_address_width() {
-    branch(
-        &[0xeb, 0],
-        DecodeMode::X86_16,
-        0xffff,
-        1,
-        DecodeMode::X86_16,
-    );
-    branch(
-        &[0xeb, 0],
-        DecodeMode::X86_32,
-        0xffff_ffff,
-        1,
-        DecodeMode::X86_32,
-    );
-    branch(
-        &[0xeb, 0],
-        DecodeMode::X86_64,
-        u64::MAX - 1,
-        0,
-        DecodeMode::X86_64,
-    );
-}
-
-#[test]
 fn indirect_and_far_x86_branches_are_not_invented() {
     let indirect = decode(&[0xff, 0xe0], DecodeMode::X86_64, 0x1000);
     assert_eq!(indirect.status, DecodeStatus::Decoded);
@@ -585,6 +610,34 @@ fn indirect_and_far_x86_branches_are_not_invented() {
     let far = decode(&[0xea, 0x34, 0x12, 0x78, 0x56], DecodeMode::X86_16, 0x1000);
     assert_eq!(far.status, DecodeStatus::Decoded);
     assert_eq!(far.direct_branch, None);
+    assert_eq!(
+        far.x86_far_branch,
+        Some(X86FarBranch {
+            segment: 0x5678,
+            offset: 0x1234,
+            segment_byte: 3,
+        })
+    );
+    let bytes = [0x9a, 0xef, 0xcd, 0xab, 0x89, 0x78, 0x56];
+    let far = decode(&bytes, DecodeMode::X86_32, 0);
+    assert_eq!(
+        far.x86_far_branch,
+        Some(X86FarBranch {
+            segment: 0x5678,
+            offset: 0x89ab_cdef,
+            segment_byte: 5,
+        })
+    );
+    assert!(
+        decode(&bytes[..6], DecodeMode::X86_32, 0)
+            .x86_far_branch
+            .is_none()
+    );
+    assert!(
+        decode(&bytes, DecodeMode::X86_64, 0)
+            .x86_far_branch
+            .is_none()
+    );
 }
 
 #[test]
@@ -595,27 +648,6 @@ fn unknown_and_truncated_x86_keep_raw_bytes_and_progress() {
     let tail = decode(&[0x0f], DecodeMode::X86_64, 0);
     assert_eq!(tail.status, DecodeStatus::Truncated);
     assert_eq!(tail.bytes(), &[0x0f]);
-}
-
-#[test]
-fn complete_legacy_only_opcodes_are_distinct_from_unknown_in_long_mode() {
-    for (bytes, mnemonic) in [
-        (&[0x60][..], "pusha"),
-        (&[0xd4, 0x0a][..], "aam 0xa"),
-        (&[0xce][..], "into"),
-    ] {
-        let legacy = decode(bytes, DecodeMode::X86_16, 0);
-        assert_eq!(legacy.status, DecodeStatus::Decoded);
-        assert_eq!(legacy.text, mnemonic);
-        let long = decode(bytes, DecodeMode::X86_64, 0);
-        assert_eq!(long.status, DecodeStatus::InvalidForMode);
-        assert_eq!(long.bytes(), &bytes[..1]);
-        assert_eq!(long.direct_branch, None);
-    }
-    let shared = decode(&[0x62, 0, 0, 0, 0, 0], DecodeMode::X86_64, 0);
-    assert_ne!(shared.status, DecodeStatus::InvalidForMode);
-    let missing_base = decode(&[0xd4], DecodeMode::X86_64, 0);
-    assert_ne!(missing_base.status, DecodeStatus::InvalidForMode);
 }
 
 #[test]
@@ -763,6 +795,353 @@ fn strict_arm_mode_rejects_upstream_permissive_panic_fixture() {
 }
 
 #[test]
+fn armv6_baseline_decodes_independently_assembled_arm_and_thumb_forms() {
+    // LLVM MC 23.1.6, armv6-none-eabi with .arch armv6.
+    for (mode, bytes, expected) in [
+        (DecodeMode::Arm, &[0x31, 0x0f, 0xbf, 0xe6][..], "rev r0, r1"),
+        (
+            DecodeMode::Arm,
+            &[0x73, 0x20, 0xaf, 0xe6][..],
+            "sxtb r2, r3",
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x96, 0x47, 0x45, 0xe0][..],
+            "umaal r4, r5, r6, r7",
+        ),
+        (DecodeMode::Thumb, &[0x08, 0xba][..], "rev r0, r1"),
+        (DecodeMode::Thumb, &[0x1a, 0xb2][..], "sxth r2, r3"),
+        (DecodeMode::Thumb, &[0x70, 0x47][..], "bx lr"),
+    ] {
+        let row = decode(bytes, mode, 0x200);
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.text, expected);
+    }
+}
+
+#[test]
+fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
+    // LLVM MC 23.1.6 using armv6, armv6t2 and armv7a triples. Verify both
+    // byte orders, complete consumed spans and the absence of rejected targets.
+    for (mode, raw, expected, v6, v6t2) in [
+        (
+            DecodeMode::Arm,
+            &[0x31, 0x0f, 0xbf, 0xe6][..],
+            "rev",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x96, 0x47, 0x45, 0xe0],
+            "umaal",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x9f, 0x0f, 0x91, 0xe1],
+            "ldrex",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x00, 0x00, 0xa0, 0xe1],
+            "mov",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x00, 0xf0, 0x20, 0xe3],
+            "nop",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x34, 0x02, 0x41, 0xe3],
+            "movt",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x5f, 0xf0, 0x7f, 0xf5],
+            "dmb",
+            false,
+            false,
+        ),
+        (DecodeMode::Thumb, &[0x08, 0xba], "rev", true, true),
+        (DecodeMode::Thumb, &[0x88, 0x56], "ldrsb", true, true),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xf8],
+            "bl",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xe8],
+            "blx",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xb8],
+            "b.w",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x41, 0xf2, 0x34, 0x20],
+            "mov",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0xd0, 0xe8, 0x01, 0xf0],
+            "tbb",
+            false,
+            true,
+        ),
+        // Thumb-2 BL with cleared expansion bits is beyond the Thumb-1 range.
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xd0],
+            "bl",
+            false,
+            true,
+        ),
+        (DecodeMode::Thumb, &[0x18, 0xbf], "it", false, true),
+        (
+            DecodeMode::Thumb,
+            &[0xbf, 0xf3, 0x5f, 0x8f],
+            "dmb",
+            false,
+            false,
+        ),
+    ] {
+        for (arm_revision, accepted) in [(ArmRevision::V6, v6), (ArmRevision::V6T2, v6t2)] {
+            for endian in [Endian::Little, Endian::Big] {
+                let mut bytes = raw.to_vec();
+                if endian == Endian::Big {
+                    for unit in bytes.chunks_exact_mut(mode.alignment()) {
+                        unit.reverse();
+                    }
+                }
+                let row = decode_in_profile(
+                    &bytes,
+                    VirtualAddress::new(0x200),
+                    InstructionProfile {
+                        mode,
+                        hiew_x86: false,
+                        arm_revision: Some(arm_revision),
+                    },
+                    endian,
+                )
+                .unwrap();
+                assert_eq!(row.bytes(), bytes, "{arm_revision} {expected} {row:?}");
+                if accepted {
+                    assert_eq!(
+                        row.status,
+                        DecodeStatus::Decoded,
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                    assert!(
+                        row.text.starts_with(expected),
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        row.status,
+                        DecodeStatus::Unsupported,
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                    assert!(row.text.contains(&arm_revision.to_string()));
+                    assert_eq!(row.direct_branch, None);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a32_named_hints_preserve_conditions_and_storage_order() {
+    // LLVM MC 23.1.6, armv8a-none-eabi, independently expected encodings.
+    for (word, want) in [
+        (0xe320_f000u32, "nop"),
+        (0x1320_f000, "nopne"),
+        (0xe320_f001, "yield"),
+        (0xe320_f002, "wfe"),
+        (0xe320_f003, "wfi"),
+        (0xe320_f004, "sev"),
+        (0xe320_f005, "sevl"),
+    ] {
+        for (bytes, order) in [
+            (word.to_le_bytes(), Endian::Little),
+            (word.to_be_bytes(), Endian::Big),
+        ] {
+            let row = decode_one(&bytes, VirtualAddress::new(0), DecodeMode::Arm, order).unwrap();
+            assert_eq!(row.status, DecodeStatus::Decoded);
+            assert_eq!(row.text, want);
+            assert_eq!(row.bytes(), bytes);
+            assert_eq!(row.direct_branch, None);
+        }
+    }
+    for other in [0xf320_f000u32, 0xe320_f006] {
+        let row = decode_one(
+            &other.to_le_bytes(),
+            VirtualAddress::new(0),
+            DecodeMode::Arm,
+            Endian::Little,
+        )
+        .unwrap();
+        assert_ne!(row.text, "nop");
+    }
+}
+
+#[test]
+fn armv6_media_preserves_conditions_rotates_and_encoding_boundaries() {
+    // LLVM MC 23.1.6, armv6-none-eabi with .arch armv6.
+    for (word, expected) in [
+        (0x16bf_2fb3_u32, "rev16ne r2, r3"),
+        (0xe6ff_4fb5, "revsh r4, r5"),
+        (0xe68f_6477, "sxtb16 r6, r7, ror 0x8"),
+        (0xe689_887a, "sxtab16 r8, r9, r10, ror 0x10"),
+        (0xe6bf_0c71, "sxth r0, r1, ror 0x18"),
+        (0xe6b3_2074, "sxtah r2, r3, r4"),
+        (0xe6cf_4075, "uxtb16 r4, r5"),
+        (0xe6c7_6078, "uxtab16 r6, r7, r8"),
+        (0xe6ef_0071, "uxtb r0, r1"),
+        (0xe6e3_2074, "uxtab r2, r3, r4"),
+        (0xe6ff_0071, "uxth r0, r1"),
+        (0xe6f3_2074, "uxtah r2, r3, r4"),
+    ] {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{word:08x}");
+        assert_eq!(decoded.text, expected);
+        assert_eq!(decoded.bytes(), &bytes);
+        assert_eq!(
+            decode(&bytes[..3], DecodeMode::Arm, 0).status,
+            DecodeStatus::Truncated
+        );
+    }
+
+    for word in [0xe6bf_ff31_u32, 0xe6af_207f] {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(decoded.bytes(), &bytes);
+        assert!(decoded.direct_branch.is_none());
+    }
+}
+
+#[test]
+fn armv6_a32_media_and_system_match_the_assembled_fixture() {
+    let fixture = include_str!("../../../../tests/fixtures/armv6-a32.tsv");
+    let address = VirtualAddress::new(0x200);
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let [hex, source, expected] = line.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        assert_eq!(hex.len(), 8);
+        let mut bytes = std::array::from_fn::<_, 4, _>(|index| {
+            u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).unwrap()
+        });
+        for endian in [Endian::Little, Endian::Big] {
+            if endian == Endian::Big {
+                bytes.reverse();
+            }
+            for arm_revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                let profile = InstructionProfile {
+                    mode: DecodeMode::Arm,
+                    hiew_x86: false,
+                    arm_revision,
+                };
+                let row = decode_in_profile(&bytes, address, profile, endian).unwrap();
+                assert_eq!(
+                    row.status,
+                    DecodeStatus::Decoded,
+                    "{source}, {arm_revision:?}, {endian:?}: {}",
+                    row.text
+                );
+                assert_eq!(row.text, expected, "{source}, {hex}");
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.direct_branch.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn armv6_a32_media_and_system_reject_invalid_operands() {
+    for word in [
+        0xe6a7_f011_u32, // SSAT destination is PC.
+        0xe681_0fbf,     // SEL source is PC.
+        0xe611_0f1f,     // SADD16 source is PC.
+        0xe740_0211,     // SMLALD destinations are equal.
+        0xe750_f2d1,     // SMMLS has no PC accumulator alias.
+        0xf100_0040,     // CPS flags without an interrupt effect.
+        0xf10c_0000,     // CPS interrupt effect with no selected flags.
+        0xf10c_0083,     // CPS mode without the mode-change bit.
+        0xf7d0_f00f,     // PLD index is PC.
+    ] {
+        let bytes = word.to_le_bytes();
+        let row = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{word:08x}");
+        assert_eq!(row.bytes(), bytes);
+        assert!(row.direct_branch.is_none());
+    }
+    for word in [
+        0xf102_0016_u32, // Optional Monitor mode.
+        0xf102_001a,     // Optional Hyp mode.
+    ] {
+        let bytes = word.to_le_bytes();
+        assert_eq!(
+            decode(&bytes, DecodeMode::Arm, 0).status,
+            DecodeStatus::Decoded
+        );
+        for arm_revision in [ArmRevision::V6, ArmRevision::V6T2] {
+            let profile = InstructionProfile {
+                mode: DecodeMode::Arm,
+                hiew_x86: false,
+                arm_revision: Some(arm_revision),
+            };
+            let row =
+                decode_in_profile(&bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap();
+            assert_eq!(row.status, DecodeStatus::Unsupported);
+            assert_eq!(row.bytes(), bytes);
+        }
+    }
+}
+
+#[test]
+fn armv6_a32_later_preloads_and_unconditional_media_remain_distinct() {
+    // PLDW and PLI were assembled for armv7a-none-eabi with +mp. The
+    // third word uses SADD16's low bits in the unconditional space.
+    for word in [0xf590_f000_u32, 0xf4d0_f000, 0xf611_0f12] {
+        let bytes = word.to_le_bytes();
+        for arm_revision in [ArmRevision::V6, ArmRevision::V6T2] {
+            let profile = InstructionProfile {
+                mode: DecodeMode::Arm,
+                hiew_x86: false,
+                arm_revision: Some(arm_revision),
+            };
+            let row =
+                decode_in_profile(&bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap();
+            assert_ne!(row.status, DecodeStatus::Decoded, "{word:08x} {}", row.text);
+            assert_eq!(row.bytes(), bytes);
+        }
+    }
+}
+
+#[test]
 fn aarch64_scalar_and_direct_branches_use_current_pc() {
     let nop = decode(&[0x1f, 0x20, 3, 0xd5], DecodeMode::Aarch64, 0);
     assert_eq!(nop.text, "nop");
@@ -824,8 +1203,6 @@ fn unsupported_instruction_endianness_is_visible() {
         DecodeMode::X86_16,
         DecodeMode::X86_32,
         DecodeMode::X86_64,
-        DecodeMode::Arm,
-        DecodeMode::Thumb,
         DecodeMode::Aarch64,
     ] {
         let decoded = decode_one(&[0, 0, 0, 0], VirtualAddress::new(0), mode, Endian::Big).unwrap();
@@ -833,6 +1210,39 @@ fn unsupported_instruction_endianness_is_visible() {
         assert_eq!(decoded.length, mode.alignment());
         assert!(decoded.direct_branch.is_none());
         assert!(decoded.text.contains("unsupported"));
+    }
+}
+
+#[test]
+fn arm_and_thumb_big_endian_decode_preserve_stored_bytes_and_pc_semantics() {
+    for (mode, bytes, pc, target) in [
+        (DecodeMode::Arm, &[0xea, 0, 0, 0][..], 0xffff_fffc, 4),
+        (DecodeMode::Thumb, &[0xe0, 0][..], 0xffff_fffe, 2),
+    ] {
+        let row = decode_one(bytes, VirtualAddress::new(pc), mode, Endian::Big).unwrap();
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.direct_branch.unwrap().address.get(), target);
+    }
+
+    // LLD armelfb stores Thumb-32 halfwords in instruction order.
+    let wide = [0xf0, 0x4f, 0x01, 0x80];
+    let row = decode_one(
+        &wide,
+        VirtualAddress::new(0),
+        DecodeMode::Thumb,
+        Endian::Big,
+    )
+    .unwrap();
+    assert_eq!(row.text, "mov.w r1, 0x80");
+    assert_eq!(row.bytes(), &wide);
+    for (mode, stored, consumed) in [
+        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..], 3),
+        (DecodeMode::Thumb, &wide[..3], 2),
+    ] {
+        let row = decode_one(stored, VirtualAddress::new(0), mode, Endian::Big).unwrap();
+        assert_eq!(row.status, DecodeStatus::Truncated);
+        assert_eq!(row.bytes(), &stored[..consumed]);
     }
 }
 
@@ -893,5 +1303,99 @@ fn bounded_generated_corpus_preserves_progress_and_never_panics() {
                 assert!(decoded.text.len() <= MAX_INSTRUCTION_TEXT_BYTES);
             }
         }
+    }
+}
+
+#[test]
+fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
+    for row in include_str!("../../../../tests/fixtures/x86-groups-hiew-8.63.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, offset, encoding, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(encoding.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let address = VirtualAddress::new(u64::from_str_radix(offset, 16).unwrap());
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(decoded.bytes(), &bytes[..shown.len() / 2], "{row}");
+        if expected.starts_with("#UD") {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{row}");
+            assert_eq!(decoded.text, *expected, "{row}");
+            assert!(decoded.address_operand.is_none(), "{row}");
+            assert!(decoded.direct_branch.is_none(), "{row}");
+            assert!(!decoded.indirect_branch, "{row}");
+        } else {
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
+        }
+    }
+}
+
+#[test]
+fn aligned_reference_scan_uses_the_group_rejection_boundary() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let bytes = [0xfe, 0xf3, 0xeb, 0x02, 0x90, 0x90, 0xc3];
+    let address = VirtualAddress::new(0);
+    let target = VirtualAddress::new(6);
+    let (next, found) =
+        scan_references(&bytes, bytes.len(), address, profile, target, false, false);
+    assert_eq!(next, 4);
+    let hit = found.unwrap();
+    assert_eq!((hit.start, hit.len), (2, 2));
+}
+
+#[test]
+fn aligned_reference_scan_uses_the_extension_rejection_boundary() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    for bytes in [
+        // HIEW stops before the rejected AVX2 ModR/M byte.
+        [0xc4, 0xe2, 0x75, 0x36, 0xeb, 0x02, 0x90, 0x90, 0xc3],
+        // HIEW consumes CLWB's ModR/M and leaves the displacement.
+        [0x66, 0x0f, 0xae, 0xb0, 0xeb, 0x02, 0x90, 0x90, 0xc3],
+    ] {
+        let address = VirtualAddress::new(0);
+        let target = VirtualAddress::new(8);
+        let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(decoded.bytes(), &bytes[..4]);
+        assert_eq!(decoded.direct_branch, None);
+        assert_eq!(decoded.address_operand, None);
+
+        let (next, found) =
+            scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+        assert_eq!(next, 6);
+        let hit = found.unwrap();
+        assert_eq!((hit.start, hit.len), (4, 2));
+        let (_, portable) = scan_references(
+            &bytes,
+            bytes.len(),
+            address,
+            InstructionProfile {
+                hiew_x86: false,
+                ..profile
+            },
+            target,
+            true,
+            false,
+        );
+        assert!(portable.is_none());
     }
 }

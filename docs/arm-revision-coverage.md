@@ -1,0 +1,73 @@
+# ARM and Thumb revision profiles
+
+`armv6` and `armv6t2` apply to the selected A32 or T32 stream. They work with
+raw input, explicit architecture selection, and ELF entry or mapping hints.
+The revision is independent of the instruction byte order. Decode uses the
+same profile after a checked ARM/Thumb branch exchange. The default retains
+unrestricted yaxpeax-arm decoding and the in-tree supplements.
+
+| Family | `armv6` integer | `armv6t2` integer |
+| --- | --- | --- |
+| Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
+| Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
+| Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
+| A32 hints and wide move immediates | The legacy MOV spelling for NOP | Named hints `NOP` to `SEV`, and qualified wide immediates |
+| Directly encoded A32/T32 barriers introduced in ARMv7, later extensions, and generic coprocessor operations | Outside profile | Outside profile |
+
+Qualification covers supported integer forms. Whole-ISA validation would also
+need a complete revision-aware decoder, coprocessor and optional extension
+coverage, and validation of every operand constraint. A result rejected by the
+profile retains the original byte span and carries no branch target. Decoder
+misses and truncated tails remain available as raw bytes. The local profile
+checks run independently of the backend's version constructors.
+The A32 supplement covers halfword and high-word multiply, saturation, packing
+and selection, signed and unsigned parallel arithmetic, `SETEND`, `CPS`,
+and `PLD` with immediate, literal and shifted-register addresses.
+The [77 assembled A32 examples](../tests/fixtures/armv6-a32.tsv) check exact
+text and opcode spans in both byte orders and both revision profiles.
+Monitor and Hyp mode encodings are outside the qualified profiles.
+
+[Arm build attributes](https://github.com/ARM-software/abi-aa/blob/main/addenda32/addenda32.rst#the-target-related-attributes)
+record the file producer's intended target and ISA permissions. The profile is
+a user selection. ELF mapping symbols choose ARM, Thumb, or data, according to
+their section-relative scope. In relocatable ELF32 objects, following an ARM
+function symbol selects its instruction mode and opens its section-relative
+file byte. For Thumb, the low bit of the symbol value encodes the mode.
+In relocatable Mach-O, the Thumb definition flag supplies the mode and the
+declared section supplies the file byte. A verified Thumb symbol start can
+anchor IT recovery when the address or a Thumb mapping span establishes
+instruction alignment. A manual Decode mode takes precedence over symbol
+mode hints.
+[ELF for the Arm architecture](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values) ·
+[Mach-O nlist flags](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/nlist.h)
+
+The [instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) use
+LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
+`-triple=armv7a-none-eabi`. For example, assemble `rev r0, r1`, `movt r0,
+#0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
+Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
+forms. The tests check both storage orders and the consumed opcode spans.
+
+## PC writes and Thumb IT
+
+Decode treats register branches, register-list loads into PC, data-processing
+writes to PC, exception returns, and table branches as control flow. A
+destination that depends on runtime state remains unresolved. Reference
+analysis uses the same instruction boundaries and IT rules.
+
+An otherwise permitted Thumb instruction that writes PC belongs in the final IT slot.
+`CPS` and `SETEND` are prohibited in every slot. A rejected row keeps its
+original bytes, emits no destination, and clears the known condition for the
+next row. The TBB and TBH checks enforce the Armv7 fixed bits and register
+constraints. The table index still requires a runtime register value when
+the base is PC.
+[Armv7 ITSTATE](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=52) ·
+[Armv7 TBB and TBH](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=737) ·
+[Armv7 CPS](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1964) ·
+[Armv7 SETEND](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=605)
+
+The [PC-write fixture](../tests/fixtures/arm-pc-write.tsv) includes LLVM MC
+encodings, ordinary instructions that read PC, and reserved table-branch
+neighbors. Native and WASM replay exercise little-endian and BE32 storage,
+both IT positions, and failed branch navigation with an unchanged cursor
+and history.

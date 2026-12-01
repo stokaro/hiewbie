@@ -4681,6 +4681,146 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def dos_far_navigation(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "far-dos.exe"
+    data = bytearray(0x140)
+    data[:2] = b"MZ"
+    for offset, word in [(2, len(data)), (4, 1), (6, 1), (8, 4), (20, 4), (22, 3),
+                         (24, 0x1C), (0x1C, 7), (0x1E, 3)]:
+        data[offset:offset + 2] = word.to_bytes(2, "little")
+    data[0x74:0x79] = b"\xEA\x04\x00\x01\x00"
+    data[0x54:0x56] = b"\xEB\x02"
+    data[0x58] = 0xC3
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "relocated DOS far branch") as session:
+        session.send(F8 + F5, "Select DOS entry")
+        session.send(F4 + F3, "Decode the far jump and show its label", expect_output="--↑".encode())
+        session.send(b"1", "Follow the relocated segment", expect_output=b"retn")
+        session.send(b"1", "Follow the near branch within the new segment")
+        session.send(BACKSPACE, "Return to the near branch")
+        session.send(BACKSPACE, "Restore the viewport at the far jump")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
+def dos_far_slot_navigation(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "far-slot.exe"
+    data = bytearray(0x140)
+    data[:2] = b"MZ"
+    for offset, word in [(2, len(data)), (4, 1), (6, 1), (8, 4), (20, 4), (22, 3),
+                         (24, 0x1C), (0x1C, 0x22), (0x1E, 3), (0x90, 4), (0x92, 1)]:
+        data[offset:offset + 2] = word.to_bytes(2, "little")
+    data[0x74:0x79] = bytes.fromhex("2E FF 2E 20 00")  # LLVM MC: ljmpw *%cs:0x20
+    data[0x54:0x56] = bytes.fromhex("EB 02")
+    data[0x58] = 0xC3
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "DOS CS-relative far pointer",
+                    editor_options=("--mode", "decode", "--entry")) as session:
+        session.send(F1 + b"/navigate.open-branch-slot\r", "Open the pointer slot command",
+                     expect_output=b"(required)")
+        def expect_first_row(name: str, *markers: bytes) -> None:
+            capture = directory / name
+            session.send(b"\x1bp", "Capture the current viewport")
+            session.send(name.encode() + b"\r", "Save the captured rows", commit_path=capture)
+            first = capture.read_bytes().split(b"\n", 1)[0]
+            if any(marker not in first for marker in markers):
+                session.fail(f"unexpected first row in {name}: {first!r}")
+
+        session.send(CTRL_U + bracketed_paste(b'{"index":1}') + b"\r",
+                     "Open the pointer at file offset 90h in Hex")
+        expect_first_row("slot.txt", b"00000090", b"04 00 01 00")
+        session.send(BACKSPACE, "Return to the far jump in Decode")
+        expect_first_row("from-slot.txt", b"2EFF2E2000")
+        session.send(b"1", "Follow the relocated pointer to Code")
+        expect_first_row("target.txt", b"EB02")
+        session.send(BACKSPACE, "Restore the viewport at the far jump")
+        expect_first_row("from-target.txt", b"2EFF2E2000")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(data), mtime_ns=mtime)
+
+
+def thumb_it_decode(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "thumb.bin"
+    # LLVM MC: ittee ne; addne; movne.w; lsreq; beq; nop.
+    data = bytes(0x400) + bytes.fromhex("19 BF 40 1C 4F F0 80 01 5B 08 FF E7 00 BF")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Thumb IT state",
+                    editor_options=("--mode", "code", "--arch", "thumb", "--raw")) as session:
+        session.send(F5 + b"408\r", "Jump into a block without an observed boundary",
+                     expect_output=b"IT?")
+        session.send(F5 + b"400\r", "Decode the observed IT block", expect_output=b"ittee")
+        snapshot = directory / "thumb-screen.txt"
+        session.send(b"\x1bp", "Capture the settled instruction rows")
+        session.send(b"thumb-screen.txt\r", "Save the captured rows", commit_path=snapshot)
+        frame = snapshot.read_bytes()
+        for token in (b"addne", b"movne.w", b"lsreq", b"beq"):
+            if token not in frame:
+                session.fail(f"Thumb Decode did not render {token!r}")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
+def arm_thumb_mode_exchange(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "arm-be32.bin"
+    # LLVM MC and LLD: ARM BLX to the Thumb IT block in the same viewport.
+    data = bytes.fromhex("E6BF0F31 FA000001 EAFFFFFF E320F000 BF19 1C40 F04F0180 085B E7FF BF00")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ARM BE32 exchange inside the current viewport",
+                    editor_options=("--mode", "code", "--arch", "arm", "--endian", "big",
+                                    "--raw", "--base", "0x10000")) as session:
+        session.send(b"1", "Follow BLX to the Thumb boundary", expect_output=b"ittee")
+        snapshot = directory / "exchange.txt"
+        session.send(b"\x1bp", "Capture the destination viewport")
+        session.send(b"exchange.txt\r", "Save the captured rows", commit_path=snapshot)
+        frame = snapshot.read_bytes()
+        for token in (b"BF19", b"F04F0180", b"addne", b"movne.w", b"lsreq", b"beq"):
+            if token not in frame:
+                session.fail(f"Thumb destination did not render {token!r}")
+        session.send(BACKSPACE, "Restore the originating ARM viewport", expect_output=b"blx")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
+def arm_revision_profile(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "thumb-revision.bin"
+    # LLVM MC: ARMv6 REV, ARMv6T2 MOVW, ARMv6 BX.
+    data = bytes.fromhex("08BA 41F23420 7047")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ARM revision selection",
+                    editor_options=("--mode", "code", "--arch", "thumb")) as session:
+        session.resize(120, 27)
+        for label, title, tokens in [
+            ("v6", b"THM v6", (b"08BA", b"41F23420", b"outside the qualified armv6", b"bx lr")),
+            ("v6t2", b"THM v6T2", (b"08BA", b"41F23420", b"mov", b"bx lr")),
+        ]:
+            session.send(b"\x01", "Open the Decode profile dialog")
+            session.send(b"a5\r", "Cycle the revision and apply the Thumb architecture")
+            capture = directory / f"{label}.txt"
+            session.send(b"\x1bp", "Capture the selected Decode profile")
+            session.send(F2, "Include the document title in the export")
+            session.send(f"{label}.txt\r".encode(), "Save the captured rows", commit_path=capture)
+            screen = capture.read_bytes()
+            if title not in screen.splitlines()[0] or any(token not in b" ".join(screen.split()) for token in tokens):
+                session.fail(f"the {label} profile did not render the expected viewport")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "segmented.exe"
@@ -5054,6 +5194,16 @@ def main() -> int:
             cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            dos_far_navigation(binary, root / "dos-far")
+            print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
+            dos_far_slot_navigation(binary, root / "dos-far-slot")
+            print("PASS: DOS far pointer slot, final destination, and exact viewport return")
+            thumb_it_decode(binary, root / "thumb-it")
+            print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
+            arm_thumb_mode_exchange(binary, root / "arm-thumb-exchange")
+            print("PASS: ARM to Thumb exchange anchors the destination viewport and restores the origin")
+            arm_revision_profile(binary, root / "arm-revision")
+            print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)

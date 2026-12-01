@@ -62,9 +62,13 @@ pub(super) fn parse<S: ByteSource>(
     metadata: &Metadata,
     result: &mut SymbolTable,
 ) -> Result<(), FormatError> {
+    let references_only = result.dyld_reference_sources.is_some();
     for payload in &image.mach_o_dyld.payloads {
+        if references_only && payload.kind == Kind::Exports {
+            continue;
+        }
         let label = payload.name();
-        preserve_independent(reader, result, &label, |reader, output| {
+        let complete = preserve_independent(reader, result, &label, |reader, output| {
             let length = payload.length as usize;
             if length > MAX_PAYLOAD_BYTES {
                 return Err(FormatError::Limit {
@@ -87,8 +91,13 @@ pub(super) fn parse<S: ByteSource>(
                 Kind::Chains => chains::parse(reader, image, metadata, data, output),
             }
         })?;
+        if !complete && let Some(sources) = &mut result.dyld_reference_sources {
+            sources.incomplete = true;
+            sources.classic_bindings_incomplete |=
+                matches!(payload.kind, Kind::Bind | Kind::WeakBind | Kind::LazyBind);
+        }
     }
-    if let Some((offset, count)) = metadata.indirect {
+    if !references_only && let Some((offset, count)) = metadata.indirect {
         preserve_independent(
             reader,
             result,
@@ -104,17 +113,28 @@ fn preserve_independent<S: ByteSource>(
     output: &mut SymbolTable,
     label: &str,
     parse: impl FnOnce(&mut Reader<'_, S>, &mut SymbolTable) -> Result<(), FormatError>,
-) -> Result<(), FormatError> {
+) -> Result<bool, FormatError> {
     let entries = output.entries.len();
     let notes = output.notes.len();
     let text = reader.text_bytes;
+    let pointers = output
+        .dyld_reference_sources
+        .as_ref()
+        .map_or(0, |sources| sources.pointers.len());
     if let Err(error) = parse(reader, output) {
+        if let Some(sources) = &mut output.dyld_reference_sources {
+            if matches!(error, FormatError::Document(_)) {
+                return Err(error);
+            }
+            sources.pointers.truncate(pointers);
+        }
         output.entries.truncate(entries);
         output.notes.truncate(notes);
         reader.text_bytes = text;
         reader.note(output, &format!("{label}: {error}"))?;
+        return Ok(false);
     }
-    Ok(())
+    Ok(true)
 }
 
 fn preferred_base(

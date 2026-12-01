@@ -15,6 +15,117 @@ const REL: usize = 0xa00;
 const JMPREL: usize = 0xa80;
 const SLOT: usize = 0xb00;
 
+fn reference_search<S: ByteSource>(
+    editor: &mut crate::Editor<S>,
+) -> Result<crate::SearchProgress, crate::Error> {
+    for _ in 0..1024 {
+        if let Some(progress) = editor.step_search(13)?
+            && !matches!(progress, crate::SearchProgress::Pending { .. })
+        {
+            return Ok(progress);
+        }
+    }
+    panic!("ELF reference search did not complete");
+}
+
+#[test]
+fn sectionless_elf_relative_reference_search_uses_dynamic_tags() {
+    use crate::{Command, Editor, FileOffset, SearchProgress, ViewMode};
+
+    for (bits, endian, machine, relative, binding) in [
+        (32, Endian::Little, 3, 8, 7),
+        (64, Endian::Little, 62, 8, 7),
+        (64, Endian::Big, 183, 1027, 1026),
+    ] {
+        let mut file = fixture(bits, endian, false, false);
+        file.strip_sections();
+        file.half(18, machine);
+        let width = file.word_size();
+        let target = address(TEXT);
+        let slot = SLOT + 0x40;
+        let packed = REL + 0x40;
+        let packed_slot = slot + 0x10;
+        file.relocate(REL, 0, relative, address(slot));
+        file.relocate(JMPREL, 1, binding, address(SLOT));
+        file.word(SLOT, target);
+        if bits == 64 {
+            file.word(REL + 2 * width, target);
+            file.word(slot, 0x1234);
+        } else {
+            file.word(slot, target);
+        }
+        file.program(2, 2, DYNAMIC, 23 * 2 * width);
+        for (index, tag, value) in [
+            (19, DT_RELR, address(packed)),
+            (20, DT_RELRSZ, (2 * width) as u64),
+            (21, DT_RELRENT, width as u64),
+            (22, 0, 0),
+        ] {
+            file.dynamic_tag(index, tag, value);
+        }
+        file.word(packed, address(packed_slot));
+        file.word(packed + width, 3); // Next slot via bitmap.
+        for at in [packed_slot, packed_slot + width, packed_slot + 2 * width] {
+            file.word(at, target);
+        }
+        let stored_slot = file.bytes[slot..slot + width].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(TEXT as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        for (at, record) in [
+            (slot, REL),
+            (packed_slot, packed),
+            (packed_slot + width, packed + width),
+        ] {
+            assert_eq!(
+                reference_search(&mut editor).unwrap(),
+                SearchProgress::Found(FileOffset::new(at as u64))
+            );
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.record.offset.get(), record as u64);
+            assert_eq!(hit.destination.get(), target);
+            if at == slot {
+                assert_eq!(hit.bytes(), stored_slot);
+            }
+            assert!(editor.symbols().is_none());
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(
+            reference_search(&mut editor).unwrap(),
+            SearchProgress::NotFound
+        );
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn conflicting_elf_loader_records_make_the_reference_search_incomplete() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    let mut file = fixture(64, Endian::Little, true, false);
+    file.strip_sections();
+    file.relocate(REL, 0, 8, address(SLOT));
+    file.word(REL + 16, address(TEXT));
+    file.relocate(JMPREL, 1, 7, address(SLOT));
+    file.word(SLOT, address(TEXT));
+    let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+    let at = FileOffset::new(TEXT as u64);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::Goto(at)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert!(
+        reference_search(&mut editor)
+            .unwrap_err()
+            .to_string()
+            .contains("Reference scan incomplete")
+    );
+    assert!(editor.reference_relocation().is_none());
+    assert_eq!(editor.cursor(), at);
+}
+
 fn address(at: usize) -> u64 {
     BASE + at as u64
 }

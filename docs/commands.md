@@ -61,10 +61,15 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-display-base` | `DisplayBaseRequest` | Set a signed display offset or anchor the current address at a target |
 | `analysis.set-raw-base` | `VirtualAddress` | Set the address of file byte zero and enable raw interpretation |
 | `analysis.set-raw` | `bool` | Enable raw interpretation, or restore parsed mapping and clear the raw base |
-| `analysis.find-references` | None | Start an x86 scan for the current address |
+| `analysis.find-references` | None | Start a reference scan for the current address |
+| `analysis.reference-list` | Optional `scope` and `raw_pointers` | Open a page of typed references to the current address |
+| `analysis.reference-page` | `backward: bool` | Request the previous or next available page |
+| `navigate.reference-hit` | Zero-based `index` | Follow the source of a hit on the current page |
+| `analysis.close-reference-list` | None | Close the results and cancel the scan |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
+| `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
 | `navigate.return` | None | Return from the latest eligible navigation in view mode |
 | `navigate.code` | Signed `i32` row delta | Walk decoded rows forward, or retrace recent boundaries backward |
@@ -77,7 +82,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
 | `tools.strings` | None | Open the string collection interface in view mode |
 | `navigate.string` | Index on the current checked page | Go to the precise file byte at the start of that string |
-| `analysis.string-references` | Index on the current checked page | Start the x86 reference scan for the selected file-backed string address |
+| `analysis.string-references` | Index on the current checked page | Start the reference scan for the selected file-backed string address |
 | `file.save` | None | Return a native-save effect; require edit mode and write capability |
 | `file.save-copy` | None | Request a new file with the current logical bytes from view or edit mode |
 
@@ -588,7 +593,7 @@ row rereads a preceding page. Up to 32 prior checkpoints are retained. F4 starts
 again at the original scope if an older page has been dropped.
 
 Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
-x86 reference scan within the current image or raw file, using the selected
+reference scan within the current image or raw file, using the selected
 string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
 references. Backspace returns to the list with its previous selection and
@@ -1347,6 +1352,26 @@ unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked
 addresses leave the cursor in place.
 
+In Decode, a DOS far jump or call gets a JumpTable label when exactly one
+relocation identifies its immediate segment word, the rest of the instruction
+has no relocations, and its target is backed by the load module. After following
+the label, near branches use that code segment. Backspace or the JumpTable
+return key restores the origin and viewport. An edit clears the inferred
+segment, and Entry restores the initial CS.
+
+An absolute CS-relative far call or jump in DOS MZ can also use a stored
+pointer with a 16- or 32-bit offset field. The pointer must fit inside the
+current segment and be fully backed by the load module. Exactly one
+relocation must cover its segment word and the offset must fit in the
+destination code segment. Other segment overrides and register-indexed
+forms need runtime state. Follow the JumpTable label for the final Code
+destination or use `navigate.open-branch-slot` with that label's one-based
+index to open the pointer in Hex. A backed slot remains available when its
+contents cannot be followed. Backspace restores the Decode viewport.
+This command catalog entry is a hiewbie addition.
+[Intel JMP](https://intel.github.io/SDM/instruction/JMP.html)
+[Intel CALL](https://intel.github.io/SDM/instruction/CALL.html)
+
 In an NE header, F4 GoHdr follows the current NE header and F5 Entry follows
 the initial CS:IP. F6 SegTbl lists segment records, and Ctrl+F2 follows the
 table bytes directly. H opens exact header fields. Outside the dialog, F5
@@ -1394,6 +1419,15 @@ changes and slice selection clear it; failure leaves the context unchanged.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 
+A32 and Thumb-2 `LDR PC` literal rows support both
+`navigate.open-branch-slot` to inspect the word in Hex and
+`navigate.follow-branch` to follow its checked ARM or Thumb destination.
+Decode labels use the latter action. A resolved branch restores its source
+viewport and interpretation on return. `--disassemble` displays the pointer
+slot and destination separately. Dynamic or relocatable objects may expose a
+checked slot with an unresolved destination. Register-dependent ARM and
+AArch64 branches report that the runtime register state is required.
+
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
@@ -1401,10 +1435,11 @@ unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
 interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
-can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code. The current
-decoder adapters return `Unsupported` for an explicit big-endian instruction
-override. Automatic AArch64 uses little-endian instruction bytes with either
-executable data order. [AArch64 Decode coverage](aarch64-decode-coverage.md)
+can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+An explicit big-endian override is supported for ARM and Thumb. For x86 and
+AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
+little-endian instruction bytes with either executable data order.
+[AArch64 Decode coverage](aarch64-decode-coverage.md)
 
 The Decode viewport shows addresses, contiguous opcode bytes, mnemonic and
 operands on rows between the title and function keys. The x86 view groups runs
@@ -1446,6 +1481,55 @@ or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
 Code-view branch return command.
 
+### ARM and Thumb Decode
+
+Use `--arm-revision armv6` or `--arm-revision armv6t2` with either ARM or Thumb.
+In the Decode profile dialog, A cycles the active revision between unrestricted,
+ARMv6 integer, and ARMv6T2 integer. The revision stays selected when a checked
+branch exchanges ARM and Thumb states. Changing it resets cached decode state
+and navigation history.
+
+The revision profiles qualify integer instruction families. ARMv6 includes
+classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2
+adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
+`SEV`. Known encodings outside the selected profile are reported with their
+original bytes and without derived targets. Generic coprocessor and other
+unqualified extensions need unrestricted Decode. Unknown and truncated inputs
+remain visible. See the [revision coverage](arm-revision-coverage.md).
+
+In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
+and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
+instructions, and `$d` displays raw `db` rows for inline data. A row is bounded
+by the next marker or the section end. The headless report names instruction
+modes that differ from its opening profile. Selecting an explicit architecture
+uses that mode throughout. Stripped files use entry and navigation hints.
+In object files, following a tagged ELF32 function or a Mach-O Thumb
+definition selects the indicated mode and opens its file-backed section
+offset. Symbols shows these destinations as `ARM FO` or `Thumb FO`.
+R opens the original symbol record. Return restores the previous Decode mode.
+
+Thumb Decode carries the conditions from an IT instruction through its block,
+including mixed 16- and 32-bit instructions. After a jump, it can recover the
+context from a known instruction start up to 18 contiguous bytes earlier. If
+the context cannot be recovered, the first decoded row is marked `IT?`.
+The headless report spells out `Thumb IT context unknown`.
+A PC-writing instruction in a nonfinal slot is rejected. `CPS` and `SETEND`
+are rejected in any slot. A stack, register, or indexed table branch without a
+proven destination reports that runtime state is required.
+Start at the IT instruction and decode forward to see its conditions. Byte
+edits, profile changes, and resynchronization invalidate remembered context.
+For ARM and Thumb, inferred order uses the selected image's data byte order.
+Linked ARM ELF32 images marked `EF_ARM_BE8` use little-endian instructions even
+when ELF headers and data are big-endian. Set `--endian big` or select B to
+interpret raw input as BE32. Thumb32 keeps its two halfwords in instruction
+order. The byte column shows the original file order. A followed ARM/Thumb
+mode exchange anchors Decode at the checked destination boundary. Branch return
+restores the originating instruction mode and viewport. The [mixed source
+fixture](../tests/fixtures/arm-mapping.s) assembles with LLVM MC 23.1.6 and
+`-triple=armebv7-none-eabi -filetype=obj`. Link with LLD `-m armelfb --be8`
+and one executable `PT_LOAD` at `0x10000` to check the linked route. The
+assembler's `.o` exercises the section-relative route.
+
 ### Configure Decode keys
 
 In the native editor, use `--ini PATH` or HIEW's `/INI=PATH` to select an INI
@@ -1470,11 +1554,15 @@ unrelated entries and limits the file to 64 KiB.
 
 [Native JumpTable recording](evidence/native-jump-table.cast)
 
-#### x86 reference search
+`ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
+and numeric operands. `ColorCodeName` sets the attribute of split x86
+immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+
+#### Reference search
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
-in Hex switches to Decode when a hit is found. In Decode, Ctrl+F6 or Ctrl+T
-continues forwards from the preceding hit. Esc cancels an in-progress scan and
+in Hex switches to Decode for an instruction hit. Ctrl+F6 or Ctrl+T
+continues forward from Decode or after a relocation hit in Hex. Esc cancels an in-progress scan and
 keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte.
 
@@ -1482,10 +1570,61 @@ Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
 operands in raw files. In mapped images it also matches RIP/EIP-relative and
-fixed-address memory operands and full-width address-like immediates. It skips
-unmapped and ambiguous bytes. Embedded data can decode as instructions,
-especially in the byte-by-byte scan. The search uses the current decoder
-profile and does not resolve dynamic addresses or follow control flow.
+fixed-address memory operands and full-width address-like immediates. For
+A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
+operands. These include A32 and Thumb ADR and word LDR literals with register
+destinations including the slot of a literal load into PC, and AArch64 ADR,
+ADRP, LDR, LDRSW, and PRFM literals.
+ADRP matches the page address it encodes. The instruction-aligned Thumb scan
+carries known IT state between chunks. Automatic ARM ELF interpretation uses
+the mapping symbols to select A32 and Thumb ranges and skip marked data.
+Unmapped and ambiguous bytes are skipped. Embedded data outside marked ranges
+can decode as instructions, especially in the byte-by-byte scan. The search
+uses the current decoder profile. A relocation hit opens the validated source
+bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
+fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
+addend, while REL and RELR read the affected bytes in the file's data order.
+The destination is a unique file-backed preferred address. On-demand ELF
+loader coverage includes DT_REL, DT_RELA, and DT_RELR in PT_DYNAMIC, including
+sectionless files. Mach-O covers classic pointer rebases and supported untagged,
+unauthenticated chained rebases. The record offset is the emitting opcode for
+classic rebases and the encoded word for chained rebases. Unresolved binds,
+runtime resolvers, and general pointer tables are outside the search's scope.
+Backspace restores the preceding view and position. Malformed, overlapping, or
+capped relocation metadata produces an incomplete-scan notice when the search
+exhausts its scope.
+
+Choose `analysis.reference-list` in the F1 command catalog to browse results.
+Leave the argument field empty to scan the selected image or the entire raw
+file. Pass `{"scope":"region"}` for the file-backed region containing the
+target, or `{"scope":"selection"}` for the completed block. The list shows
+the target address domain, source range, decoder profile, Cmd or 1b strategy,
+and the reference classes being scanned. Rows show the exact source offset,
+bytes, and kind. Data relocation rows also carry their physical record offset.
+
+For a raw file, `{"raw_pointers":true}` also looks for literal pointer-width
+values using the current decoder mode and byte order. Cmd checks naturally
+aligned addresses. 1b checks every byte. These data hits are labeled as raw
+pointer candidates. A decoded instruction takes priority over a raw pointer
+candidate at the same offset. A distinct pointer starting inside that
+instruction remains available. When an instruction and a relocation match
+at different offsets, both keep their own source bytes and navigation target.
+
+Page Down and Page Up move through the results. Enter opens the selected
+source in Decode for instructions or Hex for data. Backspace restores the
+query target, page, and selected row. Esc closes the list. The scanner keeps
+64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
+The list exposes scan progress and distinguishes no matches from incomplete
+relocation metadata. Edits and analysis-context changes invalidate results.
+Headless replays include the current page in the `references` report. Its scope,
+instruction-start policy, profile, backend version, byte order, reference
+classes, and scan position describe the analysis. Each instruction row also
+reports its effective mode, including hits in mixed ARM and Thumb code.
+
+[Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
+the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),
+and [Apple's chained fixup layouts](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+define the recorded fields and addends.
 
 Parsed metadata is tied to the logical document generation. Edits, undo, discard,
 save, and slice changes cause fresh interpretation before use. A malformed

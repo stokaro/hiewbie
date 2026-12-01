@@ -105,6 +105,8 @@ pub(crate) fn write<S: ByteSource>(
             SymbolTarget::Virtual(address) => write!(output, "VA {:016X}", address.get())?,
             SymbolTarget::Arm(address) => write!(output, "ARM VA {:016X}", address.get())?,
             SymbolTarget::Thumb(address) => write!(output, "Thumb VA {:016X}", address.get())?,
+            SymbolTarget::ArmFile(offset) => write!(output, "ARM FO {:016X}", offset.get())?,
+            SymbolTarget::ThumbFile(offset) => write!(output, "Thumb FO {:016X}", offset.get())?,
             SymbolTarget::File(offset) => write!(output, "FO {:016X}", offset.get())?,
             SymbolTarget::ImportSlot(address) => write!(
                 output,

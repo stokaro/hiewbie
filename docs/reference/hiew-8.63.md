@@ -944,6 +944,19 @@ jump opcode and F6 found the jump at file offset 3 in both modes.
 
 [32/64-bit Windows observations](../evidence/hiew-8.63-windows-x86-32-64.json)
 
+The three x86 views consumed ModR/M before showing `#UD` for the
+sampled reserved POP, immediate MOV, INC/DEC, FF-group, and immediate
+bit-test selectors. A leading active LOCK stopped at the opcode.
+The later REP prefix took precedence in the mixed samples. Bytes of
+any displacement or immediate remained available in the next row.
+[Windows ModR/M group corpus](../../tests/fixtures/x86-groups-hiew-8.63.tsv)
+
+The sampled scalar operands showed the encoded immediate field, including
+imm8 values sign-extended by the processor. HIEW displayed magnitudes up
+to nine in decimal and used field-width hexadecimal otherwise. The
+character annotation retained the original bytes, including zero and
+high-bit cells. [Windows immediate corpus](../../tests/fixtures/x86-immediates-hiew-8.63.tsv)
+
 The Windows console reference uses eight-digit PE32+ row addresses at 80 and
 88 columns, and split addresses at 89 and 100 columns. The compact Code viewport
 keeps the complete virtual address in the title and on mapped branch targets.

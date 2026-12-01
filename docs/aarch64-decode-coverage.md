@@ -22,6 +22,7 @@ override yields raw `Unsupported` rows. [Arm instruction endianness](https://sup
 | ADR | Current instruction VA plus the signed byte displacement | A backed address opens Hex |
 | ADRP | Page containing the instruction VA plus the signed page displacement. The architectural page is 4 KiB | A backed page start opens Hex |
 | LDR and LDRSW literal, PRFM literal | Current instruction VA plus signed, scaled literal displacement | A backed address opens Hex |
+| AUTIASPPC, AUTIBSPPC, RETAASPPC, RETABSPPC | Current instruction VA minus the unsigned signing-site displacement scaled by four | Display the modifier address. Returns require runtime state |
 
 The result retains a checked virtual address for valid arithmetic, including
 targets in zero-fill regions. Navigation requires backing bytes and a valid
@@ -42,17 +43,189 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic | Full formats and optional revisions need qualification |
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
-| Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
+| Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
+| Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, unpredicated vector ADD/SUB, and same-size contiguous LD1/ST1 for byte/halfword/word/doubleword with scalar base and signed vector-length immediate | Predicated arithmetic, widening loads, gather/scatter, and other forms remain open |
-| SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
-| SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
+| F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
+| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
+| SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
+| SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
+| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
 
 Unknown/reserved words preserve bytes and advance by four. When the backend
 reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Apple arm64e and enhanced return authentication
+
+Apple clang 21.0.0 compiled and linked a generated indirect callback for
+`arm64e-apple-macos14.0`. LLVM objdump and the native CLI agreed on
+`PACIBSP`, `BLRAAZ X8`, and `RETAB` in the Mach-O function. The automated
+Mach-O test uses these three words with the `ARM64E` CPU subtype and adds
+explicit PAuth_LR encodings. [Clang arm64e ABI](https://clang.llvm.org/docs/PointerAuthentication.html#language-abi)
+
+The [pointer-authentication fixture](../tests/fixtures/aarch64-pauth.tsv)
+contains 80 assembled register, hint, branch, and load forms and four
+reserved encodings. The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv)
+adds eleven PAuth_LR cases for zero and maximal displacements, checked
+underflow, and the upper address boundary. The signing site is shown
+as an operand. It provides neither a backing-memory reference nor a
+return destination. Direct reference scans therefore emit no hit for
+that operand. Code view reports that authenticated returns require
+runtime register state.
+[Arm AUTIBSPPC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=67) ·
+[Arm RETAASPPC and RETABSPPC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=757)
+
+A comparison against LLVM objdump 23.1.6 matched 8,341 authentication
+instructions in a sweep of 11,776 instruction words. It varied
+operation and register selectors, reserved low bits, and offsets.
+The portable corpus runs in native and Node WASM tests, and Chromium
+exercises the Decode viewport. Recognition does not imply execution
+support or that the selected CPU enables the extension.
+
+## SVE contiguous scalar-address memory
+
+`LD1` and `ST1` support a scalar base or SP, a signed vector-length
+immediate, and a scalar index scaled by the memory element width. Loads
+include zero-extension and sign-extension to wider lanes. Stores accept
+wider lanes and write the selected narrow memory element width. `LDFF1`
+uses a scalar index or a base-only address, `LDNF1` uses a vector-length
+immediate, and `LDNT1` and `STNT1` support both scalar address forms with
+matching lane and memory widths. Address operands are register-dependent.
+[Arm scalar-index LD1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2788) ·
+[Arm scalar-index LDFF1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2982) ·
+[Arm scalar-index STNT1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3747)
+
+The [contiguous memory fixture](../tests/fixtures/aarch64-sve-contiguous.tsv)
+has 116 positive encodings, including SP, high registers, signed-immediate
+endpoints, and the base-only first-fault alias. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve -show-encoding`.
+Six reserved neighbors were checked with LLVM objdump. A separate
+comparison swept all 4,096 opcode-group, dtype, and index combinations
+with SP, Z31, and P7 held fixed. The 2,366 single-vector transfers in
+scope matched LLVM 23.1.6. Native tests and Node WASM replay run the
+fixture with the earlier decoder and PC-relative corpora, including
+byte preservation on truncation.
+
+## SVE structures and replication
+
+`LD2/3/4` and `ST2/3/4` use a consecutive list of two to four vector
+registers, wrapping from Z31 to Z0. The signed `MUL VL` index is scaled
+by register count. The scalar-index form scales by the memory element
+width. [Arm LD3W](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2958)
+
+`LD1R` broadcasts one element, including signed and unsigned widening
+forms, and scales its unsigned immediate by memory element width.
+`LD1RQ` and `LD1RO` replicate a contiguous 16- or 32-byte block.
+Both accept scalar indexing or signed byte displacements scaled by block
+size. `LD1RO` belongs to F64MM. [Arm LD1RSB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2867) ·
+[Arm LD1ROD](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2841)
+
+The [structure and replicate fixture](../tests/fixtures/aarch64-sve-structure-replicate.tsv)
+has 160 positive encodings and eight reserved words. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve,+f64mm -show-encoding`.
+The corpus covers wrapped and unwrapped lists, immediate endpoints, SP and
+high registers, and reserved scalar-index and block-size fields. A sweep
+of 6,144 selector combinations across the contiguous and replicate groups
+matched all 4,894 in-scope instructions against LLVM 23.1.6.
+
+## SVE1 gather and scatter memory
+
+`LD1`, `LDFF1`, and `ST1` use a scalar base or SP plus a vector index,
+or a vector base plus an unsigned displacement. The scalar-base forms
+accept `UXTW` and `SXTW` for packed or unpacked 32-bit indices and accept
+64-bit indices in doubleword lanes. Index and immediate scales follow the
+memory element width. The loads include sign-extension to wider lanes
+and zero inactive lanes. These addresses depend on runtime registers.
+[Arm gather loads and scatter stores](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/SVE%20programmers%20guide/102476_0001_00_en_introduction-to-sve.pdf#page=16)
+
+The [gather and scatter fixture](../tests/fixtures/aarch64-sve-gather-scatter.tsv)
+has 170 assembled forms and eight reserved words. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve -show-encoding`.
+A comparison against LLVM objdump 23.1.6 matched all 996 in-scope words
+in a sweep of 2,304 words across the gather and scatter opcode spaces.
+The sweep varied memory size, addressing selectors, and six sets of
+register operands.
+
+## SVE prefetch, whole-register transfers, and SVE2 non-temporal memory
+
+`PRFB/H/W/D` cover contiguous scalar addressing with vector-length
+immediates or scalar indices, and gather addressing with vector indices
+or vector bases. The named prefetch operations show cache level, access
+type, and retention. Unnamed four-bit hints render as numbers.
+[Arm scalar-plus-immediate PRFB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3250) ·
+[Arm scalar-plus-vector PRFB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3254)
+
+Whole-register `LDR` and `STR` accept vector Z or predicate P registers.
+The split signed displacement covers −256 through 255 in the size of the
+selected register. SVE2 vector-base `LDNT1` and `STNT1` use an unscaled
+scalar offset, with base-only spelling for XZR. The signed loads widen
+to the selected vector lanes. The memory addresses depend on runtime
+registers.
+[Arm vector-plus-scalar LDNT1B](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3066)
+
+The [prefetch and non-temporal fixture](../tests/fixtures/aarch64-sve-prefetch-non-temporal.tsv)
+contains 122 assembled forms and ten reserved encodings. Assemble column 3
+with `llvm-mc -triple=aarch64-none-elf -mattr=+sve2 -show-encoding`.
+A comparison against LLVM objdump 23.1.6 matched all 8,878 instructions in
+a sweep of 16,032 distinct words spanning these opcode spaces, including
+the whole-register displacement range and all scalar-immediate prefetch
+displacements.
+
+## SVE indexed arithmetic
+
+Indexed floating-point, integer, and complex multiply and accumulate forms
+render the vector element or group selected within each 128-bit segment.
+The register and index fields share bits. In non-widening halfword forms
+the highest index bit shares the size selector. Widening forms use separate
+destination and source widths and take the lowest index bit from the opcode
+field. Complex forms display the rotation and dot products retain the input
+lane width alongside the wider accumulator. These encodings have no static
+branch or address operands.
+[Arm FMLA](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2616) ·
+[Arm FCMLA](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2508) ·
+[Arm SQRDMULH](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=3545) ·
+[Arm FDOT](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2555)
+
+The [indexed arithmetic fixture](../tests/fixtures/aarch64-sve-indexed.tsv)
+contains 238 assembled examples and nine reserved width selectors. It covers
+zero and maximum lane indices, restricted indexed register ranges, all four
+rotations, and exact byte preservation for incomplete words. The fixture
+header gives the LLVM MC 23.1.6 assembly flags for column 3. A sweep of 98,304
+words through the native CLI matched all 16,896 in-scope indexed decodes
+against LLVM objdump 23.1.6. The sweep varied all opcode and indexed-operand
+fields in the two major groups and used three pairs of vector registers.
+The shared portable replay exercises the fixture and the browser viewport
+checks representative floating-point, complex, widening, BF16, and dot
+product instructions.
+
+## SME matrix and streaming-length instructions
+
+The predicated outer products display the tile width, both source-vector
+widths, and both predicates independently. The decoded forms include
+floating-point, BF16, binary, signed, unsigned, and mixed-signedness
+arithmetic. The decoder rejects unallocated tile numbers and FP8 subtract
+selectors. `ADDHA` and `ADDVA` name the row or column direction and retain
+both predicates. [Arm SME instruction guide](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/arm-scalable-matrix-extension-introduction-p2)
+
+Tile moves and predicated loads and stores show the horizontal or vertical
+slice, W12–W15 selector, and immediate element from byte through quadword.
+`LDR` and `STR` show the ZA array-vector number and its vector-length-scaled
+memory displacement. All these memory operands depend on runtime state.
+`ZERO` uses the architectural tile aliases. `RDSVL`, `ADDSVL`, and
+`ADDSPL` retain the signed six-bit multiplier and distinguish SP from
+the zero-register encoding.
+
+The [matrix fixture](../tests/fixtures/aarch64-sme.tsv) contains 216
+LLVM MC 23.1.6 encodings and 12 reserved words. Its header records the
+assembly flags. The shared corpus verifies the instruction bytes,
+decoded operands, and truncation at each short length. A sweep of 107,456
+words through the native CLI matched 21,938 in-scope instructions against
+LLVM objdump with the same flags. It covers all ZERO masks and varies
+tile numbers, reserved selectors, predicates, sizes, and register indices.
 
 ## Reproduce the corpus
 
@@ -62,7 +235,8 @@ hiewbie text. Assemble column 3 with LLVM MC 23.1.6, target
 `aarch64-unknown-linux-gnu`, options `-show-encoding` and
 `-mattr=+v8.6a,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme`.
 The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv) uses
-column 5 as LLVM source, the same target, and `-show-encoding`. Its independent
+column 5 as LLVM source, the same target, and `-show-encoding`. Enable
+`+pauth-lr` for the signing-site rows. Its independent
 PC and expected target columns exercise branch limits, page transitions,
 literal load sizes, unaligned inspection, and checked 64-bit boundaries.
 The [generated ELF fixture](../tests/fixtures/aarch64_images.rs) reuses the

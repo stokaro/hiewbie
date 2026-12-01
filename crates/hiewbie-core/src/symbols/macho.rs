@@ -2,8 +2,11 @@
 //! Nlist definitions are not a substitute for dyld's export and binding metadata.
 
 use super::{Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at};
-use crate::ByteSource;
-use crate::formats::{Executable, FormatError, MAX_FORMAT_ENTRIES, Machine, VirtualAddress};
+use crate::formats::{
+    Executable, FormatError, MAX_FORMAT_ENTRIES, Machine, PointerRelocation, RelocatedValue,
+    VirtualAddress,
+};
+use crate::{ByteSource, FileOffset};
 
 const LC_SEGMENT: u32 = 0x1;
 const LC_SYMTAB: u32 = 0x2;
@@ -71,7 +74,7 @@ pub(super) fn parse<S: ByteSource>(
     image: &Executable,
 ) -> Result<SymbolTable, FormatError> {
     let mut result = SymbolTable::new(image);
-    let metadata = load_commands(reader, image)?;
+    let metadata = load_commands(reader, image, false)?;
     dyld::parse(reader, image, &metadata, &mut result)?;
     if let Some(symtab) = &metadata.symtab {
         let text = reader.text_bytes;
@@ -93,6 +96,58 @@ pub(super) fn parse<S: ByteSource>(
         )?;
     }
     Ok(result)
+}
+
+pub(super) fn relocation_references<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<(Vec<PointerRelocation>, bool), FormatError> {
+    use crate::formats::macho::dyld::Kind;
+
+    if image.mach_o_dyld.rebase_descriptors_incomplete {
+        return Ok((Vec::new(), true));
+    }
+    if !image
+        .mach_o_dyld
+        .payloads
+        .iter()
+        .any(|payload| matches!(payload.kind, Kind::Rebase | Kind::Chains))
+    {
+        return Ok((Vec::new(), false));
+    }
+    let metadata = load_commands(reader, image, true)?;
+    let mut result = SymbolTable::new(image);
+    result.dyld_reference_sources = Some(Default::default());
+    dyld::parse(reader, image, &metadata, &mut result)?;
+    let mut sources = result.dyld_reference_sources.unwrap_or_default();
+    let imports: std::collections::BTreeSet<_> = result
+        .entries
+        .iter()
+        .filter_map(|entry| {
+            if let SymbolTarget::ImportSlot(slot) = entry.target {
+                image.va_to_file(slot).ok()
+            } else {
+                None
+            }
+        })
+        .collect();
+    sources.pointers.retain(|entry| {
+        let overlaps_bind = entry.source.end().ok().is_some_and(|end| {
+            let from = FileOffset::new(
+                entry
+                    .source
+                    .offset
+                    .get()
+                    .saturating_sub(u64::from(image.bitness / 8) - 1),
+            );
+            imports.range(from..end).next().is_some()
+        });
+        sources.incomplete |= overlaps_bind;
+        !overlaps_bind
+            && (!sources.classic_bindings_incomplete
+                || matches!(entry.value, RelocatedValue::Preferred(_)))
+    });
+    Ok((sources.pointers, sources.incomplete))
 }
 
 fn nlist<S: ByteSource>(
@@ -271,6 +326,7 @@ fn string<S: ByteSource>(
 fn load_commands<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
+    references_only: bool,
 ) -> Result<Metadata, FormatError> {
     let header = reader.read::<28>(0)?;
     let endian = image.endian;
@@ -314,7 +370,7 @@ fn load_commands<S: ByteSource>(
             ));
         }
         match kind {
-            LC_SYMTAB => {
+            LC_SYMTAB if !references_only => {
                 if size != 24 || metadata.symtab.is_some() {
                     return Err(
                         reader.invalid("Mach-O LC_SYMTAB is duplicated or has the wrong size", at)
@@ -355,7 +411,7 @@ fn load_commands<S: ByteSource>(
                 reader.retain_text(library.len())?;
                 metadata.libraries.push(library);
             }
-            LC_DYSYMTAB => {
+            LC_DYSYMTAB if !references_only => {
                 if size != 80 {
                     return Err(reader.invalid("Mach-O LC_DYSYMTAB has the wrong size", at));
                 }
@@ -604,11 +660,16 @@ fn section_target<S: ByteSource>(
             symbol
                 .detail
                 .push_str("; unaligned Thumb definition, no interpreted target");
-        } else if metadata.file_type == 1 && !thumb {
-            // MH_OBJECT addresses are link-time section coordinates, even when
-            // the current section mappings happen to be unambiguous.
-            symbol.target = SymbolTarget::File(reader.range(file, 1)?.offset);
-            symbol.detail.push_str("; relocatable file bytes");
+        } else if metadata.file_type == 1 {
+            // MH_OBJECT values are section coordinates in the linker's input.
+            let offset = reader.range(file, 1)?.offset;
+            symbol.target = if thumb {
+                symbol.detail.push_str("; relocatable Thumb definition");
+                SymbolTarget::ThumbFile(offset)
+            } else {
+                symbol.detail.push_str("; relocatable file bytes");
+                SymbolTarget::File(offset)
+            };
         } else if reader.va(image, VirtualAddress::new(value), 1).ok() == Some(file) {
             symbol.target = if thumb {
                 symbol.detail.push_str("; Thumb definition");

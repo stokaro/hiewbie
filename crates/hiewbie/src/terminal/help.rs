@@ -1363,7 +1363,7 @@ const STRING_BROWSER: &[Entry] = &[
         "Go to the string in Text/Hex or find its references in Code",
     ),
     key("G", "Go directly to the file bytes"),
-    key("R", "Find x86 references to the string address"),
+    key("R", "Find references to the string address"),
     key("Escape", "Close the list or cancel collection"),
     key("Backspace", "Return to the list from the destination view"),
     key("+ / -", "Adjust the minimum length"),

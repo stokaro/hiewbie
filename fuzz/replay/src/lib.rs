@@ -9,6 +9,13 @@ mod formats;
 mod search;
 mod source;
 
+#[path = "../../../tests/fixtures/aarch64_decode_conformance.rs"]
+mod aarch64_decode_conformance;
+#[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
+mod arm_pc_write_conformance;
+#[path = "../../../tests/fixtures/x86_decode_conformance.rs"]
+mod x86_decode_conformance;
+
 pub use corpus::{Seed, seeds};
 
 /// The limit is also passed to libFuzzer. Larger reproductions are rejected,
@@ -59,10 +66,19 @@ impl Target {
     }
 }
 
-/// Run source-generated seeds and bounded, deterministic truncation/bit-flip
-/// regressions. This is corpus replay, not coverage-guided fuzzing.
+/// Run known-answer specifications, source-generated seeds, and bounded,
+/// deterministic truncation and bit-flip regressions.
 pub fn replay(target: Target) -> usize {
-    let mut count = 0;
+    let mut count = if target == Target::Decoder {
+        x86_decode_conformance::check_portable_corpus()
+            + x86_decode_conformance::check_legacy_mode_diagnostics()
+            + x86_decode_conformance::check_branch_widths()
+            + aarch64_decode_conformance::check_versioned_corpus()
+            + aarch64_decode_conformance::check_pc_relative_corpus()
+            + arm_pc_write_conformance::check()
+    } else {
+        0
+    };
     for seed in seeds().into_iter().filter(|seed| seed.target == target) {
         target.check(&seed.bytes);
         count += 1;

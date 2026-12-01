@@ -2964,6 +2964,139 @@ fn search_highlights_exact_match_cells_in_all_three_views() {
 }
 
 #[test]
+fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
+    use hiewbie_core::{ReferenceListProgress, ReferenceScope};
+
+    let target = 0x300u64;
+    let mut image = vec![0x90; target as usize + 1];
+    for at in (0..65 * 5).step_by(5) {
+        image[at] = 0xe9;
+        image[at + 1..at + 5].copy_from_slice(&((target as usize - at - 5) as i32).to_le_bytes());
+    }
+    let mut ui = ui(&image);
+    ui.dispatch(Command::Goto(FileOffset::new(target)));
+    ui.dispatch(Command::OpenReferenceList {
+        scope: Some(ReferenceScope::Image),
+        raw_pointers: None,
+    });
+    assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+    assert!(screen(&mut ui, 100, 25).contains("Scanning"));
+    for _ in 0..100 {
+        if ui.editor.step_reference_list(1024).unwrap() == ReferenceListProgress::More {
+            break;
+        }
+    }
+    let first = screen(&mut ui, 100, 25);
+    for marker in [
+        "References to raw VA 300",
+        "File 0..301",
+        "LE Cmd",
+        "Decode forward from scope start",
+        "64 hits",
+        "Branch",
+        "E9FB020000",
+    ] {
+        assert!(first.contains(marker), "missing {marker}: {first}");
+    }
+    key(&mut ui, KeyCode::PageDown);
+    for _ in 0..8 {
+        if ui.editor.step_reference_list(1024).unwrap() == ReferenceListProgress::Complete {
+            break;
+        }
+    }
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(64 * 5));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.reference_list().is_none());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn reference_browser_preserves_the_relocation_overlapping_the_last_instruction() {
+    use hiewbie_core::ReferenceListProgress;
+
+    let image = pe_checksum_fixture::overlapping_reference_sample();
+    let mut ui = ui(&image);
+    let target = FileOffset::new(0x3f0);
+    ui.dispatch(Command::Goto(target));
+    ui.dispatch(Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    });
+    let finish = |ui: &mut Ui<MemorySource>| {
+        for _ in 0..1024 {
+            let progress = ui.editor.step_reference_list(4096).unwrap();
+            if progress != ReferenceListProgress::Scanning {
+                return progress;
+            }
+        }
+        panic!("reference page did not complete");
+    };
+    assert_eq!(finish(&mut ui), ReferenceListProgress::More);
+    let first = screen(&mut ui, 100, 25);
+    assert!(
+        first.contains("Decode from scope and file-backed bounds"),
+        "{first}"
+    );
+    key(&mut ui, KeyCode::PageDown);
+    assert_eq!(finish(&mut ui), ReferenceListProgress::Complete);
+    let second = screen(&mut ui, 100, 25);
+    assert!(
+        second.contains("000000000000033C  Relocated pointer (408)"),
+        "{second}"
+    );
+    assert!(second.contains("F0114000"), "{second}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x33c));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), target);
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn relocation_references_render_hex_slots_and_allow_repeat_from_hex() {
+    let mut image = pe_checksum_fixture::sample(0x14c);
+    pe_checksum_fixture::word(&mut image, 0x414, 0x3330);
+    for slot in [0x510, 0x530] {
+        pe_checksum_fixture::dword(&mut image, slot, 0x4010a0);
+    }
+    let mut ui = ui(&image);
+    ui.dispatch(Command::Goto(FileOffset::new(0x2a0)));
+    for (offset, record) in [(0x510, 0x408), (0x530, 0x414)] {
+        if offset == 0x510 {
+            key(&mut ui, KeyCode::F(6));
+        } else {
+            control(&mut ui, KeyCode::F(6));
+        }
+        assert!(screen(&mut ui, 100, 25).contains("Processing..."));
+        for _ in 0..16 {
+            if !ui.editor.is_searching() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert!(screen(&mut ui, 100, 25).contains(&format!(
+            "Relocated pointer at {offset:X} (record {record:X})"
+        )));
+    }
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x510));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
 fn x86_references_switch_hex_to_decode_and_share_the_search_dialog() {
     let mut fixture = [0xcc; 0x40];
     fixture[..2].copy_from_slice(&[0xeb, 0x1e]);
@@ -5800,6 +5933,114 @@ fn code_operands_match_observed_x86_extension_rows() {
         let row = output.lines().nth(1).unwrap();
         let instruction: String = row.chars().skip(43).collect();
         assert_eq!(instruction, expected, "{mode:?} {bytes:02X?}");
+    }
+}
+
+#[test]
+fn decode_scalar_immediates_match_windows_instruction_cells() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-immediates-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 100, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        let opcodes = row[12..42].iter().collect::<String>();
+        let text = row[43..].iter().collect::<String>();
+        if (opcodes.trim_end(), text.as_str()) != (*shown, *expected) {
+            differences.push(format!("{record} | actual: {opcodes}{text:?}"));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn decode_extension_rows_match_observed_instruction_cells() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 100, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        let opcodes = row[12..42].iter().collect::<String>();
+        let text = row[43..].iter().collect::<String>();
+        if (opcodes.trim_end(), text.trim_end()) != (*shown, *expected) {
+            differences.push(format!("{record} | actual: {opcodes}{text:?}"));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn decode_split_immediates_use_the_observed_ini_color() {
+    use ratatui::style::Color;
+
+    let directory = tempfile::tempdir().unwrap();
+    let ini = directory.path().join("color.ini");
+    std::fs::write(
+        &ini,
+        b"[HiewIni 5.03]\nColorCodeName = 0x1C\nColorCodeNumber = 0x1D\n",
+    )
+    .unwrap();
+    let settings = crate::hiew_ini::load_settings(Some(&ini)).unwrap();
+    let mut data = Vec::new();
+    for value in [0x9fff_ffff_4433_2211_u64, 0xa000_0000_4433_2211, u64::MAX] {
+        data.extend_from_slice(&[0x48, 0xb8]); // MOV RAX, imm64
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    let mut ui = ui(&data);
+    ui.code_colors = settings.code_colors;
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    for (row, glyph, color) in [
+        (1, "9", Color::LightMagenta),
+        (2, "A", Color::LightRed),
+        (3, "-", Color::LightMagenta),
+    ] {
+        let cell = &buffer[(60, row)];
+        assert_eq!(cell.symbol(), glyph);
+        assert_eq!(cell.fg, color);
+        assert_eq!(cell.bg, Color::Blue);
     }
 }
 
@@ -10190,7 +10431,7 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
             plain,
             DecodeMode::Aarch64,
             false,
-            "select an x86 profile to find references",
+            "AArch64 reference search requires little-endian instruction bytes",
         ),
         (
             "analysis.next-reference",
@@ -10220,6 +10461,9 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
         let mut terminal = ui(&fixture);
         terminal.dispatch(Command::SetMode(ViewMode::Code));
         terminal.dispatch(Command::SetDecodeMode(Some(profile)));
+        if profile == DecodeMode::Aarch64 {
+            terminal.dispatch(Command::SetEndian(Some(hiewbie_core::formats::Endian::Big)));
+        }
         if editing {
             key(&mut terminal, KeyCode::F(3));
         }

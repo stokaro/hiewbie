@@ -1,0 +1,40 @@
+# LLVM MC 23.1.6, -triple=armv7a-none-eabi -show-encoding.
+# Assemble with .syntax unified and the state directive from column 1.
+# Mode, class, instruction bytes in little-endian order, source.
+arm	branch	1080BDE8	pop {r4, pc}
+arm	branch	0180B2E8	ldm r2!, {r0, pc}
+arm	branch	04F092E5	ldr pc, [r2, #4]
+arm	branch	03F0A0E1	mov pc, r3
+arm	branch	01F090E0	adds pc, r0, r1
+arm	branch	04F05EE2	subs pc, lr, #4
+arm	branch	000AB0F8	rfeia r0!
+arm	ordinary	04409DE4	pop {r4}
+arm	ordinary	1100B2E8	ldm r2!, {r0, r4}
+arm	ordinary	018022E9	stmdb r2!, {r0, pc}
+arm	ordinary	0F30A0E1	mov r3, pc
+arm	ordinary	00408FE0	add r4, pc, r0
+thumb	branch	10BD	pop {r4, pc}
+thumb	branch	BDE80081	pop.w {r8, pc}
+thumb	branch	B2E80180	ldm.w r2!, {r0, pc}
+thumb	branch	32E90180	ldmdb r2!, {r0, pc}
+thumb	branch	D0F804F0	ldr.w pc, [r0, #4]
+thumb	branch	9F46	mov pc, r3
+thumb	branch	8744	add pc, r0
+thumb	branch	DFE802F0	tbb [pc, r2]
+thumb	branch	D3E814F0	tbh [r3, r4, lsl #1]
+thumb	branch	DEF3048F	subs pc, lr, #4
+thumb	branch	30E800C0	rfedb r0!
+thumb	ordinary	10BC	pop {r4}
+thumb	ordinary	BDE80003	pop.w {r8, r9}
+thumb	ordinary	11CA	ldm r2!, {r0, r4}
+thumb	ordinary	7B46	mov r3, pc
+thumb	ordinary	7C44	add r4, pc
+thumb	outside-it	62B6	cpsie i
+thumb	outside-it	73B6	cpsid if
+thumb	outside-it	58B6	setend be
+thumb	outside-it	50B6	setend le
+# Reserved neighbors checked against ARM DDI 0406C.d, TBB and TBH.
+thumb	invalid-table	DDE802F0	TBB with reserved SP base
+thumb	invalid-table	DFE80DF0	TBB with reserved SP index
+thumb	invalid-table	D3E81FF0	TBH with reserved PC index
+thumb	invalid-table	D3E814E0	TBH with a reserved fixed bit

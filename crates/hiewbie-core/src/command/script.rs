@@ -233,7 +233,11 @@ impl ScriptPlayback {
     /// Advance a pending search, fill, or transfer one bounded step.
     /// Otherwise yield the next command to the owning frontend.
     pub fn step<S: ByteSource>(&mut self, editor: &mut Editor<S>) -> Result<ScriptStep, String> {
+        let collecting_references = editor
+            .reference_list()
+            .is_some_and(|list| list.progress() == crate::ReferenceListProgress::Scanning);
         if editor.is_searching()
+            || collecting_references
             || editor.block_fill_position().is_some()
             || editor.block_transfer_position().is_some()
         {
@@ -243,6 +247,8 @@ impl ScriptPlayback {
                 .ok_or_else(|| self.error("command script background limit exceeded"))?;
             let result = if editor.is_searching() {
                 editor.step_search(64 * 1024).map(|_| ())
+            } else if collecting_references {
+                editor.step_reference_list(4096).map(|_| ())
             } else if editor.block_fill_position().is_some() {
                 editor.advance_block_fill().map(|_| ())
             } else {
@@ -269,6 +275,12 @@ impl ScriptPlayback {
     pub fn cancel<S: ByteSource>(self, editor: &mut Editor<S>) {
         if editor.is_searching() {
             editor.cancel_search();
+        }
+        if editor
+            .reference_list()
+            .is_some_and(|list| list.progress() == crate::ReferenceListProgress::Scanning)
+        {
+            editor.reference_list = None;
         }
         if editor.block_fill_position().is_some() {
             editor.cancel_block_fill();

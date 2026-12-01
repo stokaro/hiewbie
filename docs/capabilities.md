@@ -67,8 +67,8 @@ additional IDs and fields while rejecting unknown required schema versions.
 | Raw read and overwrite | hiewbie-core | Bounded logical bytes, pending overwrite, undo/redo | Device persistence |
 | Native regular-file save | hiewbie native adapter | Same-directory replacement, Save Copy As, supported host metadata, and view Esc/F10 modification-time choices | Host and filesystem limits are listed by `raw.native-save`. Power-loss qualification is pending. |
 | x86-16/32/64 decoding | iced-x86 1.22.0 | Little-endian bounded decoding | Exhaustive versioned extension qualification |
-| ARM and Thumb decoding | yaxpeax-arm 0.5.0 | Little-endian bounded decoding and selected direct branches | Revision filtering, complete IT-state handling, instruction byte-order variants |
-| AArch64 decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian A64 instructions in either container data order, checked PC-relative operands, and versioned scalar and extension families | Wider scalable-vector, matrix and other extension coverage |
+| ARM and Thumb decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian and BE32 instructions, linked ELF32 BE8, ELF32 ARM/Thumb/data mapping symbols, selected direct branches, and bounded Thumb IT state | Qualified ARMv6 and ARMv6T2 integer profiles. Wider revision validation and extensions remain open. Jumps without a known Thumb boundary report unknown IT context. |
+| AArch64 decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian A64 instructions in either container data order, checked PC-relative operands, and [versioned scalar and extension families](aarch64-decode-coverage.md) including SVE1 transfers and prefetch and SVE2 vector-base non-temporal transfers | Wider scalable-vector, matrix and other extension coverage |
 | x86 textual assembly | iced-x86 1.22.0 and hiewbie-core | Little-endian x86-16/32/64 core API and [native Decode assembler](commands.md#decode-assembler) | Full HIEW grammar |
 | AArch64 textual assembly | hiewbie-core | [One checked little-endian A64 word](aarch64-text-assembly.md) with explicit scalar and extension forms and native patch review | Wider ISA coverage |
 | x86 reference search | iced-x86 and hiewbie-core | Bounded near branches, selected mapped memory and literal operands | General references, loader resolution and control-flow analysis |
@@ -89,8 +89,8 @@ additional IDs and fields while rejecting unknown required schema versions.
 
 The authoritative per-build entries are the report; this table explains their
 separation. Backend names/versions are checked against the actual decoder API.
-Generated decoder fixtures establish usable little-endian cases and explicit
-unsupported big-endian results. An unknown machine can still retain parsed
+Generated decoder fixtures cover little-endian cases, ARM/Thumb BE32 and linked
+ELF32 BE8, and explicit big-endian rejection for x86 and A64. An unknown machine can still retain parsed
 headers and raw bytes. Unavailable optional decoding does not disable raw
 overwrite, undo or the existing image reader.
 
