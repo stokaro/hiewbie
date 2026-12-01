@@ -347,6 +347,13 @@ moving the cursor. Terminal and paged headless output consume the same owned
 records. This does not implement structural rebuilding, relocation application
 or a complete generic structure editor.
 
+The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
+derives a partition of the selected member's physical bytes from bounded
+region endpoints. It also retains declared zero-fill spans in the virtual
+address domain. The native and headless views use the same rows. The
+terminal checks the saved layout's generation and image identity before
+following or marking a span.
+
 DOS MZ keeps the initial CS:IP and SS:SP as typed segment:offset pairs. Its
 region maps only stored load-module bytes, with DOS linear addresses relative
 to the load module. Code uses the declared initial CS for near branches until a
@@ -361,6 +368,13 @@ of its resolved code target. Return restores the origin's segment and viewport.
 Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. A recognized
 PE remains the primary internal format for PE files.
+
+Explicit DOS COM interpretation synthesizes one backed program region at
+PSP-relative offset 0100h while keeping the original document unchanged.
+The 16-bit address limit bounds the region. Near code addresses and branch
+scans use that region, and bytes beyond it remain in the physical-file
+domain. A COM override participates in the interpretation state and
+invalidates earlier branch and reference results.
 
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.

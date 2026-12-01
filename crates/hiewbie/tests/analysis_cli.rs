@@ -182,6 +182,11 @@ fn universal_slice_selection_reports_global_file_offsets_and_selected_cpu() {
     let invalid = invoke(&path, &["--headers", "--slice=2"]);
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("slice 2 is unavailable"));
+    let ranges = text(&invoke(&path, &["--ranges", "--slice=1"]));
+    assert!(ranges.contains("image FO 0000000000000400+200; selected slice Some(1)"));
+    assert!(ranges.contains("FO 0000000000000400+200  Load-backed bytes"));
+    assert!(ranges.contains("VA 0000000100000200+E00  Zero-fill"));
+    assert!(!ranges.contains("FO 0000000000000200"));
 }
 
 #[test]
@@ -307,7 +312,24 @@ fn cli_output_budgets_report_omitted_metadata_and_limit_disassembly_rows() {
     let output = text(&invoke(&path, &["--headers"]));
     assert!(output.contains("36 additional regions omitted"));
     assert!(output.contains("additional fields omitted"));
+    assert!(output.contains("Next: --headers --header-page 1"));
     assert!(output.lines().count() < 150);
+    let headers = text(&invoke(&path, &["--headers", "--header-page=1"]));
+    assert!(headers.contains("Header tables page 1"));
+    assert!(headers.contains("  [99]"));
+    assert!(!headers.contains("  [0]"));
+    let first = text(&invoke(&path, &["--ranges"]));
+    assert!(first.contains("Next: --ranges --range-page 1"));
+    assert!(first.contains("  [63]"));
+    assert!(!first.contains("  [64]"));
+    let second = text(&invoke(&path, &["--ranges", "--range-page=1"]));
+    assert!(second.contains("  [64]"));
+    assert!(!second.contains("  [63]"));
+    assert!(
+        !invoke(&path, &["--ranges", "--range-page=999"])
+            .status
+            .success()
+    );
     fs::write(&path, vec![0x90; 4096]).unwrap();
     let code = text(&invoke(&path, &["--disassemble", "--raw", "--arch=x86-64"]));
     assert_eq!(

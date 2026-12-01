@@ -50,6 +50,29 @@ structure records has an empty page 0. A failed format interpretation explains
 the error and leaves `--dump` available for raw bytes. Displayed metadata is
 escaped in both terminal and headless output.
 
+## Inspecting file and virtual ranges
+
+From the native executable header overview, press **G** to open the image
+range map. Physical rows partition the selected image using complete-file
+offsets. They distinguish load-backed bytes, overlapping file claims, stored
+padding, a declared DOS overlay, and bytes outside the load map. The outside
+category can include headers, metadata, or unclaimed data. Declared zero-fill
+rows follow the physical rows and report a virtual address and region index.
+
+Select a physical row and press **Enter** to move to its first byte, or **B**
+to mark the entire range for the existing block export command. Zero-fill has
+no file destination. An edit or change of image interpretation invalidates
+the open map. Reopen it from the header overview to refresh the ranges.
+
+Both headless views use zero-based pages of 64 items. Headers page fields,
+regions, and member lists independently at the same page index. Range pages
+follow the terminal row order. For example:
+
+```sh
+hiewbie --headers --header-page 1 image.bin
+hiewbie --ranges --range-page 0 --slice 1 universal.bin
+```
+
 ## Shared record and navigation contract
 
 [`StructureRecord`](../crates/hiewbie-core/src/formats.rs) owns the following
@@ -200,7 +223,27 @@ pointer.
 Generated [DOS fixtures](../tests/fixtures/dos_images.rs), [core tests](../crates/hiewbie-core/src/formats/dos_tests.rs),
 [native CLI tests](../crates/hiewbie/tests/structures_cli.rs), and a
 [terminal recording](evidence/native-dos.cast) cover the inspection and edit
-flow. COM interpretation and the original DOS dialog geometry remain open.
+flow. The original DOS dialog geometry and nested overlay-header navigation
+remain open.
+
+### Headerless DOS COM
+
+The explicit COM interpretation maps file offset zero at offset 0100h
+relative to the program segment prefix. The synthetic segment number is
+0000. Only its stored program bytes map to addresses, up to 0FFFFh. The
+PSP, stack, and bytes beyond the segment have no mapped file backing.
+The load region can be followed, and a nonempty file has entry 0000:0100.
+There are no stored header or relocation records. Near branch navigation and
+branch reference scans use the mapped bytes and checked instruction
+boundaries. Indirect destinations that need runtime segments remain
+unresolved. Bytes past the mapped prefix remain accessible by file offset.
+
+The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
+bytes. Base `100` shifted displayed addresses and Goto but kept the active
+bitness. Hiewbie also provides an explicit program mapping through
+`--dos-com` and `analysis.set-dos-com`.
+[Windows observations](evidence/hiew-8.63-windows-com.json) ·
+[Microsoft DOS COM convention](https://devblogs.microsoft.com/oldnewthing/20200309-00/?p=103547%2F)
 
 ## NE
 

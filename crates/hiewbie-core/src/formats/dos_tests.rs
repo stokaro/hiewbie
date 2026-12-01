@@ -3,7 +3,7 @@ use crate::{Command, Editor, MemorySource, ViewMode, instructions::DecodeMode, p
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod fixtures;
-use fixtures::{BRANCH, ENTRY, LOAD, OVERLAY, WORD, far_slot_mz, mz, put16, put32};
+use fixtures::{BRANCH, COM_SAMPLE, ENTRY, LOAD, OVERLAY, WORD, far_slot_mz, mz, put16, put32};
 
 fn offset(n: usize) -> FileOffset {
     FileOffset::new(n as u64)
@@ -11,6 +11,142 @@ fn offset(n: usize) -> FileOffset {
 
 fn inspect_bytes(bytes: Vec<u8>) -> Result<Executable, FormatError> {
     Ok(inspect(&mut Document::new(MemorySource::new(bytes)), None)?.unwrap())
+}
+
+#[test]
+fn explicit_com_maps_entry_segment_branches_and_reference_sources() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(COM_SAMPLE.to_vec())), false);
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+
+    editor.dispatch(Command::SetDosCom(true)).unwrap();
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_eq!((image.format, image.bitness), (BinaryFormat::Com, 16));
+    assert_eq!(image.entry, Some(VirtualAddress::new(0x100)));
+    assert!(image.dos.is_none());
+    assert!(image.fields.is_empty());
+    assert!(image.records.is_empty());
+    let context = editor.decode_context();
+    assert_eq!(context.mode, Some(DecodeMode::X86_16));
+    assert!(context.overridden);
+
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    assert_eq!(editor.view_address(offset(0)), (0x100, true));
+    editor.goto_expression("0000:0104").unwrap();
+    assert_eq!(editor.cursor(), offset(4));
+    for rejected in ["0001:00F4", "0:00FF", "0:0110", "0:10000", ".10000"] {
+        assert!(editor.goto_expression(rejected).is_err(), "{rejected}");
+        assert_eq!(editor.cursor(), offset(4));
+    }
+    editor.dispatch(Command::GotoRegion(0)).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(3).unwrap();
+    assert_eq!(rows[0].instruction.address.get(), 0x100);
+    assert_eq!(rows[0].branch_target().unwrap().address.get(), 0x104);
+    assert_eq!(rows[0].branch_number, Some(1));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(4));
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    for _ in 0..COM_SAMPLE.len() {
+        if editor.step_reference_list(4).unwrap() == crate::ReferenceListProgress::Complete {
+            break;
+        }
+    }
+    let references = editor.reference_list().unwrap();
+    assert_eq!(
+        references.progress(),
+        crate::ReferenceListProgress::Complete
+    );
+    assert_eq!(references.query().classes(), "Branch");
+    assert_eq!(references.query().destination.get(), 0x104);
+    assert_eq!(references.hits().len(), 1);
+    assert_eq!(references.hits()[0].source.offset, offset(0));
+    assert_eq!(references.hits()[0].bytes(), &[0xeb, 0x02]);
+    editor.dispatch(Command::CloseReferenceList).unwrap();
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+
+    editor.code_rows(1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    editor.dispatch(Command::SetDosCom(false)).unwrap();
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+    assert!(editor.reference_list().is_none());
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    assert_eq!(editor.cursor(), offset(4));
+    assert!(editor.dispatch(Command::GotoEntry).is_err());
+}
+
+#[test]
+fn com_segment_wrap_excludes_the_psp_and_the_file_only_tail() {
+    let mut bytes = vec![0x90; 0xff04];
+    bytes[..4].copy_from_slice(&[0xff, 0x26, 0x06, 0x01]); // jmp word [0106h]
+    bytes[6..8].copy_from_slice(&0x0108u16.to_le_bytes());
+    bytes[0xfefd..0xff00].copy_from_slice(&[0xe9, 0x00, 0x01]); // IP wraps to 0100h
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetDosCom(true)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_rows(1).unwrap();
+    assert!(rows[0].operand.is_none());
+    assert!(rows[0].branch_target().is_none());
+    assert!(rows[0].branch_number.is_none());
+    assert!(rows[0].branch_problem.unwrap().contains("runtime"));
+    editor.goto_expression("0000:FFFD").unwrap();
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[0].instruction.address.get(), 0xfffd);
+    assert_eq!(rows[0].branch_target().unwrap().address.get(), 0x100);
+    assert_eq!(rows[1].offset, offset(0xff00));
+    assert!(!rows[1].mapped);
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+    editor.goto_expression("0000:FFFF").unwrap();
+    assert_eq!(editor.cursor(), offset(0xfeff));
+    for rejected in [".10000", ".00FF", "0:10000"] {
+        assert!(editor.goto_expression(rejected).is_err(), "{rejected}");
+        assert_eq!(editor.cursor(), offset(0xfeff));
+    }
+    editor.goto_expression("FF00").unwrap();
+    assert_eq!(editor.cursor(), offset(0xff00));
+    let image = editor.executable().unwrap();
+    assert_eq!(image.regions[0].file.len, 0xff00);
+    assert!(image.notes.iter().any(|note| note.contains("FO 0xFF00")));
+}
+
+#[test]
+fn com_empty_input_and_return_to_detected_mz_keep_raw_access() {
+    let mut empty = Editor::new(Document::new(MemorySource::new(vec![])), false);
+    empty.dispatch(Command::SetDosCom(true)).unwrap();
+    assert!(empty.dispatch(Command::GotoEntry).is_err());
+    assert!(empty.executable().unwrap().regions.is_empty());
+    assert_eq!(empty.cursor(), offset(0));
+
+    let mut editor = Editor::new(Document::new(MemorySource::new(mz())), false);
+    editor.refresh_analysis();
+    assert_eq!(editor.executable().unwrap().format, BinaryFormat::Mz);
+    editor.dispatch(Command::SetDosCom(true)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    editor.dispatch(Command::SetRaw(false)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.cursor(), offset(ENTRY));
 }
 
 #[test]

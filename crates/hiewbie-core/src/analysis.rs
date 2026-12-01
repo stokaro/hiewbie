@@ -90,6 +90,7 @@ pub(crate) struct Interpretation {
     pub arm_revision: Option<ArmRevision>,
     pub base: Option<VirtualAddress>,
     pub raw: bool,
+    pub dos_com: bool,
     pub slice: Option<usize>,
     /// A far jump establishes a DOS code segment only for the decoded revision.
     pub dos_code_segment: Option<(u16, u64)>,
@@ -217,7 +218,9 @@ impl Analysis {
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
-        if !self.interpretation.raw {
+        if self.interpretation.dos_com {
+            self.executable = Some(formats::com_image(document.generation(), document.len()));
+        } else if !self.interpretation.raw {
             match formats::inspect(document, self.interpretation.slice) {
                 Ok(executable) => self.executable = executable,
                 Err(error) => self.problem = Some(error.to_string()),
@@ -400,6 +403,7 @@ impl Analysis {
                 || self.interpretation.endian.is_some()
                 || mode.and_then(|mode| self.arm_revision_for(mode)).is_some()
                 || self.interpretation.base.is_some()
+                || self.interpretation.dos_com
                 || self.interpretation.raw,
             raw: self.interpretation.raw || parsed.is_none(),
         }
@@ -886,6 +890,7 @@ impl Analysis {
         let offset = image.slice.offset;
         self.interpretation.slice = Some(index);
         self.interpretation.raw = false;
+        self.interpretation.dos_com = false;
         self.interpretation.base = None;
         self.invalidate();
         self.executable = Some(image);
@@ -1066,6 +1071,14 @@ impl Analysis {
                 });
             } else if !mapped {
                 instruction.direct_branch = None;
+            }
+            if self.interpretation.dos_com && mode.is_x86() {
+                // The program segment supplies an instruction address.
+                // Other segment registers may depend on executed code.
+                instruction.address_operand = None;
+                instruction.direct_branch = instruction
+                    .direct_branch
+                    .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
             }
             if netware {
                 instruction.address_operand = None;

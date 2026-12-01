@@ -1,0 +1,32 @@
+{
+  "reference": "HIEW 8.63 registered Windows console build",
+  "environment": "Windows Server Core LTSC 2022, x64, Hyper-V container, 80×25 console",
+  "offsetRadix": 16,
+  "fixture": {
+    "names": ["stub.com", "stub.bin"],
+    "bytes": "EB02CCCCB83412C30090909001020304",
+    "purpose": "Generated input for inspection. The first short branch targets file offset 4."
+  },
+  "observations": {
+    "default": {
+      "startMode": "Text",
+      "titleOffset": "0",
+      "modesAfterEnter": ["Hex", "Decode"],
+      "decodeArchitecture": "a32",
+      "branchTarget": "4",
+      "f8ChangedDecode": false
+    },
+    "base100": {
+      "startMode": "Hex",
+      "appliedWith": "Ctrl+F5, type 100, Enter",
+      "firstRow": "100",
+      "goto104SelectsFileOffset": "4",
+      "goto100SelectsFileOffset": "0",
+      "gotoFF": "Jump out of file",
+      "decodeArchitectureAfterEnter": "a32",
+      "decodeBranchTarget": "104"
+    },
+    "fileBytesUnchanged": true,
+    "fileModificationTimeUnchanged": true
+  }
+}

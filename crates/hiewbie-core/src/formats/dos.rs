@@ -12,6 +12,55 @@ const HEADER_SIZE: u64 = 28;
 const EXTENDED_HEADER_SIZE: u64 = 64;
 const NEW_POINTER: u64 = 0x3c;
 const RELOCATION_SIZE: usize = 4;
+const COM_ORIGIN: u64 = 0x100;
+
+/// Interpret headerless bytes at the conventional offset within one DOS segment.
+/// The prefix and any stack are runtime memory. They have no file backing.
+pub(crate) fn com_image(generation: u64, len: u64) -> Executable {
+    let slice = FileRange {
+        offset: FileOffset::new(0),
+        len,
+    };
+    let mut image = Executable::new(
+        generation,
+        BinaryFormat::Com,
+        Machine::X86,
+        Endian::Little,
+        16,
+        slice,
+    );
+    image
+        .notes
+        .push("Explicit DOS COM interpretation at PSP-relative offset 0100h".into());
+    let stored = len.min(0x10000 - COM_ORIGIN);
+    if stored == 0 {
+        return image;
+    }
+    let origin = VirtualAddress::new(COM_ORIGIN);
+    image.entry = Some(origin);
+    image.regions.push(Region {
+        name: "DOS COM program".into(),
+        file: FileRange {
+            offset: slice.offset,
+            len: stored,
+        },
+        address: origin,
+        memory_size: stored,
+        readable: true,
+        writable: true,
+        executable: true,
+        header: FileRange {
+            offset: slice.offset,
+            len: 0,
+        },
+    });
+    if stored < len {
+        image.notes.push(format!(
+            "Bytes from FO 0x{stored:X} exceed the 16-bit segment and are available as raw bytes"
+        ));
+    }
+    image
+}
 
 /// An on-disk segment:offset pair relative to the unrelocated DOS load module.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -633,6 +633,23 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &["docs/capabilities.md"],
     },
     Capability {
+        id: "format.com",
+        category: Category::Format,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["com", "x86-16"],
+        byte_orders: &["little"],
+        limitations: &[
+            "Explicit headerless program mapping at PSP-relative offset 0100h. The PSP, stack and bytes beyond the 16-bit segment have no mapped file backing.",
+            "Near code targets and branch references use the stored program bytes. Runtime segment state and loading remain outside this interpretation.",
+        ],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/dos_tests.rs",
+            "crates/hiewbie/tests/structures_cli.rs",
+            "docs/format-records.md",
+        ],
+    },
+    Capability {
         id: "format.elf",
         category: Category::Format,
         status: Status::Limited,
@@ -755,7 +772,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "DOS load ranges, entry and stack registers, overlay bytes and bounded relocation records. Segment queries are load-relative; no DOS execution, loader relocation or runtime segment recovery.",
-            "Near targets are navigable within the initial code segment. COM interpretation, newer NE/LE/LX formats, and segment-dependent reference scans and assembly remain separate.",
+            "Near targets are navigable within the initial code segment. COM, NE, LE and LX have separate capability entries. Segment-dependent reference scans and assembly remain unavailable for MZ.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/formats/dos_tests.rs",

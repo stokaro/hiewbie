@@ -1,8 +1,8 @@
 //! Native controls for the shared executable/decoder model.
 
 use hiewbie_core::formats::{
-    DosHeader, Endian, Executable, NeHeader, NetWareHeader, StructureKind, StructureRecord,
-    StructureRef,
+    DosHeader, Endian, Executable, FileLayout, FileRange, NeHeader, NetWareHeader, StructureKind,
+    StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
@@ -37,6 +37,7 @@ const PROFILES: [Option<DecodeMode>; 7] = [
 pub(super) enum AnalysisPage {
     Overview,
     Regions,
+    FileLayout,
     Fields,
     Structures,
     PeDirectories,
@@ -289,6 +290,7 @@ pub(super) struct AnalysisDialog {
     pub detail_scroll: usize,
     pub help: Option<Help>,
     timestamp_utc: bool,
+    layout: Option<FileLayout>,
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -304,6 +306,7 @@ impl<S: ByteSource> Ui<S> {
             detail_scroll: 0,
             help: None,
             timestamp_utc: false,
+            layout: None,
         }));
     }
 
@@ -326,7 +329,8 @@ impl<S: ByteSource> Ui<S> {
         self.dispatch(Command::SetDecodeMode(Some(mode)))
     }
 
-    fn analysis_count(&self, page: AnalysisPage) -> usize {
+    fn analysis_count(&self, dialog: &AnalysisDialog) -> usize {
+        let page = dialog.page;
         if page.is_symbols() {
             return self.editor.symbols().map_or(0, |table| {
                 table
@@ -345,6 +349,10 @@ impl<S: ByteSource> Ui<S> {
                 .regions
                 .len()
                 .saturating_sub(usize::from(pe_header::is_pe(executable))),
+            AnalysisPage::FileLayout => dialog
+                .layout
+                .as_ref()
+                .map_or(0, |layout| layout.ranges().len()),
             AnalysisPage::Fields => executable.fields.len(),
             AnalysisPage::Structures | AnalysisPage::PeDirectories | AnalysisPage::PeResources => {
                 page.structure_rows(executable).count()
@@ -358,6 +366,44 @@ impl<S: ByteSource> Ui<S> {
         let image = self.editor.executable()?;
         let (index, _) = dialog.page.structure_rows(image).nth(dialog.selected)?;
         image.structure_ref(index)
+    }
+
+    fn file_layout_selection(&self, dialog: &AnalysisDialog) -> Result<FileRange, String> {
+        let layout = dialog
+            .layout
+            .as_ref()
+            .filter(|layout| {
+                self.editor
+                    .executable()
+                    .is_some_and(|image| layout.is_current(image))
+            })
+            .ok_or_else(|| "File ranges are stale. Press G to refresh.".to_owned())?;
+        layout
+            .file_range(dialog.selected)
+            .map_err(|error| error.to_string())
+    }
+
+    fn follow_file_layout_range(&mut self, dialog: &AnalysisDialog, mark: bool) -> bool {
+        match self.file_layout_selection(dialog) {
+            Ok(range) => {
+                let (command, message) = if mark {
+                    (
+                        Command::SelectFileBlock(range),
+                        "Marked the physical range for block export",
+                    )
+                } else {
+                    (
+                        Command::GotoFileTarget(range.offset),
+                        "Moved to the physical range",
+                    )
+                };
+                self.analysis_dispatch(command, message)
+            }
+            Err(error) => {
+                self.notice(error);
+                false
+            }
+        }
     }
 
     fn analysis_dispatch(&mut self, command: Command, notice: &str) -> bool {
@@ -551,7 +597,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        let count = self.analysis_count(dialog.page);
+        let count = self.analysis_count(&dialog);
         dialog.selected = dialog.selected.min(count.saturating_sub(1));
         let previous = (dialog.page, dialog.selected);
         let mut close = false;
@@ -688,6 +734,21 @@ impl<S: ByteSource> Ui<S> {
                 dialog.page = AnalysisPage::Structures;
                 dialog.selected = 0;
             }
+            KeyCode::Char('g' | 'G') if dialog.page != AnalysisPage::Profiles => {
+                if let Some(image) = self.editor.executable() {
+                    match image.file_layout() {
+                        Ok(layout) => {
+                            dialog.layout = Some(layout);
+                            dialog.page = AnalysisPage::FileLayout;
+                            dialog.selected = 0;
+                        }
+                        Err(error) => self.notice(error.to_string()),
+                    }
+                }
+            }
+            KeyCode::Char('b' | 'B') if dialog.page == AnalysisPage::FileLayout && count > 0 => {
+                close = self.follow_file_layout_range(&dialog, true);
+            }
             KeyCode::Char('d' | 'D') if dialog.page.is_structures() || dialog.page.is_symbols() => {
                 let source =
                     key.code == KeyCode::Char('D') || key.modifiers.contains(KeyModifiers::SHIFT);
@@ -729,6 +790,9 @@ impl<S: ByteSource> Ui<S> {
                         Command::GotoRegion(dialog.selected + usize::from(is_pe)),
                         "Moved to the selected region's file bytes",
                     );
+                }
+                AnalysisPage::FileLayout if count > 0 => {
+                    close = self.follow_file_layout_range(&dialog, false);
                 }
                 page if page.is_structures() => {
                     if let Some(selection) = self.structure_selection(&dialog) {
@@ -781,6 +845,10 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) {
+        if dialog.page == AnalysisPage::FileLayout {
+            self.render_file_layout(frame, area, dialog);
+            return;
+        }
         if dialog.page != AnalysisPage::Profiles
             && let Some(image) = self
                 .editor
@@ -821,6 +889,7 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Slices => " Universal Mach-O slices ",
             AnalysisPage::Profiles => " Decoder and raw addressing ",
             AnalysisPage::Structures
+            | AnalysisPage::FileLayout
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::Symbols
@@ -968,7 +1037,7 @@ impl<S: ByteSource> Ui<S> {
             ]);
         } else {
             lines.push(Line::raw(
-                "F5 entry / F6 regions / F4 fields / S slices / F8 overview",
+                "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
             ));
             lines.push(Line::raw(
                 "F7 imports / F9 exports / N symbols / T structures; Esc closes",
@@ -1038,7 +1107,7 @@ impl<S: ByteSource> Ui<S> {
                             lines.extend(summary.into_iter().take(available).map(Line::raw));
                         }
                         page => {
-                            let count = self.analysis_count(page);
+                            let count = self.analysis_count(dialog);
                             let start = dialog.selected.saturating_sub(available.saturating_sub(1));
                             if count == 0 {
                                 lines.push(Line::raw("<no entries available>"));
@@ -1098,6 +1167,39 @@ impl<S: ByteSource> Ui<S> {
                     ));
                 }
             }
+        }
+        frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+    }
+
+    fn render_file_layout(&self, frame: &mut Frame<'_>, area: Rect, dialog: &AnalysisDialog) {
+        let content = dialog_surface(frame, area, 76, 20, " Image file ranges ", PANEL);
+        let mut lines = vec![Line::raw(
+            "Enter follows FO bytes   B marks for export   F8 overview",
+        )];
+        let current = dialog.layout.as_ref().filter(|layout| {
+            self.editor
+                .executable()
+                .is_some_and(|image| layout.is_current(image))
+        });
+        if let Some(layout) = current {
+            let rows = layout.ranges();
+            if rows.is_empty() {
+                lines.push(Line::raw("<no file or zero-fill ranges>"));
+            } else {
+                let available = usize::from(content.height).saturating_sub(1);
+                let first = dialog.selected.saturating_sub(available.saturating_sub(1));
+                lines.extend(
+                    rows.iter()
+                        .enumerate()
+                        .skip(first)
+                        .take(available)
+                        .map(|(index, row)| {
+                            selected_line(row.to_string(), index == dialog.selected)
+                        }),
+                );
+            }
+        } else {
+            lines.push(Line::raw("File ranges are stale. Press G to refresh."));
         }
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
     }

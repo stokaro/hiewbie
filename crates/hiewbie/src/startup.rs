@@ -14,6 +14,7 @@ pub(crate) struct FileStartup {
     pub(crate) endian: Option<Endian>,
     pub(crate) base: Option<VirtualAddress>,
     pub(crate) raw: bool,
+    pub(crate) dos_com: bool,
     pub(crate) slice: Option<usize>,
 }
 
@@ -72,6 +73,7 @@ impl FileStartup {
         for command in [
             self.raw.then_some(Command::SetRaw(true)),
             self.base.map(Command::SetRawBase),
+            self.dos_com.then_some(Command::SetDosCom(true)),
             self.architecture
                 .map(|mode| Command::SetDecodeMode(Some(mode))),
             self.arm_revision
