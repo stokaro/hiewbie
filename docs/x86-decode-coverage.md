@@ -94,10 +94,31 @@ F6. Rejected rows do not emit branch or operand references. The regression
 `FE F3 EB 02` finds the branch at byte two, after the rejected
 `FE F3`. Portable disassembly retains the iced-x86 decoding of XABORT and
 XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
-boundaries and all 106 rejection texts. For the valid `F0 83 07 90`
-control, HIEW displays the encoded immediate byte and hiewbie displays
-the sign-extended value. The corpus stores sanitized row addresses, bytes,
-and observed text.
+boundaries and all 106 rejection texts. The corpus stores sanitized row
+addresses, bytes, and observed text.
+
+### Scalar immediate display
+
+The [immediate corpus](../tests/fixtures/x86-immediates-hiew-8.63.tsv)
+records 234 rows from licensed HIEW 8.63 at 100×58. The scalar ADD, OR,
+ADC, SBB, AND, SUB, XOR, CMP, PUSH, IMUL, MOV, and TEST forms use the
+encoded immediate width. HIEW prints values from −9 through 9 in decimal.
+Other values use the field width in hexadecimal. An eight-byte field with
+a zero high dword uses the 32-bit spelling. Wider values show two groups
+of eight hex digits. A split value beginning with A–F uses
+`ColorCodeName`. Other immediate cells use `ColorCodeNumber`.
+The character annotation reads the encoded bytes
+from most to least significant using the PC glyph table. Operand-size
+prefixes on the sampled PUSH rows affect decoding and stay in the opcode
+cells.
+
+Paired Windows terminal captures matched the byte boundaries, text, and
+colors of all 234 corpus rows and 50 additional wide immediate rows.
+The additional probes included `ColorCodeName` and `ColorCodeNumber`
+overrides. The macOS PTY check covered imm8, PUSH, and imm32.
+The portable instruction text, decoded value and address metadata remain
+the architectural interpretation of the instruction. A checked mapped
+address retains the address display and navigation behavior.
 
 ### LOCK prefixes
 

@@ -1547,6 +1547,10 @@ unrelated entries and limits the file to 64 KiB.
 
 [Native JumpTable recording](evidence/native-jump-table.cast)
 
+`ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
+and numeric operands. `ColorCodeName` sets the attribute of split x86
+immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+
 #### Reference search
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting

@@ -333,6 +333,14 @@ fn instruction_spans(
     let text = instruction.text.as_str();
     let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
     let lock = if mnemonic == text { "" } else { "lock " };
+    let mnemonic = ["data16 ", "data32 "]
+        .into_iter()
+        .find_map(|prefix| {
+            mnemonic
+                .strip_prefix(prefix)
+                .filter(|text| text.starts_with("push "))
+        })
+        .unwrap_or(mnemonic);
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
     let long_mode = mode == Some(DecodeMode::X86_64);
     if matches!(name, "rep" | "repe" | "repne")
@@ -357,10 +365,34 @@ fn instruction_spans(
         let prefix = if name == "repne" { name } else { "rep" };
         return vec![Span::raw(format!("{prefix} {operation}"))];
     }
+    let bytes = instruction.bytes();
+    let width = instruction.x86_immediate_bytes;
+    // These scalar forms have one explicit immediate at the end of the encoding.
+    let immediate = if matches!(
+        name,
+        "add"
+            | "or"
+            | "adc"
+            | "sbb"
+            | "and"
+            | "sub"
+            | "xor"
+            | "cmp"
+            | "push"
+            | "imul"
+            | "mov"
+            | "test"
+    ) && matches!(width, 1 | 2 | 4 | 8)
+    {
+        bytes.len().checked_sub(width).map(|start| &bytes[start..])
+    } else {
+        None
+    };
     let sized_operand = if name == "fld" {
         operands = operands.strip_prefix("st,").unwrap_or(operands);
         Some(operands)
     } else if long_mode
+        || immediate.is_some()
         || !lock.is_empty()
         || (matches!(name, "jmp" | "call")
             && matches!(
@@ -442,25 +474,18 @@ fn instruction_spans(
         if let Some(AddressOperand::Literal(address)) = row.operand
             && let Some((register, _)) = operands.split_once(',')
         {
-            spans.extend(operand_spans(register, mode, 0, 0, colors));
+            spans.extend(operand_spans(register, mode, 0, None, colors));
             spans.push(Span::raw(","));
             spans.push(Span::styled(
                 absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
                 dos_style(colors.number),
             ));
         } else {
-            let show_immediate_width =
-                long_mode && (name == "mov" || (name == "test" && memory_size.is_some()));
-            let immediate_digits = if show_immediate_width && instruction.x86_immediate_bytes == 4 {
-                8
-            } else {
-                0
-            };
             spans.extend(operand_spans(
                 operands,
                 mode,
                 instruction.x86_displacement_bytes,
-                immediate_digits,
+                immediate,
                 colors,
             ));
         }
@@ -560,7 +585,7 @@ fn operand_spans(
     operands: &str,
     mode: Option<DecodeMode>,
     displacement_bytes: usize,
-    immediate_digits: usize,
+    immediate: Option<&[u8]>,
     colors: CodeColors,
 ) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
@@ -590,25 +615,20 @@ fn operand_spans(
                 .find(|value: char| !value.is_ascii_hexdigit())
                 .unwrap_or(remaining.len());
             let number = &remaining[..end];
-            let literal = if immediate_digits > 0 && end == remaining.len() {
-                format!("0{:0>immediate_digits$}", number.to_ascii_uppercase())
-            } else {
-                hex_literal(number)
-            };
-            spans.push(Span::styled(literal, dos_style(colors.number)));
+            if end == remaining.len()
+                && let Some(bytes) = immediate
+            {
+                append_encoded_immediate(&mut spans, bytes, colors);
+                break;
+            }
+            spans.push(Span::styled(hex_literal(number), dos_style(colors.number)));
             if end == remaining.len()
                 && let Ok(value) = u64::from_str_radix(number, 16)
                 && value >= 0x20
             {
                 let bytes = value.to_be_bytes();
-                let significant_byte = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
-                let first = significant_byte.min(bytes.len() - immediate_digits / 2);
-                let text: String = bytes[first..].iter().map(|byte| pc_glyph(*byte)).collect();
-                spans.push(Span::raw(" ;"));
-                spans.push(Span::styled(
-                    format!("'{text}'"),
-                    BYTE_BODY.fg(Color::White),
-                ));
+                let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
+                append_immediate_comment(&mut spans, bytes[first..].iter().copied());
             }
             source = &remaining[end..];
         } else {
@@ -629,6 +649,41 @@ fn operand_spans(
         }
     }
     spans
+}
+
+fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {
+    let mut buffer = [0; 8];
+    buffer[..bytes.len()].copy_from_slice(bytes);
+    let value = u64::from_le_bytes(buffer);
+    let shift = 64 - bytes.len() * 8;
+    let signed = ((value << shift) as i64) >> shift;
+    let literal = if (-9..=9).contains(&signed) {
+        signed.to_string()
+    } else if value > u64::from(u32::MAX) {
+        format!("{:08X}`{:08X}", value >> 32, value as u32)
+    } else {
+        let digits = bytes.len().min(4) * 2;
+        format!("0{value:0>digits$X}")
+    };
+    // Split qwords can begin with A-F. HIEW uses the name color for those cells.
+    let color = if matches!(literal.as_bytes().first(), Some(b'A'..=b'F')) {
+        colors.name
+    } else {
+        colors.number
+    };
+    spans.push(Span::styled(literal, dos_style(color)));
+    if bytes.iter().any(|&byte| byte >= 0x20) {
+        append_immediate_comment(spans, bytes.iter().rev().copied());
+    }
+}
+
+fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator<Item = u8>) {
+    let text: String = bytes.map(pc_glyph).collect();
+    spans.push(Span::raw(" ;"));
+    spans.push(Span::styled(
+        format!("'{text}'"),
+        BYTE_BODY.fg(Color::White),
+    ));
 }
 
 fn x87_register(source: &str) -> Option<(&str, &str)> {

@@ -5892,6 +5892,80 @@ fn code_operands_match_observed_x86_extension_rows() {
 }
 
 #[test]
+fn decode_scalar_immediates_match_windows_instruction_cells() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-immediates-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, _, _, input, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 100, 25);
+        let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
+        let opcodes = row[12..42].iter().collect::<String>();
+        let text = row[43..].iter().collect::<String>();
+        if (opcodes.trim_end(), text.as_str()) != (*shown, *expected) {
+            differences.push(format!("{record} | actual: {opcodes}{text:?}"));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn decode_split_immediates_use_the_observed_ini_color() {
+    use ratatui::style::Color;
+
+    let directory = tempfile::tempdir().unwrap();
+    let ini = directory.path().join("color.ini");
+    std::fs::write(
+        &ini,
+        b"[HiewIni 5.03]\nColorCodeName = 0x1C\nColorCodeNumber = 0x1D\n",
+    )
+    .unwrap();
+    let settings = crate::hiew_ini::load_settings(Some(&ini)).unwrap();
+    let mut data = Vec::new();
+    for value in [0x9fff_ffff_4433_2211_u64, 0xa000_0000_4433_2211, u64::MAX] {
+        data.extend_from_slice(&[0x48, 0xb8]); // MOV RAX, imm64
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    let mut ui = ui(&data);
+    ui.code_colors = settings.code_colors;
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    for (row, glyph, color) in [
+        (1, "9", Color::LightMagenta),
+        (2, "A", Color::LightRed),
+        (3, "-", Color::LightMagenta),
+    ] {
+        let cell = &buffer[(60, row)];
+        assert_eq!(cell.symbol(), glyph);
+        assert_eq!(cell.fg, color);
+        assert_eq!(cell.bg, Color::Blue);
+    }
+}
+
+#[test]
 fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
     use ratatui::style::Color;
 

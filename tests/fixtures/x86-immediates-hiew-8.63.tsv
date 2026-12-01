@@ -1,0 +1,236 @@
+# Licensed HIEW 8.63, Windows console 100x58, generated files with 16-byte NOP-padded slots.
+# Bitness, fixture, byte offset, input, visible instruction bytes, exact instruction cells.
+16	group1	0000	83C080	83C080	add          ax,080 ;'Ç'
+32	group1	0000	83C080	83C080	add          eax,080 ;'Ç'
+64	group1	0000	83C080	83C080	add          eax,080 ;'Ç'
+16	group1	0010	83C9FF	83C9FF	or           cx,-1 ;' '
+32	group1	0010	83C9FF	83C9FF	or           ecx,-1 ;' '
+64	group1	0010	83C9FF	83C9FF	or           ecx,-1 ;' '
+16	group1	0020	83D2FE	83D2FE	adc          dx,-2 ;'■'
+32	group1	0020	83D2FE	83D2FE	adc          edx,-2 ;'■'
+64	group1	0020	83D2FE	83D2FE	adc          edx,-2 ;'■'
+16	group1	0030	83DBE9	83DBE9	sbb          bx,0E9 ;'Θ'
+32	group1	0030	83DBE9	83DBE9	sbb          ebx,0E9 ;'Θ'
+64	group1	0030	83DBE9	83DBE9	sbb          ebx,0E9 ;'Θ'
+16	group1	0040	83E481	83E481	and          sp,081 ;'ü'
+32	group1	0040	83E481	83E481	and          esp,081 ;'ü'
+64	group1	0040	83E481	83E481	and          esp,081 ;'ü'
+16	group1	0050	83ED90	83ED90	sub          bp,090 ;'É'
+32	group1	0050	83ED90	83ED90	sub          ebp,090 ;'É'
+64	group1	0050	83ED90	83ED90	sub          ebp,090 ;'É'
+16	group1	0060	83F6C0	83F6C0	xor          si,0C0 ;'└'
+32	group1	0060	83F6C0	83F6C0	xor          esi,0C0 ;'└'
+64	group1	0060	83F6C0	83F6C0	xor          esi,0C0 ;'└'
+16	group1	0070	83FFFF	83FFFF	cmp          di,-1 ;' '
+32	group1	0070	83FFFF	83FFFF	cmp          edi,-1 ;' '
+64	group1	0070	83FFFF	83FFFF	cmp          edi,-1 ;' '
+16	group1	0080	F0830790	F0830790	lock add     w,[bx],090 ;'É'
+32	group1	0080	F0830790	F0830790	lock add     d,[edi],090 ;'É'
+64	group1	0080	F0830790	F0830790	lock add     d,[rdi],090 ;'É'
+16	group1	0090	836C241180	836C2411	sub          w,[si][024],011
+32	group1	0090	836C241180	836C241180	sub          d,[esp][011],080 ;'Ç'
+64	group1	0090	836C241180	836C241180	sub          d,[rsp][011],080 ;'Ç'
+16	group1	00A0	6683F880	6683F880	cmp          eax,080 ;'Ç'
+32	group1	00A0	6683F880	6683F880	cmp          ax,080 ;'Ç'
+64	group1	00A0	6683F880	6683F880	cmp          ax,080 ;'Ç'
+16	group1	00B0	67837F7FFF	67837F7FFF	cmp          w,[edi][07F],-1 ;' '
+32	group1	00B0	67837F7FFF	67837F7FFF	cmp          d,[bx][07F],-1 ;' '
+64	group1	00B0	67837F7FFF	67837F7FFF	cmp          d,[edi][07F],-1 ;' '
+16	group1	00C0	4883C080	48	dec          ax
+32	group1	00C0	4883C080	48	dec          eax
+64	group1	00C0	4883C080	4883C080	add          rax,080 ;'Ç'
+16	group1	00D0	4983E9FF	49	dec          cx
+32	group1	00D0	4983E9FF	49	dec          ecx
+64	group1	00D0	4983E9FF	4983E9FF	sub          r9,-1 ;' '
+16	group1	00E0	83C007	83C007	add          ax,7
+32	group1	00E0	83C007	83C007	add          eax,7
+64	group1	00E0	83C007	83C007	add          eax,7
+16	group1	00F0	83C00A	83C00A	add          ax,00A
+32	group1	00F0	83C00A	83C00A	add          eax,00A
+64	group1	00F0	83C00A	83C00A	add          eax,00A
+16	stackmul	0000	6A00	6A00	push         0
+32	stackmul	0000	6A00	6A00	push         0
+64	stackmul	0000	6A00	6A00	push         0
+16	stackmul	0010	6A09	6A09	push         9
+32	stackmul	0010	6A09	6A09	push         9
+64	stackmul	0010	6A09	6A09	push         9
+16	stackmul	0020	6A0A	6A0A	push         00A
+32	stackmul	0020	6A0A	6A0A	push         00A
+64	stackmul	0020	6A0A	6A0A	push         00A
+16	stackmul	0030	6A1F	6A1F	push         01F
+32	stackmul	0030	6A1F	6A1F	push         01F
+64	stackmul	0030	6A1F	6A1F	push         01F
+16	stackmul	0040	6A20	6A20	push         020 ;' '
+32	stackmul	0040	6A20	6A20	push         020 ;' '
+64	stackmul	0040	6A20	6A20	push         020 ;' '
+16	stackmul	0050	6A7F	6A7F	push         07F ;'⌂'
+32	stackmul	0050	6A7F	6A7F	push         07F ;'⌂'
+64	stackmul	0050	6A7F	6A7F	push         07F ;'⌂'
+16	stackmul	0060	6A80	6A80	push         080 ;'Ç'
+32	stackmul	0060	6A80	6A80	push         080 ;'Ç'
+64	stackmul	0060	6A80	6A80	push         080 ;'Ç'
+16	stackmul	0070	6AFE	6AFE	push         -2 ;'■'
+32	stackmul	0070	6AFE	6AFE	push         -2 ;'■'
+64	stackmul	0070	6AFE	6AFE	push         -2 ;'■'
+16	stackmul	0080	6AFF	6AFF	push         -1 ;' '
+32	stackmul	0080	6AFF	6AFF	push         -1 ;' '
+64	stackmul	0080	6AFF	6AFF	push         -1 ;' '
+16	stackmul	0090	666AFF	666AFF	push         -1 ;' '
+32	stackmul	0090	666AFF	666AFF	push         -1 ;' '
+64	stackmul	0090	666AFF	666AFF	push         -1 ;' '
+16	stackmul	00A0	6BC1FF	6BC1FF	imul         ax,cx,-1 ;' '
+32	stackmul	00A0	6BC1FF	6BC1FF	imul         eax,ecx,-1 ;' '
+64	stackmul	00A0	6BC1FF	6BC1FF	imul         eax,ecx,-1 ;' '
+16	stackmul	00B0	6B4D0080	6B4D0080	imul         cx,[di][0],080 ;'Ç'
+32	stackmul	00B0	6B4D0080	6B4D0080	imul         ecx,[ebp][0],080 ;'Ç'
+64	stackmul	00B0	6B4D0080	6B4D0080	imul         ecx,[rbp][0],080 ;'Ç'
+16	stackmul	00C0	666BC17F	666BC17F	imul         eax,ecx,07F ;'⌂'
+32	stackmul	00C0	666BC17F	666BC17F	imul         ax,cx,07F ;'⌂'
+64	stackmul	00C0	666BC17F	666BC17F	imul         ax,cx,07F ;'⌂'
+16	stackmul	00D0	486BC1FE	48	dec          ax
+32	stackmul	00D0	486BC1FE	48	dec          eax
+64	stackmul	00D0	486BC1FE	486BC1FE	imul         rax,rcx,-2 ;'■'
+16	stackmul	00E0	486B4C241180	48	dec          ax
+32	stackmul	00E0	486B4C241180	48	dec          eax
+64	stackmul	00E0	486B4C241180	486B4C241180	imul         rcx,[rsp][011],080 ;'Ç'
+16	stackmul	00F0	80C0FF	80C0FF	add          al,-1 ;' '
+32	stackmul	00F0	80C0FF	80C0FF	add          al,-1 ;' '
+64	stackmul	00F0	80C0FF	80C0FF	add          al,-1 ;' '
+16	imm32	0000	68443322FF	684433	push         03344 ;'3D'
+32	imm32	0000	68443322FF	68443322FF	push         0FF223344 ;' "3D'
+64	imm32	0000	68443322FF	68443322FF	push         0FF223344 ;' "3D'
+16	imm32	0010	68FFFFFFFF	68FFFF	push         -1 ;'  '
+32	imm32	0010	68FFFFFFFF	68FFFFFFFF	push         -1 ;'    '
+64	imm32	0010	68FFFFFFFF	68FFFFFFFF	push         -1 ;'    '
+16	imm32	0020	4869C1443322FF	48	dec          ax
+32	imm32	0020	4869C1443322FF	48	dec          eax
+64	imm32	0020	4869C1443322FF	4869C1443322FF	imul         rax,rcx,0FF223344 ;' "3D'
+16	imm32	0030	48694D00443322FF	48	dec          ax
+32	imm32	0030	48694D00443322FF	48	dec          eax
+64	imm32	0030	48694D00443322FF	48694D00443322FF	imul         rcx,[rbp][0],0FF223344 ;' "3D'
+16	imm32	0040	4881C0443322FF	48	dec          ax
+32	imm32	0040	4881C0443322FF	48	dec          eax
+64	imm32	0040	4881C0443322FF	4881C0443322FF	add          rax,0FF223344 ;' "3D'
+16	imm32	0050	4881EF00000080	48	dec          ax
+32	imm32	0050	4881EF00000080	48	dec          eax
+64	imm32	0050	4881EF00000080	4881EF00000080	sub          rdi,080000000 ;'Ç   '
+16	imm32	0060	4881FBFFFFFFFF	48	dec          ax
+32	imm32	0060	4881FBFFFFFFFF	48	dec          eax
+64	imm32	0060	4881FBFFFFFFFF	4881FBFFFFFFFF	cmp          rbx,-1 ;'    '
+16	imm32	0070	48C7C0443322FF	48	dec          ax
+32	imm32	0070	48C7C0443322FF	48	dec          eax
+64	imm32	0070	48C7C0443322FF	48C7C0443322FF	mov          rax,0FF223344 ;' "3D'
+16	imm32	0080	48C707FFFFFFFF	48	dec          ax
+32	imm32	0080	48C707FFFFFFFF	48	dec          eax
+64	imm32	0080	48C707FFFFFFFF	48C707FFFFFFFF	mov          q,[rdi],-1 ;'    '
+16	imm32	0090	4805443322FF	48	dec          ax
+32	imm32	0090	4805443322FF	48	dec          eax
+64	imm32	0090	4805443322FF	4805443322FF	add          rax,0FF223344 ;' "3D'
+16	imm32	00A0	48A9443322FF	48	dec          ax
+32	imm32	00A0	48A9443322FF	48	dec          eax
+64	imm32	00A0	48A9443322FF	48A9443322FF	test         rax,0FF223344 ;' "3D'
+16	imm32	00B0	4868443322FF	48	dec          ax
+32	imm32	00B0	4868443322FF	48	dec          eax
+64	imm32	00B0	4868443322FF	4868443322FF	push         0FF223344 ;' "3D'
+16	imm32	00C0	4881C000000080	48	dec          ax
+32	imm32	00C0	4881C000000080	48	dec          eax
+64	imm32	00C0	4881C000000080	4881C000000080	add          rax,080000000 ;'Ç   '
+16	imm32	00D0	4881C034120000	48	dec          ax
+32	imm32	00D0	4881C034120000	48	dec          eax
+64	imm32	00D0	4881C034120000	4881C034120000	add          rax,000001234 ;'  ↕4'
+16	imm32	00E0	48B83412000000000000	48	dec          ax
+32	imm32	00E0	48B83412000000000000	48	dec          eax
+64	imm32	00E0	48B83412000000000000	48B83412000000000000	mov          rax,000001234 ;'      ↕4'
+32	imm32	00F0	81C034120000	81C034120000	add          eax,000001234 ;'  ↕4'
+64	imm32	00F0	81C034120000	81C034120000	add          eax,000001234 ;'  ↕4'
+16	decimal	0000	6AF5	6AF5	push         0F5 ;'⌡'
+32	decimal	0000	6AF5	6AF5	push         0F5 ;'⌡'
+64	decimal	0000	6AF5	6AF5	push         0F5 ;'⌡'
+16	decimal	0010	6AF6	6AF6	push         0F6 ;'÷'
+32	decimal	0010	6AF6	6AF6	push         0F6 ;'÷'
+64	decimal	0010	6AF6	6AF6	push         0F6 ;'÷'
+16	decimal	0020	6AF7	6AF7	push         -9 ;'≈'
+32	decimal	0020	6AF7	6AF7	push         -9 ;'≈'
+64	decimal	0020	6AF7	6AF7	push         -9 ;'≈'
+16	decimal	0030	6AF8	6AF8	push         -8 ;'°'
+32	decimal	0030	6AF8	6AF8	push         -8 ;'°'
+64	decimal	0030	6AF8	6AF8	push         -8 ;'°'
+16	decimal	0040	6AF9	6AF9	push         -7 ;'∙'
+32	decimal	0040	6AF9	6AF9	push         -7 ;'∙'
+64	decimal	0040	6AF9	6AF9	push         -7 ;'∙'
+16	decimal	0050	6AFA	6AFA	push         -6 ;'·'
+32	decimal	0050	6AFA	6AFA	push         -6 ;'·'
+64	decimal	0050	6AFA	6AFA	push         -6 ;'·'
+16	decimal	0060	6AFB	6AFB	push         -5 ;'√'
+32	decimal	0060	6AFB	6AFB	push         -5 ;'√'
+64	decimal	0060	6AFB	6AFB	push         -5 ;'√'
+16	decimal	0070	6AFC	6AFC	push         -4 ;'ⁿ'
+32	decimal	0070	6AFC	6AFC	push         -4 ;'ⁿ'
+64	decimal	0070	6AFC	6AFC	push         -4 ;'ⁿ'
+16	decimal	0080	6AFD	6AFD	push         -3 ;'²'
+32	decimal	0080	6AFD	6AFD	push         -3 ;'²'
+64	decimal	0080	6AFD	6AFD	push         -3 ;'²'
+16	decimal	0090	81C00A000000	81C00A00	add          ax,0000A
+32	decimal	0090	81C00A000000	81C00A000000	add          eax,00000000A
+64	decimal	0090	81C00A000000	81C00A000000	add          eax,00000000A
+16	decimal	00A0	81C0F7FFFFFF	81C0F7FF	add          ax,-9 ;' ≈'
+32	decimal	00A0	81C0F7FFFFFF	81C0F7FFFFFF	add          eax,-9 ;'   ≈'
+64	decimal	00A0	81C0F7FFFFFF	81C0F7FFFFFF	add          eax,-9 ;'   ≈'
+16	decimal	00B0	81C0F6FFFFFF	81C0F6FF	add          ax,0FFF6 ;' ÷'
+32	decimal	00B0	81C0F6FFFFFF	81C0F6FFFFFF	add          eax,0FFFFFFF6 ;'   ÷'
+64	decimal	00B0	81C0F6FFFFFF	81C0F6FFFFFF	add          eax,0FFFFFFF6 ;'   ÷'
+16	decimal	00C0	B0FF	B0FF	mov          al,-1 ;' '
+32	decimal	00C0	B0FF	B0FF	mov          al,-1 ;' '
+64	decimal	00C0	B0FF	B0FF	mov          al,-1 ;' '
+16	decimal	00D0	B8FFFFFFFF	B8FFFF	mov          ax,-1 ;'  '
+32	decimal	00D0	B8FFFFFFFF	B8FFFFFFFF	mov          eax,-1 ;'    '
+64	decimal	00D0	B8FFFFFFFF	B8FFFFFFFF	mov          eax,-1 ;'    '
+16	decimal	00E0	C6C0FB	C6C0FB	mov          al,-5 ;'√'
+32	decimal	00E0	C6C0FB	C6C0FB	mov          al,-5 ;'√'
+64	decimal	00E0	C6C0FB	C6C0FB	mov          al,-5 ;'√'
+16	decimal	00F0	6A10	6A10	push         010
+32	decimal	00F0	6A10	6A10	push         010
+64	decimal	00F0	6A10	6A10	push         010
+16	imm64	0000	FFC890	FFC8	dec          ax
+32	imm64	0000	FFC890	FFC8	dec          eax
+64	imm64	0000	FFC890	FFC8	dec          eax
+16	imm64	0010	48B8FFFFFFFFFFFFFFFF	48	dec          ax
+32	imm64	0010	48B8FFFFFFFFFFFFFFFF	48	dec          eax
+64	imm64	0010	48B8FFFFFFFFFFFFFFFF	48B8FFFFFFFFFFFFFFFF	mov          rax,-1 ;'        '
+16	imm64	0020	48B8F7FFFFFFFFFFFFFF	48	dec          ax
+32	imm64	0020	48B8F7FFFFFFFFFFFFFF	48	dec          eax
+64	imm64	0020	48B8F7FFFFFFFFFFFFFF	48B8F7FFFFFFFFFFFFFF	mov          rax,-9 ;'       ≈'
+16	imm64	0030	48B8F6FFFFFFFFFFFFFF	48	dec          ax
+32	imm64	0030	48B8F6FFFFFFFFFFFFFF	48	dec          eax
+64	imm64	0030	48B8F6FFFFFFFFFFFFFF	48B8F6FFFFFFFFFFFFFF	mov          rax,FFFFFFFF`FFFFFFF6 ;'       ÷'
+16	imm64	0040	48B80A00000000000000	48	dec          ax
+32	imm64	0040	48B80A00000000000000	48	dec          eax
+64	imm64	0040	48B80A00000000000000	48B80A00000000000000	mov          rax,00000000A
+16	imm64	0050	48B80A00000001000000	48	dec          ax
+32	imm64	0050	48B80A00000001000000	48	dec          eax
+64	imm64	0050	48B80A00000001000000	48B80A00000001000000	mov          rax,00000001`0000000A
+16	imm64	0060	48B81122334455667788	48	dec          ax
+32	imm64	0060	48B81122334455667788	48	dec          eax
+64	imm64	0060	48B81122334455667788	48B81122334455667788	mov          rax,88776655`44332211 ;'êwfUD3"◄'
+16	imm64	0070	48B800000000FFFFFFFF	48	dec          ax
+32	imm64	0070	48B800000000FFFFFFFF	48	dec          eax
+64	imm64	0070	48B800000000FFFFFFFF	48B800000000FFFFFFFF	mov          rax,FFFFFFFF`00000000 ;'        '
+16	imm64	0080	48B8FFFFFFFF00000000	48	dec          ax
+32	imm64	0080	48B8FFFFFFFF00000000	48	dec          eax
+64	imm64	0080	48B8FFFFFFFF00000000	48B8FFFFFFFF00000000	mov          rax,0FFFFFFFF ;'        '
+16	imm64	0090	6A0B	6A0B	push         00B
+32	imm64	0090	6A0B	6A0B	push         00B
+64	imm64	0090	6A0B	6A0B	push         00B
+16	imm64	00A0	4883C000	48	dec          ax
+32	imm64	00A0	4883C000	48	dec          eax
+64	imm64	00A0	4883C000	4883C000	add          rax,0
+16	imm64	00B0	4883C00A	48	dec          ax
+32	imm64	00B0	4883C00A	48	dec          eax
+64	imm64	00B0	4883C00A	4883C00A	add          rax,00A
+32	imm64	00C0	6681C00A00	6681C00A00	add          ax,0000A
+64	imm64	00C0	6681C00A00	6681C00A00	add          ax,0000A
+32	imm64	00D0	6681C0FFFF	6681C0FFFF	add          ax,-1 ;'  '
+64	imm64	00D0	6681C0FFFF	6681C0FFFF	add          ax,-1 ;'  '
+32	imm64	00E0	48C7C00A000000	48	dec          eax
+64	imm64	00E0	48C7C00A000000	48C7C00A000000	mov          rax,00000000A
+64	imm64	00F0	4805F7FFFFFF	4805F7FFFFFF	add          rax,-9 ;'   ≈'
