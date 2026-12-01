@@ -1614,6 +1614,9 @@ continues forward from Decode or after a relocation hit in Hex. Esc cancels an i
 keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte.
 
+In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
+Ctrl+F6 continues the query.
+
 Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
@@ -1635,9 +1638,15 @@ uses the current decoder profile. A relocation hit opens the validated source
 bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
 fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
-The destination is a unique file-backed preferred address. On-demand ELF
-loader coverage includes DT_REL, DT_RELA, and DT_RELR in PT_DYNAMIC, including
-sectionless files. A write that intersects any byte of an ELF pointer slot
+The destination is a unique file-backed preferred address. A Decode query
+on a checked ARM ELF32 Thumb location also matches relocation-backed
+words with the Thumb state bit set. The query keeps the aligned code
+address, and the result preserves the original pointer bytes and record.
+Hex queries use the exact numeric address.
+[Arm ELF32 symbol values](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#symbol-values)
+
+On-demand ELF loader coverage includes DT_REL, DT_RELA, and DT_RELR in
+PT_DYNAMIC, including sectionless files. A write that intersects any byte of an ELF pointer slot
 suppresses the conflicting result. Unaffected slots retain their exact bytes
 and record offsets. Unknown write extents limit the usable range, and unreadable
 loader tables can leave the entire ELF relocation inventory unavailable.

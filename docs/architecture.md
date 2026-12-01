@@ -408,7 +408,10 @@ even when the competing write extends past the file-backed area. An unknown
 write width prevents claiming candidates that end after its start. The scan
 keeps a separate continuation for instruction starts. A full-width field or explicit ELF
 addend identifies the preferred VA without applying the relocation. A hit
-retains the source bytes and the record's physical extent. Ambiguous or
+retains the source bytes and the record's physical extent. Thumb code
+queries in ARM ELF32 use a checked, halfword-aligned executable target
+and can also match its state-bearing address. The captured query keeps
+this rule during continuation from a Hex hit. Ambiguous or
 incomplete metadata is reported when the scan exhausts its available scope.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.

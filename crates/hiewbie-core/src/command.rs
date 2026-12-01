@@ -2388,6 +2388,7 @@ impl<S: ByteSource> Editor<S> {
                 self.document.len(),
                 generation,
                 self.references.bytewise,
+                target.is_none() && self.mode == ViewMode::Code,
             )
         }
     }

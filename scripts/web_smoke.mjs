@@ -611,6 +611,16 @@ try {
     await mode("Hex");
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await goto("300");
+    await evaluate(`document.querySelector('#keys [aria-label="F6 DatRef"]').focus()`);
+    await clickLabel("F6 DatRef");
+    await waitPosition("0000000000000000");
+    await poll("F6 reference hit in Decode", async () =>
+        (await text("#position")).includes(" Decode "));
+    assert.equal(await evaluate(`document.querySelector('#keys [aria-label="F6 Refer"]').disabled`), false);
+    await key("F6", true);
+    await waitPosition("0000000000000005");
+    await mode("Hex");
+    await goto("300");
     await runNamed("analysis.reference-list");
     const referenceRows = '#dialog-form select[aria-label="Reference results"]';
     const referenceSummary = "#dialog-form p:nth-of-type(2)";

@@ -1,7 +1,8 @@
 use crate::analysis::{Analysis, Interpretation};
 use crate::document::DocumentRevision;
 use crate::formats::{
-    Endian, Executable, FileRange, RelocatedValue, VirtualAddress, u32_at, u64_at,
+    BinaryFormat, Endian, Executable, FileRange, Machine, RelocatedValue, VirtualAddress, u32_at,
+    u64_at,
 };
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
@@ -44,6 +45,7 @@ pub struct ReferenceQuery {
     pub bytewise: bool,
     pub raw_pointers: bool,
     pub raw_indirect_slots: bool,
+    pub thumb_state_relocations: bool,
 }
 
 impl ReferenceQuery {
@@ -75,6 +77,9 @@ impl ReferenceQuery {
             (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) => {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
+            }
+            (false, ReferenceDomain::Preferred, _) if self.thumb_state_relocations => {
+                "Branch, PC-relative, relocation (including Thumb state)"
             }
             (false, ReferenceDomain::Preferred, _) => "Branch, PC-relative, relocation",
         }
@@ -212,6 +217,7 @@ impl ReferenceSearch {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
+    thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
     interpretation: Interpretation,
@@ -237,6 +243,7 @@ impl ReferenceScan {
         len: u64,
         generation: u64,
         bytewise: bool,
+        target_is_code: bool,
     ) -> Result<Self, Error> {
         if len == 0 {
             return Err(Error::Unavailable("The document is empty"));
@@ -324,8 +331,25 @@ impl ReferenceScan {
         } else {
             X86ReferenceOperands::Branches
         };
+        // A Thumb code query can match the state bit in a relocated pointer.
+        // Hex and explicit data targets keep their exact numeric address.
+        let thumb_state_relocations = target_is_code
+            && target.get().is_multiple_of(2)
+            && analysis.executable.as_ref().is_some_and(|image| {
+                image.format == BinaryFormat::Elf32
+                    && image.machine == Machine::Arm
+                    && image
+                        .regions
+                        .iter()
+                        .any(|region| region.executable && region.file.contains(cursor))
+            })
+            && analysis.context_at(generation, cursor).mode == Some(DecodeMode::Thumb)
+            && analysis
+                .arm_code_offset(target, DecodeMode::Thumb, len)
+                .is_ok_and(|offset| offset == cursor);
         Ok(Self {
             target,
+            thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
             interpretation: analysis.interpretation,
@@ -381,6 +405,7 @@ impl ReferenceScan {
                 self.x86_operands,
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
+            thumb_state_relocations: self.thumb_state_relocations,
         }
     }
 
@@ -442,7 +467,14 @@ impl ReferenceScan {
             let limit = limit.min(count);
             let bytes = &buffer[..count];
             let slot = if let Some(image) = &analysis.executable {
-                relocation_match(image, self.target, self.next, bytes, limit)
+                relocation_match(
+                    image,
+                    self.target,
+                    self.thumb_state_relocations,
+                    self.next,
+                    bytes,
+                    limit,
+                )
             } else if self.raw_pointers {
                 self.raw_pointer_match(address, bytes, limit)
             } else {
@@ -679,6 +711,7 @@ fn finish(analysis: &Analysis) -> Result<SearchProgress, Error> {
 fn relocation_match(
     image: &Executable,
     target: VirtualAddress,
+    thumb_state_relocations: bool,
     start: FileOffset,
     bytes: &[u8],
     limit: usize,
@@ -704,14 +737,16 @@ fn relocation_match(
             }),
             RelocatedValue::RuntimeDependent => continue,
         };
-        if value == target {
+        if value == target
+            || (thumb_state_relocations && length == 4 && value.get() == (target.get() | 1))
+        {
             return Some(ReferenceHit::new(
                 entry.source.offset,
                 source,
                 ReferenceKind::Relocation {
                     record: entry.record,
                 },
-                value,
+                target,
                 None,
             ));
         }

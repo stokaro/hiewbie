@@ -554,6 +554,7 @@ function showHelp() {
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
+        "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "F7 Search · Text or hexadecimal bytes",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F3 Edit · F9 prepares a download · Esc discards",
@@ -616,7 +617,11 @@ function keySlots() {
         ["Help", ready && showHelp], [text ? "Unwrap" : "PutBlk", false],
         [text ? "" : "Edit", frame && !text && (() => send("begin"))],
         ["Mode", frame && selectMode], ["Goto", frame && goto],
-        [text ? "LnFeed" : "DatRef", false], ["Search", frame && search],
+        [text ? "LnFeed" : frame?.mode === "Decode" ? "Refer" : "DatRef", frame && !text && (() => {
+            terminal.focus();
+            send("named", { id: "analysis.find-references" });
+        })],
+        ["Search", frame && search],
         [text ? "Table" : "Header", false], ["Files", ready && chooseFile], ["Quit", false],
     ];
 }
@@ -672,13 +677,17 @@ terminal.addEventListener("keydown", (event) => {
         action = startExport;
     } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
         action = showExtensions;
-    } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)) {
+    } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)
+        && (key !== "F6" || !event.shiftKey)) {
         action = keySlots()[Number(key.slice(1)) - 1][1];
     } else if (exporting || frame?.searching || frame?.replaying) {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && event.target === terminal) {
         if (key === "Escape" && frame.editing) action = () => send("discard");
-        else if (key === "Enter" && !event.ctrlKey) {
+        else if (event.ctrlKey && !event.shiftKey && key === "F6"
+            && !frame.editing && frame.mode !== "Text") {
+            action = () => send("named", { id: "analysis.next-reference" });
+        } else if (key === "Enter" && !event.ctrlKey) {
             action = frame.editing ? assemble : () => send("cycle");
         } else if (event.ctrlKey && frame.editing && ["z", "y"].includes(key.toLowerCase())) {
             action = () => send(key.toLowerCase() === "z" ? "undo" : "redo");

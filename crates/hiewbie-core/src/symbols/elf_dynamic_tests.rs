@@ -435,7 +435,7 @@ fn indirect_branch_fixture(bits: u8) -> Fixture {
 
 #[test]
 fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
-    use crate::{BookmarkViewport, Command, Editor, Effect, FileOffset, ViewMode};
+    use crate::{BookmarkViewport, Command, Editor, Effect, FileOffset, SearchProgress, ViewMode};
 
     let origin = FileOffset::new(TEXT as u64);
     let slot = FileOffset::new((TEXT + 8) as u64);
@@ -472,6 +472,7 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 } else {
                     file.word(TEXT + 8, pointer);
                 }
+                let slot_bytes = file.bytes[TEXT + 8..TEXT + 12].to_vec();
 
                 let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
                 editor.dispatch(Command::GotoEntry).unwrap();
@@ -508,6 +509,31 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 );
                 assert_eq!(editor.decode_context().mode, Some(target_mode));
                 assert_eq!(editor.code_rows(1).unwrap()[0].instruction.text, "nop");
+                if target_mode == DecodeMode::Thumb {
+                    for _ in 0..2 {
+                        editor.dispatch(Command::FindReferences).unwrap();
+                        assert_eq!(
+                            reference_search(&mut editor).unwrap(),
+                            SearchProgress::Found(slot),
+                            "{endian:?} BE8={be8} dynamic tag={kind}",
+                        );
+                        let hit = editor.reference_relocation().unwrap();
+                        assert_eq!(hit.destination.get(), pointer & !1);
+                        assert_eq!(hit.record.offset, FileOffset::new(REL as u64));
+                        assert_eq!(hit.bytes(), slot_bytes);
+                        assert_eq!(editor.mode(), ViewMode::Hex);
+                        editor.dispatch(Command::NextReference).unwrap();
+                        assert_eq!(
+                            reference_search(&mut editor).unwrap(),
+                            SearchProgress::NotFound
+                        );
+                        editor.dispatch(Command::ReturnNavigation).unwrap();
+                        assert_eq!(editor.mode(), ViewMode::Code);
+                        assert_eq!(editor.cursor(), destination);
+                        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+                        editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                    }
+                }
                 assert_eq!(
                     editor.dispatch(Command::ReturnBranch).unwrap(),
                     Effect::RestoreNavigation(viewport)
@@ -517,6 +543,62 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 assert!(!editor.document().is_dirty());
             }
         }
+    }
+}
+
+#[test]
+fn thumb_state_reference_matching_requires_a_backed_thumb_code_target() {
+    use crate::{Command, Editor, FileOffset, ReferenceListProgress, ViewMode};
+
+    for (view, mode, delta, executable, expected) in [
+        (ViewMode::Code, DecodeMode::Thumb, 0, true, true),
+        (ViewMode::Code, DecodeMode::Arm, 0, true, false),
+        (ViewMode::Code, DecodeMode::Thumb, 0, false, false),
+        (ViewMode::Hex, DecodeMode::Thumb, 0, true, false),
+        (ViewMode::Hex, DecodeMode::Thumb, 1, true, true),
+    ] {
+        let mut file = arm_literal_fixture(Endian::Big, true, false);
+        for (index, tag, value) in [
+            (0, DT_REL, address(REL)),
+            (1, DT_RELSZ, 8),
+            (2, DT_RELENT, 8),
+        ] {
+            file.dynamic_tag(index, tag, value);
+        }
+        file.relocate(REL, 0, 23, address(TEXT + 8));
+        file.word(TEXT + 8, address(TEXT + 0x11));
+        if !executable {
+            file.scalar(52 + 24, 4); // PF_R without PF_X.
+        }
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        editor.dispatch(Command::SetMode(view)).unwrap();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        editor.dispatch(Command::SetMode(view)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new((TEXT + 0x10 + delta) as u64)))
+            .unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        for _ in 0..256 {
+            if editor.step_reference_list(128).unwrap() != ReferenceListProgress::Scanning {
+                break;
+            }
+        }
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.progress(), ReferenceListProgress::Complete);
+        assert_eq!(
+            list.query().thumb_state_relocations,
+            view == ViewMode::Code && mode == DecodeMode::Thumb && executable,
+        );
+        assert_eq!(
+            list.hits().iter().any(|hit| hit.relocation().is_some()),
+            expected,
+            "{view:?} {mode:?} delta={delta} executable={executable}",
+        );
     }
 }
 

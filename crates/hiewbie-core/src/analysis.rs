@@ -763,8 +763,18 @@ impl Analysis {
             }
         };
         let address = VirtualAddress::new(u64::from(address));
+        let offset = self.arm_code_offset(address, mode, document.len())?;
+        Ok((BranchTarget { address, mode }, offset))
+    }
+
+    pub(crate) fn arm_code_offset(
+        &self,
+        address: VirtualAddress,
+        mode: DecodeMode,
+        len: u64,
+    ) -> Result<FileOffset, Error> {
         let offset = self
-            .indirect_pointer_span(address, mode.alignment(), document.len())
+            .indirect_pointer_span(address, mode.alignment(), len)
             .map_err(|error| analysis_error(format!("ARM literal destination: {error}")))?;
         let mapping = self.arm_mapping_window(offset);
         if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
@@ -776,7 +786,7 @@ impl Analysis {
                 "ARM literal destination disagrees with the code mapping",
             ));
         }
-        Ok((BranchTarget { address, mode }, offset))
+        Ok(offset)
     }
 
     pub(crate) fn branch_pointer_span(
