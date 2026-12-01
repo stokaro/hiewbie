@@ -1,5 +1,4 @@
 mod attributes;
-mod filter;
 mod information;
 mod roots;
 mod timestamp;
@@ -26,6 +25,7 @@ use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
+use super::wildcard_filter as filter;
 use super::{TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char};
 use filter::FilterInput;
 pub(super) use information::FileInformation;

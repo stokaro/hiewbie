@@ -53,6 +53,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
 | `navigate.symbol-record` | Global zero-based parsed entry index | Follow the exact interpreted source record, including unresolved entries |
 | `navigate.structure-target` | `StructureRef` with generation, slice and record index | Follow a complete checked target span; reject missing/empty targets and stale selections before movement |
+| `navigate.structure-decode` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Decode as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
 | `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, or AArch64; `None` restores inferred architecture |
@@ -1410,7 +1411,11 @@ table directly. F7 ModRef lists imported modules in reference-table order.
 Enter or Escape returns to the NE header. F8 OldHdr opens the checked DOS
 stub header. F8 NewHdr returns to NE, while Escape closes the header view.
 F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to checked file
-positions from the DOS view. H opens exact header fields. T opens all loader
+positions from the DOS view. F9 Export lists named entries. F2 sorts by
+ordinal, F3 by file offset, and F4 by name. Sorting preserves the selected
+record. F9 in the list edits the case-insensitive `*` and `?` mask. Escape
+cancels the filter or returns from the list to the NE header. Enter follows
+the checked entry and opens Decode. H opens exact header fields. T opens all loader
 records, including fixup records and their separate source sites. Enter
 follows a checked local target. R follows a fixup, source site, or imported
 procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter

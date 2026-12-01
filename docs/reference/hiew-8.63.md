@@ -1477,8 +1477,9 @@ and Escape returns to the document. F9 Export opens a cyan list of names
 with ordinal, file-offset, and name sorts. Sorting preserves the selected
 export. Its nested filter treats `Z*` and `z*` equivalently and Escape
 keeps the active mask. Enter follows the selected export and switches to
-Decode. Reopening from Decode shows packed NE addresses. The native export
-list remains open for implementation.
+Decode. Reopening from Decode shows packed NE addresses. Hiewbie uses the
+loader records and checks target availability and document generation before
+changing the cursor and view.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

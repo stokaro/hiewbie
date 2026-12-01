@@ -175,6 +175,7 @@ pub enum Command {
     GotoSymbol(usize),
     GotoSymbolRecord(usize),
     GotoStructure(StructureRef),
+    GotoStructureInCode(StructureRef),
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
@@ -1445,6 +1446,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::GotoSymbol(_)
                 | Command::GotoSymbolRecord(_)
                 | Command::GotoStructure(_)
+                | Command::GotoStructureInCode(_)
                 | Command::GotoStructureRecord(_)
         )
         .then(|| self.navigation_position());
@@ -1909,7 +1911,9 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = self.analysis.select_slice(&mut self.document, index)?;
                 self.clear_navigation_history();
             }
-            Command::GotoStructure(selection) | Command::GotoStructureRecord(selection) => {
+            Command::GotoStructure(selection)
+            | Command::GotoStructureInCode(selection)
+            | Command::GotoStructureRecord(selection) => {
                 self.refresh_analysis();
                 let image = self
                     .executable()
@@ -1944,6 +1948,9 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
                 self.cursor = range.offset;
+                if matches!(command, Command::GotoStructureInCode(_)) {
+                    self.set_mode(ViewMode::Code);
+                }
             }
             Command::GotoSymbol(index) | Command::GotoSymbolRecord(index) => {
                 self.refresh_symbols();

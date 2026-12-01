@@ -98,8 +98,9 @@ symbol's eventual runtime address.
 document generation, selected image range, selected fat-member index, and record
 index. `GotoStructure` (`navigate.structure-target`) and `GotoStructureRecord`
 (`navigate.structure-record`) refresh analysis and validate all those identifiers
-before using the selection. A byte edit or slice change therefore invalidates an
-old selection, even when the same array index exists in the new result. The
+before using the selection. `GotoStructureInCode` (`navigate.structure-decode`)
+uses the same validation before moving the cursor and switching to Decode. A byte
+edit or slice change therefore invalidates an old selection, even when the same array index exists in the new result. The
 exhausted generation value is also rejected. Empty, missing, stale, overflowing,
 or out-of-document destinations fail before cursor and decoder-context changes.
 
@@ -297,8 +298,11 @@ returns to the summary. F2 expands the program, application, and additional
 flags. F7 lists checked imported module names and returns to the header on
 Enter or Escape. F8 OldHdr opens a checked DOS stub when present. Its load,
 overlay, entry, and new-header jumps use the DOS stub's file ranges while
-Hex and Decode retain the NE interpretation. T shows the complete record
-list. `--headers`,
+Hex and Decode retain the NE interpretation. F9 lists named entries with
+resident or nonresident origin. Hex shows file offsets and Decode shows
+packed NE addresses. Sorts and case-insensitive masks keep the selected
+record when it remains visible. Enter follows a checked file-backed entry in
+Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
 | On-disk variant | Loader record coverage |
@@ -332,8 +336,8 @@ invalidate selections and never apply relocations.
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, iterated segments, self-loading, short
-early NE headers, and the native export list remain open. The paired
+byte-identical. OS-specific fixups, iterated segments, self-loading, and short
+early NE headers remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.

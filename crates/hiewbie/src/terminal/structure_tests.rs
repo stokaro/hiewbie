@@ -569,6 +569,121 @@ fn ne_old_header_has_its_own_checked_dos_entry_and_return_keys() {
 }
 
 #[test]
+fn ne_exports_sort_filter_and_follow_the_same_checked_record() {
+    let original = ne::with_named_exports();
+    let mut app = ui(&original);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        assert_eq!(cells[(6, 3)].symbol(), "╔");
+        assert_eq!(cells[(width - 7, height - 4)].symbol(), "╝");
+        assert_eq!(cells[(8, 4)].bg, Color::Black);
+        assert_eq!(cells[(12, 4)].symbol(), "1");
+        assert_eq!(cells[(12, 5)].fg, Color::Blue);
+        assert_eq!(cells[(width - 8, 4)].fg, Color::Black);
+        assert_eq!(cells[(width - 8, 5)].fg, Color::Blue);
+    }
+    key(&mut app, KeyCode::Down);
+    for (slot, expected, selected_row) in [
+        (
+            3,
+            [
+                "2r .00000204 G",
+                "4n .00000210 Aardvrk",
+                "1r .00000302 Zebra",
+            ],
+            4,
+        ),
+        (
+            4,
+            [
+                "4n .00000210 Aardvrk",
+                "2r .00000204 G",
+                "1r .00000302 Zebra",
+            ],
+            5,
+        ),
+        (
+            2,
+            [
+                "1r .00000302 Zebra",
+                "2r .00000204 G",
+                "4n .00000210 Aardvrk",
+            ],
+            5,
+        ),
+    ] {
+        key(&mut app, KeyCode::F(slot));
+        let output = screen(&mut app, 80, 25);
+        for (row, value) in expected.into_iter().enumerate() {
+            assert!(
+                output.lines().nth(row + 4).unwrap().contains(value),
+                "{output}"
+            );
+        }
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(
+            terminal.backend().buffer()[(8, selected_row)].bg,
+            Color::Black
+        );
+    }
+    key(&mut app, KeyCode::F(9));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    terminal.backend_mut().assert_cursor_position((21, 12));
+    type_text(&mut app, "z*");
+    key(&mut app, KeyCode::Enter);
+    let output = screen(&mut app, 80, 25);
+    assert!(output.contains("1r .00000302 Zebra"));
+    assert!(!output.contains("Aardvrk"));
+    key(&mut app, KeyCode::F(9));
+    app.paste("G");
+    key(&mut app, KeyCode::Esc);
+    assert!(screen(&mut app, 80, 25).contains("1r .00000302 Zebra"));
+    key(&mut app, KeyCode::F(9));
+    type_text(&mut app, "*");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), ne::ENTRY as u64);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert!(app.dialog.is_none());
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    assert!(screen(&mut app, 80, 25).contains("2r .00010004 G"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), ne::ENTRY as u64);
+    assert_eq!(bytes(&mut app), original);
+}
+
+#[test]
+fn ne_export_targets_reject_stale_and_unbacked_records_before_switching_mode() {
+    let mut original = ne::with_named_exports();
+    original[0x101] = 3; // Ordinal 1 points to the allocation-only segment.
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("no file-backed target"));
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    key(&mut app, KeyCode::Down);
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x204), &[0xc3])
+        .unwrap();
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("stale"));
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+}
+
+#[test]
 fn pe_f11_uses_only_the_first_stored_tls_callback() {
     for (first, expected) in [(0x401030, Some(0x230)), (0x499000, None), (0, None)] {
         let mut original = pe_directories::runtime_sample(0x8664);

@@ -26,6 +26,10 @@ impl FilterInput {
         }
     }
 
+    pub(super) fn replace_on_next_input(&mut self) {
+        self.pattern.replace_on_next_input();
+    }
+
     pub(super) fn finish(self) -> String {
         if self.pattern.values().is_empty() {
             "*".into()
@@ -74,7 +78,7 @@ impl FilterInput {
             .and_then(|text| {
                 check_paste(text, MAX_PATTERN)?;
                 if !text.chars().all(mask_character) {
-                    return Err("Paste requires an ASCII filename mask");
+                    return Err("Paste requires an ASCII wildcard mask");
                 }
                 self.pattern.put_text(text, MAX_PATTERN)
             })

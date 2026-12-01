@@ -394,7 +394,7 @@
     "tests": "The native regression covers two imported modules, exact DOS stub field backing and five DOS stub file jumps, and rejection of an unbacked DOS entry."
   },
   "export_reference": {
-    "fixture": "Generated with_loader() image from tests/fixtures/ne_images.rs. The probe replaces the two named exports and the entry bundle so ordinal, file-offset, and name sorts yield different orders. All names and payload bytes are synthetic.",
+    "fixture": "The with_named_exports() image from tests/fixtures/ne_images.rs has three named exports with distinct ordinal, file-offset, and name orders. All names and payload bytes are synthetic.",
     "terminal_sizes": [
       [
         80,

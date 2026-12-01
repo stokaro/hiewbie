@@ -191,6 +191,31 @@ fn malformed_ne_keeps_the_valid_dos_stub_and_raw_bytes() {
 }
 
 #[test]
+fn ne_export_inventory_keeps_ordinals_names_residency_and_targets() {
+    let image = inspect_bytes(fixtures::with_named_exports());
+    let exports: Vec<_> = image
+        .ne_exports()
+        .iter()
+        .map(|export| {
+            (
+                export.ordinal,
+                export.name.as_str(),
+                export.resident,
+                image.records[export.record_index].target,
+            )
+        })
+        .collect();
+    assert_eq!(
+        exports,
+        [
+            (1, "Zebra", true, Some(range(DATA + 2, 1))),
+            (2, "G", true, Some(range(ENTRY, 1))),
+            (4, "Aardvrk", false, Some(range(CODE + 0x10, 1))),
+        ]
+    );
+}
+
+#[test]
 fn ne_loader_records_follow_exact_entries_names_and_imports() {
     let bytes = fixtures::with_loader();
     let image = inspect_bytes(bytes.clone());
