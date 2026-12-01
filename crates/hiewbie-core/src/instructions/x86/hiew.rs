@@ -403,6 +403,20 @@ pub(super) fn display_instruction(
         Code::Tzcnt_r32_rm32 => displayed.set_code(Code::Bsf_r32_rm32),
         Code::Tzcnt_r64_rm64 => displayed.set_code(Code::Bsf_r64_rm64),
         Code::Clflushopt_m8 => displayed.set_code(Code::Clflush_m8),
+        // The observed comparison names use only the predicate field.
+        // Keep the original immediate for byte spans and metadata.
+        Code::Cmpps_xmm_xmmm128_imm8
+        | Code::Cmppd_xmm_xmmm128_imm8
+        | Code::Cmpss_xmm_xmmm32_imm8
+        | Code::Cmpsd_xmm_xmmm64_imm8 => displayed.set_immediate8(decoded.immediate8() & 7),
+        Code::VEX_Vcmpps_xmm_xmm_xmmm128_imm8
+        | Code::VEX_Vcmpps_ymm_ymm_ymmm256_imm8
+        | Code::VEX_Vcmppd_xmm_xmm_xmmm128_imm8
+        | Code::VEX_Vcmppd_ymm_ymm_ymmm256_imm8
+        | Code::VEX_Vcmpss_xmm_xmm_xmmm32_imm8
+        | Code::VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 => {
+            displayed.set_immediate8(decoded.immediate8() & 31);
+        }
         _ if profile.mode == DecodeMode::X86_16 => display_movbe_16(&mut displayed),
         _ if matches!(
             decoded.mnemonic(),

@@ -385,6 +385,8 @@ fn instruction_spans(
             | "vpslld"
             | "vpsrlw"
             | "vpshufd"
+            | "pclmulqdq"
+            | "vpclmulqdq"
     ) && matches!(width, 1 | 2 | 4 | 8)
     {
         bytes.len().checked_sub(width).map(|start| &bytes[start..])
@@ -417,7 +419,6 @@ fn instruction_spans(
             })
         })
     });
-    let mut selector = None;
     let (name, operands) = x87_stack_spelling(name, bytes).unwrap_or_else(|| match name {
         "int3" => ("int", "3"),
         "ret" => ("retn", operands),
@@ -428,10 +429,6 @@ fn instruction_spans(
         "jne" => ("jnz", operands),
         "cmove" => ("cmovz", operands),
         "aam" | "aad" if operands == "0xa" => (name, ""),
-        "pclmullqlqdq" | "pclmulhqlqdq" | "pclmullqhqdq" | "pclmulhqhqdq" => {
-            selector = instruction.bytes().last().copied();
-            ("pclmulqdq", operands)
-        }
         "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
         _ => (name, operands),
     });
@@ -486,13 +483,6 @@ fn instruction_spans(
                 instruction.x86_displacement_bytes,
                 immediate,
                 colors,
-            ));
-        }
-        if let Some(selector) = selector {
-            spans.push(Span::raw(","));
-            spans.push(Span::styled(
-                hex_literal(&format!("{selector:x}")),
-                dos_style(colors.number),
             ));
         }
     }

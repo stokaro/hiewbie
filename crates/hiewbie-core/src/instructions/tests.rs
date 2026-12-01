@@ -81,7 +81,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
             continue;
         }
         let fields: Vec<_> = row.split('\t').collect();
-        let [_, offset, _, encoded, _, portable, shown, original] = fields.as_slice() else {
+        let [_, offset, family, encoded, _, portable, shown, original] = fields.as_slice() else {
             panic!("malformed fixture row: {row}");
         };
         let bytes: Vec<_> = (0..encoded.len())
@@ -113,7 +113,12 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
             assert_eq!(compatible.status, DecodeStatus::InvalidEncoding, "{row}");
             assert_eq!(compatible.text, *original, "{row}");
         } else {
-            assert_eq!(compatible, decoded, "{row}");
+            let mut expected = decoded;
+            if *family == "PCLMULQDQ" {
+                // In the HIEW profile the observed selector stays explicit.
+                expected.text = "pclmulqdq xmm1,xmm2,0x1".into();
+            }
+            assert_eq!(compatible, expected, "{row}");
         }
     }
 }
@@ -1340,6 +1345,29 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
             assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
         }
     }
+}
+
+#[test]
+fn hiew_fp_predicate_keeps_the_rip_relative_reference() {
+    let bytes = [0xc5, 0xe8, 0xc2, 0x0d, 0x04, 0, 0, 0, 0xff];
+    let start = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x100d);
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let row = decode_in_profile(&bytes, start, profile, Endian::Little).unwrap();
+    assert_eq!(row.status, DecodeStatus::Decoded);
+    assert_eq!(row.bytes(), bytes);
+    assert_eq!(row.x86_immediate_bytes, 1);
+    assert!(row.text.starts_with("vcmptrue_usps "));
+    assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
+    let (_, hit) = scan_references(&bytes, bytes.len(), start, profile, target, Mapped, false);
+    let hit = hit.unwrap();
+    assert_eq!(hit.start, 0);
+    assert_eq!(hit.len, bytes.len());
+    assert_eq!(hit.kind, crate::ReferenceKind::PcRelative);
 }
 
 #[test]

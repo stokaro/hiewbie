@@ -81,6 +81,20 @@ pub fn check_hiew_system_boundaries() -> usize {
     cases + 1
 }
 
+pub fn check_hiew_predicate_boundaries() -> usize {
+    let count = check_hiew_boundaries(&[include_str!("x86-predicate-hiew-8.63.tsv")]);
+    let bytes = [0xc5, 0xe8, 0xc2, 0xcb, 0xff];
+    let portable = decode(&bytes, DecodeMode::X86_64, 0);
+    assert_eq!(portable.status, DecodeStatus::Decoded);
+    assert_eq!(portable.bytes(), &bytes);
+    assert_eq!(portable.text, "vcmpps xmm1,xmm2,xmm3,0xff");
+    assert_eq!(portable.x86_immediate_bytes, 1);
+    let cutoff = decode(&bytes[..4], DecodeMode::X86_64, 0);
+    assert_eq!(cutoff.status, DecodeStatus::Truncated);
+    assert_eq!(cutoff.bytes(), &bytes[..1]);
+    count + 2
+}
+
 fn check_hiew_boundaries(corpora: &[&str]) -> usize {
     let rows = corpora
         .iter()

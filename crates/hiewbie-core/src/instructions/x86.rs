@@ -83,7 +83,8 @@ pub(super) fn decode(
     if profile.hiew_x86
         && matches!(
             decoded.mnemonic(),
-            Mnemonic::Vpclmulqdq
+            Mnemonic::Pclmulqdq
+                | Mnemonic::Vpclmulqdq
                 | Mnemonic::Faddp
                 | Mnemonic::Fmulp
                 | Mnemonic::Fsubp

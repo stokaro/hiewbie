@@ -273,12 +273,33 @@ The aligned F6 regression verifies that a branch beginning at either kind of
 boundary is found and that the rejected row produces no reference metadata.
 
 The store forms of VMASKMOVPS and VMASKMOVPD display data before the mask.
-VPCLMULQDQ displays the explicit selector, even for an encoding with a named
-alias. The sampled vector shift and shuffle controls use the width and sign
-of the immediate byte. Long AVX mnemonics leave a space before their operands.
+PCLMULQDQ and VPCLMULQDQ show the explicit selector. The sampled vector shift
+and shuffle controls use the width and sign of the immediate byte. Long AVX mnemonics leave a space before their operands.
 In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
 register with an operand-size prefix. These display rules preserve the
 architectural operand and address information in the portable decoder.
+
+### SSE and AVX comparison predicates
+
+The [predicate corpus](../tests/fixtures/x86-predicate-hiew-8.63.tsv)
+covers the four legacy floating-point comparison mnemonics, all 32 AVX
+compare predicates for scalar XMM and packed XMM/YMM operands, and selected
+reserved high bits and memory forms. The 352 LLVM MC 23.1.6 sequences use
+the recorded 16-byte slots padded with NOPs. The licensed 8.63 Windows
+reference shows the predicate name selected by the low three bits for
+legacy comparisons and low five bits for VEX comparisons. This spelling
+retains the original immediate and instruction width. The portable
+formatter retains the explicit immediate for the tested reserved bits.
+[Intel comparison predicate encodings](https://cdrdv2-public.intel.com/835757/325383-sdm-vol-2abcd.pdf#page=289)
+
+The corpus also covers the four canonical PCLMULQDQ and VPCLMULQDQ selectors
+and twelve alternate immediate values for each mnemonic. Decode shows
+the encoded control byte, its signed spelling for values near zero, and
+the character annotation where observed. The aligned F6 regression
+verifies the checked RIP-relative operand of an AVX comparison with
+reserved predicate bits set. The shared core tests verify the byte spans
+and 16-bit VEX diagnostics. The paired x64 Windows console captures
+matched all 1,056 rows by displayed bytes, text, and nonblank cell styles.
 
 ### Input boundaries and navigation
 

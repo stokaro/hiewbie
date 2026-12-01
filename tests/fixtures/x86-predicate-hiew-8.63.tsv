@@ -1,0 +1,1059 @@
+# Synthetic x86 immediate comparisons and CLMUL selectors in licensed HIEW 8.63 Decode.
+# LLVM MC 23.1.6 with -triple=x86_64, .intel_syntax noprefix and .code64.
+# bits	batch	offset	assembly	input	shown	cells
+16	predicate-00	0000	vcmpps xmm1, xmm2, xmm3, 0x00	C5E8C2CB00	C5	#UD(mod)
+32	predicate-00	0000	vcmpps xmm1, xmm2, xmm3, 0x00	C5E8C2CB00	C5E8C2CB00	vcmpeqps     xmm1,xmm2,xmm3
+64	predicate-00	0000	vcmpps xmm1, xmm2, xmm3, 0x00	C5E8C2CB00	C5E8C2CB00	vcmpeqps     xmm1,xmm2,xmm3
+16	predicate-00	0010	vcmpps xmm1, xmm2, xmm3, 0x01	C5E8C2CB01	C5	#UD(mod)
+32	predicate-00	0010	vcmpps xmm1, xmm2, xmm3, 0x01	C5E8C2CB01	C5E8C2CB01	vcmpltps     xmm1,xmm2,xmm3
+64	predicate-00	0010	vcmpps xmm1, xmm2, xmm3, 0x01	C5E8C2CB01	C5E8C2CB01	vcmpltps     xmm1,xmm2,xmm3
+16	predicate-00	0020	vcmpps xmm1, xmm2, xmm3, 0x02	C5E8C2CB02	C5	#UD(mod)
+32	predicate-00	0020	vcmpps xmm1, xmm2, xmm3, 0x02	C5E8C2CB02	C5E8C2CB02	vcmpleps     xmm1,xmm2,xmm3
+64	predicate-00	0020	vcmpps xmm1, xmm2, xmm3, 0x02	C5E8C2CB02	C5E8C2CB02	vcmpleps     xmm1,xmm2,xmm3
+16	predicate-00	0030	vcmpps xmm1, xmm2, xmm3, 0x03	C5E8C2CB03	C5	#UD(mod)
+32	predicate-00	0030	vcmpps xmm1, xmm2, xmm3, 0x03	C5E8C2CB03	C5E8C2CB03	vcmpunordps  xmm1,xmm2,xmm3
+64	predicate-00	0030	vcmpps xmm1, xmm2, xmm3, 0x03	C5E8C2CB03	C5E8C2CB03	vcmpunordps  xmm1,xmm2,xmm3
+16	predicate-00	0040	vcmpps xmm1, xmm2, xmm3, 0x04	C5E8C2CB04	C5	#UD(mod)
+32	predicate-00	0040	vcmpps xmm1, xmm2, xmm3, 0x04	C5E8C2CB04	C5E8C2CB04	vcmpneqps    xmm1,xmm2,xmm3
+64	predicate-00	0040	vcmpps xmm1, xmm2, xmm3, 0x04	C5E8C2CB04	C5E8C2CB04	vcmpneqps    xmm1,xmm2,xmm3
+16	predicate-00	0050	vcmpps xmm1, xmm2, xmm3, 0x05	C5E8C2CB05	C5	#UD(mod)
+32	predicate-00	0050	vcmpps xmm1, xmm2, xmm3, 0x05	C5E8C2CB05	C5E8C2CB05	vcmpnltps    xmm1,xmm2,xmm3
+64	predicate-00	0050	vcmpps xmm1, xmm2, xmm3, 0x05	C5E8C2CB05	C5E8C2CB05	vcmpnltps    xmm1,xmm2,xmm3
+16	predicate-00	0060	vcmpps xmm1, xmm2, xmm3, 0x06	C5E8C2CB06	C5	#UD(mod)
+32	predicate-00	0060	vcmpps xmm1, xmm2, xmm3, 0x06	C5E8C2CB06	C5E8C2CB06	vcmpnleps    xmm1,xmm2,xmm3
+64	predicate-00	0060	vcmpps xmm1, xmm2, xmm3, 0x06	C5E8C2CB06	C5E8C2CB06	vcmpnleps    xmm1,xmm2,xmm3
+16	predicate-00	0070	vcmpps xmm1, xmm2, xmm3, 0x07	C5E8C2CB07	C5	#UD(mod)
+32	predicate-00	0070	vcmpps xmm1, xmm2, xmm3, 0x07	C5E8C2CB07	C5E8C2CB07	vcmpordps    xmm1,xmm2,xmm3
+64	predicate-00	0070	vcmpps xmm1, xmm2, xmm3, 0x07	C5E8C2CB07	C5E8C2CB07	vcmpordps    xmm1,xmm2,xmm3
+16	predicate-00	0080	vcmpps xmm1, xmm2, xmm3, 0x08	C5E8C2CB08	C5	#UD(mod)
+32	predicate-00	0080	vcmpps xmm1, xmm2, xmm3, 0x08	C5E8C2CB08	C5E8C2CB08	vcmpeq_uqps  xmm1,xmm2,xmm3
+64	predicate-00	0080	vcmpps xmm1, xmm2, xmm3, 0x08	C5E8C2CB08	C5E8C2CB08	vcmpeq_uqps  xmm1,xmm2,xmm3
+16	predicate-00	0090	vcmpps xmm1, xmm2, xmm3, 0x09	C5E8C2CB09	C5	#UD(mod)
+32	predicate-00	0090	vcmpps xmm1, xmm2, xmm3, 0x09	C5E8C2CB09	C5E8C2CB09	vcmpngeps    xmm1,xmm2,xmm3
+64	predicate-00	0090	vcmpps xmm1, xmm2, xmm3, 0x09	C5E8C2CB09	C5E8C2CB09	vcmpngeps    xmm1,xmm2,xmm3
+16	predicate-00	00A0	vcmpps xmm1, xmm2, xmm3, 0x0a	C5E8C2CB0A	C5	#UD(mod)
+32	predicate-00	00A0	vcmpps xmm1, xmm2, xmm3, 0x0a	C5E8C2CB0A	C5E8C2CB0A	vcmpngtps    xmm1,xmm2,xmm3
+64	predicate-00	00A0	vcmpps xmm1, xmm2, xmm3, 0x0a	C5E8C2CB0A	C5E8C2CB0A	vcmpngtps    xmm1,xmm2,xmm3
+16	predicate-00	00B0	vcmpps xmm1, xmm2, xmm3, 0x0b	C5E8C2CB0B	C5	#UD(mod)
+32	predicate-00	00B0	vcmpps xmm1, xmm2, xmm3, 0x0b	C5E8C2CB0B	C5E8C2CB0B	vcmpfalseps  xmm1,xmm2,xmm3
+64	predicate-00	00B0	vcmpps xmm1, xmm2, xmm3, 0x0b	C5E8C2CB0B	C5E8C2CB0B	vcmpfalseps  xmm1,xmm2,xmm3
+16	predicate-00	00C0	vcmpps xmm1, xmm2, xmm3, 0x0c	C5E8C2CB0C	C5	#UD(mod)
+32	predicate-00	00C0	vcmpps xmm1, xmm2, xmm3, 0x0c	C5E8C2CB0C	C5E8C2CB0C	vcmpneq_oqps xmm1,xmm2,xmm3
+64	predicate-00	00C0	vcmpps xmm1, xmm2, xmm3, 0x0c	C5E8C2CB0C	C5E8C2CB0C	vcmpneq_oqps xmm1,xmm2,xmm3
+16	predicate-00	00D0	vcmpps xmm1, xmm2, xmm3, 0x0d	C5E8C2CB0D	C5	#UD(mod)
+32	predicate-00	00D0	vcmpps xmm1, xmm2, xmm3, 0x0d	C5E8C2CB0D	C5E8C2CB0D	vcmpgeps     xmm1,xmm2,xmm3
+64	predicate-00	00D0	vcmpps xmm1, xmm2, xmm3, 0x0d	C5E8C2CB0D	C5E8C2CB0D	vcmpgeps     xmm1,xmm2,xmm3
+16	predicate-00	00E0	vcmpps xmm1, xmm2, xmm3, 0x0e	C5E8C2CB0E	C5	#UD(mod)
+32	predicate-00	00E0	vcmpps xmm1, xmm2, xmm3, 0x0e	C5E8C2CB0E	C5E8C2CB0E	vcmpgtps     xmm1,xmm2,xmm3
+64	predicate-00	00E0	vcmpps xmm1, xmm2, xmm3, 0x0e	C5E8C2CB0E	C5E8C2CB0E	vcmpgtps     xmm1,xmm2,xmm3
+16	predicate-00	00F0	vcmpps xmm1, xmm2, xmm3, 0x0f	C5E8C2CB0F	C5	#UD(mod)
+32	predicate-00	00F0	vcmpps xmm1, xmm2, xmm3, 0x0f	C5E8C2CB0F	C5E8C2CB0F	vcmptrueps   xmm1,xmm2,xmm3
+64	predicate-00	00F0	vcmpps xmm1, xmm2, xmm3, 0x0f	C5E8C2CB0F	C5E8C2CB0F	vcmptrueps   xmm1,xmm2,xmm3
+16	predicate-01	0000	vcmpps xmm1, xmm2, xmm3, 0x10	C5E8C2CB10	C5	#UD(mod)
+32	predicate-01	0000	vcmpps xmm1, xmm2, xmm3, 0x10	C5E8C2CB10	C5E8C2CB10	vcmpeq_osps  xmm1,xmm2,xmm3
+64	predicate-01	0000	vcmpps xmm1, xmm2, xmm3, 0x10	C5E8C2CB10	C5E8C2CB10	vcmpeq_osps  xmm1,xmm2,xmm3
+16	predicate-01	0010	vcmpps xmm1, xmm2, xmm3, 0x11	C5E8C2CB11	C5	#UD(mod)
+32	predicate-01	0010	vcmpps xmm1, xmm2, xmm3, 0x11	C5E8C2CB11	C5E8C2CB11	vcmplt_oqps  xmm1,xmm2,xmm3
+64	predicate-01	0010	vcmpps xmm1, xmm2, xmm3, 0x11	C5E8C2CB11	C5E8C2CB11	vcmplt_oqps  xmm1,xmm2,xmm3
+16	predicate-01	0020	vcmpps xmm1, xmm2, xmm3, 0x12	C5E8C2CB12	C5	#UD(mod)
+32	predicate-01	0020	vcmpps xmm1, xmm2, xmm3, 0x12	C5E8C2CB12	C5E8C2CB12	vcmple_oqps  xmm1,xmm2,xmm3
+64	predicate-01	0020	vcmpps xmm1, xmm2, xmm3, 0x12	C5E8C2CB12	C5E8C2CB12	vcmple_oqps  xmm1,xmm2,xmm3
+16	predicate-01	0030	vcmpps xmm1, xmm2, xmm3, 0x13	C5E8C2CB13	C5	#UD(mod)
+32	predicate-01	0030	vcmpps xmm1, xmm2, xmm3, 0x13	C5E8C2CB13	C5E8C2CB13	vcmpunord_sps xmm1,xmm2,xmm3
+64	predicate-01	0030	vcmpps xmm1, xmm2, xmm3, 0x13	C5E8C2CB13	C5E8C2CB13	vcmpunord_sps xmm1,xmm2,xmm3
+16	predicate-01	0040	vcmpps xmm1, xmm2, xmm3, 0x14	C5E8C2CB14	C5	#UD(mod)
+32	predicate-01	0040	vcmpps xmm1, xmm2, xmm3, 0x14	C5E8C2CB14	C5E8C2CB14	vcmpneq_usps xmm1,xmm2,xmm3
+64	predicate-01	0040	vcmpps xmm1, xmm2, xmm3, 0x14	C5E8C2CB14	C5E8C2CB14	vcmpneq_usps xmm1,xmm2,xmm3
+16	predicate-01	0050	vcmpps xmm1, xmm2, xmm3, 0x15	C5E8C2CB15	C5	#UD(mod)
+32	predicate-01	0050	vcmpps xmm1, xmm2, xmm3, 0x15	C5E8C2CB15	C5E8C2CB15	vcmpnlt_uqps xmm1,xmm2,xmm3
+64	predicate-01	0050	vcmpps xmm1, xmm2, xmm3, 0x15	C5E8C2CB15	C5E8C2CB15	vcmpnlt_uqps xmm1,xmm2,xmm3
+16	predicate-01	0060	vcmpps xmm1, xmm2, xmm3, 0x16	C5E8C2CB16	C5	#UD(mod)
+32	predicate-01	0060	vcmpps xmm1, xmm2, xmm3, 0x16	C5E8C2CB16	C5E8C2CB16	vcmpnle_uqps xmm1,xmm2,xmm3
+64	predicate-01	0060	vcmpps xmm1, xmm2, xmm3, 0x16	C5E8C2CB16	C5E8C2CB16	vcmpnle_uqps xmm1,xmm2,xmm3
+16	predicate-01	0070	vcmpps xmm1, xmm2, xmm3, 0x17	C5E8C2CB17	C5	#UD(mod)
+32	predicate-01	0070	vcmpps xmm1, xmm2, xmm3, 0x17	C5E8C2CB17	C5E8C2CB17	vcmpord_sps  xmm1,xmm2,xmm3
+64	predicate-01	0070	vcmpps xmm1, xmm2, xmm3, 0x17	C5E8C2CB17	C5E8C2CB17	vcmpord_sps  xmm1,xmm2,xmm3
+16	predicate-01	0080	vcmpps xmm1, xmm2, xmm3, 0x18	C5E8C2CB18	C5	#UD(mod)
+32	predicate-01	0080	vcmpps xmm1, xmm2, xmm3, 0x18	C5E8C2CB18	C5E8C2CB18	vcmpeq_usps  xmm1,xmm2,xmm3
+64	predicate-01	0080	vcmpps xmm1, xmm2, xmm3, 0x18	C5E8C2CB18	C5E8C2CB18	vcmpeq_usps  xmm1,xmm2,xmm3
+16	predicate-01	0090	vcmpps xmm1, xmm2, xmm3, 0x19	C5E8C2CB19	C5	#UD(mod)
+32	predicate-01	0090	vcmpps xmm1, xmm2, xmm3, 0x19	C5E8C2CB19	C5E8C2CB19	vcmpnge_uqps xmm1,xmm2,xmm3
+64	predicate-01	0090	vcmpps xmm1, xmm2, xmm3, 0x19	C5E8C2CB19	C5E8C2CB19	vcmpnge_uqps xmm1,xmm2,xmm3
+16	predicate-01	00A0	vcmpps xmm1, xmm2, xmm3, 0x1a	C5E8C2CB1A	C5	#UD(mod)
+32	predicate-01	00A0	vcmpps xmm1, xmm2, xmm3, 0x1a	C5E8C2CB1A	C5E8C2CB1A	vcmpngt_uqps xmm1,xmm2,xmm3
+64	predicate-01	00A0	vcmpps xmm1, xmm2, xmm3, 0x1a	C5E8C2CB1A	C5E8C2CB1A	vcmpngt_uqps xmm1,xmm2,xmm3
+16	predicate-01	00B0	vcmpps xmm1, xmm2, xmm3, 0x1b	C5E8C2CB1B	C5	#UD(mod)
+32	predicate-01	00B0	vcmpps xmm1, xmm2, xmm3, 0x1b	C5E8C2CB1B	C5E8C2CB1B	vcmpfalse_osps xmm1,xmm2,xmm3
+64	predicate-01	00B0	vcmpps xmm1, xmm2, xmm3, 0x1b	C5E8C2CB1B	C5E8C2CB1B	vcmpfalse_osps xmm1,xmm2,xmm3
+16	predicate-01	00C0	vcmpps xmm1, xmm2, xmm3, 0x1c	C5E8C2CB1C	C5	#UD(mod)
+32	predicate-01	00C0	vcmpps xmm1, xmm2, xmm3, 0x1c	C5E8C2CB1C	C5E8C2CB1C	vcmpneq_osps xmm1,xmm2,xmm3
+64	predicate-01	00C0	vcmpps xmm1, xmm2, xmm3, 0x1c	C5E8C2CB1C	C5E8C2CB1C	vcmpneq_osps xmm1,xmm2,xmm3
+16	predicate-01	00D0	vcmpps xmm1, xmm2, xmm3, 0x1d	C5E8C2CB1D	C5	#UD(mod)
+32	predicate-01	00D0	vcmpps xmm1, xmm2, xmm3, 0x1d	C5E8C2CB1D	C5E8C2CB1D	vcmpge_oqps  xmm1,xmm2,xmm3
+64	predicate-01	00D0	vcmpps xmm1, xmm2, xmm3, 0x1d	C5E8C2CB1D	C5E8C2CB1D	vcmpge_oqps  xmm1,xmm2,xmm3
+16	predicate-01	00E0	vcmpps xmm1, xmm2, xmm3, 0x1e	C5E8C2CB1E	C5	#UD(mod)
+32	predicate-01	00E0	vcmpps xmm1, xmm2, xmm3, 0x1e	C5E8C2CB1E	C5E8C2CB1E	vcmpgt_oqps  xmm1,xmm2,xmm3
+64	predicate-01	00E0	vcmpps xmm1, xmm2, xmm3, 0x1e	C5E8C2CB1E	C5E8C2CB1E	vcmpgt_oqps  xmm1,xmm2,xmm3
+16	predicate-01	00F0	vcmpps xmm1, xmm2, xmm3, 0x1f	C5E8C2CB1F	C5	#UD(mod)
+32	predicate-01	00F0	vcmpps xmm1, xmm2, xmm3, 0x1f	C5E8C2CB1F	C5E8C2CB1F	vcmptrue_usps xmm1,xmm2,xmm3
+64	predicate-01	00F0	vcmpps xmm1, xmm2, xmm3, 0x1f	C5E8C2CB1F	C5E8C2CB1F	vcmptrue_usps xmm1,xmm2,xmm3
+16	predicate-02	0000	vcmpps xmm1, xmm2, xmm3, 0x20	C5E8C2CB20	C5	#UD(mod)
+32	predicate-02	0000	vcmpps xmm1, xmm2, xmm3, 0x20	C5E8C2CB20	C5E8C2CB20	vcmpeqps     xmm1,xmm2,xmm3
+64	predicate-02	0000	vcmpps xmm1, xmm2, xmm3, 0x20	C5E8C2CB20	C5E8C2CB20	vcmpeqps     xmm1,xmm2,xmm3
+16	predicate-02	0010	vcmpps xmm1, xmm2, xmm3, 0x21	C5E8C2CB21	C5	#UD(mod)
+32	predicate-02	0010	vcmpps xmm1, xmm2, xmm3, 0x21	C5E8C2CB21	C5E8C2CB21	vcmpltps     xmm1,xmm2,xmm3
+64	predicate-02	0010	vcmpps xmm1, xmm2, xmm3, 0x21	C5E8C2CB21	C5E8C2CB21	vcmpltps     xmm1,xmm2,xmm3
+16	predicate-02	0020	vcmpps xmm1, xmm2, xmm3, 0x3f	C5E8C2CB3F	C5	#UD(mod)
+32	predicate-02	0020	vcmpps xmm1, xmm2, xmm3, 0x3f	C5E8C2CB3F	C5E8C2CB3F	vcmptrue_usps xmm1,xmm2,xmm3
+64	predicate-02	0020	vcmpps xmm1, xmm2, xmm3, 0x3f	C5E8C2CB3F	C5E8C2CB3F	vcmptrue_usps xmm1,xmm2,xmm3
+16	predicate-02	0030	vcmpps xmm1, xmm2, xmm3, 0x40	C5E8C2CB40	C5	#UD(mod)
+32	predicate-02	0030	vcmpps xmm1, xmm2, xmm3, 0x40	C5E8C2CB40	C5E8C2CB40	vcmpeqps     xmm1,xmm2,xmm3
+64	predicate-02	0030	vcmpps xmm1, xmm2, xmm3, 0x40	C5E8C2CB40	C5E8C2CB40	vcmpeqps     xmm1,xmm2,xmm3
+16	predicate-02	0040	vcmpps xmm1, xmm2, xmm3, 0x7f	C5E8C2CB7F	C5	#UD(mod)
+32	predicate-02	0040	vcmpps xmm1, xmm2, xmm3, 0x7f	C5E8C2CB7F	C5E8C2CB7F	vcmptrue_usps xmm1,xmm2,xmm3
+64	predicate-02	0040	vcmpps xmm1, xmm2, xmm3, 0x7f	C5E8C2CB7F	C5E8C2CB7F	vcmptrue_usps xmm1,xmm2,xmm3
+16	predicate-02	0050	vcmpps xmm1, xmm2, xmm3, 0x80	C5E8C2CB80	C5	#UD(mod)
+32	predicate-02	0050	vcmpps xmm1, xmm2, xmm3, 0x80	C5E8C2CB80	C5E8C2CB80	vcmpeqps     xmm1,xmm2,xmm3
+64	predicate-02	0050	vcmpps xmm1, xmm2, xmm3, 0x80	C5E8C2CB80	C5E8C2CB80	vcmpeqps     xmm1,xmm2,xmm3
+16	predicate-02	0060	vcmpps xmm1, xmm2, xmm3, 0xa5	C5E8C2CBA5	C5	#UD(mod)
+32	predicate-02	0060	vcmpps xmm1, xmm2, xmm3, 0xa5	C5E8C2CBA5	C5E8C2CBA5	vcmpnltps    xmm1,xmm2,xmm3
+64	predicate-02	0060	vcmpps xmm1, xmm2, xmm3, 0xa5	C5E8C2CBA5	C5E8C2CBA5	vcmpnltps    xmm1,xmm2,xmm3
+16	predicate-02	0070	vcmpps xmm1, xmm2, xmm3, 0xff	C5E8C2CBFF	C5	#UD(mod)
+32	predicate-02	0070	vcmpps xmm1, xmm2, xmm3, 0xff	C5E8C2CBFF	C5E8C2CBFF	vcmptrue_usps xmm1,xmm2,xmm3
+64	predicate-02	0070	vcmpps xmm1, xmm2, xmm3, 0xff	C5E8C2CBFF	C5E8C2CBFF	vcmptrue_usps xmm1,xmm2,xmm3
+16	predicate-02	0080	vcmpps ymm1, ymm2, ymm3, 0x00	C5ECC2CB00	C5	#UD(mod)
+32	predicate-02	0080	vcmpps ymm1, ymm2, ymm3, 0x00	C5ECC2CB00	C5ECC2CB00	vcmpeqps     ymm1,ymm2,ymm3
+64	predicate-02	0080	vcmpps ymm1, ymm2, ymm3, 0x00	C5ECC2CB00	C5ECC2CB00	vcmpeqps     ymm1,ymm2,ymm3
+16	predicate-02	0090	vcmpps ymm1, ymm2, ymm3, 0x01	C5ECC2CB01	C5	#UD(mod)
+32	predicate-02	0090	vcmpps ymm1, ymm2, ymm3, 0x01	C5ECC2CB01	C5ECC2CB01	vcmpltps     ymm1,ymm2,ymm3
+64	predicate-02	0090	vcmpps ymm1, ymm2, ymm3, 0x01	C5ECC2CB01	C5ECC2CB01	vcmpltps     ymm1,ymm2,ymm3
+16	predicate-02	00A0	vcmpps ymm1, ymm2, ymm3, 0x02	C5ECC2CB02	C5	#UD(mod)
+32	predicate-02	00A0	vcmpps ymm1, ymm2, ymm3, 0x02	C5ECC2CB02	C5ECC2CB02	vcmpleps     ymm1,ymm2,ymm3
+64	predicate-02	00A0	vcmpps ymm1, ymm2, ymm3, 0x02	C5ECC2CB02	C5ECC2CB02	vcmpleps     ymm1,ymm2,ymm3
+16	predicate-02	00B0	vcmpps ymm1, ymm2, ymm3, 0x03	C5ECC2CB03	C5	#UD(mod)
+32	predicate-02	00B0	vcmpps ymm1, ymm2, ymm3, 0x03	C5ECC2CB03	C5ECC2CB03	vcmpunordps  ymm1,ymm2,ymm3
+64	predicate-02	00B0	vcmpps ymm1, ymm2, ymm3, 0x03	C5ECC2CB03	C5ECC2CB03	vcmpunordps  ymm1,ymm2,ymm3
+16	predicate-02	00C0	vcmpps ymm1, ymm2, ymm3, 0x04	C5ECC2CB04	C5	#UD(mod)
+32	predicate-02	00C0	vcmpps ymm1, ymm2, ymm3, 0x04	C5ECC2CB04	C5ECC2CB04	vcmpneqps    ymm1,ymm2,ymm3
+64	predicate-02	00C0	vcmpps ymm1, ymm2, ymm3, 0x04	C5ECC2CB04	C5ECC2CB04	vcmpneqps    ymm1,ymm2,ymm3
+16	predicate-02	00D0	vcmpps ymm1, ymm2, ymm3, 0x05	C5ECC2CB05	C5	#UD(mod)
+32	predicate-02	00D0	vcmpps ymm1, ymm2, ymm3, 0x05	C5ECC2CB05	C5ECC2CB05	vcmpnltps    ymm1,ymm2,ymm3
+64	predicate-02	00D0	vcmpps ymm1, ymm2, ymm3, 0x05	C5ECC2CB05	C5ECC2CB05	vcmpnltps    ymm1,ymm2,ymm3
+16	predicate-02	00E0	vcmpps ymm1, ymm2, ymm3, 0x06	C5ECC2CB06	C5	#UD(mod)
+32	predicate-02	00E0	vcmpps ymm1, ymm2, ymm3, 0x06	C5ECC2CB06	C5ECC2CB06	vcmpnleps    ymm1,ymm2,ymm3
+64	predicate-02	00E0	vcmpps ymm1, ymm2, ymm3, 0x06	C5ECC2CB06	C5ECC2CB06	vcmpnleps    ymm1,ymm2,ymm3
+16	predicate-02	00F0	vcmpps ymm1, ymm2, ymm3, 0x07	C5ECC2CB07	C5	#UD(mod)
+32	predicate-02	00F0	vcmpps ymm1, ymm2, ymm3, 0x07	C5ECC2CB07	C5ECC2CB07	vcmpordps    ymm1,ymm2,ymm3
+64	predicate-02	00F0	vcmpps ymm1, ymm2, ymm3, 0x07	C5ECC2CB07	C5ECC2CB07	vcmpordps    ymm1,ymm2,ymm3
+16	predicate-03	0000	vcmpps ymm1, ymm2, ymm3, 0x08	C5ECC2CB08	C5	#UD(mod)
+32	predicate-03	0000	vcmpps ymm1, ymm2, ymm3, 0x08	C5ECC2CB08	C5ECC2CB08	vcmpeq_uqps  ymm1,ymm2,ymm3
+64	predicate-03	0000	vcmpps ymm1, ymm2, ymm3, 0x08	C5ECC2CB08	C5ECC2CB08	vcmpeq_uqps  ymm1,ymm2,ymm3
+16	predicate-03	0010	vcmpps ymm1, ymm2, ymm3, 0x09	C5ECC2CB09	C5	#UD(mod)
+32	predicate-03	0010	vcmpps ymm1, ymm2, ymm3, 0x09	C5ECC2CB09	C5ECC2CB09	vcmpngeps    ymm1,ymm2,ymm3
+64	predicate-03	0010	vcmpps ymm1, ymm2, ymm3, 0x09	C5ECC2CB09	C5ECC2CB09	vcmpngeps    ymm1,ymm2,ymm3
+16	predicate-03	0020	vcmpps ymm1, ymm2, ymm3, 0x0a	C5ECC2CB0A	C5	#UD(mod)
+32	predicate-03	0020	vcmpps ymm1, ymm2, ymm3, 0x0a	C5ECC2CB0A	C5ECC2CB0A	vcmpngtps    ymm1,ymm2,ymm3
+64	predicate-03	0020	vcmpps ymm1, ymm2, ymm3, 0x0a	C5ECC2CB0A	C5ECC2CB0A	vcmpngtps    ymm1,ymm2,ymm3
+16	predicate-03	0030	vcmpps ymm1, ymm2, ymm3, 0x0b	C5ECC2CB0B	C5	#UD(mod)
+32	predicate-03	0030	vcmpps ymm1, ymm2, ymm3, 0x0b	C5ECC2CB0B	C5ECC2CB0B	vcmpfalseps  ymm1,ymm2,ymm3
+64	predicate-03	0030	vcmpps ymm1, ymm2, ymm3, 0x0b	C5ECC2CB0B	C5ECC2CB0B	vcmpfalseps  ymm1,ymm2,ymm3
+16	predicate-03	0040	vcmpps ymm1, ymm2, ymm3, 0x0c	C5ECC2CB0C	C5	#UD(mod)
+32	predicate-03	0040	vcmpps ymm1, ymm2, ymm3, 0x0c	C5ECC2CB0C	C5ECC2CB0C	vcmpneq_oqps ymm1,ymm2,ymm3
+64	predicate-03	0040	vcmpps ymm1, ymm2, ymm3, 0x0c	C5ECC2CB0C	C5ECC2CB0C	vcmpneq_oqps ymm1,ymm2,ymm3
+16	predicate-03	0050	vcmpps ymm1, ymm2, ymm3, 0x0d	C5ECC2CB0D	C5	#UD(mod)
+32	predicate-03	0050	vcmpps ymm1, ymm2, ymm3, 0x0d	C5ECC2CB0D	C5ECC2CB0D	vcmpgeps     ymm1,ymm2,ymm3
+64	predicate-03	0050	vcmpps ymm1, ymm2, ymm3, 0x0d	C5ECC2CB0D	C5ECC2CB0D	vcmpgeps     ymm1,ymm2,ymm3
+16	predicate-03	0060	vcmpps ymm1, ymm2, ymm3, 0x0e	C5ECC2CB0E	C5	#UD(mod)
+32	predicate-03	0060	vcmpps ymm1, ymm2, ymm3, 0x0e	C5ECC2CB0E	C5ECC2CB0E	vcmpgtps     ymm1,ymm2,ymm3
+64	predicate-03	0060	vcmpps ymm1, ymm2, ymm3, 0x0e	C5ECC2CB0E	C5ECC2CB0E	vcmpgtps     ymm1,ymm2,ymm3
+16	predicate-03	0070	vcmpps ymm1, ymm2, ymm3, 0x0f	C5ECC2CB0F	C5	#UD(mod)
+32	predicate-03	0070	vcmpps ymm1, ymm2, ymm3, 0x0f	C5ECC2CB0F	C5ECC2CB0F	vcmptrueps   ymm1,ymm2,ymm3
+64	predicate-03	0070	vcmpps ymm1, ymm2, ymm3, 0x0f	C5ECC2CB0F	C5ECC2CB0F	vcmptrueps   ymm1,ymm2,ymm3
+16	predicate-03	0080	vcmpps ymm1, ymm2, ymm3, 0x10	C5ECC2CB10	C5	#UD(mod)
+32	predicate-03	0080	vcmpps ymm1, ymm2, ymm3, 0x10	C5ECC2CB10	C5ECC2CB10	vcmpeq_osps  ymm1,ymm2,ymm3
+64	predicate-03	0080	vcmpps ymm1, ymm2, ymm3, 0x10	C5ECC2CB10	C5ECC2CB10	vcmpeq_osps  ymm1,ymm2,ymm3
+16	predicate-03	0090	vcmpps ymm1, ymm2, ymm3, 0x11	C5ECC2CB11	C5	#UD(mod)
+32	predicate-03	0090	vcmpps ymm1, ymm2, ymm3, 0x11	C5ECC2CB11	C5ECC2CB11	vcmplt_oqps  ymm1,ymm2,ymm3
+64	predicate-03	0090	vcmpps ymm1, ymm2, ymm3, 0x11	C5ECC2CB11	C5ECC2CB11	vcmplt_oqps  ymm1,ymm2,ymm3
+16	predicate-03	00A0	vcmpps ymm1, ymm2, ymm3, 0x12	C5ECC2CB12	C5	#UD(mod)
+32	predicate-03	00A0	vcmpps ymm1, ymm2, ymm3, 0x12	C5ECC2CB12	C5ECC2CB12	vcmple_oqps  ymm1,ymm2,ymm3
+64	predicate-03	00A0	vcmpps ymm1, ymm2, ymm3, 0x12	C5ECC2CB12	C5ECC2CB12	vcmple_oqps  ymm1,ymm2,ymm3
+16	predicate-03	00B0	vcmpps ymm1, ymm2, ymm3, 0x13	C5ECC2CB13	C5	#UD(mod)
+32	predicate-03	00B0	vcmpps ymm1, ymm2, ymm3, 0x13	C5ECC2CB13	C5ECC2CB13	vcmpunord_sps ymm1,ymm2,ymm3
+64	predicate-03	00B0	vcmpps ymm1, ymm2, ymm3, 0x13	C5ECC2CB13	C5ECC2CB13	vcmpunord_sps ymm1,ymm2,ymm3
+16	predicate-03	00C0	vcmpps ymm1, ymm2, ymm3, 0x14	C5ECC2CB14	C5	#UD(mod)
+32	predicate-03	00C0	vcmpps ymm1, ymm2, ymm3, 0x14	C5ECC2CB14	C5ECC2CB14	vcmpneq_usps ymm1,ymm2,ymm3
+64	predicate-03	00C0	vcmpps ymm1, ymm2, ymm3, 0x14	C5ECC2CB14	C5ECC2CB14	vcmpneq_usps ymm1,ymm2,ymm3
+16	predicate-03	00D0	vcmpps ymm1, ymm2, ymm3, 0x15	C5ECC2CB15	C5	#UD(mod)
+32	predicate-03	00D0	vcmpps ymm1, ymm2, ymm3, 0x15	C5ECC2CB15	C5ECC2CB15	vcmpnlt_uqps ymm1,ymm2,ymm3
+64	predicate-03	00D0	vcmpps ymm1, ymm2, ymm3, 0x15	C5ECC2CB15	C5ECC2CB15	vcmpnlt_uqps ymm1,ymm2,ymm3
+16	predicate-03	00E0	vcmpps ymm1, ymm2, ymm3, 0x16	C5ECC2CB16	C5	#UD(mod)
+32	predicate-03	00E0	vcmpps ymm1, ymm2, ymm3, 0x16	C5ECC2CB16	C5ECC2CB16	vcmpnle_uqps ymm1,ymm2,ymm3
+64	predicate-03	00E0	vcmpps ymm1, ymm2, ymm3, 0x16	C5ECC2CB16	C5ECC2CB16	vcmpnle_uqps ymm1,ymm2,ymm3
+16	predicate-03	00F0	vcmpps ymm1, ymm2, ymm3, 0x17	C5ECC2CB17	C5	#UD(mod)
+32	predicate-03	00F0	vcmpps ymm1, ymm2, ymm3, 0x17	C5ECC2CB17	C5ECC2CB17	vcmpord_sps  ymm1,ymm2,ymm3
+64	predicate-03	00F0	vcmpps ymm1, ymm2, ymm3, 0x17	C5ECC2CB17	C5ECC2CB17	vcmpord_sps  ymm1,ymm2,ymm3
+16	predicate-04	0000	vcmpps ymm1, ymm2, ymm3, 0x18	C5ECC2CB18	C5	#UD(mod)
+32	predicate-04	0000	vcmpps ymm1, ymm2, ymm3, 0x18	C5ECC2CB18	C5ECC2CB18	vcmpeq_usps  ymm1,ymm2,ymm3
+64	predicate-04	0000	vcmpps ymm1, ymm2, ymm3, 0x18	C5ECC2CB18	C5ECC2CB18	vcmpeq_usps  ymm1,ymm2,ymm3
+16	predicate-04	0010	vcmpps ymm1, ymm2, ymm3, 0x19	C5ECC2CB19	C5	#UD(mod)
+32	predicate-04	0010	vcmpps ymm1, ymm2, ymm3, 0x19	C5ECC2CB19	C5ECC2CB19	vcmpnge_uqps ymm1,ymm2,ymm3
+64	predicate-04	0010	vcmpps ymm1, ymm2, ymm3, 0x19	C5ECC2CB19	C5ECC2CB19	vcmpnge_uqps ymm1,ymm2,ymm3
+16	predicate-04	0020	vcmpps ymm1, ymm2, ymm3, 0x1a	C5ECC2CB1A	C5	#UD(mod)
+32	predicate-04	0020	vcmpps ymm1, ymm2, ymm3, 0x1a	C5ECC2CB1A	C5ECC2CB1A	vcmpngt_uqps ymm1,ymm2,ymm3
+64	predicate-04	0020	vcmpps ymm1, ymm2, ymm3, 0x1a	C5ECC2CB1A	C5ECC2CB1A	vcmpngt_uqps ymm1,ymm2,ymm3
+16	predicate-04	0030	vcmpps ymm1, ymm2, ymm3, 0x1b	C5ECC2CB1B	C5	#UD(mod)
+32	predicate-04	0030	vcmpps ymm1, ymm2, ymm3, 0x1b	C5ECC2CB1B	C5ECC2CB1B	vcmpfalse_osps ymm1,ymm2,ymm3
+64	predicate-04	0030	vcmpps ymm1, ymm2, ymm3, 0x1b	C5ECC2CB1B	C5ECC2CB1B	vcmpfalse_osps ymm1,ymm2,ymm3
+16	predicate-04	0040	vcmpps ymm1, ymm2, ymm3, 0x1c	C5ECC2CB1C	C5	#UD(mod)
+32	predicate-04	0040	vcmpps ymm1, ymm2, ymm3, 0x1c	C5ECC2CB1C	C5ECC2CB1C	vcmpneq_osps ymm1,ymm2,ymm3
+64	predicate-04	0040	vcmpps ymm1, ymm2, ymm3, 0x1c	C5ECC2CB1C	C5ECC2CB1C	vcmpneq_osps ymm1,ymm2,ymm3
+16	predicate-04	0050	vcmpps ymm1, ymm2, ymm3, 0x1d	C5ECC2CB1D	C5	#UD(mod)
+32	predicate-04	0050	vcmpps ymm1, ymm2, ymm3, 0x1d	C5ECC2CB1D	C5ECC2CB1D	vcmpge_oqps  ymm1,ymm2,ymm3
+64	predicate-04	0050	vcmpps ymm1, ymm2, ymm3, 0x1d	C5ECC2CB1D	C5ECC2CB1D	vcmpge_oqps  ymm1,ymm2,ymm3
+16	predicate-04	0060	vcmpps ymm1, ymm2, ymm3, 0x1e	C5ECC2CB1E	C5	#UD(mod)
+32	predicate-04	0060	vcmpps ymm1, ymm2, ymm3, 0x1e	C5ECC2CB1E	C5ECC2CB1E	vcmpgt_oqps  ymm1,ymm2,ymm3
+64	predicate-04	0060	vcmpps ymm1, ymm2, ymm3, 0x1e	C5ECC2CB1E	C5ECC2CB1E	vcmpgt_oqps  ymm1,ymm2,ymm3
+16	predicate-04	0070	vcmpps ymm1, ymm2, ymm3, 0x1f	C5ECC2CB1F	C5	#UD(mod)
+32	predicate-04	0070	vcmpps ymm1, ymm2, ymm3, 0x1f	C5ECC2CB1F	C5ECC2CB1F	vcmptrue_usps ymm1,ymm2,ymm3
+64	predicate-04	0070	vcmpps ymm1, ymm2, ymm3, 0x1f	C5ECC2CB1F	C5ECC2CB1F	vcmptrue_usps ymm1,ymm2,ymm3
+16	predicate-04	0080	vcmpps ymm1, ymm2, ymm3, 0x20	C5ECC2CB20	C5	#UD(mod)
+32	predicate-04	0080	vcmpps ymm1, ymm2, ymm3, 0x20	C5ECC2CB20	C5ECC2CB20	vcmpeqps     ymm1,ymm2,ymm3
+64	predicate-04	0080	vcmpps ymm1, ymm2, ymm3, 0x20	C5ECC2CB20	C5ECC2CB20	vcmpeqps     ymm1,ymm2,ymm3
+16	predicate-04	0090	vcmpps ymm1, ymm2, ymm3, 0x21	C5ECC2CB21	C5	#UD(mod)
+32	predicate-04	0090	vcmpps ymm1, ymm2, ymm3, 0x21	C5ECC2CB21	C5ECC2CB21	vcmpltps     ymm1,ymm2,ymm3
+64	predicate-04	0090	vcmpps ymm1, ymm2, ymm3, 0x21	C5ECC2CB21	C5ECC2CB21	vcmpltps     ymm1,ymm2,ymm3
+16	predicate-04	00A0	vcmpps ymm1, ymm2, ymm3, 0x3f	C5ECC2CB3F	C5	#UD(mod)
+32	predicate-04	00A0	vcmpps ymm1, ymm2, ymm3, 0x3f	C5ECC2CB3F	C5ECC2CB3F	vcmptrue_usps ymm1,ymm2,ymm3
+64	predicate-04	00A0	vcmpps ymm1, ymm2, ymm3, 0x3f	C5ECC2CB3F	C5ECC2CB3F	vcmptrue_usps ymm1,ymm2,ymm3
+16	predicate-04	00B0	vcmpps ymm1, ymm2, ymm3, 0x40	C5ECC2CB40	C5	#UD(mod)
+32	predicate-04	00B0	vcmpps ymm1, ymm2, ymm3, 0x40	C5ECC2CB40	C5ECC2CB40	vcmpeqps     ymm1,ymm2,ymm3
+64	predicate-04	00B0	vcmpps ymm1, ymm2, ymm3, 0x40	C5ECC2CB40	C5ECC2CB40	vcmpeqps     ymm1,ymm2,ymm3
+16	predicate-04	00C0	vcmpps ymm1, ymm2, ymm3, 0x7f	C5ECC2CB7F	C5	#UD(mod)
+32	predicate-04	00C0	vcmpps ymm1, ymm2, ymm3, 0x7f	C5ECC2CB7F	C5ECC2CB7F	vcmptrue_usps ymm1,ymm2,ymm3
+64	predicate-04	00C0	vcmpps ymm1, ymm2, ymm3, 0x7f	C5ECC2CB7F	C5ECC2CB7F	vcmptrue_usps ymm1,ymm2,ymm3
+16	predicate-04	00D0	vcmpps ymm1, ymm2, ymm3, 0x80	C5ECC2CB80	C5	#UD(mod)
+32	predicate-04	00D0	vcmpps ymm1, ymm2, ymm3, 0x80	C5ECC2CB80	C5ECC2CB80	vcmpeqps     ymm1,ymm2,ymm3
+64	predicate-04	00D0	vcmpps ymm1, ymm2, ymm3, 0x80	C5ECC2CB80	C5ECC2CB80	vcmpeqps     ymm1,ymm2,ymm3
+16	predicate-04	00E0	vcmpps ymm1, ymm2, ymm3, 0xa5	C5ECC2CBA5	C5	#UD(mod)
+32	predicate-04	00E0	vcmpps ymm1, ymm2, ymm3, 0xa5	C5ECC2CBA5	C5ECC2CBA5	vcmpnltps    ymm1,ymm2,ymm3
+64	predicate-04	00E0	vcmpps ymm1, ymm2, ymm3, 0xa5	C5ECC2CBA5	C5ECC2CBA5	vcmpnltps    ymm1,ymm2,ymm3
+16	predicate-04	00F0	vcmpps ymm1, ymm2, ymm3, 0xff	C5ECC2CBFF	C5	#UD(mod)
+32	predicate-04	00F0	vcmpps ymm1, ymm2, ymm3, 0xff	C5ECC2CBFF	C5ECC2CBFF	vcmptrue_usps ymm1,ymm2,ymm3
+64	predicate-04	00F0	vcmpps ymm1, ymm2, ymm3, 0xff	C5ECC2CBFF	C5ECC2CBFF	vcmptrue_usps ymm1,ymm2,ymm3
+16	predicate-05	0000	vcmppd xmm1, xmm2, xmm3, 0x00	C5E9C2CB00	C5	#UD(mod)
+32	predicate-05	0000	vcmppd xmm1, xmm2, xmm3, 0x00	C5E9C2CB00	C5E9C2CB00	vcmpeqpd     xmm1,xmm2,xmm3
+64	predicate-05	0000	vcmppd xmm1, xmm2, xmm3, 0x00	C5E9C2CB00	C5E9C2CB00	vcmpeqpd     xmm1,xmm2,xmm3
+16	predicate-05	0010	vcmppd xmm1, xmm2, xmm3, 0x01	C5E9C2CB01	C5	#UD(mod)
+32	predicate-05	0010	vcmppd xmm1, xmm2, xmm3, 0x01	C5E9C2CB01	C5E9C2CB01	vcmpltpd     xmm1,xmm2,xmm3
+64	predicate-05	0010	vcmppd xmm1, xmm2, xmm3, 0x01	C5E9C2CB01	C5E9C2CB01	vcmpltpd     xmm1,xmm2,xmm3
+16	predicate-05	0020	vcmppd xmm1, xmm2, xmm3, 0x02	C5E9C2CB02	C5	#UD(mod)
+32	predicate-05	0020	vcmppd xmm1, xmm2, xmm3, 0x02	C5E9C2CB02	C5E9C2CB02	vcmplepd     xmm1,xmm2,xmm3
+64	predicate-05	0020	vcmppd xmm1, xmm2, xmm3, 0x02	C5E9C2CB02	C5E9C2CB02	vcmplepd     xmm1,xmm2,xmm3
+16	predicate-05	0030	vcmppd xmm1, xmm2, xmm3, 0x03	C5E9C2CB03	C5	#UD(mod)
+32	predicate-05	0030	vcmppd xmm1, xmm2, xmm3, 0x03	C5E9C2CB03	C5E9C2CB03	vcmpunordpd  xmm1,xmm2,xmm3
+64	predicate-05	0030	vcmppd xmm1, xmm2, xmm3, 0x03	C5E9C2CB03	C5E9C2CB03	vcmpunordpd  xmm1,xmm2,xmm3
+16	predicate-05	0040	vcmppd xmm1, xmm2, xmm3, 0x04	C5E9C2CB04	C5	#UD(mod)
+32	predicate-05	0040	vcmppd xmm1, xmm2, xmm3, 0x04	C5E9C2CB04	C5E9C2CB04	vcmpneqpd    xmm1,xmm2,xmm3
+64	predicate-05	0040	vcmppd xmm1, xmm2, xmm3, 0x04	C5E9C2CB04	C5E9C2CB04	vcmpneqpd    xmm1,xmm2,xmm3
+16	predicate-05	0050	vcmppd xmm1, xmm2, xmm3, 0x05	C5E9C2CB05	C5	#UD(mod)
+32	predicate-05	0050	vcmppd xmm1, xmm2, xmm3, 0x05	C5E9C2CB05	C5E9C2CB05	vcmpnltpd    xmm1,xmm2,xmm3
+64	predicate-05	0050	vcmppd xmm1, xmm2, xmm3, 0x05	C5E9C2CB05	C5E9C2CB05	vcmpnltpd    xmm1,xmm2,xmm3
+16	predicate-05	0060	vcmppd xmm1, xmm2, xmm3, 0x06	C5E9C2CB06	C5	#UD(mod)
+32	predicate-05	0060	vcmppd xmm1, xmm2, xmm3, 0x06	C5E9C2CB06	C5E9C2CB06	vcmpnlepd    xmm1,xmm2,xmm3
+64	predicate-05	0060	vcmppd xmm1, xmm2, xmm3, 0x06	C5E9C2CB06	C5E9C2CB06	vcmpnlepd    xmm1,xmm2,xmm3
+16	predicate-05	0070	vcmppd xmm1, xmm2, xmm3, 0x07	C5E9C2CB07	C5	#UD(mod)
+32	predicate-05	0070	vcmppd xmm1, xmm2, xmm3, 0x07	C5E9C2CB07	C5E9C2CB07	vcmpordpd    xmm1,xmm2,xmm3
+64	predicate-05	0070	vcmppd xmm1, xmm2, xmm3, 0x07	C5E9C2CB07	C5E9C2CB07	vcmpordpd    xmm1,xmm2,xmm3
+16	predicate-05	0080	vcmppd xmm1, xmm2, xmm3, 0x08	C5E9C2CB08	C5	#UD(mod)
+32	predicate-05	0080	vcmppd xmm1, xmm2, xmm3, 0x08	C5E9C2CB08	C5E9C2CB08	vcmpeq_uqpd  xmm1,xmm2,xmm3
+64	predicate-05	0080	vcmppd xmm1, xmm2, xmm3, 0x08	C5E9C2CB08	C5E9C2CB08	vcmpeq_uqpd  xmm1,xmm2,xmm3
+16	predicate-05	0090	vcmppd xmm1, xmm2, xmm3, 0x09	C5E9C2CB09	C5	#UD(mod)
+32	predicate-05	0090	vcmppd xmm1, xmm2, xmm3, 0x09	C5E9C2CB09	C5E9C2CB09	vcmpngepd    xmm1,xmm2,xmm3
+64	predicate-05	0090	vcmppd xmm1, xmm2, xmm3, 0x09	C5E9C2CB09	C5E9C2CB09	vcmpngepd    xmm1,xmm2,xmm3
+16	predicate-05	00A0	vcmppd xmm1, xmm2, xmm3, 0x0a	C5E9C2CB0A	C5	#UD(mod)
+32	predicate-05	00A0	vcmppd xmm1, xmm2, xmm3, 0x0a	C5E9C2CB0A	C5E9C2CB0A	vcmpngtpd    xmm1,xmm2,xmm3
+64	predicate-05	00A0	vcmppd xmm1, xmm2, xmm3, 0x0a	C5E9C2CB0A	C5E9C2CB0A	vcmpngtpd    xmm1,xmm2,xmm3
+16	predicate-05	00B0	vcmppd xmm1, xmm2, xmm3, 0x0b	C5E9C2CB0B	C5	#UD(mod)
+32	predicate-05	00B0	vcmppd xmm1, xmm2, xmm3, 0x0b	C5E9C2CB0B	C5E9C2CB0B	vcmpfalsepd  xmm1,xmm2,xmm3
+64	predicate-05	00B0	vcmppd xmm1, xmm2, xmm3, 0x0b	C5E9C2CB0B	C5E9C2CB0B	vcmpfalsepd  xmm1,xmm2,xmm3
+16	predicate-05	00C0	vcmppd xmm1, xmm2, xmm3, 0x0c	C5E9C2CB0C	C5	#UD(mod)
+32	predicate-05	00C0	vcmppd xmm1, xmm2, xmm3, 0x0c	C5E9C2CB0C	C5E9C2CB0C	vcmpneq_oqpd xmm1,xmm2,xmm3
+64	predicate-05	00C0	vcmppd xmm1, xmm2, xmm3, 0x0c	C5E9C2CB0C	C5E9C2CB0C	vcmpneq_oqpd xmm1,xmm2,xmm3
+16	predicate-05	00D0	vcmppd xmm1, xmm2, xmm3, 0x0d	C5E9C2CB0D	C5	#UD(mod)
+32	predicate-05	00D0	vcmppd xmm1, xmm2, xmm3, 0x0d	C5E9C2CB0D	C5E9C2CB0D	vcmpgepd     xmm1,xmm2,xmm3
+64	predicate-05	00D0	vcmppd xmm1, xmm2, xmm3, 0x0d	C5E9C2CB0D	C5E9C2CB0D	vcmpgepd     xmm1,xmm2,xmm3
+16	predicate-05	00E0	vcmppd xmm1, xmm2, xmm3, 0x0e	C5E9C2CB0E	C5	#UD(mod)
+32	predicate-05	00E0	vcmppd xmm1, xmm2, xmm3, 0x0e	C5E9C2CB0E	C5E9C2CB0E	vcmpgtpd     xmm1,xmm2,xmm3
+64	predicate-05	00E0	vcmppd xmm1, xmm2, xmm3, 0x0e	C5E9C2CB0E	C5E9C2CB0E	vcmpgtpd     xmm1,xmm2,xmm3
+16	predicate-05	00F0	vcmppd xmm1, xmm2, xmm3, 0x0f	C5E9C2CB0F	C5	#UD(mod)
+32	predicate-05	00F0	vcmppd xmm1, xmm2, xmm3, 0x0f	C5E9C2CB0F	C5E9C2CB0F	vcmptruepd   xmm1,xmm2,xmm3
+64	predicate-05	00F0	vcmppd xmm1, xmm2, xmm3, 0x0f	C5E9C2CB0F	C5E9C2CB0F	vcmptruepd   xmm1,xmm2,xmm3
+16	predicate-06	0000	vcmppd xmm1, xmm2, xmm3, 0x10	C5E9C2CB10	C5	#UD(mod)
+32	predicate-06	0000	vcmppd xmm1, xmm2, xmm3, 0x10	C5E9C2CB10	C5E9C2CB10	vcmpeq_ospd  xmm1,xmm2,xmm3
+64	predicate-06	0000	vcmppd xmm1, xmm2, xmm3, 0x10	C5E9C2CB10	C5E9C2CB10	vcmpeq_ospd  xmm1,xmm2,xmm3
+16	predicate-06	0010	vcmppd xmm1, xmm2, xmm3, 0x11	C5E9C2CB11	C5	#UD(mod)
+32	predicate-06	0010	vcmppd xmm1, xmm2, xmm3, 0x11	C5E9C2CB11	C5E9C2CB11	vcmplt_oqpd  xmm1,xmm2,xmm3
+64	predicate-06	0010	vcmppd xmm1, xmm2, xmm3, 0x11	C5E9C2CB11	C5E9C2CB11	vcmplt_oqpd  xmm1,xmm2,xmm3
+16	predicate-06	0020	vcmppd xmm1, xmm2, xmm3, 0x12	C5E9C2CB12	C5	#UD(mod)
+32	predicate-06	0020	vcmppd xmm1, xmm2, xmm3, 0x12	C5E9C2CB12	C5E9C2CB12	vcmple_oqpd  xmm1,xmm2,xmm3
+64	predicate-06	0020	vcmppd xmm1, xmm2, xmm3, 0x12	C5E9C2CB12	C5E9C2CB12	vcmple_oqpd  xmm1,xmm2,xmm3
+16	predicate-06	0030	vcmppd xmm1, xmm2, xmm3, 0x13	C5E9C2CB13	C5	#UD(mod)
+32	predicate-06	0030	vcmppd xmm1, xmm2, xmm3, 0x13	C5E9C2CB13	C5E9C2CB13	vcmpunord_spd xmm1,xmm2,xmm3
+64	predicate-06	0030	vcmppd xmm1, xmm2, xmm3, 0x13	C5E9C2CB13	C5E9C2CB13	vcmpunord_spd xmm1,xmm2,xmm3
+16	predicate-06	0040	vcmppd xmm1, xmm2, xmm3, 0x14	C5E9C2CB14	C5	#UD(mod)
+32	predicate-06	0040	vcmppd xmm1, xmm2, xmm3, 0x14	C5E9C2CB14	C5E9C2CB14	vcmpneq_uspd xmm1,xmm2,xmm3
+64	predicate-06	0040	vcmppd xmm1, xmm2, xmm3, 0x14	C5E9C2CB14	C5E9C2CB14	vcmpneq_uspd xmm1,xmm2,xmm3
+16	predicate-06	0050	vcmppd xmm1, xmm2, xmm3, 0x15	C5E9C2CB15	C5	#UD(mod)
+32	predicate-06	0050	vcmppd xmm1, xmm2, xmm3, 0x15	C5E9C2CB15	C5E9C2CB15	vcmpnlt_uqpd xmm1,xmm2,xmm3
+64	predicate-06	0050	vcmppd xmm1, xmm2, xmm3, 0x15	C5E9C2CB15	C5E9C2CB15	vcmpnlt_uqpd xmm1,xmm2,xmm3
+16	predicate-06	0060	vcmppd xmm1, xmm2, xmm3, 0x16	C5E9C2CB16	C5	#UD(mod)
+32	predicate-06	0060	vcmppd xmm1, xmm2, xmm3, 0x16	C5E9C2CB16	C5E9C2CB16	vcmpnle_uqpd xmm1,xmm2,xmm3
+64	predicate-06	0060	vcmppd xmm1, xmm2, xmm3, 0x16	C5E9C2CB16	C5E9C2CB16	vcmpnle_uqpd xmm1,xmm2,xmm3
+16	predicate-06	0070	vcmppd xmm1, xmm2, xmm3, 0x17	C5E9C2CB17	C5	#UD(mod)
+32	predicate-06	0070	vcmppd xmm1, xmm2, xmm3, 0x17	C5E9C2CB17	C5E9C2CB17	vcmpord_spd  xmm1,xmm2,xmm3
+64	predicate-06	0070	vcmppd xmm1, xmm2, xmm3, 0x17	C5E9C2CB17	C5E9C2CB17	vcmpord_spd  xmm1,xmm2,xmm3
+16	predicate-06	0080	vcmppd xmm1, xmm2, xmm3, 0x18	C5E9C2CB18	C5	#UD(mod)
+32	predicate-06	0080	vcmppd xmm1, xmm2, xmm3, 0x18	C5E9C2CB18	C5E9C2CB18	vcmpeq_uspd  xmm1,xmm2,xmm3
+64	predicate-06	0080	vcmppd xmm1, xmm2, xmm3, 0x18	C5E9C2CB18	C5E9C2CB18	vcmpeq_uspd  xmm1,xmm2,xmm3
+16	predicate-06	0090	vcmppd xmm1, xmm2, xmm3, 0x19	C5E9C2CB19	C5	#UD(mod)
+32	predicate-06	0090	vcmppd xmm1, xmm2, xmm3, 0x19	C5E9C2CB19	C5E9C2CB19	vcmpnge_uqpd xmm1,xmm2,xmm3
+64	predicate-06	0090	vcmppd xmm1, xmm2, xmm3, 0x19	C5E9C2CB19	C5E9C2CB19	vcmpnge_uqpd xmm1,xmm2,xmm3
+16	predicate-06	00A0	vcmppd xmm1, xmm2, xmm3, 0x1a	C5E9C2CB1A	C5	#UD(mod)
+32	predicate-06	00A0	vcmppd xmm1, xmm2, xmm3, 0x1a	C5E9C2CB1A	C5E9C2CB1A	vcmpngt_uqpd xmm1,xmm2,xmm3
+64	predicate-06	00A0	vcmppd xmm1, xmm2, xmm3, 0x1a	C5E9C2CB1A	C5E9C2CB1A	vcmpngt_uqpd xmm1,xmm2,xmm3
+16	predicate-06	00B0	vcmppd xmm1, xmm2, xmm3, 0x1b	C5E9C2CB1B	C5	#UD(mod)
+32	predicate-06	00B0	vcmppd xmm1, xmm2, xmm3, 0x1b	C5E9C2CB1B	C5E9C2CB1B	vcmpfalse_ospd xmm1,xmm2,xmm3
+64	predicate-06	00B0	vcmppd xmm1, xmm2, xmm3, 0x1b	C5E9C2CB1B	C5E9C2CB1B	vcmpfalse_ospd xmm1,xmm2,xmm3
+16	predicate-06	00C0	vcmppd xmm1, xmm2, xmm3, 0x1c	C5E9C2CB1C	C5	#UD(mod)
+32	predicate-06	00C0	vcmppd xmm1, xmm2, xmm3, 0x1c	C5E9C2CB1C	C5E9C2CB1C	vcmpneq_ospd xmm1,xmm2,xmm3
+64	predicate-06	00C0	vcmppd xmm1, xmm2, xmm3, 0x1c	C5E9C2CB1C	C5E9C2CB1C	vcmpneq_ospd xmm1,xmm2,xmm3
+16	predicate-06	00D0	vcmppd xmm1, xmm2, xmm3, 0x1d	C5E9C2CB1D	C5	#UD(mod)
+32	predicate-06	00D0	vcmppd xmm1, xmm2, xmm3, 0x1d	C5E9C2CB1D	C5E9C2CB1D	vcmpge_oqpd  xmm1,xmm2,xmm3
+64	predicate-06	00D0	vcmppd xmm1, xmm2, xmm3, 0x1d	C5E9C2CB1D	C5E9C2CB1D	vcmpge_oqpd  xmm1,xmm2,xmm3
+16	predicate-06	00E0	vcmppd xmm1, xmm2, xmm3, 0x1e	C5E9C2CB1E	C5	#UD(mod)
+32	predicate-06	00E0	vcmppd xmm1, xmm2, xmm3, 0x1e	C5E9C2CB1E	C5E9C2CB1E	vcmpgt_oqpd  xmm1,xmm2,xmm3
+64	predicate-06	00E0	vcmppd xmm1, xmm2, xmm3, 0x1e	C5E9C2CB1E	C5E9C2CB1E	vcmpgt_oqpd  xmm1,xmm2,xmm3
+16	predicate-06	00F0	vcmppd xmm1, xmm2, xmm3, 0x1f	C5E9C2CB1F	C5	#UD(mod)
+32	predicate-06	00F0	vcmppd xmm1, xmm2, xmm3, 0x1f	C5E9C2CB1F	C5E9C2CB1F	vcmptrue_uspd xmm1,xmm2,xmm3
+64	predicate-06	00F0	vcmppd xmm1, xmm2, xmm3, 0x1f	C5E9C2CB1F	C5E9C2CB1F	vcmptrue_uspd xmm1,xmm2,xmm3
+16	predicate-07	0000	vcmppd xmm1, xmm2, xmm3, 0x20	C5E9C2CB20	C5	#UD(mod)
+32	predicate-07	0000	vcmppd xmm1, xmm2, xmm3, 0x20	C5E9C2CB20	C5E9C2CB20	vcmpeqpd     xmm1,xmm2,xmm3
+64	predicate-07	0000	vcmppd xmm1, xmm2, xmm3, 0x20	C5E9C2CB20	C5E9C2CB20	vcmpeqpd     xmm1,xmm2,xmm3
+16	predicate-07	0010	vcmppd xmm1, xmm2, xmm3, 0x21	C5E9C2CB21	C5	#UD(mod)
+32	predicate-07	0010	vcmppd xmm1, xmm2, xmm3, 0x21	C5E9C2CB21	C5E9C2CB21	vcmpltpd     xmm1,xmm2,xmm3
+64	predicate-07	0010	vcmppd xmm1, xmm2, xmm3, 0x21	C5E9C2CB21	C5E9C2CB21	vcmpltpd     xmm1,xmm2,xmm3
+16	predicate-07	0020	vcmppd xmm1, xmm2, xmm3, 0x3f	C5E9C2CB3F	C5	#UD(mod)
+32	predicate-07	0020	vcmppd xmm1, xmm2, xmm3, 0x3f	C5E9C2CB3F	C5E9C2CB3F	vcmptrue_uspd xmm1,xmm2,xmm3
+64	predicate-07	0020	vcmppd xmm1, xmm2, xmm3, 0x3f	C5E9C2CB3F	C5E9C2CB3F	vcmptrue_uspd xmm1,xmm2,xmm3
+16	predicate-07	0030	vcmppd xmm1, xmm2, xmm3, 0x40	C5E9C2CB40	C5	#UD(mod)
+32	predicate-07	0030	vcmppd xmm1, xmm2, xmm3, 0x40	C5E9C2CB40	C5E9C2CB40	vcmpeqpd     xmm1,xmm2,xmm3
+64	predicate-07	0030	vcmppd xmm1, xmm2, xmm3, 0x40	C5E9C2CB40	C5E9C2CB40	vcmpeqpd     xmm1,xmm2,xmm3
+16	predicate-07	0040	vcmppd xmm1, xmm2, xmm3, 0x7f	C5E9C2CB7F	C5	#UD(mod)
+32	predicate-07	0040	vcmppd xmm1, xmm2, xmm3, 0x7f	C5E9C2CB7F	C5E9C2CB7F	vcmptrue_uspd xmm1,xmm2,xmm3
+64	predicate-07	0040	vcmppd xmm1, xmm2, xmm3, 0x7f	C5E9C2CB7F	C5E9C2CB7F	vcmptrue_uspd xmm1,xmm2,xmm3
+16	predicate-07	0050	vcmppd xmm1, xmm2, xmm3, 0x80	C5E9C2CB80	C5	#UD(mod)
+32	predicate-07	0050	vcmppd xmm1, xmm2, xmm3, 0x80	C5E9C2CB80	C5E9C2CB80	vcmpeqpd     xmm1,xmm2,xmm3
+64	predicate-07	0050	vcmppd xmm1, xmm2, xmm3, 0x80	C5E9C2CB80	C5E9C2CB80	vcmpeqpd     xmm1,xmm2,xmm3
+16	predicate-07	0060	vcmppd xmm1, xmm2, xmm3, 0xa5	C5E9C2CBA5	C5	#UD(mod)
+32	predicate-07	0060	vcmppd xmm1, xmm2, xmm3, 0xa5	C5E9C2CBA5	C5E9C2CBA5	vcmpnltpd    xmm1,xmm2,xmm3
+64	predicate-07	0060	vcmppd xmm1, xmm2, xmm3, 0xa5	C5E9C2CBA5	C5E9C2CBA5	vcmpnltpd    xmm1,xmm2,xmm3
+16	predicate-07	0070	vcmppd xmm1, xmm2, xmm3, 0xff	C5E9C2CBFF	C5	#UD(mod)
+32	predicate-07	0070	vcmppd xmm1, xmm2, xmm3, 0xff	C5E9C2CBFF	C5E9C2CBFF	vcmptrue_uspd xmm1,xmm2,xmm3
+64	predicate-07	0070	vcmppd xmm1, xmm2, xmm3, 0xff	C5E9C2CBFF	C5E9C2CBFF	vcmptrue_uspd xmm1,xmm2,xmm3
+16	predicate-07	0080	vcmppd ymm1, ymm2, ymm3, 0x00	C5EDC2CB00	C5	#UD(mod)
+32	predicate-07	0080	vcmppd ymm1, ymm2, ymm3, 0x00	C5EDC2CB00	C5EDC2CB00	vcmpeqpd     ymm1,ymm2,ymm3
+64	predicate-07	0080	vcmppd ymm1, ymm2, ymm3, 0x00	C5EDC2CB00	C5EDC2CB00	vcmpeqpd     ymm1,ymm2,ymm3
+16	predicate-07	0090	vcmppd ymm1, ymm2, ymm3, 0x01	C5EDC2CB01	C5	#UD(mod)
+32	predicate-07	0090	vcmppd ymm1, ymm2, ymm3, 0x01	C5EDC2CB01	C5EDC2CB01	vcmpltpd     ymm1,ymm2,ymm3
+64	predicate-07	0090	vcmppd ymm1, ymm2, ymm3, 0x01	C5EDC2CB01	C5EDC2CB01	vcmpltpd     ymm1,ymm2,ymm3
+16	predicate-07	00A0	vcmppd ymm1, ymm2, ymm3, 0x02	C5EDC2CB02	C5	#UD(mod)
+32	predicate-07	00A0	vcmppd ymm1, ymm2, ymm3, 0x02	C5EDC2CB02	C5EDC2CB02	vcmplepd     ymm1,ymm2,ymm3
+64	predicate-07	00A0	vcmppd ymm1, ymm2, ymm3, 0x02	C5EDC2CB02	C5EDC2CB02	vcmplepd     ymm1,ymm2,ymm3
+16	predicate-07	00B0	vcmppd ymm1, ymm2, ymm3, 0x03	C5EDC2CB03	C5	#UD(mod)
+32	predicate-07	00B0	vcmppd ymm1, ymm2, ymm3, 0x03	C5EDC2CB03	C5EDC2CB03	vcmpunordpd  ymm1,ymm2,ymm3
+64	predicate-07	00B0	vcmppd ymm1, ymm2, ymm3, 0x03	C5EDC2CB03	C5EDC2CB03	vcmpunordpd  ymm1,ymm2,ymm3
+16	predicate-07	00C0	vcmppd ymm1, ymm2, ymm3, 0x04	C5EDC2CB04	C5	#UD(mod)
+32	predicate-07	00C0	vcmppd ymm1, ymm2, ymm3, 0x04	C5EDC2CB04	C5EDC2CB04	vcmpneqpd    ymm1,ymm2,ymm3
+64	predicate-07	00C0	vcmppd ymm1, ymm2, ymm3, 0x04	C5EDC2CB04	C5EDC2CB04	vcmpneqpd    ymm1,ymm2,ymm3
+16	predicate-07	00D0	vcmppd ymm1, ymm2, ymm3, 0x05	C5EDC2CB05	C5	#UD(mod)
+32	predicate-07	00D0	vcmppd ymm1, ymm2, ymm3, 0x05	C5EDC2CB05	C5EDC2CB05	vcmpnltpd    ymm1,ymm2,ymm3
+64	predicate-07	00D0	vcmppd ymm1, ymm2, ymm3, 0x05	C5EDC2CB05	C5EDC2CB05	vcmpnltpd    ymm1,ymm2,ymm3
+16	predicate-07	00E0	vcmppd ymm1, ymm2, ymm3, 0x06	C5EDC2CB06	C5	#UD(mod)
+32	predicate-07	00E0	vcmppd ymm1, ymm2, ymm3, 0x06	C5EDC2CB06	C5EDC2CB06	vcmpnlepd    ymm1,ymm2,ymm3
+64	predicate-07	00E0	vcmppd ymm1, ymm2, ymm3, 0x06	C5EDC2CB06	C5EDC2CB06	vcmpnlepd    ymm1,ymm2,ymm3
+16	predicate-07	00F0	vcmppd ymm1, ymm2, ymm3, 0x07	C5EDC2CB07	C5	#UD(mod)
+32	predicate-07	00F0	vcmppd ymm1, ymm2, ymm3, 0x07	C5EDC2CB07	C5EDC2CB07	vcmpordpd    ymm1,ymm2,ymm3
+64	predicate-07	00F0	vcmppd ymm1, ymm2, ymm3, 0x07	C5EDC2CB07	C5EDC2CB07	vcmpordpd    ymm1,ymm2,ymm3
+16	predicate-08	0000	vcmppd ymm1, ymm2, ymm3, 0x08	C5EDC2CB08	C5	#UD(mod)
+32	predicate-08	0000	vcmppd ymm1, ymm2, ymm3, 0x08	C5EDC2CB08	C5EDC2CB08	vcmpeq_uqpd  ymm1,ymm2,ymm3
+64	predicate-08	0000	vcmppd ymm1, ymm2, ymm3, 0x08	C5EDC2CB08	C5EDC2CB08	vcmpeq_uqpd  ymm1,ymm2,ymm3
+16	predicate-08	0010	vcmppd ymm1, ymm2, ymm3, 0x09	C5EDC2CB09	C5	#UD(mod)
+32	predicate-08	0010	vcmppd ymm1, ymm2, ymm3, 0x09	C5EDC2CB09	C5EDC2CB09	vcmpngepd    ymm1,ymm2,ymm3
+64	predicate-08	0010	vcmppd ymm1, ymm2, ymm3, 0x09	C5EDC2CB09	C5EDC2CB09	vcmpngepd    ymm1,ymm2,ymm3
+16	predicate-08	0020	vcmppd ymm1, ymm2, ymm3, 0x0a	C5EDC2CB0A	C5	#UD(mod)
+32	predicate-08	0020	vcmppd ymm1, ymm2, ymm3, 0x0a	C5EDC2CB0A	C5EDC2CB0A	vcmpngtpd    ymm1,ymm2,ymm3
+64	predicate-08	0020	vcmppd ymm1, ymm2, ymm3, 0x0a	C5EDC2CB0A	C5EDC2CB0A	vcmpngtpd    ymm1,ymm2,ymm3
+16	predicate-08	0030	vcmppd ymm1, ymm2, ymm3, 0x0b	C5EDC2CB0B	C5	#UD(mod)
+32	predicate-08	0030	vcmppd ymm1, ymm2, ymm3, 0x0b	C5EDC2CB0B	C5EDC2CB0B	vcmpfalsepd  ymm1,ymm2,ymm3
+64	predicate-08	0030	vcmppd ymm1, ymm2, ymm3, 0x0b	C5EDC2CB0B	C5EDC2CB0B	vcmpfalsepd  ymm1,ymm2,ymm3
+16	predicate-08	0040	vcmppd ymm1, ymm2, ymm3, 0x0c	C5EDC2CB0C	C5	#UD(mod)
+32	predicate-08	0040	vcmppd ymm1, ymm2, ymm3, 0x0c	C5EDC2CB0C	C5EDC2CB0C	vcmpneq_oqpd ymm1,ymm2,ymm3
+64	predicate-08	0040	vcmppd ymm1, ymm2, ymm3, 0x0c	C5EDC2CB0C	C5EDC2CB0C	vcmpneq_oqpd ymm1,ymm2,ymm3
+16	predicate-08	0050	vcmppd ymm1, ymm2, ymm3, 0x0d	C5EDC2CB0D	C5	#UD(mod)
+32	predicate-08	0050	vcmppd ymm1, ymm2, ymm3, 0x0d	C5EDC2CB0D	C5EDC2CB0D	vcmpgepd     ymm1,ymm2,ymm3
+64	predicate-08	0050	vcmppd ymm1, ymm2, ymm3, 0x0d	C5EDC2CB0D	C5EDC2CB0D	vcmpgepd     ymm1,ymm2,ymm3
+16	predicate-08	0060	vcmppd ymm1, ymm2, ymm3, 0x0e	C5EDC2CB0E	C5	#UD(mod)
+32	predicate-08	0060	vcmppd ymm1, ymm2, ymm3, 0x0e	C5EDC2CB0E	C5EDC2CB0E	vcmpgtpd     ymm1,ymm2,ymm3
+64	predicate-08	0060	vcmppd ymm1, ymm2, ymm3, 0x0e	C5EDC2CB0E	C5EDC2CB0E	vcmpgtpd     ymm1,ymm2,ymm3
+16	predicate-08	0070	vcmppd ymm1, ymm2, ymm3, 0x0f	C5EDC2CB0F	C5	#UD(mod)
+32	predicate-08	0070	vcmppd ymm1, ymm2, ymm3, 0x0f	C5EDC2CB0F	C5EDC2CB0F	vcmptruepd   ymm1,ymm2,ymm3
+64	predicate-08	0070	vcmppd ymm1, ymm2, ymm3, 0x0f	C5EDC2CB0F	C5EDC2CB0F	vcmptruepd   ymm1,ymm2,ymm3
+16	predicate-08	0080	vcmppd ymm1, ymm2, ymm3, 0x10	C5EDC2CB10	C5	#UD(mod)
+32	predicate-08	0080	vcmppd ymm1, ymm2, ymm3, 0x10	C5EDC2CB10	C5EDC2CB10	vcmpeq_ospd  ymm1,ymm2,ymm3
+64	predicate-08	0080	vcmppd ymm1, ymm2, ymm3, 0x10	C5EDC2CB10	C5EDC2CB10	vcmpeq_ospd  ymm1,ymm2,ymm3
+16	predicate-08	0090	vcmppd ymm1, ymm2, ymm3, 0x11	C5EDC2CB11	C5	#UD(mod)
+32	predicate-08	0090	vcmppd ymm1, ymm2, ymm3, 0x11	C5EDC2CB11	C5EDC2CB11	vcmplt_oqpd  ymm1,ymm2,ymm3
+64	predicate-08	0090	vcmppd ymm1, ymm2, ymm3, 0x11	C5EDC2CB11	C5EDC2CB11	vcmplt_oqpd  ymm1,ymm2,ymm3
+16	predicate-08	00A0	vcmppd ymm1, ymm2, ymm3, 0x12	C5EDC2CB12	C5	#UD(mod)
+32	predicate-08	00A0	vcmppd ymm1, ymm2, ymm3, 0x12	C5EDC2CB12	C5EDC2CB12	vcmple_oqpd  ymm1,ymm2,ymm3
+64	predicate-08	00A0	vcmppd ymm1, ymm2, ymm3, 0x12	C5EDC2CB12	C5EDC2CB12	vcmple_oqpd  ymm1,ymm2,ymm3
+16	predicate-08	00B0	vcmppd ymm1, ymm2, ymm3, 0x13	C5EDC2CB13	C5	#UD(mod)
+32	predicate-08	00B0	vcmppd ymm1, ymm2, ymm3, 0x13	C5EDC2CB13	C5EDC2CB13	vcmpunord_spd ymm1,ymm2,ymm3
+64	predicate-08	00B0	vcmppd ymm1, ymm2, ymm3, 0x13	C5EDC2CB13	C5EDC2CB13	vcmpunord_spd ymm1,ymm2,ymm3
+16	predicate-08	00C0	vcmppd ymm1, ymm2, ymm3, 0x14	C5EDC2CB14	C5	#UD(mod)
+32	predicate-08	00C0	vcmppd ymm1, ymm2, ymm3, 0x14	C5EDC2CB14	C5EDC2CB14	vcmpneq_uspd ymm1,ymm2,ymm3
+64	predicate-08	00C0	vcmppd ymm1, ymm2, ymm3, 0x14	C5EDC2CB14	C5EDC2CB14	vcmpneq_uspd ymm1,ymm2,ymm3
+16	predicate-08	00D0	vcmppd ymm1, ymm2, ymm3, 0x15	C5EDC2CB15	C5	#UD(mod)
+32	predicate-08	00D0	vcmppd ymm1, ymm2, ymm3, 0x15	C5EDC2CB15	C5EDC2CB15	vcmpnlt_uqpd ymm1,ymm2,ymm3
+64	predicate-08	00D0	vcmppd ymm1, ymm2, ymm3, 0x15	C5EDC2CB15	C5EDC2CB15	vcmpnlt_uqpd ymm1,ymm2,ymm3
+16	predicate-08	00E0	vcmppd ymm1, ymm2, ymm3, 0x16	C5EDC2CB16	C5	#UD(mod)
+32	predicate-08	00E0	vcmppd ymm1, ymm2, ymm3, 0x16	C5EDC2CB16	C5EDC2CB16	vcmpnle_uqpd ymm1,ymm2,ymm3
+64	predicate-08	00E0	vcmppd ymm1, ymm2, ymm3, 0x16	C5EDC2CB16	C5EDC2CB16	vcmpnle_uqpd ymm1,ymm2,ymm3
+16	predicate-08	00F0	vcmppd ymm1, ymm2, ymm3, 0x17	C5EDC2CB17	C5	#UD(mod)
+32	predicate-08	00F0	vcmppd ymm1, ymm2, ymm3, 0x17	C5EDC2CB17	C5EDC2CB17	vcmpord_spd  ymm1,ymm2,ymm3
+64	predicate-08	00F0	vcmppd ymm1, ymm2, ymm3, 0x17	C5EDC2CB17	C5EDC2CB17	vcmpord_spd  ymm1,ymm2,ymm3
+16	predicate-09	0000	vcmppd ymm1, ymm2, ymm3, 0x18	C5EDC2CB18	C5	#UD(mod)
+32	predicate-09	0000	vcmppd ymm1, ymm2, ymm3, 0x18	C5EDC2CB18	C5EDC2CB18	vcmpeq_uspd  ymm1,ymm2,ymm3
+64	predicate-09	0000	vcmppd ymm1, ymm2, ymm3, 0x18	C5EDC2CB18	C5EDC2CB18	vcmpeq_uspd  ymm1,ymm2,ymm3
+16	predicate-09	0010	vcmppd ymm1, ymm2, ymm3, 0x19	C5EDC2CB19	C5	#UD(mod)
+32	predicate-09	0010	vcmppd ymm1, ymm2, ymm3, 0x19	C5EDC2CB19	C5EDC2CB19	vcmpnge_uqpd ymm1,ymm2,ymm3
+64	predicate-09	0010	vcmppd ymm1, ymm2, ymm3, 0x19	C5EDC2CB19	C5EDC2CB19	vcmpnge_uqpd ymm1,ymm2,ymm3
+16	predicate-09	0020	vcmppd ymm1, ymm2, ymm3, 0x1a	C5EDC2CB1A	C5	#UD(mod)
+32	predicate-09	0020	vcmppd ymm1, ymm2, ymm3, 0x1a	C5EDC2CB1A	C5EDC2CB1A	vcmpngt_uqpd ymm1,ymm2,ymm3
+64	predicate-09	0020	vcmppd ymm1, ymm2, ymm3, 0x1a	C5EDC2CB1A	C5EDC2CB1A	vcmpngt_uqpd ymm1,ymm2,ymm3
+16	predicate-09	0030	vcmppd ymm1, ymm2, ymm3, 0x1b	C5EDC2CB1B	C5	#UD(mod)
+32	predicate-09	0030	vcmppd ymm1, ymm2, ymm3, 0x1b	C5EDC2CB1B	C5EDC2CB1B	vcmpfalse_ospd ymm1,ymm2,ymm3
+64	predicate-09	0030	vcmppd ymm1, ymm2, ymm3, 0x1b	C5EDC2CB1B	C5EDC2CB1B	vcmpfalse_ospd ymm1,ymm2,ymm3
+16	predicate-09	0040	vcmppd ymm1, ymm2, ymm3, 0x1c	C5EDC2CB1C	C5	#UD(mod)
+32	predicate-09	0040	vcmppd ymm1, ymm2, ymm3, 0x1c	C5EDC2CB1C	C5EDC2CB1C	vcmpneq_ospd ymm1,ymm2,ymm3
+64	predicate-09	0040	vcmppd ymm1, ymm2, ymm3, 0x1c	C5EDC2CB1C	C5EDC2CB1C	vcmpneq_ospd ymm1,ymm2,ymm3
+16	predicate-09	0050	vcmppd ymm1, ymm2, ymm3, 0x1d	C5EDC2CB1D	C5	#UD(mod)
+32	predicate-09	0050	vcmppd ymm1, ymm2, ymm3, 0x1d	C5EDC2CB1D	C5EDC2CB1D	vcmpge_oqpd  ymm1,ymm2,ymm3
+64	predicate-09	0050	vcmppd ymm1, ymm2, ymm3, 0x1d	C5EDC2CB1D	C5EDC2CB1D	vcmpge_oqpd  ymm1,ymm2,ymm3
+16	predicate-09	0060	vcmppd ymm1, ymm2, ymm3, 0x1e	C5EDC2CB1E	C5	#UD(mod)
+32	predicate-09	0060	vcmppd ymm1, ymm2, ymm3, 0x1e	C5EDC2CB1E	C5EDC2CB1E	vcmpgt_oqpd  ymm1,ymm2,ymm3
+64	predicate-09	0060	vcmppd ymm1, ymm2, ymm3, 0x1e	C5EDC2CB1E	C5EDC2CB1E	vcmpgt_oqpd  ymm1,ymm2,ymm3
+16	predicate-09	0070	vcmppd ymm1, ymm2, ymm3, 0x1f	C5EDC2CB1F	C5	#UD(mod)
+32	predicate-09	0070	vcmppd ymm1, ymm2, ymm3, 0x1f	C5EDC2CB1F	C5EDC2CB1F	vcmptrue_uspd ymm1,ymm2,ymm3
+64	predicate-09	0070	vcmppd ymm1, ymm2, ymm3, 0x1f	C5EDC2CB1F	C5EDC2CB1F	vcmptrue_uspd ymm1,ymm2,ymm3
+16	predicate-09	0080	vcmppd ymm1, ymm2, ymm3, 0x20	C5EDC2CB20	C5	#UD(mod)
+32	predicate-09	0080	vcmppd ymm1, ymm2, ymm3, 0x20	C5EDC2CB20	C5EDC2CB20	vcmpeqpd     ymm1,ymm2,ymm3
+64	predicate-09	0080	vcmppd ymm1, ymm2, ymm3, 0x20	C5EDC2CB20	C5EDC2CB20	vcmpeqpd     ymm1,ymm2,ymm3
+16	predicate-09	0090	vcmppd ymm1, ymm2, ymm3, 0x21	C5EDC2CB21	C5	#UD(mod)
+32	predicate-09	0090	vcmppd ymm1, ymm2, ymm3, 0x21	C5EDC2CB21	C5EDC2CB21	vcmpltpd     ymm1,ymm2,ymm3
+64	predicate-09	0090	vcmppd ymm1, ymm2, ymm3, 0x21	C5EDC2CB21	C5EDC2CB21	vcmpltpd     ymm1,ymm2,ymm3
+16	predicate-09	00A0	vcmppd ymm1, ymm2, ymm3, 0x3f	C5EDC2CB3F	C5	#UD(mod)
+32	predicate-09	00A0	vcmppd ymm1, ymm2, ymm3, 0x3f	C5EDC2CB3F	C5EDC2CB3F	vcmptrue_uspd ymm1,ymm2,ymm3
+64	predicate-09	00A0	vcmppd ymm1, ymm2, ymm3, 0x3f	C5EDC2CB3F	C5EDC2CB3F	vcmptrue_uspd ymm1,ymm2,ymm3
+16	predicate-09	00B0	vcmppd ymm1, ymm2, ymm3, 0x40	C5EDC2CB40	C5	#UD(mod)
+32	predicate-09	00B0	vcmppd ymm1, ymm2, ymm3, 0x40	C5EDC2CB40	C5EDC2CB40	vcmpeqpd     ymm1,ymm2,ymm3
+64	predicate-09	00B0	vcmppd ymm1, ymm2, ymm3, 0x40	C5EDC2CB40	C5EDC2CB40	vcmpeqpd     ymm1,ymm2,ymm3
+16	predicate-09	00C0	vcmppd ymm1, ymm2, ymm3, 0x7f	C5EDC2CB7F	C5	#UD(mod)
+32	predicate-09	00C0	vcmppd ymm1, ymm2, ymm3, 0x7f	C5EDC2CB7F	C5EDC2CB7F	vcmptrue_uspd ymm1,ymm2,ymm3
+64	predicate-09	00C0	vcmppd ymm1, ymm2, ymm3, 0x7f	C5EDC2CB7F	C5EDC2CB7F	vcmptrue_uspd ymm1,ymm2,ymm3
+16	predicate-09	00D0	vcmppd ymm1, ymm2, ymm3, 0x80	C5EDC2CB80	C5	#UD(mod)
+32	predicate-09	00D0	vcmppd ymm1, ymm2, ymm3, 0x80	C5EDC2CB80	C5EDC2CB80	vcmpeqpd     ymm1,ymm2,ymm3
+64	predicate-09	00D0	vcmppd ymm1, ymm2, ymm3, 0x80	C5EDC2CB80	C5EDC2CB80	vcmpeqpd     ymm1,ymm2,ymm3
+16	predicate-09	00E0	vcmppd ymm1, ymm2, ymm3, 0xa5	C5EDC2CBA5	C5	#UD(mod)
+32	predicate-09	00E0	vcmppd ymm1, ymm2, ymm3, 0xa5	C5EDC2CBA5	C5EDC2CBA5	vcmpnltpd    ymm1,ymm2,ymm3
+64	predicate-09	00E0	vcmppd ymm1, ymm2, ymm3, 0xa5	C5EDC2CBA5	C5EDC2CBA5	vcmpnltpd    ymm1,ymm2,ymm3
+16	predicate-09	00F0	vcmppd ymm1, ymm2, ymm3, 0xff	C5EDC2CBFF	C5	#UD(mod)
+32	predicate-09	00F0	vcmppd ymm1, ymm2, ymm3, 0xff	C5EDC2CBFF	C5EDC2CBFF	vcmptrue_uspd ymm1,ymm2,ymm3
+64	predicate-09	00F0	vcmppd ymm1, ymm2, ymm3, 0xff	C5EDC2CBFF	C5EDC2CBFF	vcmptrue_uspd ymm1,ymm2,ymm3
+16	predicate-10	0000	vcmpss xmm1, xmm2, xmm3, 0x00	C5EAC2CB00	C5	#UD(mod)
+32	predicate-10	0000	vcmpss xmm1, xmm2, xmm3, 0x00	C5EAC2CB00	C5EAC2CB00	vcmpeqss     xmm1,xmm2,xmm3
+64	predicate-10	0000	vcmpss xmm1, xmm2, xmm3, 0x00	C5EAC2CB00	C5EAC2CB00	vcmpeqss     xmm1,xmm2,xmm3
+16	predicate-10	0010	vcmpss xmm1, xmm2, xmm3, 0x01	C5EAC2CB01	C5	#UD(mod)
+32	predicate-10	0010	vcmpss xmm1, xmm2, xmm3, 0x01	C5EAC2CB01	C5EAC2CB01	vcmpltss     xmm1,xmm2,xmm3
+64	predicate-10	0010	vcmpss xmm1, xmm2, xmm3, 0x01	C5EAC2CB01	C5EAC2CB01	vcmpltss     xmm1,xmm2,xmm3
+16	predicate-10	0020	vcmpss xmm1, xmm2, xmm3, 0x02	C5EAC2CB02	C5	#UD(mod)
+32	predicate-10	0020	vcmpss xmm1, xmm2, xmm3, 0x02	C5EAC2CB02	C5EAC2CB02	vcmpless     xmm1,xmm2,xmm3
+64	predicate-10	0020	vcmpss xmm1, xmm2, xmm3, 0x02	C5EAC2CB02	C5EAC2CB02	vcmpless     xmm1,xmm2,xmm3
+16	predicate-10	0030	vcmpss xmm1, xmm2, xmm3, 0x03	C5EAC2CB03	C5	#UD(mod)
+32	predicate-10	0030	vcmpss xmm1, xmm2, xmm3, 0x03	C5EAC2CB03	C5EAC2CB03	vcmpunordss  xmm1,xmm2,xmm3
+64	predicate-10	0030	vcmpss xmm1, xmm2, xmm3, 0x03	C5EAC2CB03	C5EAC2CB03	vcmpunordss  xmm1,xmm2,xmm3
+16	predicate-10	0040	vcmpss xmm1, xmm2, xmm3, 0x04	C5EAC2CB04	C5	#UD(mod)
+32	predicate-10	0040	vcmpss xmm1, xmm2, xmm3, 0x04	C5EAC2CB04	C5EAC2CB04	vcmpneqss    xmm1,xmm2,xmm3
+64	predicate-10	0040	vcmpss xmm1, xmm2, xmm3, 0x04	C5EAC2CB04	C5EAC2CB04	vcmpneqss    xmm1,xmm2,xmm3
+16	predicate-10	0050	vcmpss xmm1, xmm2, xmm3, 0x05	C5EAC2CB05	C5	#UD(mod)
+32	predicate-10	0050	vcmpss xmm1, xmm2, xmm3, 0x05	C5EAC2CB05	C5EAC2CB05	vcmpnltss    xmm1,xmm2,xmm3
+64	predicate-10	0050	vcmpss xmm1, xmm2, xmm3, 0x05	C5EAC2CB05	C5EAC2CB05	vcmpnltss    xmm1,xmm2,xmm3
+16	predicate-10	0060	vcmpss xmm1, xmm2, xmm3, 0x06	C5EAC2CB06	C5	#UD(mod)
+32	predicate-10	0060	vcmpss xmm1, xmm2, xmm3, 0x06	C5EAC2CB06	C5EAC2CB06	vcmpnless    xmm1,xmm2,xmm3
+64	predicate-10	0060	vcmpss xmm1, xmm2, xmm3, 0x06	C5EAC2CB06	C5EAC2CB06	vcmpnless    xmm1,xmm2,xmm3
+16	predicate-10	0070	vcmpss xmm1, xmm2, xmm3, 0x07	C5EAC2CB07	C5	#UD(mod)
+32	predicate-10	0070	vcmpss xmm1, xmm2, xmm3, 0x07	C5EAC2CB07	C5EAC2CB07	vcmpordss    xmm1,xmm2,xmm3
+64	predicate-10	0070	vcmpss xmm1, xmm2, xmm3, 0x07	C5EAC2CB07	C5EAC2CB07	vcmpordss    xmm1,xmm2,xmm3
+16	predicate-10	0080	vcmpss xmm1, xmm2, xmm3, 0x08	C5EAC2CB08	C5	#UD(mod)
+32	predicate-10	0080	vcmpss xmm1, xmm2, xmm3, 0x08	C5EAC2CB08	C5EAC2CB08	vcmpeq_uqss  xmm1,xmm2,xmm3
+64	predicate-10	0080	vcmpss xmm1, xmm2, xmm3, 0x08	C5EAC2CB08	C5EAC2CB08	vcmpeq_uqss  xmm1,xmm2,xmm3
+16	predicate-10	0090	vcmpss xmm1, xmm2, xmm3, 0x09	C5EAC2CB09	C5	#UD(mod)
+32	predicate-10	0090	vcmpss xmm1, xmm2, xmm3, 0x09	C5EAC2CB09	C5EAC2CB09	vcmpngess    xmm1,xmm2,xmm3
+64	predicate-10	0090	vcmpss xmm1, xmm2, xmm3, 0x09	C5EAC2CB09	C5EAC2CB09	vcmpngess    xmm1,xmm2,xmm3
+16	predicate-10	00A0	vcmpss xmm1, xmm2, xmm3, 0x0a	C5EAC2CB0A	C5	#UD(mod)
+32	predicate-10	00A0	vcmpss xmm1, xmm2, xmm3, 0x0a	C5EAC2CB0A	C5EAC2CB0A	vcmpngtss    xmm1,xmm2,xmm3
+64	predicate-10	00A0	vcmpss xmm1, xmm2, xmm3, 0x0a	C5EAC2CB0A	C5EAC2CB0A	vcmpngtss    xmm1,xmm2,xmm3
+16	predicate-10	00B0	vcmpss xmm1, xmm2, xmm3, 0x0b	C5EAC2CB0B	C5	#UD(mod)
+32	predicate-10	00B0	vcmpss xmm1, xmm2, xmm3, 0x0b	C5EAC2CB0B	C5EAC2CB0B	vcmpfalsess  xmm1,xmm2,xmm3
+64	predicate-10	00B0	vcmpss xmm1, xmm2, xmm3, 0x0b	C5EAC2CB0B	C5EAC2CB0B	vcmpfalsess  xmm1,xmm2,xmm3
+16	predicate-10	00C0	vcmpss xmm1, xmm2, xmm3, 0x0c	C5EAC2CB0C	C5	#UD(mod)
+32	predicate-10	00C0	vcmpss xmm1, xmm2, xmm3, 0x0c	C5EAC2CB0C	C5EAC2CB0C	vcmpneq_oqss xmm1,xmm2,xmm3
+64	predicate-10	00C0	vcmpss xmm1, xmm2, xmm3, 0x0c	C5EAC2CB0C	C5EAC2CB0C	vcmpneq_oqss xmm1,xmm2,xmm3
+16	predicate-10	00D0	vcmpss xmm1, xmm2, xmm3, 0x0d	C5EAC2CB0D	C5	#UD(mod)
+32	predicate-10	00D0	vcmpss xmm1, xmm2, xmm3, 0x0d	C5EAC2CB0D	C5EAC2CB0D	vcmpgess     xmm1,xmm2,xmm3
+64	predicate-10	00D0	vcmpss xmm1, xmm2, xmm3, 0x0d	C5EAC2CB0D	C5EAC2CB0D	vcmpgess     xmm1,xmm2,xmm3
+16	predicate-10	00E0	vcmpss xmm1, xmm2, xmm3, 0x0e	C5EAC2CB0E	C5	#UD(mod)
+32	predicate-10	00E0	vcmpss xmm1, xmm2, xmm3, 0x0e	C5EAC2CB0E	C5EAC2CB0E	vcmpgtss     xmm1,xmm2,xmm3
+64	predicate-10	00E0	vcmpss xmm1, xmm2, xmm3, 0x0e	C5EAC2CB0E	C5EAC2CB0E	vcmpgtss     xmm1,xmm2,xmm3
+16	predicate-10	00F0	vcmpss xmm1, xmm2, xmm3, 0x0f	C5EAC2CB0F	C5	#UD(mod)
+32	predicate-10	00F0	vcmpss xmm1, xmm2, xmm3, 0x0f	C5EAC2CB0F	C5EAC2CB0F	vcmptruess   xmm1,xmm2,xmm3
+64	predicate-10	00F0	vcmpss xmm1, xmm2, xmm3, 0x0f	C5EAC2CB0F	C5EAC2CB0F	vcmptruess   xmm1,xmm2,xmm3
+16	predicate-11	0000	vcmpss xmm1, xmm2, xmm3, 0x10	C5EAC2CB10	C5	#UD(mod)
+32	predicate-11	0000	vcmpss xmm1, xmm2, xmm3, 0x10	C5EAC2CB10	C5EAC2CB10	vcmpeq_osss  xmm1,xmm2,xmm3
+64	predicate-11	0000	vcmpss xmm1, xmm2, xmm3, 0x10	C5EAC2CB10	C5EAC2CB10	vcmpeq_osss  xmm1,xmm2,xmm3
+16	predicate-11	0010	vcmpss xmm1, xmm2, xmm3, 0x11	C5EAC2CB11	C5	#UD(mod)
+32	predicate-11	0010	vcmpss xmm1, xmm2, xmm3, 0x11	C5EAC2CB11	C5EAC2CB11	vcmplt_oqss  xmm1,xmm2,xmm3
+64	predicate-11	0010	vcmpss xmm1, xmm2, xmm3, 0x11	C5EAC2CB11	C5EAC2CB11	vcmplt_oqss  xmm1,xmm2,xmm3
+16	predicate-11	0020	vcmpss xmm1, xmm2, xmm3, 0x12	C5EAC2CB12	C5	#UD(mod)
+32	predicate-11	0020	vcmpss xmm1, xmm2, xmm3, 0x12	C5EAC2CB12	C5EAC2CB12	vcmple_oqss  xmm1,xmm2,xmm3
+64	predicate-11	0020	vcmpss xmm1, xmm2, xmm3, 0x12	C5EAC2CB12	C5EAC2CB12	vcmple_oqss  xmm1,xmm2,xmm3
+16	predicate-11	0030	vcmpss xmm1, xmm2, xmm3, 0x13	C5EAC2CB13	C5	#UD(mod)
+32	predicate-11	0030	vcmpss xmm1, xmm2, xmm3, 0x13	C5EAC2CB13	C5EAC2CB13	vcmpunord_sss xmm1,xmm2,xmm3
+64	predicate-11	0030	vcmpss xmm1, xmm2, xmm3, 0x13	C5EAC2CB13	C5EAC2CB13	vcmpunord_sss xmm1,xmm2,xmm3
+16	predicate-11	0040	vcmpss xmm1, xmm2, xmm3, 0x14	C5EAC2CB14	C5	#UD(mod)
+32	predicate-11	0040	vcmpss xmm1, xmm2, xmm3, 0x14	C5EAC2CB14	C5EAC2CB14	vcmpneq_usss xmm1,xmm2,xmm3
+64	predicate-11	0040	vcmpss xmm1, xmm2, xmm3, 0x14	C5EAC2CB14	C5EAC2CB14	vcmpneq_usss xmm1,xmm2,xmm3
+16	predicate-11	0050	vcmpss xmm1, xmm2, xmm3, 0x15	C5EAC2CB15	C5	#UD(mod)
+32	predicate-11	0050	vcmpss xmm1, xmm2, xmm3, 0x15	C5EAC2CB15	C5EAC2CB15	vcmpnlt_uqss xmm1,xmm2,xmm3
+64	predicate-11	0050	vcmpss xmm1, xmm2, xmm3, 0x15	C5EAC2CB15	C5EAC2CB15	vcmpnlt_uqss xmm1,xmm2,xmm3
+16	predicate-11	0060	vcmpss xmm1, xmm2, xmm3, 0x16	C5EAC2CB16	C5	#UD(mod)
+32	predicate-11	0060	vcmpss xmm1, xmm2, xmm3, 0x16	C5EAC2CB16	C5EAC2CB16	vcmpnle_uqss xmm1,xmm2,xmm3
+64	predicate-11	0060	vcmpss xmm1, xmm2, xmm3, 0x16	C5EAC2CB16	C5EAC2CB16	vcmpnle_uqss xmm1,xmm2,xmm3
+16	predicate-11	0070	vcmpss xmm1, xmm2, xmm3, 0x17	C5EAC2CB17	C5	#UD(mod)
+32	predicate-11	0070	vcmpss xmm1, xmm2, xmm3, 0x17	C5EAC2CB17	C5EAC2CB17	vcmpord_sss  xmm1,xmm2,xmm3
+64	predicate-11	0070	vcmpss xmm1, xmm2, xmm3, 0x17	C5EAC2CB17	C5EAC2CB17	vcmpord_sss  xmm1,xmm2,xmm3
+16	predicate-11	0080	vcmpss xmm1, xmm2, xmm3, 0x18	C5EAC2CB18	C5	#UD(mod)
+32	predicate-11	0080	vcmpss xmm1, xmm2, xmm3, 0x18	C5EAC2CB18	C5EAC2CB18	vcmpeq_usss  xmm1,xmm2,xmm3
+64	predicate-11	0080	vcmpss xmm1, xmm2, xmm3, 0x18	C5EAC2CB18	C5EAC2CB18	vcmpeq_usss  xmm1,xmm2,xmm3
+16	predicate-11	0090	vcmpss xmm1, xmm2, xmm3, 0x19	C5EAC2CB19	C5	#UD(mod)
+32	predicate-11	0090	vcmpss xmm1, xmm2, xmm3, 0x19	C5EAC2CB19	C5EAC2CB19	vcmpnge_uqss xmm1,xmm2,xmm3
+64	predicate-11	0090	vcmpss xmm1, xmm2, xmm3, 0x19	C5EAC2CB19	C5EAC2CB19	vcmpnge_uqss xmm1,xmm2,xmm3
+16	predicate-11	00A0	vcmpss xmm1, xmm2, xmm3, 0x1a	C5EAC2CB1A	C5	#UD(mod)
+32	predicate-11	00A0	vcmpss xmm1, xmm2, xmm3, 0x1a	C5EAC2CB1A	C5EAC2CB1A	vcmpngt_uqss xmm1,xmm2,xmm3
+64	predicate-11	00A0	vcmpss xmm1, xmm2, xmm3, 0x1a	C5EAC2CB1A	C5EAC2CB1A	vcmpngt_uqss xmm1,xmm2,xmm3
+16	predicate-11	00B0	vcmpss xmm1, xmm2, xmm3, 0x1b	C5EAC2CB1B	C5	#UD(mod)
+32	predicate-11	00B0	vcmpss xmm1, xmm2, xmm3, 0x1b	C5EAC2CB1B	C5EAC2CB1B	vcmpfalse_osss xmm1,xmm2,xmm3
+64	predicate-11	00B0	vcmpss xmm1, xmm2, xmm3, 0x1b	C5EAC2CB1B	C5EAC2CB1B	vcmpfalse_osss xmm1,xmm2,xmm3
+16	predicate-11	00C0	vcmpss xmm1, xmm2, xmm3, 0x1c	C5EAC2CB1C	C5	#UD(mod)
+32	predicate-11	00C0	vcmpss xmm1, xmm2, xmm3, 0x1c	C5EAC2CB1C	C5EAC2CB1C	vcmpneq_osss xmm1,xmm2,xmm3
+64	predicate-11	00C0	vcmpss xmm1, xmm2, xmm3, 0x1c	C5EAC2CB1C	C5EAC2CB1C	vcmpneq_osss xmm1,xmm2,xmm3
+16	predicate-11	00D0	vcmpss xmm1, xmm2, xmm3, 0x1d	C5EAC2CB1D	C5	#UD(mod)
+32	predicate-11	00D0	vcmpss xmm1, xmm2, xmm3, 0x1d	C5EAC2CB1D	C5EAC2CB1D	vcmpge_oqss  xmm1,xmm2,xmm3
+64	predicate-11	00D0	vcmpss xmm1, xmm2, xmm3, 0x1d	C5EAC2CB1D	C5EAC2CB1D	vcmpge_oqss  xmm1,xmm2,xmm3
+16	predicate-11	00E0	vcmpss xmm1, xmm2, xmm3, 0x1e	C5EAC2CB1E	C5	#UD(mod)
+32	predicate-11	00E0	vcmpss xmm1, xmm2, xmm3, 0x1e	C5EAC2CB1E	C5EAC2CB1E	vcmpgt_oqss  xmm1,xmm2,xmm3
+64	predicate-11	00E0	vcmpss xmm1, xmm2, xmm3, 0x1e	C5EAC2CB1E	C5EAC2CB1E	vcmpgt_oqss  xmm1,xmm2,xmm3
+16	predicate-11	00F0	vcmpss xmm1, xmm2, xmm3, 0x1f	C5EAC2CB1F	C5	#UD(mod)
+32	predicate-11	00F0	vcmpss xmm1, xmm2, xmm3, 0x1f	C5EAC2CB1F	C5EAC2CB1F	vcmptrue_usss xmm1,xmm2,xmm3
+64	predicate-11	00F0	vcmpss xmm1, xmm2, xmm3, 0x1f	C5EAC2CB1F	C5EAC2CB1F	vcmptrue_usss xmm1,xmm2,xmm3
+16	predicate-12	0000	vcmpss xmm1, xmm2, xmm3, 0x20	C5EAC2CB20	C5	#UD(mod)
+32	predicate-12	0000	vcmpss xmm1, xmm2, xmm3, 0x20	C5EAC2CB20	C5EAC2CB20	vcmpeqss     xmm1,xmm2,xmm3
+64	predicate-12	0000	vcmpss xmm1, xmm2, xmm3, 0x20	C5EAC2CB20	C5EAC2CB20	vcmpeqss     xmm1,xmm2,xmm3
+16	predicate-12	0010	vcmpss xmm1, xmm2, xmm3, 0x21	C5EAC2CB21	C5	#UD(mod)
+32	predicate-12	0010	vcmpss xmm1, xmm2, xmm3, 0x21	C5EAC2CB21	C5EAC2CB21	vcmpltss     xmm1,xmm2,xmm3
+64	predicate-12	0010	vcmpss xmm1, xmm2, xmm3, 0x21	C5EAC2CB21	C5EAC2CB21	vcmpltss     xmm1,xmm2,xmm3
+16	predicate-12	0020	vcmpss xmm1, xmm2, xmm3, 0x3f	C5EAC2CB3F	C5	#UD(mod)
+32	predicate-12	0020	vcmpss xmm1, xmm2, xmm3, 0x3f	C5EAC2CB3F	C5EAC2CB3F	vcmptrue_usss xmm1,xmm2,xmm3
+64	predicate-12	0020	vcmpss xmm1, xmm2, xmm3, 0x3f	C5EAC2CB3F	C5EAC2CB3F	vcmptrue_usss xmm1,xmm2,xmm3
+16	predicate-12	0030	vcmpss xmm1, xmm2, xmm3, 0x40	C5EAC2CB40	C5	#UD(mod)
+32	predicate-12	0030	vcmpss xmm1, xmm2, xmm3, 0x40	C5EAC2CB40	C5EAC2CB40	vcmpeqss     xmm1,xmm2,xmm3
+64	predicate-12	0030	vcmpss xmm1, xmm2, xmm3, 0x40	C5EAC2CB40	C5EAC2CB40	vcmpeqss     xmm1,xmm2,xmm3
+16	predicate-12	0040	vcmpss xmm1, xmm2, xmm3, 0x7f	C5EAC2CB7F	C5	#UD(mod)
+32	predicate-12	0040	vcmpss xmm1, xmm2, xmm3, 0x7f	C5EAC2CB7F	C5EAC2CB7F	vcmptrue_usss xmm1,xmm2,xmm3
+64	predicate-12	0040	vcmpss xmm1, xmm2, xmm3, 0x7f	C5EAC2CB7F	C5EAC2CB7F	vcmptrue_usss xmm1,xmm2,xmm3
+16	predicate-12	0050	vcmpss xmm1, xmm2, xmm3, 0x80	C5EAC2CB80	C5	#UD(mod)
+32	predicate-12	0050	vcmpss xmm1, xmm2, xmm3, 0x80	C5EAC2CB80	C5EAC2CB80	vcmpeqss     xmm1,xmm2,xmm3
+64	predicate-12	0050	vcmpss xmm1, xmm2, xmm3, 0x80	C5EAC2CB80	C5EAC2CB80	vcmpeqss     xmm1,xmm2,xmm3
+16	predicate-12	0060	vcmpss xmm1, xmm2, xmm3, 0xa5	C5EAC2CBA5	C5	#UD(mod)
+32	predicate-12	0060	vcmpss xmm1, xmm2, xmm3, 0xa5	C5EAC2CBA5	C5EAC2CBA5	vcmpnltss    xmm1,xmm2,xmm3
+64	predicate-12	0060	vcmpss xmm1, xmm2, xmm3, 0xa5	C5EAC2CBA5	C5EAC2CBA5	vcmpnltss    xmm1,xmm2,xmm3
+16	predicate-12	0070	vcmpss xmm1, xmm2, xmm3, 0xff	C5EAC2CBFF	C5	#UD(mod)
+32	predicate-12	0070	vcmpss xmm1, xmm2, xmm3, 0xff	C5EAC2CBFF	C5EAC2CBFF	vcmptrue_usss xmm1,xmm2,xmm3
+64	predicate-12	0070	vcmpss xmm1, xmm2, xmm3, 0xff	C5EAC2CBFF	C5EAC2CBFF	vcmptrue_usss xmm1,xmm2,xmm3
+16	predicate-12	0080	vcmpsd xmm1, xmm2, xmm3, 0x00	C5EBC2CB00	C5	#UD(mod)
+32	predicate-12	0080	vcmpsd xmm1, xmm2, xmm3, 0x00	C5EBC2CB00	C5EBC2CB00	vcmpeqsd     xmm1,xmm2,xmm3
+64	predicate-12	0080	vcmpsd xmm1, xmm2, xmm3, 0x00	C5EBC2CB00	C5EBC2CB00	vcmpeqsd     xmm1,xmm2,xmm3
+16	predicate-12	0090	vcmpsd xmm1, xmm2, xmm3, 0x01	C5EBC2CB01	C5	#UD(mod)
+32	predicate-12	0090	vcmpsd xmm1, xmm2, xmm3, 0x01	C5EBC2CB01	C5EBC2CB01	vcmpltsd     xmm1,xmm2,xmm3
+64	predicate-12	0090	vcmpsd xmm1, xmm2, xmm3, 0x01	C5EBC2CB01	C5EBC2CB01	vcmpltsd     xmm1,xmm2,xmm3
+16	predicate-12	00A0	vcmpsd xmm1, xmm2, xmm3, 0x02	C5EBC2CB02	C5	#UD(mod)
+32	predicate-12	00A0	vcmpsd xmm1, xmm2, xmm3, 0x02	C5EBC2CB02	C5EBC2CB02	vcmplesd     xmm1,xmm2,xmm3
+64	predicate-12	00A0	vcmpsd xmm1, xmm2, xmm3, 0x02	C5EBC2CB02	C5EBC2CB02	vcmplesd     xmm1,xmm2,xmm3
+16	predicate-12	00B0	vcmpsd xmm1, xmm2, xmm3, 0x03	C5EBC2CB03	C5	#UD(mod)
+32	predicate-12	00B0	vcmpsd xmm1, xmm2, xmm3, 0x03	C5EBC2CB03	C5EBC2CB03	vcmpunordsd  xmm1,xmm2,xmm3
+64	predicate-12	00B0	vcmpsd xmm1, xmm2, xmm3, 0x03	C5EBC2CB03	C5EBC2CB03	vcmpunordsd  xmm1,xmm2,xmm3
+16	predicate-12	00C0	vcmpsd xmm1, xmm2, xmm3, 0x04	C5EBC2CB04	C5	#UD(mod)
+32	predicate-12	00C0	vcmpsd xmm1, xmm2, xmm3, 0x04	C5EBC2CB04	C5EBC2CB04	vcmpneqsd    xmm1,xmm2,xmm3
+64	predicate-12	00C0	vcmpsd xmm1, xmm2, xmm3, 0x04	C5EBC2CB04	C5EBC2CB04	vcmpneqsd    xmm1,xmm2,xmm3
+16	predicate-12	00D0	vcmpsd xmm1, xmm2, xmm3, 0x05	C5EBC2CB05	C5	#UD(mod)
+32	predicate-12	00D0	vcmpsd xmm1, xmm2, xmm3, 0x05	C5EBC2CB05	C5EBC2CB05	vcmpnltsd    xmm1,xmm2,xmm3
+64	predicate-12	00D0	vcmpsd xmm1, xmm2, xmm3, 0x05	C5EBC2CB05	C5EBC2CB05	vcmpnltsd    xmm1,xmm2,xmm3
+16	predicate-12	00E0	vcmpsd xmm1, xmm2, xmm3, 0x06	C5EBC2CB06	C5	#UD(mod)
+32	predicate-12	00E0	vcmpsd xmm1, xmm2, xmm3, 0x06	C5EBC2CB06	C5EBC2CB06	vcmpnlesd    xmm1,xmm2,xmm3
+64	predicate-12	00E0	vcmpsd xmm1, xmm2, xmm3, 0x06	C5EBC2CB06	C5EBC2CB06	vcmpnlesd    xmm1,xmm2,xmm3
+16	predicate-12	00F0	vcmpsd xmm1, xmm2, xmm3, 0x07	C5EBC2CB07	C5	#UD(mod)
+32	predicate-12	00F0	vcmpsd xmm1, xmm2, xmm3, 0x07	C5EBC2CB07	C5EBC2CB07	vcmpordsd    xmm1,xmm2,xmm3
+64	predicate-12	00F0	vcmpsd xmm1, xmm2, xmm3, 0x07	C5EBC2CB07	C5EBC2CB07	vcmpordsd    xmm1,xmm2,xmm3
+16	predicate-13	0000	vcmpsd xmm1, xmm2, xmm3, 0x08	C5EBC2CB08	C5	#UD(mod)
+32	predicate-13	0000	vcmpsd xmm1, xmm2, xmm3, 0x08	C5EBC2CB08	C5EBC2CB08	vcmpeq_uqsd  xmm1,xmm2,xmm3
+64	predicate-13	0000	vcmpsd xmm1, xmm2, xmm3, 0x08	C5EBC2CB08	C5EBC2CB08	vcmpeq_uqsd  xmm1,xmm2,xmm3
+16	predicate-13	0010	vcmpsd xmm1, xmm2, xmm3, 0x09	C5EBC2CB09	C5	#UD(mod)
+32	predicate-13	0010	vcmpsd xmm1, xmm2, xmm3, 0x09	C5EBC2CB09	C5EBC2CB09	vcmpngesd    xmm1,xmm2,xmm3
+64	predicate-13	0010	vcmpsd xmm1, xmm2, xmm3, 0x09	C5EBC2CB09	C5EBC2CB09	vcmpngesd    xmm1,xmm2,xmm3
+16	predicate-13	0020	vcmpsd xmm1, xmm2, xmm3, 0x0a	C5EBC2CB0A	C5	#UD(mod)
+32	predicate-13	0020	vcmpsd xmm1, xmm2, xmm3, 0x0a	C5EBC2CB0A	C5EBC2CB0A	vcmpngtsd    xmm1,xmm2,xmm3
+64	predicate-13	0020	vcmpsd xmm1, xmm2, xmm3, 0x0a	C5EBC2CB0A	C5EBC2CB0A	vcmpngtsd    xmm1,xmm2,xmm3
+16	predicate-13	0030	vcmpsd xmm1, xmm2, xmm3, 0x0b	C5EBC2CB0B	C5	#UD(mod)
+32	predicate-13	0030	vcmpsd xmm1, xmm2, xmm3, 0x0b	C5EBC2CB0B	C5EBC2CB0B	vcmpfalsesd  xmm1,xmm2,xmm3
+64	predicate-13	0030	vcmpsd xmm1, xmm2, xmm3, 0x0b	C5EBC2CB0B	C5EBC2CB0B	vcmpfalsesd  xmm1,xmm2,xmm3
+16	predicate-13	0040	vcmpsd xmm1, xmm2, xmm3, 0x0c	C5EBC2CB0C	C5	#UD(mod)
+32	predicate-13	0040	vcmpsd xmm1, xmm2, xmm3, 0x0c	C5EBC2CB0C	C5EBC2CB0C	vcmpneq_oqsd xmm1,xmm2,xmm3
+64	predicate-13	0040	vcmpsd xmm1, xmm2, xmm3, 0x0c	C5EBC2CB0C	C5EBC2CB0C	vcmpneq_oqsd xmm1,xmm2,xmm3
+16	predicate-13	0050	vcmpsd xmm1, xmm2, xmm3, 0x0d	C5EBC2CB0D	C5	#UD(mod)
+32	predicate-13	0050	vcmpsd xmm1, xmm2, xmm3, 0x0d	C5EBC2CB0D	C5EBC2CB0D	vcmpgesd     xmm1,xmm2,xmm3
+64	predicate-13	0050	vcmpsd xmm1, xmm2, xmm3, 0x0d	C5EBC2CB0D	C5EBC2CB0D	vcmpgesd     xmm1,xmm2,xmm3
+16	predicate-13	0060	vcmpsd xmm1, xmm2, xmm3, 0x0e	C5EBC2CB0E	C5	#UD(mod)
+32	predicate-13	0060	vcmpsd xmm1, xmm2, xmm3, 0x0e	C5EBC2CB0E	C5EBC2CB0E	vcmpgtsd     xmm1,xmm2,xmm3
+64	predicate-13	0060	vcmpsd xmm1, xmm2, xmm3, 0x0e	C5EBC2CB0E	C5EBC2CB0E	vcmpgtsd     xmm1,xmm2,xmm3
+16	predicate-13	0070	vcmpsd xmm1, xmm2, xmm3, 0x0f	C5EBC2CB0F	C5	#UD(mod)
+32	predicate-13	0070	vcmpsd xmm1, xmm2, xmm3, 0x0f	C5EBC2CB0F	C5EBC2CB0F	vcmptruesd   xmm1,xmm2,xmm3
+64	predicate-13	0070	vcmpsd xmm1, xmm2, xmm3, 0x0f	C5EBC2CB0F	C5EBC2CB0F	vcmptruesd   xmm1,xmm2,xmm3
+16	predicate-13	0080	vcmpsd xmm1, xmm2, xmm3, 0x10	C5EBC2CB10	C5	#UD(mod)
+32	predicate-13	0080	vcmpsd xmm1, xmm2, xmm3, 0x10	C5EBC2CB10	C5EBC2CB10	vcmpeq_ossd  xmm1,xmm2,xmm3
+64	predicate-13	0080	vcmpsd xmm1, xmm2, xmm3, 0x10	C5EBC2CB10	C5EBC2CB10	vcmpeq_ossd  xmm1,xmm2,xmm3
+16	predicate-13	0090	vcmpsd xmm1, xmm2, xmm3, 0x11	C5EBC2CB11	C5	#UD(mod)
+32	predicate-13	0090	vcmpsd xmm1, xmm2, xmm3, 0x11	C5EBC2CB11	C5EBC2CB11	vcmplt_oqsd  xmm1,xmm2,xmm3
+64	predicate-13	0090	vcmpsd xmm1, xmm2, xmm3, 0x11	C5EBC2CB11	C5EBC2CB11	vcmplt_oqsd  xmm1,xmm2,xmm3
+16	predicate-13	00A0	vcmpsd xmm1, xmm2, xmm3, 0x12	C5EBC2CB12	C5	#UD(mod)
+32	predicate-13	00A0	vcmpsd xmm1, xmm2, xmm3, 0x12	C5EBC2CB12	C5EBC2CB12	vcmple_oqsd  xmm1,xmm2,xmm3
+64	predicate-13	00A0	vcmpsd xmm1, xmm2, xmm3, 0x12	C5EBC2CB12	C5EBC2CB12	vcmple_oqsd  xmm1,xmm2,xmm3
+16	predicate-13	00B0	vcmpsd xmm1, xmm2, xmm3, 0x13	C5EBC2CB13	C5	#UD(mod)
+32	predicate-13	00B0	vcmpsd xmm1, xmm2, xmm3, 0x13	C5EBC2CB13	C5EBC2CB13	vcmpunord_ssd xmm1,xmm2,xmm3
+64	predicate-13	00B0	vcmpsd xmm1, xmm2, xmm3, 0x13	C5EBC2CB13	C5EBC2CB13	vcmpunord_ssd xmm1,xmm2,xmm3
+16	predicate-13	00C0	vcmpsd xmm1, xmm2, xmm3, 0x14	C5EBC2CB14	C5	#UD(mod)
+32	predicate-13	00C0	vcmpsd xmm1, xmm2, xmm3, 0x14	C5EBC2CB14	C5EBC2CB14	vcmpneq_ussd xmm1,xmm2,xmm3
+64	predicate-13	00C0	vcmpsd xmm1, xmm2, xmm3, 0x14	C5EBC2CB14	C5EBC2CB14	vcmpneq_ussd xmm1,xmm2,xmm3
+16	predicate-13	00D0	vcmpsd xmm1, xmm2, xmm3, 0x15	C5EBC2CB15	C5	#UD(mod)
+32	predicate-13	00D0	vcmpsd xmm1, xmm2, xmm3, 0x15	C5EBC2CB15	C5EBC2CB15	vcmpnlt_uqsd xmm1,xmm2,xmm3
+64	predicate-13	00D0	vcmpsd xmm1, xmm2, xmm3, 0x15	C5EBC2CB15	C5EBC2CB15	vcmpnlt_uqsd xmm1,xmm2,xmm3
+16	predicate-13	00E0	vcmpsd xmm1, xmm2, xmm3, 0x16	C5EBC2CB16	C5	#UD(mod)
+32	predicate-13	00E0	vcmpsd xmm1, xmm2, xmm3, 0x16	C5EBC2CB16	C5EBC2CB16	vcmpnle_uqsd xmm1,xmm2,xmm3
+64	predicate-13	00E0	vcmpsd xmm1, xmm2, xmm3, 0x16	C5EBC2CB16	C5EBC2CB16	vcmpnle_uqsd xmm1,xmm2,xmm3
+16	predicate-13	00F0	vcmpsd xmm1, xmm2, xmm3, 0x17	C5EBC2CB17	C5	#UD(mod)
+32	predicate-13	00F0	vcmpsd xmm1, xmm2, xmm3, 0x17	C5EBC2CB17	C5EBC2CB17	vcmpord_ssd  xmm1,xmm2,xmm3
+64	predicate-13	00F0	vcmpsd xmm1, xmm2, xmm3, 0x17	C5EBC2CB17	C5EBC2CB17	vcmpord_ssd  xmm1,xmm2,xmm3
+16	predicate-14	0000	vcmpsd xmm1, xmm2, xmm3, 0x18	C5EBC2CB18	C5	#UD(mod)
+32	predicate-14	0000	vcmpsd xmm1, xmm2, xmm3, 0x18	C5EBC2CB18	C5EBC2CB18	vcmpeq_ussd  xmm1,xmm2,xmm3
+64	predicate-14	0000	vcmpsd xmm1, xmm2, xmm3, 0x18	C5EBC2CB18	C5EBC2CB18	vcmpeq_ussd  xmm1,xmm2,xmm3
+16	predicate-14	0010	vcmpsd xmm1, xmm2, xmm3, 0x19	C5EBC2CB19	C5	#UD(mod)
+32	predicate-14	0010	vcmpsd xmm1, xmm2, xmm3, 0x19	C5EBC2CB19	C5EBC2CB19	vcmpnge_uqsd xmm1,xmm2,xmm3
+64	predicate-14	0010	vcmpsd xmm1, xmm2, xmm3, 0x19	C5EBC2CB19	C5EBC2CB19	vcmpnge_uqsd xmm1,xmm2,xmm3
+16	predicate-14	0020	vcmpsd xmm1, xmm2, xmm3, 0x1a	C5EBC2CB1A	C5	#UD(mod)
+32	predicate-14	0020	vcmpsd xmm1, xmm2, xmm3, 0x1a	C5EBC2CB1A	C5EBC2CB1A	vcmpngt_uqsd xmm1,xmm2,xmm3
+64	predicate-14	0020	vcmpsd xmm1, xmm2, xmm3, 0x1a	C5EBC2CB1A	C5EBC2CB1A	vcmpngt_uqsd xmm1,xmm2,xmm3
+16	predicate-14	0030	vcmpsd xmm1, xmm2, xmm3, 0x1b	C5EBC2CB1B	C5	#UD(mod)
+32	predicate-14	0030	vcmpsd xmm1, xmm2, xmm3, 0x1b	C5EBC2CB1B	C5EBC2CB1B	vcmpfalse_ossd xmm1,xmm2,xmm3
+64	predicate-14	0030	vcmpsd xmm1, xmm2, xmm3, 0x1b	C5EBC2CB1B	C5EBC2CB1B	vcmpfalse_ossd xmm1,xmm2,xmm3
+16	predicate-14	0040	vcmpsd xmm1, xmm2, xmm3, 0x1c	C5EBC2CB1C	C5	#UD(mod)
+32	predicate-14	0040	vcmpsd xmm1, xmm2, xmm3, 0x1c	C5EBC2CB1C	C5EBC2CB1C	vcmpneq_ossd xmm1,xmm2,xmm3
+64	predicate-14	0040	vcmpsd xmm1, xmm2, xmm3, 0x1c	C5EBC2CB1C	C5EBC2CB1C	vcmpneq_ossd xmm1,xmm2,xmm3
+16	predicate-14	0050	vcmpsd xmm1, xmm2, xmm3, 0x1d	C5EBC2CB1D	C5	#UD(mod)
+32	predicate-14	0050	vcmpsd xmm1, xmm2, xmm3, 0x1d	C5EBC2CB1D	C5EBC2CB1D	vcmpge_oqsd  xmm1,xmm2,xmm3
+64	predicate-14	0050	vcmpsd xmm1, xmm2, xmm3, 0x1d	C5EBC2CB1D	C5EBC2CB1D	vcmpge_oqsd  xmm1,xmm2,xmm3
+16	predicate-14	0060	vcmpsd xmm1, xmm2, xmm3, 0x1e	C5EBC2CB1E	C5	#UD(mod)
+32	predicate-14	0060	vcmpsd xmm1, xmm2, xmm3, 0x1e	C5EBC2CB1E	C5EBC2CB1E	vcmpgt_oqsd  xmm1,xmm2,xmm3
+64	predicate-14	0060	vcmpsd xmm1, xmm2, xmm3, 0x1e	C5EBC2CB1E	C5EBC2CB1E	vcmpgt_oqsd  xmm1,xmm2,xmm3
+16	predicate-14	0070	vcmpsd xmm1, xmm2, xmm3, 0x1f	C5EBC2CB1F	C5	#UD(mod)
+32	predicate-14	0070	vcmpsd xmm1, xmm2, xmm3, 0x1f	C5EBC2CB1F	C5EBC2CB1F	vcmptrue_ussd xmm1,xmm2,xmm3
+64	predicate-14	0070	vcmpsd xmm1, xmm2, xmm3, 0x1f	C5EBC2CB1F	C5EBC2CB1F	vcmptrue_ussd xmm1,xmm2,xmm3
+16	predicate-14	0080	vcmpsd xmm1, xmm2, xmm3, 0x20	C5EBC2CB20	C5	#UD(mod)
+32	predicate-14	0080	vcmpsd xmm1, xmm2, xmm3, 0x20	C5EBC2CB20	C5EBC2CB20	vcmpeqsd     xmm1,xmm2,xmm3
+64	predicate-14	0080	vcmpsd xmm1, xmm2, xmm3, 0x20	C5EBC2CB20	C5EBC2CB20	vcmpeqsd     xmm1,xmm2,xmm3
+16	predicate-14	0090	vcmpsd xmm1, xmm2, xmm3, 0x21	C5EBC2CB21	C5	#UD(mod)
+32	predicate-14	0090	vcmpsd xmm1, xmm2, xmm3, 0x21	C5EBC2CB21	C5EBC2CB21	vcmpltsd     xmm1,xmm2,xmm3
+64	predicate-14	0090	vcmpsd xmm1, xmm2, xmm3, 0x21	C5EBC2CB21	C5EBC2CB21	vcmpltsd     xmm1,xmm2,xmm3
+16	predicate-14	00A0	vcmpsd xmm1, xmm2, xmm3, 0x3f	C5EBC2CB3F	C5	#UD(mod)
+32	predicate-14	00A0	vcmpsd xmm1, xmm2, xmm3, 0x3f	C5EBC2CB3F	C5EBC2CB3F	vcmptrue_ussd xmm1,xmm2,xmm3
+64	predicate-14	00A0	vcmpsd xmm1, xmm2, xmm3, 0x3f	C5EBC2CB3F	C5EBC2CB3F	vcmptrue_ussd xmm1,xmm2,xmm3
+16	predicate-14	00B0	vcmpsd xmm1, xmm2, xmm3, 0x40	C5EBC2CB40	C5	#UD(mod)
+32	predicate-14	00B0	vcmpsd xmm1, xmm2, xmm3, 0x40	C5EBC2CB40	C5EBC2CB40	vcmpeqsd     xmm1,xmm2,xmm3
+64	predicate-14	00B0	vcmpsd xmm1, xmm2, xmm3, 0x40	C5EBC2CB40	C5EBC2CB40	vcmpeqsd     xmm1,xmm2,xmm3
+16	predicate-14	00C0	vcmpsd xmm1, xmm2, xmm3, 0x7f	C5EBC2CB7F	C5	#UD(mod)
+32	predicate-14	00C0	vcmpsd xmm1, xmm2, xmm3, 0x7f	C5EBC2CB7F	C5EBC2CB7F	vcmptrue_ussd xmm1,xmm2,xmm3
+64	predicate-14	00C0	vcmpsd xmm1, xmm2, xmm3, 0x7f	C5EBC2CB7F	C5EBC2CB7F	vcmptrue_ussd xmm1,xmm2,xmm3
+16	predicate-14	00D0	vcmpsd xmm1, xmm2, xmm3, 0x80	C5EBC2CB80	C5	#UD(mod)
+32	predicate-14	00D0	vcmpsd xmm1, xmm2, xmm3, 0x80	C5EBC2CB80	C5EBC2CB80	vcmpeqsd     xmm1,xmm2,xmm3
+64	predicate-14	00D0	vcmpsd xmm1, xmm2, xmm3, 0x80	C5EBC2CB80	C5EBC2CB80	vcmpeqsd     xmm1,xmm2,xmm3
+16	predicate-14	00E0	vcmpsd xmm1, xmm2, xmm3, 0xa5	C5EBC2CBA5	C5	#UD(mod)
+32	predicate-14	00E0	vcmpsd xmm1, xmm2, xmm3, 0xa5	C5EBC2CBA5	C5EBC2CBA5	vcmpnltsd    xmm1,xmm2,xmm3
+64	predicate-14	00E0	vcmpsd xmm1, xmm2, xmm3, 0xa5	C5EBC2CBA5	C5EBC2CBA5	vcmpnltsd    xmm1,xmm2,xmm3
+16	predicate-14	00F0	vcmpsd xmm1, xmm2, xmm3, 0xff	C5EBC2CBFF	C5	#UD(mod)
+32	predicate-14	00F0	vcmpsd xmm1, xmm2, xmm3, 0xff	C5EBC2CBFF	C5EBC2CBFF	vcmptrue_ussd xmm1,xmm2,xmm3
+64	predicate-14	00F0	vcmpsd xmm1, xmm2, xmm3, 0xff	C5EBC2CBFF	C5EBC2CBFF	vcmptrue_ussd xmm1,xmm2,xmm3
+16	predicate-15	0000	cmpps xmm1, xmm3, 0x00	0FC2CB00	0FC2CB00	cmpeqps      xmm1,xmm3
+32	predicate-15	0000	cmpps xmm1, xmm3, 0x00	0FC2CB00	0FC2CB00	cmpeqps      xmm1,xmm3
+64	predicate-15	0000	cmpps xmm1, xmm3, 0x00	0FC2CB00	0FC2CB00	cmpeqps      xmm1,xmm3
+16	predicate-15	0010	cmpps xmm1, xmm3, 0x01	0FC2CB01	0FC2CB01	cmpltps      xmm1,xmm3
+32	predicate-15	0010	cmpps xmm1, xmm3, 0x01	0FC2CB01	0FC2CB01	cmpltps      xmm1,xmm3
+64	predicate-15	0010	cmpps xmm1, xmm3, 0x01	0FC2CB01	0FC2CB01	cmpltps      xmm1,xmm3
+16	predicate-15	0020	cmpps xmm1, xmm3, 0x02	0FC2CB02	0FC2CB02	cmpleps      xmm1,xmm3
+32	predicate-15	0020	cmpps xmm1, xmm3, 0x02	0FC2CB02	0FC2CB02	cmpleps      xmm1,xmm3
+64	predicate-15	0020	cmpps xmm1, xmm3, 0x02	0FC2CB02	0FC2CB02	cmpleps      xmm1,xmm3
+16	predicate-15	0030	cmpps xmm1, xmm3, 0x03	0FC2CB03	0FC2CB03	cmpunordps   xmm1,xmm3
+32	predicate-15	0030	cmpps xmm1, xmm3, 0x03	0FC2CB03	0FC2CB03	cmpunordps   xmm1,xmm3
+64	predicate-15	0030	cmpps xmm1, xmm3, 0x03	0FC2CB03	0FC2CB03	cmpunordps   xmm1,xmm3
+16	predicate-15	0040	cmpps xmm1, xmm3, 0x04	0FC2CB04	0FC2CB04	cmpneqps     xmm1,xmm3
+32	predicate-15	0040	cmpps xmm1, xmm3, 0x04	0FC2CB04	0FC2CB04	cmpneqps     xmm1,xmm3
+64	predicate-15	0040	cmpps xmm1, xmm3, 0x04	0FC2CB04	0FC2CB04	cmpneqps     xmm1,xmm3
+16	predicate-15	0050	cmpps xmm1, xmm3, 0x05	0FC2CB05	0FC2CB05	cmpnltps     xmm1,xmm3
+32	predicate-15	0050	cmpps xmm1, xmm3, 0x05	0FC2CB05	0FC2CB05	cmpnltps     xmm1,xmm3
+64	predicate-15	0050	cmpps xmm1, xmm3, 0x05	0FC2CB05	0FC2CB05	cmpnltps     xmm1,xmm3
+16	predicate-15	0060	cmpps xmm1, xmm3, 0x06	0FC2CB06	0FC2CB06	cmpnleps     xmm1,xmm3
+32	predicate-15	0060	cmpps xmm1, xmm3, 0x06	0FC2CB06	0FC2CB06	cmpnleps     xmm1,xmm3
+64	predicate-15	0060	cmpps xmm1, xmm3, 0x06	0FC2CB06	0FC2CB06	cmpnleps     xmm1,xmm3
+16	predicate-15	0070	cmpps xmm1, xmm3, 0x07	0FC2CB07	0FC2CB07	cmpordps     xmm1,xmm3
+32	predicate-15	0070	cmpps xmm1, xmm3, 0x07	0FC2CB07	0FC2CB07	cmpordps     xmm1,xmm3
+64	predicate-15	0070	cmpps xmm1, xmm3, 0x07	0FC2CB07	0FC2CB07	cmpordps     xmm1,xmm3
+16	predicate-15	0080	cmpps xmm1, xmm3, 0x08	0FC2CB08	0FC2CB08	cmpeqps      xmm1,xmm3
+32	predicate-15	0080	cmpps xmm1, xmm3, 0x08	0FC2CB08	0FC2CB08	cmpeqps      xmm1,xmm3
+64	predicate-15	0080	cmpps xmm1, xmm3, 0x08	0FC2CB08	0FC2CB08	cmpeqps      xmm1,xmm3
+16	predicate-15	0090	cmpps xmm1, xmm3, 0x09	0FC2CB09	0FC2CB09	cmpltps      xmm1,xmm3
+32	predicate-15	0090	cmpps xmm1, xmm3, 0x09	0FC2CB09	0FC2CB09	cmpltps      xmm1,xmm3
+64	predicate-15	0090	cmpps xmm1, xmm3, 0x09	0FC2CB09	0FC2CB09	cmpltps      xmm1,xmm3
+16	predicate-15	00A0	cmpps xmm1, xmm3, 0x0f	0FC2CB0F	0FC2CB0F	cmpordps     xmm1,xmm3
+32	predicate-15	00A0	cmpps xmm1, xmm3, 0x0f	0FC2CB0F	0FC2CB0F	cmpordps     xmm1,xmm3
+64	predicate-15	00A0	cmpps xmm1, xmm3, 0x0f	0FC2CB0F	0FC2CB0F	cmpordps     xmm1,xmm3
+16	predicate-15	00B0	cmpps xmm1, xmm3, 0x10	0FC2CB10	0FC2CB10	cmpeqps      xmm1,xmm3
+32	predicate-15	00B0	cmpps xmm1, xmm3, 0x10	0FC2CB10	0FC2CB10	cmpeqps      xmm1,xmm3
+64	predicate-15	00B0	cmpps xmm1, xmm3, 0x10	0FC2CB10	0FC2CB10	cmpeqps      xmm1,xmm3
+16	predicate-15	00C0	cmpps xmm1, xmm3, 0x17	0FC2CB17	0FC2CB17	cmpordps     xmm1,xmm3
+32	predicate-15	00C0	cmpps xmm1, xmm3, 0x17	0FC2CB17	0FC2CB17	cmpordps     xmm1,xmm3
+64	predicate-15	00C0	cmpps xmm1, xmm3, 0x17	0FC2CB17	0FC2CB17	cmpordps     xmm1,xmm3
+16	predicate-15	00D0	cmpps xmm1, xmm3, 0x1f	0FC2CB1F	0FC2CB1F	cmpordps     xmm1,xmm3
+32	predicate-15	00D0	cmpps xmm1, xmm3, 0x1f	0FC2CB1F	0FC2CB1F	cmpordps     xmm1,xmm3
+64	predicate-15	00D0	cmpps xmm1, xmm3, 0x1f	0FC2CB1F	0FC2CB1F	cmpordps     xmm1,xmm3
+16	predicate-15	00E0	cmpps xmm1, xmm3, 0x80	0FC2CB80	0FC2CB80	cmpeqps      xmm1,xmm3
+32	predicate-15	00E0	cmpps xmm1, xmm3, 0x80	0FC2CB80	0FC2CB80	cmpeqps      xmm1,xmm3
+64	predicate-15	00E0	cmpps xmm1, xmm3, 0x80	0FC2CB80	0FC2CB80	cmpeqps      xmm1,xmm3
+16	predicate-15	00F0	cmpps xmm1, xmm3, 0xff	0FC2CBFF	0FC2CBFF	cmpordps     xmm1,xmm3
+32	predicate-15	00F0	cmpps xmm1, xmm3, 0xff	0FC2CBFF	0FC2CBFF	cmpordps     xmm1,xmm3
+64	predicate-15	00F0	cmpps xmm1, xmm3, 0xff	0FC2CBFF	0FC2CBFF	cmpordps     xmm1,xmm3
+16	predicate-16	0000	cmppd xmm1, xmm3, 0x00	660FC2CB00	660FC2CB00	cmpeqpd      xmm1,xmm3
+32	predicate-16	0000	cmppd xmm1, xmm3, 0x00	660FC2CB00	660FC2CB00	cmpeqpd      xmm1,xmm3
+64	predicate-16	0000	cmppd xmm1, xmm3, 0x00	660FC2CB00	660FC2CB00	cmpeqpd      xmm1,xmm3
+16	predicate-16	0010	cmppd xmm1, xmm3, 0x01	660FC2CB01	660FC2CB01	cmpltpd      xmm1,xmm3
+32	predicate-16	0010	cmppd xmm1, xmm3, 0x01	660FC2CB01	660FC2CB01	cmpltpd      xmm1,xmm3
+64	predicate-16	0010	cmppd xmm1, xmm3, 0x01	660FC2CB01	660FC2CB01	cmpltpd      xmm1,xmm3
+16	predicate-16	0020	cmppd xmm1, xmm3, 0x02	660FC2CB02	660FC2CB02	cmplepd      xmm1,xmm3
+32	predicate-16	0020	cmppd xmm1, xmm3, 0x02	660FC2CB02	660FC2CB02	cmplepd      xmm1,xmm3
+64	predicate-16	0020	cmppd xmm1, xmm3, 0x02	660FC2CB02	660FC2CB02	cmplepd      xmm1,xmm3
+16	predicate-16	0030	cmppd xmm1, xmm3, 0x03	660FC2CB03	660FC2CB03	cmpunordpd   xmm1,xmm3
+32	predicate-16	0030	cmppd xmm1, xmm3, 0x03	660FC2CB03	660FC2CB03	cmpunordpd   xmm1,xmm3
+64	predicate-16	0030	cmppd xmm1, xmm3, 0x03	660FC2CB03	660FC2CB03	cmpunordpd   xmm1,xmm3
+16	predicate-16	0040	cmppd xmm1, xmm3, 0x04	660FC2CB04	660FC2CB04	cmpneqpd     xmm1,xmm3
+32	predicate-16	0040	cmppd xmm1, xmm3, 0x04	660FC2CB04	660FC2CB04	cmpneqpd     xmm1,xmm3
+64	predicate-16	0040	cmppd xmm1, xmm3, 0x04	660FC2CB04	660FC2CB04	cmpneqpd     xmm1,xmm3
+16	predicate-16	0050	cmppd xmm1, xmm3, 0x05	660FC2CB05	660FC2CB05	cmpnltpd     xmm1,xmm3
+32	predicate-16	0050	cmppd xmm1, xmm3, 0x05	660FC2CB05	660FC2CB05	cmpnltpd     xmm1,xmm3
+64	predicate-16	0050	cmppd xmm1, xmm3, 0x05	660FC2CB05	660FC2CB05	cmpnltpd     xmm1,xmm3
+16	predicate-16	0060	cmppd xmm1, xmm3, 0x06	660FC2CB06	660FC2CB06	cmpnlepd     xmm1,xmm3
+32	predicate-16	0060	cmppd xmm1, xmm3, 0x06	660FC2CB06	660FC2CB06	cmpnlepd     xmm1,xmm3
+64	predicate-16	0060	cmppd xmm1, xmm3, 0x06	660FC2CB06	660FC2CB06	cmpnlepd     xmm1,xmm3
+16	predicate-16	0070	cmppd xmm1, xmm3, 0x07	660FC2CB07	660FC2CB07	cmpordpd     xmm1,xmm3
+32	predicate-16	0070	cmppd xmm1, xmm3, 0x07	660FC2CB07	660FC2CB07	cmpordpd     xmm1,xmm3
+64	predicate-16	0070	cmppd xmm1, xmm3, 0x07	660FC2CB07	660FC2CB07	cmpordpd     xmm1,xmm3
+16	predicate-16	0080	cmppd xmm1, xmm3, 0x08	660FC2CB08	660FC2CB08	cmpeqpd      xmm1,xmm3
+32	predicate-16	0080	cmppd xmm1, xmm3, 0x08	660FC2CB08	660FC2CB08	cmpeqpd      xmm1,xmm3
+64	predicate-16	0080	cmppd xmm1, xmm3, 0x08	660FC2CB08	660FC2CB08	cmpeqpd      xmm1,xmm3
+16	predicate-16	0090	cmppd xmm1, xmm3, 0x09	660FC2CB09	660FC2CB09	cmpltpd      xmm1,xmm3
+32	predicate-16	0090	cmppd xmm1, xmm3, 0x09	660FC2CB09	660FC2CB09	cmpltpd      xmm1,xmm3
+64	predicate-16	0090	cmppd xmm1, xmm3, 0x09	660FC2CB09	660FC2CB09	cmpltpd      xmm1,xmm3
+16	predicate-16	00A0	cmppd xmm1, xmm3, 0x0f	660FC2CB0F	660FC2CB0F	cmpordpd     xmm1,xmm3
+32	predicate-16	00A0	cmppd xmm1, xmm3, 0x0f	660FC2CB0F	660FC2CB0F	cmpordpd     xmm1,xmm3
+64	predicate-16	00A0	cmppd xmm1, xmm3, 0x0f	660FC2CB0F	660FC2CB0F	cmpordpd     xmm1,xmm3
+16	predicate-16	00B0	cmppd xmm1, xmm3, 0x10	660FC2CB10	660FC2CB10	cmpeqpd      xmm1,xmm3
+32	predicate-16	00B0	cmppd xmm1, xmm3, 0x10	660FC2CB10	660FC2CB10	cmpeqpd      xmm1,xmm3
+64	predicate-16	00B0	cmppd xmm1, xmm3, 0x10	660FC2CB10	660FC2CB10	cmpeqpd      xmm1,xmm3
+16	predicate-16	00C0	cmppd xmm1, xmm3, 0x17	660FC2CB17	660FC2CB17	cmpordpd     xmm1,xmm3
+32	predicate-16	00C0	cmppd xmm1, xmm3, 0x17	660FC2CB17	660FC2CB17	cmpordpd     xmm1,xmm3
+64	predicate-16	00C0	cmppd xmm1, xmm3, 0x17	660FC2CB17	660FC2CB17	cmpordpd     xmm1,xmm3
+16	predicate-16	00D0	cmppd xmm1, xmm3, 0x1f	660FC2CB1F	660FC2CB1F	cmpordpd     xmm1,xmm3
+32	predicate-16	00D0	cmppd xmm1, xmm3, 0x1f	660FC2CB1F	660FC2CB1F	cmpordpd     xmm1,xmm3
+64	predicate-16	00D0	cmppd xmm1, xmm3, 0x1f	660FC2CB1F	660FC2CB1F	cmpordpd     xmm1,xmm3
+16	predicate-16	00E0	cmppd xmm1, xmm3, 0x80	660FC2CB80	660FC2CB80	cmpeqpd      xmm1,xmm3
+32	predicate-16	00E0	cmppd xmm1, xmm3, 0x80	660FC2CB80	660FC2CB80	cmpeqpd      xmm1,xmm3
+64	predicate-16	00E0	cmppd xmm1, xmm3, 0x80	660FC2CB80	660FC2CB80	cmpeqpd      xmm1,xmm3
+16	predicate-16	00F0	cmppd xmm1, xmm3, 0xff	660FC2CBFF	660FC2CBFF	cmpordpd     xmm1,xmm3
+32	predicate-16	00F0	cmppd xmm1, xmm3, 0xff	660FC2CBFF	660FC2CBFF	cmpordpd     xmm1,xmm3
+64	predicate-16	00F0	cmppd xmm1, xmm3, 0xff	660FC2CBFF	660FC2CBFF	cmpordpd     xmm1,xmm3
+16	predicate-17	0000	cmpss xmm1, xmm3, 0x00	F30FC2CB00	F30FC2CB00	cmpeqss      xmm1,xmm3
+32	predicate-17	0000	cmpss xmm1, xmm3, 0x00	F30FC2CB00	F30FC2CB00	cmpeqss      xmm1,xmm3
+64	predicate-17	0000	cmpss xmm1, xmm3, 0x00	F30FC2CB00	F30FC2CB00	cmpeqss      xmm1,xmm3
+16	predicate-17	0010	cmpss xmm1, xmm3, 0x01	F30FC2CB01	F30FC2CB01	cmpltss      xmm1,xmm3
+32	predicate-17	0010	cmpss xmm1, xmm3, 0x01	F30FC2CB01	F30FC2CB01	cmpltss      xmm1,xmm3
+64	predicate-17	0010	cmpss xmm1, xmm3, 0x01	F30FC2CB01	F30FC2CB01	cmpltss      xmm1,xmm3
+16	predicate-17	0020	cmpss xmm1, xmm3, 0x02	F30FC2CB02	F30FC2CB02	cmpless      xmm1,xmm3
+32	predicate-17	0020	cmpss xmm1, xmm3, 0x02	F30FC2CB02	F30FC2CB02	cmpless      xmm1,xmm3
+64	predicate-17	0020	cmpss xmm1, xmm3, 0x02	F30FC2CB02	F30FC2CB02	cmpless      xmm1,xmm3
+16	predicate-17	0030	cmpss xmm1, xmm3, 0x03	F30FC2CB03	F30FC2CB03	cmpunordss   xmm1,xmm3
+32	predicate-17	0030	cmpss xmm1, xmm3, 0x03	F30FC2CB03	F30FC2CB03	cmpunordss   xmm1,xmm3
+64	predicate-17	0030	cmpss xmm1, xmm3, 0x03	F30FC2CB03	F30FC2CB03	cmpunordss   xmm1,xmm3
+16	predicate-17	0040	cmpss xmm1, xmm3, 0x04	F30FC2CB04	F30FC2CB04	cmpneqss     xmm1,xmm3
+32	predicate-17	0040	cmpss xmm1, xmm3, 0x04	F30FC2CB04	F30FC2CB04	cmpneqss     xmm1,xmm3
+64	predicate-17	0040	cmpss xmm1, xmm3, 0x04	F30FC2CB04	F30FC2CB04	cmpneqss     xmm1,xmm3
+16	predicate-17	0050	cmpss xmm1, xmm3, 0x05	F30FC2CB05	F30FC2CB05	cmpnltss     xmm1,xmm3
+32	predicate-17	0050	cmpss xmm1, xmm3, 0x05	F30FC2CB05	F30FC2CB05	cmpnltss     xmm1,xmm3
+64	predicate-17	0050	cmpss xmm1, xmm3, 0x05	F30FC2CB05	F30FC2CB05	cmpnltss     xmm1,xmm3
+16	predicate-17	0060	cmpss xmm1, xmm3, 0x06	F30FC2CB06	F30FC2CB06	cmpnless     xmm1,xmm3
+32	predicate-17	0060	cmpss xmm1, xmm3, 0x06	F30FC2CB06	F30FC2CB06	cmpnless     xmm1,xmm3
+64	predicate-17	0060	cmpss xmm1, xmm3, 0x06	F30FC2CB06	F30FC2CB06	cmpnless     xmm1,xmm3
+16	predicate-17	0070	cmpss xmm1, xmm3, 0x07	F30FC2CB07	F30FC2CB07	cmpordss     xmm1,xmm3
+32	predicate-17	0070	cmpss xmm1, xmm3, 0x07	F30FC2CB07	F30FC2CB07	cmpordss     xmm1,xmm3
+64	predicate-17	0070	cmpss xmm1, xmm3, 0x07	F30FC2CB07	F30FC2CB07	cmpordss     xmm1,xmm3
+16	predicate-17	0080	cmpss xmm1, xmm3, 0x08	F30FC2CB08	F30FC2CB08	cmpeqss      xmm1,xmm3
+32	predicate-17	0080	cmpss xmm1, xmm3, 0x08	F30FC2CB08	F30FC2CB08	cmpeqss      xmm1,xmm3
+64	predicate-17	0080	cmpss xmm1, xmm3, 0x08	F30FC2CB08	F30FC2CB08	cmpeqss      xmm1,xmm3
+16	predicate-17	0090	cmpss xmm1, xmm3, 0x09	F30FC2CB09	F30FC2CB09	cmpltss      xmm1,xmm3
+32	predicate-17	0090	cmpss xmm1, xmm3, 0x09	F30FC2CB09	F30FC2CB09	cmpltss      xmm1,xmm3
+64	predicate-17	0090	cmpss xmm1, xmm3, 0x09	F30FC2CB09	F30FC2CB09	cmpltss      xmm1,xmm3
+16	predicate-17	00A0	cmpss xmm1, xmm3, 0x0f	F30FC2CB0F	F30FC2CB0F	cmpordss     xmm1,xmm3
+32	predicate-17	00A0	cmpss xmm1, xmm3, 0x0f	F30FC2CB0F	F30FC2CB0F	cmpordss     xmm1,xmm3
+64	predicate-17	00A0	cmpss xmm1, xmm3, 0x0f	F30FC2CB0F	F30FC2CB0F	cmpordss     xmm1,xmm3
+16	predicate-17	00B0	cmpss xmm1, xmm3, 0x10	F30FC2CB10	F30FC2CB10	cmpeqss      xmm1,xmm3
+32	predicate-17	00B0	cmpss xmm1, xmm3, 0x10	F30FC2CB10	F30FC2CB10	cmpeqss      xmm1,xmm3
+64	predicate-17	00B0	cmpss xmm1, xmm3, 0x10	F30FC2CB10	F30FC2CB10	cmpeqss      xmm1,xmm3
+16	predicate-17	00C0	cmpss xmm1, xmm3, 0x17	F30FC2CB17	F30FC2CB17	cmpordss     xmm1,xmm3
+32	predicate-17	00C0	cmpss xmm1, xmm3, 0x17	F30FC2CB17	F30FC2CB17	cmpordss     xmm1,xmm3
+64	predicate-17	00C0	cmpss xmm1, xmm3, 0x17	F30FC2CB17	F30FC2CB17	cmpordss     xmm1,xmm3
+16	predicate-17	00D0	cmpss xmm1, xmm3, 0x1f	F30FC2CB1F	F30FC2CB1F	cmpordss     xmm1,xmm3
+32	predicate-17	00D0	cmpss xmm1, xmm3, 0x1f	F30FC2CB1F	F30FC2CB1F	cmpordss     xmm1,xmm3
+64	predicate-17	00D0	cmpss xmm1, xmm3, 0x1f	F30FC2CB1F	F30FC2CB1F	cmpordss     xmm1,xmm3
+16	predicate-17	00E0	cmpss xmm1, xmm3, 0x80	F30FC2CB80	F30FC2CB80	cmpeqss      xmm1,xmm3
+32	predicate-17	00E0	cmpss xmm1, xmm3, 0x80	F30FC2CB80	F30FC2CB80	cmpeqss      xmm1,xmm3
+64	predicate-17	00E0	cmpss xmm1, xmm3, 0x80	F30FC2CB80	F30FC2CB80	cmpeqss      xmm1,xmm3
+16	predicate-17	00F0	cmpss xmm1, xmm3, 0xff	F30FC2CBFF	F30FC2CBFF	cmpordss     xmm1,xmm3
+32	predicate-17	00F0	cmpss xmm1, xmm3, 0xff	F30FC2CBFF	F30FC2CBFF	cmpordss     xmm1,xmm3
+64	predicate-17	00F0	cmpss xmm1, xmm3, 0xff	F30FC2CBFF	F30FC2CBFF	cmpordss     xmm1,xmm3
+16	predicate-18	0000	cmpsd xmm1, xmm3, 0x00	F20FC2CB00	F20FC2CB00	cmpeqsd      xmm1,xmm3
+32	predicate-18	0000	cmpsd xmm1, xmm3, 0x00	F20FC2CB00	F20FC2CB00	cmpeqsd      xmm1,xmm3
+64	predicate-18	0000	cmpsd xmm1, xmm3, 0x00	F20FC2CB00	F20FC2CB00	cmpeqsd      xmm1,xmm3
+16	predicate-18	0010	cmpsd xmm1, xmm3, 0x01	F20FC2CB01	F20FC2CB01	cmpltsd      xmm1,xmm3
+32	predicate-18	0010	cmpsd xmm1, xmm3, 0x01	F20FC2CB01	F20FC2CB01	cmpltsd      xmm1,xmm3
+64	predicate-18	0010	cmpsd xmm1, xmm3, 0x01	F20FC2CB01	F20FC2CB01	cmpltsd      xmm1,xmm3
+16	predicate-18	0020	cmpsd xmm1, xmm3, 0x02	F20FC2CB02	F20FC2CB02	cmplesd      xmm1,xmm3
+32	predicate-18	0020	cmpsd xmm1, xmm3, 0x02	F20FC2CB02	F20FC2CB02	cmplesd      xmm1,xmm3
+64	predicate-18	0020	cmpsd xmm1, xmm3, 0x02	F20FC2CB02	F20FC2CB02	cmplesd      xmm1,xmm3
+16	predicate-18	0030	cmpsd xmm1, xmm3, 0x03	F20FC2CB03	F20FC2CB03	cmpunordsd   xmm1,xmm3
+32	predicate-18	0030	cmpsd xmm1, xmm3, 0x03	F20FC2CB03	F20FC2CB03	cmpunordsd   xmm1,xmm3
+64	predicate-18	0030	cmpsd xmm1, xmm3, 0x03	F20FC2CB03	F20FC2CB03	cmpunordsd   xmm1,xmm3
+16	predicate-18	0040	cmpsd xmm1, xmm3, 0x04	F20FC2CB04	F20FC2CB04	cmpneqsd     xmm1,xmm3
+32	predicate-18	0040	cmpsd xmm1, xmm3, 0x04	F20FC2CB04	F20FC2CB04	cmpneqsd     xmm1,xmm3
+64	predicate-18	0040	cmpsd xmm1, xmm3, 0x04	F20FC2CB04	F20FC2CB04	cmpneqsd     xmm1,xmm3
+16	predicate-18	0050	cmpsd xmm1, xmm3, 0x05	F20FC2CB05	F20FC2CB05	cmpnltsd     xmm1,xmm3
+32	predicate-18	0050	cmpsd xmm1, xmm3, 0x05	F20FC2CB05	F20FC2CB05	cmpnltsd     xmm1,xmm3
+64	predicate-18	0050	cmpsd xmm1, xmm3, 0x05	F20FC2CB05	F20FC2CB05	cmpnltsd     xmm1,xmm3
+16	predicate-18	0060	cmpsd xmm1, xmm3, 0x06	F20FC2CB06	F20FC2CB06	cmpnlesd     xmm1,xmm3
+32	predicate-18	0060	cmpsd xmm1, xmm3, 0x06	F20FC2CB06	F20FC2CB06	cmpnlesd     xmm1,xmm3
+64	predicate-18	0060	cmpsd xmm1, xmm3, 0x06	F20FC2CB06	F20FC2CB06	cmpnlesd     xmm1,xmm3
+16	predicate-18	0070	cmpsd xmm1, xmm3, 0x07	F20FC2CB07	F20FC2CB07	cmpordsd     xmm1,xmm3
+32	predicate-18	0070	cmpsd xmm1, xmm3, 0x07	F20FC2CB07	F20FC2CB07	cmpordsd     xmm1,xmm3
+64	predicate-18	0070	cmpsd xmm1, xmm3, 0x07	F20FC2CB07	F20FC2CB07	cmpordsd     xmm1,xmm3
+16	predicate-18	0080	cmpsd xmm1, xmm3, 0x08	F20FC2CB08	F20FC2CB08	cmpeqsd      xmm1,xmm3
+32	predicate-18	0080	cmpsd xmm1, xmm3, 0x08	F20FC2CB08	F20FC2CB08	cmpeqsd      xmm1,xmm3
+64	predicate-18	0080	cmpsd xmm1, xmm3, 0x08	F20FC2CB08	F20FC2CB08	cmpeqsd      xmm1,xmm3
+16	predicate-18	0090	cmpsd xmm1, xmm3, 0x09	F20FC2CB09	F20FC2CB09	cmpltsd      xmm1,xmm3
+32	predicate-18	0090	cmpsd xmm1, xmm3, 0x09	F20FC2CB09	F20FC2CB09	cmpltsd      xmm1,xmm3
+64	predicate-18	0090	cmpsd xmm1, xmm3, 0x09	F20FC2CB09	F20FC2CB09	cmpltsd      xmm1,xmm3
+16	predicate-18	00A0	cmpsd xmm1, xmm3, 0x0f	F20FC2CB0F	F20FC2CB0F	cmpordsd     xmm1,xmm3
+32	predicate-18	00A0	cmpsd xmm1, xmm3, 0x0f	F20FC2CB0F	F20FC2CB0F	cmpordsd     xmm1,xmm3
+64	predicate-18	00A0	cmpsd xmm1, xmm3, 0x0f	F20FC2CB0F	F20FC2CB0F	cmpordsd     xmm1,xmm3
+16	predicate-18	00B0	cmpsd xmm1, xmm3, 0x10	F20FC2CB10	F20FC2CB10	cmpeqsd      xmm1,xmm3
+32	predicate-18	00B0	cmpsd xmm1, xmm3, 0x10	F20FC2CB10	F20FC2CB10	cmpeqsd      xmm1,xmm3
+64	predicate-18	00B0	cmpsd xmm1, xmm3, 0x10	F20FC2CB10	F20FC2CB10	cmpeqsd      xmm1,xmm3
+16	predicate-18	00C0	cmpsd xmm1, xmm3, 0x17	F20FC2CB17	F20FC2CB17	cmpordsd     xmm1,xmm3
+32	predicate-18	00C0	cmpsd xmm1, xmm3, 0x17	F20FC2CB17	F20FC2CB17	cmpordsd     xmm1,xmm3
+64	predicate-18	00C0	cmpsd xmm1, xmm3, 0x17	F20FC2CB17	F20FC2CB17	cmpordsd     xmm1,xmm3
+16	predicate-18	00D0	cmpsd xmm1, xmm3, 0x1f	F20FC2CB1F	F20FC2CB1F	cmpordsd     xmm1,xmm3
+32	predicate-18	00D0	cmpsd xmm1, xmm3, 0x1f	F20FC2CB1F	F20FC2CB1F	cmpordsd     xmm1,xmm3
+64	predicate-18	00D0	cmpsd xmm1, xmm3, 0x1f	F20FC2CB1F	F20FC2CB1F	cmpordsd     xmm1,xmm3
+16	predicate-18	00E0	cmpsd xmm1, xmm3, 0x80	F20FC2CB80	F20FC2CB80	cmpeqsd      xmm1,xmm3
+32	predicate-18	00E0	cmpsd xmm1, xmm3, 0x80	F20FC2CB80	F20FC2CB80	cmpeqsd      xmm1,xmm3
+64	predicate-18	00E0	cmpsd xmm1, xmm3, 0x80	F20FC2CB80	F20FC2CB80	cmpeqsd      xmm1,xmm3
+16	predicate-18	00F0	cmpsd xmm1, xmm3, 0xff	F20FC2CBFF	F20FC2CBFF	cmpordsd     xmm1,xmm3
+32	predicate-18	00F0	cmpsd xmm1, xmm3, 0xff	F20FC2CBFF	F20FC2CBFF	cmpordsd     xmm1,xmm3
+64	predicate-18	00F0	cmpsd xmm1, xmm3, 0xff	F20FC2CBFF	F20FC2CBFF	cmpordsd     xmm1,xmm3
+16	predicate-19	0000	pclmulqdq xmm1, xmm3, 0x00	660F3A44CB00	660F3A44CB00	pclmulqdq    xmm1,xmm3,0
+32	predicate-19	0000	pclmulqdq xmm1, xmm3, 0x00	660F3A44CB00	660F3A44CB00	pclmulqdq    xmm1,xmm3,0
+64	predicate-19	0000	pclmulqdq xmm1, xmm3, 0x00	660F3A44CB00	660F3A44CB00	pclmulqdq    xmm1,xmm3,0
+16	predicate-19	0010	pclmulqdq xmm1, xmm3, 0x01	660F3A44CB01	660F3A44CB01	pclmulqdq    xmm1,xmm3,1
+32	predicate-19	0010	pclmulqdq xmm1, xmm3, 0x01	660F3A44CB01	660F3A44CB01	pclmulqdq    xmm1,xmm3,1
+64	predicate-19	0010	pclmulqdq xmm1, xmm3, 0x01	660F3A44CB01	660F3A44CB01	pclmulqdq    xmm1,xmm3,1
+16	predicate-19	0020	pclmulqdq xmm1, xmm3, 0x10	660F3A44CB10	660F3A44CB10	pclmulqdq    xmm1,xmm3,010
+32	predicate-19	0020	pclmulqdq xmm1, xmm3, 0x10	660F3A44CB10	660F3A44CB10	pclmulqdq    xmm1,xmm3,010
+64	predicate-19	0020	pclmulqdq xmm1, xmm3, 0x10	660F3A44CB10	660F3A44CB10	pclmulqdq    xmm1,xmm3,010
+16	predicate-19	0030	pclmulqdq xmm1, xmm3, 0x11	660F3A44CB11	660F3A44CB11	pclmulqdq    xmm1,xmm3,011
+32	predicate-19	0030	pclmulqdq xmm1, xmm3, 0x11	660F3A44CB11	660F3A44CB11	pclmulqdq    xmm1,xmm3,011
+64	predicate-19	0030	pclmulqdq xmm1, xmm3, 0x11	660F3A44CB11	660F3A44CB11	pclmulqdq    xmm1,xmm3,011
+16	predicate-19	0040	pclmulqdq xmm1, xmm3, 0x02	660F3A44CB02	660F3A44CB02	pclmulqdq    xmm1,xmm3,2
+32	predicate-19	0040	pclmulqdq xmm1, xmm3, 0x02	660F3A44CB02	660F3A44CB02	pclmulqdq    xmm1,xmm3,2
+64	predicate-19	0040	pclmulqdq xmm1, xmm3, 0x02	660F3A44CB02	660F3A44CB02	pclmulqdq    xmm1,xmm3,2
+16	predicate-19	0050	pclmulqdq xmm1, xmm3, 0x04	660F3A44CB04	660F3A44CB04	pclmulqdq    xmm1,xmm3,4
+32	predicate-19	0050	pclmulqdq xmm1, xmm3, 0x04	660F3A44CB04	660F3A44CB04	pclmulqdq    xmm1,xmm3,4
+64	predicate-19	0050	pclmulqdq xmm1, xmm3, 0x04	660F3A44CB04	660F3A44CB04	pclmulqdq    xmm1,xmm3,4
+16	predicate-19	0060	pclmulqdq xmm1, xmm3, 0x08	660F3A44CB08	660F3A44CB08	pclmulqdq    xmm1,xmm3,8
+32	predicate-19	0060	pclmulqdq xmm1, xmm3, 0x08	660F3A44CB08	660F3A44CB08	pclmulqdq    xmm1,xmm3,8
+64	predicate-19	0060	pclmulqdq xmm1, xmm3, 0x08	660F3A44CB08	660F3A44CB08	pclmulqdq    xmm1,xmm3,8
+16	predicate-19	0070	pclmulqdq xmm1, xmm3, 0x20	660F3A44CB20	660F3A44CB20	pclmulqdq    xmm1,xmm3,020 ;' '
+32	predicate-19	0070	pclmulqdq xmm1, xmm3, 0x20	660F3A44CB20	660F3A44CB20	pclmulqdq    xmm1,xmm3,020 ;' '
+64	predicate-19	0070	pclmulqdq xmm1, xmm3, 0x20	660F3A44CB20	660F3A44CB20	pclmulqdq    xmm1,xmm3,020 ;' '
+16	predicate-19	0080	pclmulqdq xmm1, xmm3, 0x40	660F3A44CB40	660F3A44CB40	pclmulqdq    xmm1,xmm3,040 ;'@'
+32	predicate-19	0080	pclmulqdq xmm1, xmm3, 0x40	660F3A44CB40	660F3A44CB40	pclmulqdq    xmm1,xmm3,040 ;'@'
+64	predicate-19	0080	pclmulqdq xmm1, xmm3, 0x40	660F3A44CB40	660F3A44CB40	pclmulqdq    xmm1,xmm3,040 ;'@'
+16	predicate-19	0090	pclmulqdq xmm1, xmm3, 0x80	660F3A44CB80	660F3A44CB80	pclmulqdq    xmm1,xmm3,080 ;'Ç'
+32	predicate-19	0090	pclmulqdq xmm1, xmm3, 0x80	660F3A44CB80	660F3A44CB80	pclmulqdq    xmm1,xmm3,080 ;'Ç'
+64	predicate-19	0090	pclmulqdq xmm1, xmm3, 0x80	660F3A44CB80	660F3A44CB80	pclmulqdq    xmm1,xmm3,080 ;'Ç'
+16	predicate-19	00A0	pclmulqdq xmm1, xmm3, 0x22	660F3A44CB22	660F3A44CB22	pclmulqdq    xmm1,xmm3,022 ;'"'
+32	predicate-19	00A0	pclmulqdq xmm1, xmm3, 0x22	660F3A44CB22	660F3A44CB22	pclmulqdq    xmm1,xmm3,022 ;'"'
+64	predicate-19	00A0	pclmulqdq xmm1, xmm3, 0x22	660F3A44CB22	660F3A44CB22	pclmulqdq    xmm1,xmm3,022 ;'"'
+16	predicate-19	00B0	pclmulqdq xmm1, xmm3, 0x55	660F3A44CB55	660F3A44CB55	pclmulqdq    xmm1,xmm3,055 ;'U'
+32	predicate-19	00B0	pclmulqdq xmm1, xmm3, 0x55	660F3A44CB55	660F3A44CB55	pclmulqdq    xmm1,xmm3,055 ;'U'
+64	predicate-19	00B0	pclmulqdq xmm1, xmm3, 0x55	660F3A44CB55	660F3A44CB55	pclmulqdq    xmm1,xmm3,055 ;'U'
+16	predicate-19	00C0	pclmulqdq xmm1, xmm3, 0xaa	660F3A44CBAA	660F3A44CBAA	pclmulqdq    xmm1,xmm3,0AA ;'¬'
+32	predicate-19	00C0	pclmulqdq xmm1, xmm3, 0xaa	660F3A44CBAA	660F3A44CBAA	pclmulqdq    xmm1,xmm3,0AA ;'¬'
+64	predicate-19	00C0	pclmulqdq xmm1, xmm3, 0xaa	660F3A44CBAA	660F3A44CBAA	pclmulqdq    xmm1,xmm3,0AA ;'¬'
+16	predicate-19	00D0	pclmulqdq xmm1, xmm3, 0x9e	660F3A44CB9E	660F3A44CB9E	pclmulqdq    xmm1,xmm3,09E ;'₧'
+32	predicate-19	00D0	pclmulqdq xmm1, xmm3, 0x9e	660F3A44CB9E	660F3A44CB9E	pclmulqdq    xmm1,xmm3,09E ;'₧'
+64	predicate-19	00D0	pclmulqdq xmm1, xmm3, 0x9e	660F3A44CB9E	660F3A44CB9E	pclmulqdq    xmm1,xmm3,09E ;'₧'
+16	predicate-19	00E0	pclmulqdq xmm1, xmm3, 0xfe	660F3A44CBFE	660F3A44CBFE	pclmulqdq    xmm1,xmm3,-2 ;'■'
+32	predicate-19	00E0	pclmulqdq xmm1, xmm3, 0xfe	660F3A44CBFE	660F3A44CBFE	pclmulqdq    xmm1,xmm3,-2 ;'■'
+64	predicate-19	00E0	pclmulqdq xmm1, xmm3, 0xfe	660F3A44CBFE	660F3A44CBFE	pclmulqdq    xmm1,xmm3,-2 ;'■'
+16	predicate-19	00F0	pclmulqdq xmm1, xmm3, 0xff	660F3A44CBFF	660F3A44CBFF	pclmulqdq    xmm1,xmm3,-1 ;' '
+32	predicate-19	00F0	pclmulqdq xmm1, xmm3, 0xff	660F3A44CBFF	660F3A44CBFF	pclmulqdq    xmm1,xmm3,-1 ;' '
+64	predicate-19	00F0	pclmulqdq xmm1, xmm3, 0xff	660F3A44CBFF	660F3A44CBFF	pclmulqdq    xmm1,xmm3,-1 ;' '
+16	predicate-20	0000	vpclmulqdq xmm1, xmm2, xmm3, 0x00	C4E36944CB00	C4	#UD(mod)
+32	predicate-20	0000	vpclmulqdq xmm1, xmm2, xmm3, 0x00	C4E36944CB00	C4E36944CB00	vpclmulqdq   xmm1,xmm2,xmm3,0
+64	predicate-20	0000	vpclmulqdq xmm1, xmm2, xmm3, 0x00	C4E36944CB00	C4E36944CB00	vpclmulqdq   xmm1,xmm2,xmm3,0
+16	predicate-20	0010	vpclmulqdq xmm1, xmm2, xmm3, 0x01	C4E36944CB01	C4	#UD(mod)
+32	predicate-20	0010	vpclmulqdq xmm1, xmm2, xmm3, 0x01	C4E36944CB01	C4E36944CB01	vpclmulqdq   xmm1,xmm2,xmm3,1
+64	predicate-20	0010	vpclmulqdq xmm1, xmm2, xmm3, 0x01	C4E36944CB01	C4E36944CB01	vpclmulqdq   xmm1,xmm2,xmm3,1
+16	predicate-20	0020	vpclmulqdq xmm1, xmm2, xmm3, 0x10	C4E36944CB10	C4	#UD(mod)
+32	predicate-20	0020	vpclmulqdq xmm1, xmm2, xmm3, 0x10	C4E36944CB10	C4E36944CB10	vpclmulqdq   xmm1,xmm2,xmm3,010
+64	predicate-20	0020	vpclmulqdq xmm1, xmm2, xmm3, 0x10	C4E36944CB10	C4E36944CB10	vpclmulqdq   xmm1,xmm2,xmm3,010
+16	predicate-20	0030	vpclmulqdq xmm1, xmm2, xmm3, 0x11	C4E36944CB11	C4	#UD(mod)
+32	predicate-20	0030	vpclmulqdq xmm1, xmm2, xmm3, 0x11	C4E36944CB11	C4E36944CB11	vpclmulqdq   xmm1,xmm2,xmm3,011
+64	predicate-20	0030	vpclmulqdq xmm1, xmm2, xmm3, 0x11	C4E36944CB11	C4E36944CB11	vpclmulqdq   xmm1,xmm2,xmm3,011
+16	predicate-20	0040	vpclmulqdq xmm1, xmm2, xmm3, 0x02	C4E36944CB02	C4	#UD(mod)
+32	predicate-20	0040	vpclmulqdq xmm1, xmm2, xmm3, 0x02	C4E36944CB02	C4E36944CB02	vpclmulqdq   xmm1,xmm2,xmm3,2
+64	predicate-20	0040	vpclmulqdq xmm1, xmm2, xmm3, 0x02	C4E36944CB02	C4E36944CB02	vpclmulqdq   xmm1,xmm2,xmm3,2
+16	predicate-20	0050	vpclmulqdq xmm1, xmm2, xmm3, 0x04	C4E36944CB04	C4	#UD(mod)
+32	predicate-20	0050	vpclmulqdq xmm1, xmm2, xmm3, 0x04	C4E36944CB04	C4E36944CB04	vpclmulqdq   xmm1,xmm2,xmm3,4
+64	predicate-20	0050	vpclmulqdq xmm1, xmm2, xmm3, 0x04	C4E36944CB04	C4E36944CB04	vpclmulqdq   xmm1,xmm2,xmm3,4
+16	predicate-20	0060	vpclmulqdq xmm1, xmm2, xmm3, 0x08	C4E36944CB08	C4	#UD(mod)
+32	predicate-20	0060	vpclmulqdq xmm1, xmm2, xmm3, 0x08	C4E36944CB08	C4E36944CB08	vpclmulqdq   xmm1,xmm2,xmm3,8
+64	predicate-20	0060	vpclmulqdq xmm1, xmm2, xmm3, 0x08	C4E36944CB08	C4E36944CB08	vpclmulqdq   xmm1,xmm2,xmm3,8
+16	predicate-20	0070	vpclmulqdq xmm1, xmm2, xmm3, 0x20	C4E36944CB20	C4	#UD(mod)
+32	predicate-20	0070	vpclmulqdq xmm1, xmm2, xmm3, 0x20	C4E36944CB20	C4E36944CB20	vpclmulqdq   xmm1,xmm2,xmm3,020 ;' '
+64	predicate-20	0070	vpclmulqdq xmm1, xmm2, xmm3, 0x20	C4E36944CB20	C4E36944CB20	vpclmulqdq   xmm1,xmm2,xmm3,020 ;' '
+16	predicate-20	0080	vpclmulqdq xmm1, xmm2, xmm3, 0x40	C4E36944CB40	C4	#UD(mod)
+32	predicate-20	0080	vpclmulqdq xmm1, xmm2, xmm3, 0x40	C4E36944CB40	C4E36944CB40	vpclmulqdq   xmm1,xmm2,xmm3,040 ;'@'
+64	predicate-20	0080	vpclmulqdq xmm1, xmm2, xmm3, 0x40	C4E36944CB40	C4E36944CB40	vpclmulqdq   xmm1,xmm2,xmm3,040 ;'@'
+16	predicate-20	0090	vpclmulqdq xmm1, xmm2, xmm3, 0x80	C4E36944CB80	C4	#UD(mod)
+32	predicate-20	0090	vpclmulqdq xmm1, xmm2, xmm3, 0x80	C4E36944CB80	C4E36944CB80	vpclmulqdq   xmm1,xmm2,xmm3,080 ;'Ç'
+64	predicate-20	0090	vpclmulqdq xmm1, xmm2, xmm3, 0x80	C4E36944CB80	C4E36944CB80	vpclmulqdq   xmm1,xmm2,xmm3,080 ;'Ç'
+16	predicate-20	00A0	vpclmulqdq xmm1, xmm2, xmm3, 0x22	C4E36944CB22	C4	#UD(mod)
+32	predicate-20	00A0	vpclmulqdq xmm1, xmm2, xmm3, 0x22	C4E36944CB22	C4E36944CB22	vpclmulqdq   xmm1,xmm2,xmm3,022 ;'"'
+64	predicate-20	00A0	vpclmulqdq xmm1, xmm2, xmm3, 0x22	C4E36944CB22	C4E36944CB22	vpclmulqdq   xmm1,xmm2,xmm3,022 ;'"'
+16	predicate-20	00B0	vpclmulqdq xmm1, xmm2, xmm3, 0x55	C4E36944CB55	C4	#UD(mod)
+32	predicate-20	00B0	vpclmulqdq xmm1, xmm2, xmm3, 0x55	C4E36944CB55	C4E36944CB55	vpclmulqdq   xmm1,xmm2,xmm3,055 ;'U'
+64	predicate-20	00B0	vpclmulqdq xmm1, xmm2, xmm3, 0x55	C4E36944CB55	C4E36944CB55	vpclmulqdq   xmm1,xmm2,xmm3,055 ;'U'
+16	predicate-20	00C0	vpclmulqdq xmm1, xmm2, xmm3, 0xaa	C4E36944CBAA	C4	#UD(mod)
+32	predicate-20	00C0	vpclmulqdq xmm1, xmm2, xmm3, 0xaa	C4E36944CBAA	C4E36944CBAA	vpclmulqdq   xmm1,xmm2,xmm3,0AA ;'¬'
+64	predicate-20	00C0	vpclmulqdq xmm1, xmm2, xmm3, 0xaa	C4E36944CBAA	C4E36944CBAA	vpclmulqdq   xmm1,xmm2,xmm3,0AA ;'¬'
+16	predicate-20	00D0	vpclmulqdq xmm1, xmm2, xmm3, 0x9e	C4E36944CB9E	C4	#UD(mod)
+32	predicate-20	00D0	vpclmulqdq xmm1, xmm2, xmm3, 0x9e	C4E36944CB9E	C4E36944CB9E	vpclmulqdq   xmm1,xmm2,xmm3,09E ;'₧'
+64	predicate-20	00D0	vpclmulqdq xmm1, xmm2, xmm3, 0x9e	C4E36944CB9E	C4E36944CB9E	vpclmulqdq   xmm1,xmm2,xmm3,09E ;'₧'
+16	predicate-20	00E0	vpclmulqdq xmm1, xmm2, xmm3, 0xfe	C4E36944CBFE	C4	#UD(mod)
+32	predicate-20	00E0	vpclmulqdq xmm1, xmm2, xmm3, 0xfe	C4E36944CBFE	C4E36944CBFE	vpclmulqdq   xmm1,xmm2,xmm3,-2 ;'■'
+64	predicate-20	00E0	vpclmulqdq xmm1, xmm2, xmm3, 0xfe	C4E36944CBFE	C4E36944CBFE	vpclmulqdq   xmm1,xmm2,xmm3,-2 ;'■'
+16	predicate-20	00F0	vpclmulqdq xmm1, xmm2, xmm3, 0xff	C4E36944CBFF	C4	#UD(mod)
+32	predicate-20	00F0	vpclmulqdq xmm1, xmm2, xmm3, 0xff	C4E36944CBFF	C4E36944CBFF	vpclmulqdq   xmm1,xmm2,xmm3,-1 ;' '
+64	predicate-20	00F0	vpclmulqdq xmm1, xmm2, xmm3, 0xff	C4E36944CBFF	C4E36944CBFF	vpclmulqdq   xmm1,xmm2,xmm3,-1 ;' '
+16	predicate-21	0000	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x00	C5E8C24B1000	C5	#UD(mod)
+32	predicate-21	0000	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x00	C5E8C24B1000	C5E8C24B1000	vcmpeqps     xmm1,xmm2,[ebx][010]
+64	predicate-21	0000	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x00	C5E8C24B1000	C5E8C24B1000	vcmpeqps     xmm1,xmm2,[rbx][010]
+16	predicate-21	0010	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x1f	C5E8C24B101F	C5	#UD(mod)
+32	predicate-21	0010	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x1f	C5E8C24B101F	C5E8C24B101F	vcmptrue_usps xmm1,xmm2,[ebx][010]
+64	predicate-21	0010	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x1f	C5E8C24B101F	C5E8C24B101F	vcmptrue_usps xmm1,xmm2,[rbx][010]
+16	predicate-21	0020	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x20	C5E8C24B1020	C5	#UD(mod)
+32	predicate-21	0020	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x20	C5E8C24B1020	C5E8C24B1020	vcmpeqps     xmm1,xmm2,[ebx][010]
+64	predicate-21	0020	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0x20	C5E8C24B1020	C5E8C24B1020	vcmpeqps     xmm1,xmm2,[rbx][010]
+16	predicate-21	0030	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0xff	C5E8C24B10FF	C5	#UD(mod)
+32	predicate-21	0030	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0xff	C5E8C24B10FF	C5E8C24B10FF	vcmptrue_usps xmm1,xmm2,[ebx][010]
+64	predicate-21	0030	vcmpps xmm1, xmm2, xmmword ptr [rbx + 16], 0xff	C5E8C24B10FF	C5E8C24B10FF	vcmptrue_usps xmm1,xmm2,[rbx][010]
+16	predicate-21	0040	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x00	C5EDC24B1000	C5	#UD(mod)
+32	predicate-21	0040	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x00	C5EDC24B1000	C5EDC24B1000	vcmpeqpd     ymm1,ymm2,[ebx][010]
+64	predicate-21	0040	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x00	C5EDC24B1000	C5EDC24B1000	vcmpeqpd     ymm1,ymm2,[rbx][010]
+16	predicate-21	0050	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x1f	C5EDC24B101F	C5	#UD(mod)
+32	predicate-21	0050	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x1f	C5EDC24B101F	C5EDC24B101F	vcmptrue_uspd ymm1,ymm2,[ebx][010]
+64	predicate-21	0050	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x1f	C5EDC24B101F	C5EDC24B101F	vcmptrue_uspd ymm1,ymm2,[rbx][010]
+16	predicate-21	0060	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x20	C5EDC24B1020	C5	#UD(mod)
+32	predicate-21	0060	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x20	C5EDC24B1020	C5EDC24B1020	vcmpeqpd     ymm1,ymm2,[ebx][010]
+64	predicate-21	0060	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0x20	C5EDC24B1020	C5EDC24B1020	vcmpeqpd     ymm1,ymm2,[rbx][010]
+16	predicate-21	0070	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0xff	C5EDC24B10FF	C5	#UD(mod)
+32	predicate-21	0070	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0xff	C5EDC24B10FF	C5EDC24B10FF	vcmptrue_uspd ymm1,ymm2,[ebx][010]
+64	predicate-21	0070	vcmppd ymm1, ymm2, ymmword ptr [rbx + 16], 0xff	C5EDC24B10FF	C5EDC24B10FF	vcmptrue_uspd ymm1,ymm2,[rbx][010]
+16	predicate-21	0080	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x00	C5EAC24B1000	C5	#UD(mod)
+32	predicate-21	0080	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x00	C5EAC24B1000	C5EAC24B1000	vcmpeqss     xmm1,xmm2,[ebx][010]
+64	predicate-21	0080	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x00	C5EAC24B1000	C5EAC24B1000	vcmpeqss     xmm1,xmm2,[rbx][010]
+16	predicate-21	0090	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x1f	C5EAC24B101F	C5	#UD(mod)
+32	predicate-21	0090	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x1f	C5EAC24B101F	C5EAC24B101F	vcmptrue_usss xmm1,xmm2,[ebx][010]
+64	predicate-21	0090	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x1f	C5EAC24B101F	C5EAC24B101F	vcmptrue_usss xmm1,xmm2,[rbx][010]
+16	predicate-21	00A0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x20	C5EAC24B1020	C5	#UD(mod)
+32	predicate-21	00A0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x20	C5EAC24B1020	C5EAC24B1020	vcmpeqss     xmm1,xmm2,[ebx][010]
+64	predicate-21	00A0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0x20	C5EAC24B1020	C5EAC24B1020	vcmpeqss     xmm1,xmm2,[rbx][010]
+16	predicate-21	00B0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0xff	C5EAC24B10FF	C5	#UD(mod)
+32	predicate-21	00B0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0xff	C5EAC24B10FF	C5EAC24B10FF	vcmptrue_usss xmm1,xmm2,[ebx][010]
+64	predicate-21	00B0	vcmpss xmm1, xmm2, dword ptr [rbx + 16], 0xff	C5EAC24B10FF	C5EAC24B10FF	vcmptrue_usss xmm1,xmm2,[rbx][010]
+16	predicate-21	00C0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x00	C5EBC24B1000	C5	#UD(mod)
+32	predicate-21	00C0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x00	C5EBC24B1000	C5EBC24B1000	vcmpeqsd     xmm1,xmm2,[ebx][010]
+64	predicate-21	00C0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x00	C5EBC24B1000	C5EBC24B1000	vcmpeqsd     xmm1,xmm2,[rbx][010]
+16	predicate-21	00D0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x1f	C5EBC24B101F	C5	#UD(mod)
+32	predicate-21	00D0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x1f	C5EBC24B101F	C5EBC24B101F	vcmptrue_ussd xmm1,xmm2,[ebx][010]
+64	predicate-21	00D0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x1f	C5EBC24B101F	C5EBC24B101F	vcmptrue_ussd xmm1,xmm2,[rbx][010]
+16	predicate-21	00E0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x20	C5EBC24B1020	C5	#UD(mod)
+32	predicate-21	00E0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x20	C5EBC24B1020	C5EBC24B1020	vcmpeqsd     xmm1,xmm2,[ebx][010]
+64	predicate-21	00E0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0x20	C5EBC24B1020	C5EBC24B1020	vcmpeqsd     xmm1,xmm2,[rbx][010]
+16	predicate-21	00F0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0xff	C5EBC24B10FF	C5	#UD(mod)
+32	predicate-21	00F0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0xff	C5EBC24B10FF	C5EBC24B10FF	vcmptrue_ussd xmm1,xmm2,[ebx][010]
+64	predicate-21	00F0	vcmpsd xmm1, xmm2, qword ptr [rbx + 16], 0xff	C5EBC24B10FF	C5EBC24B10FF	vcmptrue_ussd xmm1,xmm2,[rbx][010]
