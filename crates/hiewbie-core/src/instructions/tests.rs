@@ -109,6 +109,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        arm_revision: None,
     };
     for row in include_str!("../../../../tests/fixtures/x86-16-hiew-8.63.tsv").lines() {
         if row.starts_with('#') {
@@ -157,6 +158,7 @@ fn hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_16,
         hiew_x86: true,
+        arm_revision: None,
     };
     let decode = |bytes: &[u8]| {
         decode_in_profile(bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap()
@@ -195,6 +197,7 @@ fn hiew_lock_rejection_stops_at_the_opcode_and_keeps_real_truncation() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         let decode = |bytes| decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
         for (bytes, length) in [
@@ -246,6 +249,7 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        arm_revision: None,
     };
     let bytes = [0xf0, 0xe8, 0, 0, 0, 0, 0x90];
     for (bytewise, expected) in [(false, (bytes.len(), None)), (true, (2, Some(1)))] {
@@ -269,6 +273,7 @@ fn hiew_uses_the_last_lock_or_repeat_prefix_and_omits_hle_spelling() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,
         hiew_x86: true,
+        arm_revision: None,
     };
     let address = VirtualAddress::new(0);
     for (bytes, length, mnemonic) in [
@@ -303,6 +308,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         for (pair, mnemonic) in [
             ([0x02, 0x03], "lock add"),
@@ -332,6 +338,7 @@ fn hiew_formats_locked_memory_source_alu_rows_without_valid_metadata() {
     let profile = InstructionProfile {
         mode,
         hiew_x86: true,
+        arm_revision: None,
     };
     let bytes = [0xf0, 0x03, 0x1d, 0x10, 0x20, 0x30, 0x40];
     let row = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
@@ -389,6 +396,7 @@ fn hiew_wide_extension_corpus_preserves_distinct_portable_and_interactive_bounda
             InstructionProfile {
                 mode,
                 hiew_x86: true,
+                arm_revision: None,
             },
             Endian::Little,
         )
@@ -423,6 +431,7 @@ fn hiew_wide_rejections_end_before_arguments_and_keep_legacy_neighbors() {
                 InstructionProfile {
                     mode,
                     hiew_x86: true,
+                    arm_revision: None,
                 },
                 Endian::Little,
             )
@@ -488,6 +497,7 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         let profile = InstructionProfile {
             mode,
             hiew_x86: true,
+            arm_revision: None,
         };
         let address = VirtualAddress::new(0x1000);
         for (modrm, name) in [
@@ -813,6 +823,158 @@ fn armv6_baseline_decodes_independently_assembled_arm_and_thumb_forms() {
         assert_eq!(row.status, DecodeStatus::Decoded);
         assert_eq!(row.bytes(), bytes);
         assert_eq!(row.text, expected);
+    }
+}
+
+#[test]
+fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
+    // LLVM MC 23.1.6 using armv6, armv6t2 and armv7a triples. Verify both
+    // byte orders, complete consumed spans and the absence of rejected targets.
+    for (mode, raw, expected, v6, v6t2) in [
+        (
+            DecodeMode::Arm,
+            &[0x31, 0x0f, 0xbf, 0xe6][..],
+            "rev",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x96, 0x47, 0x45, 0xe0],
+            "umaal",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x9f, 0x0f, 0x91, 0xe1],
+            "ldrex",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x00, 0x00, 0xa0, 0xe1],
+            "mov",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x00, 0xf0, 0x20, 0xe3],
+            "nop",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x34, 0x02, 0x41, 0xe3],
+            "movt",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x5f, 0xf0, 0x7f, 0xf5],
+            "dmb",
+            false,
+            false,
+        ),
+        (DecodeMode::Thumb, &[0x08, 0xba], "rev", true, true),
+        (DecodeMode::Thumb, &[0x88, 0x56], "ldrsb", true, true),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xf8],
+            "bl",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xe8],
+            "blx",
+            true,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xb8],
+            "b.w",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x41, 0xf2, 0x34, 0x20],
+            "mov",
+            false,
+            true,
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0xd0, 0xe8, 0x01, 0xf0],
+            "tbb",
+            false,
+            true,
+        ),
+        // Thumb-2 BL with cleared expansion bits is beyond the Thumb-1 range.
+        (
+            DecodeMode::Thumb,
+            &[0x00, 0xf0, 0x00, 0xd0],
+            "bl",
+            false,
+            true,
+        ),
+        (DecodeMode::Thumb, &[0x18, 0xbf], "it", false, true),
+        (
+            DecodeMode::Thumb,
+            &[0xbf, 0xf3, 0x5f, 0x8f],
+            "dmb",
+            false,
+            false,
+        ),
+    ] {
+        for (arm_revision, accepted) in [(ArmRevision::V6, v6), (ArmRevision::V6T2, v6t2)] {
+            for endian in [Endian::Little, Endian::Big] {
+                let mut bytes = raw.to_vec();
+                if endian == Endian::Big {
+                    for unit in bytes.chunks_exact_mut(mode.alignment()) {
+                        unit.reverse();
+                    }
+                }
+                let row = decode_in_profile(
+                    &bytes,
+                    VirtualAddress::new(0x200),
+                    InstructionProfile {
+                        mode,
+                        hiew_x86: false,
+                        arm_revision: Some(arm_revision),
+                    },
+                    endian,
+                )
+                .unwrap();
+                assert_eq!(row.bytes(), bytes, "{arm_revision} {expected} {row:?}");
+                if accepted {
+                    assert_eq!(
+                        row.status,
+                        DecodeStatus::Decoded,
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                    assert!(
+                        row.text.starts_with(expected),
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        row.status,
+                        DecodeStatus::Unsupported,
+                        "{arm_revision} {expected} {row:?}"
+                    );
+                    assert!(row.text.contains(&arm_revision.to_string()));
+                    assert_eq!(row.direct_branch, None);
+                }
+            }
+        }
     }
 }
 

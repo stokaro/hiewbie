@@ -1,0 +1,37 @@
+# ARM and Thumb revision profiles
+
+`armv6` and `armv6t2` apply to the selected A32 or T32 stream. They work with
+raw input, explicit architecture selection, and ELF entry or mapping hints.
+The revision is independent of the instruction byte order. Decode uses the
+same profile after a checked ARM/Thumb branch exchange. The default retains
+unrestricted yaxpeax-arm decoding and the in-tree supplements.
+
+| Family | `armv6` integer | `armv6t2` integer |
+| --- | --- | --- |
+| Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
+| Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
+| Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
+| A32 hints and wide move immediates | The legacy MOV spelling for NOP | Named hints `NOP` to `SEV`, and qualified wide immediates |
+| Directly encoded A32/T32 barriers introduced in ARMv7, later extensions, and generic coprocessor operations | Outside profile | Outside profile |
+
+Qualification covers supported integer forms. Whole-ISA validation would also
+need a complete revision-aware decoder, coprocessor and optional extension
+coverage, and validation of every operand constraint. A result rejected by the
+profile retains the original byte span and carries no branch target. Decoder
+misses and truncated tails remain available as raw bytes. The local profile
+checks run independently of the backend's version constructors.
+LLVM-assembled A32 probes still fall back to raw bytes for `SMLAD`, `SSAT`,
+`SEL`, `SADD16`, `PKHBT`, `SETEND`, `CPSID`, and `PLD`. These decoder gaps remain
+in the ARMv6 baseline work.
+
+[Arm build attributes](https://github.com/ARM-software/abi-aa/blob/main/addenda32/addenda32.rst#the-target-related-attributes)
+record the file producer's intended target and ISA permissions. The profile is
+a user selection. ELF mapping symbols choose ARM, Thumb, or data, according to
+their section-relative scope.
+
+The [instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) use
+LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
+`-triple=armv7a-none-eabi`. For example, assemble `rev r0, r1`, `movt r0,
+#0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
+Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
+forms. The tests check both storage orders and the consumed opcode spans.

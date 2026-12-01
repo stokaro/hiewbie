@@ -14,7 +14,7 @@ use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, NeAddress, StructureRef,
     VirtualAddress,
 };
-use crate::instructions::{AddressOperand, DecodeMode};
+use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationPosition};
 use crate::references::{ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
@@ -173,6 +173,7 @@ pub enum Command {
     GotoStructureRecord(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
+    SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
     SetRawBase(VirtualAddress),
     OpenDisplayBase,
@@ -455,6 +456,12 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub const fn decode_mode_override(&self) -> Option<DecodeMode> {
         self.analysis.interpretation.mode
+    }
+
+    /// Explicit ARM revision profile, kept across ARM/Thumb state exchanges.
+    #[must_use]
+    pub const fn arm_revision_override(&self) -> Option<ArmRevision> {
+        self.analysis.interpretation.arm_revision
     }
 
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
@@ -1769,6 +1776,13 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.symbol_mode = None;
                 self.analysis.reset_code_window();
+            }
+            Command::SetArmRevision(revision) => {
+                if self.analysis.interpretation.arm_revision != revision {
+                    self.analysis.interpretation.arm_revision = revision;
+                    self.analysis.reset_code_window();
+                    self.clear_navigation_history();
+                }
             }
             Command::SetEndian(endian) => {
                 self.analysis.interpretation.endian = endian;

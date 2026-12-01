@@ -4754,6 +4754,34 @@ def arm_thumb_mode_exchange(binary: Path, directory: Path) -> None:
         session.expect_file(data, mtime_ns=mtime)
 
 
+def arm_revision_profile(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "thumb-revision.bin"
+    # LLVM MC: ARMv6 REV, ARMv6T2 MOVW, ARMv6 BX.
+    data = bytes.fromhex("08BA 41F23420 7047")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ARM revision selection",
+                    editor_options=("--mode", "code", "--arch", "thumb")) as session:
+        session.resize(120, 27)
+        for label, title, tokens in [
+            ("v6", b"THM v6", (b"08BA", b"41F23420", b"outside the qualified armv6", b"bx lr")),
+            ("v6t2", b"THM v6T2", (b"08BA", b"41F23420", b"mov", b"bx lr")),
+        ]:
+            session.send(b"\x01", "Open the Decode profile dialog")
+            session.send(b"a5\r", "Cycle the revision and apply the Thumb architecture")
+            capture = directory / f"{label}.txt"
+            session.send(b"\x1bp", "Capture the selected Decode profile")
+            session.send(F2, "Include the document title in the export")
+            session.send(f"{label}.txt\r".encode(), "Save the captured rows", commit_path=capture)
+            screen = capture.read_bytes()
+            if title not in screen.splitlines()[0] or any(token not in b" ".join(screen.split()) for token in tokens):
+                session.fail(f"the {label} profile did not render the expected viewport")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "segmented.exe"
@@ -5133,6 +5161,8 @@ def main() -> int:
             print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
             arm_thumb_mode_exchange(binary, root / "arm-thumb-exchange")
             print("PASS: ARM to Thumb exchange anchors the destination viewport and restores the origin")
+            arm_revision_profile(binary, root / "arm-revision")
+            print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)

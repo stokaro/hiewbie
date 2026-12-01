@@ -4,13 +4,14 @@ use yaxpeax_arch::{Decoder, LengthedInstruction, U8Reader};
 use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
-    AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, TextBuffer,
-    fallback, fallback_with_reason, instruction,
+    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
+    TextBuffer, fallback, fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
 mod armv6_media;
+mod revision;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
     use armv7::ConditionCode::*;
@@ -51,17 +52,26 @@ pub(super) fn decode_arm(
     address: VirtualAddress,
     mode: DecodeMode,
     endian: Endian,
+    revision: Option<ArmRevision>,
 ) -> DecodedInstruction {
-    decode_arm_inner(bytes, address, mode, endian, None)
+    decode_arm_inner(bytes, address, mode, endian, revision, None)
 }
 
 pub(crate) fn decode_thumb_with_it(
     bytes: &[u8],
     address: VirtualAddress,
     endian: Endian,
+    revision: Option<ArmRevision>,
     state: &mut Option<ThumbItState>,
 ) -> DecodedInstruction {
-    let decoded = decode_arm_inner(bytes, address, DecodeMode::Thumb, endian, Some(state));
+    let decoded = decode_arm_inner(
+        bytes,
+        address,
+        DecodeMode::Thumb,
+        endian,
+        revision,
+        Some(state),
+    );
     if decoded.status != DecodeStatus::Decoded {
         *state = None;
     }
@@ -73,6 +83,7 @@ fn decode_arm_inner(
     address: VirtualAddress,
     mode: DecodeMode,
     endian: Endian,
+    revision: Option<ArmRevision>,
     thumb_it: Option<&mut Option<ThumbItState>>,
 ) -> DecodedInstruction {
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
@@ -90,10 +101,20 @@ fn decode_arm_inner(
             normalized
         }
     };
+    if let Some(revision) = revision
+        && revision::later_barrier(mode == DecodeMode::Thumb, input)
+    {
+        return revision_rejected(bytes, address, revision);
+    }
     if mode == DecodeMode::Arm
         && let Ok(word) = <[u8; 4]>::try_from(input)
         && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word))
     {
+        if let Some(revision) = revision
+            && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
+        {
+            return revision_rejected(bytes, address, revision);
+        }
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
             Err(reason) => (reason.to_owned(), DecodeStatus::InvalidEncoding),
@@ -121,6 +142,11 @@ fn decode_arm_inner(
     let length = decoded.len().to_const() as usize;
     if length == 0 || length > bytes.len() {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
+    }
+    if let Some(revision) = revision
+        && !revision::qualifies(revision, &decoded, &input[..length])
+    {
+        return revision_rejected(&bytes[..length], address, revision);
     }
     let branch = if mode == DecodeMode::Arm {
         arm_branch(&decoded, input, address)
@@ -150,6 +176,20 @@ fn decode_arm_inner(
         text,
         DecodeStatus::Decoded,
         branch.flatten(),
+    )
+}
+
+fn revision_rejected(
+    bytes: &[u8],
+    address: VirtualAddress,
+    revision: ArmRevision,
+) -> DecodedInstruction {
+    instruction(
+        bytes,
+        address,
+        format!("encoding outside the qualified {revision} integer profile"),
+        DecodeStatus::Unsupported,
+        None,
     )
 }
 

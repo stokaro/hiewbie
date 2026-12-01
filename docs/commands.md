@@ -1456,6 +1456,20 @@ Code-view branch return command.
 
 ### ARM and Thumb Decode
 
+Use `--arm-revision armv6` or `--arm-revision armv6t2` with either ARM or Thumb.
+In the Decode profile dialog, A cycles the active revision between unrestricted,
+ARMv6 integer, and ARMv6T2 integer. The revision stays selected when a checked
+branch exchanges ARM and Thumb states. Changing it resets cached decode state
+and navigation history.
+
+The revision profiles qualify integer instruction families. ARMv6 includes
+classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2
+adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
+`SEV`. Known encodings outside the selected profile are reported with their
+original bytes and without derived targets. Generic coprocessor and other
+unqualified extensions need unrestricted Decode. Unknown and truncated inputs
+remain visible. See the [revision coverage](arm-revision-coverage.md).
+
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb
 instructions, and `$d` displays raw `db` rows for inline data. A row is bounded

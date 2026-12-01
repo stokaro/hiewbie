@@ -1358,6 +1358,54 @@ fn arm_be8_flag_on_a_relocatable_elf_keeps_section_storage_order() {
 }
 
 #[test]
+fn changing_arm_revision_discards_it_context_and_stale_branch_destinations() {
+    use crate::instructions::ArmRevision;
+
+    let mut editor = editor(arm_elf_with_mapping_symbols(2));
+    let arm_start = FileOffset::new(0x100);
+    let thumb_start = FileOffset::new(0x110);
+    let thumb_inside = FileOffset::new(0x118);
+    editor.dispatch(Command::Goto(arm_start)).unwrap();
+    editor
+        .dispatch(Command::SetArmRevision(Some(ArmRevision::V6T2)))
+        .unwrap();
+    editor.code_rows(3).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), thumb_start);
+    assert_eq!(
+        editor.decode_context().arm_revision,
+        Some(ArmRevision::V6T2)
+    );
+    let rows = editor.code_rows(4).unwrap();
+    assert_eq!(rows[1].instruction.text, "addne r0, r0, 0x1");
+    assert_eq!(rows[2].instruction.text, "movne.w r1, 0x80");
+
+    editor
+        .dispatch(Command::SetArmRevision(Some(ArmRevision::V6)))
+        .unwrap();
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    assert_eq!(editor.cursor(), thumb_start);
+    let rows = editor.code_rows(4).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+    assert!(rows.iter().all(|row| !row.thumb_it_unknown));
+    assert_eq!(rows[1].instruction.text, "adds r0, r0, 0x1");
+    assert_eq!(rows[2].instruction.status, DecodeStatus::Unsupported);
+    assert_eq!(rows[2].instruction.bytes(), &[0x4f, 0xf0, 0x80, 0x01]);
+    assert!(rows[2].branch_target().is_none());
+    editor.dispatch(Command::Goto(thumb_inside)).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "lsrs r3, r3, 0x1"
+    );
+    editor.dispatch(Command::SetArmRevision(None)).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "lsreq r3, r3, 0x1"
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn malformed_thumb_it_does_not_invent_conditions_or_branch_targets() {
     for (bytes, problem) in [
         (&[0x0c, 0xbf, 0x08, 0xbf, 0x40, 0x1c][..], "nested Thumb IT"),

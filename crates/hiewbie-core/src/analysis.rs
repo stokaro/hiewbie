@@ -7,8 +7,9 @@ use crate::formats::{
     VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it, mapped_arm_data,
+    AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
+    InstructionProfile, ThumbItState, X86FarBranch, decode_in_profile, decode_thumb_with_it,
+    mapped_arm_data,
 };
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -36,6 +37,7 @@ pub struct DecodeContext {
     pub mode: Option<DecodeMode>,
     /// Instruction byte order. The executable retains its own data byte order.
     pub endian: Endian,
+    pub arm_revision: Option<ArmRevision>,
     pub base: VirtualAddress,
     pub overridden: bool,
     pub raw: bool,
@@ -78,6 +80,7 @@ impl CodeRow {
 pub(crate) struct Interpretation {
     pub mode: Option<DecodeMode>,
     pub endian: Option<Endian>,
+    pub arm_revision: Option<ArmRevision>,
     pub base: Option<VirtualAddress>,
     pub raw: bool,
     pub slice: Option<usize>,
@@ -146,7 +149,14 @@ impl Analysis {
         InstructionProfile {
             mode,
             hiew_x86: self.hiew_x86,
+            arm_revision: self.arm_revision_for(mode),
         }
+    }
+
+    fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
+        matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+            .then_some(self.interpretation.arm_revision)
+            .flatten()
     }
 
     pub fn invalidate(&mut self) {
@@ -310,6 +320,7 @@ impl Analysis {
         DecodeContext {
             mode,
             endian,
+            arm_revision: mode.and_then(|mode| self.arm_revision_for(mode)),
             base: self
                 .interpretation
                 .base
@@ -317,6 +328,7 @@ impl Analysis {
                 .unwrap_or_default(),
             overridden: self.interpretation.mode.is_some()
                 || self.interpretation.endian.is_some()
+                || mode.and_then(|mode| self.arm_revision_for(mode)).is_some()
                 || self.interpretation.base.is_some()
                 || self.interpretation.raw,
             raw: self.interpretation.raw || parsed.is_none(),
@@ -614,8 +626,10 @@ impl Analysis {
                 .kind
                 .and_then(ArmMappingKind::mode)
                 .unwrap_or(default_mode);
+            let profile = self.instruction_profile(mode);
             let data = mapping.kind == Some(ArmMappingKind::Data);
-            let thumb = !data && mode == DecodeMode::Thumb;
+            let thumb =
+                !data && mode == DecodeMode::Thumb && profile.arm_revision != Some(ArmRevision::V6);
             if previous_mapping != Some(mapping) {
                 thumb_state = if thumb {
                     self.thumb_it_at(document, offset, map_address, context.endian, mapping)?
@@ -694,13 +708,16 @@ impl Analysis {
             let mut instruction = if data {
                 mapped_arm_data(&buffer[..count], address)
             } else if thumb_boundary {
-                decode_thumb_with_it(&buffer[..count], address, context.endian, &mut thumb_state)
-            } else if let Some(instruction) = decode_in_profile(
-                &buffer[..count],
-                decode_address,
-                self.instruction_profile(mode),
-                context.endian,
-            ) {
+                decode_thumb_with_it(
+                    &buffer[..count],
+                    address,
+                    context.endian,
+                    profile.arm_revision,
+                    &mut thumb_state,
+                )
+            } else if let Some(instruction) =
+                decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
+            {
                 instruction
             } else {
                 break;

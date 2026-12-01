@@ -426,7 +426,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &["arm"],
         byte_orders: &["little", "big"],
         limitations: &[
-            "The decoder does not enforce a strict ARMv6-only instruction set.",
+            "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
@@ -515,7 +515,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little", "big"],
         limitations: &[
             "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
-            "The decoder does not enforce a strict ARM revision.",
+            "Optional armv6 and armv6t2 profiles qualify integer forms. Whole-ISA revision validation is unavailable.",
             "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[

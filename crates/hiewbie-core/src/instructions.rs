@@ -112,6 +112,34 @@ impl FromStr for DecodeMode {
     }
 }
 
+/// Revision checks for qualified A32/T32 integer encodings.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ArmRevision {
+    V6,
+    V6T2,
+}
+
+impl fmt::Display for ArmRevision {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::V6 => "armv6",
+            Self::V6T2 => "armv6t2",
+        })
+    }
+}
+
+impl FromStr for ArmRevision {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "armv6" => Ok(Self::V6),
+            "armv6t2" => Ok(Self::V6T2),
+            _ => Err("expected armv6 or armv6t2"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DecodeStatus {
     Decoded,
@@ -131,6 +159,7 @@ pub enum DecodeStatus {
 pub(crate) struct InstructionProfile {
     pub mode: DecodeMode,
     pub hiew_x86: bool,
+    pub arm_revision: Option<ArmRevision>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -209,6 +238,7 @@ pub fn decode_one(
         InstructionProfile {
             mode,
             hiew_x86: false,
+            arm_revision: None,
         },
         endian,
     )
@@ -226,7 +256,9 @@ pub(crate) fn decode_in_profile(
     let mode = profile.mode;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
     Some(match (mode, endian) {
-        (DecodeMode::Arm | DecodeMode::Thumb, _) => arm::decode_arm(bytes, address, mode, endian),
+        (DecodeMode::Arm | DecodeMode::Thumb, _) => {
+            arm::decode_arm(bytes, address, mode, endian, profile.arm_revision)
+        }
         (DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64, Endian::Little) => {
             x86::decode(bytes, address, profile)
         }

@@ -14,6 +14,7 @@ use super::{
     ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
+use crate::instructions::ArmRevision;
 
 /// The contract version of the machine-readable command catalog.
 pub const COMMAND_SCHEMA_VERSION: u32 = 1;
@@ -369,6 +370,9 @@ macro_rules! choices {
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
+choices!(ArmRevision, "arm-revision", {
+    "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
+});
 choices!(DecodeMode, "decode-mode", {
     "x86-16" => DecodeMode::X86_16, "x86-32" => DecodeMode::X86_32,
     "x86-64" => DecodeMode::X86_64, "arm" => DecodeMode::Arm,
@@ -609,6 +613,8 @@ command_catalog! {
         [index: usize => index] => Command::SelectSlice(index);
     Command::SetDecodeMode(mode) => "analysis.set-architecture", "Select an instruction architecture or restore automatic inference", Editor,
         [mode: Option<DecodeMode> => mode] => Command::SetDecodeMode(mode);
+    Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select a qualified ARM integer profile or restore unrestricted decoding", Editor,
+        [revision: Option<ArmRevision> => revision] => Command::SetArmRevision(revision);
     Command::SetEndian(order) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,
         [order: Option<Endian> => order] => Command::SetEndian(order);
     Command::OpenDisplayBase => "view.open-display-base", "Open the presentation base prompt in Hex or Code view", Frontend,
@@ -829,6 +835,13 @@ mod tests {
         assert_eq!(
             resolve_command("analysis.set-endian", &Map::new()),
             Ok(Command::SetEndian(None))
+        );
+        assert_eq!(
+            resolve_command(
+                "analysis.set-arm-revision",
+                json!({"revision": "armv6t2"}).as_object().unwrap()
+            ),
+            Ok(Command::SetArmRevision(Some(ArmRevision::V6T2)))
         );
     }
 }

@@ -1,5 +1,5 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
-use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::instructions::{ArmRevision, DecodeMode};
 use hiewbie_core::{BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
@@ -316,17 +316,21 @@ impl<S: ByteSource> Ui<S> {
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
         let automatic = self.editor.decode_mode_override().is_none();
-        let context = match (profile.mode, automatic) {
-            (Some(DecodeMode::X86_16), true) => "a16",
-            (Some(DecodeMode::X86_32), true) => "a32",
-            (Some(DecodeMode::X86_64), true) => "a64",
-            (Some(DecodeMode::X86_16), false) => "16",
-            (Some(DecodeMode::X86_32), false) => "32",
-            (Some(DecodeMode::X86_64), false) => "64",
-            (Some(DecodeMode::Arm), _) => "ARM",
-            (Some(DecodeMode::Thumb), _) => "THM",
-            (Some(DecodeMode::Aarch64), _) => "A64",
-            (None, _) => "",
+        let context = match (profile.mode, automatic, profile.arm_revision) {
+            (Some(DecodeMode::Arm), _, Some(ArmRevision::V6)) => "ARMv6",
+            (Some(DecodeMode::Arm), _, Some(ArmRevision::V6T2)) => "ARMv6T2",
+            (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6)) => "THM v6",
+            (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6T2)) => "THM v6T2",
+            (Some(DecodeMode::X86_16), true, _) => "a16",
+            (Some(DecodeMode::X86_32), true, _) => "a32",
+            (Some(DecodeMode::X86_64), true, _) => "a64",
+            (Some(DecodeMode::X86_16), false, _) => "16",
+            (Some(DecodeMode::X86_32), false, _) => "32",
+            (Some(DecodeMode::X86_64), false, _) => "64",
+            (Some(DecodeMode::Arm), _, _) => "ARM",
+            (Some(DecodeMode::Thumb), _, _) => "THM",
+            (Some(DecodeMode::Aarch64), _, _) => "A64",
+            (None, _, _) => "",
         };
         let address_width = address.len().max(13);
         let context_width = 26 - address_width;

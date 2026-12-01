@@ -4,6 +4,7 @@ use hiewbie_core::formats::{
     DosHeader, Endian, Executable, NeHeader, NetWareHeader, StructureKind, StructureRecord,
     StructureRef,
 };
+use hiewbie_core::instructions::ArmRevision;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::symbols::SymbolKind;
 use ratatui::Frame;
@@ -594,6 +595,17 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
+            KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
+                let revision = match self.editor.arm_revision_override() {
+                    None => Some(ArmRevision::V6),
+                    Some(ArmRevision::V6) => Some(ArmRevision::V6T2),
+                    Some(ArmRevision::V6T2) => None,
+                };
+                self.analysis_dispatch(
+                    Command::SetArmRevision(revision),
+                    "ARM revision profile updated",
+                );
+            }
             KeyCode::Char('l' | 'L') if dialog.page == AnalysisPage::Profiles => {
                 self.analysis_dispatch(
                     Command::SetEndian(Some(Endian::Little)),
@@ -859,9 +871,13 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(
                 "L little / B big / E automatic endian; R raw toggle",
             ));
-            lines.push(Line::raw(
-                "V sets raw virtual base. Unsupported decoding keeps raw bytes.",
-            ));
+            let revision = self.editor.arm_revision_override().map_or_else(
+                || "unrestricted".to_owned(),
+                |revision| format!("{revision} integer"),
+            );
+            lines.push(Line::raw(format!(
+                "V raw virtual base / A ARM revision: {revision}"
+            )));
         } else if let Some((image, netware)) =
             netware.filter(|_| dialog.page == AnalysisPage::Overview)
         {

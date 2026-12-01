@@ -552,6 +552,12 @@ impl<S: ByteSource> Session<S> {
                 Vec::new()
             }
         };
+        let context = self.editor.decode_context();
+        let profile = match (context.mode, context.arm_revision) {
+            (Some(mode), Some(revision)) => format!("{mode} {revision}"),
+            (Some(mode), None) => mode.to_string(),
+            (None, _) => String::new(),
+        };
         let mut frame = Frame {
             mode: match mode {
                 ViewMode::Text => "Text",
@@ -559,11 +565,7 @@ impl<S: ByteSource> Session<S> {
                 ViewMode::Code => "Decode",
             },
             cursor: format!("{cursor:016X}"),
-            profile: self
-                .editor
-                .decode_context()
-                .mode
-                .map_or(String::new(), |mode| mode.to_string()),
+            profile,
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
             generation: self.editor.document().generation().to_string(),
@@ -992,6 +994,39 @@ mod tests {
         );
         assert!(!known.lines[1].iter().any(|cell| cell.text.contains("IT?")));
         assert!(!known.dirty);
+    }
+
+    #[test]
+    fn browser_uses_the_shared_arm_revision_profile() {
+        let mut session = Session::new(MemorySource::new(vec![
+            0x08, 0xba, 0x41, 0xf2, 0x34, 0x20, 0x70, 0x47,
+        ]));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"thumb"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-arm-revision","arguments":{"revision":"armv6"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "thumb armv6");
+        assert!(
+            frame.lines[1]
+                .iter()
+                .any(|cell| cell.text.contains("outside the qualified armv6"))
+        );
+        assert!(frame.lines[2].iter().all(|cell| !cell.text.contains("IT?")));
+        assert!(!frame.dirty);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-arm-revision","arguments":{"revision":"armv6t2"}}"#,
+        );
+        let frame = session.frame();
+        assert_eq!(frame.profile, "thumb armv6t2");
+        assert!(frame.lines[1].iter().any(|cell| cell.text.contains("mov")));
+        assert!(!frame.dirty);
     }
 
     #[test]

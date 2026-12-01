@@ -227,6 +227,41 @@ fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order
 }
 
 #[test]
+fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("thumb.bin");
+    let bytes = [0x08, 0xba, 0x41, 0xf2, 0x34, 0x20, 0x70, 0x47];
+    fs::write(&path, bytes).unwrap();
+    let v6 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=thumb", "--arm-revision=armv6"],
+    ));
+    assert!(v6.contains("ARM revision: armv6 (qualified integer forms)"));
+    assert!(v6.contains("08BA  rev r0, r1"));
+    assert!(v6.contains("41F23420  encoding outside the qualified armv6 integer profile"));
+    assert!(v6.contains("7047  bx lr"));
+    let thumb2 = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=thumb", "--arm-revision=armv6t2"],
+    ));
+    assert!(thumb2.contains("ARM revision: armv6t2 (qualified integer forms)"));
+    assert!(thumb2.contains("41F23420  mov"));
+    assert!(!thumb2.contains("outside the qualified"));
+    for options in [
+        &["--disassemble", "--arch=x86-64", "--arm-revision=armv6"][..],
+        &["--disassemble", "--arm-revision=armv6"][..],
+    ] {
+        let invalid = invoke(&path, options);
+        assert!(!invalid.status.success());
+        assert!(
+            String::from_utf8_lossy(&invalid.stderr)
+                .contains("--arm-revision applies to ARM and Thumb")
+        );
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn malformed_metadata_fails_clearly_while_raw_dump_and_manual_decode_remain_available() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("malformed.exe");

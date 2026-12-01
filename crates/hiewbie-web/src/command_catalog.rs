@@ -115,6 +115,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.structure-record"
         | "analysis.select-slice"
         | "analysis.set-architecture"
+        | "analysis.set-arm-revision"
         | "analysis.set-endian"
         | "analysis.set-raw-base"
         | "view.set-display-base"
