@@ -454,13 +454,27 @@ fn render_input(
     select: bool,
     history: &History<String>,
 ) {
+    const WIDTH: u16 = 72;
+    const RIGHT_MARGIN: u16 = 6;
+    let panel_width = WIDTH + RIGHT_MARGIN * 2;
+    let area = if area.width >= WIDTH * 2 {
+        Rect::new(area.right() - panel_width, area.y, panel_width, area.height)
+    } else {
+        area
+    };
     let label = if select {
         " CommandSelect: On  "
     } else {
         " CommandSelect: Off "
     };
-    let content =
-        dialog_surface_with_bottom_title(frame, area, 72, 5, Line::from(label).centered(), PANEL);
+    let content = dialog_surface_with_bottom_title(
+        frame,
+        area,
+        WIDTH,
+        5,
+        Line::from(label).centered(),
+        PANEL,
+    );
     input
         .source
         .render(frame, content.inner(Margin::new(1, 0)), area, history);

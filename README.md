@@ -119,7 +119,8 @@ See [Decode key configuration](docs/commands.md#configure-decode-keys).
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
 | Decode, viewing | 1–9 / A–Z / 0 | Follow a displayed destination, return, or cycle through reference hits. `JumpTable` configures the labeled keys |
 | Code, viewing | / | Restart decoding at the current byte |
-| Edit | Two hex digits / Tab | Write a byte / select printable ASCII entry |
+| Hex edit | Left / Right / Tab | Select either hex digit / switch to printable ASCII entry |
+| Decode edit | Tab / Enter / F2 | Edit the selected instruction as assembly |
 | Hex edit | Insert / Ctrl+B | Toggle between overwrite and insertion |
 | Hex insert | Delete / Ctrl+End | Delete the current byte / reach the append position |
 | Hex / Code | Shift+F3 / Shift+F2 | Insert repeated bytes / confirm deletion of a completed block |
@@ -144,7 +145,8 @@ the same browser from a view, saves in edit mode, and opens parsed exports
 in headers. Give multiple paths to browse files in argument order. History
 retains the mode and offset of each visited file for the session. Text displays
 printable ASCII bytes, not a decoded
-Unicode document. A single pending hex digit never changes a byte. Bracketed
+Unicode document. In Hex and Decode edit, F9 can save a change to either
+hex digit while preserving the other half of the byte. Bracketed
 paste enters data in supported prompts and is rejected during byte editing.
 macOS function keys may require Fn. When macOS or your terminal reserves F11,
 press **Ctrl+N** to open the extensions catalog. You can also click **11 Hem**

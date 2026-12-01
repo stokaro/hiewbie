@@ -1000,7 +1000,10 @@ const INTEGER_VALUE: &[Entry] = &[
 
 const CODE_EDIT: &[Entry] = &[
     DISCARD,
-    key("Enter", "Open the assembler"),
+    key(
+        "Tab / Enter",
+        "Edit the selected instruction in the assembler",
+    ),
     FUNCTIONS,
     function("F2", "Asm", "Open the assembler"),
     RESTORE,

@@ -95,6 +95,7 @@ EDITOR_SIGNALS = {
     b"H": signal.SIGHUP,
 }
 CURSOR_VISIBILITY = re.compile(rb"\x1b\[\?25[hl]")
+CELL_DIFF_END = b"\x1b[39m\x1b[49m\x1b[59m\x1b[0m"
 
 
 def bracketed_paste(data: bytes) -> bytes:
@@ -115,9 +116,9 @@ def file_stat(path: Path) -> os.stat_result | None:
 def publication_redrawn(output: bytearray, start: int) -> bool:
     """Wait for the settled frame after all observed publication notices.
 
-    Cursor visibility marks the end of a frame. With no further input or
-    resize, a finishing or published notice is followed by either the next
-    notice or the settled frame after the scoped writer has joined.
+    The terminal backend resets styles at the end of each nonempty cell diff.
+    A finishing or published notice must be followed by the cell changes that
+    remove it after the scoped writer has joined.
     """
     notice = max(
         output.rfind(marker, start)
@@ -125,8 +126,8 @@ def publication_redrawn(output: bytearray, start: int) -> bool:
     )
     if notice < 0:
         return True
-    frame_end = CURSOR_VISIBILITY.search(output, notice)
-    return frame_end is not None and CURSOR_VISIBILITY.search(output, frame_end.end()) is not None
+    frame_end = output.find(CELL_DIFF_END, notice)
+    return frame_end != -1 and output.find(CELL_DIFF_END, frame_end + len(CELL_DIFF_END)) != -1
 
 
 def child_session() -> None:
@@ -2754,6 +2755,61 @@ def macos_command_arrows(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
 
+def overwrite_nibbles(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = b"\x93" * 1024
+    for mode in ("hex", "decode"):
+        for low in (False, True):
+            path = directory / f"{mode}-{'low' if low else 'high'}.bin"
+            path.write_bytes(original)
+            with PtySession(
+                binary, path, "overwrite one nibble without repainting the viewport",
+                editor_options=("--mode", mode, "--arch", "x86-64", "--raw"),
+            ) as session:
+                session.resize(100, 50)
+                session.send(F3, "Begin editing", expect_output=b"\x1b[?25h")
+                if low:
+                    session.send(RIGHT, "Move to the low nibble")
+                before = len(session.output)
+                session.send(b"2" if low else b"5", "Overwrite one digit")
+                delta = session.output[before:]
+                written_rows = {
+                    int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", delta)
+                }
+                # A completed byte advances the caret and can update the title,
+                # the Hex glyph or the Decode operands. All other rows are stable.
+                expected_rows = {1, 2, 3} if mode == "decode" and low else {1, 2}
+                if b"\x1b[2J" in delta or len(delta) > 256 or written_rows - expected_rows:
+                    session.fail(f"editing one nibble changed unrelated cells: {delta!r}")
+                if b"\x1b[?25h" in delta or b"\x1b[?25l" in delta:
+                    session.fail("editing one nibble reset the active caret's visibility")
+                session.expect_file(original)
+                session.send(F9, "Save without typing the other digit", commit_path=path)
+                session.expect_file((b"\x92" if low else b"\x53") + original[1:])
+                session.send(F10, "Exit from view", expect_exit=True)
+                session.finish()
+
+
+def tab_assembly(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "tab-editor.bin"
+    original = b"\x90" * 256
+    path.write_bytes(original)
+    with PtySession(
+        binary, path, "Tab edits the decoded instruction",
+        editor_options=("--mode", "decode", "--arch", "x86-64", "--raw"),
+    ) as session:
+        session.send(F3, "Begin Decode editing")
+        session.send(b"\t", "Tab opens the assembler", expect_output=b"CommandSelect: Off")
+        session.send(b"\x15int3\r", "Replace NOP with INT3")
+        session.send(ESC, "Leave the assembler")
+        session.expect_file(original)
+        session.send(F9, "Save the assembled byte", commit_path=path)
+        session.expect_file(b"\xcc" + original[1:])
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+
+
 def tall_text_viewport(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "tall.txt"
@@ -4446,6 +4502,10 @@ def main() -> int:
             print("PASS: legacy PTY modifier layers, command activation, and license information")
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
+            overwrite_nibbles(binary, root / "overwrite-nibbles")
+            print("PASS: individual nibble saves and incremental output in Hex and Decode")
+            tab_assembly(binary, root / "tab-assembly")
+            print("PASS: Decode Tab loads, replaces, and saves an instruction")
             if sys.platform == "darwin":
                 macos_command_arrows(binary, root / "macos-command-arrows")
                 print("PASS: macOS Cmd+Up/Down navigation on a legacy VT")

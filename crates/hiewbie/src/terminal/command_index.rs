@@ -311,6 +311,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn run_index_command(&mut self, command: Command) -> Result<UiAction, String> {
         if self.pending_nibble.is_some()
+            && (self.editor.is_inserting() || !matches!(command, Command::Save | Command::SaveCopy))
             && !matches!(
                 command,
                 Command::DiscardEdit

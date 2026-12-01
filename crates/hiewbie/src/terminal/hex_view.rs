@@ -51,8 +51,10 @@ impl HexLayout {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn hex_digit_navigation(&self) -> bool {
-        self.editor.mode() == hiewbie_core::ViewMode::Hex
-            && self.editor.is_editing()
+        matches!(
+            self.editor.mode(),
+            hiewbie_core::ViewMode::Hex | hiewbie_core::ViewMode::Code
+        ) && self.editor.is_editing()
             && !self.editor.is_inserting()
             && self.entry_column == EntryColumn::Hex
     }
@@ -70,8 +72,9 @@ impl<S: ByteSource> Ui<S> {
 
         let low = self.hex_caret_on_low_digit();
         if low != forward {
-            if self.pending_nibble.take().is_some() {
-                self.hint("Pending hex digit cancelled; document unchanged");
+            if let Err(error) = self.commit_pending_overwrite() {
+                self.notice(error.to_string());
+                return UiAction::Continue;
             }
             self.pointed_low_nibble = forward;
             return UiAction::Continue;
@@ -85,7 +88,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn move_hex_byte(&mut self, forward: bool) -> UiAction {
-        if forward && self.editor.cursor().get().saturating_add(1) >= self.editor.document().len() {
+        if self.editor.mode() == hiewbie_core::ViewMode::Hex
+            && forward
+            && self.editor.cursor().get().saturating_add(1) >= self.editor.document().len()
+        {
             self.dispatch(Command::GotoHexEof)
         } else {
             self.dispatch(Command::Move(if forward { 1 } else { -1 }))

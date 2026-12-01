@@ -2,6 +2,7 @@
 
 mod analysis;
 mod assembly;
+mod backend;
 mod base;
 mod block;
 mod block_read;
@@ -68,12 +69,13 @@ use hiewbie_core::{
     ViewControl, ViewMode,
 };
 use ratatui::Terminal;
-use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::backend::Backend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
+use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest};
 use calculator::Calculator;
@@ -152,14 +154,14 @@ struct SessionIo<Writer, Poll> {
     poll: Poll,
 }
 
-fn redraw_terminal(terminal: &mut Terminal<CrosstermBackend<impl Write>>) -> io::Result<()> {
+fn redraw_terminal(terminal: &mut Terminal<impl Backend<Error = io::Error>>) -> io::Result<()> {
     // Reset both the physical viewport and Ratatui's back buffer without
     // querying the cursor position. The next frame sets its own cursor.
     terminal.resize(terminal.size()?.into())
 }
 
 fn redraw_after_worker_resume(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     resumed: &Cell<bool>,
 ) -> io::Result<()> {
     if resumed.replace(false) {
@@ -182,7 +184,7 @@ fn run_session(
 ) -> io::Result<()> {
     let SessionIo { writer, mut poll } = transport;
     let mut guard = TerminalGuard::enter(settings.mouse)?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(writer))?;
+    let mut terminal = Terminal::new(EditorBackend::new(writer))?;
     // Both buffers are empty. Clear the alternate screen without querying
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
@@ -400,11 +402,11 @@ fn run_session(
         scan_background = None;
         let input_caret = ui.has_input_caret();
         guard.set_input_caret(input_caret)?;
-        let completed = terminal.draw(|frame| ui.render(frame))?;
         if !input_caret && ui.screen_export.is_some() {
             // The capture can overlay a dialog that also draws its own cursor.
-            guard.hide_cursor()?;
+            terminal.backend_mut().suppress_caret_for_frame();
         }
+        let completed = terminal.draw(|frame| ui.render(frame))?;
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 Duration::ZERO
@@ -766,7 +768,7 @@ fn run_session(
 }
 
 fn prepare_file<T: Send>(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     preparation: FilePreparation,
     work: impl FnOnce() -> Result<T, SaveError> + Send,
@@ -789,7 +791,7 @@ fn prepare_file<T: Send>(
 
 fn prepare_save(
     ui: &mut Ui<FileSource>,
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     destination: SaveDestination,
     allow_dense: bool,
@@ -813,7 +815,7 @@ fn ready_to_scan(
 }
 
 fn choose_file(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     picker: &mut Option<file_picker::FilePicker>,
     ui: &mut Ui<FileSource>,
@@ -1236,6 +1238,18 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dispatch_checked(&mut self, command: Command) -> Result<UiAction, hiewbie_core::Error> {
+        if matches!(
+            command,
+            Command::Save
+                | Command::SaveCopy
+                | Command::Move(_)
+                | Command::Goto(_)
+                | Command::GotoHexEof
+                | Command::Undo
+                | Command::Redo
+        ) {
+            self.commit_pending_overwrite()?;
+        }
         if !matches!(
             command,
             Command::OpenCalculator
@@ -1864,7 +1878,7 @@ impl<S: ByteSource> Ui<S> {
             (key.code, key.modifiers),
             (KeyCode::Char('s' | 'S'), KeyModifiers::ALT)
         ) {
-            if self.pending_nibble.is_some() {
+            if self.pending_nibble.is_some() && self.editor.is_inserting() {
                 self.notice("Complete the hex byte or press Backspace to cancel it.");
                 return UiAction::Continue;
             }
@@ -2195,7 +2209,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn save(&mut self) -> UiAction {
-        if self.pending_nibble.is_some() {
+        if self.pending_nibble.is_some() && self.editor.is_inserting() {
             self.notice(
                 "Incomplete hex byte: enter its second digit, or Backspace to cancel the digit",
             );
@@ -2252,6 +2266,15 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::OpenAssembly)
             }
             KeyCode::Tab => {
+                let low = self.hex_caret_on_low_digit();
+                if let Err(error) = self.commit_pending_overwrite() {
+                    self.notice(error.to_string());
+                    return UiAction::Continue;
+                }
+                if self.editor.mode() == ViewMode::Code {
+                    self.pointed_low_nibble = low;
+                    return self.dispatch(Command::OpenAssembly);
+                }
                 self.clear_hex_entry();
                 self.entry_column = match self.entry_column {
                     EntryColumn::Hex => EntryColumn::Ascii,
@@ -2259,7 +2282,7 @@ impl<S: ByteSource> Ui<S> {
                 };
                 self.hint(match self.entry_column {
                     EntryColumn::Hex => {
-                        "Hex entry: type two digits per byte; F9 saves; Esc discards"
+                        "Hex entry: Left/Right selects a digit; F9 saves; Esc discards"
                     }
                     EntryColumn::Ascii if self.editor.mode() == ViewMode::Text => {
                         "Text entry uses the selected encoding. Insert switches entry mode"
@@ -2279,9 +2302,7 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char(character) => self.enter_character(character),
             _ => {
                 self.clear_hex_entry();
-                self.notice(
-                    "Edit binding unavailable; F1 help, F9 save, Esc discard, Tab hex/ASCII",
-                );
+                self.notice("Edit binding unavailable; F1 help, F9 save, Esc discard");
                 UiAction::Continue
             }
         }
@@ -2324,6 +2345,26 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
+    fn commit_pending_overwrite(&mut self) -> Result<(), hiewbie_core::Error> {
+        let Some(high) = self.pending_nibble.filter(|_| !self.editor.is_inserting()) else {
+            return Ok(());
+        };
+        let offset = self.editor.cursor();
+        let mut byte = [0];
+        if self.editor.document_mut().read_at(offset, &mut byte)? != 1 {
+            return Err(hiewbie_core::Error::OutOfBounds {
+                offset: offset.get(),
+                length: 1,
+                document_len: self.editor.document().len(),
+            });
+        }
+        self.editor
+            .dispatch(Command::WriteByte((high << 4) | (byte[0] & 15)))?;
+        self.pending_nibble = None;
+        self.editor.dispatch(Command::Goto(offset))?;
+        Ok(())
+    }
+
     fn enter_character(&mut self, character: char) -> UiAction {
         if self.editor.mode() == ViewMode::Hex
             && !self.editor.is_inserting()
@@ -2336,7 +2377,7 @@ impl<S: ByteSource> Ui<S> {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
                     self.clear_hex_entry();
-                    self.notice("Hex entry requires digits 0-9 or A-F; Tab selects ASCII entry");
+                    self.notice("Hex entry requires digits 0-9 or A-F");
                     return UiAction::Continue;
                 };
                 let mut high = self.pending_nibble.take();
@@ -2364,9 +2405,11 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::WriteByte((high << 4) | digit as u8))
                 } else {
                     self.pending_nibble = Some(digit as u8);
-                    self.hint(format!(
-                        "Pending hex {digit:X}_: enter the second digit; document is unchanged"
-                    ));
+                    self.hint(if self.editor.is_inserting() {
+                        "Enter the second digit to insert the new byte"
+                    } else {
+                        "F9 saves the changed high digit; Esc discards it"
+                    });
                     UiAction::Continue
                 }
             }

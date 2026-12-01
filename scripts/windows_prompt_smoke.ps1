@@ -462,6 +462,31 @@ try {
         Send-Key F5; Send-Key OemMinus 45; Send-Key D5 53; Send-Key Enter 13
         Expect-Screen '+00000095'
     }
+    Exercise 'hex-high.bin' ([byte[]](147,144,144)) {
+        Send-Key F4; Send-Key F2; Send-Key F3
+        Send-Key D5 53
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](83,144,144))
+    Exercise 'code-low.bin' ([byte[]](147,144,144)) {
+        Send-Key F4; Send-Key F3; Send-Key F3
+        Send-Key RightArrow
+        Send-Key D2 50
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](146,144,144))
+    Exercise 'code-tab.bin' ([byte[]](144,144,144)) {
+        Send-Key F4; Send-Key F3; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key U 21 $control
+        Send-Key I 105; Send-Key N 110; Send-Key T 116; Send-Key D3 51
+        Send-Key Enter 13; Send-Key Escape 27
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](204,144,144))
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'

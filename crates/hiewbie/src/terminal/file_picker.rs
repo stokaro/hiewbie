@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use hiewbie::file::FileSource;
-use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -20,6 +19,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
+use super::EditorBackend;
 use super::field::History;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
@@ -35,7 +35,7 @@ const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
 pub(super) fn browse(
-    terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
     mut editor: Option<&mut Ui<FileSource>>,

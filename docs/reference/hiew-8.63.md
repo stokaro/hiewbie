@@ -279,8 +279,8 @@ uses grouped byte separators, PC display glyphs, paired selection, a left
 scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
-Hiewbie preserves its incomplete-byte transaction rule when the cursor
-moves. Startup mode and the remaining modifier cases are open.
+A high-digit overwrite retains the previous low digit when the cursor moves.
+Startup mode and the remaining modifier cases are open.
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
@@ -350,9 +350,9 @@ EOF change, each platform matched the Windows HIEW reference in 87 of 88
 caret and offset comparisons and in 77 of 88 data-row glyph comparisons.
 The five-byte EOF sequence matched all 11 frames. The remaining caret
 difference and all 11 data-row differences involved incomplete digits.
-Hiewbie previews the first digit until the second is entered and cancels
-the preview on navigation or Backspace. HIEW updates its edit buffer after
-each digit. The new Hiewbie save regression verifies that overwrite stops at
+That comparison used an earlier hiewbie version that canceled a first digit
+on navigation. HIEW updates its edit buffer after each digit. The hiewbie
+save regression verifies that overwrite stops at
 EOF and an explicit save preserves file length. The original's EOF input
 and post-save transitions are still unverified. Remaining viewport cases
 are tracked in [#30](https://github.com/stokaro/hiewbie/issues/30).
@@ -363,9 +363,15 @@ In the registered 8.63 Windows run, entering only the high digit `F` over
 `00` moved the caret to the low nibble. F9 saved `F0`. Right followed by
 F9 also saved `F0`. Opening and closing Help kept the low-nibble caret,
 and typing `1` before saving produced `F1`. At file offset zero Backspace
-left the low-nibble caret active. Hiewbie keeps a high digit as a draft
-until a full byte is entered. F9 prompts for the second digit, and
-Backspace cancels the draft. Help keeps the draft intact.
+left the low-nibble caret active. Hiewbie previews the high digit until the
+other digit, caret movement, or a save applies it. F9 preserves the current
+low digit if the user enters only the high one. Help keeps the current caret
+and preview intact. Backspace still cancels a previewed high digit in hiewbie.
+
+In Decode edit mode, the supplied Windows screenshot shows Tab opening the
+assembler with the selected instruction in the input and `CommandSelect: Off`
+in the lower border. Hiewbie opens the same seeded assembler through Tab,
+Enter, and F2.
 
 ### Block marking, scoped search, and export
 

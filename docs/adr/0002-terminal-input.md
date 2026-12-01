@@ -46,10 +46,14 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   zero is a no-op. Both restore commands are available in the portable core,
   validate before mutation, and participate in hiewbie's additional undo/redo
   history. A successful save resets the source baseline.
-- Two hex digits form one byte command. An incomplete digit is UI state only,
-  cannot be saved, and is cancelled by Backspace or a context/navigation change.
-- Edit Tab selects hex or printable ASCII entry. Other encodings can be edited
-  by byte value; Unicode text insertion is not implied.
+- Overwrite applies to either digit of an existing byte. Moving the caret or
+  saving applies a changed high digit with the current low digit. A directly
+  entered pair remains one byte command. Backspace cancels a previewed high
+  digit. Insert keeps two-digit entry for a new byte.
+- In Hex edit, Tab switches between hex and printable ASCII entry. In Decode
+  edit, Tab opens the assembler with the selected instruction. The terminal
+  backend flushes changed cells with the final caret position and updates
+  caret visibility only when focus changes.
 - Ctrl+E/G/F/S/Z/Y provide edit/goto/search/save/undo/redo alternatives. Shift+F7
   and Ctrl+Enter repeat search; Ctrl+R is an alternative because legacy terminals
   often cannot distinguish Ctrl+Enter. Context is resolved before these aliases.

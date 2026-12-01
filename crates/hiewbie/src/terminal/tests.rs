@@ -185,17 +185,14 @@ fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
 }
 
 #[test]
-fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
+fn save_copy_uses_the_changed_high_nibble_and_preserves_the_edit() {
     let mut ui = ui(b"AB");
     let shortcut = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT);
     key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::Char('5'));
+    key(&mut ui, KeyCode::Char('6'));
     assert_eq!(ui.key(shortcut), UiAction::Continue);
-    assert!(ui.save_display.is_none());
-    assert_eq!(ui.pending_nibble, Some(5));
-    key(&mut ui, KeyCode::Char('8'));
-
-    assert_eq!(ui.key(shortcut), UiAction::Continue);
+    assert!(ui.save_display.is_some());
+    assert_eq!(ui.pending_nibble, None);
     assert!(ui.has_input_caret());
     type_text(&mut ui, "draft.bin");
     let frame = screen(&mut ui, 80, 25);
@@ -205,7 +202,7 @@ fn save_copy_prompt_preserves_the_edit_and_rejects_incomplete_hex_input() {
     key(&mut ui, KeyCode::Esc);
     assert!(ui.save_display.is_none());
     assert!(ui.editor.is_editing());
-    assert_eq!(bytes(&mut ui), b"XB");
+    assert_eq!(bytes(&mut ui), b"aB");
 
     ui.key(shortcut);
     type_text(&mut ui, "copy.bin");
@@ -308,22 +305,21 @@ fn hex_view_has_stable_dense_cells_at_eighty_columns() {
 }
 
 #[test]
-fn hex_digits_are_atomic_and_motion_cancels_a_partial_byte() {
+fn hex_motion_retains_a_single_high_digit_until_the_edit_is_discarded() {
     let mut ui = ui(&[0x11, 0x22, 0x33]);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::Char('a'));
     assert_eq!(bytes(&mut ui), [0x11, 0x22, 0x33]);
     assert!(!ui.editor.document().is_dirty());
-    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert!(ui.message.contains("Incomplete hex byte"));
     key(&mut ui, KeyCode::Right);
     assert_eq!(ui.pending_nibble, None);
+    assert_eq!(bytes(&mut ui), [0xa1, 0x22, 0x33]);
     type_text(&mut ui, "42");
-    assert_eq!(bytes(&mut ui), [0x11, 0x42, 0x33]);
+    assert_eq!(bytes(&mut ui), [0xa1, 0x42, 0x33]);
     assert_eq!(ui.editor.cursor(), FileOffset::new(2));
     assert!(ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::F(3));
-    assert_eq!(bytes(&mut ui), [0x11, 0x42, 0x33]);
+    assert_eq!(bytes(&mut ui), [0xa1, 0x42, 0x33]);
     assert!(ui.editor.is_editing());
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(!ui.editor.is_editing());
@@ -3556,13 +3552,11 @@ fn hex_control_shift_preserves_unaligned_rows_and_keeps_the_cursor_visible() {
 }
 
 #[test]
-fn incomplete_hex_byte_survives_help_and_save_refusal_and_clears_on_motion() {
+fn high_hex_digit_survives_help_and_can_be_saved_without_a_second_digit() {
     let source = [0x00, 0x01, 0x02];
     let mut ui = ui(&source);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::Char('F'));
-    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert!(ui.message.contains("Incomplete hex byte"));
     assert!(ui.editor.is_editing());
     assert_eq!(ui.pending_nibble, Some(0xF));
     assert_eq!(bytes(&mut ui), source);
@@ -3574,15 +3568,12 @@ fn incomplete_hex_byte_survives_help_and_save_refusal_and_clears_on_motion() {
     assert!(ui.hex_caret_on_low_digit());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
 
-    key(&mut ui, KeyCode::Right);
-    assert_eq!(ui.pending_nibble, None);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
-    assert_eq!(bytes(&mut ui), source);
-    assert!(!ui.editor.document().is_dirty());
-
-    type_text(&mut ui, "A5");
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
-    assert_eq!(bytes(&mut ui), [0x00, 0xA5, 0x02]);
+    assert_eq!(ui.pending_nibble, None);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), [0xF0, 0x01, 0x02]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), source);
 }
 
 #[test]
@@ -5249,6 +5240,7 @@ fn code_edit_restore_keys_preserve_the_view_branch_return_history() {
 fn code_edit_refreshes_branch_bytes_and_undo_without_assembly() {
     let mut ui = code_at_entry();
     key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Right);
     key(&mut ui, KeyCode::Right);
     type_text(&mut ui, "02");
     ui.dispatch(Command::Goto(FileOffset::new(0x200)));

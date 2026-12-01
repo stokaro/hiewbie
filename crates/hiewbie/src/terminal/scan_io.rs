@@ -15,13 +15,13 @@ use hiewbie_core::{
 };
 use ratatui::{
     Frame, Terminal,
-    backend::CrosstermBackend,
     buffer::Buffer,
     crossterm::event::{Event, KeyCode, KeyEventKind},
     text::Line,
     widgets::Block,
 };
 
+use super::EditorBackend;
 use super::{
     TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, redraw_after_worker_resume,
     render::render_write_notice, save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
@@ -77,7 +77,7 @@ impl Scan {
     pub(super) fn advance(
         self,
         ui: &mut Ui<FileSource>,
-        terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
         guard: &mut TerminalGuard,
         events: &mut VecDeque<Event>,
         background: &mut Option<Buffer>,

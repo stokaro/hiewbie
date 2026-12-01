@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
-use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -16,6 +15,7 @@ use ratatui::{Frame, Terminal};
 
 use crate::startup::FileStartup;
 
+use super::EditorBackend;
 use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
@@ -402,7 +402,7 @@ impl FileSession {
 
     pub(super) fn pick(
         &mut self,
-        terminal: &mut Terminal<CrosstermBackend<impl Write>>,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
         guard: &mut TerminalGuard,
         ui: &mut Ui<FileSource>,
         kind: ListKind,

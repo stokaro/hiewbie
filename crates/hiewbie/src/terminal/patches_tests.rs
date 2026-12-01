@@ -354,6 +354,8 @@ fn failed_source_reads_keep_the_preview_and_navigation_fail_closed() {
     fail.set(false);
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('z'));
+    assert!(ui.editor.document().is_dirty());
+    control(&mut ui, KeyCode::Char('z'));
     let mut bytes = [0; 6];
     ui.editor
         .document_mut()

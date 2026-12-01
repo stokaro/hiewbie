@@ -460,7 +460,7 @@ preserve any incomplete Hex nibble. A changed field clears that nibble.
 
 ### Decode assembler
 
-In Decode, press F3 to enter edit mode, then F2 or Enter. The input is seeded
+In Decode, press F3 to enter edit mode, then Tab, F2, or Enter. The input is seeded
 from the current instruction. F4 toggles CommandSelect. With CommandSelect
 off, Enter accepts the default encoding if it fits. With CommandSelect on,
 Enter opens a list when multiple encodings are available. Move through the
@@ -886,8 +886,8 @@ orders may appear in one expression, and bare tags remain little endian.
 Unknown widths or orders are errors. `@o` uses the local address from the current
 executable or raw mapping. `@O` uses the file offset. Reads see the pending byte
 transaction and report short reads. Offset tags reject byte-order suffixes. A
-single pending hex digit stays in the editor and is applied only after the user
-completes the byte.
+previewed high digit stays in the editor until the other digit, a caret move,
+or a save applies it to the transaction.
 
 ### Hex viewport movement
 
