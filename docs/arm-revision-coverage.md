@@ -11,8 +11,10 @@ unrestricted yaxpeax-arm decoding and the in-tree supplements.
 | Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
 | Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
 | Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
-| A32 hints and wide move immediates | The legacy MOV spelling for NOP | Named hints `NOP` to `SEV`, and qualified wide immediates |
-| Directly encoded A32/T32 barriers introduced in ARMv7, later extensions, and generic coprocessor operations | Outside profile | Outside profile |
+| Architectural hints and A32 wide move immediates | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. Qualified A32 wide immediates |
+| Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
+| CP15 synchronization and wait operations | A32 `MCR` for `CP15ISB`, `CP15DSB`, `CP15DMB`, and `CP15WFI` | A32 and T32 `MCR` for these operations |
+| A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and other coprocessor operations | Outside profile | Outside profile |
 
 Qualification covers supported integer forms. Whole-ISA validation would also
 need a complete revision-aware decoder, coprocessor and optional extension
@@ -47,6 +49,28 @@ LLVM MC 23.1.6 with `-triple=armv6-none-eabi`, `-triple=armv6t2-none-eabi`, and
 #0x1234`, or `dmb sy` after `.syntax unified` and `.arm` with `-show-encoding`.
 Selecting `.thumb` lets the same tool verify the Thumb-2 `it ne` and `movw`
 forms. The tests check both storage orders and the consumed opcode spans.
+
+## System instruction revision boundaries
+
+The [system fixture](../tests/fixtures/arm-system-revision.tsv) uses LLVM MC
+23.1.6 encodings across ARM and Thumb, with a few field mutations. The
+unrestricted view retains named hints and decodes the allocated exclusive
+forms. ARMv6T2 renders its documented no-op hint encodings as `nop` or
+`nop.w`, retaining the condition and original bytes. The byte, halfword,
+and doubleword exclusive encodings and `CLREX` belong to ARMv6K in A32 and
+ARMv7 in T32. They remain outside the two qualified profiles.
+[A32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2497) ·
+[T32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2498) ·
+[Arm A32 and T32 hints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
+
+CP15 barrier and wait rows show the encoded `MCR` operands. The T32
+supplement handles the four checked CP15 operations and rejects SP and
+PC as transfer registers. Nearby coprocessor encodings keep their
+independent decode status. Native and WASM replay check exact text and
+spans in little-endian and BE32 storage and verify a Thumb IT block
+containing a CP15 write and a wide no-op hint.
+[Arm CP15 operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2523) ·
+[Arm MCR](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=477)
 
 ## PC writes and Thumb IT
 

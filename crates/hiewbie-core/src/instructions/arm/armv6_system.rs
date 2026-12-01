@@ -1,10 +1,49 @@
-//! Unconditional A32 system and preload forms in the ARMv6 integer profiles.
+//! System and preload forms with explicit ARM revision boundaries.
 
 use std::fmt::Write;
 
+use yaxpeax_arm::armv7::{CReg, Instruction, Opcode, Operand, Reg};
+
 use super::armv6_media::REGISTERS;
 
+pub(super) const A32_CLREX: u32 = 0xf57f_f01f;
+
+// Arm DDI 0406C.d, table D12-11. The register value does not select
+// the operation. The condition field is checked by the A32 decoder.
+pub(super) fn cp15_sync_write(word: u32) -> bool {
+    matches!(
+        word & 0x0fff_0fff,
+        0x0e07_0f90 | 0x0e07_0f95 | 0x0e07_0f9a | 0x0e07_0fba
+    )
+}
+
+pub(super) fn thumb_cp15(bytes: &[u8]) -> Option<Result<Instruction, &'static str>> {
+    let word = u32::from_le_bytes(bytes.try_into().ok()?).rotate_left(16);
+    if word >> 16 != 0xee07 || !cp15_sync_write(word) {
+        return None;
+    }
+    let register = ((word >> 12) & 15) as u8;
+    if matches!(register, 13 | 15) {
+        return Some(Err("invalid Thumb CP15 transfer register"));
+    }
+    Some(Ok(Instruction {
+        opcode: Opcode::MCR(15, 0, ((word >> 5) & 7) as u8, false),
+        operands: [
+            Operand::Reg(Reg::from_u8(register)),
+            Operand::CReg(CReg::from_u8(7)),
+            Operand::CReg(CReg::from_u8((word & 15) as u8)),
+            Operand::Nothing,
+        ],
+        wide: true,
+        thumb: true,
+        ..Instruction::default()
+    }))
+}
+
 pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
+    if word == A32_CLREX {
+        return Some(Ok("clrex".to_owned()));
+    }
     if word & !0x200 == 0xf101_0000 {
         return Some(Ok(if word & 0x200 == 0 {
             "setend le".to_owned()

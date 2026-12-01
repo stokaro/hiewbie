@@ -26,11 +26,9 @@ pub(super) fn later_barrier(thumb: bool, encoding: &[u8]) -> bool {
 
 pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
     if word & 0x0fff_ff00 == 0x0320_f000 {
-        // ARMv6 uses the MOV alias for NOP. The first five architectural
-        // hints are available in ARMv6K and ARMv6T2. SEVL is later.
-        return profile == ArmRevision::V6T2 && (word as u8) < 5;
+        return profile == ArmRevision::V6T2 && matches!(word as u8, 0..=4 | 0xf0..=0xff);
     }
-    !super::armv6_system::cps_optional_mode(word)
+    word != super::armv6_system::A32_CLREX && !super::armv6_system::cps_optional_mode(word)
 }
 
 pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encoding: &[u8]) -> bool {
@@ -56,6 +54,16 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
         }
     }
     match instruction.opcode {
+        MCR(15, 0, 4 | 5, false) => {
+            let Ok(bytes) = <[u8; 4]>::try_from(encoding) else {
+                return false;
+            };
+            let mut word = u32::from_le_bytes(bytes);
+            if instruction.thumb {
+                word = word.rotate_left(16);
+            }
+            super::armv6_system::cp15_sync_write(word) && (word >> 12) & 15 != 15
+        }
         MRS | MSR => !instruction
             .operands
             .iter()
@@ -75,10 +83,23 @@ pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encodin
         | UHSUB8 | SMLSD | SMMLA | SMMLAR | SMMLS | SMMLSR | USADA8 | USAD8 | SMLAD | SMUSD
         | SMMUL | SMULW(..) | SMUAD | SMLALD(..) | SMLSLD(..) => true,
         PLD => !instruction.thumb || profile == ArmRevision::V6T2,
-        CLREX => !instruction.thumb && profile == ArmRevision::V6T2,
-        WFE | WFI | SEV | YIELD | NOP | IT | CBZ | CBNZ | TBB | TBH | BFI | BFC | SBFX | UBFX
-        | RBIT | MOVT | MLS | ORN | LDRSHT | LDRSBT | LDRHT | STRHT | LDREXB | STREXB | LDREXH
-        | STREXH | LDREXD | STREXD => profile == ArmRevision::V6T2,
+        WFE | WFI | SEV | YIELD | DBG | NOP | IT | CBZ | CBNZ | TBB | TBH | BFI | BFC | SBFX
+        | UBFX | RBIT | MOVT | MLS | ORN | LDRSHT | LDRSBT | LDRHT | STRHT => {
+            profile == ArmRevision::V6T2
+        }
         _ => false,
+    }
+}
+
+pub(super) fn normalize_thumb_hint(profile: ArmRevision, instruction: &mut Instruction) {
+    use Opcode::*;
+
+    if profile == ArmRevision::V6T2
+        && instruction.thumb
+        && matches!(instruction.opcode, WFE | WFI | SEV | YIELD | DBG)
+    {
+        // The allocated hint encodings have NOP behavior in ARMv6T2.
+        instruction.opcode = NOP;
+        instruction.operands = [Operand::Nothing; 4];
     }
 }

@@ -137,7 +137,7 @@ fn decode_arm_inner(
     }
     if mode == DecodeMode::Arm
         && let Ok(word) = <[u8; 4]>::try_from(input)
-        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word))
+        && let Some(supplement) = decode_a32_supplement(u32::from_le_bytes(word), revision)
     {
         if let Some(revision) = revision
             && !revision::qualifies_supplement(revision, u32::from_le_bytes(word))
@@ -167,7 +167,12 @@ fn decode_arm_inner(
     let decoder = armv7::InstDecoder::default()
         .with_thumb_mode(thumb)
         .allow_nonconforming(false);
-    let mut decoded = match thumb.then(|| thumb_integer::decode(input)).flatten() {
+    let supplement = if thumb {
+        armv6_system::thumb_cp15(input).or_else(|| thumb_integer::decode(input))
+    } else {
+        None
+    };
+    let mut decoded = match supplement {
         Some(Ok(value)) => value,
         Some(Err(reason)) => {
             return instruction(
@@ -198,10 +203,11 @@ fn decode_arm_inner(
     if length == 0 || length > bytes.len() {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
-    if let Some(revision) = revision
-        && !revision::qualifies(revision, &decoded, &input[..length])
-    {
-        return revision_rejected(&bytes[..length], address, revision);
+    if let Some(revision) = revision {
+        if !revision::qualifies(revision, &decoded, &input[..length]) {
+            return revision_rejected(&bytes[..length], address, revision);
+        }
+        revision::normalize_thumb_hint(revision, &mut decoded);
     }
     if thumb
         && length == 4
@@ -393,14 +399,21 @@ fn revision_rejected(
     )
 }
 
-fn decode_a32_supplement(word: u32) -> Option<Result<String, &'static str>> {
+fn decode_a32_supplement(
+    word: u32,
+    revision: Option<ArmRevision>,
+) -> Option<Result<String, &'static str>> {
     let condition = (word >> 28) as u8;
     if condition != 0xf && word & 0x0fff_ff00 == 0x0320_f000 {
-        // Named A32 hints. Other immediates can name extensions or share the
-        // hint space. Leave those to the normal decoder.
         const HINTS: [&str; 6] = ["nop", "yield", "wfe", "wfi", "sev", "sevl"];
-        let name = HINTS.get(usize::from(word as u8))?;
-        return Some(Ok(format!("{name}{}", condition_from_bits(condition))));
+        let condition = condition_from_bits(condition);
+        let hint = word as u8;
+        let text = match (revision, hint) {
+            (Some(ArmRevision::V6T2), 1..=4 | 0xf0..=0xff) => format!("nop{condition}"),
+            (_, 0xf0..=0xff) => format!("dbg{condition} 0x{:x}", hint & 15),
+            _ => format!("{}{condition}", HINTS.get(usize::from(hint))?),
+        };
+        return Some(Ok(text));
     }
     armv6_media::decode(word).or_else(|| armv6_system::decode(word))
 }
