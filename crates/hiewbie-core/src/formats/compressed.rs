@@ -1,4 +1,4 @@
-//! Read-only ELF section contents in a separate, section-relative address space.
+//! Read-only ELF sections and LX pages in their own logical address spaces.
 
 use flate2::{Decompress, FlushDecompress, Status};
 use ruzstd::decoding::{BlockDecodingStrategy, FrameDecoder};
@@ -41,7 +41,15 @@ pub enum Compression {
     Zlib,
     Zstd,
     GnuZlib,
+    LxIterated(u32),
+    LxExepack2(u32),
     Unknown(u32),
+}
+
+impl Compression {
+    pub const fn is_lx_page(self) -> bool {
+        matches!(self, Self::LxIterated(_) | Self::LxExepack2(_))
+    }
 }
 
 impl fmt::Display for Compression {
@@ -50,6 +58,8 @@ impl fmt::Display for Compression {
             Self::Zlib => f.write_str("ZLIB"),
             Self::Zstd => f.write_str("ZSTD"),
             Self::GnuZlib => f.write_str("GNU .zdebug ZLIB"),
+            Self::LxIterated(_) => f.write_str("EXEPACK:1"),
+            Self::LxExepack2(_) => f.write_str("EXEPACK:2"),
             Self::Unknown(code) => write!(f, "unknown ({code})"),
         }
     }
@@ -156,9 +166,7 @@ impl DecodeSection {
             || reference.generation != image.generation
             || reference.slice != image.slice
         {
-            return Err(FormatError::Unsupported(
-                "stale compressed ELF section selection",
-            ));
+            return Err(FormatError::Unsupported("stale compressed byte selection"));
         }
         let source = image
             .compressed_sections()
@@ -179,16 +187,13 @@ impl DecodeSection {
             || source
                 .payload
                 .end()
-                .map_err(|_| invalid(source, "compressed ELF span overflows"))?
+                .map_err(|_| invalid(source, "compressed span overflows"))?
                 > slice
                     .end()
-                    .map_err(|_| invalid(source, "ELF image span overflows"))?
+                    .map_err(|_| invalid(source, "selected image span overflows"))?
             || source.payload.len == 0
         {
-            return Err(invalid(
-                source,
-                "compressed ELF payload has no checked bytes",
-            ));
+            return Err(invalid(source, "compressed payload has no checked bytes"));
         }
         if matches!(source.encoding, Compression::Unknown(_)) {
             return Err(FormatError::Unsupported("ELF compression algorithm"));
@@ -208,6 +213,18 @@ impl DecodeSection {
     }
 
     pub(crate) fn check_sizes(source: CompressedSection) -> Result<(), FormatError> {
+        if let Compression::LxIterated(page_len) | Compression::LxExepack2(page_len) =
+            source.encoding
+        {
+            let page_len = u64::from(page_len);
+            if page_len == 0
+                || page_len > 65_536
+                || source.payload.len > page_len
+                || source.decoded_len > page_len
+            {
+                return Err(invalid(source, "invalid LX packed page extent"));
+            }
+        }
         if source.payload.len > MAX_COMPRESSED_SECTION_INPUT as u64 {
             return Err(FormatError::Limit {
                 resource: "compressed ELF section input bytes",
@@ -246,14 +263,14 @@ impl DecodeSection {
         document: &mut Document<S>,
     ) -> Result<Option<DecodedSection>, FormatError> {
         if self.generation == u64::MAX || document.generation() != self.generation {
-            return Err(invalid(self.source, "compressed ELF decode became stale"));
+            return Err(invalid(self.source, "compressed byte decode became stale"));
         }
         let slice_offset = self.slice.offset.get();
         self.advance(|at, buffer| {
             let at = FileOffset::new(slice_offset + at);
             if document.read_at(at, buffer)? != buffer.len() {
                 return Err(FormatError::Invalid {
-                    message: "short compressed ELF payload read",
+                    message: "short compressed payload read",
                     offset: at,
                 });
             }
@@ -267,7 +284,7 @@ impl DecodeSection {
     ) -> Result<Option<DecodedSection>, FormatError> {
         if self.done {
             return Err(FormatError::Unsupported(
-                "ELF section decode already finished",
+                "compressed byte decode already finished",
             ));
         }
         let result = self.advance_active(read);
@@ -302,6 +319,29 @@ impl DecodeSection {
                 return Err(error);
             }
             return Ok(None);
+        }
+        if self.source.encoding.is_lx_page() {
+            use super::linear::packed;
+            let bytes = match self.source.encoding {
+                Compression::LxIterated(page_len) => {
+                    packed::iterated(&self.input, page_len as usize)
+                }
+                Compression::LxExepack2(page_len) => {
+                    packed::exepack2(&self.input, page_len as usize)
+                }
+                _ => unreachable!("checked LX compression type"),
+            };
+            let mut bytes = bytes.map_err(|message| FormatError::Invalid {
+                message,
+                offset: self.source.payload.offset,
+            })?;
+            bytes.truncate(self.source.decoded_len as usize);
+            return Ok(Some(DecodedSection {
+                generation: self.generation,
+                slice: self.slice,
+                source: self.source,
+                bytes,
+            }));
         }
         if self.codec.is_none() {
             self.codec = Some(match self.source.encoding {
@@ -341,7 +381,9 @@ impl DecodeSection {
                     self.consumed = expected_input - input.len();
                     Codec::Zstd(decoder)
                 }
-                Compression::Unknown(_) => unreachable!("validated compression type"),
+                Compression::LxIterated(_)
+                | Compression::LxExepack2(_)
+                | Compression::Unknown(_) => unreachable!("validated ELF compression type"),
             });
         }
         let mut buffer = [0; MAX_READ_BYTES];

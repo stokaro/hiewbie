@@ -43,7 +43,9 @@ pub(super) enum Scan {
     References,
     Fill,
     Transfer,
-    LogicalSection,
+    LogicalSection {
+        lx: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -71,7 +73,9 @@ impl Scan {
         } else if ui.scan_string_list() {
             Some(Self::Strings)
         } else if ui.logical_section_decoding() {
-            Some(Self::LogicalSection)
+            Some(Self::LogicalSection {
+                lx: ui.logical_section_is_lx(),
+            })
         } else {
             None
         }
@@ -126,7 +130,7 @@ impl Scan {
                 }
                 Self::Fill => ui.cancel_fill(),
                 Self::Transfer => ui.cancel_transfer(),
-                Self::LogicalSection => ui.cancel_logical_section(),
+                Self::LogicalSection { .. } => ui.cancel_logical_section(),
             }
             return Ok(());
         }
@@ -177,7 +181,7 @@ impl Scan {
                 }
                 Ok(_) => {}
             },
-            Self::LogicalSection => match result {
+            Self::LogicalSection { .. } => match result {
                 Ok(ReadResult::SectionReady(decoded)) => ui.report_logical_section(Ok(decoded)),
                 Err(error) => ui.report_logical_section(Err(error.to_string())),
                 Ok(_) => {}
@@ -228,7 +232,7 @@ impl Scan {
                         ),
                         Self::Fill => block_read_result(editor.check_block_fill()?),
                         Self::Transfer => block_read_result(editor.check_block_transfer()?),
-                        Self::LogicalSection => {
+                        Self::LogicalSection { .. } => {
                             let job = section_job.as_deref_mut().ok_or_else(|| {
                                 io::Error::other("missing logical section decoder")
                             })?;
@@ -295,8 +299,16 @@ impl Scan {
             (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
             (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
             (Self::Transfer, false) => (" Block transfer ", "Checking selected bytes"),
-            (Self::LogicalSection, true) => (" ELF logical section ", "Canceling section decode"),
-            (Self::LogicalSection, false) => (" ELF logical section ", "Decoding section"),
+            (Self::LogicalSection { lx: false }, true) => {
+                (" ELF logical section ", "Canceling section decode")
+            }
+            (Self::LogicalSection { lx: false }, false) => {
+                (" ELF logical section ", "Decoding section")
+            }
+            (Self::LogicalSection { lx: true }, true) => {
+                (" LX logical page ", "Canceling page decode")
+            }
+            (Self::LogicalSection { lx: true }, false) => (" LX logical page ", "Decoding page"),
         };
         render_write_notice(
             frame,
@@ -596,7 +608,7 @@ mod tests {
             let revision = editor.document().revision().unwrap();
             gate.store(true, Ordering::Release);
             let _ = read_until_escape(
-                Scan::LogicalSection,
+                Scan::LogicalSection { lx: false },
                 &mut editor,
                 Some(&mut job),
                 &in_read,

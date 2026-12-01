@@ -10,6 +10,8 @@ mod dyld_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 #[allow(dead_code)]
 mod elf_fixture;
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_fixture;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 #[allow(dead_code)]
 mod macho_fixture;
@@ -201,6 +203,16 @@ pub fn seeds() -> Vec<Seed> {
             pe_fixture::runtime_sample(0x8664),
         ),
         ("dos-mz-relocations", dos_fixture::mz()),
+        (
+            "le-pages-and-fixups",
+            linear_fixture::compact_with_fixups(false),
+        ),
+        (
+            "lx-pages-and-fixups",
+            linear_fixture::compact_with_fixups(true),
+        ),
+        ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
+        ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
         ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),
         ("netware-lan", netware_fixture::netware(1)),

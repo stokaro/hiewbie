@@ -411,7 +411,7 @@ impl<S: ByteSource> Editor<S> {
         let image = self
             .executable()
             .ok_or(crate::formats::FormatError::Unsupported(
-                "compressed ELF sections without a selected image",
+                "compressed bytes without a selected image",
             ))?;
         crate::formats::compressed::DecodeSection::start(image, reference)
     }
@@ -426,7 +426,7 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|image| job.is_current(self.document.generation(), image))
         {
             return Err(crate::formats::FormatError::Unsupported(
-                "stale compressed ELF section selection",
+                "stale compressed byte selection",
             ));
         }
         job.step(&mut self.document)

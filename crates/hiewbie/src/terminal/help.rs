@@ -76,6 +76,7 @@ pub(super) enum HelpTopic {
     PeSections,
     PeChecksum,
     LogicalSection,
+    LogicalPage,
     DosHeader,
     NeHeader,
     NetwareHeader,
@@ -130,6 +131,7 @@ impl HelpTopic {
             Self::PeSections => "[PE Object]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
+            Self::LogicalPage => "[LX logical page]",
             Self::DosHeader => "[DOS header]",
             Self::NeHeader => "[NE header]",
             Self::NetwareHeader => "[NetWare header]",
@@ -186,7 +188,7 @@ impl HelpTopic {
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
-            Self::LogicalSection => [LOGICAL_SECTION, &[], &[]],
+            Self::LogicalSection | Self::LogicalPage => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::NeHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
@@ -587,7 +589,7 @@ const LOGICAL_SECTION: &[Entry] = &[
     key("PgUp / PgDn", "Scroll by eight rows of decoded bytes"),
     key("Home / End", "Move to the first or last row"),
     key("Esc / Ctrl-C", "Return to the selected structure or symbol"),
-    Entry::Text("Offsets in this read-only view are relative to the section."),
+    Entry::Text("Offsets in this read-only view are relative to the decoded data."),
 ];
 
 const TEXT_TABLE: &[Entry] = &[
@@ -1343,6 +1345,7 @@ const PE_SECTIONS: &[Entry] = &[
 const LEGACY_HEADER: &[Entry] = &[
     key("H", "Browse header fields and their backing bytes"),
     key("T", "Browse structure records"),
+    key("G", "Browse checked file and virtual ranges"),
     key("F7 / F9", "Browse imports or exports"),
     key("N", "Browse the available symbols"),
     key("Escape", "Return to the document"),

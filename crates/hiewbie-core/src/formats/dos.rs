@@ -3,8 +3,9 @@
 use std::fmt;
 
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, Machine, Reader,
-    Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES,
+    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, image, u16_at, u32_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -98,7 +99,8 @@ enum NewHeader {
     Invalid(u64),
     Pe(u64),
     Ne(u64),
-    Unsupported(u64, &'static str),
+    Le(u64),
+    Lx(u64),
 }
 
 pub(super) fn parse<S: ByteSource>(
@@ -112,18 +114,46 @@ pub(super) fn parse<S: ByteSource>(
     let table = u64::from(word(24));
     let header_bytes = paragraphs * 16;
     let new_header = find_new_header(reader, header_bytes, table, relocations)?;
+    let layout = dos_file_ranges(reader, &bytes, header_bytes, table, relocations);
+    // Keep room for the checked DOS relocation table if the newer parser
+    // consumes the remaining read budget and then rejects the chain.
+    let reserve = if matches!(
+        new_header,
+        NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
+    ) && layout.is_ok()
+    {
+        (relocations.min(MAX_FORMAT_RECORDS) * RELOCATION_SIZE)
+            .min(MAX_FORMAT_READ_BYTES.saturating_sub(reader.read_bytes))
+    } else {
+        0
+    };
+    reader.read_bytes += reserve;
     let interpreted = match new_header {
         NewHeader::Pe(offset) => Some((offset, 4, super::pe::parse(reader, generation, offset))),
         NewHeader::Ne(offset) => Some((offset, 2, super::ne::parse(reader, generation, offset))),
+        NewHeader::Le(offset) => Some((
+            offset,
+            2,
+            super::linear::parse(reader, generation, offset, super::linear::Layout::Le),
+        )),
+        NewHeader::Lx(offset) => Some((
+            offset,
+            2,
+            super::linear::parse(reader, generation, offset, super::linear::Layout::Lx),
+        )),
         _ => None,
     };
+    reader.read_bytes -= reserve;
     if let Some((offset, width, parsed)) = interpreted {
         return match parsed {
             Ok(result) => Ok(result),
             Err(error @ FormatError::Document(_)) => Err(error),
             Err(error) => {
+                let Ok(layout) = layout else {
+                    return Err(error);
+                };
                 let mut result =
-                    match parse_dos(reader, generation, &bytes, header_bytes, table, relocations) {
+                    match parse_dos(reader, generation, &bytes, layout, table, relocations) {
                         Ok(result) => result,
                         Err(dos @ FormatError::Document(_)) => return Err(dos),
                         Err(_) => return Err(error),
@@ -136,6 +166,12 @@ pub(super) fn parse<S: ByteSource>(
                     NewHeader::Ne(_) => {
                         format!("NE signature at FO 0x{offset:X}; header rejected: {error}")
                     }
+                    NewHeader::Le(_) => {
+                        format!("LE signature at FO 0x{offset:X}; header rejected: {error}")
+                    }
+                    NewHeader::Lx(_) => {
+                        format!("LX signature at FO 0x{offset:X}; header rejected: {error}")
+                    }
                     _ => format!("PE header rejected: {error}"),
                 };
                 reader.note(&mut result, note)?;
@@ -144,21 +180,14 @@ pub(super) fn parse<S: ByteSource>(
         };
     }
 
-    let mut result = parse_dos(reader, generation, &bytes, header_bytes, table, relocations)?;
+    let mut result = parse_dos(reader, generation, &bytes, layout?, table, relocations)?;
     match new_header {
         NewHeader::None => {}
         NewHeader::Invalid(offset) => {
             reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
             reader.note(&mut result, format!("Invalid newer-header pointer at 0x3C: no recognized signature at FO 0x{offset:X}."))?;
         }
-        NewHeader::Unsupported(offset, family) => {
-            reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
-            if let Some(dos) = &mut result.dos {
-                dos.newer_header = Some(reader.range(offset, 2)?.offset);
-            }
-            reader.note(&mut result, format!("{family} signature at FO 0x{offset:X}; newer-header interpretation is unavailable."))?;
-        }
-        NewHeader::Pe(_) | NewHeader::Ne(_) => unreachable!(),
+        NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_) => unreachable!(),
     }
     Ok(result)
 }
@@ -193,20 +222,25 @@ fn find_new_header<S: ByteSource>(
             NewHeader::Pe(offset)
         }
         b"NE" => NewHeader::Ne(offset),
-        b"LE" => NewHeader::Unsupported(offset, "LE"),
-        b"LX" => NewHeader::Unsupported(offset, "LX"),
+        b"LE" => NewHeader::Le(offset),
+        b"LX" => NewHeader::Lx(offset),
         _ => NewHeader::Invalid(offset),
     })
 }
 
-fn parse_dos<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    generation: u64,
+struct DosFileRanges {
+    header: FileRange,
+    load: FileRange,
+    overlay: Option<FileRange>,
+}
+
+fn dos_file_ranges<S: ByteSource>(
+    reader: &Reader<'_, S>,
     bytes: &[u8; 28],
     header_bytes: u64,
     table: u64,
     relocations: usize,
-) -> Result<Executable, FormatError> {
+) -> Result<DosFileRanges, FormatError> {
     let word = |at| u16_at(bytes, at, Endian::Little);
     let tail = u64::from(word(2));
     let pages = u64::from(word(4));
@@ -230,9 +264,26 @@ fn parse_dos<S: ByteSource>(
     {
         return Err(reader.invalid("DOS relocation table extends outside the header", 24));
     }
-    let dos = DosHeader {
+    Ok(DosFileRanges {
+        header: reader.range(0, header_bytes)?,
         load,
         overlay,
+    })
+}
+
+fn parse_dos<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    bytes: &[u8; 28],
+    ranges: DosFileRanges,
+    table: u64,
+    relocations: usize,
+) -> Result<Executable, FormatError> {
+    let word = |at| u16_at(bytes, at, Endian::Little);
+    let load = ranges.load;
+    let dos = DosHeader {
+        load,
+        overlay: ranges.overlay,
         entry: DosAddress {
             segment: word(22),
             offset: word(20),
@@ -265,7 +316,7 @@ fn parse_dos<S: ByteSource>(
                 readable: true,
                 writable: true,
                 executable: true,
-                header: reader.range(0, header_bytes)?,
+                header: ranges.header,
             },
         )?;
     }
@@ -312,7 +363,7 @@ fn parse_dos<S: ByteSource>(
             &mut result,
             table,
             relocations,
-            header_bytes,
+            ranges.header.len,
             load.len,
         )?;
     }

@@ -246,3 +246,13 @@ Hex byte display uses characters defined by the PC glyph and encoding
 standards. The editor keeps byte values authoritative across rendering and
 editing. [IBM PC display glyph mapping](https://www.unicode.org/Public/MAPPINGS/VENDORS/MISC/IBMGRAPH.TXT)
 and [Microsoft CP437 mapping](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/PC/CP437.TXT).
+
+### LX page expansion
+
+The independently implemented LX decoder uses the iteration record layout in
+[IBM's LX specification §2.17](https://komh.github.io/os2books/os2tk45/lxref.htm)
+and the token fields published by [Wynn and Wu, §3.2](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).
+[OS2BITS `lxunpack.h` at `7e0ee9f`](https://github.com/lightelf76/OS2BITS/blob/7e0ee9fe0fd72d0e59e28c58d2e7b20ee3a5e31e/lxunpack.h)
+clarifies the long reference length and the zero terminator. The Rust decoder
+and generated fixtures use these format facts. They distribute no upstream
+source, binaries, or third-party compression dependency.

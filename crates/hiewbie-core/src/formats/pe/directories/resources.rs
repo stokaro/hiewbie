@@ -3,8 +3,8 @@
 
 use crate::ByteSource;
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, Reader, StructureKind, StructureRecord,
-    StructureStatus, u16_at,
+    Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES, Reader,
+    StructureKind, StructureRecord, StructureStatus, u16_at,
 };
 
 use super::{describe_target, le32, relative, rva_span};
@@ -12,10 +12,21 @@ use super::{describe_target, le32, relative, rva_span};
 const MAX_NAME_UNITS: usize = 64;
 const LEVELS: [&str; 3] = ["type", "name", "language"];
 const FLAG: u64 = 1 << 31;
+const RT_STRING: u64 = 6;
+const STRINGS_PER_BLOCK: u16 = 16;
+const MAX_STRING_PAYLOAD_BYTES: u64 = 64 * 1024;
+const MAX_STRING_ROWS: usize = 512;
+
+#[derive(Default)]
+struct StringBudget {
+    bytes: u64,
+    rows: usize,
+}
 
 struct Tree {
     start: u64,
     len: u64,
+    strings: StringBudget,
 }
 
 pub(super) fn inspect<S: ByteSource>(
@@ -26,8 +37,9 @@ pub(super) fn inspect<S: ByteSource>(
     Tree {
         start: relative(reader, span),
         len: span.len,
+        strings: StringBudget::default(),
     }
-    .directory(reader, image, "", &mut vec![0])
+    .directory(reader, image, "", &mut vec![0], [None; LEVELS.len()])
 }
 
 impl Tree {
@@ -44,11 +56,12 @@ impl Tree {
     }
 
     fn directory<S: ByteSource>(
-        &self,
+        &mut self,
         reader: &mut Reader<'_, S>,
         image: &mut Executable,
         prefix: &str,
         ancestors: &mut Vec<u64>,
+        ids_by_level: [Option<u64>; LEVELS.len()],
     ) -> Result<(), FormatError> {
         let offset = *ancestors.last().expect("root directory is always present");
         let at = self.at(reader, offset, 16)?;
@@ -70,12 +83,15 @@ impl Tree {
                     reader.invalid("resource name and integer entry counts disagree", entry)
                 );
             }
+            let depth = ancestors.len() - 1;
+            let mut ids_by_level = ids_by_level;
+            ids_by_level[depth] = (identity & FLAG == 0).then_some(identity);
             let identity = if identity & FLAG == 0 {
                 format!("#{identity}")
             } else {
                 self.name(reader, identity & !FLAG)?
             };
-            let level = LEVELS[ancestors.len() - 1];
+            let level = LEVELS[depth];
             let path = format!("{prefix}{level} {identity}");
             let directory = destination & FLAG != 0;
             let second = destination & !FLAG;
@@ -111,10 +127,16 @@ impl Tree {
             }
             if directory {
                 ancestors.push(second);
-                self.directory(reader, image, &format!("{path} / "), ancestors)?;
+                self.directory(
+                    reader,
+                    image,
+                    &format!("{path} / "),
+                    ancestors,
+                    ids_by_level,
+                )?;
                 ancestors.pop();
             } else {
-                self.payload(reader, image, target, &path)?;
+                self.payload(reader, image, target, &path, ids_by_level)?;
             }
         }
         Ok(())
@@ -146,11 +168,12 @@ impl Tree {
     }
 
     fn payload<S: ByteSource>(
-        &self,
+        &mut self,
         reader: &mut Reader<'_, S>,
         image: &mut Executable,
         at: u64,
         path: &str,
+        ids_by_level: [Option<u64>; LEVELS.len()],
     ) -> Result<(), FormatError> {
         let data = reader.read::<16>(at)?;
         let rva = le32(&data, 0);
@@ -163,6 +186,7 @@ impl Tree {
             rva_span(reader, image, rva, size).map(Some)
         };
         let (status, target) = describe_target(&mut detail, mapped);
+        let index = image.records.len();
         reader.record(
             image,
             StructureRecord {
@@ -174,6 +198,110 @@ impl Tree {
                 detail,
             },
         )?;
+        if let (Some(RT_STRING), Some(target)) = (ids_by_level[0], target) {
+            let problem = match ids_by_level {
+                [_, Some(block), Some(language)]
+                    if (1..=4096).contains(&block) && language <= u64::from(u16::MAX) =>
+                {
+                    match self.string_block(reader, image, target, block as u16, language as u16) {
+                        Ok(()) => None,
+                        Err(error @ (FormatError::Invalid { .. } | FormatError::Limit { .. })) => {
+                            Some(error.to_string())
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+                _ => Some("invalid RT_STRING block or language identifier".into()),
+            };
+            if let Some(problem) = problem {
+                let row = &mut image.records[index];
+                row.status = StructureStatus::Unsupported;
+                row.detail.push_str("; ");
+                row.detail.push_str(&problem);
+            }
+        }
         Ok(())
     }
+
+    fn string_block<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        image: &mut Executable,
+        target: FileRange,
+        block: u16,
+        language: u16,
+    ) -> Result<(), FormatError> {
+        if STRINGS_PER_BLOCK as usize > MAX_STRING_ROWS - self.strings.rows
+            || STRINGS_PER_BLOCK as usize > MAX_FORMAT_RECORDS - image.records.len()
+        {
+            return Err(FormatError::Limit {
+                resource: "PE string resource rows",
+                limit: MAX_STRING_ROWS,
+            });
+        }
+        if target.len > MAX_STRING_PAYLOAD_BYTES - self.strings.bytes {
+            return Err(FormatError::Limit {
+                resource: "PE string resource payload bytes",
+                limit: MAX_STRING_PAYLOAD_BYTES as usize,
+            });
+        }
+        self.strings.bytes += target.len;
+        let base = relative(reader, target);
+        let mut payload = vec![0; target.len as usize];
+        reader.read_into(base, &mut payload)?;
+        let mut cursor = 0;
+        for slot in 0..STRINGS_PER_BLOCK {
+            let length = payload.get(cursor..cursor + 2).ok_or_else(|| {
+                reader.invalid("truncated RT_STRING length", base + cursor as u64)
+            })?;
+            let units = usize::from(u16_at(length, 0, Endian::Little));
+            let first_unit = cursor + 2;
+            let end = first_unit + units * 2;
+            let bytes = payload.get(first_unit..end).ok_or_else(|| {
+                reader.invalid("truncated RT_STRING value", base + first_unit as u64)
+            })?;
+            let (status, detail) = string_value(bytes);
+            let id = (block - 1) * STRINGS_PER_BLOCK + slot;
+            let target = (status == StructureStatus::Interpreted && units != 0)
+                .then(|| reader.range(base + first_unit as u64, (units * 2) as u64))
+                .transpose()?;
+            reader.record(
+                image,
+                StructureRecord {
+                    name: format!("PE.ResourceString ID {id} / language #{language}"),
+                    kind: StructureKind::ResourceString { id, language },
+                    record: reader.range(base + cursor as u64, (end - cursor) as u64)?,
+                    target,
+                    status,
+                    detail,
+                },
+            )?;
+            self.strings.rows += 1;
+            cursor = end;
+        }
+        if cursor != payload.len() {
+            return Err(reader.invalid("extra bytes after RT_STRING slots", base + cursor as u64));
+        }
+        Ok(())
+    }
+}
+
+fn string_value(bytes: &[u8]) -> (StructureStatus, String) {
+    let words = bytes
+        .chunks_exact(2)
+        .map(|word| u16_at(word, 0, Endian::Little));
+    let mut value = String::new();
+    for scalar in char::decode_utf16(words) {
+        let Ok(scalar) = scalar else {
+            return (StructureStatus::Unsupported, "Invalid UTF-16".into());
+        };
+        if value.len() + scalar.len_utf8() > MAX_FORMAT_TEXT_BYTES {
+            return (
+                StructureStatus::Unsupported,
+                "PE string exceeds the text limit".into(),
+            );
+        }
+        value.push(scalar);
+    }
+    (StructureStatus::Interpreted, value)
 }

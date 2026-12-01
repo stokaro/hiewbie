@@ -1125,7 +1125,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.render_analysis_functions(frame, area, dialog.page)
+            && self.render_analysis_functions(frame, area, dialog)
         {
             return;
         }
@@ -1491,12 +1491,23 @@ pub(super) fn lower_center_dialog_with_dimmed_shadow(
     width: u16,
     style: Style,
 ) -> Rect {
+    dialog_surface_with_dimmed_shadow(frame, area, width, 5, Line::default(), style)
+}
+
+pub(super) fn dialog_surface_with_dimmed_shadow<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> Rect {
     draw_dialog(
         frame,
         area,
         width,
-        5,
-        Line::default(),
+        height,
+        title.into(),
         style,
         DialogFrame::LowerCenterDimShadow,
     )

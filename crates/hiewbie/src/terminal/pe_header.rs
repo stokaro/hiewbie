@@ -338,3 +338,108 @@ fn table_row(frame: &mut Frame<'_>, body: Rect, row: u16, cells: [&str; 7], styl
         x += width + 1;
     }
 }
+
+pub(super) fn render_resource_strings(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    dialog: &super::analysis::AnalysisDialog,
+) {
+    use hiewbie_core::formats::StructureKind;
+    use ratatui::layout::Margin;
+    use ratatui::style::Color;
+    use ratatui::text::{Line, Span};
+
+    use super::render::{HEADER, dialog_surface_with_tinted_shadow, render_edit_field, row};
+
+    let content = dialog_surface_with_tinted_shadow(
+        frame,
+        area,
+        area.width.saturating_sub(8),
+        area.height.saturating_sub(4),
+        "═   ID Lang",
+        HEADER,
+    )
+    .content
+    .inner(Margin::new(1, 0));
+    if content.is_empty() {
+        return;
+    }
+    let visible = usize::from(content.height);
+    let first = dialog.selected.saturating_sub(visible.saturating_sub(1));
+    for (line_index, (_, record)) in dialog
+        .structure_rows(image)
+        .skip(first)
+        .take(visible)
+        .enumerate()
+    {
+        let StructureKind::ResourceString { id, language } = record.kind else {
+            continue;
+        };
+        let row = row(content, line_index as u16);
+        let value = escaped_text(&resource_string_preview(&record.detail));
+        let id = id.to_string();
+        let padding = " ".repeat(5usize.saturating_sub(id.len()));
+        let columns = format!("{id} {language:04X} {value}");
+        let line = Line::from(vec![Span::styled(padding, HEADER), Span::raw(columns)]);
+        let style =
+            if first + line_index == dialog.selected && dialog.resource_filter_input.is_none() {
+                FOCUSED_ROW
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+        if style == FOCUSED_ROW {
+            let text = format!("{id:>5} {language:04X} {value}");
+            frame.render_widget(Paragraph::new(text).style(style), row);
+        } else {
+            frame.render_widget(Paragraph::new(line).style(style), row);
+        }
+        // HIEW leaves the last interior cell unhighlighted on the selected row.
+        let tail = if style == FOCUSED_ROW { HEADER } else { style };
+        frame.render_widget(
+            Paragraph::new(" ").style(tail),
+            Rect::new(row.right(), row.y, 1, 1),
+        );
+    }
+
+    if let Some(input) = &dialog.resource_filter_input {
+        let field = dialog_surface(
+            frame,
+            area,
+            48,
+            5,
+            Line::from("Enter filter").centered(),
+            PANEL,
+        )
+        .inner(Margin::new(1, 0));
+        if !field.is_empty() {
+            render_edit_field(
+                frame,
+                field,
+                &input.text(),
+                input.active_caret(),
+                HEADER,
+                true,
+            );
+        }
+    }
+}
+
+// The observed Western Windows list uses the Windows-1252 repertoire and
+// shows one replacement cell per UTF-16 code unit. Shared records retain
+// the complete decoded value for the structure browser and headless output.
+fn resource_string_preview(value: &str) -> String {
+    const WINDOWS_1252_EXTRAS: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+    let mut preview = String::new();
+    for ch in value.chars() {
+        if ch.is_ascii()
+            || ('\u{00a0}'..='\u{00ff}').contains(&ch)
+            || WINDOWS_1252_EXTRAS.contains(ch)
+        {
+            preview.push(ch);
+        } else {
+            preview.extend(std::iter::repeat_n('?', ch.len_utf16()));
+        }
+    }
+    preview
+}

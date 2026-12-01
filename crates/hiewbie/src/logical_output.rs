@@ -10,13 +10,28 @@ pub(crate) fn write<S: ByteSource>(
     editor: &mut Editor<S>,
     index: usize,
     page: usize,
+    lx: bool,
     output: &mut impl Write,
 ) -> io::Result<()> {
     editor.refresh_analysis();
+    let label = if lx { "LX page" } else { "ELF section" };
+    let (container, header) = if lx {
+        ("object record", "page map record")
+    } else {
+        ("section header", "compression header")
+    };
     let reference = editor
         .executable()
+        .filter(|image| {
+            image
+                .compressed_sections()
+                .iter()
+                .any(|source| source.index == index && source.encoding.is_lx_page() == lx)
+        })
         .and_then(|image| image.compressed_section_ref(index))
-        .ok_or_else(|| io::Error::other("no checked compression header for this ELF section"))?;
+        .ok_or_else(|| {
+            io::Error::other(format!("no checked compressed data for {label} {index}"))
+        })?;
     let mut job = editor
         .start_compressed_section(reference)
         .map_err(io::Error::other)?;
@@ -31,16 +46,16 @@ pub(crate) fn write<S: ByteSource>(
     let at = page
         .checked_mul(PAGE_BYTES)
         .filter(|&at| at < decoded.len() || (at == 0 && decoded.is_empty()))
-        .ok_or_else(|| io::Error::other("logical ELF section page is out of range"))?;
+        .ok_or_else(|| io::Error::other("decoded output page is out of range"))?;
     let source = decoded.source();
     writeln!(
         output,
-        "ELF section [{}], read-only logical bytes ({})",
+        "{label} [{}], read-only logical bytes ({})",
         source.index, source.encoding
     )?;
     writeln!(
         output,
-        "Source section header FO {:016X}+{:X}, compression header FO {:016X}+{:X}, payload FO {:016X}+{:X}",
+        "Source {container} FO {:016X}+{:X}, {header} FO {:016X}+{:X}, payload FO {:016X}+{:X}",
         source.section_header.offset.get(),
         source.section_header.len,
         source.compression_header.offset.get(),
@@ -56,7 +71,7 @@ pub(crate) fn write<S: ByteSource>(
     )?;
     let bytes = decoded
         .read(LogicalOffset::new(at as u64), count)
-        .ok_or_else(|| io::Error::other("logical ELF range is unavailable"))?;
+        .ok_or_else(|| io::Error::other("decoded range is unavailable"))?;
     for (row, bytes) in bytes.chunks(ROW_BYTES).enumerate() {
         write!(output, "L +{:08X}  ", at + row * ROW_BYTES)?;
         for byte in bytes {

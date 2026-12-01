@@ -1354,11 +1354,19 @@ returns to the selected row. Use
 `--elf-section INDEX --section-page PAGE` to inspect decoded pages from the
 command line. See [compressed ELF sections](elf-structures.md#compressed-sections).
 
+For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
+target. The read-only view opens the row containing the selected decoded
+offset and shows the raw payload separately. **R** follows the exact metadata record from the
+structure list. Use `--lx-page N --section-page P` for CLI output. `N` is the
+one-based LX page number and `P` selects the decoded output page, starting at
+zero. See [LX records and packed pages](format-records.md#linear-executables-le-and-lx).
+
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
-when the DOS view is active. H opens exact header fields, and T opens
-relocation records. Enter follows a complete two-byte relocation target.
+when the DOS view is active. In Hex, a successful header jump puts the
+destination's aligned row at the top. H opens exact header fields, and T
+opens relocation records. Enter follows a complete two-byte relocation target.
 R follows the four-byte metadata record. These actions leave stored values
 unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked
@@ -1398,6 +1406,10 @@ uses a code-relative offset, and an ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
+Alt+F6 opens the PE resource-string list, with F9 to filter, J to jump to
+UTF-16 value bytes, R to inspect a slot's length word, and Esc to return to the
+PE header. This list uses the resource tree. The file-wide Strings scan has its
+own command and scope.
 N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
 external PDB path is shown as metadata.
 

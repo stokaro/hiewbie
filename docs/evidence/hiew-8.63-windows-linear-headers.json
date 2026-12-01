@@ -1,0 +1,119 @@
+{
+  "scenario": "H21, MZ-chained LE and LX summary, object list and entry",
+  "fixture": {
+    "source": "tests/fixtures/linear_images.rs",
+    "generators": [
+      "with_tables(false)",
+      "with_tables(true)"
+    ],
+    "description": "Synthetic LE and LX images with reordered file-backed pages, optional metadata, and a synthetic fixup area."
+  },
+  "environment": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "host": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "columns": 100,
+    "rows": 35,
+    "input": "Windows console key records"
+  },
+  "keys": [
+    "Enter",
+    "F8",
+    "F6",
+    "Esc",
+    "Esc",
+    "F8",
+    "F5",
+    "F10"
+  ],
+  "observations": {
+    "formats": [
+      "LE",
+      "LX"
+    ],
+    "summary": "F8 in Hex opened a double-frame, two-column format panel.",
+    "objects": "F6 opened a table with two objects showing page index, page count, virtual size, base address and flags.",
+    "entry": "F5 attempted fixup preparation and reported an error. F10 dismissed the error and the Hex view showed linear address 00010010."
+  },
+  "scope": "Reference observation only. The synthetic fixup area cannot establish behavior for a valid fixup table.",
+  "fixup_follow_up": {
+    "generators": [
+      "with_fixups(false)",
+      "with_fixups(true)"
+    ],
+    "observation": "The same command sequence at 100 by 35 displayed the populated fixup page and record table offsets. F5 reported a fixup preparation error in both formats. After dismissal the displayed linear entry was 00010010 in both. The first displayed byte at that address was 90 in LE and C3 in LX.",
+    "scope": "These mixed-record fixtures were generated directly. Successful preparation and original file mapping need a linker-produced baseline."
+  },
+  "linked_fixups": {
+    "tool": "Open Watcom Linker Version 2.0 beta Nov 27 2026 09:07:09 (64-bit)",
+    "tool_source": "https://github.com/open-watcom/open-watcom-v2/releases/tag/Current-build",
+    "release_asset": {
+      "id": 800030973,
+      "name": "ow-snapshot.tar.xz",
+      "sha256": "dc49e26e536a19f6ab4ff36372917cba3e4c05966eb0474209ba8b40e414bc90"
+    },
+    "assembly": [
+      ".386p",
+      ".model flat",
+      ".code",
+      "public probe_entry",
+      "probe_entry:",
+      "    mov eax, OFFSET probe_pointer",
+      "    ret",
+      ".data",
+      "probe_pointer dd OFFSET probe_entry",
+      "end probe_entry"
+    ],
+    "commands": [
+      "wasm -q -fo=probe.obj probe.asm",
+      "wlink format os2 le option nodefaultlibs,internalrelocs,map=probe-le.map file probe.obj name probe-le.exe",
+      "wlink format os2 lx option nodefaultlibs,internalrelocs,map=probe-lx.map file probe.obj name probe-lx.exe",
+      "wdump -f probe-le.exe",
+      "wdump -f probe-lx.exe"
+    ],
+    "tool_notes": [
+      "LE already emitted the fixups and warned that INTERNALRELOCS was unnecessary for that format.",
+      "Both formats warned about the absent stack segment. The fixtures are only inspected as data."
+    ],
+    "reference": "Registered HIEW 8.63 at 100 by 35, same keys as above. F5 from the format summary reached linear 00010000 in both files without a persistent error dialog.",
+    "candidate": "Native Apple Silicon CLI parsed the same files as LE and LX. The two fixup offsets, source offsets, target object numbers and object offsets agreed with wdump. The checked entry decoded bytes agreed with the HIEW Hex view.",
+    "matches": [
+      {
+        "format": "LE",
+        "record_file_offsets": [
+          "0199",
+          "01A0"
+        ],
+        "source_file_offsets": [
+          "01A9",
+          "11A8"
+        ],
+        "target_file_offsets": [
+          "11A8",
+          "01A8"
+        ],
+        "entry_file_offset": "01A8",
+        "entry_virtual_address": "00010000",
+        "entry_bytes": "B800000000C3"
+      },
+      {
+        "format": "LX",
+        "record_file_offsets": [
+          "01A1",
+          "01A8"
+        ],
+        "source_file_offsets": [
+          "01B1",
+          "01B6"
+        ],
+        "target_file_offsets": [
+          "01B6",
+          "01B0"
+        ],
+        "entry_file_offset": "01B0",
+        "entry_virtual_address": "00010000",
+        "entry_bytes": "B800000200C3"
+      }
+    ],
+    "scope": "Original registered Windows entry behavior and independent CLI verification. These two generated images use ordinary stored pages. No paired panel-cell comparison or linker binary is included."
+  }
+}

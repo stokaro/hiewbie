@@ -11,6 +11,8 @@ use hiewbie_core::{Document, FileOffset, formats};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear;
 #[path = "../../../tests/fixtures/macho_records.rs"]
 mod macho;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -475,4 +477,87 @@ fn checksum_preview_is_read_only_and_macho_save_preserves_signature_bytes() {
     original[0x300] = b'X';
     assert_eq!(fs::read(&mach).unwrap(), original);
     assert_eq!(text(invoke(&mach, &["--headers"])), output);
+}
+
+#[test]
+fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
+    let directory = tempfile::tempdir().unwrap();
+    for (lx, family) in [(false, "LE"), (true, "LX")] {
+        let path = directory.path().join(format!("{family}.exe"));
+        let mut original = linear::with_fixups(lx);
+        fs::write(&path, &original).unwrap();
+        let headers = text(invoke(&path, &["--headers"]));
+        assert!(headers.contains(&format!("Format: {family}\n")));
+        let records = text(invoke(&path, &["--structures"]));
+        for row in [
+            "Page[1]",
+            "Resource[0]",
+            "Entry[3]",
+            "ImportModule[1] DOS1",
+            "FixupPage[1].Record[0].Source[0]",
+            "FixupPage[1].Record[4].Link[1]",
+        ] {
+            assert!(records.contains(&format!("{family}.{row}")), "{records}");
+        }
+        let entry = text(invoke(&path, &["--disassemble", "--entry"]));
+        assert!(entry.contains("Profile: x86-32"));
+        assert!(entry.contains("FO 0000000000001410 VA 0000000000010010"));
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .overwrite(FileOffset::new(linear::ENTRY as u64), &[0x90])
+            .unwrap();
+        let chain_byte = linear::SECOND_PAGE + 0x22;
+        document
+            .overwrite(FileOffset::new(chain_byte as u64), &[0])
+            .unwrap();
+        save_document(&mut document).unwrap();
+        original[chain_byte] = 0;
+        let updated = text(invoke(&path, &["--structures"]));
+        assert!(updated.contains("cycle in linear fixup chain"));
+        assert!(!updated.contains(".Link[1]"));
+        original[linear::ENTRY] = 0x90;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let reopened = text(invoke(&path, &["--disassemble", "--entry"]));
+        let row = reopened
+            .lines()
+            .find(|line| line.contains("0000000000001410"))
+            .unwrap();
+        assert!(row.contains("nop"), "{reopened}");
+        let updated_headers = text(invoke(&path, &["--headers"]));
+        let fields_end = "Structure records:";
+        assert_eq!(
+            updated_headers.split_once(fields_end).unwrap().0,
+            headers.split_once(fields_end).unwrap().0,
+        );
+    }
+}
+
+#[test]
+fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("lx-packed.exe");
+    for (exepack2, encoding) in [(false, "EXEPACK:1"), (true, "EXEPACK:2")] {
+        let original = linear::lx_packed(exepack2);
+        fs::write(&path, &original).unwrap();
+        let dump = text(invoke(&path, &["--lx-page", "1"]));
+        assert!(dump.contains(&format!(
+            "LX page [1], read-only logical bytes ({encoding})"
+        )));
+        assert!(dump.contains("page map record FO 0000000000000234+8"));
+        assert!(dump.contains("payload FO 0000000000001400+A"));
+        assert!(dump.contains("L +00000010  C3 90 90 90"));
+        let page = text(invoke(&path, &["--lx-page", "1", "--section-page", "15"]));
+        assert!(page.contains("L +00000FF0  00 00 00 00"));
+        assert!(!invoke(&path, &["--lx-page", "2"]).status.success());
+        assert!(!invoke(&path, &["--elf-section", "1"]).status.success());
+        assert!(!invoke(&path, &["--lx-page", "0"]).status.success());
+        assert!(
+            !invoke(&path, &["--lx-page", "1", "--offset", "0"])
+                .status
+                .success()
+        );
+        let records = text(invoke(&path, &["--structures"]));
+        assert!(records.contains("Logical target: --lx-page 1 L+10+1"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
 }

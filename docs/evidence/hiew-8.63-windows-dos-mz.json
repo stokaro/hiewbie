@@ -1,0 +1,131 @@
+{
+  "scenario": "H21, plain DOS MZ summary and Hex header jumps",
+  "fixture": {
+    "source": "tests/fixtures/dos_images.rs",
+    "generator": "mz()",
+    "description": "Original synthetic MZ with nonzero initial CS and SS, two relocation records, a backed entry, and an appended raw overlay."
+  },
+  "environment": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "candidate": "x86_64-pc-windows-gnu with Rust 1.90.0",
+    "host": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "input": "Windows console key records"
+  },
+  "keys": [
+    "Enter",
+    "F8",
+    "F1",
+    "Esc",
+    "Esc",
+    "F8",
+    "F2",
+    "F8",
+    "F4",
+    "F8",
+    "F5",
+    "F8",
+    "F6",
+    "F8",
+    "F10"
+  ],
+  "comparisons": [
+    {
+      "columns": 80,
+      "rows": 25,
+      "panel": {
+        "column": 16,
+        "row": 4,
+        "width": 48,
+        "height": 18
+      },
+      "glyph_differences_in_panel": 0,
+      "foreground_or_background_differences_in_panel": 0,
+      "hex_jumps": [
+        {
+          "key": "F2",
+          "selected_file_offset": "00000140",
+          "first_hex_row": "00000140",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F4",
+          "selected_file_offset": "00000040",
+          "first_hex_row": "00000040",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F5",
+          "selected_file_offset": "00000074",
+          "first_hex_row": "00000070",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F6",
+          "selected_file_offset": "00000074",
+          "first_hex_row": "00000070",
+          "summary_stays_open": true
+        },
+        {
+          "key": "F10",
+          "selected_file_offset": "00000000",
+          "first_hex_row": "00000000",
+          "summary_stays_open": false
+        }
+      ]
+    },
+    {
+      "columns": 100,
+      "rows": 35,
+      "panel": {
+        "column": 26,
+        "row": 9,
+        "width": 48,
+        "height": 18
+      },
+      "glyph_differences_in_panel": 0,
+      "foreground_or_background_differences_in_panel": 0,
+      "hex_jumps": [
+        {
+          "key": "F2",
+          "selected_file_offset": "00000140",
+          "first_hex_row": "00000140",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F4",
+          "selected_file_offset": "00000040",
+          "first_hex_row": "00000040",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F5",
+          "selected_file_offset": "00000074",
+          "first_hex_row": "00000070",
+          "summary_stays_open": false
+        },
+        {
+          "key": "F6",
+          "selected_file_offset": "00000074",
+          "first_hex_row": "00000070",
+          "summary_stays_open": true
+        },
+        {
+          "key": "F10",
+          "selected_file_offset": "00000000",
+          "first_hex_row": "00000000",
+          "summary_stays_open": false
+        }
+      ]
+    }
+  ],
+  "comparison_limits": [
+    "The panel comparison covers glyphs and foreground and background colors in the full 48 by 18 outer rectangle, with zero-based coordinates and the reference default black normalized to explicit black.",
+    "At 100 columns, hiewbie distributes function-key slots across the full width. The reference leaves a patterned remainder.",
+    "Hiewbie uses disabled styles for unavailable bindings and explains a missing newer header in the status row.",
+    "The untouched document viewport, shadow outside the panel, Help contents, font rasterization, nested overlay headers, and structured DOS header editing are outside the comparison."
+  ],
+  "regressions": [
+    "A rejected PE chain cannot consume the bytes reserved for the two DOS relocation records.",
+    "The native save and reopen test overwrites one stored relocation word byte and verifies every other byte, including the header and overlay."
+  ]
+}
