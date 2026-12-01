@@ -131,3 +131,20 @@ pub fn runtime_sample(machine: u16) -> Vec<u8> {
     }
     bytes
 }
+
+/// 64 MOV references. The last immediate also has a file-backed HIGHLOW record.
+#[allow(
+    dead_code,
+    reason = "Also included by PE tests that only use directory fixtures"
+)]
+pub fn overlapping_reference_sample() -> Vec<u8> {
+    let mut image = sample(0x14c);
+    image[0x200..0x400].fill(0x90);
+    for at in (0x200..0x340).step_by(5) {
+        image[at] = 0xb8; // mov eax, 4011f0h
+        dword(&mut image, at + 1, 0x4011f0);
+    }
+    image[0x408..0x418].fill(0);
+    word(&mut image, 0x408, 0x313c); // HIGHLOW at RVA 113ch, file offset 33ch
+    image
+}

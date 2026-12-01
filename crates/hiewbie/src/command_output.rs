@@ -57,7 +57,14 @@ struct ReferenceReport<'a> {
     target: String,
     domain: &'static str,
     profile: String,
+    decoder_backend: &'static str,
+    endian: &'static str,
+    arm_revision: Option<String>,
+    hiew_x86: bool,
     bytewise: bool,
+    instruction_starts: &'static str,
+    classes: &'static str,
+    scan_position: String,
     rows: Vec<ReferenceRow<'a>>,
 }
 
@@ -67,10 +74,12 @@ struct ReferenceRow<'a> {
     kind: String,
     bytes: &'a [u8],
     record: Option<String>,
+    instruction_mode: Option<String>,
 }
 
 impl<'a> ReferenceReport<'a> {
     fn new(list: &'a ReferenceList) -> Self {
+        use hiewbie_core::formats::Endian;
         use hiewbie_core::{ReferenceDomain, ReferenceScope};
 
         let query = list.query();
@@ -97,7 +106,17 @@ impl<'a> ReferenceReport<'a> {
                 "preferred"
             },
             profile: query.mode.to_string(),
+            decoder_backend: query.mode.backend(),
+            endian: match query.endian {
+                Endian::Little => "little",
+                Endian::Big => "big",
+            },
+            arm_revision: query.arm_revision.map(|revision| revision.to_string()),
+            hiew_x86: query.hiew_x86,
             bytewise: query.bytewise,
+            instruction_starts: query.instruction_starts(),
+            classes: query.classes(),
+            scan_position: list.position().get().to_string(),
             rows: list
                 .hits()
                 .iter()
@@ -111,6 +130,7 @@ impl<'a> ReferenceReport<'a> {
                         }
                         _ => None,
                     },
+                    instruction_mode: hit.instruction_mode.map(|mode| mode.to_string()),
                 })
                 .collect(),
         }

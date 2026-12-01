@@ -171,8 +171,15 @@ mod tests {
     }
 
     fn finish(editor: &mut Editor<MemorySource>) -> ReferenceListProgress {
-        for _ in 0..2048 {
-            let progress = editor.step_reference_list(13).unwrap();
+        finish_with_budget(editor, 13)
+    }
+
+    fn finish_with_budget(
+        editor: &mut Editor<MemorySource>,
+        budget: usize,
+    ) -> ReferenceListProgress {
+        for _ in 0..8192 {
+            let progress = editor.step_reference_list(budget).unwrap();
             if progress != ReferenceListProgress::Scanning {
                 return progress;
             }
@@ -347,6 +354,125 @@ mod tests {
                 assert_eq!(editor.mode(), ViewMode::Hex);
                 assert_eq!(editor.cursor(), FileOffset::new(5));
             }
+        }
+    }
+
+    #[test]
+    fn overlapping_instruction_and_relocation_hits_cross_the_page_boundary() {
+        use crate::formats::{FileRange, VirtualAddress};
+        use crate::pe_directory_fixture::overlapping_reference_sample;
+
+        let target = FileOffset::new(0x3f0);
+        let literal = FileOffset::new(0x33b);
+        let slot = FileOffset::new(0x33c);
+        let record = FileRange {
+            offset: FileOffset::new(0x408),
+            len: 2,
+        };
+        for budget in [1, 3, 17, 4096] {
+            for bytewise in [false, true] {
+                let mut editor = Editor::new(
+                    Document::new(MemorySource::new(overlapping_reference_sample())),
+                    false,
+                );
+                if bytewise {
+                    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+                    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                }
+                editor.dispatch(Command::Goto(target)).unwrap();
+                editor
+                    .dispatch(Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: None,
+                    })
+                    .unwrap();
+                assert_eq!(
+                    finish_with_budget(&mut editor, budget),
+                    ReferenceListProgress::More,
+                    "budget {budget}, bytewise {bytewise}"
+                );
+                let first = editor.reference_list().unwrap();
+                assert_eq!(first.hits().len(), PAGE_SIZE);
+                let last = first.hits().last().unwrap();
+                assert_eq!(last.source.offset, literal);
+                assert_eq!(last.kind, ReferenceKind::AddressLiteral);
+                assert_eq!(last.bytes(), &[0xb8, 0xf0, 0x11, 0x40, 0]);
+                assert_eq!(editor.cursor(), target);
+
+                editor
+                    .dispatch(Command::ChangeReferencePage(false))
+                    .unwrap();
+                assert_eq!(
+                    finish_with_budget(&mut editor, budget),
+                    ReferenceListProgress::Complete
+                );
+                let page = editor.reference_list().unwrap();
+                assert_eq!(page.page(), 2);
+                assert_eq!(page.hits().len(), 1);
+                let hit = page.hits()[0];
+                assert_eq!(hit.source.offset, slot);
+                assert_eq!(hit.kind, ReferenceKind::Relocation { record });
+                assert_eq!(hit.destination, VirtualAddress::new(0x4011f0));
+                assert_eq!(hit.bytes(), &0x4011f0u32.to_le_bytes());
+                editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+                assert_eq!(editor.mode(), ViewMode::Hex);
+                assert_eq!(editor.cursor(), slot);
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.cursor(), target);
+                assert_eq!(editor.reference_list().unwrap().hits(), &[hit]);
+
+                editor.dispatch(Command::ChangeReferencePage(true)).unwrap();
+                assert_eq!(
+                    finish_with_budget(&mut editor, budget),
+                    ReferenceListProgress::More
+                );
+                let page = editor.reference_list().unwrap();
+                assert_eq!(page.hits().last().unwrap().source.offset, literal);
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_coincident_raw_pointer_does_not_hide_the_next_pointer() {
+        use crate::formats::VirtualAddress;
+        use crate::instructions::DecodeMode;
+
+        let start = 0x1700;
+        let mut bytes = vec![0x90; start + 4];
+        // JMP at 17e6h targets e9h. The same bytes include two naturally
+        // aligned words e9h at file offsets 1700h and 1702h.
+        bytes[start..].copy_from_slice(&[0xe9, 0x00, 0xe9, 0x00]);
+        for budget in [1, 13, 4096] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+            editor
+                .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+                .unwrap();
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(0xe6)))
+                .unwrap();
+            let target = FileOffset::new(3);
+            editor.dispatch(Command::Goto(target)).unwrap();
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: Some(true),
+                })
+                .unwrap();
+            assert_eq!(
+                finish_with_budget(&mut editor, budget),
+                ReferenceListProgress::Complete
+            );
+            let hits = editor.reference_list().unwrap().hits();
+            assert_eq!(hits.len(), 2, "budget {budget}: {hits:?}");
+            assert_eq!(hits[0].kind, ReferenceKind::Branch);
+            assert_eq!(hits[0].source.offset, FileOffset::new(start as u64));
+            assert_eq!(hits[0].bytes(), &[0xe9, 0, 0xe9]);
+            assert_eq!(hits[1].kind, ReferenceKind::RawPointer);
+            assert_eq!(hits[1].source.offset, FileOffset::new(start as u64 + 2));
+            assert_eq!(hits[1].bytes(), &[0xe9, 0]);
+            assert_eq!(editor.cursor(), target);
         }
     }
 

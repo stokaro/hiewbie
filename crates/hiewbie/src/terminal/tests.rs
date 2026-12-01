@@ -2991,6 +2991,7 @@ fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
         "References to raw VA 300",
         "File 0..301",
         "LE Cmd",
+        "Decode forward from scope start",
         "64 hits",
         "Branch",
         "E9FB020000",
@@ -3014,6 +3015,50 @@ fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
     assert!(screen(&mut ui, 100, 25).contains("Page 2"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.reference_list().is_none());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn reference_browser_preserves_the_relocation_overlapping_the_last_instruction() {
+    use hiewbie_core::ReferenceListProgress;
+
+    let image = pe_checksum_fixture::overlapping_reference_sample();
+    let mut ui = ui(&image);
+    let target = FileOffset::new(0x3f0);
+    ui.dispatch(Command::Goto(target));
+    ui.dispatch(Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    });
+    let finish = |ui: &mut Ui<MemorySource>| {
+        for _ in 0..1024 {
+            let progress = ui.editor.step_reference_list(4096).unwrap();
+            if progress != ReferenceListProgress::Scanning {
+                return progress;
+            }
+        }
+        panic!("reference page did not complete");
+    };
+    assert_eq!(finish(&mut ui), ReferenceListProgress::More);
+    let first = screen(&mut ui, 100, 25);
+    assert!(
+        first.contains("Decode from scope and file-backed bounds"),
+        "{first}"
+    );
+    key(&mut ui, KeyCode::PageDown);
+    assert_eq!(finish(&mut ui), ReferenceListProgress::Complete);
+    let second = screen(&mut ui, 100, 25);
+    assert!(
+        second.contains("000000000000033C  Relocated pointer (408)"),
+        "{second}"
+    );
+    assert!(second.contains("F0114000"), "{second}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x33c));
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), target);
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
     assert_eq!(bytes(&mut ui), image);
 }
 

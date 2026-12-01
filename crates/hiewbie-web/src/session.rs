@@ -131,11 +131,8 @@ impl ReferencePage {
             ReferenceScope::Selection => "Selection",
             ReferenceScope::Region => "Region",
         };
-        let stride = if query.bytewise {
-            "1b · every byte is a candidate"
-        } else {
-            "Cmd · starts at scope and mapping bounds"
-        };
+        let stride = if query.bytewise { "1b" } else { "Cmd" };
+        let starts = query.instruction_starts();
         let endian = if query.endian == hiewbie_core::formats::Endian::Little {
             "LE"
         } else {
@@ -153,7 +150,7 @@ impl ReferencePage {
         Self {
             title: format!("References to {domain} {:X}", query.destination.get()),
             scope: format!(
-                "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride}",
+                "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride} · {starts}",
                 query.range.offset.get(),
                 query.mode
             ),

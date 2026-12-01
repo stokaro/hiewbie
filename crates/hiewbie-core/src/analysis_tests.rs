@@ -1503,6 +1503,38 @@ fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
 }
 
 #[test]
+fn repeat_f6_preserves_a_relocation_inside_the_instruction_hit() {
+    use crate::pe_directory_fixture::overlapping_reference_sample;
+
+    let mut image = overlapping_reference_sample();
+    image[0x200..0x33b].fill(0x90);
+    let mut editor = editor(image);
+    let target = FileOffset::new(0x3f0);
+    let instruction = FileOffset::new(0x33b);
+    let pointer = FileOffset::new(0x33c);
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 4096),
+        SearchProgress::Found(instruction)
+    );
+    assert_eq!(editor.mode(), ViewMode::Code);
+    editor.dispatch(Command::NextReference).unwrap();
+    assert_eq!(
+        complete_reference_search(&mut editor, 4096),
+        SearchProgress::Found(pointer)
+    );
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(
+        editor.reference_relocation().unwrap().record.offset,
+        FileOffset::new(0x408)
+    );
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.cursor(), instruction);
+    assert_eq!(editor.mode(), ViewMode::Code);
+}
+
+#[test]
 fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
     use crate::pe_directory_fixture::{dword, sample};
     let mut image = sample(0x14c);

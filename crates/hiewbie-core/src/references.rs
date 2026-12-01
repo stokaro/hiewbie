@@ -46,6 +46,19 @@ pub struct ReferenceQuery {
 }
 
 impl ReferenceQuery {
+    /// Assumptions used to choose candidate instruction starts.
+    pub const fn instruction_starts(self) -> &'static str {
+        if self.bytewise {
+            return "Every byte is a candidate";
+        }
+        match (self.domain, self.mode.is_x86()) {
+            (ReferenceDomain::Raw, true) => "Decode forward from scope start",
+            (ReferenceDomain::Raw, false) => "ISA-aligned starts from scope start",
+            (ReferenceDomain::Preferred, true) => "Decode from scope and file-backed bounds",
+            (ReferenceDomain::Preferred, false) => "ISA alignment at scope and mapped bounds",
+        }
+    }
+
     pub const fn classes(self) -> &'static str {
         match (self.mode.is_x86(), self.domain, self.raw_pointers) {
             (true, ReferenceDomain::Raw, false) => "Branch",
@@ -474,10 +487,13 @@ impl ReferenceScan {
             };
             if let Some(hit) = hit {
                 let offset = FileOffset::new(start + hit.start as u64);
-                if let Some(slot) = slot.filter(|slot| {
-                    slot.kind == ReferenceKind::RawPointer && slot.source.offset > offset
-                }) {
-                    self.next = self.next.min(slot.source.offset);
+                if let Some(slot) = slot {
+                    // A code hit can span the pending data candidate. Resume
+                    // data scanning there while keeping the next code boundary.
+                    // A coincident raw pointer loses to the instruction, so
+                    // resume one byte later to check for other data hits.
+                    let resume = slot.source.offset.get().max(offset.get() + 1);
+                    self.next = self.next.min(FileOffset::new(resume));
                 }
                 let source =
                     bytes

@@ -233,6 +233,9 @@ table does not imply that a selected backend implements every extension.
 - **ISA-011**: Preserve raw-byte editing when decoding is unavailable.
 - **ISA-012**: Support branch-following and return history without executing inspected code.
 - **ISA-013**: Reference analysis must identify its scope and incompleteness.
+  Report candidate starts, decoder profile, and reference classes.
+  Keep instruction and relocation hits with distinct source offsets even when
+  their byte ranges overlap.
 - **ISA-014**: Re-decode edited spans and invalidate dependent branch/reference information.
 - **ISA-015**: Resynchronize at a user-selected offset in mixed code/data.
 - **ASM-001**: Accept textual instructions; a programmatic encoder API alone is insufficient.

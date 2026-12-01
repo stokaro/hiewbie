@@ -371,8 +371,10 @@ unresolved while the checked slot stays available for inspection.
 The instruction reference scan runs on demand against the same logical bytes, selected
 image, and decoder profile. It checks one contiguous address span per step and
 reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
-The continuation stores the next instruction start or byte, along with the
-generation and interpretation. The scan inspects operand metadata without
+The continuation stores separate positions for the next instruction and data
+candidate, along with the generation and interpretation. A relocation or
+pointer may start inside a matching instruction. Its distinct offset remains
+pending when the instruction hit is returned. The scan inspects operand metadata without
 building a file-wide index or formatting each decoded instruction. For ARM ELF,
 automatic interpretation also ends each read at a mapping-symbol boundary.
 The aligned Thumb continuation retains known IT state within its contiguous

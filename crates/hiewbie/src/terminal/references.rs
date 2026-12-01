@@ -167,11 +167,7 @@ impl ReferenceBrowser {
             "{scope} {:X}..{end:X}  {profile}{policy} {endian} {stride}",
             query.range.offset.get(),
         );
-        let boundary = if query.bytewise {
-            "Every byte is a candidate"
-        } else {
-            "Starts at scope and mapping bounds"
-        };
+        let boundary = query.instruction_starts();
         let kinds = query.classes();
         let progress = match list.progress() {
             ReferenceListProgress::Scanning => format!("Scanning {:X}", list.position().get()),

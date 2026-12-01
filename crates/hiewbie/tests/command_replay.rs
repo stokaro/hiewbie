@@ -171,10 +171,73 @@ fn replay_reference_list_reports_the_selected_page_and_exact_source() {
     assert_eq!(report["cursor"], "320");
     assert_eq!(report["references"]["page"], 2);
     assert_eq!(report["references"]["state"], "complete");
+    let references = &report["references"];
+    assert_eq!(references["scope"], "file");
+    assert_eq!(references["profile"], "x86-32");
+    assert_eq!(references["decoder_backend"], "iced-x86 1.22.0");
+    assert_eq!(references["endian"], "little");
+    assert_eq!(
+        references["instruction_starts"],
+        "Decode forward from scope start"
+    );
+    assert_eq!(references["classes"], "Branch");
+    assert_eq!(references["scan_position"], (target + 1).to_string());
+    assert_eq!(references["rows"][0]["instruction_mode"], "x86-32");
     assert_eq!(report["references"]["rows"][0]["kind"], "Branch");
     assert_eq!(
         report["references"]["rows"][0]["bytes"],
         json!(&image[320..325])
+    );
+    assert_eq!(fs::read(&source).unwrap(), image);
+}
+
+#[test]
+fn replay_reference_list_keeps_a_pointer_after_a_coincident_branch() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("overlap.bin");
+    let script = directory.path().join("references.json");
+    let start = 0x1700;
+    let mut image = vec![0x90; start + 4];
+    image[start..].copy_from_slice(&[0xe9, 0x00, 0xe9, 0x00]);
+    fs::write(&source, &image).unwrap();
+    fs::write(
+        &script,
+        json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                {"id":"analysis.set-architecture","arguments":{"mode":"x86-16"}},
+                {"id":"analysis.set-raw-base","arguments":{"address":230}},
+                {"id":"navigate.goto","arguments":{"offset":3}},
+                {"id":"analysis.reference-list","arguments":{"raw_pointers":true}},
+                {"id":"navigate.reference-hit","arguments":{"index":1}}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let output = hiewbie()
+        .arg("--replay-commands")
+        .arg(&script)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cursor"], "5890");
+    let page = &report["references"];
+    assert_eq!(page["state"], "complete");
+    assert_eq!(page["classes"], "Branch, raw pointer candidate");
+    assert_eq!(
+        page["rows"],
+        json!([
+            {"offset":"5888","kind":"Branch","bytes":[0xe9,0,0xe9],"record":null,"instruction_mode":"x86-16"},
+            {"offset":"5890","kind":"Raw pointer candidate","bytes":[0xe9,0],"record":null,"instruction_mode":null}
+        ])
     );
     assert_eq!(fs::read(&source).unwrap(), image);
 }

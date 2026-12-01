@@ -544,6 +544,7 @@ try {
         `document.querySelector(${JSON.stringify(referenceSummary)})?.textContent === ${JSON.stringify(page)}`,
     ));
     await waitReferencePage("Page 1 · 64 hits · More results");
+    assert.match(await text("#dialog-form"), /Decode forward from scope start/);
     await referenceButton("Next page");
     await waitReferencePage("Page 2 · 1 hit · End of results");
     assert.match(await text(referenceRows), /0000000000000140.*Branch.*E9BB010000/);
@@ -558,6 +559,30 @@ try {
     await poll("closed reference results", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(referenceFixture), referenceBytes);
     console.log("PASS: Chromium paged typed references and restored the page and cursor on return.");
+
+    const overlapFixture = join(directory, "overlap.bin");
+    const overlapBytes = Buffer.alloc(0x1704, 0x90);
+    Buffer.from("E900E900", "hex").copy(overlapBytes, 0x1700);
+    await writeFile(overlapFixture, overlapBytes);
+    await selectFile("#file", overlapFixture);
+    await poll("the overlapping reference fixture", async () => (await text("#filename")) === "overlap.bin");
+    await mode("Hex");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
+    await runNamed("analysis.set-raw-base", '{"address":230}');
+    await goto("3");
+    await runNamed("analysis.reference-list", '{"raw_pointers":true}');
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    assert.match(await text(referenceRows), /0000000000001700.*Branch.*E900E9/);
+    assert.match(await text(referenceRows), /0000000000001702.*Raw pointer candidate.*E900/);
+    await evaluate(`document.querySelector(${JSON.stringify(referenceRows)}).selectedIndex = 1`);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000001702");
+    await key("Backspace");
+    await waitPosition("0000000000000003");
+    await waitReferencePage("Page 1 · 2 hits · End of results");
+    await referenceButton("Close");
+    assert.deepEqual(await readFile(overlapFixture), overlapBytes);
+    console.log("PASS: Chromium preserved overlapping code and raw pointer references and restored the query on return.");
 
     // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
     // of real test allocation before the browser assembles its logical file.

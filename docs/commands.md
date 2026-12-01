@@ -1598,7 +1598,10 @@ bytes, and kind. Data relocation rows also carry their physical record offset.
 For a raw file, `{"raw_pointers":true}` also looks for literal pointer-width
 values using the current decoder mode and byte order. Cmd checks naturally
 aligned addresses. 1b checks every byte. These data hits are labeled as raw
-pointer candidates. A decoded instruction takes priority at the same offset.
+pointer candidates. A decoded instruction takes priority over a raw pointer
+candidate at the same offset. A distinct pointer starting inside that
+instruction remains available. When an instruction and a relocation match
+at different offsets, both keep their own source bytes and navigation target.
 
 Page Down and Page Up move through the results. Enter opens the selected
 source in Decode for instructions or Hex for data. Backspace restores the
@@ -1606,7 +1609,10 @@ query target, page, and selected row. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
 relocation metadata. Edits and analysis-context changes invalidate results.
-Headless replays include the current page in the `references` report.
+Headless replays include the current page in the `references` report. Its scope,
+instruction-start policy, profile, backend version, byte order, reference
+classes, and scan position describe the analysis. Each instruction row also
+reports its effective mode, including hits in mixed ARM and Thumb code.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),
