@@ -722,8 +722,10 @@ which History accepts through the same Ctrl+J action. F4 opens the same input
 on terminals that send Ctrl+Enter as plain Enter. Edit the path, then press
 Enter to open a regular file. Relative paths resolve from the selected file's
 directory. When a native name cannot be represented in the text field, the
-blank field opens its original native path. Escape returns to the selected
-History row. A failed open retains both the draft and the active document.
+blank field opens its original native path. The first typed character replaces
+the prefilled path. Escape returns to the selected History row. A failed open
+shows an alert. Dismiss it to correct the draft in place. The active document
+and original History entry remain available.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
 shows the supplied names in order. Enter opens the selected file. Esc leaves
@@ -739,7 +741,8 @@ when it still fits, including a one-byte Hex shift. Text restores its encoding,
 wrap, tabs, explicit line-feed choice, and horizontal scroll. An EOF row in
 Text or Hex stays selected when it is still at the saved offset. A new file
 selected from Files starts in Text at zero.
-With no startup options, additional arguments also start in Text at zero.
+With no startup options, opening an argument through the list or its shortcuts
+starts Text at zero, even when reopening the current file.
 On-disk history, bookmarks, and other per-file analysis state remain separate
 compatibility work.
 
@@ -766,9 +769,9 @@ Opening an argument with Ctrl+F9 or its shortcuts reapplies a legacy `/O`
 mode and position, even for the current file. Analysis options apply before
 resolving the position and selecting the startup view. With native options,
 the first explicit opening applies startup settings even if Files already
-opened the path. Subsequent visits with native options or without startup
-options use the saved view and position. Duplicate argument slots share one
-saved view per path. History also uses that saved view. An invalid effective
+opened the path. Subsequent argument opens with native options use the saved
+view and position. Duplicate argument slots share one saved view per path.
+History uses that saved view independently of argument startup. An invalid effective
 initial target exits with status 1 before entering the terminal. A failed
 argument open keeps the active document, cursor, and argument index.
 

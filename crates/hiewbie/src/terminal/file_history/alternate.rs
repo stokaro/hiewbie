@@ -7,7 +7,7 @@ use ratatui::text::Line;
 
 use crate::terminal::field::TextField;
 use crate::terminal::render::file_prompt_surface;
-use crate::terminal::{clipboard, escaped_native_name, escaped_text, is_control_char};
+use crate::terminal::{clipboard, escaped_native_name, is_control_char};
 
 pub(super) enum Action {
     Continue,
@@ -24,24 +24,19 @@ pub(super) struct AlternateOpen {
 
 impl AlternateOpen {
     pub(super) fn new(original: PathBuf) -> Self {
-        let mut field = TextField::path();
-        let uses_native_fallback = original
+        let prefill = original
             .to_str()
-            .is_none_or(|path| field.paste(Ok(path)).is_err());
+            .and_then(|path| TextField::prefilled_path(path).ok());
         Self {
             original,
-            field,
-            uses_native_fallback,
+            uses_native_fallback: prefill.is_none(),
+            field: prefill.unwrap_or_else(TextField::path),
             error: None,
         }
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         self.error = self.field.paste(data).err().map(str::to_owned);
-    }
-
-    pub(super) fn reject(&mut self, error: String) {
-        self.error = Some(escaped_text(&error));
     }
 
     fn target(&self) -> Result<PathBuf, &'static str> {

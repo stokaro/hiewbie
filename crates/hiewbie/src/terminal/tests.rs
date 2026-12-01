@@ -9388,6 +9388,47 @@ fn text_detects_lf_crlf_and_cr_for_utf8_and_preserves_raw_offsets() {
 }
 
 #[test]
+fn mixed_text_delimiters_keep_the_first_line_feed_and_reference_positions() {
+    for (delimiters, expected, page_label) in [
+        (["\r\n", "\r", "\n"], [0x18, 0xD0, 0x1237], "line-70"),
+        (["\n", "\r\n", "\r"], [0x17, 0x42, 0x8DA], "line-35"),
+        (["\r", "\r\n", "\n"], [0x17, 0x41, 0x8D9], "◙line-35"),
+    ] {
+        let source: String = (0..79)
+            .map(|line| {
+                let glyph = char::from(b'A' + (line % 23) as u8);
+                let body = glyph.to_string().repeat(14 + (line * 19) % 88);
+                format!("line-{line:02}|{body}{}", delimiters[line % 3])
+            })
+            .collect();
+        let mut ui = ui(source.as_bytes());
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        screen(&mut ui, 80, 25);
+        for (movement, offset) in [
+            (KeyCode::Down, expected[0]),
+            (KeyCode::Down, expected[1]),
+            (KeyCode::Up, expected[0]),
+            (KeyCode::PageDown, expected[2]),
+        ] {
+            key(&mut ui, movement);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        }
+        let page = screen(&mut ui, 80, 25);
+        assert!(page.lines().nth(1).unwrap().contains(page_label));
+
+        key(&mut ui, KeyCode::PageUp);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(expected[0]));
+        key(&mut ui, KeyCode::Up);
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, "321");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(bytes(&mut ui), source.as_bytes());
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_detects_lf_for_legacy_high_bytes_and_across_the_utf8_sample_boundary() {
     let fixture = b"\x80A\n\x81B";
     let mut legacy = ui(fixture);

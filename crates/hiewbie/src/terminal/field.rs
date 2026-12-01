@@ -215,6 +215,13 @@ impl TextField {
         Self::new("", TextKind::Path)
     }
 
+    pub(super) fn prefilled_path(path: &str) -> Result<Self, &'static str> {
+        let mut field = Self::path();
+        field.paste(Ok(path))?;
+        field.replace_prefill = true;
+        Ok(field)
+    }
+
     pub(super) fn number() -> Self {
         Self::new("", TextKind::FileNumber)
     }

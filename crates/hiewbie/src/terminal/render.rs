@@ -1857,7 +1857,11 @@ pub(super) fn render_edit_field(
 }
 
 pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &str) {
-    let content = draw_dialog(
+    render_compact_alert(frame, area, message);
+}
+
+pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    let surface = draw_dialog(
         frame,
         area,
         48,
@@ -1865,13 +1869,14 @@ pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &
         Line::default(),
         ERROR_PANEL,
         DialogFrame::LowerCenterDimShadow,
-    )
-    .content;
+    );
+    let content = surface.content;
     let offset = content.height.saturating_sub(1) / 2;
     frame.render_widget(
         Paragraph::new(message).centered().style(ERROR_PANEL),
         row(content, offset),
     );
+    surface.close
 }
 
 fn render_search(

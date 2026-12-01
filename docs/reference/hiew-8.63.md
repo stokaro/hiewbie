@@ -628,6 +628,12 @@ one byte. Ctrl+Page Up and Ctrl+Page Down move by one displayed row in both
 layouts. Starting at byte 2 in the first wrapped line, the forward and backward
 chords moved to offset `51h` and back to 2.
 
+A paired Windows replay mixed CR/LF, LF, and CR in three generated files,
+starting with a different delimiter in each. The first delimiter determined
+the active line-feed rule. The editors matched displayed offsets and all Text
+body rows in 30 frames spanning startup, Up, Down, paging, and Goto. All files
+retained their original bytes and modification times.
+
 Ordinary Page Down at 80×25 advanced 23 displayed rows only when the
 destination still existed. In the 24-line fixture, it moved from offset
 zero to the start of line 24 and then stayed there. Ctrl+End showed the last
@@ -1454,9 +1460,12 @@ In registered Windows replays, Ctrl+F11/F12 reopened each argument at its
 startup position with `/Oh=0`, `/Oh=241`, `/Oh=END`, `/Ot=27`, `/Ot=END`,
 and `/Oc=241`. Selecting either the other argument or the current argument
 from Ctrl+F9 reapplied `/Oh=241`. Hiewbie reapplies the legacy `/O` option
-on these routes. Hiewbie keeps the saved view with native flags or without
-startup flags, including when revisiting files through History. The observed
-plain HIEW argument shortcuts reopened at offset zero. The
+on these routes. Hiewbie keeps the saved view when revisiting files through
+History or reopening arguments with native flags. With no startup options,
+the registered Ctrl+F9 and Ctrl+F11/F12 routes reopened the selected file in
+Text at zero, including the current file. A History visit instead restored
+the saved Hex mode and byte. Both editors matched the title and first body row
+in six paired transitions through these routes. The
 [paired x86 Decode replay](#x86-decode-viewport) records the first row for
 `/Oc=END` at both tested window sizes.
 
@@ -1477,6 +1486,11 @@ offset four to the previous file at offset two. A second Leave kept that
 last file open. Hiewbie additionally distinguishes replacement identity from
 in-place edits and guards all three commands during edit transactions.
 Original behavior with a replaced file and pending edits remains open.
+When a separate writer changed a source byte in place during Hex edit, the
+registered editor ignored ReLoad, ReRead, and Leave and retained its pending
+digit. Hiewbie also kept the transaction and reported that the stale source
+could no longer supply bytes. Discard left the external write intact in
+both editors.
 
 The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection
 and documents four pairs of Ctrl function keys for directory slots. In the
@@ -1491,10 +1505,13 @@ exposes the Unix filesystem root on Unix. Original stored-path
 persistence across sessions remains unobserved.
 
 The [registered History replay](#history-and-command-line-files) confirms
-the Ctrl+Enter path field and cancellation. Hiewbie also preserves the
-active document and History selection on a failed submission. The
-original's handling of an invalid alternate path remains open. Ctrl+Alt
-opens the license view. F2 in that view opens hiewbie's file information.
+the Ctrl+Enter path field and cancellation. Typing a valid first character
+replaced the prefilled path. A missing target left the active file open and
+raised `File not found`. Dismissing it returned to History with the failed
+path in the selected row. Hiewbie matches the alert's border, message, and
+text attributes at 80×25. Dismissing it restores the editable draft, and the
+original History entry remains available for another open. Ctrl+Alt opens the
+license view. F2 in that view opens hiewbie's file information.
 
 ### H24 macro files
 
