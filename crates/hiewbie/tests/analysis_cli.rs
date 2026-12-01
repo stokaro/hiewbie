@@ -450,6 +450,47 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
 }
 
 #[test]
+fn arm64e_macho_keeps_authentication_modifiers_separate_from_branch_targets() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join("generated-arm64e.macho");
+    let mut image = macho(0x0100_000c);
+    put32(&mut image, 8, 2); // CPU_SUBTYPE_ARM64E
+    // Apple clang arm64e call/return forms and LLVM MC PAuth_LR forms.
+    for (index, word) in [
+        0xd503_237f, // pacibsp
+        0xd63f_091f, // blraaz x8
+        0xd65f_0fff, // retab
+        0xf380_001f, // autiasppc #0
+        0x5520_003f, // retabsppc #-4
+        0xdac1_97fe, // autibsppcr xzr
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put32(&mut image, 0x100 + index * 4, word);
+    }
+    fs::write(&path, image).unwrap();
+    let report = text(&invoke(&path, &["--disassemble", "--entry"]));
+    assert!(
+        report.contains("Image: Mach-O64; declared AArch64"),
+        "{report}"
+    );
+    for expected in [
+        "7F2303D5  pacibsp",
+        "1F093FD6  blraaz x8",
+        "FF0F5FD6  retab",
+        "1F0080F3  autiasppc 0x10000010c",
+        "3F002055  retabsppc 0x10000010c",
+        "FE97C1DA  autibsppcr xzr",
+    ] {
+        assert!(
+            report.lines().any(|line| line.ends_with(expected)),
+            "{expected}: {report}"
+        );
+    }
+}
+
+#[test]
 fn pe_section_goto_preserves_headless_absolute_and_file_start_coordinates() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("goto.exe");

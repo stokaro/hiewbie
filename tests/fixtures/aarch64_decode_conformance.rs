@@ -17,6 +17,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
         .chain(include_str!("aarch64-sve-gather-scatter.tsv").lines())
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
+        .chain(include_str!("aarch64-pauth.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -55,6 +56,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-structure-replicate"
                 | "sve-gather-scatter"
                 | "sve-prefetch-non-temporal"
+                | "pauth-boundaries"
         ) {
             for length in 1..4 {
                 let tail = decode_one(

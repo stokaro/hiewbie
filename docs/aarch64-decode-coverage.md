@@ -22,6 +22,7 @@ override yields raw `Unsupported` rows. [Arm instruction endianness](https://sup
 | ADR | Current instruction VA plus the signed byte displacement | A backed address opens Hex |
 | ADRP | Page containing the instruction VA plus the signed page displacement. The architectural page is 4 KiB | A backed page start opens Hex |
 | LDR and LDRSW literal, PRFM literal | Current instruction VA plus signed, scaled literal displacement | A backed address opens Hex |
+| AUTIASPPC, AUTIBSPPC, RETAASPPC, RETABSPPC | Current instruction VA minus the unsigned signing-site displacement scaled by four | Display the modifier address. Returns require runtime state |
 
 The result retains a checked virtual address for valid arithmetic, including
 targets in zero-fill regions. Navigation requires backing bytes and a valid
@@ -42,7 +43,8 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | Floating point and Advanced SIMD | Representative scalar and vector arithmetic | Full formats and optional revisions need qualification |
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
-| Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
+| Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
+| Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
 | SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, and prefetch | Indexed fused operations and other forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
@@ -54,6 +56,33 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Apple arm64e and enhanced return authentication
+
+Apple clang 21.0.0 compiled and linked a generated indirect callback for
+`arm64e-apple-macos14.0`. LLVM objdump and the native CLI agreed on
+`PACIBSP`, `BLRAAZ X8`, and `RETAB` in the Mach-O function. The automated
+Mach-O test uses these three words with the `ARM64E` CPU subtype and adds
+explicit PAuth_LR encodings. [Clang arm64e ABI](https://clang.llvm.org/docs/PointerAuthentication.html#language-abi)
+
+The [pointer-authentication fixture](../tests/fixtures/aarch64-pauth.tsv)
+contains 80 assembled register, hint, branch, and load forms and four
+reserved encodings. The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv)
+adds eleven PAuth_LR cases for zero and maximal displacements, checked
+underflow, and the upper address boundary. The signing site is shown
+as an operand. It provides neither a backing-memory reference nor a
+return destination. Direct reference scans therefore emit no hit for
+that operand. Code view reports that authenticated returns require
+runtime register state.
+[Arm AUTIBSPPC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=67) ·
+[Arm RETAASPPC and RETABSPPC](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=757)
+
+A comparison against LLVM objdump 23.1.6 matched 8,341 authentication
+instructions in a sweep of 11,776 instruction words. It varied
+operation and register selectors, reserved low bits, and offsets.
+The portable corpus runs in native and Node WASM tests, and Chromium
+exercises the Decode viewport. Recognition does not imply execution
+support or that the selected CPU enables the extension.
 
 ## SVE contiguous scalar-address memory
 
@@ -152,7 +181,8 @@ hiewbie text. Assemble column 3 with LLVM MC 23.1.6, target
 `aarch64-unknown-linux-gnu`, options `-show-encoding` and
 `-mattr=+v8.6a,+aes,+sha2,+crc,+lse,+pauth,+bti,+mte,+sve2,+sme`.
 The [PC-relative fixture](../tests/fixtures/aarch64-pc-relative.tsv) uses
-column 5 as LLVM source, the same target, and `-show-encoding`. Its independent
+column 5 as LLVM source, the same target, and `-show-encoding`. Enable
+`+pauth-lr` for the signing-site rows. Its independent
 PC and expected target columns exercise branch limits, page transitions,
 literal load sizes, unaligned inspection, and checked 64-bit boundaries.
 The [generated ELF fixture](../tests/fixtures/aarch64_images.rs) reuses the

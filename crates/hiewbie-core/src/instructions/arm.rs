@@ -387,11 +387,12 @@ fn decode_aarch64_inner(
     let Ok(encoding) = bytes.try_into() else {
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
-    if render_text && let Some(text) = a64_extensions::decode(u32::from_le_bytes(encoding)) {
+    let word = u32::from_le_bytes(encoding);
+    if render_text && let Some(text) = a64_extensions::decode(word) {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     let mut reader = U8Reader::new(bytes);
-    let decoded = match a64::InstDecoder::default().decode(&mut reader) {
+    let mut decoded = match a64::InstDecoder::default().decode(&mut reader) {
         Ok(value) => value,
         Err(a64::DecodeError::ExhaustedInput) => {
             return fallback(bytes, address, mode, DecodeStatus::Truncated);
@@ -408,6 +409,34 @@ fn decode_aarch64_inner(
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 
+    let signing_address = match decoded.opcode {
+        a64::Opcode::AUTIASPPC
+        | a64::Opcode::AUTIBSPPC
+        | a64::Opcode::RETAASPPC
+        | a64::Opcode::RETABSPPC => {
+            if word & 31 != 31 {
+                return fallback_with_reason(
+                    bytes,
+                    address,
+                    mode,
+                    DecodeStatus::Unknown,
+                    "reserved PAuth_LR operand field",
+                );
+            }
+            // yaxpeax 0.5.0 complements this field. The ISA subtracts the
+            // unsigned scaled displacement directly from the instruction PC.
+            let displacement = -i64::from(((word >> 5) & 0xffff) << 2);
+            decoded.operands[0] = a64::Operand::PCOffset(displacement);
+            true
+        }
+        a64::Opcode::AUTIASPPCR | a64::Opcode::AUTIBSPPCR => {
+            // Rn names an X register, with XZR for encoding 31.
+            decoded.operands[0] =
+                a64::Operand::Register(a64::SizeCode::X, ((word >> 5) & 31) as u16);
+            false
+        }
+        _ => false,
+    };
     let direct = matches!(
         decoded.opcode,
         a64::Opcode::B
@@ -424,7 +453,7 @@ fn decode_aarch64_inner(
         decoded.opcode,
         a64::Opcode::LDR | a64::Opcode::LDRSW | a64::Opcode::PRFM
     );
-    let target = if direct || literal || memory {
+    let target = if direct || literal || memory || signing_address {
         decoded.operands.iter().find_map(|operand| {
             let a64::Operand::PCOffset(displacement) = operand else {
                 return None;
@@ -474,6 +503,13 @@ fn decode_aarch64_inner(
             | a64::Opcode::BLRABZ
             | a64::Opcode::RETAA
             | a64::Opcode::RETAB
+            | a64::Opcode::RETAASPPC
+            | a64::Opcode::RETABSPPC
+            | a64::Opcode::RETAASPPCR
+            | a64::Opcode::RETABSPPCR
+            | a64::Opcode::ERET
+            | a64::Opcode::ERETAA
+            | a64::Opcode::ERETAB
     );
     row
 }

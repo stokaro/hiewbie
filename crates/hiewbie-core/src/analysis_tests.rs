@@ -1281,6 +1281,15 @@ fn arm_and_aarch64_register_branches_report_unavailable_runtime_state() {
         (DecodeMode::Arm, [0x00, 0xf0, 0x90, 0xe5]),     // ldr pc, [r0]
         (DecodeMode::Aarch64, [0x00, 0x01, 0x1f, 0xd6]), // br x8
         (DecodeMode::Aarch64, [0x10, 0x09, 0x1f, 0xd7]), // braa x8, x16
+        (DecodeMode::Aarch64, [0x1f, 0x09, 0x3f, 0xd6]), // blraaz x8
+        (DecodeMode::Aarch64, [0xff, 0x0f, 0x5f, 0xd6]), // retab
+        (DecodeMode::Aarch64, [0x1f, 0x00, 0x00, 0x55]), // retaasppc #0
+        (DecodeMode::Aarch64, [0x3f, 0x00, 0x20, 0x55]), // retabsppc #-4
+        (DecodeMode::Aarch64, [0xe8, 0x0b, 0x5f, 0xd6]), // retaasppcr x8
+        (DecodeMode::Aarch64, [0xfe, 0x0f, 0x5f, 0xd6]), // retabsppcr x30
+        (DecodeMode::Aarch64, [0xe0, 0x03, 0x9f, 0xd6]), // eret
+        (DecodeMode::Aarch64, [0xff, 0x0b, 0x9f, 0xd6]), // eretaa
+        (DecodeMode::Aarch64, [0xff, 0x0f, 0x9f, 0xd6]), // eretab
     ] {
         let mut editor = raw(bytes.to_vec(), mode);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();

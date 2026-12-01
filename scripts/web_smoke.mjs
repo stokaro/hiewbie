@@ -475,6 +475,27 @@ try {
     assert.deepEqual(await readFile(sveFixture), sveBytes);
     console.log("PASS: Chromium decoded SVE and SVE2 scalable-vector memory instructions.");
 
+    const authFixture = join(directory, "arm64e-auth.bin");
+    const authBytes = Buffer.from("7F2303D51F093FD6FF0F5FD61F0080F33F002055FE97C1DA", "hex");
+    await writeFile(authFixture, authBytes);
+    await selectFile("#file", authFixture);
+    await poll("the arm64e fixture", async () => (await text("#filename")) === "arm64e-auth.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("arm64e authentication in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "pacibsp",
+            "blraaz x8",
+            "retab",
+            "autiasppc 0xc",
+            "retabsppc 0xc",
+            "autibsppcr xzr",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(authFixture), authBytes);
+    console.log("PASS: Chromium decoded arm64e calls, returns, and PAuth_LR modifiers.");
+
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);
     // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.
