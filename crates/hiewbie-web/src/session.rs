@@ -443,11 +443,22 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::SearchStep => {
+                let references = self.editor.is_searching_references();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
                         format!("Searching {:016X} · Esc cancels", next.get())
                     }
-                    Some(SearchProgress::Found(hit)) => format!("Match at {:016X}", hit.get()),
+                    Some(SearchProgress::Found(hit)) => {
+                        if references && let Some(relocation) = self.editor.reference_relocation() {
+                            format!(
+                                "Relocated pointer at {:016X} · record {:016X}",
+                                hit.get(),
+                                relocation.record.offset.get(),
+                            )
+                        } else {
+                            format!("Match at {:016X}", hit.get())
+                        }
+                    }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
                     Some(SearchProgress::DifferentByteMiss { .. }) => {
                         "No different byte found".into()

@@ -2964,6 +2964,40 @@ fn search_highlights_exact_match_cells_in_all_three_views() {
 }
 
 #[test]
+fn relocation_references_render_hex_slots_and_allow_repeat_from_hex() {
+    let mut image = pe_checksum_fixture::sample(0x14c);
+    pe_checksum_fixture::word(&mut image, 0x414, 0x3330);
+    for slot in [0x510, 0x530] {
+        pe_checksum_fixture::dword(&mut image, slot, 0x4010a0);
+    }
+    let mut ui = ui(&image);
+    ui.dispatch(Command::Goto(FileOffset::new(0x2a0)));
+    for (offset, record) in [(0x510, 0x408), (0x530, 0x414)] {
+        if offset == 0x510 {
+            key(&mut ui, KeyCode::F(6));
+        } else {
+            control(&mut ui, KeyCode::F(6));
+        }
+        assert!(screen(&mut ui, 100, 25).contains("Processing..."));
+        for _ in 0..16 {
+            if !ui.editor.is_searching() {
+                break;
+            }
+            ui.advance_search();
+        }
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert!(screen(&mut ui, 100, 25).contains(&format!(
+            "Relocated pointer at {offset:X} (record {record:X})"
+        )));
+    }
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x510));
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
 fn x86_references_switch_hex_to_decode_and_share_the_search_dialog() {
     let mut fixture = [0xcc; 0x40];
     fixture[..2].copy_from_slice(&[0xeb, 0x1e]);

@@ -369,7 +369,12 @@ building a file-wide index or formatting each decoded instruction. For ARM ELF,
 automatic interpretation also ends each read at a mapping-symbol boundary.
 The aligned Thumb continuation retains known IT state within its contiguous
 span. Terminal adapters use the same progress and cancellation path as byte
-searches.
+searches. Reference queries reuse typed relocation extents from header
+inspection. The scan checks candidates in each read using a separate
+continuation for instruction starts. A full-width field or explicit ELF
+addend identifies the preferred VA without applying the relocation. A hit
+retains the source bytes and the record's physical extent. Ambiguous or
+incomplete metadata is reported when the scan exhausts its available scope.
 
 The terminal selects the HIEW x86 encoding rules when it creates an editor.
 The editor shares the resulting instruction boundaries between Decode rows,

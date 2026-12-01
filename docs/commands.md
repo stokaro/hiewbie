@@ -1537,8 +1537,8 @@ unrelated entries and limits the file to 64 KiB.
 #### Reference search
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
-in Hex switches to Decode when a hit is found. In Decode, Ctrl+F6 or Ctrl+T
-continues forwards from the preceding hit. Esc cancels an in-progress scan and
+in Hex switches to Decode for an instruction hit. Ctrl+F6 or Ctrl+T
+continues forward from Decode or after a relocation hit in Hex. Esc cancels an in-progress scan and
 keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte.
 
@@ -1555,8 +1555,19 @@ carries known IT state between chunks. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.
 Unmapped and ambiguous bytes are skipped. Embedded data outside marked ranges
 can decode as instructions, especially in the byte-by-byte scan. The search
-uses the current decoder profile. Runtime loader state and general pointer
+uses the current decoder profile. A relocation hit opens the validated source
+bytes in Hex and reports its record offset. It covers PE/TE HIGHLOW and DIR64
+fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
+addend, while REL and RELR read the affected bytes in the file's data order.
+The destination is a unique file-backed preferred address. Backspace restores
+the preceding view and position. Malformed, overlapping, or capped relocation
+metadata produces an incomplete-scan notice when the search exhausts its scope.
+Dynamic loader state, sectionless ELF relocation tables, and general pointer
 tables are outside this scan's scope.
+
+[Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types)
+and the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
+define the recorded field and addend encodings.
 
 Parsed metadata is tied to the logical document generation. Edits, undo, discard,
 save, and slice changes cause fresh interpretation before use. A malformed

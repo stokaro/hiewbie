@@ -13,3 +13,21 @@ pub(super) fn relocation_type(raw_machine: u16, kind: u16) -> (&'static str, Opt
         _ => ("unsupported relocation type for this machine", None),
     }
 }
+
+/// Only a full-width scalar can supply a preferred pointer value.
+pub(super) fn pointer_relocation(
+    image: &mut super::Executable,
+    kind: u16,
+    record: super::FileRange,
+    source: Option<super::FileRange>,
+) {
+    if matches!((image.bitness, kind), (32, 3) | (64, 10))
+        && let Some(source) = source
+    {
+        image.pointer_relocations.push(super::PointerRelocation {
+            source,
+            record,
+            explicit: None,
+        });
+    }
+}

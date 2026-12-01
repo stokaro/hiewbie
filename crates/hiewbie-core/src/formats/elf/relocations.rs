@@ -13,8 +13,8 @@ use super::sections::{
 use crate::ByteSource;
 use crate::formats::compressed::LogicalLocation;
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, Reader, StructureKind,
-    StructureRecord, StructureStatus, u16_at, u32_at, u64_at,
+    Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, PointerRelocation, Reader,
+    StructureKind, StructureRecord, StructureStatus, VirtualAddress, u16_at, u32_at, u64_at,
 };
 
 #[derive(Clone, Copy)]
@@ -176,8 +176,10 @@ pub(super) fn inspect<S: ByteSource>(
             continue;
         }
         if !sections::room(reader, image, 1)? {
+            image.pointer_relocations_incomplete = true;
             break;
         }
+        let committed = image.pointer_relocations.len();
         let result = if section.kind == SHT_RELR {
             relr(reader, image, &tables, section, &mut work)
         } else {
@@ -187,6 +189,8 @@ pub(super) fn inspect<S: ByteSource>(
             Ok(()) => {}
             Err(error @ FormatError::Document(_)) => return Err(error),
             Err(error) => {
+                image.pointer_relocations.truncate(committed);
+                image.pointer_relocations_incomplete = true;
                 sections::push(
                     reader,
                     image,
@@ -212,6 +216,7 @@ fn consume<S: ByteSource>(
     work: &mut usize,
 ) -> Result<bool, FormatError> {
     if *work == MAX_FORMAT_RECORDS {
+        image.pointer_relocations_incomplete = true;
         sections::note(
             reader,
             image,
@@ -320,6 +325,7 @@ fn ordinary<S: ByteSource>(
     }
     for index in 0..count {
         if !sections::room(reader, image, 2)? || !consume(reader, image, work)? {
+            image.pointer_relocations_incomplete = true;
             break;
         }
         let relative = index * section.entry_size;
@@ -467,6 +473,22 @@ fn ordinary<S: ByteSource>(
             logical_record,
             logical_target,
         )?;
+        if matches!(layout.file_type, 2 | 3)
+            && symbol == 0
+            && matches!(
+                (layout.raw_machine, layout.bitness, kind),
+                (3, 32, 8) | (62, 32 | 64, 8) | (40, 32, 23) | (183, 64, 1027)
+            )
+            && logical_record.is_none()
+            && let Some(source) = target
+            && !tables.intersects_tls(offset, offset.saturating_add(source.len))
+        {
+            image.pointer_relocations.push(PointerRelocation {
+                source,
+                record,
+                explicit: raw_addend.map(VirtualAddress::new),
+            });
+        }
         if logical_record.is_none() {
             for (name, value, relative) in [("Offset", offset, 0), ("Info", info, scalar)] {
                 sections::field(
@@ -863,6 +885,7 @@ fn relr<S: ByteSource>(
     let mut next = None;
     for index in 0..count {
         if !sections::room(reader, image, 1)? || !consume(reader, image, work)? {
+            image.pointer_relocations_incomplete = true;
             break;
         }
         let relative = index * width;
@@ -891,6 +914,7 @@ fn relr<S: ByteSource>(
             }
         } else {
             let Some(base) = next else {
+                image.pointer_relocations_incomplete = true;
                 push_relocation(
                     reader,
                     image,
@@ -914,6 +938,7 @@ fn relr<S: ByteSource>(
                     continue;
                 }
                 if !sections::room(reader, image, 1)? || !consume(reader, image, work)? {
+                    image.pointer_relocations_incomplete = true;
                     return Ok(());
                 }
                 let address = base
@@ -1008,6 +1033,16 @@ fn relr_record<S: ByteSource>(
         logical_record,
         None,
     )?;
+    if logical_record.is_none()
+        && let Some(source) = target
+        && !tables.intersects_tls(address, address.saturating_add(width))
+    {
+        image.pointer_relocations.push(PointerRelocation {
+            source,
+            record,
+            explicit: None,
+        });
+    }
     Ok(())
 }
 

@@ -16,7 +16,7 @@ use crate::formats::{
 };
 use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationPosition};
-use crate::references::{ReferenceScan, ReferenceSearch};
+use crate::references::{ReferenceRelocation, ReferenceScan, ReferenceSearch};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
@@ -997,6 +997,15 @@ impl<S: ByteSource> Editor<S> {
         self.references.pending.is_some() || self.references.ready.is_some()
     }
 
+    /// The last published relocation-backed reference in the current revision.
+    #[must_use]
+    pub fn reference_relocation(&self) -> Option<ReferenceRelocation> {
+        self.references
+            .resume
+            .filter(|scan| scan.is_current(&self.analysis, self.document.generation()))
+            .and_then(|scan| scan.relocation_hit)
+    }
+
     /// Scan position for the progress title, including the last completed scan.
     pub fn reference_scan_position(&self) -> Option<FileOffset> {
         self.references
@@ -1062,13 +1071,23 @@ impl<S: ByteSource> Editor<S> {
             }
             self.references.resume = Some(scan);
             if let SearchProgress::Found(offset) = progress {
-                self.set_mode(ViewMode::Code);
                 self.analysis.walk.clear();
-                self.cursor = offset;
-                if let Some(origin) = origin {
-                    self.remember_navigation(origin);
+                if scan.relocation_hit.is_some() {
+                    let position = self.navigation_position();
+                    self.set_mode(ViewMode::Hex);
+                    self.cursor = offset;
+                    self.remember_navigation(position);
+                } else {
+                    self.set_mode(ViewMode::Code);
+                    self.cursor = offset;
+                    if let Some(origin) = origin.filter(|origin| origin.hex_reference) {
+                        self.remember_navigation(origin);
+                    }
+                    self.remember_code_location(LocationKind::ReferenceHit);
+                    if let Some(origin) = origin.filter(|origin| !origin.hex_reference) {
+                        self.remember_navigation(origin);
+                    }
                 }
-                self.remember_code_location(LocationKind::ReferenceHit);
             }
             return Ok(Some(progress));
         }
@@ -2163,7 +2182,10 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() {
             return Err(Error::Unavailable("Finish the edit transaction first"));
         }
-        if resume && self.mode != ViewMode::Code {
+        if resume
+            && self.mode != ViewMode::Code
+            && !(self.mode == ViewMode::Hex && self.reference_relocation().is_some())
+        {
             return Err(Error::Unavailable(
                 "Reference continuation requires Code view",
             ));
@@ -2209,7 +2231,7 @@ impl<S: ByteSource> Editor<S> {
         // Save the Hex view separately so it can be recovered from Hex.
         self.references.origin = (target.is_none() && self.mode == ViewMode::Hex).then(|| {
             let mut origin = self.navigation_position();
-            origin.hex_reference = true;
+            origin.hex_reference = !resume || self.reference_relocation().is_none();
             origin
         });
         self.references.pending = Some(scan);

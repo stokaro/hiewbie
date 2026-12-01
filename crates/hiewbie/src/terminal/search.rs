@@ -1077,13 +1077,22 @@ impl<S: ByteSource> Ui<S> {
                 {
                     origin.reference_order = self.editor.navigation_order();
                 }
-                if previous_mode == ViewMode::Hex {
-                    self.top = offset.get();
+                if let Some(hit) = self.editor.reference_relocation() {
+                    self.center_hex_position(offset);
+                    self.notice(format!(
+                        "Relocated pointer at {:X} (record {:X}). Ctrl+F6 finds the next",
+                        offset.get(),
+                        hit.record.offset.get()
+                    ));
+                } else {
+                    if previous_mode == ViewMode::Hex {
+                        self.top = offset.get();
+                    }
+                    self.hint(format!(
+                        "Reference at {:016X}; Ctrl+F6 finds the next",
+                        offset.get()
+                    ));
                 }
-                self.hint(format!(
-                    "Reference at {:016X}; Ctrl+F6 finds the next",
-                    offset.get()
-                ));
             }
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {
                 if previous_mode == ViewMode::Hex {

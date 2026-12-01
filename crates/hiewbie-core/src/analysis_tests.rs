@@ -1215,6 +1215,210 @@ fn arm_elf_with_mapping_symbols(file_type: u16) -> Vec<u8> {
 }
 
 #[test]
+fn pe_relocation_reference_repeats_between_code_hits_and_hex_slots() {
+    use crate::pe_directory_fixture::{dword, sample, word};
+    let mut image = sample(0x14c);
+    let target = FileOffset::new(0x2a0);
+    image[0x200..0x2b0].fill(0x90);
+    image[0x210] = 0xe9;
+    dword(&mut image, 0x211, 0x2a0 - 0x215);
+    word(&mut image, 0x414, 0x3330);
+    image[0x534..0x555].fill(0x90);
+    image[0x550] = 0xe8;
+    dword(&mut image, 0x551, (0x2a0i32 - 0x555) as u32);
+    // 0x508 is unrelocated. 0x514 is a HIGHADJ record, not a full pointer.
+    for slot in [0x508, 0x510, 0x514, 0x530] {
+        dword(&mut image, slot, 0x4010a0);
+    }
+    let mut editor = editor(image);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.clear_navigation_history();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for (offset, record) in [
+        (0x210, None),
+        (0x510, Some(0x408)),
+        (0x530, Some(0x414)),
+        (0x550, None),
+    ] {
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::Found(FileOffset::new(offset)),
+        );
+        if let Some(record) = record {
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.source.offset, FileOffset::new(offset));
+            assert_eq!(hit.record.offset, FileOffset::new(record));
+            assert_eq!(hit.destination, VirtualAddress::new(0x4010a0));
+            assert_eq!(hit.bytes(), &0x4010a0u32.to_le_bytes());
+            assert_eq!(editor.mode(), ViewMode::Hex);
+            if offset == 0x510 {
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+                assert_eq!(editor.mode(), ViewMode::Code);
+                assert_eq!(editor.cursor(), FileOffset::new(0x210));
+            }
+        } else {
+            assert!(editor.reference_relocation().is_none());
+            assert_eq!(editor.mode(), ViewMode::Code);
+        }
+        editor.dispatch(Command::NextReference).unwrap();
+    }
+    assert_eq!(
+        complete_reference_search(&mut editor, 1),
+        SearchProgress::NotFound
+    );
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.cursor(), FileOffset::new(0x530));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
+    use crate::pe_directory_fixture::{dword, sample};
+    let mut image = sample(0x14c);
+    dword(&mut image, 0x510, 0x4010a0);
+    let mut editor = editor(image);
+    let target = FileOffset::new(0x2a0);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::Goto(target)).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    for _ in 0..16 {
+        let progress = editor.scan_search(MAX_READ_BYTES).unwrap().unwrap();
+        if !matches!(progress, SearchProgress::Pending { .. }) {
+            assert_eq!(progress, SearchProgress::Found(FileOffset::new(0x510)));
+            break;
+        }
+    }
+    assert!(editor.reference_relocation().is_none());
+    assert_eq!(editor.cursor(), target);
+    let document = editor.document_mut();
+    document.overwrite(FileOffset::new(0x510), &[0]).unwrap();
+    assert!(editor.accept_search_result().is_err());
+    assert!(editor.reference_relocation().is_none());
+    assert_eq!(editor.cursor(), target);
+}
+
+#[test]
+fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
+    use crate::pe_directory_fixture::{dword, sample, word};
+    for trailing_size in [None, Some(7)] {
+        let mut bytes = sample(0x14c);
+        dword(&mut bytes, 0x510, 0x4010a0);
+        if let Some(size) = trailing_size {
+            let directory = 0x98 + 96 + 5 * 8;
+            dword(&mut bytes, directory + 4, 32);
+            dword(&mut bytes, 0x418, 0x1000);
+            dword(&mut bytes, 0x41c, size);
+        } else {
+            // Distinct relocation words that both cover part of the same slot.
+            word(&mut bytes, 0x416, 0x3311);
+        }
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x2a0)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        let error = loop {
+            match editor.step_search(3) {
+                Ok(Some(SearchProgress::Pending { .. })) => continue,
+                Err(error) => break error,
+                other => panic!("expected an incomplete scan, got {other:?}"),
+            }
+        };
+        assert_eq!(
+            error.to_string(),
+            "Reference scan incomplete: relocation metadata unavailable"
+        );
+        assert!(editor.reference_relocation().is_none());
+    }
+}
+
+#[test]
+fn te_relocation_reference_reports_preferred_va_and_stripped_file_offset() {
+    use crate::te_fixtures::{ENTRY, RELOCATION_TARGET, RELOCATIONS, te32, te64};
+    for (image, width) in [(te32(), 4), (te64(), 8)] {
+        let mut editor = editor(image);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(ENTRY as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 2),
+            SearchProgress::Found(FileOffset::new(RELOCATION_TARGET as u64)),
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.bytes().len(), width);
+        assert_eq!(hit.record.offset.get(), (RELOCATIONS + 8) as u64);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(ENTRY as u64));
+    }
+}
+
+#[test]
+fn elf_relocation_reference_honors_explicit_addends_and_data_endian() {
+    use crate::elf_structure_fixtures as fixture;
+    for (bits, big, machine, relative) in [
+        (32, false, 3, 8),
+        (64, false, 183, 1027),
+        (64, true, 183, 1027),
+    ] {
+        let mut bytes = fixture::elf(bits, big, 3);
+        fixture::put16(&mut bytes, 18, machine, big);
+        let width = usize::from(bits / 8);
+        let target = fixture::BASE + 0x2a0;
+        let slot = fixture::TEXT + 8;
+        let mut put_word = |at, value| {
+            if bits == 32 {
+                fixture::put32(&mut bytes, at, value as u32, big);
+            } else {
+                fixture::put64(&mut bytes, at, value, big);
+            }
+        };
+        put_word(fixture::RELOCATIONS + width, relative);
+        if bits == 32 {
+            put_word(slot, target);
+        } else {
+            put_word(fixture::RELOCATIONS + 2 * width, target);
+        }
+        for at in [0x220, 0x220 + width, 0x230] {
+            put_word(at, target);
+        }
+        let source_bytes = bytes[slot..slot + width].to_vec();
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x2a0)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        for (at, record) in [
+            (slot, fixture::RELOCATIONS),
+            (0x220, fixture::RELR),
+            (0x220 + width, fixture::RELR + width),
+        ] {
+            assert_eq!(
+                complete_reference_search(&mut editor, 1),
+                SearchProgress::Found(FileOffset::new(at as u64)),
+            );
+            let hit = editor.reference_relocation().unwrap();
+            assert_eq!(hit.destination.get(), target);
+            assert_eq!(hit.record.offset.get(), record as u64);
+            if at == slot {
+                assert_eq!(hit.bytes(), source_bytes);
+            }
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(
+            complete_reference_search(&mut editor, 1),
+            SearchProgress::NotFound
+        );
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn arm_reference_scan_matches_direct_branches_and_pc_relative_operands() {
     // Same-section labels assembled with LLVM MC (armv7-none-eabi and
     // aarch64-none-elf) and checked with llvm-objdump. No relocations.

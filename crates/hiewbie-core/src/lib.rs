@@ -53,6 +53,7 @@ pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};
+pub use references::ReferenceRelocation;
 pub use search::{
     HexSearchPattern, MAX_SEARCH_PATTERN_BYTES, Search, SearchCase, SearchDirection,
     SearchProgress, SearchRepeat, SearchRequest,

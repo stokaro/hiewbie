@@ -132,6 +132,16 @@ impl FileRange {
     }
 }
 
+/// A pointer-sized relocation that can identify its preferred in-image VA.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PointerRelocation {
+    pub source: FileRange,
+    pub record: FileRange,
+    // ELF RELA supplies an explicit link-time value. Other supported records
+    // use the logical source bytes in the file's data order.
+    pub explicit: Option<VirtualAddress>,
+}
+
 /// The image's machine declaration, not a selected decoder or host CPU.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Machine {
@@ -348,6 +358,8 @@ pub struct Executable {
     pub regions: Vec<Region>,
     pub fields: Vec<HeaderField>,
     pub records: Vec<StructureRecord>,
+    pub(crate) pointer_relocations: Vec<PointerRelocation>,
+    pub(crate) pointer_relocations_incomplete: bool,
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
@@ -415,6 +427,8 @@ impl Executable {
             regions: Vec::new(),
             fields: Vec::new(),
             records: Vec::new(),
+            pointer_relocations: Vec::new(),
+            pointer_relocations_incomplete: false,
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
@@ -732,7 +746,38 @@ pub fn inspect<S: ByteSource>(
             count: 0,
         });
     }
-    parse_image(&mut reader, magic, generation)
+    let mut image = parse_image(&mut reader, magic, generation)?;
+    if let Some(image) = &mut image {
+        image.pointer_relocations_incomplete |=
+            finalize_pointer_relocations(&mut image.pointer_relocations);
+    }
+    Ok(image)
+}
+
+fn finalize_pointer_relocations(relocations: &mut Vec<PointerRelocation>) -> bool {
+    relocations.sort_unstable_by_key(|r| (r.source.offset, r.source.len, r.record.offset));
+    relocations.dedup();
+    // Discard all candidates in an overlapping group. Applying multiple
+    // relocations to the same bytes does not describe one stored pointer.
+    let end_of = |r: &PointerRelocation| r.source.offset.get().saturating_add(r.source.len);
+    let mut next = 0;
+    let mut retained = 0;
+    while next < relocations.len() {
+        let start = next;
+        let mut end = end_of(&relocations[next]);
+        next += 1;
+        while next < relocations.len() && relocations[next].source.offset.get() < end {
+            end = end.max(end_of(&relocations[next]));
+            next += 1;
+        }
+        if next == start + 1 {
+            relocations[retained] = relocations[start];
+            retained += 1;
+        }
+    }
+    let incomplete = retained < relocations.len();
+    relocations.truncate(retained);
+    incomplete
 }
 
 fn parse_image<S: ByteSource>(
@@ -961,7 +1006,7 @@ fn u16_at(bytes: &[u8], offset: usize, endian: Endian) -> u16 {
     }
 }
 
-fn u32_at(bytes: &[u8], offset: usize, endian: Endian) -> u32 {
+pub(crate) fn u32_at(bytes: &[u8], offset: usize, endian: Endian) -> u32 {
     let value = [
         bytes[offset],
         bytes[offset + 1],
@@ -974,7 +1019,7 @@ fn u32_at(bytes: &[u8], offset: usize, endian: Endian) -> u32 {
     }
 }
 
-fn u64_at(bytes: &[u8], offset: usize, endian: Endian) -> u64 {
+pub(crate) fn u64_at(bytes: &[u8], offset: usize, endian: Endian) -> u64 {
     let value = [
         bytes[offset],
         bytes[offset + 1],

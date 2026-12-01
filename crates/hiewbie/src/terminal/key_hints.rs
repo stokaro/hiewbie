@@ -436,7 +436,12 @@ impl<S: ByteSource> Ui<S> {
             (Control, 6) if self.text_navigation() => {
                 self.view_binding("Tab", ViewControl::TextTabs)
             }
-            (Control, 6) if self.code_navigation() => {
+            (Control, 6)
+                if self.code_navigation()
+                    || (!editing
+                        && mode == ViewMode::Hex
+                        && self.editor.reference_relocation().is_some()) =>
+            {
                 self.analysis_binding("NextRf", Command::NextReference)
             }
             (Control, 7) if !editing => self.view_binding("Other", ViewControl::FindDifferentByte),

@@ -2621,7 +2621,11 @@ impl<S: ByteSource> Ui<S> {
                 self.dispatch(Command::OpenDisplayBase)
             }
             KeyCode::Char('t' | 'T')
-                if key.modifiers == KeyModifiers::CONTROL && self.code_navigation() =>
+                if key.modifiers == KeyModifiers::CONTROL
+                    && (self.code_navigation()
+                        || (!self.editor.is_editing()
+                            && self.editor.mode() == ViewMode::Hex
+                            && self.editor.reference_relocation().is_some())) =>
             {
                 self.dispatch(Command::NextReference)
             }
