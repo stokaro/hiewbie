@@ -90,6 +90,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "block.toggle"
         | "block.clear"
         | "block.select-all"
+        | "block.select-file-range"
         | "block.resize"
         | "block.goto-boundary"
         | "extensions.run"

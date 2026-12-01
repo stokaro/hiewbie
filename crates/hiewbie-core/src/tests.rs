@@ -897,6 +897,10 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ToggleBlock,
         Command::ClearBlock,
         Command::SelectWholeBlock,
+        Command::SelectFileBlock(crate::formats::FileRange {
+            offset: offset(0),
+            len: 1,
+        }),
         Command::ResizeBlock,
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,

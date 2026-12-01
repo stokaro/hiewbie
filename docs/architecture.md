@@ -347,6 +347,13 @@ moving the cursor. Terminal and paged headless output consume the same owned
 records. This does not implement structural rebuilding, relocation application
 or a complete generic structure editor.
 
+The [image range map](format-records.md#inspecting-file-and-virtual-ranges)
+derives a partition of the selected member's physical bytes from bounded
+region endpoints. It also retains declared zero-fill spans in the virtual
+address domain. The native and headless views use the same rows. The
+terminal checks the saved layout's generation and image identity before
+following or marking a span.
+
 DOS MZ keeps the initial CS:IP and SS:SP as typed segment:offset pairs. Its
 region maps only stored load-module bytes, with DOS linear addresses relative
 to the load module. Code uses the declared initial CS for near branches until a

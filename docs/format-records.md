@@ -50,6 +50,29 @@ structure records has an empty page 0. A failed format interpretation explains
 the error and leaves `--dump` available for raw bytes. Displayed metadata is
 escaped in both terminal and headless output.
 
+## Inspecting file and virtual ranges
+
+From the native executable header overview, press **G** to open the image
+range map. Physical rows partition the selected image using complete-file
+offsets. They distinguish load-backed bytes, overlapping file claims, stored
+padding, a declared DOS overlay, and bytes outside the load map. The outside
+category can include headers, metadata, or unclaimed data. Declared zero-fill
+rows follow the physical rows and report a virtual address and region index.
+
+Select a physical row and press **Enter** to move to its first byte, or **B**
+to mark the entire range for the existing block export command. Zero-fill has
+no file destination. An edit or change of image interpretation invalidates
+the open map. Reopen it from the header overview to refresh the ranges.
+
+Both headless views use zero-based pages of 64 items. Headers page fields,
+regions, and member lists independently at the same page index. Range pages
+follow the terminal row order. For example:
+
+```sh
+hiewbie --headers --header-page 1 image.bin
+hiewbie --ranges --range-page 0 --slice 1 universal.bin
+```
+
 ## Shared record and navigation contract
 
 [`StructureRecord`](../crates/hiewbie-core/src/formats.rs) owns the following

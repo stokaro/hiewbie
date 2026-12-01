@@ -874,6 +874,13 @@ try {
     assert.deepEqual(await readFile(comFixture), comBytes);
     console.log("PASS: Chromium interpreted DOS COM at 0100h, followed its branch and reference, and restored raw Decode.");
 
+    await mode("Hex");
+    await runNamed("block.select-file-range", '{"offset":4,"length":3}');
+    await waitPosition("0000000000000004");
+    await runNamed("block.goto-boundary", '{"boundary":"last"}');
+    await waitPosition("0000000000000006");
+    console.log("PASS: Chromium marked a checked file range and followed its last byte.");
+
     for (const [modeName, rawBase, callBytes] of [
         ["x86-32", 0x401000n, "FF1510104000"],
         ["x86-64", 0x100000000n, "FF1506000000"],

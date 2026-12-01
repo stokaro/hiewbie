@@ -8,6 +8,19 @@ use crate::terminal::escaped_text;
 
 pub(crate) const PAGE_SIZE: usize = 64;
 
+pub(crate) fn page_bounds(count: usize, page: usize, category: &str) -> io::Result<(usize, usize)> {
+    let start = page
+        .checked_mul(PAGE_SIZE)
+        .ok_or_else(|| io::Error::other(format!("{category} page index is too large")))?;
+    let pages = count.div_ceil(PAGE_SIZE).max(1);
+    if page >= pages {
+        return Err(io::Error::other(format!(
+            "{category} page {page} is unavailable ({pages} pages)"
+        )));
+    }
+    Ok((start, pages))
+}
+
 pub(crate) fn write<S: ByteSource>(
     editor: &mut Editor<S>,
     page: usize,
@@ -22,15 +35,7 @@ pub(crate) fn write<S: ByteSource>(
                 .unwrap_or("no executable metadata is available")
         ))
     })?;
-    let start = page
-        .checked_mul(PAGE_SIZE)
-        .ok_or_else(|| io::Error::other("structure page index is too large"))?;
-    let pages = image.records.len().div_ceil(PAGE_SIZE).max(1);
-    if page >= pages {
-        return Err(io::Error::other(format!(
-            "structure page {page} is unavailable ({pages} pages)"
-        )));
-    }
+    let (start, pages) = page_bounds(image.records.len(), page, "structure")?;
     writeln!(
         output,
         "Format: {}; machine {}; generation {}",
@@ -90,4 +95,43 @@ pub(crate) fn write<S: ByteSource>(
         output,
         "Scope: metadata and checked file spans only; no relocation, repair, loading, or execution is performed."
     )
+}
+
+pub(crate) fn write_ranges<S: ByteSource>(
+    editor: &mut Editor<S>,
+    page: usize,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    editor.refresh_analysis();
+    let image = editor.executable().ok_or_else(|| {
+        io::Error::other(format!(
+            "{}; use --dump for raw bytes",
+            editor
+                .analysis_problem()
+                .unwrap_or("no executable layout is available")
+        ))
+    })?;
+    let layout = image.file_layout().map_err(io::Error::other)?;
+    let rows = layout.ranges();
+    let (start, pages) = page_bounds(rows.len(), page, "range")?;
+    writeln!(
+        output,
+        "Format: {}; image FO {:016X}+{:X}; selected slice {:?}",
+        image.format,
+        image.slice.offset.get(),
+        image.slice.len,
+        image.selected_slice
+    )?;
+    writeln!(
+        output,
+        "Image ranges ({}); page {page} of {pages} (zero-based, {PAGE_SIZE} per page):",
+        rows.len()
+    )?;
+    for (index, row) in rows.iter().enumerate().skip(start).take(PAGE_SIZE) {
+        writeln!(output, "  [{index}] {row}")?;
+    }
+    if page + 1 < pages {
+        writeln!(output, "Next: --ranges --range-page {}", page + 1)?;
+    }
+    Ok(())
 }

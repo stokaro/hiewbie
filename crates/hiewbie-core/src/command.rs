@@ -131,6 +131,7 @@ pub enum Command {
     ToggleBlock,
     ClearBlock,
     SelectWholeBlock,
+    SelectFileBlock(FileRange),
     ResizeBlock,
     GotoBlockBoundary(BlockBoundary),
     FillBlock(BlockPattern),
@@ -1438,6 +1439,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::GotoEntry
                 | Command::GotoRegion(_)
                 | Command::GotoFileTarget(_)
+                | Command::SelectFileBlock(_)
                 | Command::FollowCursorOffset { .. }
                 | Command::GotoLastSearchHit
                 | Command::GotoSymbol(_)
@@ -1659,6 +1661,24 @@ impl<S: ByteSource> Editor<S> {
                     anchor: FileOffset::new(0),
                     edge: FileOffset::new(self.document.len() - 1),
                 });
+            }
+            Command::SelectFileBlock(range) => {
+                self.require_block_view()?;
+                let end = range.end().map_err(analysis_error)?.get();
+                if range.len == 0 || end > self.document.len() {
+                    return Err(Error::OutOfBounds {
+                        offset: range.offset.get(),
+                        length: range.len,
+                        document_len: self.document.len(),
+                    });
+                }
+                self.block = Some(BlockMark::Fixed {
+                    anchor: range.offset,
+                    edge: FileOffset::new(end - 1),
+                });
+                self.analysis.symbol_mode = None;
+                self.analysis.walk.clear();
+                self.cursor = range.offset;
             }
             Command::ResizeBlock => {
                 self.require_block_view()?;

@@ -34,11 +34,14 @@ Options:
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
+      --ranges        Print file-backed ranges, padding, overlays, and zero-fill
       --pe-checksum   Print a PE checksum preview without writing
       --recovery      Verify an interrupted F9 save and report its state
       --recover-copy OUTPUT  Publish the verified bytes to a new path
       --clear-recovery       Discard a verified interrupted-save record
       --structure-page N  Select a zero-based page of 64 records (decimal)
+      --header-page N Select a zero-based page of 64 fields, regions and slices
+      --range-page N  Select a zero-based page of 64 image ranges
       --elf-section N Inspect the read-only decoded ELF section (decimal index)
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
@@ -128,6 +131,7 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
+    Ranges,
     PeChecksum,
     ElfSection(usize),
     Disassemble,
@@ -144,6 +148,8 @@ struct Options {
     output: OutputMode,
     startup: FileStartup,
     structure_page: usize,
+    header_page: usize,
+    range_page: usize,
     section_page: usize,
     ini: Option<PathBuf>,
     startup_macro: Option<PathBuf>,
@@ -231,6 +237,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut dos_com = false;
     let mut slice = None;
     let mut structure_page = None;
+    let mut header_page = None;
+    let mut range_page = None;
     let mut section_page = None;
     let mut ini = None;
     let mut startup_macro = None;
@@ -276,13 +284,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     continue;
                 }
                 Some(
-                    "--dump" | "--headers" | "--structures" | "--disassemble" | "--symbols"
-                    | "--imports" | "--exports" | "--pe-checksum",
+                    "--dump" | "--headers" | "--structures" | "--ranges" | "--disassemble"
+                    | "--symbols" | "--imports" | "--exports" | "--pe-checksum",
                 ) => {
                     let mode = match arg.to_str() {
                         Some("--dump") => OutputMode::Dump,
                         Some("--headers") => OutputMode::Headers,
                         Some("--structures") => OutputMode::Structures,
+                        Some("--ranges") => OutputMode::Ranges,
                         Some("--pe-checksum") => OutputMode::PeChecksum,
                         Some("--symbols") => OutputMode::Symbols,
                         Some("--imports") => OutputMode::Imports,
@@ -290,9 +299,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         _ => OutputMode::Disassemble,
                     };
                     if output.replace(mode).is_some() {
-                        return Err(
-                            "--dump, --headers, --structures, --disassemble, --symbols, --imports, --exports, and --pe-checksum are mutually exclusive".into(),
-                        );
+                        return Err("noninteractive output modes are mutually exclusive".into());
                     }
                     continue;
                 }
@@ -400,6 +407,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--base"
                         | "--slice"
                         | "--structure-page"
+                        | "--header-page"
+                        | "--range-page"
                         | "--elf-section"
                         | "--section-page"
                 ) {
@@ -467,7 +476,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 flag,
                             )?;
                         }
-                        "--structure-page" | "--section-page" | "--elf-section" => {
+                        "--structure-page" | "--header-page" | "--range-page"
+                        | "--section-page" | "--elf-section" => {
                             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit())
                             {
                                 return Err(format!(
@@ -479,6 +489,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                 .map_err(|_| format!("{flag} index is too large"))?;
                             match flag {
                                 "--structure-page" => set_once(&mut structure_page, index, flag)?,
+                                "--header-page" => set_once(&mut header_page, index, flag)?,
+                                "--range-page" => set_once(&mut range_page, index, flag)?,
                                 "--section-page" => set_once(&mut section_page, index, flag)?,
                                 _ => {
                                     if output.replace(OutputMode::ElfSection(index)).is_some() {
@@ -520,6 +532,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || dos_com
             || slice.is_some()
             || structure_page.is_some()
+            || header_page.is_some()
+            || range_page.is_some()
             || section_page.is_some()
             || ini.is_some()
             || startup_macro.is_some()
@@ -548,6 +562,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || dos_com
             || slice.is_some()
             || structure_page.is_some()
+            || header_page.is_some()
+            || range_page.is_some()
             || section_page.is_some()
             || ini.is_some()
             || startup_macro.is_some()
@@ -579,6 +595,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
+    }
+    if header_page.is_some() && output != Some(OutputMode::Headers) {
+        return Err("--header-page requires --headers".into());
+    }
+    if range_page.is_some() && output != Some(OutputMode::Ranges) {
+        return Err("--range-page requires --ranges".into());
     }
     if section_page.is_some() && !matches!(output, Some(OutputMode::ElfSection(_))) {
         return Err("--section-page requires --elf-section".into());
@@ -668,6 +690,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             slice,
         },
         structure_page: structure_page.unwrap_or(0),
+        header_page: header_page.unwrap_or(0),
+        range_page: range_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
         ini,
         startup_macro,
@@ -775,9 +799,12 @@ fn run(options: Options) -> Result<(), String> {
         let mut output = io::stdout().lock();
         let result = match options.output {
             OutputMode::Dump => write_dump(editor.document_mut(), offset, &mut output),
-            OutputMode::Headers => write_headers(&mut editor, &mut output),
+            OutputMode::Headers => write_headers(&mut editor, options.header_page, &mut output),
             OutputMode::Structures => {
                 structure_output::write(&mut editor, options.structure_page, &mut output)
+            }
+            OutputMode::Ranges => {
+                structure_output::write_ranges(&mut editor, options.range_page, &mut output)
             }
             OutputMode::ElfSection(index) => {
                 logical_output::write(&mut editor, index, options.section_page, &mut output)
@@ -836,7 +863,11 @@ fn run_terminal(
     .map_err(|error| format!("terminal error: {error}"))
 }
 
-fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write) -> io::Result<()> {
+fn write_headers<S: ByteSource>(
+    editor: &mut Editor<S>,
+    page: usize,
+    output: &mut impl Write,
+) -> io::Result<()> {
     editor.refresh_analysis();
     let image = editor.executable().ok_or_else(|| {
         io::Error::other(format!(
@@ -846,6 +877,12 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
                 .unwrap_or("no executable metadata is available")
         ))
     })?;
+    let longest_table = image
+        .fields
+        .len()
+        .max(image.regions.len())
+        .max(image.slices.len());
+    let (start, pages) = structure_output::page_bounds(longest_table, page, "header")?;
     writeln!(output, "Format: {}", image.format)?;
     writeln!(
         output,
@@ -951,7 +988,13 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
     } else {
         "VA"
     };
-    for (index, region) in image.regions.iter().take(MAX_HEADER_ITEMS).enumerate() {
+    for (index, region) in image
+        .regions
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(MAX_HEADER_ITEMS)
+    {
         write!(
             output,
             "  [{index}] {} FO {:016X}+{:X} {address_domain} {:016X}+{:X} {}{}{}",
@@ -969,9 +1012,9 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         }
         writeln!(output)?;
     }
-    omitted(output, "regions", image.regions.len())?;
+    omitted(output, "regions", image.regions.len().saturating_sub(start))?;
     writeln!(output, "Fields ({}):", image.fields.len())?;
-    for field in image.fields.iter().take(MAX_HEADER_ITEMS) {
+    for field in image.fields.iter().skip(start).take(MAX_HEADER_ITEMS) {
         writeln!(
             output,
             "  {} = 0x{:X}; FO {:016X}+{}",
@@ -981,10 +1024,10 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
             field.range.len
         )?;
     }
-    omitted(output, "fields", image.fields.len())?;
+    omitted(output, "fields", image.fields.len().saturating_sub(start))?;
     if !image.slices.is_empty() {
         writeln!(output, "Slices ({}):", image.slices.len())?;
-        for slice in image.slices.iter().take(MAX_HEADER_ITEMS) {
+        for slice in image.slices.iter().skip(start).take(MAX_HEADER_ITEMS) {
             writeln!(
                 output,
                 "  [{}] {} FO {:016X}+{:X}; CPU 0x{:X}/0x{:X}",
@@ -996,7 +1039,13 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
                 slice.cpu_subtype
             )?;
         }
-        omitted(output, "slices", image.slices.len())?;
+        omitted(output, "slices", image.slices.len().saturating_sub(start))?;
+    }
+    if pages > 1 {
+        writeln!(output, "Header tables page {page} of {pages} (zero-based):")?;
+        if page + 1 < pages {
+            writeln!(output, "Next: --headers --header-page {}", page + 1)?;
+        }
     }
     writeln!(
         output,
@@ -1399,6 +1448,8 @@ mod tests {
                     ..FileStartup::default()
                 },
                 structure_page: 0,
+                header_page: 0,
+                range_page: 0,
                 section_page: 0,
                 ini: None,
                 startup_macro: None,

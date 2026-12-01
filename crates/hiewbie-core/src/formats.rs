@@ -18,6 +18,7 @@ mod base_relocation;
 pub mod compressed;
 mod dos;
 pub(crate) mod elf;
+mod image_layout;
 pub(crate) mod macho;
 mod ne;
 mod netware;
@@ -25,6 +26,8 @@ mod pe;
 #[cfg(test)]
 mod pe_directory_tests;
 mod te;
+
+pub use image_layout::{FileLayout, FileRangeKind, ImageRange};
 
 #[cfg(test)]
 mod dos_tests;

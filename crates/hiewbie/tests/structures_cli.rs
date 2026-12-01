@@ -229,6 +229,9 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
     assert!(structures.contains("Record: FO 000000000000001C+4"));
     assert!(structures.contains("Target: FO 000000000000007C+2"));
     assert!(structures.contains("no complete word in the load module"));
+    let ranges = text(invoke(&path, &["--ranges"]));
+    assert!(ranges.contains("FO 0000000000000140+10  DOS overlay"));
+    assert!(ranges.contains("FO 0000000000000040+100  Load-backed bytes"));
     let entry = text(invoke(&path, &["--disassemble", "--entry"]));
     let explicit = text(invoke(&path, &["--disassemble", "--offset=0003:0004"]));
     assert_eq!(explicit, entry);
