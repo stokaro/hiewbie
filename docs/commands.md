@@ -1467,7 +1467,9 @@ For ARM and Thumb, inferred order uses the selected image's data byte order.
 Linked ARM ELF32 images marked `EF_ARM_BE8` use little-endian instructions even
 when ELF headers and data are big-endian. Set `--endian big` or select B to
 interpret raw input as BE32. Thumb32 keeps its two halfwords in instruction
-order. The byte column shows the original file order.
+order. The byte column shows the original file order. A followed ARM/Thumb
+mode exchange anchors Decode at the checked destination boundary. Branch return
+restores the originating instruction mode and viewport.
 
 ### Configure Decode keys
 

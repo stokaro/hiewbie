@@ -112,7 +112,8 @@ PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
 Mach-O/TE expose bounded relocation metadata; relocations are never applied.
 Textual assembly remains planned.
-Big-endian instruction decoding is explicitly unsupported.
+ARM and Thumb support big-endian instruction storage.
+Linked ARM ELF BE8 and AArch64 use little-endian instructions in automatic mode.
 ";
 
 const MAX_HEADER_ITEMS: usize = 64;

@@ -96,7 +96,7 @@ pub(crate) struct Location {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LocationKind {
     Branch,
-    DosFarBranch(crate::BookmarkViewport),
+    DecodeContextBranch(crate::BookmarkViewport),
     ReferenceHit,
     DataOperand { top: FileOffset },
 }

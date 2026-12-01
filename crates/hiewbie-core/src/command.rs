@@ -2069,19 +2069,21 @@ impl<S: ByteSource> Editor<S> {
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };
+        let origin_mode = self.decode_context().mode;
+        let exchanged_mode = target_mode.filter(|mode| Some(*mode) != origin_mode);
+        let changes_context = row.dos_far_target.is_some() || exchanged_mode.is_some();
+        let kind = if changes_context {
+            LocationKind::DecodeContextBranch(self.navigation_position().viewport)
+        } else {
+            LocationKind::Branch
+        };
+        self.remember_code_location(kind);
         if let Some(target) = row.dos_far_target {
-            let viewport = self.navigation_position().viewport;
-            self.remember_code_location(LocationKind::DosFarBranch(viewport));
             self.analysis.interpretation.dos_code_segment =
                 Some((target.segment, self.document.generation()));
             self.analysis.reset_code_window();
-        } else {
-            self.remember_code_location(LocationKind::Branch);
         }
-        let origin_mode = self.decode_context().mode;
-        if let Some(target_mode) = target_mode
-            && origin_mode != Some(target_mode)
-        {
+        if let Some(target_mode) = exchanged_mode {
             self.analysis.interpretation.mode = Some(target_mode);
             self.analysis.symbol_mode = None;
             self.analysis.reset_code_window();
@@ -2095,7 +2097,11 @@ impl<S: ByteSource> Editor<S> {
         }
         self.analysis.walk.clear();
         self.cursor = offset;
-        Ok(Effect::None)
+        Ok(if changes_context {
+            Effect::PositionViewport(offset)
+        } else {
+            Effect::None
+        })
     }
 
     fn check_reference_view(&self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
@@ -2158,7 +2164,9 @@ impl<S: ByteSource> Editor<S> {
     fn remember_code_location(&mut self, kind: LocationKind) {
         let order = match kind {
             LocationKind::ReferenceHit => self.navigation.next_order(),
-            LocationKind::Branch => self.navigation.remember(self.navigation_position()),
+            LocationKind::Branch | LocationKind::DecodeContextBranch(_) => {
+                self.navigation.remember(self.navigation_position())
+            }
             LocationKind::DataOperand { top } => {
                 let mut position = self.navigation_position();
                 position.viewport.top = top;
@@ -2344,7 +2352,7 @@ impl<S: ByteSource> Editor<S> {
             self.set_mode(ViewMode::Code);
             return Ok(Effect::PositionViewport(top));
         }
-        if let LocationKind::DosFarBranch(viewport) = location.kind {
+        if let LocationKind::DecodeContextBranch(viewport) = location.kind {
             self.set_mode(ViewMode::Code);
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));

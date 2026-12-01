@@ -4730,6 +4730,30 @@ def thumb_it_decode(binary: Path, directory: Path) -> None:
         session.expect_file(data, mtime_ns=mtime)
 
 
+def arm_thumb_mode_exchange(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "arm-be32.bin"
+    # LLVM MC and LLD: ARM BLX to the Thumb IT block in the same viewport.
+    data = bytes.fromhex("E6BF0F31 FA000001 EAFFFFFF E320F000 BF19 1C40 F04F0180 085B E7FF BF00")
+    path.write_bytes(data)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "ARM BE32 exchange inside the current viewport",
+                    editor_options=("--mode", "code", "--arch", "arm", "--endian", "big",
+                                    "--raw", "--base", "0x10000")) as session:
+        session.send(b"1", "Follow BLX to the Thumb boundary", expect_output=b"ittee")
+        snapshot = directory / "exchange.txt"
+        session.send(b"\x1bp", "Capture the destination viewport")
+        session.send(b"exchange.txt\r", "Save the captured rows", commit_path=snapshot)
+        frame = snapshot.read_bytes()
+        for token in (b"BF19", b"F04F0180", b"addne", b"movne.w", b"lsreq", b"beq"):
+            if token not in frame:
+                session.fail(f"Thumb destination did not render {token!r}")
+        session.send(BACKSPACE, "Restore the originating ARM viewport", expect_output=b"blx")
+        session.send(ESC, "Exit without editing", expect_exit=True)
+        session.finish()
+        session.expect_file(data, mtime_ns=mtime)
+
+
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "segmented.exe"
@@ -5107,6 +5131,8 @@ def main() -> int:
             print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
             thumb_it_decode(binary, root / "thumb-it")
             print("PASS: Thumb IT conditions, mixed instruction widths, and unknown-context reporting")
+            arm_thumb_mode_exchange(binary, root / "arm-thumb-exchange")
+            print("PASS: ARM to Thumb exchange anchors the destination viewport and restores the origin")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             netware_events = netware_navigation(binary, root / "netware", record=options.record_netware is not None)

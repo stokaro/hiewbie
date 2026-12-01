@@ -204,9 +204,26 @@ fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order
     assert!(output.contains("truncated instruction"));
     let unsupported = text(&invoke(
         &path,
-        &["--disassemble", "--raw", "--arch=arm", "--endian=big"],
+        &["--disassemble", "--raw", "--arch=aarch64", "--endian=big"],
     ));
     assert!(unsupported.contains("unsupported instruction endianness"));
+
+    let bytes = [0xe6, 0xbf, 0x0f, 0x31, 0xea, 0xff, 0xff, 0xfd];
+    fs::write(&path, bytes).unwrap();
+    let arm = text(&invoke(
+        &path,
+        &[
+            "--disassemble",
+            "--raw",
+            "--arch=arm",
+            "--endian=big",
+            "--base=0x1000",
+        ],
+    ));
+    assert!(arm.contains("Profile: arm; big-endian"));
+    assert!(arm.contains("E6BF0F31  rev r0, r1"));
+    assert!(arm.contains("EAFFFFFD  b 0x1000  -> VA 0000000000001000 (arm)"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
 #[test]

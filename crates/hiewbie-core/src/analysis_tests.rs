@@ -1109,7 +1109,15 @@ fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
         assert_eq!(rows[0].instruction.text, "rev r0, r1");
         assert_eq!(rows[0].instruction.bytes(), &code[..4]);
         assert_eq!(rows[1].instruction.text, "blx 0x10010");
-        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        let origin = crate::BookmarkViewport {
+            top: FileOffset::new(0xfc),
+            column: 0,
+        };
+        editor.set_navigation_viewport(origin);
+        assert_eq!(
+            editor.dispatch(Command::FollowBranch(1)).unwrap(),
+            Effect::PositionViewport(FileOffset::new(0x110))
+        );
         assert_eq!(editor.cursor(), FileOffset::new(0x110));
         assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
         assert_eq!(editor.decode_context().endian, order);
@@ -1118,7 +1126,10 @@ fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
         assert_eq!(rows[2].instruction.text, "movne.w r1, 0x80");
         assert_eq!(rows[2].instruction.bytes(), &code[0x14..0x18]);
         assert_eq!(rows[4].instruction.text, "beq 0x1001c");
-        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(
+            editor.dispatch(Command::ReturnBranch).unwrap(),
+            Effect::RestoreNavigation(origin)
+        );
         assert_eq!(editor.cursor(), FileOffset::new(0x100));
         assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
         assert_eq!(editor.decode_context().endian, order);
@@ -1143,6 +1154,35 @@ fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
         assert_eq!(rows[1].instruction.text, "beq 0x1001c");
         assert!(!rows[0].thumb_it_unknown);
     }
+}
+
+#[test]
+fn editing_and_undoing_elf_be8_flags_refreshes_instruction_order() {
+    let mut editor = editor(arm_msb_elf(ARM_BE8, 0x0580_0200, 0x10000, 2));
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "rev r0, r1"
+    );
+    assert_eq!(editor.decode_context().endian, Endian::Little);
+
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(37), &[0])
+        .unwrap();
+    let changed = editor.code_rows(1).unwrap();
+    assert_eq!(editor.decode_context().endian, Endian::Big);
+    assert_eq!(changed[0].instruction.bytes(), &ARM_BE8[..4]);
+    assert_ne!(changed[0].instruction.text, "rev r0, r1");
+
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(
+        editor.code_rows(1).unwrap()[0].instruction.text,
+        "rev r0, r1"
+    );
+    assert_eq!(editor.decode_context().endian, Endian::Little);
+    assert!(!editor.document().is_dirty());
 }
 
 #[test]

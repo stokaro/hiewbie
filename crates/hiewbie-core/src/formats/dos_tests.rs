@@ -311,6 +311,17 @@ fn dos_relocation_follows_a_far_jump_and_establishes_its_code_segment() {
     );
     assert_eq!(editor.cursor(), offset(ENTRY));
     assert_eq!(editor.mode(), ViewMode::Code);
+    editor.clear_navigation_history();
+    editor.set_navigation_viewport(viewport);
+    editor.code_viewport(offset(ENTRY), 1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x14));
+    assert_eq!(
+        editor.dispatch(Command::ReturnNavigation).unwrap(),
+        crate::Effect::RestoreNavigation(viewport)
+    );
+    assert_eq!(editor.cursor(), offset(ENTRY));
+    assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
 }
