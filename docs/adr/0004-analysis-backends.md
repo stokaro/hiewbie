@@ -219,8 +219,10 @@ The selected yaxpeax-arm release does not enforce its revision selectors.
 The adapter provides [qualified ARMv6 and ARMv6T2 integer profiles](../arm-revision-coverage.md)
 with explicit positive families and checks for version-sensitive encodings.
 Unrestricted decoding remains the default. Generated fixtures verify integer,
-media, hint, and branch-exchange instructions. Whole-ISA revision validation
-and wider ARMv7 NEON and AArch64 SVE/SVE2 coverage remain gaps. Broader segmented x86 address resolution,
+media, hint, system, and branch-exchange instructions. The A32 supplement
+handles known decoder gaps in multiply, saturation, pack, select, parallel
+arithmetic, endianness and processor state, and data preload. Whole-ISA revision
+validation and wider ARMv7 NEON and AArch64 SVE/SVE2 coverage remain gaps. Broader segmented x86 address resolution,
 indirect targets, complete cross references, and the unimplemented executable
 structures remain explicit work in the compatibility ledger. This selection
 does not remove them from the baseline.

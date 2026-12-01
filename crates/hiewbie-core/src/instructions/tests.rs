@@ -1051,6 +1051,103 @@ fn armv6_media_preserves_conditions_rotates_and_encoding_boundaries() {
 }
 
 #[test]
+fn armv6_a32_media_and_system_match_the_assembled_fixture() {
+    let fixture = include_str!("../../../../tests/fixtures/armv6-a32.tsv");
+    let address = VirtualAddress::new(0x200);
+    for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let [hex, source, expected] = line.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        assert_eq!(hex.len(), 8);
+        let mut bytes = std::array::from_fn::<_, 4, _>(|index| {
+            u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).unwrap()
+        });
+        for endian in [Endian::Little, Endian::Big] {
+            if endian == Endian::Big {
+                bytes.reverse();
+            }
+            for arm_revision in [None, Some(ArmRevision::V6), Some(ArmRevision::V6T2)] {
+                let profile = InstructionProfile {
+                    mode: DecodeMode::Arm,
+                    hiew_x86: false,
+                    arm_revision,
+                };
+                let row = decode_in_profile(&bytes, address, profile, endian).unwrap();
+                assert_eq!(
+                    row.status,
+                    DecodeStatus::Decoded,
+                    "{source}, {arm_revision:?}, {endian:?}: {}",
+                    row.text
+                );
+                assert_eq!(row.text, expected, "{source}, {hex}");
+                assert_eq!(row.bytes(), bytes);
+                assert!(row.direct_branch.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn armv6_a32_media_and_system_reject_invalid_operands() {
+    for word in [
+        0xe6a7_f011_u32, // SSAT destination is PC.
+        0xe681_0fbf,     // SEL source is PC.
+        0xe611_0f1f,     // SADD16 source is PC.
+        0xe740_0211,     // SMLALD destinations are equal.
+        0xe750_f2d1,     // SMMLS has no PC accumulator alias.
+        0xf100_0040,     // CPS flags without an interrupt effect.
+        0xf10c_0000,     // CPS interrupt effect with no selected flags.
+        0xf10c_0083,     // CPS mode without the mode-change bit.
+        0xf7d0_f00f,     // PLD index is PC.
+    ] {
+        let bytes = word.to_le_bytes();
+        let row = decode(&bytes, DecodeMode::Arm, 0);
+        assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{word:08x}");
+        assert_eq!(row.bytes(), bytes);
+        assert!(row.direct_branch.is_none());
+    }
+    for word in [
+        0xf102_0016_u32, // Optional Monitor mode.
+        0xf102_001a,     // Optional Hyp mode.
+    ] {
+        let bytes = word.to_le_bytes();
+        assert_eq!(
+            decode(&bytes, DecodeMode::Arm, 0).status,
+            DecodeStatus::Decoded
+        );
+        for arm_revision in [ArmRevision::V6, ArmRevision::V6T2] {
+            let profile = InstructionProfile {
+                mode: DecodeMode::Arm,
+                hiew_x86: false,
+                arm_revision: Some(arm_revision),
+            };
+            let row =
+                decode_in_profile(&bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap();
+            assert_eq!(row.status, DecodeStatus::Unsupported);
+            assert_eq!(row.bytes(), bytes);
+        }
+    }
+}
+
+#[test]
+fn armv6_a32_later_preloads_and_unconditional_media_remain_distinct() {
+    // PLDW and PLI were assembled for armv7a-none-eabi with +mp. The
+    // third word uses SADD16's low bits in the unconditional space.
+    for word in [0xf590_f000_u32, 0xf4d0_f000, 0xf611_0f12] {
+        let bytes = word.to_le_bytes();
+        for arm_revision in [ArmRevision::V6, ArmRevision::V6T2] {
+            let profile = InstructionProfile {
+                mode: DecodeMode::Arm,
+                hiew_x86: false,
+                arm_revision: Some(arm_revision),
+            };
+            let row =
+                decode_in_profile(&bytes, VirtualAddress::new(0), profile, Endian::Little).unwrap();
+            assert_ne!(row.status, DecodeStatus::Decoded, "{word:08x} {}", row.text);
+            assert_eq!(row.bytes(), bytes);
+        }
+    }
+}
+
+#[test]
 fn aarch64_scalar_and_direct_branches_use_current_pc() {
     let nop = decode(&[0x1f, 0x20, 3, 0xd5], DecodeMode::Aarch64, 0);
     assert_eq!(nop.text, "nop");

@@ -11,6 +11,7 @@ use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
 mod armv6_media;
+mod armv6_system;
 mod revision;
 
 fn condition_from_bits(bits: u8) -> armv7::ConditionCode {
@@ -202,7 +203,7 @@ fn decode_a32_supplement(word: u32) -> Option<Result<String, &'static str>> {
         let name = HINTS.get(usize::from(word as u8))?;
         return Some(Ok(format!("{name}{}", condition_from_bits(condition))));
     }
-    armv6_media::decode(word)
+    armv6_media::decode(word).or_else(|| armv6_system::decode(word))
 }
 
 fn apply_thumb_it(

@@ -30,7 +30,7 @@ pub(super) fn qualifies_supplement(profile: ArmRevision, word: u32) -> bool {
         // hints are available in ARMv6K and ARMv6T2. SEVL is later.
         return profile == ArmRevision::V6T2 && (word as u8) < 5;
     }
-    true // The separately checked A32 media supplement is ARMv6.
+    !super::armv6_system::cps_optional_mode(word)
 }
 
 pub(super) fn qualifies(profile: ArmRevision, instruction: &Instruction, encoding: &[u8]) -> bool {

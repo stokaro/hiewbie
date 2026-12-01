@@ -2,9 +2,11 @@
 
 use std::fmt::Write;
 
+use yaxpeax_arm::armv7::ConditionCode;
+
 use super::{TextBuffer, condition_from_bits};
 
-const REGISTERS: [&str; 15] = [
+pub(super) const REGISTERS: [&str; 15] = [
     "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "sp", "lr",
 ];
 
@@ -14,6 +16,14 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     if condition == 0xf {
         return None;
     }
+    let condition = condition_from_bits(condition);
+    decode_extend(word, condition)
+        .or_else(|| decode_pack_saturate(word, condition))
+        .or_else(|| decode_parallel(word, condition))
+        .or_else(|| decode_multiply(word, condition))
+}
+
+fn decode_extend(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
     let reverse = match word & 0x0fff_0ff0 {
         0x06bf_0f30 => Some("rev"),
         0x06bf_0fb0 => Some("rev16"),
@@ -43,13 +53,12 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
     let rd = ((word >> 12) & 0xf) as u8;
     let rm = (word & 0xf) as u8;
     if rd == 15 || rm == 15 {
-        return Some(Err("invalid ARM media instruction register"));
+        return Some(Err(INVALID_REGISTER));
     }
     let mut text = TextBuffer::new();
     let _ = write!(
         text,
-        "{mnemonic}{} {}, ",
-        condition_from_bits(condition),
+        "{mnemonic}{condition} {}, ",
         REGISTERS[usize::from(rd)]
     );
     if let Some(register) = add_register {
@@ -60,4 +69,159 @@ pub(super) fn decode(word: u32) -> Option<Result<String, &'static str>> {
         let _ = write!(text, ", ror 0x{rotate:x}");
     }
     Some(Ok(text.finish()))
+}
+
+const INVALID_REGISTER: &str = "invalid ARM media instruction register";
+
+fn registers<const N: usize>(
+    word: u32,
+    shifts: [u32; N],
+) -> Result<[&'static str; N], &'static str> {
+    let mut names = [""; N];
+    for (name, shift) in names.iter_mut().zip(shifts) {
+        *name = *REGISTERS
+            .get(((word >> shift) & 0xf) as usize)
+            .ok_or(INVALID_REGISTER)?;
+    }
+    Ok(names)
+}
+
+fn decode_pack_saturate(
+    word: u32,
+    condition: ConditionCode,
+) -> Option<Result<String, &'static str>> {
+    let shifted = word & 0x40 != 0;
+    let shift = (word >> 7) & 0x1f;
+    if word & 0x0ff0_0030 == 0x0680_0010 {
+        let name = if shifted { "pkhtb" } else { "pkhbt" };
+        return Some(registers(word, [12, 16, 0]).map(|[rd, rn, rm]| {
+            let text = format!("{name}{condition} {rd}, {rn}, {rm}");
+            append_shift(text, shifted, shift)
+        }));
+    }
+    if word & 0x0ff0_0ff0 == 0x0680_0fb0 {
+        return Some(
+            registers(word, [12, 16, 0])
+                .map(|[rd, rn, rm]| format!("sel{condition} {rd}, {rn}, {rm}")),
+        );
+    }
+
+    let halfwords = word & 0x0fb0_0ff0 == 0x06a0_0f30;
+    if !halfwords && word & 0x0fa0_0030 != 0x06a0_0010 {
+        return None;
+    }
+    let signed = word & 0x0040_0000 == 0;
+    let (name, width_mask) = match (signed, halfwords) {
+        (true, false) => ("ssat", 0x1f),
+        (true, true) => ("ssat16", 0xf),
+        (false, false) => ("usat", 0x1f),
+        (false, true) => ("usat16", 0xf),
+    };
+    let width = ((word >> 16) & width_mask) + u32::from(signed);
+    Some(registers(word, [12, 0]).map(|[rd, rn]| {
+        let text = format!("{name}{condition} {rd}, 0x{width:x}, {rn}");
+        if halfwords {
+            text
+        } else {
+            append_shift(text, shifted, shift)
+        }
+    }))
+}
+
+fn append_shift(mut text: String, arithmetic: bool, amount: u32) -> String {
+    match (arithmetic, amount) {
+        (true, 0) => text.push_str(", asr 0x20"),
+        (true, amount) => {
+            let _ = write!(text, ", asr 0x{amount:x}");
+        }
+        (false, 0) => {}
+        (false, amount) => {
+            let _ = write!(text, ", lsl 0x{amount:x}");
+        }
+    }
+    text
+}
+
+fn decode_parallel(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
+    if word & 0x0f80_0f10 != 0x0600_0f10 {
+        return None;
+    }
+    let group = match (word >> 20) & 7 {
+        1 => "s",
+        2 => "q",
+        3 => "sh",
+        5 => "u",
+        6 => "uq",
+        7 => "uh",
+        _ => return None,
+    };
+    let lane = match (word >> 5) & 7 {
+        0 => "add16",
+        1 => "asx",
+        2 => "sax",
+        3 => "sub16",
+        4 => "add8",
+        7 => "sub8",
+        _ => return None,
+    };
+    Some(
+        registers(word, [12, 16, 0])
+            .map(|[rd, rn, rm]| format!("{group}{lane}{condition} {rd}, {rn}, {rm}")),
+    )
+}
+
+fn decode_multiply(word: u32, condition: ConditionCode) -> Option<Result<String, &'static str>> {
+    let accumulator = ((word >> 12) & 0xf) as usize;
+    let alias = accumulator == 15;
+    let subtract = word & 0x40 != 0;
+    let modified = word & 0x20 != 0;
+    let (name, modifier) = match word & 0x0ff0_0090 {
+        0x0700_0010 => {
+            let name = match (subtract, alias) {
+                (false, false) => "smlad",
+                (false, true) => "smuad",
+                (true, false) => "smlsd",
+                (true, true) => "smusd",
+            };
+            (name, if modified { "x" } else { "" })
+        }
+        0x0740_0010 => {
+            let name = if subtract { "smlsld" } else { "smlald" };
+            let modifier = if modified { "x" } else { "" };
+            return Some(
+                registers(word, [12, 16, 0, 8]).and_then(|[lo, hi, rn, rm]| {
+                    if lo == hi {
+                        return Err(INVALID_REGISTER);
+                    }
+                    Ok(format!(
+                        "{name}{modifier}{condition} {lo}, {hi}, {rn}, {rm}"
+                    ))
+                }),
+            );
+        }
+        _ => {
+            let name = match word & 0x0ff0_00d0 {
+                0x0750_0010 if alias => "smmul",
+                0x0750_0010 => "smmla",
+                0x0750_00d0 if alias => return Some(Err(INVALID_REGISTER)),
+                0x0750_00d0 => "smmls",
+                _ if word & 0x0ff0_00f0 == 0x0780_0010 => {
+                    if alias {
+                        "usad8"
+                    } else {
+                        "usada8"
+                    }
+                }
+                _ => return None,
+            };
+            (name, if modified { "r" } else { "" })
+        }
+    };
+    Some(registers(word, [16, 0, 8]).map(|[rd, rn, rm]| {
+        let mut text = format!("{name}{modifier}{condition} {rd}, {rn}, {rm}");
+        if let Some(register) = REGISTERS.get(accumulator) {
+            let _ = write!(text, ", {register}");
+        }
+        text
+    }))
 }

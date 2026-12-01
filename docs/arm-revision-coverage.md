@@ -20,9 +20,12 @@ coverage, and validation of every operand constraint. A result rejected by the
 profile retains the original byte span and carries no branch target. Decoder
 misses and truncated tails remain available as raw bytes. The local profile
 checks run independently of the backend's version constructors.
-LLVM-assembled A32 probes still fall back to raw bytes for `SMLAD`, `SSAT`,
-`SEL`, `SADD16`, `PKHBT`, `SETEND`, `CPSID`, and `PLD`. These decoder gaps remain
-in the ARMv6 baseline work.
+The A32 supplement covers halfword and high-word multiply, saturation, packing
+and selection, signed and unsigned parallel arithmetic, `SETEND`, `CPS`,
+and `PLD` with immediate, literal and shifted-register addresses.
+The [77 assembled A32 examples](../tests/fixtures/armv6-a32.tsv) check exact
+text and opcode spans in both byte orders and both revision profiles.
+Monitor and Hyp mode encodings are outside the qualified profiles.
 
 [Arm build attributes](https://github.com/ARM-software/abi-aa/blob/main/addenda32/addenda32.rst#the-target-related-attributes)
 record the file producer's intended target and ISA permissions. The profile is
