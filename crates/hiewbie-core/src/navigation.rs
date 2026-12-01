@@ -2,6 +2,13 @@ use crate::analysis::{Interpretation, MAX_NAVIGATION_HISTORY};
 use crate::instructions::DecodeMode;
 use crate::{BookmarkViewport, FileOffset, ViewMode};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NavigationKind {
+    Position,
+    Analysis,
+    HexReference,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NavigationPosition {
     pub offset: FileOffset,
@@ -10,7 +17,7 @@ pub(crate) struct NavigationPosition {
     pub interpretation: Interpretation,
     pub symbol_mode: Option<DecodeMode>,
     pub generation: u64,
-    pub hex_reference: bool,
+    pub kind: NavigationKind,
 }
 
 impl NavigationPosition {
@@ -20,7 +27,7 @@ impl NavigationPosition {
             && self.interpretation == other.interpretation
             && self.symbol_mode == other.symbol_mode
             && self.generation == other.generation
-            && self.hex_reference == other.hex_reference
+            && self.kind == other.kind
     }
 }
 
@@ -128,6 +135,11 @@ impl NavigationHistory {
     fn cursor_index(&self) -> Option<usize> {
         let order = self.cursor.as_ref()?.order;
         self.returns.iter().position(|(saved, _)| *saved == order)
+    }
+
+    pub fn discard_analysis_origins(&mut self) {
+        self.returns
+            .retain(|(_, position)| position.kind == NavigationKind::Position);
     }
 
     pub fn clear(&mut self) {

@@ -167,10 +167,12 @@ impl Analysis {
     pub(crate) fn note_reference_context_change(
         &mut self,
         previous: (Interpretation, Option<DecodeMode>),
-    ) {
-        if self.reference_context() != previous {
+    ) -> bool {
+        let changed = self.reference_context() != previous;
+        if changed {
             self.reference_revision = self.reference_revision.saturating_add(1);
         }
+        changed
     }
 
     pub fn instruction_profile(&self, mode: DecodeMode) -> InstructionProfile {

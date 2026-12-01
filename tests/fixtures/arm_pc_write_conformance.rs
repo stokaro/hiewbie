@@ -139,6 +139,24 @@ fn check_static_bx() -> usize {
         assert_eq!(editor.cursor(), FileOffset::new(0));
         assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
 
+        let mut changed = code_editor(stream.clone(), DecodeMode::Thumb, endian);
+        changed.code_rows(4).unwrap();
+        changed.dispatch(Command::FollowBranch(1)).unwrap();
+        let other_order = match endian {
+            Endian::Little => Endian::Big,
+            Endian::Big => Endian::Little,
+        };
+        changed
+            .dispatch(Command::SetEndian(Some(other_order)))
+            .unwrap();
+        assert!(changed.dispatch(Command::ReturnBranch).is_err());
+        assert_eq!(
+            changed.dispatch(Command::ReturnNavigation).unwrap(),
+            hiewbie_core::Effect::None
+        );
+        assert_eq!(changed.cursor(), FileOffset::new(8));
+        assert_eq!(changed.decode_context().endian, other_order);
+
         // The aligned scanner also finds the statically resolved target.
         editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
         editor
@@ -202,7 +220,7 @@ fn check_static_bx() -> usize {
         assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
         assert!(rows[1].branch_target().is_none());
         assert_eq!(rows[2].offset.get(), 4);
-        cases += 8;
+        cases += 9;
     }
     cases
 }

@@ -142,7 +142,10 @@ one overwrite or piece-table change per character.
   from earlier document generations. Save, file replacement, and member
   selection prevent return to a stale image. The adapter reapplies the saved
   viewport to the current terminal dimensions. Code branches and the reference
-  hit cycle retain their own history and the dedicated `0` binding.
+  hit cycle retain their own history and the dedicated `0` binding. Explicit
+  decoder or raw mapping changes discard analysis origins from both return
+  paths while retaining ordinary Goto and search origins. A mode exchange
+  performed by a branch keeps its origin available for return.
 - External modification, truncation, replacement, and loss of permissions must
   be handled explicitly. A naive file-wide mapping can fault when another
   process truncates the file; choose paging or a controlled mapping strategy.

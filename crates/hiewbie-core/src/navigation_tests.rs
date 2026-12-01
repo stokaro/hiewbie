@@ -248,6 +248,111 @@ fn navigation_return_uses_the_most_recent_jump_and_preserves_branch_zero() {
 }
 
 #[test]
+fn explicit_decode_changes_retire_branch_returns_but_keep_goto_history() {
+    use crate::instructions::ArmRevision;
+
+    for command in [
+        Command::SetDecodeMode(Some(DecodeMode::Thumb)),
+        Command::SetEndian(Some(Endian::Big)),
+        Command::SetRawBase(VirtualAddress::new(0x1000)),
+        Command::SetRaw(false),
+        Command::SetArmRevision(Some(ArmRevision::V6)),
+    ] {
+        // Thumb BX PC at 4 branches to the backed A32 word at 8.
+        let bytes = [0x00, 0xbf, 0, 0, 0x78, 0x47, 0, 0, 0, 0, 0xa0, 0xe1];
+        let mut editor = editor(&bytes);
+        editor.dispatch(Command::SetRaw(true)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.goto_expression("4").unwrap();
+        editor.code_rows(1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), offset(8));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+
+        editor.dispatch(command).unwrap();
+        editor.refresh_analysis();
+        let context = editor.decode_context();
+        assert!(
+            editor.dispatch(Command::ReturnBranch).is_err(),
+            "{command:?}"
+        );
+        assert_eq!(editor.cursor(), offset(8));
+        assert_eq!(editor.decode_context(), context);
+        // Backspace can still return to the ordinary Goto origin.
+        return_to(&mut editor, ViewMode::Code, 0, viewport(0, 0));
+    }
+}
+
+#[test]
+fn reference_origins_expire_when_an_explicit_profile_changes_and_changes_back() {
+    for from_list in [false, true] {
+        let data = [0xeb, 2, 0xcc, 0xcc, 0xcc];
+        let mut editor = editor(&data).with_hiew_x86_decode();
+        editor.dispatch(Command::Goto(offset(4))).unwrap();
+        if from_list {
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            for _ in 0..data.len() {
+                editor.step_reference_list(64).unwrap();
+            }
+            editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+        } else {
+            editor.dispatch(Command::FindReferences).unwrap();
+            assert_eq!(
+                editor.step_search(64).unwrap(),
+                Some(SearchProgress::Found(offset(0)))
+            );
+        }
+        assert_eq!(editor.cursor(), offset(0));
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+            .unwrap();
+        editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+        assert!(editor.reference_list().is_none());
+        assert!(editor.dispatch(Command::NextReference).is_err());
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::None
+        );
+        assert_eq!(editor.cursor(), offset(0));
+    }
+}
+
+#[test]
+fn branch_return_survives_same_profile_and_byte_edit_then_expires_on_save() {
+    let bytes = [0xeb, 2, 0xcc, 0xcc, 0xcc];
+    let mut editor = editor(&bytes).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.document_mut().overwrite(offset(4), &[0xc3]).unwrap();
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor(), offset(0));
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.complete_save(MemorySource::new([0xeb, 2, 0xcc, 0xcc, 0xc3].to_vec()));
+    assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    assert_eq!(editor.cursor(), offset(4));
+}
+
+#[test]
 fn navigation_return_restores_reference_origins_without_consuming_the_hit_cycle() {
     let mut data = [0xcc; 0x80];
     // Both instructions jump to 40h.

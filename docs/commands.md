@@ -437,7 +437,9 @@ opened at an explicit offset, its entry point, or its end begins with empty
 return history. Duplicate positions are coalesced. Ordinary movement and
 failed or canceled jumps leave the cycle intact. Byte changes, saving or
 replacing the document, and selecting a container member invalidate earlier
-positions.
+positions. Explicit changes to the architecture, ARM revision, instruction byte
+order, raw mode, or raw base also retire recorded branch, operand, and
+reference positions. Goto and byte search retain their own return positions.
 Numbered bookmarks and byte search continuation stay independent.
 
 A successful F6 search from Hex also records the original Hex viewport.
@@ -1533,7 +1535,7 @@ Use `--arm-revision armv6` or `--arm-revision armv6t2` with either ARM or Thumb.
 In the Decode profile dialog, A cycles the active revision between unrestricted,
 ARMv6 integer, and ARMv6T2 integer. The revision stays selected when a checked
 branch exchanges ARM and Thumb states. Changing it resets cached decode state
-and navigation history.
+and retires analysis-derived navigation history.
 
 The revision profiles qualify integer instruction families. ARMv6 includes
 classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. ARMv6T2

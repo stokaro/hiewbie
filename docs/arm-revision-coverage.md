@@ -196,3 +196,11 @@ final IT slot and contributes a branch reference. Follow checks the entire
 minimum instruction span and any automatic mapping-symbol boundary before
 recording history. Return restores the source interpretation.
 [Arm BX with PC](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=351)
+
+
+Changing the explicit architecture, ARM revision, instruction byte order,
+raw mode, or raw base invalidates the branch labels, reference results, and
+return positions derived from the previous analysis context. A branch-driven
+mode exchange keeps its return position, and ordinary Goto and byte search
+retain their history. The [shared BX replay](../tests/fixtures/arm_pc_write_conformance.rs)
+checks both return keys before and after an instruction byte-order change.
