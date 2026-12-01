@@ -21,6 +21,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
         .chain(include_str!("aarch64-ordered-memory.tsv").lines())
+        .chain(include_str!("aarch64-advsimd-structures.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -68,6 +69,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "lse128"
                 | "rcpc3"
                 | "ordered-neighbor"
+                | "advsimd-boundaries"
         ) {
             for length in 1..4 {
                 let tail = decode_one(

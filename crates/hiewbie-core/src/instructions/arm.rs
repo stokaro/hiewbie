@@ -482,6 +482,9 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
+    if let Some(reason) = a64_simd_structure_encoding_problem(word) {
+        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
+    }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
         let (text, status) = match supplement {
             Ok(text) => (text, DecodeStatus::Decoded),
@@ -611,6 +614,24 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERETAB
     );
     row
+}
+
+fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
+    // Advanced SIMD multiple structures, with or without post-indexing.
+    // Single-lane and replicate transfers have a different class and use bit 21.
+    if word & 0xbf00_0000 != 0x0c00_0000 {
+        return None;
+    }
+    if word & (1 << 21) != 0 {
+        return Some("reserved bit 21 in Advanced SIMD multiple-structure transfer");
+    }
+    // Q = 0 and size = 3 select .1d. Only LD1 and ST1 permit it.
+    let one_doubleword = word & 0x4000_0c00 == 0x0000_0c00;
+    let interleaved = matches!((word >> 12) & 0xf, 0 | 4 | 8);
+    if one_doubleword && interleaved {
+        return Some(".1d is reserved for interleaved Advanced SIMD multiple structures");
+    }
+    None
 }
 
 /// The backend's ARM/Thumb operand offsets include inconsistent PC biases.

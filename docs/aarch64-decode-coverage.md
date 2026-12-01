@@ -41,7 +41,7 @@ and architecture-revision filtering remain separate work.
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
 | Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register access, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
-| Floating point and Advanced SIMD | Representative scalar and vector arithmetic | Full formats and optional revisions need qualification |
+| Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
 | AES, SHA2 and CRC32 | Representative crypto and checksum encodings | Other encodings require separate qualification |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
@@ -60,6 +60,24 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Advanced SIMD structure transfers
+
+The [structure-transfer corpus](../tests/fixtures/aarch64-advsimd-structures.tsv)
+checks 318 vector-list transfers, 720 single-lane transfers, and 96 replicate
+loads. It covers each permitted arrangement, lane index, and register count,
+with no offset, immediate post-index, and register post-index forms. The
+fixtures include register-list wrap from V31 to V0, SP as a base, and the same
+register in the base and index positions.
+
+The decoder checks the fixed zero bit in the multiple-structure class and
+rejects the reserved `.1d` arrangement for interleaved two-, three-, and
+four-element structures. `LD1` and `ST1` allow `.1d` with any of their four
+register counts. Reserved words retain four bytes and contribute no static
+addresses. The corpus checks 42 of these words and six unallocated neighbors,
+with truncated tails for each boundary word. Reassemble the positive source
+column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
+[Arm LD2 encoding and arrangements](https://support.arm.com/documentation/ddi0602/2021-12/SIMD-FP-Instructions/LD2--multiple-structures---Load-multiple-2-element-structures-to-two-registers-)
 
 ## Ordered memory and atomics
 
