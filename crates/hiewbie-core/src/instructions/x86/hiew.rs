@@ -26,9 +26,6 @@ pub(super) fn rejected_row(
         // The observed legacy rows keep prefixes and stop at the opcode,
         // even when a legacy-mode interpretation would use an immediate.
         (1, "#UD(64)")
-    } else if long && opcode.starts_with(&[0xff, 0xff]) {
-        // The observed x64 row consumes both bytes of this invalid group form.
-        (2, "#UD")
     } else if legacy_mod_error {
         // BOUND, LES, and LDS require memory. The original leaves the
         // register-only ModR/M byte at the start of the next row.
@@ -41,16 +38,49 @@ pub(super) fn rejected_row(
             },
         )
     } else {
-        (profile.mode != DecodeMode::X86_16)
-            .then(|| wide_rejection(opcode, prefixes, long))
-            .flatten()
+        group_rejection(opcode, prefixes)
+            .or_else(|| {
+                (profile.mode != DecodeMode::X86_16)
+                    .then(|| wide_rejection(opcode, prefixes, long))
+                    .flatten()
+            })
             .or_else(|| lock_rejection(opcode, prefixes, profile.mode))?
     };
     Some((start + length, reason))
 }
 
+fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {
+    let (&modrm, escape_len) = match opcode {
+        [0x0f, 0xba, modrm, ..] => (modrm, 1),
+        [0x8f | 0xc6 | 0xc7 | 0xfe | 0xff, modrm, ..] => (modrm, 0),
+        _ => return None,
+    };
+    let selector = (modrm >> 3) & 7;
+    let invalid = match opcode[0] {
+        0x0f => selector < 4,
+        0xfe => selector >= 2,
+        0xff => selector == 7 || (modrm >= 0xc0 && matches!(selector, 3 | 5)),
+        // HIEW interprets the XOP and transaction opcode space as legacy groups.
+        _ => selector != 0,
+    };
+    if !invalid {
+        return None;
+    }
+    // Active LOCK stops at the opcode. Otherwise the ModR/M selector is
+    // consumed without any addressing bytes or immediate that follow it.
+    if active_lock(prefixes) {
+        Some((escape_len + 1, "#UD(lock)"))
+    } else {
+        Some((escape_len + 2, "#UD"))
+    }
+}
+
 fn lock_or_rep(byte: u8) -> bool {
     matches!(byte, 0xf0 | 0xf2 | 0xf3)
+}
+
+fn active_lock(prefixes: &[u8]) -> bool {
+    prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) == Some(&0xf0)
 }
 
 pub(super) fn normalized_bytes<'a>(
@@ -120,9 +150,7 @@ fn lock_rejection(
     prefixes: &[u8],
     mode: DecodeMode,
 ) -> Option<(usize, &'static str)> {
-    if prefixes.iter().rfind(|&&byte| lock_or_rep(byte)) != Some(&0xf0)
-        || legacy_locked_source(opcode)
-    {
+    if !active_lock(prefixes) || legacy_locked_source(opcode) {
         return None;
     }
     let opcode_len = match opcode {
@@ -160,9 +188,6 @@ fn lock_rejection(
 
 fn wide_rejection(opcode: &[u8], prefixes: &[u8], long: bool) -> Option<(usize, &'static str)> {
     match opcode {
-        // HIEW consumes the invalid POP group selector, including XOP maps.
-        [0x8f, _, ..] if prefixes.contains(&0xf0) => Some((1, "#UD(lock)")),
-        [0x8f, modrm, ..] if modrm & 0x38 != 0 => Some((2, "#UD")),
         [0xc5, flags, ..] if long || flags & 0xc0 == 0xc0 => {
             vex_rejection(opcode, prefixes, 1, *flags, 2)
         }

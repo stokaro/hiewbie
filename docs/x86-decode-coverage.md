@@ -76,6 +76,29 @@ mnemonic and the full encoded length for addressing. The sampled XSAVE and
 XRSTOR forms consume the complete memory operand and show `#UD()`.
 The portable adapter interprets valid modern encodings using iced-x86.
 
+### ModR/M opcode groups
+
+The [group corpus](../tests/fixtures/x86-groups-hiew-8.63.tsv) captures 464
+rows across the three x86 views of licensed HIEW 8.63 at 100×58 on
+Windows Server Core. It includes valid near and far group forms as
+length controls. For POP, immediate MOV, INC/DEC, the FF group, and
+immediate bit tests, the observed reserved selectors consume the opcode
+and ModR/M. Subsequent SIB, displacement, and immediate bytes remain
+available for decoding on the next row. With an active LOCK prefix,
+the row stops at the opcode and displays `#UD(lock)`. In the mixed
+prefix samples, the last LOCK or REP prefix determines the result.
+[Architectural opcode groups](https://cdrdv2-public.intel.com/929356/334569-093-sdm-vol-2d.pdf#page=176)
+
+The interactive adapter checks the same boundaries in Decode and aligned
+F6. Rejected rows do not emit branch or operand references. The regression
+`FE F3 EB 02` finds the branch at byte two, after the rejected
+`FE F3`. Portable disassembly retains the iced-x86 decoding of XABORT and
+XBEGIN. Paired Windows terminal captures matched all 117 sampled byte
+boundaries and all 106 rejection texts. For the valid `F0 83 07 90`
+control, HIEW displays the encoded immediate byte and hiewbie displays
+the sign-extended value. The corpus stores sanitized row addresses, bytes,
+and observed text.
+
 ### LOCK prefixes
 
 The registered Windows replay exercised 44 raw slots in each of 16-, 32-,

@@ -1305,3 +1305,55 @@ fn bounded_generated_corpus_preserves_progress_and_never_panics() {
         }
     }
 }
+
+#[test]
+fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
+    for row in include_str!("../../../../tests/fixtures/x86-groups-hiew-8.63.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, _, offset, encoding, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(encoding.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let address = VirtualAddress::new(u64::from_str_radix(offset, 16).unwrap());
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            arm_revision: None,
+        };
+        let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+        assert_eq!(decoded.bytes(), &bytes[..shown.len() / 2], "{row}");
+        if expected.starts_with("#UD") {
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding, "{row}");
+            assert_eq!(decoded.text, *expected, "{row}");
+            assert!(decoded.address_operand.is_none(), "{row}");
+            assert!(decoded.direct_branch.is_none(), "{row}");
+            assert!(!decoded.indirect_branch, "{row}");
+        } else {
+            assert_eq!(decoded.status, DecodeStatus::Decoded, "{row}");
+        }
+    }
+}
+
+#[test]
+fn aligned_reference_scan_uses_the_group_rejection_boundary() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_32,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let bytes = [0xfe, 0xf3, 0xeb, 0x02, 0x90, 0x90, 0xc3];
+    let address = VirtualAddress::new(0);
+    let target = VirtualAddress::new(6);
+    let (next, found) =
+        scan_references(&bytes, bytes.len(), address, profile, target, false, false);
+    assert_eq!(next, 4);
+    let hit = found.unwrap();
+    assert_eq!((hit.start, hit.len), (2, 2));
+}

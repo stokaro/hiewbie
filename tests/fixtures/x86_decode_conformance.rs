@@ -97,7 +97,16 @@ pub fn check_legacy_mode_diagnostics() -> usize {
     let valid = decode(&[0x0f, 0xa1], DecodeMode::X86_64, 0);
     assert_eq!(valid.status, DecodeStatus::Decoded);
     assert_eq!(valid.text, "pop fs");
-    legacy_cases.len() * 2 + other_cases.len() + 1
+    for (bytes, mnemonic) in [
+        (&[0xc6, 0xf8, 0x11][..], "xabort"),
+        (&[0xc7, 0xf8, 0, 0, 0, 0][..], "xbegin"),
+    ] {
+        let row = decode(bytes, DecodeMode::X86_64, 0);
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), bytes);
+        assert!(row.text.starts_with(mnemonic), "{}", row.text);
+    }
+    legacy_cases.len() * 2 + other_cases.len() + 3
 }
 
 pub fn check_branch_widths() -> usize {
