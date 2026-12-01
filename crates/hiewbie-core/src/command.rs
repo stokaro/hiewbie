@@ -1380,7 +1380,10 @@ impl<S: ByteSource> Editor<S> {
         // Internal dispatches (for example resolving a virtual address to a
         // file offset) represent the outer command's implementation detail.
         let mut recording = self.recording.take();
+        let reference_context = self.analysis.reference_context();
         let result = self.dispatch_command(command);
+        self.analysis
+            .note_reference_context_change(reference_context);
         if result.is_ok()
             && !matches!(command, Command::FillBlock(_))
             && let Some(recording) = &mut recording
@@ -2280,10 +2283,15 @@ impl<S: ByteSource> Editor<S> {
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode
-            && !(mode.is_x86() && self.analysis.has_macho_loader_pointers())
         {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
+            }
+            if mode.is_x86() && self.analysis.has_macho_loader_pointers() {
+                let offset =
+                    self.analysis
+                        .indirect_pointer_span(slot, width, self.document.len())?;
+                return Ok(self.open_code_operand(offset, top));
             }
             let (target, offset) =
                 self.analysis
@@ -2305,10 +2313,11 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|(source, target)| source != target);
         let changes_context =
             row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
-        let arm_literal = matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb))
-            && matches!(row.operand, Some(AddressOperand::Indirect { .. }));
+        let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
+        let arm_literal =
+            indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
         let position_viewport = changes_context || arm_literal;
-        let kind = if position_viewport {
+        let kind = if position_viewport || indirect {
             LocationKind::DecodeContextBranch(self.navigation_position().viewport)
         } else {
             LocationKind::Branch
@@ -2454,7 +2463,11 @@ impl<S: ByteSource> Editor<S> {
         order: u64,
         local_references_through: u64,
     ) -> Result<Option<Effect>, Error> {
-        let effect = self.navigate_back(false, order, local_references_through)?;
+        let reference_context = self.analysis.reference_context();
+        let effect = self.navigate_back(false, order, local_references_through);
+        self.analysis
+            .note_reference_context_change(reference_context);
+        let effect = effect?;
         if effect.is_some()
             && let Some(recording) = &mut self.recording
         {

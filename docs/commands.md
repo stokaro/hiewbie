@@ -1408,10 +1408,18 @@ or contextual-key parity claim. No navigation command applies a relocation,
 reconstructs a header or repairs a file.
 
 In a Mach-O with dyld fixups or indirect pointer sections, a numbered
-Decode indirect operand opens its checked pointer slot in Hex. The usual
-return command restores the Decode viewport. The import dialog can follow
-the same slot, and R follows its source metadata. F6 searches for x86 operands
-referencing the slot under the existing reference-scan profile.
+Decode indirect operand opens its pointer slot in Hex when the entire slot
+maps to contiguous file bytes. The usual return command restores the Decode
+viewport. The import dialog can follow the same slot, and R follows its source
+metadata. F6 searches for x86 operands referencing the slot under the existing
+reference-scan profile.
+
+With an explicit raw virtual base in x86-64 Decode, statically addressed
+near indirect operands can open the pointer slot in Hex or follow the value
+stored in the slot to Code. Both actions check the file mapping, and return
+restores the original Decode viewport. FS/GS-relative and register-indirect
+destinations still require runtime state.
+[Intel 64 address calculations](https://cdrdv2-public.intel.com/812382/253665-sdm-vol-1.pdf#page=72)
 
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
@@ -1616,6 +1624,8 @@ query target, page, and selected row. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
 The list exposes scan progress and distinguishes no matches from incomplete
 relocation metadata. Edits and analysis-context changes invalidate results.
+Returning to a previous slice, architecture, byte order, or base requires a
+fresh scan. Mach-O queries load dyld pointer records for the selected member.
 Headless replays include the current page in the `references` report. Its scope,
 instruction-start policy, profile, backend version, byte order, reference
 classes, and scan position describe the analysis. Each instruction row also

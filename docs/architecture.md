@@ -379,7 +379,9 @@ The instruction reference scan runs on demand against the same logical bytes, se
 image, and decoder profile. It checks one contiguous address span per step and
 reads bounded chunks with up to 14 bytes of lookahead across a chunk boundary.
 The continuation stores separate positions for the next instruction and data
-candidate, along with the generation and interpretation. A relocation or
+candidate, along with the document generation and reference context revision.
+Changing the interpretation invalidates active scans, results, and page
+checkpoints even when the previous settings are restored. A relocation or
 pointer may start inside a matching instruction. Its distinct offset remains
 pending when the instruction hit is returned. The scan inspects operand metadata without
 building a file-wide index or formatting each decoded instruction. For ARM ELF,
@@ -390,9 +392,10 @@ searches. Reference queries reuse typed relocation extents from header
 inspection. The first active scan step prepares Mach-O dyld and ELF
 PT_DYNAMIC pointer sources within the loader metadata budgets. This work
 excludes export tries and symbol inventories and is reused for the current
-image revision. ELF binding and resolver slots suppress overlapping
-preferred-address candidates. The scan checks candidates in each read using
-a separate continuation for instruction starts. A full-width field or explicit ELF
+image revision. Selecting another Mach-O slice clears the loaded-relocation
+state so the next scan reads the new member's dyld metadata. ELF binding and
+resolver slots suppress overlapping preferred-address candidates. The scan
+keeps a separate continuation for instruction starts. A full-width field or explicit ELF
 addend identifies the preferred VA without applying the relocation. A hit
 retains the source bytes and the record's physical extent. Ambiguous or
 incomplete metadata is reported when the scan exhausts its available scope.
@@ -409,9 +412,11 @@ In mapped x86 Decode windows, checked memory and MOV literal operands can
 also share the bounded branch-label namespace. A near indirect instruction
 retains its encoded slot address. The analysis layer checks the complete
 pointer span and destination against the current image and logical bytes.
-The data-operand return location carries the originating view's file offset
-and viewport start. Frontends honor a viewport position effect when opening
-Hex on a data byte or returning to its Decode window.
+For raw x86-64 with an explicit virtual base, near indirect operands also
+use those checks. FS/GS-relative and other register-dependent memory operands
+require runtime state. Both actions for a Mach-O loader slot require its
+complete file-backed span. Frontends preserve the originating viewport on
+return from a data operand or a checked indirect code destination.
 
 ## 6. Frontend behavior
 

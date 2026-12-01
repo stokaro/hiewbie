@@ -615,6 +615,41 @@ try {
     assert.deepEqual(await readFile(referenceFixture), referenceBytes);
     console.log("PASS: Chromium paged typed references and restored the page and cursor on return.");
 
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 64 hits · More results");
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000000");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await key("Backspace");
+    await waitPosition("0000000000000300");
+    await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
+
+    const rawBranchFixture = join(directory, "raw-rip-branch.bin");
+    const rawBranchBytes = Buffer.alloc(0x28, 0x90);
+    Buffer.from("FF1506000000", "hex").copy(rawBranchBytes, 4);
+    rawBranchBytes.writeBigUInt64LE(0x100000020n, 0x10);
+    rawBranchBytes[0x20] = 0xc3;
+    await writeFile(rawBranchFixture, rawBranchBytes);
+    await selectFile("#file", rawBranchFixture);
+    await poll("the raw x86-64 branch fixture", async () => (await text("#filename")) === "raw-rip-branch.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await runNamed("analysis.set-raw-base", '{"address":"0x100000000"}');
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":4}');
+    await waitPosition("0000000000000004");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000010");
+    await key("Backspace");
+    await waitPosition("0000000000000004");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000020");
+    await key("Backspace");
+    await waitPosition("0000000000000004");
+    assert.deepEqual(await readFile(rawBranchFixture), rawBranchBytes);
+    console.log("PASS: Chromium opened an explicit-base raw x86-64 slot, followed the target, and returned.");
+
     const overlapFixture = join(directory, "overlap.bin");
     const overlapBytes = Buffer.alloc(0x1704, 0x90);
     Buffer.from("E900E900", "hex").copy(overlapBytes, 0x1700);
