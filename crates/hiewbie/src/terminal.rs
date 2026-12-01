@@ -12,6 +12,7 @@ mod code_view;
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
 mod cursor_offsets;
+mod dos_header;
 mod extensions;
 mod fill;
 mod help;

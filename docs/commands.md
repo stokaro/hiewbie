@@ -1357,8 +1357,9 @@ command line. See [compressed ELF sections](elf-structures.md#compressed-section
 For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
 F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
 F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
-when the DOS view is active. H opens exact header fields, and T opens
-relocation records. Enter follows a complete two-byte relocation target.
+when the DOS view is active. In Hex, a successful header jump puts the
+destination's aligned row at the top. H opens exact header fields, and T
+opens relocation records. Enter follows a complete two-byte relocation target.
 R follows the four-byte metadata record. These actions leave stored values
 unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
 `0003:0004`. The segment is relative to the DOS load module. Unbacked

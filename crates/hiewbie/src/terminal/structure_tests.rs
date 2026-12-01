@@ -165,6 +165,63 @@ fn malformed_te_explains_raw_fallback_and_saved_fields_refresh_in_dialog() {
 }
 
 #[test]
+fn dos_mz_summary_matches_the_observed_window_and_checked_fields() {
+    let image = dos::mz();
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = (width - 48) / 2;
+        let y = (height - 18).div_ceil(2);
+        assert_eq!(cells[(x + 45, y)].symbol(), "[");
+        assert_eq!(cells[(x + 45, y)].fg, Color::DarkGray);
+        assert_eq!(cells[(x + 2, y + 1)].symbol(), "╔");
+        assert_eq!(cells[(x + 45, y + 16)].symbol(), "╝");
+        assert_eq!(cells[(x + 4, y + 2)].symbol(), "S");
+        assert_eq!(cells[(x + 4, y + 2)].fg, Color::Black);
+        assert_eq!(cells[(x + 4, y + 2)].bg, Color::Gray);
+        let row = |r| {
+            (x..x + 48)
+                .map(|c| cells[(c, r)].symbol())
+                .collect::<String>()
+        };
+        assert!(row(y + 1).contains(" at 00000000 "));
+        assert!(row(y + 2).contains("Signature                           5A4D"));
+        assert!(row(y + 12).contains("Relocations table address           001C"));
+        assert!(row(y + 15).contains("Entry point                     00000074"));
+    }
+    key(&mut ui, KeyCode::F(6));
+    assert!(ui.dialog.is_some());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    for (function, target, top) in [
+        (2, dos::OVERLAY, dos::OVERLAY),
+        (4, dos::LOAD, dos::LOAD),
+        (5, dos::ENTRY, dos::ENTRY / 16 * 16),
+        (10, 0, 0),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(function));
+        let output = screen(&mut ui, 80, 25);
+        assert!(
+            output
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{top:08X}:"))
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(target as u64));
+        assert_eq!(ui.top, top as u64);
+        assert!(!ui.show_hex_message);
+        assert!(ui.dialog.is_none());
+    }
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
 fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     let mut original = dos::mz();
     dos::put32(&mut original, 0x3c, dos::OVERLAY as u32);
@@ -173,10 +230,10 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 100, 28);
     for expected in [
-        "DOS MZ header",
-        "Initial CS:IP 0003:0004    SS:SP 0040:1234",
-        "Load module  FO 40+100",
-        "Overlay      FO 140+10",
+        "at 00000000",
+        "SS:SP setting                  0040:1234",
+        "CS:IP setting                  0003:0004",
+        "Overlay length                  00000010",
         "NE signature",
         "2GoOvr",
         "4Image",

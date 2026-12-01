@@ -249,7 +249,7 @@ fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 6] {
     ]
 }
 
-fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 6] {
+fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
         header_jump(
@@ -261,6 +261,7 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
         ),
+        unavailable(3, "Edit", "Structured DOS header editing is unavailable"),
         header_jump(
             4,
             "Image",
@@ -278,6 +279,7 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
             "Moved to newer executable header bytes",
             "No file-backed newer executable header",
         ),
+        unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable"),
         header_jump(
             10,
             "GoHdr",
@@ -286,6 +288,8 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
             "Moved to DOS header bytes",
             "No file-backed DOS header",
         ),
+        unavailable(11, "Prev", "Previous overlay header is unavailable"),
+        unavailable(12, "Next", "Next overlay header is unavailable"),
     ]
 }
 
@@ -499,7 +503,7 @@ impl<S: ByteSource> Ui<S> {
             image.dos.map(|dos| {
                 use_bindings(
                     &dos_bindings(dos, image.slice.offset),
-                    Bar::Compact,
+                    Bar::TwelveSlots,
                     HelpTopic::DosHeader,
                 )
             })
@@ -656,6 +660,18 @@ impl<S: ByteSource> Ui<S> {
             };
             if !close {
                 self.dialog = Some(Dialog::Analysis(dialog));
+            } else if dialog.page == AnalysisPage::Overview
+                && self.editor.mode() == ViewMode::Hex
+                && self
+                    .editor
+                    .executable()
+                    .is_some_and(|image| image.dos.is_some())
+            {
+                // In the DOS header, successful Hex jumps start the visible
+                // page at the target's aligned row, even if it was in view.
+                self.top = self.editor.cursor().get();
+                self.hex_unaligned = false;
+                self.show_hex_message = false;
             }
             return;
         }
@@ -978,7 +994,13 @@ impl<S: ByteSource> Ui<S> {
             self.render_structure_dialog(frame, area, dialog);
             return;
         }
-        let dos = self.editor.executable().and_then(|image| image.dos);
+        if dialog.page == AnalysisPage::Overview
+            && let Some(image) = self.editor.executable()
+            && let Some(dos) = image.dos
+        {
+            super::dos_header::render_summary(frame, area, image, dos);
+            return;
+        }
         let ne = self.editor.executable().and_then(|image| image.ne);
         let netware = self
             .editor
@@ -987,7 +1009,6 @@ impl<S: ByteSource> Ui<S> {
         let title = match dialog.page {
             AnalysisPage::Overview if netware.is_some() => " NetWare module header ",
             AnalysisPage::Overview if ne.is_some() => " NE header ",
-            AnalysisPage::Overview if dos.is_some() => " DOS MZ header ",
             AnalysisPage::Overview => " Executable headers ",
             AnalysisPage::Regions => " Sections / load regions ",
             AnalysisPage::Fields => " Header fields and backing bytes ",
@@ -1090,39 +1111,6 @@ impl<S: ByteSource> Ui<S> {
                 Line::raw("Ctrl-F2 Custom / Ctrl-F9 Code / Ctrl-F10 Data"),
                 Line::raw("H fields / T structures / Esc closes"),
             ]);
-        } else if let Some(dos) = dos.filter(|_| dialog.page == AnalysisPage::Overview) {
-            lines.extend([
-                Line::raw(format!(
-                    "Initial CS:IP {}    SS:SP {}",
-                    dos.entry, dos.stack
-                )),
-                Line::raw(format!(
-                    "Load module  FO {:X}+{:X}",
-                    dos.load.offset.get(),
-                    dos.load.len
-                )),
-                Line::raw(dos.overlay.map_or_else(
-                    || "Overlay      none".to_owned(),
-                    |overlay| {
-                        format!(
-                            "Overlay      FO {:X}+{:X}",
-                            overlay.offset.get(),
-                            overlay.len
-                        )
-                    },
-                )),
-                Line::raw("Addresses are relative to the DOS load module."),
-                Line::raw("H fields / T relocations / Esc closes"),
-            ]);
-            if let Some(image) = self.editor.executable() {
-                lines.extend(
-                    image
-                        .notes
-                        .iter()
-                        .take(3)
-                        .map(|note| Line::raw(escaped_text(note))),
-                );
-            }
         } else if let Some(ne) = ne.filter(|_| dialog.page == AnalysisPage::Overview) {
             let address = |address: Option<hiewbie_core::formats::NeAddress>| {
                 address.map_or_else(|| "unavailable".to_owned(), |value| value.to_string())

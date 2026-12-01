@@ -232,8 +232,10 @@ full declared count when capped. Save follows the ordinary byte-edit
 transaction and preserves unrelated bytes, including the overlay.
 
 A recognized PE or NE signature selects its parser first. A rejected newer
-header retains valid DOS metadata and reports the diagnostic. LE and LX
-signatures can be followed as raw bytes, with explicit unsupported metadata.
+header retains valid DOS metadata and reports the diagnostic. The newer parser
+shares the format read budget with the DOS parser and leaves room for the
+bounded relocation list when the DOS ranges are valid. LE and LX signatures
+can be followed as raw bytes, with explicit unsupported metadata.
 Short DOS headers and relocation tables that occupy the extension field
 cannot accidentally promote load or relocation bytes into a newer-header
 pointer.
@@ -241,8 +243,11 @@ pointer.
 Generated [DOS fixtures](../tests/fixtures/dos_images.rs), [core tests](../crates/hiewbie-core/src/formats/dos_tests.rs),
 [native CLI tests](../crates/hiewbie/tests/structures_cli.rs), and a
 [terminal recording](evidence/native-dos.cast) cover the inspection and edit
-flow. The original DOS dialog geometry and nested overlay-header navigation
-remain open.
+flow. F8 opens the DOS summary from the document. F2 follows the stored overlay,
+F4 follows the load module, F5 follows a backed entry, and F10 returns to the
+DOS header bytes. The [paired Windows observation](evidence/hiew-8.63-windows-dos-mz.json)
+covers the plain-MZ summary and Hex jump positions.
+Structured header editing and nested overlay-header navigation remain open.
 
 ### Headerless DOS COM
 

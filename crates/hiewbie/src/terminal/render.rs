@@ -1491,12 +1491,23 @@ pub(super) fn lower_center_dialog_with_dimmed_shadow(
     width: u16,
     style: Style,
 ) -> Rect {
+    dialog_surface_with_dimmed_shadow(frame, area, width, 5, Line::default(), style)
+}
+
+pub(super) fn dialog_surface_with_dimmed_shadow<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> Rect {
     draw_dialog(
         frame,
         area,
         width,
-        5,
-        Line::default(),
+        height,
+        title.into(),
         style,
         DialogFrame::LowerCenterDimShadow,
     )

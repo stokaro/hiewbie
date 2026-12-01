@@ -736,3 +736,37 @@ fn navigation_return_uses_the_origin_of_a_dos_segment_jump() {
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
 }
+
+#[test]
+fn rejected_pe_chain_leaves_budget_for_the_dos_relocation_records() {
+    let mut bytes = mz();
+    bytes.resize(OVERLAY + 24, 0);
+    put32(&mut bytes, 0x3c, OVERLAY as u32);
+    bytes[OVERLAY..OVERLAY + 4].copy_from_slice(b"PE\0\0");
+    let len = bytes.len() as u64;
+    let mut document = Document::new(MemorySource::new(bytes));
+    let mut reader = Reader {
+        document: &mut document,
+        slice: FileRange {
+            offset: offset(0),
+            len,
+        },
+        // The DOS fields, chain signature and complete COFF header would
+        // leave two bytes. Recovery needs all eight relocation-table bytes.
+        read_bytes: MAX_FORMAT_READ_BYTES - 64,
+    };
+    let image = dos::parse(&mut reader, 0).unwrap();
+    assert_eq!(image.format, BinaryFormat::Mz);
+    assert_eq!(image.va_to_file(image.entry.unwrap()), Ok(offset(ENTRY)));
+    assert_eq!(image.records.len(), 2);
+    assert_eq!(image.records[0].record.offset, offset(0x1c));
+    assert_eq!(image.records[0].target.unwrap().offset, offset(WORD));
+    assert_eq!(image.dos.unwrap().newer_header, Some(offset(OVERLAY)));
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| { note.contains("PE header rejected") && note.contains("read bytes") })
+    );
+    assert_eq!(reader.read_bytes, MAX_FORMAT_READ_BYTES - 18);
+}

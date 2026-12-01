@@ -1343,6 +1343,7 @@ const PE_SECTIONS: &[Entry] = &[
 const LEGACY_HEADER: &[Entry] = &[
     key("H", "Browse header fields and their backing bytes"),
     key("T", "Browse structure records"),
+    key("G", "Browse checked file and virtual ranges"),
     key("F7 / F9", "Browse imports or exports"),
     key("N", "Browse the available symbols"),
     key("Escape", "Return to the document"),
