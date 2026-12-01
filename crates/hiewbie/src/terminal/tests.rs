@@ -487,7 +487,7 @@ fn hex_eof_caret_crosses_a_full_page_and_is_visible_in_an_empty_edit() {
 }
 
 #[test]
-fn hex_restore_preserves_the_caret_and_pending_bytes_on_source_failure() {
+fn hex_source_failure_preserves_the_caret_and_pending_bytes() {
     struct FallibleSource {
         bytes: MemorySource,
         fail: Rc<Cell<bool>>,
@@ -552,6 +552,49 @@ fn hex_restore_preserves_the_caret_and_pending_bytes_on_source_failure() {
         .read_at(FileOffset::new(0), &mut restored)
         .unwrap();
     assert_eq!(&restored, b"ABC");
+
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    type_text(&mut ui, "F");
+    let generation = ui.editor.document().generation();
+    fail.set(true);
+    type_text(&mut ui, "2");
+    assert!(ui.message.contains("Source read failed"));
+    assert_eq!(ui.pending_nibble, Some(0xF));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert!(!ui.editor.document().is_dirty());
+
+    fail.set(false);
+    type_text(&mut ui, "3");
+    assert_eq!(ui.pending_nibble, None);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut restored)
+        .unwrap();
+    assert_eq!(&restored, b"\xF3BC");
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn non_hex_characters_leave_the_pending_overwrite_visible() {
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(b"\x93\x91\x90");
+        ui.dispatch(Command::SetMode(mode));
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "5");
+        let preview = screen(&mut ui, 80, 25);
+        assert!(preview.contains("53"));
+        type_text(&mut ui, "g ");
+        assert_eq!(screen(&mut ui, 80, 25), preview);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(ui.hex_caret_on_low_digit());
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+        assert_eq!(bytes(&mut ui), b"\x53\x91\x90");
+    }
 }
 
 #[test]
@@ -5998,7 +6041,7 @@ fn code_edit_restore_keys_leave_the_explicit_physical_branch_return_available() 
     type_text(&mut ui, "CC");
     key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::F(3));
-    assert_eq!(ui.editor.cursor().get(), 0x206);
+    assert_eq!(ui.editor.cursor().get(), 0x207);
     assert_eq!(bytes(&mut ui), original);
     assert!(screen(&mut ui, 80, 25).contains("EDITMODE"));
     assert!(ui.editor.is_editing());
@@ -6006,10 +6049,56 @@ fn code_edit_restore_keys_leave_the_explicit_physical_branch_return_available() 
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Backspace);
     assert!(!ui.editor.is_editing());
-    assert_eq!(ui.editor.cursor().get(), 0x206);
+    assert_eq!(ui.editor.cursor().get(), 0x207);
     key(&mut ui, KeyCode::Char('0'));
     assert_eq!(ui.editor.cursor().get(), 0x200);
     assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn decode_edit_moves_by_real_instruction_boundaries_and_retains_the_digit() {
+    let original = b"\x90\x83\x00\x01\x90\x83\xC0\x01\x93";
+    let mut ui = ui(original);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "F");
+    for code in [
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::PageUp,
+        KeyCode::PageDown,
+    ] {
+        key(&mut ui, code);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(ui.pending_nibble, Some(0xF));
+    }
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(bytes(&mut ui), b"\xF0\x83\x00\x01\x90\x83\xC0\x01\x93");
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(ui.hex_caret_on_low_digit());
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(bytes(&mut ui), original);
+
+    ui.dispatch(Command::Goto(FileOffset::new(6)));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    key(&mut ui, KeyCode::Right);
+    assert!(ui.hex_caret_on_low_digit());
+    key(&mut ui, KeyCode::Tab);
+    assert!(matches!(ui.dialog, Some(Dialog::Assembly(_))));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert!(!ui.hex_caret_on_low_digit());
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

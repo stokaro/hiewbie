@@ -467,6 +467,16 @@ The caret returned to the low digit of byte one. Hiewbie applies both changes
 as one undoable command after checking that the preceding source byte can be
 restored.
 
+A registered Windows replay entered a single high digit and then a letter
+outside A–F or a space. In Hex and Decode the caret stayed on the low digit,
+the byte preview remained visible, and F9 saved `F0` at offset `40h` without
+changing any other byte. Hiewbie also keeps the preview and caret when a
+source read failure prevents the second digit from being applied. This error
+path was tested with an injected read failure in hiewbie.
+F3 followed by F9 after a single changed digit restored the complete file in
+both editors. HIEW advanced the modification time in that sequence. Hiewbie
+kept the original modification time because no changed bytes remained.
+
 An earlier macOS recording showed the editor disappearing while hiewbie
 drew the intermediate Save phases. An 80×25 Windows console replay saved
 each nibble separately with F9 in Hex and Decode on generated 1,024-byte
@@ -483,6 +493,17 @@ In Decode edit mode, the supplied Windows screenshot shows Tab opening the
 assembler with the selected instruction in the input and `CommandSelect: Off`
 in the lower border. Hiewbie opens the same seeded assembler through Tab,
 Enter, and F2.
+
+Registered Windows observations at 80×25 showed that ordinary Home, End,
+Page Up, and Page Down kept the current edit cell. From the middle byte of a
+three-byte instruction, Down selected the beginning of the next row and Up
+returned to the beginning of the first row. F3 restored the selected byte
+and selected the next byte with the same high or low digit. Closing the
+assembler input from Tab or F2 returned to the high digit.
+The paired replay matched final length and byte changes in all 15 sequences.
+The active offset and caret matched in 32 of 33 sampled edit transitions.
+The remaining caret difference came from instruction decoding. HIEW rendered
+`F0 91` as one `#UD(lock)` row while hiewbie kept two separate rows.
 
 ### Block marking, scoped search, and export
 

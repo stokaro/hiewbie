@@ -1,6 +1,6 @@
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus};
-use hiewbie_core::{ByteSource, CodeRow, DisplayBase, FileOffset};
+use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::hex_view::{BYTE_BODY, address_digits, display_address, pc_glyph, wide_display_address};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
-use super::{EntryColumn, Ui, escaped_text};
+use super::{EntryColumn, Ui, UiAction, escaped_text};
 use crate::hiew_ini::CodeColors;
 
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -28,6 +28,38 @@ impl<S: ByteSource> Ui<S> {
         if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
             self.top = origin.get();
         }
+    }
+
+    pub(super) fn move_code_edit_row(&mut self, forward: bool) -> UiAction {
+        let cursor = self.editor.cursor();
+        let low = self.hex_caret_on_low_digit();
+        if let Err(error) = self.commit_pending_overwrite() {
+            self.notice(error.to_string());
+            return UiAction::Continue;
+        }
+        self.pointed_low_nibble = low;
+        let (rows, _) = match self.decode_code_viewport(cursor) {
+            Ok(window) => window,
+            Err(error) => {
+                self.notice(error.to_string());
+                return UiAction::Continue;
+            }
+        };
+        let Some(index) = rows.iter().position(|row| code_row_contains(row, cursor)) else {
+            return UiAction::Continue;
+        };
+        let target = if forward {
+            let row = &rows[index];
+            let next = row.offset.get() + row.instruction.length as u64;
+            (next < self.editor.document().len()).then_some(FileOffset::new(next))
+        } else {
+            index.checked_sub(1).map(|previous| rows[previous].offset)
+        };
+        if let Some(target) = target {
+            self.dispatch(Command::Goto(target));
+            self.pointed_low_nibble = low;
+        }
+        UiAction::Continue
     }
 
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
@@ -199,10 +231,7 @@ impl<S: ByteSource> Ui<S> {
             end,
             selected_line: rows
                 .iter()
-                .position(|row| {
-                    let start = row.offset.get();
-                    (start..start + row.instruction.length as u64).contains(&cursor.get())
-                })
+                .position(|row| code_row_contains(row, cursor))
                 .unwrap_or(0),
         };
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
@@ -224,6 +253,11 @@ impl<S: ByteSource> Ui<S> {
         }
         Ok((rows, end))
     }
+}
+
+fn code_row_contains(row: &CodeRow, offset: FileOffset) -> bool {
+    let start = row.offset.get();
+    (start..start + row.instruction.length as u64).contains(&offset.get())
 }
 
 fn code_window_end(rows: &[CodeRow]) -> u64 {

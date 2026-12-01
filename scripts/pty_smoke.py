@@ -2962,6 +2962,12 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 if b"\x1b[?25h" in delta or b"\x1b[?25l" in delta:
                     session.fail("editing one nibble reset the active caret's visibility")
                 session.expect_file(original)
+                if not low:
+                    before = len(session.output)
+                    session.send(b"g ", "Ignore non-hex characters without hiding the high digit",
+                                 require_output=False)
+                    if len(session.output) != before:
+                        session.fail("non-hex characters changed the preview or caret")
                 if mode == "hex" and not low:
                     before = len(session.output)
                     session.send(BACKSPACE, "Keep the pending high digit at offset zero", require_output=False)

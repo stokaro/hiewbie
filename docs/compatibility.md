@@ -144,7 +144,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
   previous byte; neither means arbitrary last-command undo. Nibble and buffer
-  boundaries and exact cursor movement require observation. H05 observed edit
+  boundaries and exact cursor movement require observation. Preserve the active
+  digit and draft when a source read fails during a byte edit. H05 observed edit
   F9 returning to view and distinguishes the modification times left by view
   Esc and F10.
 - **KEY-006**: Add recorded scenarios for every contextual collision, especially F2/F3/F9.

@@ -268,7 +268,10 @@ impl<S: ByteSource> Ui<S> {
             || !input.source.history_key(key, &self.assembly_history)
         {
             match &mut input.stage {
-                Stage::Input if cancel => return,
+                Stage::Input if cancel => {
+                    self.pointed_low_nibble = false;
+                    return;
+                }
                 Stage::Input if matches!(function, Some(Function::Help)) => {
                     input.help = Some(
                         Help::new(HelpTopic::Assembly)

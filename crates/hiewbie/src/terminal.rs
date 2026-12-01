@@ -1304,6 +1304,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenAssembly
                 | Command::OpenIntegerEdit(_)
                 | Command::WriteInteger { .. }
+                | Command::WriteByte(_)
                 | Command::NopInstruction
                 | Command::ExportScreen
                 | Command::OpenExtensions
@@ -1337,6 +1338,9 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.editor.dispatch(command)?
         };
+        if matches!(command, Command::WriteByte(_)) {
+            self.clear_hex_entry();
+        }
         Ok(match effect {
             Effect::None => {
                 if previous_mode != self.editor.mode() {
@@ -2072,6 +2076,19 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::End if self.code_navigation() => {
                 self.dispatch(Command::MoveCode(self.visible_rows.saturating_sub(1) as i32))
             }
+            KeyCode::Up if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() => {
+                self.move_code_edit_row(false)
+            }
+            KeyCode::Down
+                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
+            {
+                self.move_code_edit_row(true)
+            }
+            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
+            {
+                UiAction::Continue
+            }
             KeyCode::Up if self.editor.mode() == ViewMode::Hex => self.move_hex_row(false),
             KeyCode::Down if self.editor.mode() == ViewMode::Hex => self.move_hex_row(true),
             KeyCode::Home if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(false),
@@ -2380,7 +2397,9 @@ impl<S: ByteSource> Ui<S> {
         if previous && hex_overwrite && at_start {
             return UiAction::Continue;
         }
-        let low = previous && self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+        let low = self.hex_digit_navigation()
+            && self.hex_caret_on_low_digit()
+            && (previous || self.editor.mode() == ViewMode::Code);
         let command = match (previous, self.pending_nibble.filter(|_| hex_overwrite)) {
             (true, Some(digit)) => Command::RestorePreviousByteWithHighDigit(digit),
             (true, None) => Command::RestorePreviousByte,
@@ -2389,7 +2408,6 @@ impl<S: ByteSource> Ui<S> {
         match self.editor.dispatch(command) {
             Ok(_) => {
                 self.clear_hex_entry();
-                self.pointed_low_nibble = low;
                 if previous {
                     self.hint(if at_start {
                         "No previous byte at start of file"
@@ -2399,9 +2417,12 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     if self.editor.mode() == ViewMode::Hex && !self.editor.is_inserting() {
                         self.move_hex_byte(true);
+                    } else if self.editor.mode() == ViewMode::Code && !self.editor.is_inserting() {
+                        self.dispatch(Command::Move(1));
                     }
                     self.hint("Original byte restored; F9 saves; Esc discards");
                 }
+                self.pointed_low_nibble = low;
             }
             Err(error) => self.notice(error.to_string()),
         }
@@ -2435,14 +2456,12 @@ impl<S: ByteSource> Ui<S> {
         match self.entry_column {
             EntryColumn::Hex => {
                 let Some(digit) = character.to_digit(16).filter(|_| character.is_ascii()) else {
-                    self.clear_hex_entry();
-                    self.notice("Hex entry requires digits 0-9 or A-F");
                     return UiAction::Continue;
                 };
                 if extending_hex {
                     return self.append_hex_edit_byte((digit as u8) << 4, true);
                 }
-                let mut high = self.pending_nibble.take();
+                let mut high = self.pending_nibble;
                 if self.pointed_low_nibble {
                     let offset = self.editor.cursor();
                     let mut byte = [0];

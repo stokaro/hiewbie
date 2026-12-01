@@ -475,7 +475,14 @@ off, Enter accepts the default encoding if it fits. With CommandSelect on,
 Enter opens a list when multiple encodings are available. Move through the
 list to inspect each candidate and press Enter to accept it. After acceptance
 the editor advances by the bytes written and seeds the next instruction when
-one is available. Esc closes the active panel and restores the preceding state.
+one is available. Esc closes the active panel. Returning from the assembly
+input selects the selected byte's high digit.
+
+In the Decode overwrite grid, Up and Down select the start of the adjacent
+decoded row and retain the high or low digit. Up on the first displayed row
+stays there. Ordinary Home, End, Page Up, and Page Down leave the edit
+position in place. F3 restores the selected source byte and advances one
+byte, keeping the active digit.
 
 Ctrl+P opens an explicit before-and-after preview from the input or the
 selected candidate. It shows the ISA, actual address, and file-backed byte span.
@@ -954,6 +961,12 @@ and advances the caret by one byte after success. The shared
 `edit.restore-byte` command restores the byte at its current position and
 leaves the cursor there. A failed source read preserves the caret and the
 pending digit.
+
+Hex and Decode ignore non-hex characters in the byte column. A partially
+entered byte keeps its preview and caret until another digit, a supported
+movement or save, a source restore, or cancellation. If a source read fails
+while entering the second digit, retry from the same caret with the first
+digit still present.
 
 Right from the final byte in Hex view, or from its low digit in Hex overwrite,
 selects the blank position at EOF. Finishing the last byte or restoring it
