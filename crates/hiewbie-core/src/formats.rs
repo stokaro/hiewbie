@@ -381,8 +381,10 @@ pub struct Executable {
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
     pub dos: Option<DosHeader>,
+    pub dos_stub: Option<DosHeader>,
     pub ne: Option<NeHeader>,
     ne_segments: Vec<NeSegment>,
+    ne_modules: Vec<String>,
     pub netware: Option<NetWareHeader>,
     linear_objects: Vec<LinearObject>,
     pub slice: FileRange,
@@ -453,8 +455,10 @@ impl Executable {
             entry: None,
             entry_mode: None,
             dos: None,
+            dos_stub: None,
             ne: None,
             ne_segments: Vec::new(),
+            ne_modules: Vec::new(),
             netware: None,
             linear_objects: Vec::new(),
             slice,
@@ -481,6 +485,11 @@ impl Executable {
     /// On-disk descriptors in the same order as the checked NE regions.
     pub fn ne_segments(&self) -> &[NeSegment] {
         &self.ne_segments
+    }
+
+    /// Referenced module names in the order of validated NE table entries.
+    pub fn ne_modules(&self) -> &[String] {
+        &self.ne_modules
     }
 
     /// Object-table order in a checked LE or LX image.

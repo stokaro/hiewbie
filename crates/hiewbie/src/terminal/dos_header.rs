@@ -25,8 +25,8 @@ pub(super) fn render_summary(
             .find(|field| field.name == name)
             .map_or_else(|| "-".into(), |field| format!("{:04X}", field.value))
     };
-    let entry = image.va_to_file(dos.entry.linear()).map_or_else(
-        |_| "unavailable".into(),
+    let entry = dos.entry_file_offset().map_or_else(
+        || "unavailable".into(),
         |offset| format!("{:08X}", offset.get()),
     );
     let fields = [
@@ -46,17 +46,29 @@ pub(super) fn render_summary(
             "Overlay length",
             format!("{:08X}", dos.overlay.map_or(0, |range| range.len)),
         ),
-        ("Entry point", entry),
     ];
-    let diagnostics = if image.notes.is_empty() { 0 } else { 4 };
+    let stub = image.dos_stub.is_some();
+    let diagnostics = if stub || image.notes.is_empty() { 0 } else { 4 };
     let title = Line::from(format!(" at {:08X} ", image.slice.offset.get())).centered();
-    let content =
-        dialog_surface_with_dimmed_shadow(frame, area, WIDTH, HEIGHT + diagnostics, title, PANEL);
-    let field_rows = fields.len() as u16;
+    let content = dialog_surface_with_dimmed_shadow(
+        frame,
+        area,
+        WIDTH,
+        HEIGHT + diagnostics + u16::from(stub),
+        title,
+        PANEL,
+    );
+    let new_header = dos
+        .newer_header
+        .filter(|_| stub)
+        .map(|offset| ("NewExe offset", format!("{:08X}", offset.get())));
     let lines: Vec<_> = fields
         .into_iter()
+        .chain(new_header)
+        .chain([("Entry point", entry)])
         .map(|(label, value)| Line::raw(format!(" {label:<28}{value:>12} ")))
         .collect();
+    let field_rows = lines.len() as u16;
     frame.render_widget(
         Paragraph::new(lines).style(PANEL),
         Rect::new(

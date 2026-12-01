@@ -1466,12 +1466,16 @@ controls in hiewbie. The registered Windows comparison measured the original
 NE summary and segment table on linked Win16 and OS/2 images at 80×25 and
 100×35. The original uses a 72×15 summary frame and a 68×13 cyan segment
 frame. Enter from the segment table closes both dialogs and follows the
-selected segment. Escape returns to the summary. F7 and F9 open the module
-reference and export lists. Hiewbie renders the measured F8 and F6 frames
-and follows checked targets. Its F6 area column shows declared placement,
-including allocation-only and iterated rows. An unbacked row keeps the
-cursor in place on Enter and retains the exact raw record on R. The F2,
-F7, and F9 panels remain open for implementation.
+selected segment. Escape returns to the summary. Hiewbie renders the
+measured F8 and F6 frames and follows checked targets. Its F6 area column
+shows declared placement, including allocation-only and iterated rows. An
+unbacked row keeps the cursor in place on Enter and retains the exact raw
+record on R. F2 Flags opens a read-only explanation of the three flag bytes.
+F7 ModRef opens the cyan module list when references exist. Enter and Escape
+return to the header. F8 OldHdr replaces the NE summary with the DOS stub,
+and Escape returns to the document. F9 Export opens a cyan list of names
+with ordinal, file-offset, and name sorts and a nested filter. The native
+export list remains open for implementation.
 [Paired NE measurements](../evidence/hiew-8.63-windows-ne-headers.json)
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and

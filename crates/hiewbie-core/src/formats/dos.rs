@@ -94,6 +94,22 @@ pub struct DosHeader {
     pub newer_header: Option<FileOffset>,
 }
 
+impl DosHeader {
+    /// Translate the declared DOS entry within its checked, unrelocated load module.
+    #[must_use]
+    pub fn entry_file_offset(self) -> Option<FileOffset> {
+        let relative = self.entry.linear().get();
+        if relative >= self.load.len {
+            return None;
+        }
+        self.load
+            .offset
+            .get()
+            .checked_add(relative)
+            .map(FileOffset::new)
+    }
+}
+
 enum NewHeader {
     None,
     Invalid(u64),
@@ -146,7 +162,19 @@ pub(super) fn parse<S: ByteSource>(
     reader.read_bytes -= reserve;
     if let Some((offset, width, parsed)) = interpreted {
         return match parsed {
-            Ok(result) => Ok(result),
+            Ok(mut result) => {
+                // The old DOS header is inspectable without changing the active NE mapping.
+                if result.ne.is_some()
+                    && let Ok(layout) = layout
+                {
+                    result.dos_stub = Some(DosHeader {
+                        newer_header: Some(reader.range(offset, width)?.offset),
+                        ..header(&bytes, &layout)
+                    });
+                    read_fields(reader, &mut result, &bytes)?;
+                }
+                Ok(result)
+            }
             Err(error @ FormatError::Document(_)) => Err(error),
             Err(error) => {
                 let Ok(layout) = layout else {
@@ -271,18 +299,10 @@ fn dos_file_ranges<S: ByteSource>(
     })
 }
 
-fn parse_dos<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    generation: u64,
-    bytes: &[u8; 28],
-    ranges: DosFileRanges,
-    table: u64,
-    relocations: usize,
-) -> Result<Executable, FormatError> {
+fn header(bytes: &[u8; 28], ranges: &DosFileRanges) -> DosHeader {
     let word = |at| u16_at(bytes, at, Endian::Little);
-    let load = ranges.load;
-    let dos = DosHeader {
-        load,
+    DosHeader {
+        load: ranges.load,
         overlay: ranges.overlay,
         entry: DosAddress {
             segment: word(22),
@@ -294,7 +314,19 @@ fn parse_dos<S: ByteSource>(
         },
         relocation_count: word(6),
         newer_header: None,
-    };
+    }
+}
+
+fn parse_dos<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    bytes: &[u8; 28],
+    ranges: DosFileRanges,
+    table: u64,
+    relocations: usize,
+) -> Result<Executable, FormatError> {
+    let load = ranges.load;
+    let dos = header(bytes, &ranges);
     let mut result = image(
         reader,
         generation,
@@ -320,6 +352,34 @@ fn parse_dos<S: ByteSource>(
             },
         )?;
     }
+    read_fields(reader, &mut result, bytes)?;
+    if dos.entry.linear().get() >= load.len {
+        reader.note(
+            &mut result,
+            format!(
+                "DOS entry {} has no file-backed load-module byte.",
+                dos.entry
+            ),
+        )?;
+    }
+    if relocations != 0 {
+        read_relocations(
+            reader,
+            &mut result,
+            table,
+            relocations,
+            ranges.header.len,
+            load.len,
+        )?;
+    }
+    Ok(result)
+}
+
+fn read_fields(
+    reader: &Reader<'_, impl ByteSource>,
+    result: &mut Executable,
+    bytes: &[u8; 28],
+) -> Result<(), FormatError> {
     for (index, field) in [
         "e_magic",
         "e_cblp",
@@ -341,33 +401,14 @@ fn parse_dos<S: ByteSource>(
     {
         let at = index * 2;
         reader.field(
-            &mut result,
+            result,
             format!("DOS.{field}"),
-            u64::from(word(at)),
+            u64::from(u16_at(bytes, at, Endian::Little)),
             at as u64,
             2,
         )?;
     }
-    if dos.entry.linear().get() >= load.len {
-        reader.note(
-            &mut result,
-            format!(
-                "DOS entry {} has no file-backed load-module byte.",
-                dos.entry
-            ),
-        )?;
-    }
-    if relocations != 0 {
-        read_relocations(
-            reader,
-            &mut result,
-            table,
-            relocations,
-            ranges.header.len,
-            load.len,
-        )?;
-    }
-    Ok(result)
+    Ok(())
 }
 
 fn read_relocations<S: ByteSource>(

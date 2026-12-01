@@ -293,7 +293,12 @@ the cyan segment list over the summary. It selects the segment containing
 the cursor when a mapped byte exists and shows `Offset out` otherwise.
 The area column shows declared segment placement. Enter follows checked
 stored bytes and closes both panels. R follows the exact record. Escape
-returns to the summary. T shows the complete record list. `--headers`,
+returns to the summary. F2 expands the program, application, and additional
+flags. F7 lists checked imported module names and returns to the header on
+Enter or Escape. F8 OldHdr opens a checked DOS stub when present. Its load,
+overlay, entry, and new-header jumps use the DOS stub's file ranges while
+Hex and Decode retain the NE interpretation. T shows the complete record
+list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
 | On-disk variant | Loader record coverage |
@@ -328,10 +333,9 @@ Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
 byte-identical. OS-specific fixups, iterated segments, self-loading, short
-early NE headers, and the auxiliary NE dialogs remain open. The paired
+early NE headers, and the native export list remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
-segment table, including selected rows, reopening, and Escape. The original
-module-reference and export panels have separate workflows.
+segment table, including selected rows, reopening, and Escape.
 [Generated fixtures](../tests/fixtures/ne_images.rs) ·
 [Native loader record replay](evidence/native-ne-loader.cast) ·
 [Native segment and save replay](evidence/native-ne.cast) ·

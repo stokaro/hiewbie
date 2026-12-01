@@ -37,6 +37,20 @@ fn header_and_segment_records_link_exact_backing_bytes() {
     assert_eq!(image.entry, Some(address(1, 4)));
     assert!(image.image_base.is_none());
     let header = image.ne.unwrap();
+    assert!(image.dos.is_none());
+    let stub = image.dos_stub.unwrap();
+    assert_eq!(stub.load, range(0x40, 0x40));
+    assert_eq!(stub.entry_file_offset(), Some(offset(0x40)));
+    assert_eq!(stub.newer_header, Some(offset(HEADER)));
+    assert_eq!(
+        image
+            .fields
+            .iter()
+            .find(|field| field.name == "DOS.e_ip")
+            .unwrap()
+            .range,
+        range(20, 2),
+    );
     assert_eq!(header.header, range(HEADER, 64));
     assert_eq!(header.segment_table, Some(range(SEGMENTS, 32)));
     assert_eq!(header.stack.unwrap().to_string(), "0003:0028");
@@ -181,6 +195,7 @@ fn ne_loader_records_follow_exact_entries_names_and_imports() {
     let bytes = fixtures::with_loader();
     let image = inspect_bytes(bytes.clone());
     assert!(image.notes.is_empty(), "{:?}", image.notes);
+    assert_eq!(image.ne_modules(), ["GDI", "IO"]);
     assert!(
         !image
             .records

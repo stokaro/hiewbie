@@ -1807,6 +1807,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::LowerCenter
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
+                        | DialogFrame::TwoTitles(_)
                 ))
         {
             2

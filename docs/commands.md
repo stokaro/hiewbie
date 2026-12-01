@@ -1400,12 +1400,17 @@ This command catalog entry is a hiewbie addition.
 [Intel JMP](https://intel.github.io/SDM/instruction/JMP.html)
 [Intel CALL](https://intel.github.io/SDM/instruction/CALL.html)
 
-F8 opens the two-column NE header. F4 GoHdr follows the header bytes and
-F5 Entry follows the initial CS:IP. F6 SegTbl opens the nested segment
+F8 opens the two-column NE header. F2 Flags explains the three flag bytes.
+F4 GoHdr follows the header bytes and F5 Entry follows the initial CS:IP.
+F6 SegTbl opens the nested segment
 list and selects the segment containing the cursor when one is mapped.
 Enter follows that segment's stored bytes and closes both windows. Escape
 from the table returns to the summary. Ctrl+F2 follows the on-disk segment
-table directly. H opens exact header fields. T opens all loader
+table directly. F7 ModRef lists imported modules in reference-table order.
+Enter or Escape returns to the NE header. F8 OldHdr opens the checked DOS
+stub header. F8 NewHdr returns to NE, while Escape closes the header view.
+F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to checked file
+positions from the DOS view. H opens exact header fields. T opens all loader
 records, including fixup records and their separate source sites. Enter
 follows a checked local target. R follows a fixup, source site, or imported
 procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.10004` or `0001:0004` for offset 4 in segment 1. A shorter

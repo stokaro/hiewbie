@@ -202,6 +202,7 @@ pub(super) fn inspect(
         layout.table(reader, IMPORT).ok(),
         nonresident_names,
     );
+    image.ne_modules = modules;
     report_table(reader, image, "fixups", result)
 }
 

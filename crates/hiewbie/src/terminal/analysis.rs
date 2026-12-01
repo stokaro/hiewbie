@@ -45,6 +45,9 @@ pub(super) enum AnalysisPage {
     PeResources,
     PeResourceStrings,
     NeSegments,
+    NeFlags,
+    NeModules,
+    NeOldHeader,
     LinearObjects,
     LinearImports,
     LinearExports,
@@ -200,7 +203,8 @@ fn header_jump(
 fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
     [
         ANALYSIS_HELP,
-        unavailable(2, "Flags", "The NE flags dialog is unavailable"),
+        Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NeFlags))
+            .documented("Inspect the three NE flag bytes"),
         unavailable(3, "Edit", "Structured NE header editing is unavailable"),
         header_jump(
             4,
@@ -213,12 +217,10 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
         ENTRY,
         Binding::new(6, "SegTbl", AnalysisAction::Page(AnalysisPage::NeSegments))
             .documented("Inspect the segment table"),
-        unavailable(7, "ModRef", "Use T to inspect module reference records"),
-        unavailable(
-            8,
-            "OldHdr",
-            "The DOS stub summary is unavailable from this panel",
-        ),
+        Binding::new(7, "ModRef", AnalysisAction::Page(AnalysisPage::NeModules))
+            .documented("List imported modules in reference-table order"),
+        Binding::new(8, "OldHdr", AnalysisAction::Page(AnalysisPage::NeOldHeader))
+            .documented("Inspect the original DOS header and its load ranges"),
         unavailable(9, "Export", "Use T to inspect NE name and entry records"),
         unavailable(10, "SelfLd", "NE self-loader interpretation is unavailable"),
         header_jump(
@@ -280,7 +282,7 @@ fn netware_bindings(module: &NetWareHeader) -> [Binding<AnalysisAction>; 6] {
     ]
 }
 
-fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 10] {
+fn dos_bindings(dos: DosHeader, image: FileOffset, stub: bool) -> [Binding<AnalysisAction>; 10] {
     [
         ANALYSIS_HELP,
         header_jump(
@@ -301,7 +303,18 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
             "Moved to DOS load module bytes",
             "No file-backed DOS load module",
         ),
-        ENTRY,
+        if stub {
+            header_jump(
+                5,
+                "Entry",
+                dos.entry_file_offset().map(Command::GotoFileTarget),
+                "Follow the DOS entry point",
+                "Moved to the file-backed DOS stub entry",
+                "No file-backed DOS stub entry",
+            )
+        } else {
+            ENTRY
+        },
         header_jump(
             6,
             "NewExe",
@@ -310,7 +323,12 @@ fn dos_bindings(dos: DosHeader, image: FileOffset) -> [Binding<AnalysisAction>; 
             "Moved to newer executable header bytes",
             "No file-backed newer executable header",
         ),
-        unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable"),
+        if stub {
+            Binding::new(8, "NewHdr", AnalysisAction::Page(AnalysisPage::Overview))
+                .documented("Return to the NE header")
+        } else {
+            unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable")
+        },
         header_jump(
             10,
             "GoHdr",
@@ -447,7 +465,11 @@ impl<S: ByteSource> Ui<S> {
             return PROFILES.len();
         }
         self.editor.executable().map_or(0, |executable| match page {
-            AnalysisPage::Overview | AnalysisPage::Profiles => 0,
+            AnalysisPage::Overview
+            | AnalysisPage::Profiles
+            | AnalysisPage::NeFlags
+            | AnalysisPage::NeOldHeader => 0,
+            AnalysisPage::NeModules => executable.ne_modules().len(),
             AnalysisPage::Regions => executable
                 .regions
                 .len()
@@ -580,6 +602,16 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::NeSegments,
                 )),
+                AnalysisPage::NeFlags | AnalysisPage::NeModules => {
+                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::NeHeader))
+                }
+                AnalysisPage::NeOldHeader => image.dos_stub.map(|dos| {
+                    use_bindings(
+                        &dos_bindings(dos, image.slice.offset, true),
+                        Bar::TwelveSlots,
+                        HelpTopic::DosHeader,
+                    )
+                }),
                 _ => None,
             };
         }
@@ -595,7 +627,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             image.dos.map(|dos| {
                 use_bindings(
-                    &dos_bindings(dos, image.slice.offset),
+                    &dos_bindings(dos, image.slice.offset, false),
                     Bar::TwelveSlots,
                     HelpTopic::DosHeader,
                 )
@@ -648,6 +680,23 @@ impl<S: ByteSource> Ui<S> {
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
             AnalysisAction::Page(page) => {
+                if page == AnalysisPage::NeModules
+                    && self
+                        .editor
+                        .executable()
+                        .is_none_or(|image| image.ne_modules().is_empty())
+                {
+                    return false;
+                }
+                if page == AnalysisPage::NeOldHeader
+                    && self
+                        .editor
+                        .executable()
+                        .is_none_or(|image| image.dos_stub.is_none())
+                {
+                    self.notice("No valid DOS stub header is available");
+                    return false;
+                }
                 dialog.page = page;
                 dialog.structure_origin = if page.is_structures() {
                     self.structure_origin()
@@ -721,7 +770,10 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(linear_header::is_linear);
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if (is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
-                || dialog.page == AnalysisPage::NeSegments
+                || matches!(
+                    dialog.page,
+                    AnalysisPage::NeSegments | AnalysisPage::NeFlags | AnalysisPage::NeModules
+                )
                 || (is_linear
                     && matches!(
                         dialog.page,
@@ -775,8 +827,10 @@ impl<S: ByteSource> Ui<S> {
             };
             if !close {
                 self.dialog = Some(Dialog::Analysis(dialog));
-            } else if dialog.page == AnalysisPage::Overview
-                && self.editor.mode() == ViewMode::Hex
+            } else if matches!(
+                dialog.page,
+                AnalysisPage::Overview | AnalysisPage::NeOldHeader
+            ) && self.editor.mode() == ViewMode::Hex
                 && self.editor.executable().is_some_and(|image| {
                     image.dos.is_some() || image.ne.is_some() || linear_header::is_linear(image)
                 })
@@ -788,10 +842,35 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
+        let page = dialog.page;
+        let browse_modules = page == AnalysisPage::NeModules
+            && key.modifiers.is_empty()
+            && matches!(
+                key.code,
+                KeyCode::Up
+                    | KeyCode::Down
+                    | KeyCode::PageUp
+                    | KeyCode::PageDown
+                    | KeyCode::Home
+                    | KeyCode::End
+            );
         if matches!(
-            dialog.page,
-            AnalysisPage::NeSegments | AnalysisPage::LinearObjects
-        ) && matches!(key.code, KeyCode::F(_))
+            page,
+            AnalysisPage::NeFlags | AnalysisPage::NeModules | AnalysisPage::NeOldHeader
+        ) && !browse_modules
+        {
+            if page != AnalysisPage::NeOldHeader
+                && key.code == KeyCode::Enter
+                && key.modifiers.is_empty()
+            {
+                dialog.page = AnalysisPage::Overview;
+                dialog.selected = 0;
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        if matches!(page, AnalysisPage::NeSegments | AnalysisPage::LinearObjects)
+            && matches!(key.code, KeyCode::F(_))
         {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -1133,12 +1212,22 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             dialog.page,
-            AnalysisPage::Overview | AnalysisPage::NeSegments
+            AnalysisPage::Overview
+                | AnalysisPage::NeSegments
+                | AnalysisPage::NeFlags
+                | AnalysisPage::NeModules
         ) && let Some(image) = self.editor.executable()
             && let Some(ne) = image.ne
         {
             let selected = (dialog.page == AnalysisPage::NeSegments).then_some(dialog.selected);
             ne_header::render(frame, area, image, ne, selected, self.editor.cursor());
+            match dialog.page {
+                AnalysisPage::NeFlags => ne_header::render_flags(frame, area, image),
+                AnalysisPage::NeModules => {
+                    ne_header::render_modules(frame, area, image, dialog.selected)
+                }
+                _ => {}
+            }
             return;
         }
         if dialog.page.is_symbols() {
@@ -1149,12 +1238,16 @@ impl<S: ByteSource> Ui<S> {
             self.render_structure_dialog(frame, area, dialog);
             return;
         }
-        if dialog.page == AnalysisPage::Overview
-            && let Some(image) = self.editor.executable()
-            && let Some(dos) = image.dos
-        {
-            super::dos_header::render_summary(frame, area, image, dos);
-            return;
+        if let Some(image) = self.editor.executable() {
+            let dos = match dialog.page {
+                AnalysisPage::Overview => image.dos,
+                AnalysisPage::NeOldHeader => image.dos_stub,
+                _ => None,
+            };
+            if let Some(dos) = dos {
+                super::dos_header::render_summary(frame, area, image, dos);
+                return;
+            }
         }
         let netware = self
             .editor
@@ -1173,6 +1266,9 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
             | AnalysisPage::NeSegments
+            | AnalysisPage::NeFlags
+            | AnalysisPage::NeModules
+            | AnalysisPage::NeOldHeader
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearImports
             | AnalysisPage::LinearExports

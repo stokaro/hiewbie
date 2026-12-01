@@ -469,6 +469,106 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
 }
 
 #[test]
+fn ne_flags_and_module_panels_return_to_the_summary() {
+    let mut original = ne::with_loader();
+    ne::put16(&mut original, ne::HEADER + 0x0c, 0xeb9d);
+    original[ne::HEADER + 0x37] = 0x0f;
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = width / 2 - 29;
+        let y = (height - 21) / 2 + 1;
+        assert_eq!(cells[(x, y)].symbol(), "╔");
+        assert_eq!(cells[(x, y)].bg, Color::Gray);
+        assert_eq!(cells[(x + 56, y + 18)].symbol(), "╝");
+    }
+    let flags = screen(&mut ui, 80, 25);
+    for text in [
+        "Program flags: 9D",
+        "Applications flags: EB",
+        "Uses P.M. API",
+        "DLL or driver",
+        "Gangload area         : Yes",
+    ] {
+        assert!(flags.contains(text), "{text}\n{flags}");
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Count of file segments"));
+    key(&mut ui, KeyCode::F(7));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let x = width / 2 - 10;
+        assert_eq!(cells[(x, 3)].symbol(), "╔");
+        assert_eq!(cells[(x, 3)].bg, Color::Cyan);
+        assert_eq!(cells[(x + 19, height - 4)].symbol(), "╝");
+        assert_eq!(cells[(x + 2, 4)].symbol(), "G");
+        assert_eq!(cells[(x + 2, 4)].bg, Color::Black);
+        assert_eq!(cells[(x + 2, 5)].symbol(), "I");
+    }
+    key(&mut ui, KeyCode::Down);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer()[(32, 5)].bg, Color::Black);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(screen(&mut ui, 80, 25).contains("Count of file segments"));
+    key(&mut ui, KeyCode::Char('t'));
+    assert!(screen(&mut ui, 80, 25).contains("Format structure records"));
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
+fn ne_old_header_has_its_own_checked_dos_entry_and_return_keys() {
+    let original = ne::ne();
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert!(!screen(&mut app, 80, 25).contains("╔ Module reference"));
+    key(&mut app, KeyCode::F(8));
+    let output = screen(&mut app, 80, 25);
+    for text in [
+        "at 00000000",
+        "NewExe offset                   00000080",
+        "Entry point                     00000040",
+        "8NewHdr",
+    ] {
+        assert!(output.contains(text), "{text}\n{output}");
+    }
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("Count of file segments"));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    for (slot, expected) in [(2, 0x80), (4, 0x40), (5, 0x40), (6, 0x80), (10, 0)] {
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(slot));
+        assert_eq!(app.editor.cursor().get(), expected);
+        assert!(app.dialog.is_none());
+    }
+    assert_eq!(
+        app.editor.executable().unwrap().format,
+        hiewbie_core::formats::BinaryFormat::Ne
+    );
+    assert_eq!(bytes(&mut app), original);
+
+    let mut bad = original;
+    ne::put16(&mut bad, 20, 0x100); // DOS IP beyond the DOS load module.
+    let mut app = ui(&bad);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    assert!(app.dialog.is_some());
+    assert_eq!(app.editor.cursor().get(), 0);
+}
+
+#[test]
 fn pe_f11_uses_only_the_first_stored_tls_callback() {
     for (first, expected) in [(0x401030, Some(0x230)), (0x499000, None), (0, None)] {
         let mut original = pe_directories::runtime_sample(0x8664);
