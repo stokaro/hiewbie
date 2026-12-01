@@ -46,6 +46,7 @@ pub struct ReferenceQuery {
     pub raw_pointers: bool,
     pub raw_indirect_slots: bool,
     pub thumb_state_relocations: bool,
+    mapped_x86_operands: bool,
 }
 
 impl ReferenceQuery {
@@ -73,6 +74,7 @@ impl ReferenceQuery {
         match (self.mode.is_x86(), self.domain, self.raw_pointers) {
             (true, ReferenceDomain::Raw, false) => "Branch",
             (true, ReferenceDomain::Raw, true) => "Branch, raw pointer candidate",
+            (true, ReferenceDomain::Preferred, _) if !self.mapped_x86_operands => "Branch",
             (false, ReferenceDomain::Raw, false) => "Branch, PC-relative",
             (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
             (true, ReferenceDomain::Preferred, _) => {
@@ -320,7 +322,9 @@ impl ReferenceScan {
             ),
             None => (FileOffset::new(0), len),
         };
-        let x86_operands = if analysis.executable.is_some() {
+        let x86_operands = if analysis.interpretation.dos_com {
+            X86ReferenceOperands::Branches
+        } else if analysis.executable.is_some() {
             X86ReferenceOperands::Mapped
         } else if analysis.interpretation.base.is_some()
             && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
@@ -406,6 +410,7 @@ impl ReferenceScan {
                 X86ReferenceOperands::IndirectSlots { .. }
             ),
             thumb_state_relocations: self.thumb_state_relocations,
+            mapped_x86_operands: matches!(self.x86_operands, X86ReferenceOperands::Mapped),
         }
     }
 

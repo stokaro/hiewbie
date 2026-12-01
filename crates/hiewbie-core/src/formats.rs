@@ -8,6 +8,7 @@ use std::{error, fmt};
 
 use crate::{ByteSource, Document, Error, FileOffset};
 
+pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader};
 pub use ne::{NeAddress, NeHeader};
 pub use netware::NetWareHeader;
@@ -178,6 +179,7 @@ impl fmt::Display for Machine {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BinaryFormat {
     Mz,
+    Com,
     Ne,
     Nlm,
     Dsk,
@@ -198,6 +200,7 @@ impl fmt::Display for BinaryFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Mz => "MZ",
+            Self::Com => "COM",
             Self::Ne => "NE",
             Self::Nlm => "NLM",
             Self::Dsk => "DSK",

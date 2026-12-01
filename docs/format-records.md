@@ -200,7 +200,27 @@ pointer.
 Generated [DOS fixtures](../tests/fixtures/dos_images.rs), [core tests](../crates/hiewbie-core/src/formats/dos_tests.rs),
 [native CLI tests](../crates/hiewbie/tests/structures_cli.rs), and a
 [terminal recording](evidence/native-dos.cast) cover the inspection and edit
-flow. COM interpretation and the original DOS dialog geometry remain open.
+flow. The original DOS dialog geometry and nested overlay-header navigation
+remain open.
+
+### Headerless DOS COM
+
+The explicit COM interpretation maps file offset zero at offset 0100h
+relative to the program segment prefix. The synthetic segment number is
+0000. Only its stored program bytes map to addresses, up to 0FFFFh. The
+PSP, stack, and bytes beyond the segment have no mapped file backing.
+The load region can be followed, and a nonempty file has entry 0000:0100.
+There are no stored header or relocation records. Near branch navigation and
+branch reference scans use the mapped bytes and checked instruction
+boundaries. Indirect destinations that need runtime segments remain
+unresolved. Bytes past the mapped prefix remain accessible by file offset.
+
+The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
+bytes. Base `100` shifted displayed addresses and Goto but kept the active
+bitness. Hiewbie also provides an explicit program mapping through
+`--dos-com` and `analysis.set-dos-com`.
+[Windows observations](evidence/hiew-8.63-windows-com.json) ·
+[Microsoft DOS COM convention](https://devblogs.microsoft.com/oldnewthing/20200309-00/?p=103547%2F)
 
 ## NE
 

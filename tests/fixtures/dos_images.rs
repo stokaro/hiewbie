@@ -2,6 +2,11 @@
 //! No part of this program is run or copied from a reference product.
 
 #[allow(dead_code)]
+pub const COM_SAMPLE: [u8; 16] = [
+    0xeb, 0x02, 0xcc, 0xcc, 0xb8, 0x34, 0x12, 0xc3, 0, 0x90, 0x90, 0x90, 1, 2, 3, 4,
+];
+
+#[allow(dead_code)]
 pub const LOAD: usize = 0x40;
 #[allow(dead_code)]
 pub const ENTRY: usize = LOAD + 0x34;

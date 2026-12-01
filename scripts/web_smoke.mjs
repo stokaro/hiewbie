@@ -851,6 +851,29 @@ try {
     await poll("stale reference results stay closed", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium discarded the reference page after a decoder profile round trip.");
 
+    const comFixture = join(directory, "stub.com");
+    const comBytes = Buffer.from("EB02CCCCB83412C30090909001020304", "hex");
+    await writeFile(comFixture, comBytes);
+    await selectFile("#file", comFixture);
+    await poll("DOS COM fixture", async () => (await text("#filename")) === "stub.com");
+    await runNamed("analysis.set-dos-com", '{"enabled":true}');
+    await mode("Decode");
+    await runNamed("navigate.entry");
+    await waitPosition("0000000000000000");
+    await poll("DOS COM entry branch", async () => (await text("#viewport")).includes("jmp short 0x0104"));
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitPosition("0000000000000004");
+    await runNamed("analysis.reference-list");
+    await waitReferencePage("Page 1 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000000.*EB02/);
+    await referenceButton("Close");
+    await runNamed("navigate.dos", '{"segment":0,"offset":256}');
+    await waitPosition("0000000000000000");
+    await runNamed("analysis.set-dos-com", '{"enabled":false}');
+    await poll("return to raw x86-32", async () => (await text("#viewport")).includes("jmp short 0x00000004"));
+    assert.deepEqual(await readFile(comFixture), comBytes);
+    console.log("PASS: Chromium interpreted DOS COM at 0100h, followed its branch and reference, and restored raw Decode.");
+
     for (const [modeName, rawBase, callBytes] of [
         ["x86-32", 0x401000n, "FF1510104000"],
         ["x86-64", 0x100000000n, "FF1506000000"],

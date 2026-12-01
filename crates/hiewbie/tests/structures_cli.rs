@@ -258,6 +258,63 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
 }
 
 #[test]
+fn dos_com_requires_an_override_and_keeps_backing_offsets_on_save() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("stub.com");
+    let mut original = dos::COM_SAMPLE;
+    fs::write(&path, original).unwrap();
+    let raw = text(invoke(&path, &["--disassemble"]));
+    assert!(raw.contains("Profile: x86-32"));
+    assert!(!invoke(&path, &["--headers"]).status.success());
+
+    let headers = text(invoke(&path, &["--dos-com", "--headers"]));
+    assert!(headers.contains("Format: COM"));
+    assert!(headers.contains("Entry: DOS 0000:0100 (PSP-relative)"));
+    assert!(headers.contains("DOS COM program FO 0000000000000000+10 VA 0000000000000100+10"));
+    assert!(!headers.contains("; header FO"));
+    let entry = text(invoke(&path, &["--dos-com", "--disassemble", "--entry"]));
+    assert!(entry.contains("Profile: x86-16"));
+    assert!(entry.contains("FO 0000000000000000 VA 0000000000000100"));
+    assert!(entry.contains("jmp short 0x0104"));
+    let at_four = text(invoke(
+        &path,
+        &["--dos-com", "--disassemble", "--offset=0000:0104"],
+    ));
+    assert!(at_four.contains("FO 0000000000000004 VA 0000000000000104"));
+    assert!(at_four.contains("mov ax,0x1234") || at_four.contains("mov ax, 0x1234"));
+    for rejected in ["0001:00F4", "0000:00FF", "0000:10000", ".110"] {
+        assert!(
+            !invoke(
+                &path,
+                &[
+                    "--dos-com",
+                    "--disassemble",
+                    &format!("--offset={rejected}")
+                ]
+            )
+            .status
+            .success()
+        );
+    }
+    assert!(
+        !invoke(&path, &["--dos-com", "--raw", "--disassemble"])
+            .status
+            .success()
+    );
+
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(5), &[0x78]).unwrap();
+    save_document(&mut document).unwrap();
+    original[5] = 0x78;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let listing = text(invoke(
+        &path,
+        &["--dos-com", "--disassemble", "--offset=.104"],
+    ));
+    assert!(listing.contains("B87812") && listing.contains("0x1278"));
+}
+
+#[test]
 fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("not-a-netware-extension.bin");

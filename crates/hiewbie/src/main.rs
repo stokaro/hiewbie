@@ -61,6 +61,7 @@ Options:
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
+      --dos-com       Interpret a headerless program at DOS segment offset 0100h
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
       --ini PATH      Read key, mouse, timestamp, and Decode color settings
                       from a HIEW INI (/INI=PATH also accepted)
@@ -227,6 +228,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut endian = None;
     let mut base = None;
     let mut raw = false;
+    let mut dos_com = false;
     let mut slice = None;
     let mut structure_page = None;
     let mut section_page = None;
@@ -342,6 +344,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--raw") => {
                     raw = true;
+                    continue;
+                }
+                Some("--dos-com") => {
+                    if std::mem::replace(&mut dos_com, true) {
+                        return Err("duplicate --dos-com".into());
+                    }
                     continue;
                 }
                 _ => {}
@@ -509,6 +517,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || arm_revision.is_some()
             || base.is_some()
             || raw
+            || dos_com
             || slice.is_some()
             || structure_page.is_some()
             || section_page.is_some()
@@ -536,6 +545,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || arm_revision.is_some()
             || base.is_some()
             || raw
+            || dos_com
             || slice.is_some()
             || structure_page.is_some()
             || section_page.is_some()
@@ -574,7 +584,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Err("--section-page requires --elf-section".into());
     }
     if matches!(output, Some(OutputMode::ElfSection(_)))
-        && (position_requested || raw || base.is_some() || slice.is_some())
+        && (position_requested || raw || dos_com || base.is_some() || slice.is_some())
     {
         return Err("--elf-section uses section-relative positions; use --section-page".into());
     }
@@ -599,6 +609,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if slice.is_some() && (raw || base.is_some()) {
         return Err("--slice cannot be combined with --raw or --base".into());
     }
+    if dos_com && (raw || base.is_some() || slice.is_some()) {
+        return Err("--dos-com cannot be combined with --raw, --base, or --slice".into());
+    }
     let mut paths = paths.into_iter();
     let Some(path) = paths.next() else {
         if output.is_some()
@@ -609,6 +622,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             || arm_revision.is_some()
             || base.is_some()
             || raw
+            || dos_com
             || slice.is_some()
         {
             return Err("a file is required for inspection and startup position options".into());
@@ -650,6 +664,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             endian,
             base,
             raw,
+            dos_com,
             slice,
         },
         structure_page: structure_page.unwrap_or(0),
@@ -878,6 +893,12 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         if let Some(offset) = dos.newer_header {
             writeln!(output, "Newer header signature: FO {:X}", offset.get())?;
         }
+    } else if image.format == hiewbie_core::formats::BinaryFormat::Com {
+        if let Some(entry) = image.entry {
+            writeln!(output, "Entry: DOS 0000:{:04X} (PSP-relative)", entry.get())?;
+        } else {
+            writeln!(output, "Entry: unavailable")?;
+        }
     } else if let Some(ne) = image.ne {
         writeln!(output, "NE header: FO {:X}", ne.header.offset.get())?;
         for (label, address) in [("Entry", ne.entry), ("Stack", ne.stack)] {
@@ -931,9 +952,9 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
         "VA"
     };
     for (index, region) in image.regions.iter().take(MAX_HEADER_ITEMS).enumerate() {
-        writeln!(
+        write!(
             output,
-            "  [{index}] {} FO {:016X}+{:X} {address_domain} {:016X}+{:X} {}{}{}; header FO {:016X}",
+            "  [{index}] {} FO {:016X}+{:X} {address_domain} {:016X}+{:X} {}{}{}",
             terminal::escaped_text(&region.name),
             region.file.offset.get(),
             region.file.len,
@@ -942,8 +963,11 @@ fn write_headers<S: ByteSource>(editor: &mut Editor<S>, output: &mut impl Write)
             if region.readable { 'R' } else { '-' },
             if region.writable { 'W' } else { '-' },
             if region.executable { 'X' } else { '-' },
-            region.header.offset.get()
         )?;
+        if region.header.len != 0 {
+            write!(output, "; header FO {:016X}", region.header.offset.get())?;
+        }
+        writeln!(output)?;
     }
     omitted(output, "regions", image.regions.len())?;
     writeln!(output, "Fields ({}):", image.fields.len())?;

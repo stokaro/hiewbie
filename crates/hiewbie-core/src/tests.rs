@@ -951,6 +951,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::SetArmRevision(Some(crate::instructions::ArmRevision::V6)),
         Command::SetEndian(None),
         Command::SetRawBase(crate::formats::VirtualAddress::new(0)),
+        Command::SetDosCom(true),
         Command::OpenDisplayBase,
         Command::ToggleFileOffsets,
         Command::SetDisplayBase(crate::DisplayBaseRequest::Add(0)),

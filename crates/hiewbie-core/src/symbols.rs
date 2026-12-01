@@ -202,6 +202,9 @@ pub fn inspect<S: ByteSource>(
     };
     reader.range(0, image.slice.len)?;
     match image.format {
+        BinaryFormat::Com => Err(FormatError::Unsupported(
+            "symbol tables in headerless DOS COM files",
+        )),
         BinaryFormat::Mz => Err(FormatError::Unsupported(
             "DOS MZ symbol/import/export tables",
         )),

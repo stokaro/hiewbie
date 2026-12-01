@@ -118,6 +118,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.set-arm-revision"
         | "analysis.set-endian"
         | "analysis.set-raw-base"
+        | "analysis.set-dos-com"
         | "view.set-display-base"
         | "analysis.set-raw"
         | "navigate.follow-branch"

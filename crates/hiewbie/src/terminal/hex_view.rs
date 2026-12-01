@@ -246,6 +246,7 @@ impl<S: ByteSource> Ui<S> {
         let address = display_address(address, self.title_address_marker(mapped), wide);
         let mode = match format {
             Some(BinaryFormat::Mz) => "MZ",
+            Some(BinaryFormat::Com) => "COM",
             Some(BinaryFormat::Ne) => "NE",
             Some(BinaryFormat::Nlm) => "NLM",
             Some(BinaryFormat::Lan) => "LAN",
@@ -340,6 +341,7 @@ impl<S: ByteSource> Ui<S> {
                 format!("{context:>4}{format:>4}{address:>18}")
             }
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
+            Some(BinaryFormat::Com) => format!("{context:>4}{:>4}{address:>18}", "COM"),
             Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),

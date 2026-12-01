@@ -567,9 +567,19 @@ open document, including view changes and saves. Each newly opened document
 starts with zero and an empty set of presets.
 
 For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
-`100` in Base. This reproduces the documented display convention. The byte at
-0100h remains at file offset zero. Automatic COM recognition and a separate
-DOS loader mapping are tracked under #66.
+`100` in Base to display file offset zero at 0100h. The registered HIEW
+test treated the `.com` extension as ordinary raw input and kept its
+current architecture when applying Base.
+[Windows observations](evidence/hiew-8.63-windows-com.json)
+
+Use the hiewbie extension `--dos-com` or the named command
+`analysis.set-dos-com` with `{"enabled":true}` for a checked program mapping.
+In this interpretation Decode defaults to x86-16 and Entry opens
+0000:0100. Goto `0000:0104` or `.104` selects file byte 4 when present.
+The PSP, other segments and addresses beyond the stored program are
+unavailable. Plain physical Goto remains available for the entire file.
+Use `{"enabled":false}` with the same command to restore format detection.
+The file extension alone leaves the file under the normal detection rules.
 
 [Terminal recording](evidence/native-display-base.cast)
 

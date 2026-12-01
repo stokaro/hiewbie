@@ -630,6 +630,8 @@ command_catalog! {
         [expression: DisplayBaseRequest => expression] => Command::SetDisplayBase(expression);
     Command::SetRawBase(address) => "analysis.set-raw-base", "Select raw interpretation with an explicit virtual base", Editor,
         [address: VirtualAddress => address] => Command::SetRawBase(address);
+    Command::SetDosCom(enabled) => "analysis.set-dos-com", "Use the DOS COM program mapping at 0100h or restore executable detection", Editor,
+        [enabled: bool => enabled] => Command::SetDosCom(enabled);
     Command::SetRaw(raw) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
         [raw: bool => raw] => Command::SetRaw(raw);
     Command::OpenReferenceList { scope, raw_pointers } => "analysis.reference-list", "Open paged references to the cursor in an image, region, or completed block", Editor,

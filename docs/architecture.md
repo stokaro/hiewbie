@@ -362,6 +362,13 @@ Byte edits invalidate the inferred segment. Runtime registers, synthesized memor
 and applying relocations to the document are outside the mapping. A recognized
 PE remains the primary internal format for PE files.
 
+Explicit DOS COM interpretation synthesizes one backed program region at
+PSP-relative offset 0100h while keeping the original document unchanged.
+The 16-bit address limit bounds the region. Near code addresses and branch
+scans use that region, and bytes beyond it remain in the physical-file
+domain. A COM override participates in the interpretation state and
+invalidates earlier branch and reference results.
+
 ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that

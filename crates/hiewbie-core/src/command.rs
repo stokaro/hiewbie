@@ -180,6 +180,7 @@ pub enum Command {
     SetArmRevision(Option<ArmRevision>),
     SetEndian(Option<Endian>),
     SetRawBase(VirtualAddress),
+    SetDosCom(bool),
     OpenDisplayBase,
     SetDisplayBase(DisplayBaseRequest),
     ToggleFileOffsets,
@@ -585,7 +586,10 @@ impl<S: ByteSource> Editor<S> {
         }
         if let Some(image) = self.executable().filter(|image| {
             self.mode == ViewMode::Code
-                || matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                || matches!(
+                    image.format,
+                    BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::Com
+                )
         }) {
             return image
                 .file_view_va(offset)
@@ -1405,6 +1409,7 @@ impl<S: ByteSource> Editor<S> {
                     | Command::SetArmRevision(_)
                     | Command::SetEndian(_)
                     | Command::SetRawBase(_)
+                    | Command::SetDosCom(_)
                     | Command::SetRaw(_)
             )
         {
@@ -1807,10 +1812,20 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoDos(address) => {
                 self.refresh_analysis();
-                if self.executable().and_then(|image| image.dos).is_none() {
-                    return Err(analysis_error(
-                        "DOS segment:offset requires an interpreted DOS MZ image",
-                    ));
+                match self.executable() {
+                    Some(image) if image.dos.is_some() => {}
+                    Some(image) if image.format == BinaryFormat::Com => {
+                        if address.segment != 0 {
+                            return Err(analysis_error(
+                                "DOS COM accepts only segment 0000 relative to the program segment prefix",
+                            ));
+                        }
+                    }
+                    _ => {
+                        return Err(analysis_error(
+                            "DOS segment:offset requires an interpreted DOS MZ or COM image",
+                        ));
+                    }
                 }
                 return self.apply_command(Command::GotoVirtual(address.linear()));
             }
@@ -1999,11 +2014,24 @@ impl<S: ByteSource> Editor<S> {
             Command::SetRawBase(base) => {
                 self.analysis.interpretation.base = Some(base);
                 self.analysis.interpretation.raw = true;
+                self.analysis.interpretation.dos_com = false;
                 self.analysis.interpretation.dos_code_segment = None;
                 self.analysis.invalidate();
             }
+            Command::SetDosCom(enabled) => {
+                if self.analysis.interpretation.dos_com != enabled {
+                    let interpretation = &mut self.analysis.interpretation;
+                    interpretation.dos_com = enabled;
+                    interpretation.raw = false;
+                    interpretation.base = None;
+                    interpretation.slice = None;
+                    interpretation.dos_code_segment = None;
+                    self.analysis.invalidate();
+                }
+            }
             Command::SetRaw(raw) => {
                 self.analysis.interpretation.raw = raw;
+                self.analysis.interpretation.dos_com = false;
                 self.analysis.interpretation.dos_code_segment = None;
                 if !raw {
                     self.analysis.interpretation.base = None;
