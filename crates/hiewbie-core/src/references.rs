@@ -5,7 +5,7 @@ use crate::formats::{
 };
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState,
-    decode_reference_candidate, scan_references,
+    X86ReferenceOperands, decode_reference_candidate, scan_references,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::ArmMappingKind;
@@ -43,6 +43,7 @@ pub struct ReferenceQuery {
     pub endian: Endian,
     pub bytewise: bool,
     pub raw_pointers: bool,
+    pub raw_indirect_slots: bool,
 }
 
 impl ReferenceQuery {
@@ -60,6 +61,13 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if self.raw_indirect_slots {
+            return if self.raw_pointers {
+                "Branch, indirect slot, raw pointer candidate"
+            } else {
+                "Branch, indirect slot"
+            };
+        }
         match (self.mode.is_x86(), self.domain, self.raw_pointers) {
             (true, ReferenceDomain::Raw, false) => "Branch",
             (true, ReferenceDomain::Raw, true) => "Branch, raw pointer candidate",
@@ -213,6 +221,7 @@ pub(crate) struct ReferenceScan {
     end: u64,
     bytewise: bool,
     pub(crate) raw_pointers: bool,
+    x86_operands: X86ReferenceOperands,
     thumb_span_end: Option<u64>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
@@ -304,6 +313,17 @@ impl ReferenceScan {
             ),
             None => (FileOffset::new(0), len),
         };
+        let x86_operands = if analysis.executable.is_some() {
+            X86ReferenceOperands::Mapped
+        } else if analysis.interpretation.base.is_some()
+            && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
+        {
+            X86ReferenceOperands::IndirectSlots {
+                bytes_available: len - cursor.get(),
+            }
+        } else {
+            X86ReferenceOperands::Branches
+        };
         Ok(Self {
             target,
             profile: analysis.instruction_profile(mode),
@@ -315,6 +335,7 @@ impl ReferenceScan {
             end,
             bytewise,
             raw_pointers: false,
+            x86_operands,
             thumb_span_end: None,
             thumb_it: None,
             next_code: next,
@@ -356,6 +377,10 @@ impl ReferenceScan {
             endian: self.endian,
             bytewise: self.bytewise,
             raw_pointers: self.raw_pointers,
+            raw_indirect_slots: matches!(
+                self.x86_operands,
+                X86ReferenceOperands::IndirectSlots { .. }
+            ),
         }
     }
 
@@ -441,7 +466,7 @@ impl ReferenceScan {
                     code_address.ok_or(Error::Unavailable("reference address overflows"))?,
                     profile,
                     self.target,
-                    analysis.executable.is_some(),
+                    self.x86_operands,
                     self.bytewise,
                 );
                 (

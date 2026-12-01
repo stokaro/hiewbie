@@ -384,8 +384,11 @@ Changing the interpretation invalidates active scans, results, and page
 checkpoints even when the previous settings are restored. A relocation or
 pointer may start inside a matching instruction. Its distinct offset remains
 pending when the instruction hit is returned. The scan inspects operand metadata without
-building a file-wide index or formatting each decoded instruction. For ARM ELF,
-automatic interpretation also ends each read at a mapping-symbol boundary.
+building a file-wide index or formatting each decoded instruction. Raw x86-32
+and x86-64 queries with an explicit flat base reuse the Decode address checks
+for near indirect call and jump slots. The encoded operand identifies the slot
+and the scan keeps its source bytes and addressing kind. For ARM ELF, automatic
+interpretation also ends each read at a mapping-symbol boundary.
 The aligned Thumb continuation retains known IT state within its contiguous
 span. Terminal adapters use the same progress and cancellation path as byte
 searches. Reference queries reuse typed relocation extents from header

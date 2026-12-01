@@ -14,7 +14,7 @@ mod arm;
 pub(crate) use arm::{ThumbItState, decode_reference_candidate, decode_thumb_with_it};
 mod x86;
 
-pub(crate) use x86::scan_references;
+pub(crate) use x86::{X86ReferenceOperands, scan_references, x86_flat_span_fits};
 
 #[cfg(test)]
 mod aarch64_tests;

@@ -9,7 +9,7 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction,
     InstructionProfile, ThumbItState, X86CsFarSlot, X86FarBranch, decode_in_profile,
-    decode_thumb_with_it, mapped_arm_data,
+    decode_thumb_with_it, mapped_arm_data, x86_flat_span_fits,
 };
 use crate::symbols::{self, ArmMappingKind, SymbolTable};
 use crate::{ByteSource, Document, Error, FileOffset, JumpTable};
@@ -757,12 +757,7 @@ impl Analysis {
         mode: DecodeMode,
         len: u64,
     ) -> Result<FileOffset, Error> {
-        if mode == DecodeMode::X86_32
-            && slot
-                .get()
-                .checked_add(width as u64)
-                .is_none_or(|end| end > 1_u64 << 32)
-        {
+        if mode == DecodeMode::X86_32 && !x86_flat_span_fits(mode, slot, width) {
             return Err(analysis_error(
                 "indirect pointer exceeds the 32-bit address space",
             ));
@@ -1035,14 +1030,7 @@ impl Analysis {
                 instruction.bytes[..length].fill(first);
             }
             let raw_x86_slot = self.interpretation.base.is_some()
-                && match mode {
-                    DecodeMode::X86_32 => address
-                        .get()
-                        .checked_add(instruction.length as u64)
-                        .is_some_and(|end| end <= 1_u64 << 32),
-                    DecodeMode::X86_64 => true,
-                    _ => false,
-                };
+                && x86_flat_span_fits(mode, address, instruction.length);
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
                     && (self.executable.is_some()

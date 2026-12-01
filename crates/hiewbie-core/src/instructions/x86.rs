@@ -191,13 +191,29 @@ fn static_memory_address(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.memory_displacement64()))
 }
 
+fn indirect_memory_width(instruction: &Instruction) -> Option<usize> {
+    (instruction.is_jmp_near_indirect() || instruction.is_call_near_indirect())
+        .then(|| instruction.memory_size().size())
+}
+
+pub(crate) fn x86_flat_span_fits(mode: DecodeMode, start: VirtualAddress, width: usize) -> bool {
+    width
+        .checked_sub(1)
+        .and_then(|last_byte| start.get().checked_add(last_byte as u64))
+        .is_some_and(|last| match mode {
+            DecodeMode::X86_32 => u32::try_from(last).is_ok(),
+            DecodeMode::X86_64 => true,
+            _ => false,
+        })
+}
+
 fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
     if instruction.op_kinds().any(|kind| kind == OpKind::Memory) {
         let address = static_memory_address(instruction)?;
-        if instruction.is_jmp_near_indirect() || instruction.is_call_near_indirect() {
+        if let Some(width) = indirect_memory_width(instruction) {
             return Some(AddressOperand::Indirect {
                 slot: address,
-                width: instruction.memory_size().size(),
+                width,
             });
         }
         return Some(AddressOperand::Memory(address));
@@ -300,6 +316,13 @@ fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<R
         })
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum X86ReferenceOperands {
+    Branches,
+    IndirectSlots { bytes_available: u64 },
+    Mapped,
+}
+
 /// Scan instruction starts within `limit`, using any remaining bytes as lookahead.
 /// Return the next starting position and the optional match within this buffer.
 pub(crate) fn scan_references(
@@ -308,7 +331,7 @@ pub(crate) fn scan_references(
     address: VirtualAddress,
     profile: InstructionProfile,
     target: VirtualAddress,
-    mapped: bool,
+    operands: X86ReferenceOperands,
     bytewise: bool,
 ) -> (usize, Option<InstructionReference>) {
     let mut start = 0;
@@ -324,26 +347,36 @@ pub(crate) fn scan_references(
         let (mut decoder, prefix) = decoder_at(&bytes[start..], ip, profile, &mut scratch);
         let instruction = decoder.decode();
         let valid = !instruction.is_invalid();
-        let next = start
-            + if valid && !bytewise {
-                (instruction.len() + prefix.ignored).max(1)
-            } else {
-                1
-            };
+        let length = instruction.len() + prefix.ignored;
+        let next = start + if valid && !bytewise { length.max(1) } else { 1 };
         if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
             let kind = if near_branch(&instruction) == Some(target) {
                 Some(ReferenceKind::Branch)
-            } else if mapped {
-                data_reference(&instruction, target)
             } else {
-                None
+                match operands {
+                    X86ReferenceOperands::Branches => None,
+                    X86ReferenceOperands::Mapped => data_reference(&instruction, target),
+                    X86ReferenceOperands::IndirectSlots { bytes_available } => {
+                        indirect_memory_width(&instruction)
+                            .filter(|&width| {
+                                width as u64 <= bytes_available
+                                    && x86_flat_span_fits(profile.mode, target, width)
+                                    && x86_flat_span_fits(
+                                        profile.mode,
+                                        VirtualAddress::new(ip),
+                                        length,
+                                    )
+                            })
+                            .and_then(|_| data_reference(&instruction, target))
+                    }
+                }
             };
             if let Some(kind) = kind {
                 return (
                     next,
                     Some(InstructionReference {
                         start,
-                        len: instruction.len() + prefix.ignored,
+                        len: length,
                         kind,
                     }),
                 );

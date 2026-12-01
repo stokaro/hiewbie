@@ -1597,8 +1597,11 @@ the cursor on its previous byte.
 Alt+F9 toggles the default instruction-aligned scan and a scan that tries every
 byte as an instruction start. The scan starts at file byte zero for raw input
 or at the selected image's first file-backed span. It finds x86 near branch
-operands in raw files. In mapped images it also matches RIP/EIP-relative and
-fixed-address memory operands and full-width address-like immediates. For
+operands in raw files. An explicit flat x86-32 or x86-64 raw base also enables
+references to complete, file-backed near indirect jump and call slots.
+Search from the slot address to find the instruction that reads it.
+In mapped images the scan also matches RIP/EIP-relative and fixed-address
+memory operands and full-width address-like immediates. For
 A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
 operands. These include A32 and Thumb ADR and word LDR literals with register
 destinations including the slot of a literal load into PC, and AArch64 ADR,

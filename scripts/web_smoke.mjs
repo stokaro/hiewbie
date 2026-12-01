@@ -671,6 +671,16 @@ try {
         await waitPosition("0000000000000004");
         await runNamed("navigate.open-branch-slot", '{"index":1}');
         await waitPosition("0000000000000010");
+        await runNamed("analysis.reference-list");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        assert.match(await text("#dialog-form"), /Branch, indirect slot/);
+        assert.match(await text(referenceRows), new RegExp(`0000000000000004.*${callBytes}`));
+        await referenceButton("Go to source");
+        await waitPosition("0000000000000004");
+        await key("Backspace");
+        await waitPosition("0000000000000010");
+        await waitReferencePage("Page 1 · 1 hit · End of results");
+        await referenceButton("Close");
         await key("Backspace");
         await waitPosition("0000000000000004");
         await runNamed("navigate.follow-branch", '{"index":1}');
@@ -678,7 +688,7 @@ try {
         await key("Backspace");
         await waitPosition("0000000000000004");
         assert.deepEqual(await readFile(fixture), bytes);
-        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, followed the target, and returned.`);
+        console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, browsed its references, followed the target, and returned.`);
     }
 
     const peImportFixture = join(directory, "pe-import-pointer.exe");
