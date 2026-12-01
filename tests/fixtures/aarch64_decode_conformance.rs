@@ -14,6 +14,7 @@ pub fn check_versioned_corpus() -> usize {
     for row in include_str!("aarch64-decode.tsv")
         .lines()
         .chain(include_str!("aarch64-sve-contiguous.tsv").lines())
+        .chain(include_str!("aarch64-sve-structure-replicate.tsv").lines())
     {
         if row.starts_with('#') {
             continue;
@@ -45,7 +46,10 @@ pub fn check_versioned_corpus() -> usize {
         cases += 1;
         assert_eq!(decoded.direct_branch, None);
         assert_eq!(decoded.address_operand, None);
-        if matches!(family, "sve-predicated" | "sve-contiguous") {
+        if matches!(
+            family,
+            "sve-predicated" | "sve-contiguous" | "sve-structure-replicate"
+        ) {
             for length in 1..4 {
                 let tail = decode_one(
                     &bytes[..length],

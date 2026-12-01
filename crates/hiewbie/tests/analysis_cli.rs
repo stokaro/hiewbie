@@ -390,11 +390,18 @@ fn arm64_big_endian_elf_disassembly_uses_little_endian_code_and_checked_addresse
 
 #[test]
 fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
-    // LLVM MC 23.1.6. SVE, SVE2, signed widening, and a narrowing store.
-    let code = [0x2598_e3e0_u32, 0x0421_3840, 0xa51e_43ff, 0xe57e_43ff]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect::<Vec<_>>();
+    // LLVM MC 23.1.6. SVE, SVE2, contiguous memory, and replication.
+    let code = [
+        0x2598_e3e0_u32,
+        0x0421_3840,
+        0xa51e_43ff,
+        0xe57e_43ff,
+        0xa5e7_f7fe,
+        0xa488_3fff,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect::<Vec<_>>();
     let temporary = tempfile::tempdir().unwrap();
     let path = temporary.path().join("generated-arm64.macho");
     let mut image = macho(0x0100_000c);
@@ -424,6 +431,8 @@ fn arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding() {
             "40382104  eor3 z0.d, z0.d, z1.d, z2.d",
             "FF431EA5  ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]",
             "FF437EE5  st1w { z31.d }, p0, [sp, x30, lsl #2]",
+            "FEF7E7A5  ld4d { z30.d, z31.d, z0.d, z1.d }, p5/z, [sp, #28, mul vl]",
+            "FF3F88A4  ld1rqh { z31.h }, p7/z, [sp, #-128]",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }

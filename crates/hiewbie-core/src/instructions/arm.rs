@@ -10,6 +10,7 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
+mod a64_sve_memory;
 mod armv6_media;
 mod armv6_system;
 mod revision;

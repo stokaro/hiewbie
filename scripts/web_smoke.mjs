@@ -449,19 +449,23 @@ try {
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
     const sveFixture = join(directory, "sve-memory.bin");
-    const sveBytes = Buffer.from("FF431EA5FF437EE5", "hex");
+    const sveBytes = Buffer.from("FF431EA5FF437EE5FEF7E7A5FF3F88A4", "hex");
     await writeFile(sveFixture, sveBytes);
     await selectFile("#file", sveFixture);
     await poll("the SVE fixture", async () => (await text("#filename")) === "sve-memory.bin");
     await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
     await mode("Decode");
-    await poll("SVE widening load and narrowing store in WASM", async () => {
+    await poll("SVE contiguous and replicated memory in WASM", async () => {
         const viewport = await text("#viewport");
-        return viewport.includes("ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]")
-            && viewport.includes("st1w { z31.d }, p0, [sp, x30, lsl #2]");
+        return [
+            "ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]",
+            "st1w { z31.d }, p0, [sp, x30, lsl #2]",
+            "ld4d { z30.d, z31.d, z0.d, z1.d }, p5/z, [sp, #28, mul vl]",
+            "ld1rqh { z31.h }, p7/z, [sp, #-128]",
+        ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(sveFixture), sveBytes);
-    console.log("PASS: Chromium decoded SVE scalar-index memory instructions.");
+    console.log("PASS: Chromium decoded SVE scalar-index, structure, and replicate memory instructions.");
 
     const armFixture = join(directory, "arm-literal.bin");
     const armBytes = Buffer.alloc(0x28);

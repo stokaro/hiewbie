@@ -87,7 +87,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
     }
     predicated_binary(word, destination, first, element)
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
-        .or_else(|| contiguous_transfer(word, destination, first))
+        .or_else(|| super::a64_sve_memory::decode(word))
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];
@@ -176,93 +176,5 @@ fn scalar(width: char, register: u32) -> String {
         format!("{width}zr")
     } else {
         format!("{width}{register}")
-    }
-}
-
-// Single-vector contiguous SVE transfers. See Arm DDI 0602 (2025-03).
-// The opcode selects the address form. Loads and stores share the unsigned
-// dtype layout, and the remaining load types reverse both size fields.
-fn contiguous_transfer(word: u32, vector: u32, base: u32) -> Option<String> {
-    let index = (word >> 16) & 31;
-    let (mnemonic, register_index, non_temporal) = match word & 0xfe00_e000 {
-        0xa400_a000 if index < 16 => ("ld1", false, false),
-        0xa400_a000 => ("ldnf1", false, false),
-        0xa400_4000 => ("ld1", true, false),
-        0xa400_6000 => ("ldff1", true, false),
-        0xa400_e000 if index < 16 => ("ldnt1", false, true),
-        0xa400_c000 => ("ldnt1", true, true),
-        0xe400_e000 if index < 16 => ("st1", false, false),
-        0xe400_4000 => ("st1", true, false),
-        0xe400_e000 => ("stnt1", false, true),
-        0xe400_6000 => ("stnt1", true, true),
-        _ => return None,
-    };
-    if register_index && index == 31 && mnemonic != "ldff1" {
-        return None;
-    }
-
-    let store = word & (1 << 30) != 0;
-    let memory = ((word >> 23) & 3) as usize;
-    let lane = ((word >> 21) & 3) as usize;
-    let (memory, lane, sign) = if non_temporal {
-        // Adjacent encodings with other low dtype bits include LD2 and ST2.
-        if lane != 0 {
-            return None;
-        }
-        (memory, memory, "")
-    } else if lane >= memory {
-        (memory, lane, "")
-    } else if store {
-        return None;
-    } else {
-        (3 - memory, 3 - lane, "s")
-    };
-    let base = if base == 31 {
-        "sp".into()
-    } else {
-        scalar('x', base)
-    };
-    let address = if register_index {
-        if index == 31 {
-            base // LDFF1 uses XZR for its base-only form.
-        } else if memory == 0 {
-            format!("{base}, x{index}")
-        } else {
-            format!("{base}, x{index}, lsl #{memory}")
-        }
-    } else {
-        let displacement = ((index & 15) as i32 ^ 8) - 8;
-        if displacement == 0 {
-            base
-        } else {
-            format!("{base}, #{displacement}, mul vl")
-        }
-    };
-    let predicate = (word >> 10) & 7;
-    let element = ELEMENTS[lane];
-    let memory = ['b', 'h', 'w', 'd'][memory];
-    let zeroing = if store { "" } else { "/z" };
-    Some(format!(
-        "{mnemonic}{sign}{memory} {{ z{vector}.{element} }}, p{predicate}{zeroing}, [{address}]"
-    ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::contiguous_transfer;
-
-    #[test]
-    fn other_sve_memory_families_do_not_alias_single_vector_contiguous_transfers() {
-        // Adjacent instructions checked with LLVM objdump 23.1.6.
-        for word in [
-            0xa420_e000, // LD2B immediate
-            0xa43e_c000, // LD2B scalar index
-            0xe430_e000, // ST2B immediate
-            0xa400_2000, // LD1RQB
-            0xe400_2000, // STNT1B vector base
-            0x8440_0000, // LD1SB gather
-        ] {
-            assert_eq!(contiguous_transfer(word, 0, 0), None, "{word:08X}");
-        }
     }
 }

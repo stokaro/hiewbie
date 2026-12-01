@@ -44,7 +44,8 @@ and architecture-revision filtering remain separate work.
 | AES, SHA2, CRC32 and LSE | Representative crypto, checksum and atomic encodings | Other encodings require separate qualification |
 | Pointer authentication and BTI | PACIASP, AUTIASP, RETAA, BRAA, LDRAA and all four BTI hint encodings | Authenticated control-flow targets are dynamic |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and single-vector contiguous scalar-address loads and stores across all SVE element widths | Gather/scatter, multi-vector memory, replicated loads, indexed fused operations, and other forms remain open |
+| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication | Gather/scatter, indexed fused operations, and other forms remain open |
+| F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
 | SVE2 | EOR3 and signed saturating narrow-bottom/top SQXTNB/SQXTNT | Other SVE2 families remain open |
 | SME | SMSTART and SMSTOP with the default, SM, and ZA selectors | Matrix and tile instruction decoding remains open |
 
@@ -77,6 +78,28 @@ with SP, Z31, and P7 held fixed. The 2,366 single-vector transfers in
 scope matched LLVM 23.1.6. Native tests and Node WASM replay run the
 fixture with the earlier decoder and PC-relative corpora, including
 byte preservation on truncation.
+
+## SVE structures and replication
+
+`LD2/3/4` and `ST2/3/4` use a consecutive list of two to four vector
+registers, wrapping from Z31 to Z0. The signed `MUL VL` index is scaled
+by register count. The scalar-index form scales by the memory element
+width. [Arm LD3W](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2958)
+
+`LD1R` broadcasts one element, including signed and unsigned widening
+forms, and scales its unsigned immediate by memory element width.
+`LD1RQ` and `LD1RO` replicate a contiguous 16- or 32-byte block.
+Both accept scalar indexing or signed byte displacements scaled by block
+size. `LD1RO` belongs to F64MM. [Arm LD1RSB](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2867) ·
+[Arm LD1ROD](https://documentation-service.arm.com/static/67e40f3398aa3c3b6eea6a85#page=2841)
+
+The [structure and replicate fixture](../tests/fixtures/aarch64-sve-structure-replicate.tsv)
+has 160 positive encodings and eight reserved words. Assemble column 3 with
+`llvm-mc -triple=aarch64-none-elf -mattr=+sve,+f64mm -show-encoding`.
+The corpus covers wrapped and unwrapped lists, immediate endpoints, SP and
+high registers, and reserved scalar-index and block-size fields. A sweep
+of 6,144 selector combinations across the contiguous and replicate groups
+matched all 4,894 in-scope instructions against LLVM 23.1.6.
 
 ## Reproduce the corpus
 
