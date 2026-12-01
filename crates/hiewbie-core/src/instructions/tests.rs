@@ -1342,6 +1342,49 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
 }
 
 #[test]
+fn x87_wait_keeps_the_complete_reference_span_in_the_hiew_profile() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1000);
+    let target = VirtualAddress::new(0x1007);
+    let bytes = [0x9b, 0xd9, 0x3d, 0, 0, 0, 0];
+    let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+    assert_eq!(decoded.status, DecodeStatus::Decoded);
+    assert_eq!(decoded.bytes(), &bytes);
+    assert!(decoded.text.starts_with("fstcw "), "{}", decoded.text);
+    assert_eq!(
+        decoded.address_operand,
+        Some(AddressOperand::Memory(target))
+    );
+
+    for length in 1..bytes.len() {
+        let incomplete =
+            decode_in_profile(&bytes[..length], address, profile, Endian::Little).unwrap();
+        assert_eq!(incomplete.status, DecodeStatus::Decoded);
+        assert_eq!(incomplete.bytes(), &[0x9b]);
+        assert_eq!(incomplete.text, "fwait");
+    }
+
+    let portable = InstructionProfile {
+        hiew_x86: false,
+        ..profile
+    };
+    let standalone = decode_in_profile(&bytes, address, portable, Endian::Little).unwrap();
+    assert_eq!(standalone.bytes(), &[0x9b]);
+    assert_eq!(standalone.text, "fwait");
+    for (profile, start) in [(profile, 0), (portable, 1)] {
+        let (next, found) =
+            scan_references(&bytes, bytes.len(), address, profile, target, true, false);
+        assert_eq!(next, bytes.len());
+        let hit = found.unwrap();
+        assert_eq!((hit.start, hit.len), (start, bytes.len() - start));
+    }
+}
+
+#[test]
 fn aligned_reference_scan_uses_the_group_rejection_boundary() {
     let profile = InstructionProfile {
         mode: DecodeMode::X86_32,

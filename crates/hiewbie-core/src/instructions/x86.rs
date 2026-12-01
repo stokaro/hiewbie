@@ -80,6 +80,12 @@ pub(super) fn decode(
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile);
+    if let Some(waiting_code) = prefix.waiting_code {
+        displayed.set_code(waiting_code);
+        formatter
+            .options_mut()
+            .set_memory_size_options(MemorySizeOptions::Never);
+    }
     if profile.hiew_x86 && displayed.has_lock_prefix() {
         if prefix.display_only_lock || displayed.has_xacquire_prefix() {
             displayed.set_has_xacquire_prefix(false);
@@ -145,7 +151,7 @@ fn decoder_at<'a>(
 ) -> (Decoder<'a>, hiew::PrefixOverride) {
     let bytes = &bytes[..bytes.len().min(MAX_INSTRUCTION_BYTES)];
     let (bytes, display_only_lock) = hiew::normalized_bytes(bytes, profile, scratch);
-    let mut prefix = hiew::memory_prefix(bytes, profile);
+    let mut prefix = hiew::prefix_override(bytes, profile);
     prefix.display_only_lock = display_only_lock;
     let options = if display_only_lock {
         DecoderOptions::NO_INVALID_CHECK

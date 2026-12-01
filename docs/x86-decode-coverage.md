@@ -30,7 +30,7 @@ file at the offsets in its rows.
 | --- | --- | --- | --- |
 | Integer and addressing | `mov`, segment overrides, scaled index, RIP/EIP-relative memory | 16/32/64 | Decoded in all three modes on the applicable samples. |
 | Legacy-only and implicit operands | `pusha`, `rep movsb`, `cmovz` | 16/32 | `60` is `pusha` in 16-bit mode, `pushad` in 32-bit mode, and `#UD(64)` in 64-bit mode. String and conditional move samples decoded in 16-bit mode. |
-| x87 | `fld1`, `fld` with 64-bit and 80-bit memory | 16/32/64 | Decoded in all three modes. |
+| x87 | `fld1`, `fld` with 64-bit and 80-bit memory, and `fwait` sequences | 16/32/64 | HIEW joins `9B` with the sampled adjacent no-wait forms of `fstenv`, `fstcw`, `fclex`, `finit`, `fsave`, and `fstsw`. Other sampled sequences show a standalone `fwait`. |
 | System and protected-mode instructions | Descriptor and control-register access, `cpuid`, `rdtscp`, `xgetbv`, `xsetbv`, VMX, SVM, XSAVE, and XRSTOR | 16/32/64 | Sampled VMX, SVM and XSAVE forms decode in all three views. SYSCALL, SYSRET, and SWAPGS show mode diagnostics in 16/32. |
 | MMX and 3DNow! | `paddb`, `pfadd` | 16/32/64 | Decoded in all three modes. |
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
@@ -76,6 +76,19 @@ F3-prefixed forms of FXSAVE, FXRSTOR, LDMXCSR, and STMXCSR use the legacy
 mnemonic and the full encoded length for addressing. The sampled XSAVE and
 XRSTOR forms consume the complete memory operand and show `#UD()`.
 The portable adapter interprets valid modern encodings using iced-x86.
+
+### x87 WAIT boundaries
+
+The [WAIT corpus](../tests/fixtures/x87-wait-hiew-8.63.tsv) captures 54 rows
+in the three x86 views of licensed HIEW 8.63 at 100×58 on the Windows console.
+Each input is a hand-encoded sequence padded to 16 bytes with NOPs. The native
+viewport test compares the first row's bytes and instruction cells. WAIT can
+join both the memory and AX forms of `fstsw`. A prefix before the following
+x87 opcode, another WAIT, or an unrelated opcode leaves WAIT on its own row.
+A truncated following instruction also leaves WAIT intact. The core reference
+test checks the combined byte span and the RIP-relative slot address. The
+portable profile decodes WAIT on its own and reports the slot reference at the
+following instruction.
 
 ### ModR/M opcode groups
 

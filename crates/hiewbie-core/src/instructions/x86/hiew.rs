@@ -339,13 +339,24 @@ pub(super) struct PrefixOverride {
     pub ignored: usize,
     pub rejection: Option<&'static str>,
     pub display_only_lock: bool,
+    pub waiting_code: Option<Code>,
 }
 
-pub(super) fn memory_prefix(bytes: &[u8], profile: InstructionProfile) -> PrefixOverride {
+pub(super) fn prefix_override(bytes: &[u8], profile: InstructionProfile) -> PrefixOverride {
+    if !profile.hiew_x86 {
+        return PrefixOverride::default();
+    }
+    if let Some(waiting_code) = waiting_code(bytes, profile.mode) {
+        return PrefixOverride {
+            ignored: 1,
+            waiting_code: Some(waiting_code),
+            ..PrefixOverride::default()
+        };
+    }
     let [0xf3, 0x0f, 0xae, modrm, ..] = bytes else {
         return PrefixOverride::default();
     };
-    if !profile.hiew_x86 || profile.mode == DecodeMode::X86_16 || *modrm >= 0xc0 {
+    if profile.mode == DecodeMode::X86_16 || *modrm >= 0xc0 {
         return PrefixOverride::default();
     }
     let rejection = match modrm & 0x38 {
@@ -361,4 +372,24 @@ pub(super) fn memory_prefix(bytes: &[u8], profile: InstructionProfile) -> Prefix
         rejection,
         ..PrefixOverride::default()
     }
+}
+
+fn waiting_code(bytes: &[u8], mode: DecodeMode) -> Option<Code> {
+    // HIEW joins WAIT only with an immediately adjacent, complete no-wait form.
+    if !matches!(bytes, [0x9b, 0xd9 | 0xdb | 0xdd | 0xdf, _, ..]) {
+        return None;
+    }
+    let decoded = Decoder::new(mode.bitness(), &bytes[1..], DecoderOptions::NONE).decode();
+    Some(match decoded.code() {
+        Code::Fnstenv_m14byte => Code::Fstenv_m14byte,
+        Code::Fnstenv_m28byte => Code::Fstenv_m28byte,
+        Code::Fnstcw_m2byte => Code::Fstcw_m2byte,
+        Code::Fnclex => Code::Fclex,
+        Code::Fninit => Code::Finit,
+        Code::Fnsave_m94byte => Code::Fsave_m94byte,
+        Code::Fnsave_m108byte => Code::Fsave_m108byte,
+        Code::Fnstsw_m2byte => Code::Fstsw_m2byte,
+        Code::Fnstsw_AX => Code::Fstsw_AX,
+        _ => return None,
+    })
 }

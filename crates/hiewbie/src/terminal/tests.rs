@@ -5972,8 +5972,21 @@ fn decode_scalar_immediates_match_windows_instruction_cells() {
 
 #[test]
 fn decode_extension_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
+fn decode_x87_wait_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x87-wait-hiew-8.63.tsv"
+    ));
+}
+
+fn assert_observed_instruction_cells(corpus: &str) {
     let mut differences = Vec::new();
-    for record in include_str!("../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv").lines() {
+    for record in corpus.lines() {
         if record.starts_with('#') {
             continue;
         }
