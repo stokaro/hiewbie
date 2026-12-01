@@ -4,6 +4,7 @@ use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource, Command,
     CommandScript, Document, Editor, Effect, FileOffset, HexSearchPattern, MAX_READ_BYTES,
+    ReferenceDomain, ReferenceKind, ReferenceList, ReferenceListProgress, ReferenceScope,
     ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRequest,
     ViewMode, resolve_command,
 };
@@ -59,6 +60,7 @@ pub(crate) enum Request {
         backward: bool,
     },
     SearchStep,
+    ReferenceStep,
     SearchCancel,
     MacroStep,
     MacroCancel,
@@ -96,6 +98,102 @@ fn cell(text: impl Into<String>, style: Style) -> Cell {
 }
 
 #[derive(Debug, Serialize)]
+struct ReferenceRow {
+    offset: String,
+    kind: String,
+    bytes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferencePage {
+    title: String,
+    scope: String,
+    classes: &'static str,
+    selected: usize,
+    page: String,
+    state: &'static str,
+    position: String,
+    has_previous: bool,
+    rows: Vec<ReferenceRow>,
+}
+
+impl ReferencePage {
+    fn new(list: &ReferenceList, selected: usize) -> Self {
+        let query = list.query();
+        let domain = if query.domain == ReferenceDomain::Raw {
+            "raw VA"
+        } else {
+            "preferred VA"
+        };
+        let scope = match query.scope {
+            ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "File",
+            ReferenceScope::Image => "Image",
+            ReferenceScope::Selection => "Selection",
+            ReferenceScope::Region => "Region",
+        };
+        let stride = if query.bytewise {
+            "1b · every byte is a candidate"
+        } else {
+            "Cmd · starts at scope and mapping bounds"
+        };
+        let endian = if query.endian == hiewbie_core::formats::Endian::Little {
+            "LE"
+        } else {
+            "BE"
+        };
+        let revision = query
+            .arm_revision
+            .map_or(String::new(), |revision| format!(" {revision}"));
+        let end = query.range.offset.get() + query.range.len;
+        let policy = if query.mode.is_x86() && query.hiew_x86 {
+            " HIEW"
+        } else {
+            ""
+        };
+        Self {
+            title: format!("References to {domain} {:X}", query.destination.get()),
+            scope: format!(
+                "{scope} {:X}..{end:X} · {}{revision}{policy} {endian} · {stride}",
+                query.range.offset.get(),
+                query.mode
+            ),
+            classes: query.classes(),
+            selected,
+            page: list.page().to_string(),
+            state: match list.progress() {
+                ReferenceListProgress::Scanning => "scanning",
+                ReferenceListProgress::More => "more",
+                ReferenceListProgress::Complete => "complete",
+                ReferenceListProgress::Incomplete => "incomplete",
+            },
+            position: format!("{:X}", list.position().get()),
+            has_previous: list.has_previous_page(),
+            rows: list
+                .hits()
+                .iter()
+                .map(|hit| {
+                    let kind = match hit.kind {
+                        ReferenceKind::Relocation { record } => {
+                            format!("{} ({:X})", hit.kind, record.offset.get())
+                        }
+                        _ => hit.kind.to_string(),
+                    };
+                    ReferenceRow {
+                        offset: format!("{:016X}", hit.source.offset.get()),
+                        kind,
+                        bytes: hit
+                            .bytes()
+                            .iter()
+                            .map(|byte| format!("{byte:02X}"))
+                            .collect(),
+                    }
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     mode: &'static str,
     cursor: String,
@@ -106,6 +204,7 @@ pub(crate) struct Frame {
     ascii_input: bool,
     searching: bool,
     replaying: bool,
+    reference_page: Option<ReferencePage>,
     status: String,
     extensions: Vec<String>,
     block_marked: bool,
@@ -133,6 +232,9 @@ pub(crate) struct Session<S: ByteSource> {
     status: String,
     extensions: Catalog,
     replay: Option<ScriptPlayback>,
+    reference_visible: bool,
+    reference_return: Option<(FileOffset, ViewMode)>,
+    reference_selected: usize,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -147,6 +249,9 @@ impl<S: ByteSource> Session<S> {
             status: String::new(),
             extensions: Catalog::default(),
             replay: None,
+            reference_visible: false,
+            reference_return: None,
+            reference_selected: 0,
         }
     }
 
@@ -201,7 +306,10 @@ impl<S: ByteSource> Session<S> {
         }
         if !matches!(
             request,
-            Request::SearchStep | Request::MacroStep | Request::Resize { .. }
+            Request::SearchStep
+                | Request::ReferenceStep
+                | Request::MacroStep
+                | Request::Resize { .. }
         ) {
             self.status.clear();
         }
@@ -467,6 +575,20 @@ impl<S: ByteSource> Session<S> {
                 };
                 return Ok(());
             }
+            Request::ReferenceStep => {
+                if self.reference_visible
+                    && self
+                        .editor
+                        .reference_list()
+                        .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
+                    && let Err(error) = self.editor.step_reference_list(4096)
+                {
+                    self.editor.dispatch(Command::CloseReferenceList)?;
+                    self.reference_visible = false;
+                    return Err(error);
+                }
+                return Ok(());
+            }
             Request::SearchCancel => {
                 self.editor.cancel_search();
                 self.status = "Search canceled".into();
@@ -507,7 +629,13 @@ impl<S: ByteSource> Session<S> {
             ));
         }
         self.capture_viewport();
+        let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::OpenReferenceList => {
+                self.reference_visible = true;
+                self.reference_return = None;
+                self.reference_selected = 0;
+            }
             Effect::None => {}
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
                 self.top = viewport.top.get();
@@ -520,6 +648,26 @@ impl<S: ByteSource> Session<S> {
             }
         }
         self.nibble = None;
+        match command {
+            Command::FollowReferenceHit(index) => {
+                self.reference_visible = false;
+                self.reference_return = Some(origin);
+                self.reference_selected = index;
+            }
+            Command::ChangeReferencePage(_) => self.reference_selected = 0,
+            Command::CloseReferenceList => {
+                self.reference_visible = false;
+                self.reference_return = None;
+            }
+            Command::ReturnNavigation
+                if self.reference_return == Some((self.editor.cursor(), self.editor.mode()))
+                    && self.editor.reference_list().is_some() =>
+            {
+                self.reference_return = None;
+                self.reference_visible = true;
+            }
+            _ => {}
+        }
         if command == Command::ToggleBlock {
             self.status = match self.editor.block_selection() {
                 Some(block) if block.is_marking => "Move to the last byte and press *",
@@ -583,6 +731,11 @@ impl<S: ByteSource> Session<S> {
             ascii_input: self.ascii_input,
             searching: self.editor.is_searching() && self.replay.is_none(),
             replaying: self.replay.is_some(),
+            reference_page: self
+                .editor
+                .reference_list()
+                .filter(|_| self.reference_visible)
+                .map(|list| ReferencePage::new(list, self.reference_selected)),
             status: self.status.clone(),
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))

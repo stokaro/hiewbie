@@ -14,6 +14,145 @@ use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES, SearchProgr
 const LOOKAHEAD_BYTES: usize = MAX_INSTRUCTION_BYTES - 1;
 const MAX_STEP_BYTES: usize = MAX_READ_BYTES - LOOKAHEAD_BYTES;
 
+/// Source range for a cross-reference query. Image uses the selected slice
+/// when one is present and the complete file under raw interpretation.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReferenceScope {
+    #[default]
+    Image,
+    Selection,
+    Region,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReferenceDomain {
+    Raw,
+    Preferred,
+}
+
+/// All addresses are derived from the query's interpretation at invocation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ReferenceQuery {
+    pub scope: ReferenceScope,
+    pub range: FileRange,
+    pub destination: VirtualAddress,
+    pub domain: ReferenceDomain,
+    pub mode: DecodeMode,
+    pub arm_revision: Option<ArmRevision>,
+    pub hiew_x86: bool,
+    pub endian: Endian,
+    pub bytewise: bool,
+    pub raw_pointers: bool,
+}
+
+impl ReferenceQuery {
+    pub const fn classes(self) -> &'static str {
+        match (self.mode.is_x86(), self.domain, self.raw_pointers) {
+            (true, ReferenceDomain::Raw, false) => "Branch",
+            (true, ReferenceDomain::Raw, true) => "Branch, raw pointer candidate",
+            (false, ReferenceDomain::Raw, false) => "Branch, PC-relative",
+            (false, ReferenceDomain::Raw, true) => "Branch, PC-relative, raw pointer candidate",
+            (true, ReferenceDomain::Preferred, _) => {
+                "Branch, PC-relative, absolute, literal candidate, relocation"
+            }
+            (false, ReferenceDomain::Preferred, _) => "Branch, PC-relative, relocation",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReferenceKind {
+    Branch,
+    PcRelative,
+    AbsoluteMemory,
+    /// An encoded integer equals the address. It may be ordinary program data.
+    AddressLiteral,
+    RawPointer,
+    Relocation {
+        record: FileRange,
+    },
+}
+
+impl ReferenceKind {
+    pub const fn is_data(self) -> bool {
+        matches!(self, Self::Relocation { .. } | Self::RawPointer)
+    }
+}
+
+impl std::fmt::Display for ReferenceKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Branch => "Branch",
+            Self::PcRelative => "PC-relative",
+            Self::AbsoluteMemory => "Absolute memory",
+            Self::AddressLiteral => "Literal candidate",
+            Self::RawPointer => "Raw pointer candidate",
+            Self::Relocation { .. } => "Relocated pointer",
+        })
+    }
+}
+
+/// A checked candidate and the exact logical bytes that produced it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ReferenceHit {
+    pub source: FileRange,
+    pub kind: ReferenceKind,
+    pub destination: VirtualAddress,
+    pub instruction_mode: Option<DecodeMode>,
+    bytes: [u8; MAX_INSTRUCTION_BYTES],
+}
+
+impl ReferenceHit {
+    fn new(
+        offset: FileOffset,
+        bytes: &[u8],
+        kind: ReferenceKind,
+        destination: VirtualAddress,
+        instruction_mode: Option<DecodeMode>,
+    ) -> Self {
+        let mut backing = [0; MAX_INSTRUCTION_BYTES];
+        let length = bytes.len().min(backing.len());
+        backing[..length].copy_from_slice(&bytes[..length]);
+        Self {
+            source: FileRange {
+                offset,
+                len: length as u64,
+            },
+            kind,
+            destination,
+            instruction_mode,
+            bytes: backing,
+        }
+    }
+
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes[..self.source.len.min(MAX_INSTRUCTION_BYTES as u64) as usize]
+    }
+
+    pub(crate) fn relocation(self) -> Option<ReferenceRelocation> {
+        let ReferenceKind::Relocation { record } = self.kind else {
+            return None;
+        };
+        let mut bytes = [0; 8];
+        let length = bytes.len().min(self.bytes().len());
+        bytes[..length].copy_from_slice(&self.bytes()[..length]);
+        Some(ReferenceRelocation {
+            source: self.source,
+            record,
+            destination: self.destination,
+            bytes,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstructionReference {
+    pub start: usize,
+    pub len: usize,
+    pub kind: ReferenceKind,
+}
+
 /// A reference from relocation-backed logical bytes to a preferred image VA.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ReferenceRelocation {
@@ -59,12 +198,13 @@ pub(crate) struct ReferenceScan {
     next: FileOffset,
     end: u64,
     bytewise: bool,
+    pub(crate) raw_pointers: bool,
     thumb_span_end: Option<u64>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
     // and its decoder state while the result is being inspected.
     next_code: FileOffset,
-    pub(crate) relocation_hit: Option<ReferenceRelocation>,
+    pub(crate) hit: Option<ReferenceHit>,
 }
 
 impl ReferenceScan {
@@ -159,11 +299,49 @@ impl ReferenceScan {
             next,
             end,
             bytewise,
+            raw_pointers: false,
             thumb_span_end: None,
             thumb_it: None,
             next_code: next,
-            relocation_hit: None,
+            hit: None,
         })
+    }
+
+    pub(crate) fn restrict(&mut self, range: FileRange) -> Result<(), Error> {
+        let end = range
+            .end()
+            .map_err(|_| Error::Unavailable("Reference range overflows"))?;
+        if range.len == 0 || range.offset < self.next || end.get() > self.end {
+            return Err(Error::Unavailable(
+                "Reference range is outside the selected image or file",
+            ));
+        }
+        self.next = range.offset;
+        self.next_code = range.offset;
+        self.end = end.get();
+        Ok(())
+    }
+
+    pub(crate) const fn query(
+        &self,
+        scope: ReferenceScope,
+        domain: ReferenceDomain,
+    ) -> ReferenceQuery {
+        ReferenceQuery {
+            scope,
+            range: FileRange {
+                offset: self.next,
+                len: self.end - self.next.get(),
+            },
+            destination: self.target,
+            domain,
+            mode: self.profile.mode,
+            arm_revision: self.profile.arm_revision,
+            hiew_x86: self.profile.hiew_x86,
+            endian: self.endian,
+            bytewise: self.bytewise,
+            raw_pointers: self.raw_pointers,
+        }
     }
 
     pub(crate) fn is_current(&self, analysis: &Analysis, generation: u64) -> bool {
@@ -186,7 +364,7 @@ impl ReferenceScan {
         document: &mut Document<S>,
         budget: usize,
     ) -> Result<SearchProgress, Error> {
-        self.relocation_hit = None;
+        self.hit = None;
         if self.next.get() >= self.end {
             return finish(analysis);
         }
@@ -220,11 +398,17 @@ impl ReferenceScan {
             let count = document.read_at(self.next, &mut buffer[..read_len])?;
             let limit = limit.min(count);
             let bytes = &buffer[..count];
-            let slot = analysis
-                .executable
-                .as_ref()
-                .and_then(|image| relocation_match(image, self.target, self.next, bytes, limit));
-            let stop = slot.map_or(limit, |slot| (slot.source.offset.get() - start) as usize);
+            let slot = if let Some(image) = &analysis.executable {
+                relocation_match(image, self.target, self.next, bytes, limit)
+            } else if self.raw_pointers {
+                self.raw_pointer_match(address, bytes, limit)
+            } else {
+                None
+            };
+            let stop = slot.map_or(limit, |slot| {
+                (slot.source.offset.get() - start) as usize
+                    + usize::from(slot.kind == ReferenceKind::RawPointer)
+            });
             let code = (self.next_code.get().max(start) - start) as usize;
             let code_address = address
                 .get()
@@ -242,7 +426,13 @@ impl ReferenceScan {
                     analysis.executable.is_some(),
                     self.bytewise,
                 );
-                (code + advanced, hit.map(|hit| code + hit))
+                (
+                    code + advanced,
+                    hit.map(|hit| InstructionReference {
+                        start: code + hit.start,
+                        ..hit
+                    }),
+                )
             } else {
                 if thumb && self.thumb_span_end != Some(span_end) {
                     self.thumb_it = analysis.thumb_it_at(
@@ -261,26 +451,52 @@ impl ReferenceScan {
                     profile,
                     thumb,
                 );
-                (code + advanced, hit.map(|hit| code + hit))
+                (
+                    code + advanced,
+                    hit.map(|hit| InstructionReference {
+                        start: code + hit.start,
+                        ..hit
+                    }),
+                )
             };
             self.next_code = FileOffset::new(start + advanced as u64);
             // An instruction may end past this step's work limit. A relocation
             // starting in the lookahead must still be checked in the next step.
-            self.next = if analysis
-                .executable
-                .as_ref()
-                .is_some_and(|image| !image.pointer_relocations.is_empty())
+            self.next = if self.raw_pointers
+                || analysis
+                    .executable
+                    .as_ref()
+                    .is_some_and(|image| !image.pointer_relocations.is_empty())
             {
                 FileOffset::new(start + advanced.min(limit) as u64)
             } else {
                 self.next_code
             };
             if let Some(hit) = hit {
-                return Ok(SearchProgress::Found(FileOffset::new(start + hit as u64)));
+                let offset = FileOffset::new(start + hit.start as u64);
+                if let Some(slot) = slot.filter(|slot| {
+                    slot.kind == ReferenceKind::RawPointer && slot.source.offset > offset
+                }) {
+                    self.next = self.next.min(slot.source.offset);
+                }
+                let source =
+                    bytes
+                        .get(hit.start..hit.start + hit.len)
+                        .ok_or(Error::Unavailable(
+                            "Reference instruction exceeds its source range",
+                        ))?;
+                self.hit = Some(ReferenceHit::new(
+                    offset,
+                    source,
+                    hit.kind,
+                    self.target,
+                    Some(profile.mode),
+                ));
+                return Ok(SearchProgress::Found(offset));
             }
             if let Some(slot) = slot {
-                self.relocation_hit = Some(slot);
-                self.next = if self.bytewise {
+                self.hit = Some(slot);
+                self.next = if self.bytewise || slot.kind == ReferenceKind::RawPointer {
                     FileOffset::new(slot.source.offset.get() + 1)
                 } else {
                     slot.source.end().map_err(|_| {
@@ -297,6 +513,47 @@ impl ReferenceScan {
         }
     }
 
+    fn raw_pointer_match(
+        &self,
+        address: VirtualAddress,
+        bytes: &[u8],
+        limit: usize,
+    ) -> Option<ReferenceHit> {
+        let width = (self.profile.mode.bitness() / 8) as usize;
+        let encoding = match self.endian {
+            Endian::Little => self.target.get().to_le_bytes(),
+            Endian::Big => self.target.get().to_be_bytes(),
+        };
+        let (needle, remaining) = match self.endian {
+            Endian::Little => encoding.split_at(width),
+            Endian::Big => {
+                let (remaining, needle) = encoding.split_at(encoding.len() - width);
+                (needle, remaining)
+            }
+        };
+        if remaining.iter().any(|byte| *byte != 0) {
+            return None;
+        }
+        let (first, stride) = if self.bytewise {
+            (0, 1)
+        } else {
+            let alignment = (address.get() % width as u64) as usize;
+            ((width - alignment) % width, width)
+        };
+        for offset in (first..limit).step_by(stride) {
+            if bytes.get(offset..offset + width) == Some(needle) {
+                return Some(ReferenceHit::new(
+                    FileOffset::new(self.next.get() + offset as u64),
+                    needle,
+                    ReferenceKind::RawPointer,
+                    self.target,
+                    None,
+                ));
+            }
+        }
+        None
+    }
+
     fn scan_arm(
         &mut self,
         bytes: &[u8],
@@ -304,7 +561,7 @@ impl ReferenceScan {
         address: VirtualAddress,
         profile: InstructionProfile,
         thumb: bool,
-    ) -> (usize, Option<usize>) {
+    ) -> (usize, Option<InstructionReference>) {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
         while at < limit {
@@ -330,14 +587,28 @@ impl ReferenceScan {
                 at + decoded.length.max(1)
             };
             if decoded.status == DecodeStatus::Decoded {
-                if decoded
+                let kind = if decoded
                     .direct_branch
                     .is_some_and(|branch| branch.address == self.target)
-                    || decoded
-                        .address_operand
-                        .is_some_and(|operand| operand.address() == self.target)
                 {
-                    return (next, Some(at));
+                    Some(ReferenceKind::Branch)
+                } else if decoded
+                    .address_operand
+                    .is_some_and(|operand| operand.address() == self.target)
+                {
+                    Some(ReferenceKind::PcRelative)
+                } else {
+                    None
+                };
+                if let Some(kind) = kind {
+                    return (
+                        next,
+                        Some(InstructionReference {
+                            start: at,
+                            len: decoded.length,
+                            kind,
+                        }),
+                    );
                 }
             } else {
                 self.thumb_it = None;
@@ -354,9 +625,7 @@ fn finish(analysis: &Analysis) -> Result<SearchProgress, Error> {
         .as_ref()
         .is_some_and(|image| image.pointer_relocations_incomplete)
     {
-        return Err(Error::Unavailable(
-            "Reference scan incomplete: relocation metadata unavailable",
-        ));
+        return Err(Error::ReferenceScanIncomplete);
     }
     Ok(SearchProgress::NotFound)
 }
@@ -367,7 +636,7 @@ fn relocation_match(
     start: FileOffset,
     bytes: &[u8],
     limit: usize,
-) -> Option<ReferenceRelocation> {
+) -> Option<ReferenceHit> {
     let next = image
         .pointer_relocations
         .partition_point(|entry| entry.source.offset < start);
@@ -390,14 +659,15 @@ fn relocation_match(
             RelocatedValue::RuntimeDependent => continue,
         };
         if value == target {
-            let mut backing = [0; 8];
-            backing[..length].copy_from_slice(source);
-            return Some(ReferenceRelocation {
-                source: entry.source,
-                record: entry.record,
-                destination: value,
-                bytes: backing,
-            });
+            return Some(ReferenceHit::new(
+                entry.source.offset,
+                source,
+                ReferenceKind::Relocation {
+                    record: entry.record,
+                },
+                value,
+                None,
+            ));
         }
     }
     None

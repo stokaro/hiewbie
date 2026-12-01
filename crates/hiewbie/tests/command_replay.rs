@@ -128,3 +128,53 @@ fn replay_applies_shared_commands_in_memory_only() {
         source_mtime
     );
 }
+
+#[test]
+fn replay_reference_list_reports_the_selected_page_and_exact_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("branches.bin");
+    let script = directory.path().join("references.json");
+    let target = 0x300u64;
+    let mut image = vec![0x90; target as usize + 1];
+    for at in (0..65 * 5).step_by(5) {
+        image[at] = 0xe9;
+        image[at + 1..at + 5].copy_from_slice(&((target as usize - at - 5) as i32).to_le_bytes());
+    }
+    fs::write(&source, &image).unwrap();
+    fs::write(
+        &script,
+        json!({
+            "schema_version": 1,
+            "read_only": true,
+            "commands": [
+                {"id":"navigate.goto","arguments":{"offset":target}},
+                {"id":"analysis.reference-list"},
+                {"id":"analysis.reference-page","arguments":{"backward":false}},
+                {"id":"navigate.reference-hit","arguments":{"index":0}}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let output = hiewbie()
+        .arg("--replay-commands")
+        .arg(&script)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cursor"], "320");
+    assert_eq!(report["references"]["page"], 2);
+    assert_eq!(report["references"]["state"], "complete");
+    assert_eq!(report["references"]["rows"][0]["kind"], "Branch");
+    assert_eq!(
+        report["references"]["rows"][0]["bytes"],
+        json!(&image[320..325])
+    );
+    assert_eq!(fs::read(&source).unwrap(), image);
+}

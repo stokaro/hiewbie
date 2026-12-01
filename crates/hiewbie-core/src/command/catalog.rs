@@ -14,6 +14,7 @@ use super::{
     ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
+use crate::ReferenceScope;
 use crate::instructions::ArmRevision;
 
 /// The contract version of the machine-readable command catalog.
@@ -379,6 +380,10 @@ choices!(DecodeMode, "decode-mode", {
     "thumb" => DecodeMode::Thumb, "aarch64" => DecodeMode::Aarch64,
 });
 choices!(Endian, "endian", {"little" => Endian::Little, "big" => Endian::Big});
+choices!(ReferenceScope, "reference-scope", {
+    "image" => ReferenceScope::Image, "selection" => ReferenceScope::Selection,
+    "region" => ReferenceScope::Region
+});
 choices!(BlockBoundary, "block-boundary", {"first" => BlockBoundary::First, "last" => BlockBoundary::Last});
 choices!(BlockPlacement, "block-placement", {
     "overwrite" => BlockPlacement::Overwrite, "insert" => BlockPlacement::Insert,
@@ -627,6 +632,14 @@ command_catalog! {
         [address: VirtualAddress => address] => Command::SetRawBase(address);
     Command::SetRaw(raw) => "analysis.set-raw", "Select raw interpretation or restore executable detection", Editor,
         [raw: bool => raw] => Command::SetRaw(raw);
+    Command::OpenReferenceList { scope, raw_pointers } => "analysis.reference-list", "Open paged references to the cursor in an image, region, or completed block", Editor,
+        [scope: Option<ReferenceScope> => scope, raw_pointers: Option<bool> => raw_pointers] => Command::OpenReferenceList { scope, raw_pointers };
+    Command::ChangeReferencePage(backward) => "analysis.reference-page", "Read the next or previous reference page", Editor,
+        [backward: bool => backward] => Command::ChangeReferencePage(backward);
+    Command::FollowReferenceHit(index) => "navigate.reference-hit", "Go to a result on the current reference page", Editor,
+        [index: usize => index] => Command::FollowReferenceHit(index);
+    Command::CloseReferenceList => "analysis.close-reference-list", "Close the reference list and cancel its scan", Editor,
+        [] => Command::CloseReferenceList;
     Command::FindReferences => "analysis.find-references", "Find the first reference to the cursor address", Editor,
         [] => Command::FindReferences;
     Command::NextReference => "analysis.next-reference", "Continue the current reference search", Editor,

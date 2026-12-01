@@ -83,8 +83,9 @@ function publish() {
     const frame = JSON.parse(decoder.decode(output()));
     postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId });
     macroActive = frame.replaying;
-    if ((frame.searching || macroActive) && operationTimer === undefined) {
-        const action = macroActive ? "macro_step" : "search_step";
+    const referencesScanning = frame.reference_page?.state === "scanning";
+    if ((frame.searching || referencesScanning || macroActive) && operationTimer === undefined) {
+        const action = macroActive ? "macro_step" : referencesScanning ? "reference_step" : "search_step";
         operationTimer = setTimeout(() => {
             operationTimer = undefined;
             try {

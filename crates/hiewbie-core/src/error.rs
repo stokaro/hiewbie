@@ -43,7 +43,11 @@ pub enum Error {
     /// A search pattern is empty or invalid.
     InvalidPattern(&'static str),
     /// A search belongs to an older document generation.
-    StaleSearch { expected: u64, actual: u64 },
+    StaleSearch {
+        expected: u64,
+        actual: u64,
+    },
+    ReferenceScanIncomplete,
     /// The generation counter cannot represent another changed document.
     GenerationExhausted,
 }
@@ -85,6 +89,9 @@ impl fmt::Display for Error {
                 formatter,
                 "search generation {expected} is stale; document generation is {actual}"
             ),
+            Self::ReferenceScanIncomplete => {
+                formatter.write_str("Reference scan incomplete: relocation metadata unavailable")
+            }
             Self::GenerationExhausted => formatter.write_str("document generation is exhausted"),
         }
     }

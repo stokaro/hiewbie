@@ -658,6 +658,10 @@ impl<S: ByteSource> Ui<S> {
         if self.editor.is_searching() {
             render_processing(frame, area);
         }
+        if let Some(Dialog::References(browser)) = &mut self.dialog {
+            browser.render(frame, area, self.editor.reference_list());
+            return;
+        }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
             browser.render(
                 frame,
@@ -804,6 +808,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Macro(_)
                 | Dialog::License(_)
                 | Dialog::FileInformation(_)
+                | Dialog::References(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)

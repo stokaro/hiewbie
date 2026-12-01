@@ -448,6 +448,44 @@ try {
     await key("Escape");
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
+    const referenceFixture = join(directory, "references.bin");
+    const referenceTarget = 0x300;
+    const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);
+    for (let index = 0; index < 65; index++) {
+        const offset = index * 5;
+        referenceBytes[offset] = 0xe9;
+        referenceBytes.writeInt32LE(referenceTarget - offset - 5, offset + 1);
+    }
+    await writeFile(referenceFixture, referenceBytes);
+    await selectFile("#file", referenceFixture);
+    await poll("the reference fixture", async () => (await text("#filename")) === "references.bin");
+    await mode("Hex");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await goto("300");
+    await runNamed("analysis.reference-list");
+    const referenceRows = '#dialog-form select[aria-label="Reference results"]';
+    const referenceSummary = "#dialog-form p:nth-of-type(2)";
+    const referenceButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
+    const waitReferencePage = (page) => poll(page, () => evaluate(
+        `document.querySelector(${JSON.stringify(referenceSummary)})?.textContent === ${JSON.stringify(page)}`,
+    ));
+    await waitReferencePage("Page 1 · 64 hits · More results");
+    await referenceButton("Next page");
+    await waitReferencePage("Page 2 · 1 hit · End of results");
+    assert.match(await text(referenceRows), /0000000000000140.*Branch.*E9BB010000/);
+    await referenceButton("Go to source");
+    await waitPosition("0000000000000140");
+    await key("Backspace");
+    await waitPosition("0000000000000300");
+    await waitReferencePage("Page 2 · 1 hit · End of results");
+    await referenceButton("Previous page");
+    await waitReferencePage("Page 1 · 64 hits · More results");
+    await referenceButton("Close");
+    await poll("closed reference results", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(referenceFixture), referenceBytes);
+    console.log("PASS: Chromium paged typed references and restored the page and cursor on return.");
+
     // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
     // of real test allocation before the browser assembles its logical file.
     await evaluate(`

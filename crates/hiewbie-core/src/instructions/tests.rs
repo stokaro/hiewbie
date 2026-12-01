@@ -252,7 +252,20 @@ fn aligned_x86_references_skip_the_opcode_of_a_rejected_locked_branch() {
         arm_revision: None,
     };
     let bytes = [0xf0, 0xe8, 0, 0, 0, 0, 0x90];
-    for (bytewise, expected) in [(false, (bytes.len(), None)), (true, (2, Some(1)))] {
+    for (bytewise, expected) in [
+        (false, (bytes.len(), None)),
+        (
+            true,
+            (
+                2,
+                Some(crate::references::InstructionReference {
+                    start: 1,
+                    len: 5,
+                    kind: crate::ReferenceKind::Branch,
+                }),
+            ),
+        ),
+    ] {
         assert_eq!(
             scan_references(
                 &bytes,
@@ -524,7 +537,18 @@ fn hiew_wide_system_memory_prefix_keeps_bytes_and_rip_targets() {
         assert_eq!(row.address_operand, Some(AddressOperand::Memory(target)));
         assert_eq!(
             scan_references(&bytes, bytes.len(), address, profile, target, true, false),
-            (bytes.len(), Some(0)),
+            (
+                bytes.len(),
+                Some(crate::references::InstructionReference {
+                    start: 0,
+                    len: bytes.len(),
+                    kind: if mode == DecodeMode::X86_32 {
+                        crate::ReferenceKind::AbsoluteMemory
+                    } else {
+                        crate::ReferenceKind::PcRelative
+                    },
+                })
+            ),
         );
         let rejected = [0xf3, 0x0f, 0xae, 0x25, 0x10, 0, 0, 0];
         let row = decode_in_profile(&rejected, address, profile, Endian::Little).unwrap();

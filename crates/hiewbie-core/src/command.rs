@@ -16,7 +16,11 @@ use crate::formats::{
 };
 use crate::instructions::{AddressOperand, ArmRevision, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationPosition};
-use crate::references::{ReferenceRelocation, ReferenceScan, ReferenceSearch};
+use crate::reference_list::{ReferenceList, ReferenceListProgress};
+use crate::references::{
+    ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
+    ReferenceSearch,
+};
 use crate::search::SearchSession;
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolTable, SymbolTarget};
@@ -184,6 +188,13 @@ pub enum Command {
     OpenBranchSlot(usize),
     ReturnBranch,
     ReturnNavigation,
+    OpenReferenceList {
+        scope: Option<ReferenceScope>,
+        raw_pointers: Option<bool>,
+    },
+    ChangeReferencePage(bool),
+    FollowReferenceHit(usize),
+    CloseReferenceList,
     FindReferences,
     NextReference,
     ToggleReferenceAlignment,
@@ -258,6 +269,7 @@ pub enum Effect {
         target: IntegerTarget,
         value: u64,
     },
+    OpenReferenceList,
     OpenStrings,
     OpenExtensions,
     OpenDisplayBase,
@@ -277,6 +289,7 @@ pub struct Editor<S: ByteSource> {
     search: SearchSession,
     strings: Option<(StringScope, StringScan)>,
     references: ReferenceSearch,
+    reference_list: Option<ReferenceList>,
     block: Option<BlockMark>,
     block_fill: Option<BlockFill>,
     block_transfer: Option<PendingTransfer>,
@@ -301,6 +314,7 @@ impl<S: ByteSource> Editor<S> {
             search: SearchSession::default(),
             strings: None,
             references: ReferenceSearch::default(),
+            reference_list: None,
             block: None,
             block_fill: None,
             block_transfer: None,
@@ -1000,10 +1014,16 @@ impl<S: ByteSource> Editor<S> {
     /// The last published relocation-backed reference in the current revision.
     #[must_use]
     pub fn reference_relocation(&self) -> Option<ReferenceRelocation> {
+        self.reference_hit().and_then(ReferenceHit::relocation)
+    }
+
+    /// The last published reference hit for the current interpretation.
+    #[must_use]
+    pub fn reference_hit(&self) -> Option<ReferenceHit> {
         self.references
             .resume
             .filter(|scan| scan.is_current(&self.analysis, self.document.generation()))
-            .and_then(|scan| scan.relocation_hit)
+            .and_then(|scan| scan.hit)
     }
 
     /// Scan position for the progress title, including the last completed scan.
@@ -1077,7 +1097,7 @@ impl<S: ByteSource> Editor<S> {
             self.references.resume = Some(scan);
             if let SearchProgress::Found(offset) = progress {
                 self.analysis.walk.clear();
-                if scan.relocation_hit.is_some() {
+                if scan.hit.and_then(ReferenceHit::relocation).is_some() {
                     let position = self.navigation_position();
                     self.set_mode(ViewMode::Hex);
                     self.cursor = offset;
@@ -1134,6 +1154,110 @@ impl<S: ByteSource> Editor<S> {
             }
         }
         progress
+    }
+
+    fn start_reference_list(
+        &mut self,
+        scope: ReferenceScope,
+        raw_pointers: bool,
+    ) -> Result<(), Error> {
+        self.check_reference_view(false, None)?;
+        self.analysis.refresh_code(&mut self.document);
+        let mut scan = self.prepare_reference_scan(false, None)?;
+        match scope {
+            ReferenceScope::Image => {}
+            ReferenceScope::Selection => {
+                let range = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .map(|block| block.range)
+                    .ok_or(Error::Block("Complete the marked block first"))?;
+                scan.restrict(range)?;
+            }
+            ReferenceScope::Region => {
+                let range = self
+                    .executable()
+                    .and_then(|image| {
+                        image.regions.iter().find_map(|region| {
+                            let range = FileRange {
+                                offset: region.file.offset,
+                                len: region.file.len.min(region.memory_size),
+                            };
+                            range.contains(self.cursor).then_some(range)
+                        })
+                    })
+                    .ok_or(Error::Unavailable(
+                        "The current location has no file-backed region",
+                    ))?;
+                scan.restrict(range)?;
+            }
+        }
+        let domain = if self.executable().is_some() {
+            ReferenceDomain::Preferred
+        } else {
+            ReferenceDomain::Raw
+        };
+        if raw_pointers && domain != ReferenceDomain::Raw {
+            return Err(Error::Unavailable(
+                "Raw pointer candidates require a raw file interpretation",
+            ));
+        }
+        scan.raw_pointers = raw_pointers;
+        let query = scan.query(scope, domain);
+        let revision = self.document.revision()?;
+        self.cancel_search();
+        self.reference_list = Some(ReferenceList::new(query, scan, revision));
+        Ok(())
+    }
+
+    /// The current page, if the document and interpretation still match it.
+    pub fn reference_list(&self) -> Option<&ReferenceList> {
+        self.reference_list.as_ref().filter(|list| {
+            list.query().bytewise == self.references.bytewise
+                && list.is_current(&self.analysis, &self.document)
+        })
+    }
+
+    /// Advance one bounded read without moving the editor cursor.
+    pub fn step_reference_list(&mut self, budget: usize) -> Result<ReferenceListProgress, Error> {
+        if self.reference_list().is_none() {
+            return Err(Error::Unavailable(
+                "The reference list is unavailable or stale",
+            ));
+        }
+        if budget != 0
+            && self
+                .reference_list()
+                .is_some_and(|list| list.progress() == ReferenceListProgress::Scanning)
+        {
+            self.analysis
+                .load_reference_relocations(&mut self.document)?;
+        }
+        let list = self.reference_list.as_mut().ok_or(Error::Unavailable(
+            "The reference list is unavailable or stale",
+        ))?;
+        list.step(&self.analysis, &mut self.document, budget)
+    }
+
+    fn follow_reference_hit(&mut self, index: usize) -> Result<Effect, Error> {
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        let hit = self
+            .reference_list()
+            .and_then(|list| list.hits().get(index))
+            .copied()
+            .ok_or(Error::Unavailable("The reference is unavailable or stale"))?;
+        let origin = self.navigation_position();
+        self.analysis.walk.clear();
+        self.set_mode(if hit.kind.is_data() {
+            ViewMode::Hex
+        } else {
+            ViewMode::Code
+        });
+        self.cursor = hit.source.offset;
+        self.remember_navigation_origin(origin);
+        Ok(Effect::PositionViewport(self.cursor))
     }
 
     /// Start a read-only collection over the current logical generation. A block
@@ -1853,12 +1977,39 @@ impl<S: ByteSource> Editor<S> {
             Command::OpenBranchSlot(number) => return self.open_branch_slot(number),
             Command::ReturnBranch => return self.return_code(),
             Command::ReturnNavigation => return self.return_navigation(),
+            Command::OpenReferenceList {
+                scope,
+                raw_pointers,
+            } => {
+                self.start_reference_list(
+                    scope.unwrap_or_default(),
+                    raw_pointers.unwrap_or_default(),
+                )?;
+                return Ok(Effect::OpenReferenceList);
+            }
+            Command::ChangeReferencePage(backward) => {
+                if self.reference_list().is_none() {
+                    return Err(Error::Unavailable(
+                        "The reference list is unavailable or stale",
+                    ));
+                }
+                if !self
+                    .reference_list
+                    .as_mut()
+                    .is_some_and(|list| list.change_page(backward))
+                {
+                    return Err(Error::Unavailable("No reference page in that direction"));
+                }
+            }
+            Command::FollowReferenceHit(index) => return self.follow_reference_hit(index),
+            Command::CloseReferenceList => self.reference_list = None,
             Command::FindReferences => self.start_references(false, None)?,
             Command::NextReference => self.start_references(true, None)?,
             Command::ToggleReferenceAlignment
                 if !self.is_editing() && self.mode == ViewMode::Code =>
             {
                 self.references.bytewise = !self.references.bytewise;
+                self.reference_list = None;
                 self.references.cancel();
                 self.references.resume = None;
             }

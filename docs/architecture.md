@@ -436,7 +436,12 @@ document generation.
 Reference search and instruction editing use the editor's context checks
 for catalog rows, function keys, and dispatch. The availability check uses
 cached analysis. Dispatch refreshes metadata and validates file reads when
-it starts a scan or opens an instruction.
+it starts a scan or opens an instruction. The results list uses the same
+incremental reference scanner as F6. Each page retains at most 64 typed hits,
+one lookahead hit, and 32 previous-page checkpoints. The query captures the
+document generation, address domain, profile, and scan range. Frontends
+advance it in background steps. Headless replay advances it within its
+shared 256-step background-work budget and returns the visible page.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection

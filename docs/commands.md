@@ -62,6 +62,10 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.set-raw-base` | `VirtualAddress` | Set the address of file byte zero and enable raw interpretation |
 | `analysis.set-raw` | `bool` | Enable raw interpretation, or restore parsed mapping and clear the raw base |
 | `analysis.find-references` | None | Start a reference scan for the current address |
+| `analysis.reference-list` | Optional `scope` and `raw_pointers` | Open a page of typed references to the current address |
+| `analysis.reference-page` | `backward: bool` | Request the previous or next available page |
+| `navigate.reference-hit` | Zero-based `index` | Follow the source of a hit on the current page |
+| `analysis.close-reference-list` | None | Close the results and cancel the scan |
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
@@ -1568,6 +1572,27 @@ runtime resolvers, and general pointer tables are outside the search's scope.
 Backspace restores the preceding view and position. Malformed, overlapping, or
 capped relocation metadata produces an incomplete-scan notice when the search
 exhausts its scope.
+
+Choose `analysis.reference-list` in the F1 command catalog to browse results.
+Leave the argument field empty to scan the selected image or the entire raw
+file. Pass `{"scope":"region"}` for the file-backed region containing the
+target, or `{"scope":"selection"}` for the completed block. The list shows
+the target address domain, source range, decoder profile, Cmd or 1b strategy,
+and the reference classes being scanned. Rows show the exact source offset,
+bytes, and kind. Data relocation rows also carry their physical record offset.
+
+For a raw file, `{"raw_pointers":true}` also looks for literal pointer-width
+values using the current decoder mode and byte order. Cmd checks naturally
+aligned addresses. 1b checks every byte. These data hits are labeled as raw
+pointer candidates. A decoded instruction takes priority at the same offset.
+
+Page Down and Page Up move through the results. Enter opens the selected
+source in Decode for instructions or Hex for data. Backspace restores the
+query target, page, and selected row. Esc closes the list. The scanner keeps
+64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.
+The list exposes scan progress and distinguishes no matches from incomplete
+relocation metadata. Edits and analysis-context changes invalidate results.
+Headless replays include the current page in the `references` report.
 
 [Microsoft PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types),
 the [ELF generic ABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html),

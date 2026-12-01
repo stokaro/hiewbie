@@ -1,3 +1,4 @@
+use crate::references::{InstructionReference, ReferenceKind};
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, Formatter, FormatterOutput, FormatterTextKind,
     Instruction, IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
@@ -224,19 +225,27 @@ fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
         .then(|| VirtualAddress::new(instruction.near_branch_target()))
 }
 
-fn has_data_reference(instruction: &Instruction, target: u64) -> bool {
+fn data_reference(instruction: &Instruction, target: VirtualAddress) -> Option<ReferenceKind> {
     instruction
         .op_kinds()
         .enumerate()
-        .any(|(index, kind)| match kind {
-            OpKind::Memory => {
-                static_memory_address(instruction) == Some(VirtualAddress::new(target))
+        .find_map(|(index, kind)| match kind {
+            OpKind::Memory if static_memory_address(instruction) == Some(target) => {
+                Some(if instruction.is_ip_rel_memory_operand() {
+                    ReferenceKind::PcRelative
+                } else {
+                    ReferenceKind::AbsoluteMemory
+                })
             }
             OpKind::Immediate16
             | OpKind::Immediate32
             | OpKind::Immediate64
-            | OpKind::Immediate32to64 => instruction.immediate(index as u32) == target,
-            _ => false,
+            | OpKind::Immediate32to64
+                if instruction.immediate(index as u32) == target.get() =>
+            {
+                Some(ReferenceKind::AddressLiteral)
+            }
+            _ => None,
         })
 }
 
@@ -250,7 +259,7 @@ pub(crate) fn scan_references(
     target: VirtualAddress,
     mapped: bool,
     bytewise: bool,
-) -> (usize, Option<usize>) {
+) -> (usize, Option<InstructionReference>) {
     let mut start = 0;
     let mut scratch = [0; MAX_INSTRUCTION_BYTES];
     while start < limit {
@@ -270,13 +279,24 @@ pub(crate) fn scan_references(
             } else {
                 1
             };
-        if valid
-            && prefix.rejection.is_none()
-            && !prefix.display_only_lock
-            && (near_branch(&instruction) == Some(target)
-                || (mapped && has_data_reference(&instruction, target.get())))
-        {
-            return (next, Some(start));
+        if valid && prefix.rejection.is_none() && !prefix.display_only_lock {
+            let kind = if near_branch(&instruction) == Some(target) {
+                Some(ReferenceKind::Branch)
+            } else if mapped {
+                data_reference(&instruction, target)
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                return (
+                    next,
+                    Some(InstructionReference {
+                        start,
+                        len: instruction.len() + prefix.ignored,
+                        kind,
+                    }),
+                );
+            }
         }
         start = next;
     }

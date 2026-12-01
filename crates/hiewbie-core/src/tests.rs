@@ -955,6 +955,13 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ToggleFileOffsets,
         Command::SetDisplayBase(crate::DisplayBaseRequest::Add(0)),
         Command::SetRaw(false),
+        Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        },
+        Command::ChangeReferencePage(false),
+        Command::FollowReferenceHit(0),
+        Command::CloseReferenceList,
         Command::FindReferences,
         Command::NextReference,
         Command::ToggleReferenceAlignment,

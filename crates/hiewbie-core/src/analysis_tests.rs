@@ -286,11 +286,19 @@ fn mapped_reference_search_matches_virtual_operands_and_rejects_stale_continuati
     assert_eq!(editor.cursor().get(), 0x240);
     assert!(!editor.is_searching());
     editor.dispatch(Command::FindReferences).unwrap();
-    for expected in [0x200, 0x210, 0x220] {
+    for (expected, kind, len) in [
+        (0x200, ReferenceKind::Branch, 5),
+        (0x210, ReferenceKind::PcRelative, 7),
+        (0x220, ReferenceKind::AddressLiteral, 10),
+    ] {
         assert_eq!(
             complete_reference_search(&mut editor, 3),
             SearchProgress::Found(FileOffset::new(expected)),
         );
+        let hit = editor.reference_hit().unwrap();
+        assert_eq!(hit.kind, kind);
+        assert_eq!(hit.bytes().len(), len);
+        assert_eq!(hit.destination.get(), 0x1_4000_1040);
         editor.dispatch(Command::NextReference).unwrap();
     }
     editor

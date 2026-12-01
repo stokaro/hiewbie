@@ -2964,6 +2964,60 @@ fn search_highlights_exact_match_cells_in_all_three_views() {
 }
 
 #[test]
+fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
+    use hiewbie_core::{ReferenceListProgress, ReferenceScope};
+
+    let target = 0x300u64;
+    let mut image = vec![0x90; target as usize + 1];
+    for at in (0..65 * 5).step_by(5) {
+        image[at] = 0xe9;
+        image[at + 1..at + 5].copy_from_slice(&((target as usize - at - 5) as i32).to_le_bytes());
+    }
+    let mut ui = ui(&image);
+    ui.dispatch(Command::Goto(FileOffset::new(target)));
+    ui.dispatch(Command::OpenReferenceList {
+        scope: Some(ReferenceScope::Image),
+        raw_pointers: None,
+    });
+    assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+    assert!(screen(&mut ui, 100, 25).contains("Scanning"));
+    for _ in 0..100 {
+        if ui.editor.step_reference_list(1024).unwrap() == ReferenceListProgress::More {
+            break;
+        }
+    }
+    let first = screen(&mut ui, 100, 25);
+    for marker in [
+        "References to raw VA 300",
+        "File 0..301",
+        "LE Cmd",
+        "64 hits",
+        "Branch",
+        "E9FB020000",
+    ] {
+        assert!(first.contains(marker), "missing {marker}: {first}");
+    }
+    key(&mut ui, KeyCode::PageDown);
+    for _ in 0..8 {
+        if ui.editor.step_reference_list(1024).unwrap() == ReferenceListProgress::Complete {
+            break;
+        }
+    }
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(64 * 5));
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.reference_list().is_none());
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
 fn relocation_references_render_hex_slots_and_allow_repeat_from_hex() {
     let mut image = pe_checksum_fixture::sample(0x14c);
     pe_checksum_fixture::word(&mut image, 0x414, 0x3330);

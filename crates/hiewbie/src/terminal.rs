@@ -28,6 +28,7 @@ mod mouse;
 mod patches;
 mod pe_checksum;
 mod pe_header;
+mod references;
 mod render;
 mod save;
 mod scan_io;
@@ -1092,6 +1093,7 @@ enum Dialog {
     Search(SearchDialog),
     Fill(fill::FillInput),
     Strings(Box<strings::StringBrowser>),
+    References(Box<references::ReferenceBrowser>),
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
@@ -1195,6 +1197,7 @@ struct Ui<S: ByteSource> {
     screen_export: Option<ScreenPrompt>,
     scan_position: Option<FileOffset>,
     string_return: Option<strings::StringReturn>,
+    reference_return: Option<references::ReferenceReturn>,
     patch_return: Option<patches::PatchReturn>,
 }
 
@@ -1273,6 +1276,7 @@ impl<S: ByteSource> Ui<S> {
             screen_export: None,
             scan_position: None,
             string_return: None,
+            reference_return: None,
             patch_return: None,
         }
     }
@@ -1446,6 +1450,9 @@ impl<S: ByteSource> Ui<S> {
                     self.text.place(self.editor.cursor().get(), self.top);
                     self.text.restore_horizontal(viewport.column);
                 }
+                if command == Command::ReturnNavigation {
+                    self.reopen_reference_list_at_origin();
+                }
                 UiAction::Continue
             }
             Effect::PositionViewport(offset) => {
@@ -1502,6 +1509,11 @@ impl<S: ByteSource> Ui<S> {
             Effect::ViewControl(control) => self.run_view_control(control),
             Effect::OpenExtensions => {
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
+                UiAction::Continue
+            }
+            Effect::OpenReferenceList => {
+                self.reference_return = None;
+                self.dialog = Some(Dialog::References(Box::default()));
                 UiAction::Continue
             }
             Effect::OpenStrings => {
@@ -2766,6 +2778,7 @@ impl<S: ByteSource> Ui<S> {
                 self.strings_key(strings, key);
                 UiAction::Continue
             }
+            Dialog::References(browser) => self.reference_list_key(browser, key),
             Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);

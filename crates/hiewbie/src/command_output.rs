@@ -6,7 +6,8 @@ use std::path::Path;
 use hiewbie::file::FileSource;
 use hiewbie_core::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
-    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep,
+    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ReferenceKind, ReferenceList,
+    ReferenceListProgress, ScriptPlayback, ScriptStep,
 };
 use serde::Serialize;
 
@@ -47,7 +48,77 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
 }
 
 #[derive(Serialize)]
-struct ReplayReport {
+struct ReferenceReport<'a> {
+    page: u64,
+    state: &'static str,
+    scope: &'static str,
+    start: String,
+    length: String,
+    target: String,
+    domain: &'static str,
+    profile: String,
+    bytewise: bool,
+    rows: Vec<ReferenceRow<'a>>,
+}
+
+#[derive(Serialize)]
+struct ReferenceRow<'a> {
+    offset: String,
+    kind: String,
+    bytes: &'a [u8],
+    record: Option<String>,
+}
+
+impl<'a> ReferenceReport<'a> {
+    fn new(list: &'a ReferenceList) -> Self {
+        use hiewbie_core::{ReferenceDomain, ReferenceScope};
+
+        let query = list.query();
+        Self {
+            page: list.page(),
+            state: match list.progress() {
+                ReferenceListProgress::Scanning => "scanning",
+                ReferenceListProgress::More => "more",
+                ReferenceListProgress::Complete => "complete",
+                ReferenceListProgress::Incomplete => "incomplete",
+            },
+            scope: match query.scope {
+                ReferenceScope::Image if query.domain == ReferenceDomain::Raw => "file",
+                ReferenceScope::Image => "image",
+                ReferenceScope::Selection => "selection",
+                ReferenceScope::Region => "region",
+            },
+            start: query.range.offset.get().to_string(),
+            length: query.range.len.to_string(),
+            target: query.destination.get().to_string(),
+            domain: if query.domain == ReferenceDomain::Raw {
+                "raw"
+            } else {
+                "preferred"
+            },
+            profile: query.mode.to_string(),
+            bytewise: query.bytewise,
+            rows: list
+                .hits()
+                .iter()
+                .map(|hit| ReferenceRow {
+                    offset: hit.source.offset.get().to_string(),
+                    kind: hit.kind.to_string(),
+                    bytes: hit.bytes(),
+                    record: match hit.kind {
+                        ReferenceKind::Relocation { record } => {
+                            Some(record.offset.get().to_string())
+                        }
+                        _ => None,
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ReplayReport<'a> {
     schema_version: u32,
     commands_run: usize,
     mode: String,
@@ -57,6 +128,8 @@ struct ReplayReport {
     editing: bool,
     dirty: bool,
     bytes: Option<Vec<u8>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    references: Option<ReferenceReport<'a>>,
 }
 
 pub(super) fn read_script(path: &Path) -> Result<CommandScript, String> {
@@ -126,6 +199,7 @@ pub(super) fn replay(
                 | Effect::RestoreBookmark(_)
                 | Effect::RestoreNavigation(_)
                 | Effect::PositionViewport(_)
+                | Effect::OpenReferenceList
         ) {
             return Err(playback.error("requires a frontend effect"));
         }
@@ -151,6 +225,7 @@ pub(super) fn replay(
         editing: editor.is_editing(),
         dirty: editor.document().is_dirty(),
         bytes,
+        references: editor.reference_list().map(ReferenceReport::new),
     };
     serde_json::to_writer_pretty(&mut *output, &report).map_err(|error| error.to_string())?;
     writeln!(output).map_err(|error| error.to_string())

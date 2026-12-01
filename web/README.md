@@ -24,6 +24,11 @@ same validation and dispatch as the native editor. The browser picker,
 assembler, and download commands open their existing local controls.
 The catalog gives a reason for unavailable operations.
 
+At a reference target in Hex or Decode, choose `analysis.reference-list` to
+view matching source offsets, bytes, and reference kinds. Use the page buttons
+to browse and **Go to source** to follow a selected row. Backspace restores the
+results from the source view.
+
 An integration with the dedicated worker can use its `ready` message's
 `catalog` and submit an editor command as
 `{ kind: "command", command: { action: "named", id, arguments } }` after
