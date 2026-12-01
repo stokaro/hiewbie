@@ -135,7 +135,7 @@ pub(super) fn parse<S: ByteSource>(
     }
     reader.note(
         &mut result,
-        "Direct page mappings use preferred linear addresses. Loader fixups and expanded pages require further interpretation.",
+        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Expanded pages require further interpretation.",
     )?;
     Ok(result)
 }

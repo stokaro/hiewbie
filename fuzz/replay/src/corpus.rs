@@ -204,12 +204,12 @@ pub fn seeds() -> Vec<Seed> {
         ),
         ("dos-mz-relocations", dos_fixture::mz()),
         (
-            "le-pages-and-tables",
-            linear_fixture::compact_with_tables(false),
+            "le-pages-and-fixups",
+            linear_fixture::compact_with_fixups(false),
         ),
         (
-            "lx-pages-and-tables",
-            linear_fixture::compact_with_tables(true),
+            "lx-pages-and-fixups",
+            linear_fixture::compact_with_fixups(true),
         ),
         ("ne-segments", ne_fixture::ne()),
         ("netware-nlm", netware_fixture::netware(0)),

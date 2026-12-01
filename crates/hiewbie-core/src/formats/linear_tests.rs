@@ -179,3 +179,237 @@ fn malformed_optional_linear_tables_leave_the_page_map_and_entry_intact() {
     }
     assert!(image.records.iter().any(|row| row.name == "LX.Entry[1]"));
 }
+
+fn linear_row<'a>(image: &'a Executable, name: &str) -> &'a StructureRecord {
+    let name = format!("{}.{name}", image.format);
+    image
+        .records
+        .iter()
+        .find(|row| row.name == name)
+        .unwrap_or_else(|| panic!("missing {name}: {:?}", image.notes))
+}
+
+#[test]
+fn linear_fixups_separate_exact_encoding_store_slots_and_local_targets() {
+    for lx in [false, true] {
+        let image = inspect_fixture(fixture::with_fixups(lx));
+        let row = |name| linear_row(&image, name);
+        assert_eq!(
+            row("FixupPage[1]").record.offset,
+            offset(fixture::FIXUP_PAGES)
+        );
+        assert_eq!(
+            row("FixupPage[1]").target.unwrap().offset,
+            offset(fixture::FIXUP_RECORDS)
+        );
+        let local = row("FixupPage[1].Record[0]");
+        assert_eq!(
+            local.record,
+            FileRange {
+                offset: offset(fixture::FIXUP_RECORDS),
+                len: 7
+            }
+        );
+        assert_eq!(local.target.unwrap().offset, offset(fixture::ENTRY));
+        let source = row("FixupPage[1].Record[0].Source[0]");
+        assert_eq!(source.record.offset, offset(fixture::FIXUP_RECORDS + 2));
+        assert_eq!(
+            source.target,
+            Some(FileRange {
+                offset: offset(fixture::SECOND_PAGE + 4),
+                len: 4
+            })
+        );
+        let ordinal = row("FixupPage[1].Record[1]");
+        assert_eq!(ordinal.record.len, 9);
+        assert!(ordinal.target.is_none() && ordinal.detail.contains("module 1 ordinal 66"));
+        let listed = row("FixupPage[1].Record[1].Source[1]");
+        assert_eq!(listed.record.offset, offset(fixture::FIXUP_RECORDS + 14));
+        assert_eq!(
+            listed.target.unwrap().offset,
+            offset(fixture::SECOND_PAGE + 12)
+        );
+        let external = row("FixupPage[1].Record[2]");
+        assert_eq!(external.record.len, 10);
+        assert!(
+            external.target.is_none()
+                && external
+                    .detail
+                    .contains("procedure-name offset 1; addend 4")
+        );
+        assert_eq!(
+            row("FixupPage[1].Record[3]").target.unwrap().offset,
+            offset(fixture::ENTRY + 2)
+        );
+        let link = row("FixupPage[1].Record[4].Link[1]");
+        assert_eq!(link.record.offset, offset(fixture::SECOND_PAGE + 0x28));
+        assert_eq!(link.target.unwrap().offset, offset(fixture::ENTRY + 4));
+        assert_eq!(row("FixupPage[1].Record[5]").record.len, 5);
+        assert!(row("FixupPage[1].Record[5]").target.is_none());
+        assert!(row("FixupPage[2]").target.is_none());
+        assert_eq!(
+            row("FixupPage[3].Record[0].Source[0]")
+                .target
+                .unwrap()
+                .offset,
+            offset(fixture::DATA + 0x34)
+        );
+        assert_eq!(
+            row("FixupPageEnd").record.offset,
+            offset(fixture::FIXUP_PAGES + 16)
+        );
+    }
+}
+
+#[test]
+fn malformed_fixups_preserve_other_pages_and_dos_chained_mapping() {
+    let mut bytes = fixture::with_fixups(true);
+    bytes[fixture::FIXUP_RECORDS] = 0x0f;
+    let image = inspect_fixture(bytes);
+    let rejected = linear_row(&image, "FixupPage[1].Record[0]");
+    assert_eq!(rejected.status, StructureStatus::Unsupported);
+    assert_eq!(rejected.record.len, 45);
+    assert!(rejected.detail.contains("unknown linear fixup source"));
+    assert!(
+        linear_row(&image, "FixupPage[3].Record[0]")
+            .target
+            .is_some()
+    );
+
+    let mut bytes = fixture::with_fixups(false);
+    fixture::dword(&mut bytes, fixture::FIXUP_PAGES + 8, u32::MAX);
+    let image = inspect_fixture(bytes);
+    assert_eq!(image.entry, Some(va(0x10010)));
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("invalid linear executable fixup page offset"))
+    );
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.contains("FixupPage"))
+    );
+}
+
+#[test]
+fn editing_chain_words_invalidates_old_navigation_and_undo_restores_it() {
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(fixture::with_fixups(true))),
+        false,
+    );
+    editor.refresh_analysis();
+    let start = editor.executable().unwrap().generation;
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .dispatch(Command::Goto(offset(fixture::SECOND_PAGE + 0x22)))
+        .unwrap();
+    editor.dispatch(Command::WriteByte(0)).unwrap();
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_ne!(image.generation, start);
+    assert_eq!(image.entry, Some(va(0x10010)));
+    let rejected = linear_row(image, "FixupPage[1].Record[4]");
+    assert_eq!(rejected.status, StructureStatus::Unsupported);
+    assert!(rejected.detail.contains("cycle in linear fixup chain"));
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.ends_with(".Link[0]"))
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    editor.refresh_analysis();
+    assert!(
+        linear_row(
+            editor.executable().unwrap(),
+            "FixupPage[1].Record[4].Link[1]"
+        )
+        .target
+        .is_some()
+    );
+}
+
+#[test]
+fn signed_fixup_source_offsets_follow_contiguous_cross_page_slots() {
+    let mut bytes = fixture::sample(true);
+    // Map the first two logical pages to the two consecutive stored pages.
+    fixture::dword(&mut bytes, fixture::PAGES, 0);
+    fixture::word(&mut bytes, fixture::PAGES + 4, 0x1000);
+    fixture::dword(&mut bytes, fixture::PAGES + 8, 0x100);
+    fixture::word(&mut bytes, fixture::PAGES + 12, 0x60);
+    fixture::word(&mut bytes, fixture::PAGES + 14, 0);
+    fixture::word(&mut bytes, fixture::PAGES + 20, 0);
+    fixture::word(&mut bytes, fixture::PAGES + 22, 3);
+    let records = [
+        0x07, 0, 0xfe, 0x0f, 1, 0x10, 0, 0x07, 0, 0xfe, 0xff, 1, 0x10, 0,
+    ];
+    for (field, value) in [
+        (0x30, 20 + records.len()),
+        (0x68, fixture::FIXUP_PAGES - fixture::HEADER),
+        (0x6c, fixture::FIXUP_RECORDS - fixture::HEADER),
+    ] {
+        fixture::dword(&mut bytes, fixture::HEADER + field, value as u32);
+    }
+    for (index, relative) in [0, 7, 14, 14, 14].into_iter().enumerate() {
+        fixture::dword(&mut bytes, fixture::FIXUP_PAGES + index * 4, relative);
+    }
+    bytes[fixture::FIXUP_RECORDS..fixture::FIXUP_RECORDS + records.len()].copy_from_slice(&records);
+    let image = inspect_fixture(bytes.clone());
+    for page in [1, 2] {
+        let source = linear_row(&image, &format!("FixupPage[{page}].Record[0].Source[0]"));
+        assert_eq!(
+            source.target,
+            Some(FileRange {
+                offset: offset(fixture::SECOND_PAGE - 2),
+                len: 4
+            })
+        );
+    }
+    fixture::word(&mut bytes, fixture::PAGES + 14, 3);
+    let image = inspect_fixture(bytes);
+    for page in [1, 2] {
+        assert!(
+            linear_row(&image, &format!("FixupPage[{page}].Record[0].Source[0]"))
+                .target
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn fixup_records_obey_the_shared_budget_without_discarding_the_image() {
+    let mut bytes = fixture::sample(false);
+    let slot = [0x07, 0, 4, 0, 1, 0x10, 0];
+    let records = slot.repeat(MAX_FORMAT_RECORDS);
+    let data = fixture::FIXUP_RECORDS + records.len();
+    bytes.resize(data + 0x1060, 0x90);
+    for (field, value) in [
+        (0x30, 20 + records.len()),
+        (0x68, fixture::FIXUP_PAGES - fixture::HEADER),
+        (0x6c, fixture::FIXUP_RECORDS - fixture::HEADER),
+        (0x80, data),
+    ] {
+        fixture::dword(&mut bytes, fixture::HEADER + field, value as u32);
+    }
+    for index in 1..=4 {
+        fixture::dword(
+            &mut bytes,
+            fixture::FIXUP_PAGES + index * 4,
+            records.len() as u32,
+        );
+    }
+    bytes[fixture::FIXUP_RECORDS..data].copy_from_slice(&records);
+    let image = inspect_fixture(bytes);
+    assert_eq!(image.entry, Some(va(0x10010)));
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("structure records exceeds limit"))
+    );
+}

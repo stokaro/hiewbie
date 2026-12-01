@@ -1446,8 +1446,11 @@ On the registered Windows build, HIEW identified both generated MZ-chained
 LE and LX files. In Hex, F8 opened the linear executable summary and F6
 opened the object table with two rows. F5 attempted to prepare fixups and
 reported an error on these fixtures. Dismissing it exposed the entry at
-linear address `00010010`. Hiewbie reaches the checked entry via the shared
-map. The original summary and object table still need a paired comparison.
+linear address `00010010`. The follow-up fixtures with encoded fixup
+records produced the same error. After dismissal, the first displayed byte
+at that address was `90` in the LE run and `C3` in the LX run. Hiewbie uses
+the checked page map and exposes the fixup records separately. A linker-built
+baseline and paired summary and object-table comparison remain open.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

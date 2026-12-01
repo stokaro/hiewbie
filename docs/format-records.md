@@ -313,12 +313,22 @@ descriptors remain visible with their source ranges. A forwarder exposes
 the external module ordinal and the ordinal or name offset. Damage in one
 optional table is reported without removing the checked page map.
 
+The fixup page records link each logical page to its fixup stream. A relocation
+row retains the complete record and can follow a local object or entry target.
+External modules and procedures remain unresolved. Source rows retain the
+encoded offset and navigate only when the entire slot has contiguous backing,
+including a signed offset for a slot crossing a page boundary. An internal
+chain also shows the exact stored word for each link and the checked local
+target it describes. Malformed chains, unsupported source types, and exceeded
+budgets leave the underlying bytes and other format metadata available.
+Inspection never applies a fixup or resolves an external through the loader.
+
 Use F8 then T or `--structures` for the records. The preferred linear
 addresses work with dotted Goto. `--headers` shows the exact header fields
 and `--disassemble --entry` follows a checked entry. Raw encoded LX page
 payloads remain available through their page records. LE encoded page
-records retain their source table entries. Logical expansion, loader fixup
-interpretation, and original dialog parity remain open under
+records retain their source table entries. Logical expansion and original
+dialog parity remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [Open Watcom LE page mapping](https://github.com/open-watcom/open-watcom-v2/blob/master/bld/exedump/c/os2exe.c).

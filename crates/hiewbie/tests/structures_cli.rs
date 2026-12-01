@@ -484,12 +484,19 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
     let directory = tempfile::tempdir().unwrap();
     for (lx, family) in [(false, "LE"), (true, "LX")] {
         let path = directory.path().join(format!("{family}.exe"));
-        let mut original = linear::with_tables(lx);
+        let mut original = linear::with_fixups(lx);
         fs::write(&path, &original).unwrap();
         let headers = text(invoke(&path, &["--headers"]));
         assert!(headers.contains(&format!("Format: {family}\n")));
         let records = text(invoke(&path, &["--structures"]));
-        for row in ["Page[1]", "Resource[0]", "Entry[3]", "ImportModule[1] DOS1"] {
+        for row in [
+            "Page[1]",
+            "Resource[0]",
+            "Entry[3]",
+            "ImportModule[1] DOS1",
+            "FixupPage[1].Record[0].Source[0]",
+            "FixupPage[1].Record[4].Link[1]",
+        ] {
             assert!(records.contains(&format!("{family}.{row}")), "{records}");
         }
         let entry = text(invoke(&path, &["--disassemble", "--entry"]));
@@ -499,7 +506,15 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
         document
             .overwrite(FileOffset::new(linear::ENTRY as u64), &[0x90])
             .unwrap();
+        let chain_byte = linear::SECOND_PAGE + 0x22;
+        document
+            .overwrite(FileOffset::new(chain_byte as u64), &[0])
+            .unwrap();
         save_document(&mut document).unwrap();
+        original[chain_byte] = 0;
+        let updated = text(invoke(&path, &["--structures"]));
+        assert!(updated.contains("cycle in linear fixup chain"));
+        assert!(!updated.contains(".Link[1]"));
         original[linear::ENTRY] = 0x90;
         assert_eq!(fs::read(&path).unwrap(), original);
         let reopened = text(invoke(&path, &["--disassemble", "--entry"]));
@@ -508,6 +523,11 @@ fn linear_headers_structures_and_entry_survive_an_exact_native_save() {
             .find(|line| line.contains("0000000000001410"))
             .unwrap();
         assert!(row.contains("nop"), "{reopened}");
-        assert_eq!(text(invoke(&path, &["--headers"])), headers);
+        let updated_headers = text(invoke(&path, &["--headers"]));
+        let fields_end = "Structure records:";
+        assert_eq!(
+            updated_headers.split_once(fields_end).unwrap().0,
+            headers.split_once(fields_end).unwrap().0,
+        );
     }
 }

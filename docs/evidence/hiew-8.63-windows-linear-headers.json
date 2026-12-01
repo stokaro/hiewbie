@@ -2,7 +2,10 @@
   "scenario": "H21, MZ-chained LE and LX summary, object list and entry",
   "fixture": {
     "source": "tests/fixtures/linear_images.rs",
-    "generators": ["with_tables(false)", "with_tables(true)"],
+    "generators": [
+      "with_tables(false)",
+      "with_tables(true)"
+    ],
     "description": "Synthetic LE and LX images with reordered file-backed pages, optional metadata, and a synthetic fixup area."
   },
   "environment": {
@@ -12,12 +15,32 @@
     "rows": 35,
     "input": "Windows console key records"
   },
-  "keys": ["Enter", "F8", "F6", "Esc", "Esc", "F8", "F5", "F10"],
+  "keys": [
+    "Enter",
+    "F8",
+    "F6",
+    "Esc",
+    "Esc",
+    "F8",
+    "F5",
+    "F10"
+  ],
   "observations": {
-    "formats": ["LE", "LX"],
+    "formats": [
+      "LE",
+      "LX"
+    ],
     "summary": "F8 in Hex opened a double-frame, two-column format panel.",
     "objects": "F6 opened a table with two objects showing page index, page count, virtual size, base address and flags.",
     "entry": "F5 attempted fixup preparation and reported an error. F10 dismissed the error and the Hex view showed linear address 00010010."
   },
-  "scope": "Reference observation only. The synthetic fixup area cannot establish behavior for a valid fixup table."
+  "scope": "Reference observation only. The synthetic fixup area cannot establish behavior for a valid fixup table.",
+  "fixup_follow_up": {
+    "generators": [
+      "with_fixups(false)",
+      "with_fixups(true)"
+    ],
+    "observation": "The same command sequence at 100 by 35 displayed the populated fixup page and record table offsets. F5 reported a fixup preparation error in both formats. After dismissal the displayed linear entry was 00010010 in both. The first displayed byte at that address was 90 in LE and C3 in LX.",
+    "scope": "These mixed-record fixtures were generated directly. Successful preparation and original file mapping need a linker-produced baseline."
+  }
 }

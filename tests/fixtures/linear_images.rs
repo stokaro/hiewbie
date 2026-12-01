@@ -144,3 +144,53 @@ fn tables(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes[MODULES..last].copy_from_slice(b"\x04DOS1\x00\x03Fun");
     bytes
 }
+
+#[allow(dead_code)]
+pub const FIXUP_PAGES: usize = OBJECTS + 0xc0;
+#[allow(dead_code)]
+pub const FIXUP_RECORDS: usize = FIXUP_PAGES + 5 * 4;
+#[allow(dead_code)]
+pub const FIXUP_MODULES: usize = 0x340;
+
+#[allow(dead_code)]
+pub fn with_fixups(lx: bool) -> Vec<u8> {
+    fixups(with_tables(lx), SECOND_PAGE)
+}
+
+#[allow(dead_code)]
+pub fn compact_with_fixups(lx: bool) -> Vec<u8> {
+    fixups(compact_with_tables(lx), DATA)
+}
+
+fn fixups(mut bytes: Vec<u8>, backed_page: usize) -> Vec<u8> {
+    let records = [
+        0x07, 0x00, 4, 0, 1, 0x10, 0, // internal object offset
+        0x27, 0x81, 2, 1, 0x42, 8, 0, 12, 0, // import ordinal with two sources
+        0x07, 0x46, 0x18, 0, 1, 0, 1, 0, 4, 0, // import name, wide module and addend
+        0x07, 0x07, 0x1c, 0, 1, 2, 0, // internal entry with addend
+        0x07, 0x08, 0x20, 0, 1, 0x10, 0, // internal chain with two links
+        0x02, 0x00, 0x2c, 0, 1, // selector without a target offset
+        0x08, 0x10, 0x34, 0, 1, 0x14, 0, 0, 0, // logical page 3
+    ];
+    let page3 = (records.len() - 9) as u32;
+    for (index, relative) in [0, page3, page3, records.len() as u32, records.len() as u32]
+        .into_iter()
+        .enumerate()
+    {
+        dword(&mut bytes, FIXUP_PAGES + index * 4, relative);
+    }
+    let imports_len = 10;
+    bytes.copy_within(MODULES..MODULES + imports_len, FIXUP_MODULES);
+    for (field, value) in [
+        (0x30, FIXUP_MODULES + imports_len - FIXUP_PAGES),
+        (0x6c, FIXUP_RECORDS - HEADER),
+        (0x70, FIXUP_MODULES - HEADER),
+        (0x78, FIXUP_MODULES + 5 - HEADER),
+    ] {
+        dword(&mut bytes, HEADER + field, value as u32);
+    }
+    bytes[FIXUP_RECORDS..FIXUP_RECORDS + records.len()].copy_from_slice(&records);
+    dword(&mut bytes, backed_page + 0x20, (0x28 << 20) | 0x30);
+    dword(&mut bytes, backed_page + 0x28, (0xfff << 20) | 0x34);
+    bytes
+}

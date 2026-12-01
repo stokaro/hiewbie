@@ -597,3 +597,39 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
         assert_eq!(bytes(&mut ui), original);
     }
 }
+
+#[test]
+fn linear_fixup_browser_follows_record_source_and_target_independently() {
+    let original = linear::with_fixups(true);
+    let mut ui = ui(&original);
+    for (name, action, target) in [
+        (
+            "LX.FixupPage[1].Record[0]",
+            KeyCode::Char('r'),
+            linear::FIXUP_RECORDS,
+        ),
+        (
+            "LX.FixupPage[1].Record[0].Source[0]",
+            KeyCode::Enter,
+            linear::SECOND_PAGE + 4,
+        ),
+        ("LX.FixupPage[1].Record[0]", KeyCode::Enter, linear::ENTRY),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('t'));
+        let index = ui
+            .editor
+            .executable()
+            .unwrap()
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        for _ in 0..index {
+            key(&mut ui, KeyCode::Down);
+        }
+        key(&mut ui, action);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(target as u64));
+    }
+    assert_eq!(bytes(&mut ui), original);
+}

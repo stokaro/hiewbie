@@ -4,6 +4,14 @@ use std::collections::BTreeMap;
 
 use super::*;
 
+mod fixups;
+
+struct LocalEntry {
+    object: u64,
+    offset: u64,
+    target: Option<FileRange>,
+}
+
 struct Table {
     start: u64,
     end: u64,
@@ -92,6 +100,10 @@ pub(super) fn inspect<S: ByteSource>(
         let result = imports(reader, image, header, loader.end);
         note_problem(reader, image, "import names", result)?;
     }
+    if header.get(0x6c) != 0 {
+        let result = fixups::inspect(reader, image, header, objects, &entries, loader.end);
+        note_problem(reader, image, "fixups", result)?;
+    }
     Ok(())
 }
 
@@ -135,7 +147,7 @@ fn entry_table(
     image: &mut Executable,
     table: &Table,
     objects: &[Object],
-    entries: &mut BTreeMap<u64, FileRange>,
+    entries: &mut BTreeMap<u64, LocalEntry>,
 ) -> Result<(), FormatError> {
     let mut at = table.start;
     let mut ordinal = 1u64;
@@ -192,6 +204,14 @@ fn entry_table(
                     .checked_sub(1)
                     .and_then(|index| objects.get(index as usize))
                     .and_then(|object| checked_target(image, object, offset, 1));
+                entries.insert(
+                    ordinal,
+                    LocalEntry {
+                        object: object_id,
+                        offset,
+                        target,
+                    },
+                );
                 (
                     target,
                     format!("entry type {kind}, object {object_id}:{offset:X}"),
@@ -210,9 +230,6 @@ fn entry_table(
                     detail,
                 },
             )?;
-            if let Some(target) = target {
-                entries.insert(ordinal, target);
-            }
             at += size;
         }
         ordinal = next;
@@ -224,7 +241,7 @@ fn names(
     image: &mut Executable,
     table: &Table,
     label: &str,
-    entries: &BTreeMap<u64, FileRange>,
+    entries: &BTreeMap<u64, LocalEntry>,
 ) -> Result<(), FormatError> {
     let mut at = table.start;
     let format = image.format;
@@ -242,7 +259,7 @@ fn names(
                 name: format!("{format}.{label} {text}"),
                 kind: StructureKind::Name,
                 record: reader.range(at, size)?,
-                target: entries.get(&ordinal).copied(),
+                target: entries.get(&ordinal).and_then(|entry| entry.target),
                 status: StructureStatus::Interpreted,
                 detail: format!("entry ordinal {ordinal}"),
             },
@@ -330,6 +347,15 @@ fn imports(
         )?;
         at += 1 + u64::from(len);
     }
+    let end = if header.get(0x7c) == 0 {
+        end
+    } else {
+        let checksums = header.relative(0x7c);
+        if !(procedures..=end).contains(&checksums) {
+            return Err(reader.invalid("invalid linear executable page checksum offset", checksums));
+        }
+        checksums
+    };
     let table = Table {
         start: procedures,
         end,
