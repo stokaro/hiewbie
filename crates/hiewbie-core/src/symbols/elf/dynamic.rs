@@ -32,22 +32,27 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
-    fn mapped<S: ByteSource>(
-        &self,
-        reader: &Reader<'_, S>,
-        address: u64,
-        length: u64,
-    ) -> Result<u64, FormatError> {
+    fn charge_mappings(&self, spans: usize) -> Result<(), FormatError> {
         self.mapping_checks.set(
-            self.mapping_checks
-                .get()
-                .checked_add(self.image.regions.len())
+            spans
+                .checked_mul(self.image.regions.len())
+                .and_then(|checks| checks.checked_add(self.mapping_checks.get()))
                 .filter(|&count| count <= MAX_MAPPING_CHECKS)
                 .ok_or(FormatError::Limit {
                     resource: "ELF dynamic load mapping comparisons",
                     limit: MAX_MAPPING_CHECKS,
                 })?,
         );
+        Ok(())
+    }
+
+    fn mapped<S: ByteSource>(
+        &self,
+        reader: &Reader<'_, S>,
+        address: u64,
+        length: u64,
+    ) -> Result<u64, FormatError> {
+        self.charge_mappings(1)?;
         let at = reader.va(self.image, VirtualAddress::new(address), length)?;
         let first = self.compressed.partition_point(|&(_, end)| end <= at);
         if self
@@ -182,6 +187,16 @@ pub(super) fn branch_pointer<S: ByteSource>(
     slot: VirtualAddress,
     width: usize,
 ) -> Result<Option<crate::formats::RelocatedValue>, FormatError> {
+    let loader = relocation_loader(reader, image, table, compressed)?;
+    relocations::branch_pointer(&loader, reader, slot, width)
+}
+
+fn relocation_loader<'a, S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &'a Executable,
+    table: &'a DynamicTable,
+    compressed: &'a [(u64, u64)],
+) -> Result<Loader<'a>, FormatError> {
     // Older Android packed forms can contain loader writes outside the
     // standard DT_REL, DT_RELA, DT_JMPREL, and DT_RELR tables.
     if table.tags.iter().any(|tag| {
@@ -189,16 +204,12 @@ pub(super) fn branch_pointer<S: ByteSource>(
     }) {
         return Err(FormatError::Unsupported("Android ELF packed relocation format"));
     }
-    let loader = relocation_loader(reader, image, table, compressed)?;
-    relocations::branch_pointer(&loader, reader, slot, width)
-}
-
-fn relocation_loader<'a, S: ByteSource>(
-    reader: &Reader<'_, S>,
-    image: &'a Executable,
-    table: &'a DynamicTable,
-    compressed: &'a [(u64, u64)],
-) -> Result<Loader<'a>, FormatError> {
+    const ELFOSABI_ARM_FDPIC: u8 = 65;
+    if image.machine == Machine::Arm && reader.read::<1>(7)?[0] == ELFOSABI_ARM_FDPIC {
+        return Err(FormatError::Unsupported(
+            "ARM FDPIC pointer relocation requires runtime segment state",
+        ));
+    }
     let mut loader = Loader {
         image,
         table,

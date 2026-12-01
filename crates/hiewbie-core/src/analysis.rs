@@ -257,7 +257,14 @@ impl Analysis {
             return Ok(());
         }
         if let Some(image) = &mut self.executable {
+            // The ELF loader check includes section candidates. When loader
+            // metadata cannot be read, those candidates lack conflict evidence.
+            let checked_elf = image.elf_dynamic.is_some();
             match symbols::inspect_loader_relocations(document, image) {
+                Ok((pointers, incomplete)) if checked_elf => {
+                    image.pointer_relocations = pointers;
+                    image.pointer_relocations_incomplete |= incomplete;
+                }
                 Ok((mut pointers, incomplete)) => {
                     let sort_required = !pointers.is_empty();
                     image.pointer_relocations.append(&mut pointers);
@@ -266,7 +273,12 @@ impl Analysis {
                     image.pointer_relocations_incomplete |= incomplete || overlaps;
                 }
                 Err(formats::FormatError::Document(error)) => return Err(error),
-                Err(_) => image.pointer_relocations_incomplete = true,
+                Err(_) => {
+                    if checked_elf {
+                        image.pointer_relocations.clear();
+                    }
+                    image.pointer_relocations_incomplete = true;
+                }
             }
         }
         self.loader_relocations_loaded = true;

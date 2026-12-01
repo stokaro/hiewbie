@@ -127,6 +127,137 @@ fn conflicting_elf_loader_records_make_the_reference_search_incomplete() {
 }
 
 #[test]
+fn elf_reference_search_keeps_only_slots_clear_of_other_loader_writes() {
+    use crate::{Command, Editor, Error, FileOffset, SearchProgress, ViewMode};
+
+    for (bits, endian, machine, relative, conflict, delta, truncate_load) in [
+        (32, Endian::Little, 40, 23, 8, 3, false),   // R_ARM_ABS8.
+        (32, Endian::Big, 40, 23, 5, -1, false),     // R_ARM_ABS16.
+        (64, Endian::Little, 62, 8, 10, 7, true),    // R_X86_64_32 crosses backing.
+        (64, Endian::Big, 183, 1027, 259, 1, false), // R_AARCH64_ABS16.
+        (64, Endian::Little, 62, 8, 0xffff, 0, false), // Unknown write width.
+    ] {
+        let mut file = fixture(bits, endian, false, false);
+        file.strip_sections();
+        file.half(18, machine);
+        let width = file.word_size();
+        let stride = width * if bits == 32 { 2 } else { 3 };
+        let good = SLOT;
+        let bad = SLOT + 0x20;
+        let target = address(TEXT);
+        file.dynamic_tag(
+            17,
+            if bits == 32 { DT_RELSZ } else { DT_RELASZ },
+            (2 * stride) as u64,
+        );
+        for (index, slot) in [good, bad].into_iter().enumerate() {
+            let record = REL + index * stride;
+            file.relocate(record, 0, relative, address(slot));
+            file.word(slot, target);
+            if bits == 64 {
+                file.word(record + 2 * width, target);
+            }
+        }
+        file.relocate(
+            JMPREL,
+            1,
+            conflict,
+            address(bad.checked_add_signed(delta).unwrap()),
+        );
+        if truncate_load {
+            file.program(1, 1, STRINGS, bad + width - STRINGS);
+        }
+        let valid_bytes = file.bytes[good..good + width].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(TEXT as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            reference_search(&mut editor).unwrap(),
+            SearchProgress::Found(FileOffset::new(good as u64)),
+        );
+        let hit = editor.reference_relocation().unwrap();
+        assert_eq!(hit.record.offset, FileOffset::new(REL as u64));
+        assert_eq!(hit.destination.get(), target);
+        assert_eq!(hit.bytes(), valid_bytes);
+        editor.dispatch(Command::NextReference).unwrap();
+        assert!(
+            matches!(
+                reference_search(&mut editor),
+                Err(Error::ReferenceScanIncomplete)
+            ),
+            "machine={machine} type={conflict}"
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(good as u64));
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn elf_reference_search_checks_section_candidates_against_packed_loader_writes() {
+    use crate::{Command, Editor, Error, FileOffset, SearchProgress, ViewMode};
+
+    for (packed_word, expected_conflict) in [
+        (address(SLOT + 0x20), false),
+        (address(SLOT + 2), true),
+        (1, true), // A RELR bitmap without its initial address.
+    ] {
+        let mut file = fixture(64, Endian::Little, false, false);
+        file.half(60, 6);
+        file.section_u32(5, 4, 4, 4); // SHT_RELA.
+        file.section_u32(5, 24, 40, 4); // Linked DYNSYM.
+        file.section_word(5, 16, 24, REL as u64);
+        file.section_word(5, 20, 32, 24);
+        file.section_word(5, 36, 56, 24);
+        file.relocate(REL, 0, 8, address(SLOT)); // R_X86_64_RELATIVE.
+        file.word(REL + 16, address(TEXT));
+        file.relocate(JMPREL, 0, 0, address(SLOT)); // NONE occupies no bytes.
+        file.program(2, 2, DYNAMIC, 23 * 16);
+        let packed = REL + 0x40;
+        file.dynamic_tag(19, DT_RELR, address(packed));
+        file.dynamic_tag(20, DT_RELRSZ, 8);
+        file.dynamic_tag(21, DT_RELRENT, 8);
+        file.dynamic_tag(22, 0, 0);
+        file.word(packed, packed_word);
+
+        let mut document = Document::new(MemorySource::new(file.bytes));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        assert_eq!(image.pointer_relocations.len(), 1);
+        assert_eq!(image.pointer_relocations[0].record.offset.get(), REL as u64);
+        let mut editor = Editor::new(document, false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(TEXT as u64)))
+            .unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        if expected_conflict {
+            assert!(matches!(
+                reference_search(&mut editor),
+                Err(Error::ReferenceScanIncomplete)
+            ));
+            assert!(editor.reference_relocation().is_none());
+            assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64));
+        } else {
+            assert_eq!(
+                reference_search(&mut editor).unwrap(),
+                SearchProgress::Found(FileOffset::new(SLOT as u64)),
+            );
+            assert_eq!(
+                editor.reference_relocation().unwrap().record.offset.get(),
+                REL as u64
+            );
+            editor.dispatch(Command::NextReference).unwrap();
+            assert_eq!(
+                reference_search(&mut editor).unwrap(),
+                SearchProgress::NotFound
+            );
+        }
+    }
+}
+
+#[test]
 fn x86_indirect_elf_branch_uses_preferred_addend_and_revalidates_edited_records() {
     use crate::{Command, Editor, FileOffset, ViewMode};
 

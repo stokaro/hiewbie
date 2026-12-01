@@ -1637,7 +1637,11 @@ fields and linked ELF RELATIVE and RELR sections. ELF RELA uses its explicit
 addend, while REL and RELR read the affected bytes in the file's data order.
 The destination is a unique file-backed preferred address. On-demand ELF
 loader coverage includes DT_REL, DT_RELA, and DT_RELR in PT_DYNAMIC, including
-sectionless files. Mach-O covers classic pointer rebases and supported untagged,
+sectionless files. A write that intersects any byte of an ELF pointer slot
+suppresses the conflicting result. Unaffected slots retain their exact bytes
+and record offsets. Unknown write extents limit the usable range, and unreadable
+loader tables can leave the entire ELF relocation inventory unavailable.
+Mach-O covers classic pointer rebases and supported untagged,
 unauthenticated chained rebases. The record offset is the emitting opcode for
 classic rebases and the encoded word for chained rebases. Unresolved binds,
 runtime resolvers, and general pointer tables are outside the search's scope.

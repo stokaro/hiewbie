@@ -401,8 +401,11 @@ inspection. The first active scan step prepares Mach-O dyld and ELF
 PT_DYNAMIC pointer sources within the loader metadata budgets. This work
 excludes export tries and symbol inventories and is reused for the current
 image revision. Selecting another Mach-O slice clears the loaded-relocation
-state so the next scan reads the new member's dyld metadata. ELF binding and
-resolver slots suppress overlapping preferred-address candidates. The scan
+state so the next scan reads the new member's dyld metadata. The ELF loader
+check reconciles section and dynamic pointer candidates, including the write
+ranges of scalar relocations, bindings, and resolvers. It checks virtual ranges
+even when the competing write extends past the file-backed area. An unknown
+write width prevents claiming candidates that end after its start. The scan
 keeps a separate continuation for instruction starts. A full-width field or explicit ELF
 addend identifies the preferred VA without applying the relocation. A hit
 retains the source bytes and the record's physical extent. Ambiguous or

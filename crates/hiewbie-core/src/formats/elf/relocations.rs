@@ -1063,7 +1063,10 @@ fn signed(value: u64, bits: u8) -> i64 {
 
 pub(crate) fn relocation_width(machine: u16, bits: u8, kind: u32) -> Option<u64> {
     match (machine, bits, kind) {
-        (3, 32, 42) | (62, 32 | 64, 37) => Some(u64::from(bits / 8)), // IRELATIVE
+        // IRELATIVE writes one address produced by a runtime resolver.
+        (3, 32, 42) | (62, 32 | 64, 37) | (40, 32, 160) | (183, 64, 1032) => {
+            Some(u64::from(bits / 8))
+        }
         _ => relocation_type(machine, bits, kind).map(|encoding| encoding.width),
     }
 }
