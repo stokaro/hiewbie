@@ -1407,12 +1407,26 @@ controls are additive hiewbie behavior, without an original HIEW table-layout
 or contextual-key parity claim. No navigation command applies a relocation,
 reconstructs a header or repairs a file.
 
-In a Mach-O with dyld fixups or indirect pointer sections, a numbered
-Decode indirect operand opens its pointer slot in Hex when the entire slot
-maps to contiguous file bytes. The usual return command restores the Decode
-viewport. The import dialog can follow the same slot, and R follows its source
-metadata. F6 searches for x86 operands referencing the slot under the existing
-reference-scan profile.
+In x86 Mach-O with dyld fixups or indirect pointer sections, following a
+numbered branch loads the selected member's relocation records on demand.
+A matching classic pointer rebase or a supported unauthenticated chained
+rebase can take Decode to its checked code destination. An import binding,
+a conflicting indirect symbol, incomplete metadata, or a destination
+outside the mapped file leaves the cursor and return history intact.
+
+Use `navigate.open-branch-slot` to open a complete, file-backed slot in
+Hex. The Imports dialog also opens an import slot, and R follows its source
+record. Return restores the Decode viewport. F6 can find the operand that
+names the slot or the rebase that names the code destination. Overlapping
+import and rebase records do not produce a guessed destination.
+
+An x86-64 indirect jump assembled with Apple clang and linked with
+`-fixup_chains` and `-no_fixup_chains` exercised follow, slot inspection,
+and return in the native CLI and Chromium. Native PTY tests exercised
+the numbered branch and return keys for both files. CLI reference lists retained
+the preferred destination, the encoded pointer bytes, and the distinct
+classic rebase record or in-slot chained record.
+[Apple chained fixup layouts](https://raw.githubusercontent.com/apple-oss-distributions/dyld/main/include/mach-o/fixup-chains.h)
 
 In PE32 and PE32+, following an indirect branch checks the ordinary, bound,
 and delay IAT slots on demand. A pointer overlapping an import slot needs

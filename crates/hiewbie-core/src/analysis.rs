@@ -589,6 +589,10 @@ impl Analysis {
         width: usize,
         mode: DecodeMode,
     ) -> Result<(BranchTarget, FileOffset), Error> {
+        if mode.is_x86() && self.has_macho_loader_pointers() {
+            self.branch_pointer_span(slot, width, mode, document.len())?;
+            self.load_reference_relocations(document)?;
+        }
         if self.pe_import_spans.is_none()
             && mode.is_x86()
             && let Some(image) = &self.executable
@@ -614,11 +618,6 @@ impl Analysis {
         mode: DecodeMode,
         resolve_loader: bool,
     ) -> Result<(BranchTarget, FileOffset), Error> {
-        if self.has_macho_loader_pointers() {
-            return Err(analysis_error(
-                "Mach-O loader pointer has no static code destination",
-            ));
-        }
         if !matches!(width, 2 | 4 | 8) {
             return Err(analysis_error("unsupported indirect pointer width"));
         }
@@ -651,6 +650,15 @@ impl Analysis {
             }
         }
         let value = if let Some(image) = &self.executable
+            && image.mach_o_dyld.pointer_fixups
+        {
+            if !self.loader_relocations_loaded {
+                return Err(analysis_error(
+                    "Mach-O pointer relocation is checked on follow",
+                ));
+            }
+            macho_branch_pointer(image, start, width)?
+        } else if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()
         {
             if !resolve_loader {
@@ -680,6 +688,11 @@ impl Analysis {
                 let mut bytes = [0; 8];
                 if document.read_at(start, &mut bytes[..width])? != width {
                     return Err(analysis_error("indirect pointer is truncated"));
+                }
+                if self.executable.as_ref().is_some_and(|image| {
+                    image.mach_o_dyld.pointer_fixups && image.endian == Endian::Big
+                }) {
+                    bytes[..width].reverse();
                 }
                 VirtualAddress::new(u64::from_le_bytes(bytes))
             }
@@ -1230,6 +1243,27 @@ fn check_target_offset(offset: FileOffset, len: u64) -> Result<FileOffset, Error
         });
     }
     Ok(offset)
+}
+
+fn macho_branch_pointer(
+    image: &Executable,
+    slot: FileOffset,
+    width: usize,
+) -> Result<RelocatedValue, Error> {
+    if image.pointer_relocations_incomplete {
+        return Err(analysis_error(
+            "Mach-O pointer relocation metadata is incomplete or conflicting",
+        ));
+    }
+    let relocations = &image.pointer_relocations;
+    let index = relocations.partition_point(|entry| entry.source.offset < slot);
+    let relocation = relocations
+        .get(index)
+        .filter(|entry| entry.source.offset == slot && entry.source.len == width as u64)
+        .ok_or_else(|| {
+            analysis_error("Mach-O pointer lacks a checked rebase or requires runtime loader state")
+        })?;
+    Ok(relocation.value)
 }
 
 fn elf_uses_fixed_addresses(image: &Executable) -> bool {

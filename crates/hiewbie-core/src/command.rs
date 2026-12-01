@@ -2288,12 +2288,6 @@ impl<S: ByteSource> Editor<S> {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
             }
-            if mode.is_x86() && self.analysis.has_macho_loader_pointers() {
-                let offset =
-                    self.analysis
-                        .branch_pointer_span(slot, width, mode, self.document.len())?;
-                return Ok(self.open_code_operand(offset, top));
-            }
             let (target, offset) =
                 self.analysis
                     .follow_indirect_destination(&mut self.document, slot, width, mode)?;

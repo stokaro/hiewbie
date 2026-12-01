@@ -1256,6 +1256,173 @@ fn malformed_loader_families_leave_independent_rows_and_raw_spans() {
     assert!(table.entries.iter().any(|entry| entry.name == "_def"));
 }
 
+fn branch_to_macho_slot(bytes: &mut [u8], slot: usize, wide: bool) -> FileOffset {
+    use dyld_fixture as f;
+    let origin = f::CODE + 0x20;
+    bytes[origin..origin + 2].copy_from_slice(&[0xff, 0x25]);
+    let operand = if wide {
+        slot - (origin + 6)
+    } else {
+        0x1000 + slot
+    };
+    f::put32(bytes, origin + 2, operand as u32);
+    FileOffset::new(origin as u64)
+}
+
+#[test]
+fn macho_branch_follow_uses_a_checked_rebase_with_separate_slot_navigation() {
+    use dyld_fixture as f;
+    for (mut bytes, slot, mode) in [
+        (f::classic(), f::SLOT + 24, DecodeMode::X86_64),
+        (f::modern(2), f::SLOT + 8, DecodeMode::X86_64),
+        (f::modern(6), f::SLOT + 8, DecodeMode::X86_64),
+        (f::modern(3), f::SLOT + 4, DecodeMode::X86_32),
+    ] {
+        let origin = branch_to_macho_slot(&mut bytes, slot, mode == DecodeMode::X86_64);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Code))
+            .unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let row = editor.code_rows(1).unwrap().remove(0);
+        let label = row.branch_number.unwrap();
+        assert_eq!(row.indirect_target, None);
+        let viewport = crate::BookmarkViewport {
+            top: origin,
+            column: 7,
+        };
+        editor.set_navigation_viewport(viewport);
+        editor.dispatch(Command::FollowBranch(label)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(f::CODE as u64));
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+        assert_eq!(editor.decode_context().mode, Some(mode));
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            crate::Effect::RestoreNavigation(viewport)
+        );
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+        let row = editor.code_rows(1).unwrap().remove(0);
+        assert_eq!(
+            row.indirect_target,
+            Some(VirtualAddress::new(
+                if mode == DecodeMode::X86_64 {
+                    f::BASE
+                } else {
+                    0x1000
+                } + f::CODE as u64
+            ))
+        );
+        editor.dispatch(Command::OpenBranchSlot(label)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
+        assert_eq!(editor.mode(), crate::ViewMode::Hex);
+        assert_eq!(
+            editor.dispatch(Command::ReturnNavigation).unwrap(),
+            crate::Effect::RestoreNavigation(viewport)
+        );
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+        assert!(editor.symbols().is_none());
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn macho_branch_follow_reloads_an_edited_chained_slot_and_rejects_runtime_values() {
+    use dyld_fixture as f;
+    let slot = f::SLOT + 8;
+    let mut bytes = f::modern(6);
+    let origin = branch_to_macho_slot(&mut bytes, slot, true);
+    let (slot, original, changed) = (
+        FileOffset::new(slot as u64),
+        FileOffset::new(f::CODE as u64),
+        FileOffset::new(f::CODE as u64 + 0x40),
+    );
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Code))
+        .unwrap();
+    editor.dispatch(Command::Goto(origin)).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), original);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+
+    editor
+        .document_mut()
+        .overwrite(slot, &changed.get().to_le_bytes())
+        .unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), changed);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+
+    // A bind, an out-of-image address, and a tagged rebase all remain
+    // inspectable slots without a checked code destination.
+    for value in [1_u64 << 63, 0x1000, (1 << 36) | changed.get()] {
+        editor
+            .document_mut()
+            .overwrite(slot, &value.to_le_bytes())
+            .unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error.to_string().contains("runtime loader state"),
+            "{error}"
+        );
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.mode(), crate::ViewMode::Code);
+        assert_eq!(editor.navigation_order(), history);
+        assert!(editor.document_mut().undo().unwrap());
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), changed);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+    }
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+}
+
+#[test]
+fn indirect_symbol_claim_prevents_macho_rebase_navigation_and_reference_hits() {
+    use dyld_fixture as f;
+    let mut bytes = f::classic();
+    // The rebase now names __la_ptr[0]. Remove the classic bind streams
+    // so the conflict is only visible through the indirect symbol table.
+    let info = 32 + 152 + 48;
+    assert_eq!(&bytes[info..info + 4], &LC_DYLD_INFO_ONLY.to_le_bytes());
+    for length in [20, 28, 36] {
+        f::put32(&mut bytes, info + length, 0);
+    }
+    bytes[f::REBASE + 2] = 0x80;
+    for indirect_index in [0, 0x99] {
+        let mut bytes = bytes.clone();
+        f::put32(&mut bytes, f::INDIRECT, indirect_index);
+        let origin = branch_to_macho_slot(&mut bytes, f::SLOT, true);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Code))
+            .unwrap();
+        editor.dispatch(Command::Goto(origin)).unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error.to_string().contains("incomplete or conflicting"),
+            "{error}"
+        );
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor().get(), f::SLOT as u64);
+
+        let target = FileOffset::new(f::CODE as u64);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert!(matches!(
+            relocation_search(&mut editor),
+            Err(crate::Error::ReferenceScanIncomplete)
+        ));
+        assert_eq!(editor.cursor(), target);
+        assert!(editor.reference_relocation().is_none());
+    }
+}
+
 #[test]
 fn code_does_not_dereference_a_lazy_slot_into_a_stub_helper() {
     use dyld_fixture as f;
@@ -1270,9 +1437,18 @@ fn code_does_not_dereference_a_lazy_slot_into_a_stub_helper() {
     assert!(row.operand.is_some());
     assert_eq!(row.indirect_target, None);
     assert!(editor.symbols().is_none());
-    editor
-        .dispatch(Command::FollowBranch(row.branch_number.unwrap()))
-        .unwrap();
+    let label = row.branch_number.unwrap();
+    let origin = editor.cursor();
+    let history = editor.navigation_order();
+    let error = editor.dispatch(Command::FollowBranch(label)).unwrap_err();
+    assert!(
+        error.to_string().contains("runtime loader state"),
+        "{error}"
+    );
+    assert_eq!(editor.cursor(), origin);
+    assert_eq!(editor.mode(), crate::ViewMode::Code);
+    assert_eq!(editor.navigation_order(), history);
+    editor.dispatch(Command::OpenBranchSlot(label)).unwrap();
     assert_eq!(editor.mode(), crate::ViewMode::Hex);
     assert_eq!(editor.cursor().get(), f::SLOT as u64);
     editor.dispatch(Command::ReturnNavigation).unwrap();
