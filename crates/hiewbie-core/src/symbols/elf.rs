@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     ArmMapping, ArmMappingKind, BinaryFormat, Endian, Executable, FormatError,
     MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
-    VirtualAddress, u16_at, u32_at, u64_at,
+    VirtualAddress, merged_spans, u16_at, u32_at, u64_at,
 };
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
@@ -404,19 +404,6 @@ fn compressed_spans<S: ByteSource>(
         }
     }
     Ok(merged_spans(compressed))
-}
-
-fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
-    spans.sort_unstable();
-    let mut merged: Vec<(u64, u64)> = Vec::new();
-    for (start, end) in spans {
-        if let Some(last) = merged.last_mut().filter(|last| start <= last.1) {
-            last.1 = last.1.max(end);
-        } else if start < end {
-            merged.push((start, end));
-        }
-    }
-    merged
 }
 
 fn read_sections<S: ByteSource>(

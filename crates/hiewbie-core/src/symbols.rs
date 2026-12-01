@@ -242,6 +242,26 @@ pub(crate) fn inspect_elf_branch_pointer<S: ByteSource>(
     elf::branch_pointer(&mut relocation_reader(document, image)?, image, slot, width)
 }
 
+pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<Vec<(u64, u64)>, FormatError> {
+    pe::branch_import_spans(&mut relocation_reader(document, image)?, image)
+}
+
+fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    spans.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::new();
+    for (start, end) in spans {
+        if let Some(last) = merged.last_mut().filter(|last| start <= last.1) {
+            last.1 = last.1.max(end);
+        } else if start < end {
+            merged.push((start, end));
+        }
+    }
+    merged
+}
+
 fn relocation_reader<'a, S: ByteSource>(
     document: &'a mut Document<S>,
     image: &Executable,

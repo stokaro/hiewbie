@@ -1414,8 +1414,16 @@ viewport. The import dialog can follow the same slot, and R follows its source
 metadata. F6 searches for x86 operands referencing the slot under the existing
 reference-scan profile.
 
-With an explicit flat raw virtual base in x86-32 or x86-64 Decode, statically addressed
-near indirect operands can open the pointer slot in Hex or follow the value
+In PE32 and PE32+, following an indirect branch checks the ordinary, bound,
+and delay IAT slots on demand. A pointer overlapping an import slot needs
+runtime loader state, even when the file contains a VA within the current
+image. Use `navigate.open-branch-slot` to open the bytes in Hex. Imports
+also link to the slot and the original lookup record. A checked pointer
+outside the IAT can still follow its stored destination.
+[Microsoft PE import tables](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-address-table)
+
+With an explicit flat raw virtual base in x86-32 or x86-64 Decode, statically
+addressed near indirect operands can open the slot in Hex or follow the value
 stored in the slot to Code. Both actions check the file mapping, and return
 restores the original Decode viewport. An x86-32 pointer cannot wrap across
 the 32-bit address limit. FS/GS-relative and register-indirect destinations

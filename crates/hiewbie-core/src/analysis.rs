@@ -147,6 +147,7 @@ pub(crate) struct Analysis {
     pub symbol_problem: Option<String>,
     symbols_loaded: bool,
     loader_relocations_loaded: bool,
+    pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     generation: Option<u64>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -191,6 +192,7 @@ impl Analysis {
         self.generation = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -209,6 +211,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.executable = None;
         self.loader_relocations_loaded = false;
+        self.pe_import_spans = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -579,7 +582,31 @@ impl Analysis {
         Ok(target)
     }
 
-    pub fn indirect_destination<S: ByteSource>(
+    pub(crate) fn follow_indirect_destination<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        slot: VirtualAddress,
+        width: usize,
+        mode: DecodeMode,
+    ) -> Result<(BranchTarget, FileOffset), Error> {
+        if self.pe_import_spans.is_none()
+            && mode.is_x86()
+            && let Some(image) = &self.executable
+            && image.pe_imports.present()
+        {
+            self.branch_pointer_span(slot, width, mode, document.len())?;
+            self.pe_import_spans = Some(match symbols::inspect_pe_import_spans(document, image) {
+                Ok(spans) => Ok(spans),
+                Err(formats::FormatError::Document(error)) => return Err(error),
+                Err(error) => Err(format!(
+                    "cannot resolve PE pointer with incomplete import metadata: {error}"
+                )),
+            });
+        }
+        self.indirect_destination(document, slot, width, mode, true)
+    }
+
+    fn indirect_destination<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         slot: VirtualAddress,
@@ -602,6 +629,26 @@ impl Analysis {
                 return Err(analysis_error("an ARM literal pointer requires one word"));
             }
             return self.arm_literal_destination(document, slot, start);
+        }
+        if let Some(image) = &self.executable
+            && image.pe_imports.present()
+        {
+            let spans = self
+                .pe_import_spans
+                .as_ref()
+                .ok_or_else(|| analysis_error("PE import slots are checked on follow"))?
+                .as_ref()
+                .map_err(analysis_error)?;
+            let at = start.get() - image.slice.offset.get();
+            let index = spans.partition_point(|&(_, end)| end <= at);
+            if spans
+                .get(index)
+                .is_some_and(|&(first, _)| first < at + width as u64)
+            {
+                return Err(analysis_error(
+                    "PE import slot destination requires runtime loader state",
+                ));
+            }
         }
         let value = if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()

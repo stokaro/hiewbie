@@ -415,8 +415,12 @@ pointer span and destination against the current image and logical bytes.
 Raw x86-32 and x86-64 near indirect operands use those checks with an explicit
 flat virtual base, including the x86-32 address-space limit. FS/GS-relative and
 other register-dependent memory operands require runtime state. Both actions for
-a Mach-O loader slot require its complete file-backed span. An x86 ELF indirect
-branch with PT_DYNAMIC inspects bounded loader relocations on follow, including
+a Mach-O loader slot require its complete file-backed span. PE uses the same
+descriptor and thunk geometry as the Imports view to check ordinary, bound,
+and delay IAT extents on the first indirect follow. The parser scans only
+slot geometry for this action and reuses the bounded interval inventory
+for the current image interpretation. An x86 ELF indirect branch with PT_DYNAMIC
+inspects bounded loader relocations on follow, including
 writes that overlap only part of the slot. Only a proven full-width relative
 relocation supplies a preferred destination. Code rendering and Hex inspection
 of the slot leave that metadata work to the follow action. Frontends preserve the

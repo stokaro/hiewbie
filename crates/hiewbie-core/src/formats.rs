@@ -11,6 +11,7 @@ use crate::{ByteSource, Document, Error, FileOffset};
 pub use dos::{DosAddress, DosHeader};
 pub use ne::{NeAddress, NeHeader};
 pub use netware::NetWareHeader;
+pub(crate) use pe::Directory as PeDirectory;
 
 mod base_relocation;
 pub mod compressed;
@@ -370,6 +371,7 @@ pub struct Executable {
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
+    pub(crate) pe_imports: pe::ImportDirectories,
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
@@ -439,6 +441,7 @@ impl Executable {
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
+            pe_imports: pe::ImportDirectories::default(),
             arm_be8: false,
             elf_dynamic: None,
             mach_o_dyld: macho::dyld::Metadata::default(),

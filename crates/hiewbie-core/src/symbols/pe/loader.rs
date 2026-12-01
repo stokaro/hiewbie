@@ -1,8 +1,9 @@
 //! Delayed and bound imports are independent PE directories.
 
 use super::{
-    Directory, ImportSource, LE, MAX_SYMBOLS, RVA_END, Reader, Symbol, SymbolKind, SymbolTable,
-    SymbolTarget, Thunks, directory_offset, map, name, parse_thunks, thunk, u16_at, u32_at,
+    Directory, ImportOutput, ImportSource, LE, MAX_SYMBOLS, RVA_END, Reader, Symbol, SymbolKind,
+    SymbolTable, SymbolTarget, Thunks, directory_offset, map, name, parse_thunks, thunk, u16_at,
+    u32_at,
 };
 use crate::ByteSource;
 use crate::formats::{BinaryFormat, Executable, FormatError};
@@ -42,7 +43,7 @@ impl AddressDomain {
 pub(super) fn delay<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
-    output: &mut SymbolTable,
+    output: &mut ImportOutput<'_>,
     directory: Directory,
     width: u64,
 ) -> Result<(), FormatError> {
@@ -96,7 +97,10 @@ pub(super) fn delay<S: ByteSource>(
                 );
             }
         }
-        let library = name(reader, image, library, RVA_END)?;
+        let library = match output {
+            ImportOutput::Symbols(_) => name(reader, image, library, RVA_END)?,
+            ImportOutput::Slots { .. } => String::new(),
+        };
         let entries = parse_thunks(
             reader,
             image,
@@ -122,17 +126,19 @@ pub(super) fn delay<S: ByteSource>(
             entries,
             start..start + directory.size,
         )?;
-        let timestamp = u32_at(&words, 28, LE);
-        dependency(
-            reader,
-            output,
-            at,
-            32,
-            library,
-            format!(
-                "delay-load DLL descriptor; INT RVA 0x{lookup:X}; IAT RVA 0x{iat:X}; optional bound/unload IAT RVAs 0x{bound:X}/0x{unload:X}; timestamp 0x{timestamp:08X}"
-            ),
-        )?;
+        if let ImportOutput::Symbols(table) = output {
+            let timestamp = u32_at(&words, 28, LE);
+            dependency(
+                reader,
+                table,
+                at,
+                32,
+                library,
+                format!(
+                    "delay-load DLL descriptor; INT RVA 0x{lookup:X}; IAT RVA 0x{iat:X}; optional bound/unload IAT RVAs 0x{bound:X}/0x{unload:X}; timestamp 0x{timestamp:08X}"
+                ),
+            )?;
+        }
     }
     Err(FormatError::Limit {
         resource: "PE delay descriptors",

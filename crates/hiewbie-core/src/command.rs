@@ -2296,7 +2296,7 @@ impl<S: ByteSource> Editor<S> {
             }
             let (target, offset) =
                 self.analysis
-                    .indirect_destination(&mut self.document, slot, width, mode, true)?;
+                    .follow_indirect_destination(&mut self.document, slot, width, mode)?;
             (offset, Some(target.mode))
         } else if let Some(operand) = row.operand {
             let offset = self

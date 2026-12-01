@@ -681,6 +681,48 @@ try {
         console.log(`PASS: Chromium opened an explicit-base raw ${modeName} slot, followed the target, and returned.`);
     }
 
+    const peImportFixture = join(directory, "pe-import-pointer.exe");
+    const peImportBytes = Buffer.alloc(0x400);
+    peImportBytes.write("MZ", 0);
+    peImportBytes.write("PE\0\0", 0x80);
+    // PE32 with one section and a declared, file-backed import address table.
+    const optional = 0x98;
+    const iatDirectory = optional + 96 + 12 * 8;
+    const section = optional + 224;
+    for (const [offset, value] of [[0x84, 0x14c], [0x86, 1], [0x94, 224], [optional, 0x10b]]) {
+        peImportBytes.writeUInt16LE(value, offset);
+    }
+    for (const [offset, value] of [
+        [0x3c, 0x80], [optional + 16, 0x1000], [optional + 28, 0x400000],
+        [optional + 32, 0x1000], [optional + 36, 0x200], [optional + 56, 0x2000],
+        [optional + 60, 0x200], [optional + 92, 16], [iatDirectory, 0x1040],
+        [iatDirectory + 4, 8], [section + 8, 0x200], [section + 12, 0x1000],
+        [section + 16, 0x200], [section + 20, 0x200], [section + 36, 0x60000020],
+        [0x202, 0x401040], [0x240, 0x401020],
+    ]) {
+        peImportBytes.writeUInt32LE(value, offset);
+    }
+    peImportBytes.write(".text", section);
+    peImportBytes[0x200] = 0xff; // call dword ptr [0x401040]
+    peImportBytes[0x201] = 0x15;
+    peImportBytes[0x220] = 0xc3;
+    await writeFile(peImportFixture, peImportBytes);
+    await selectFile("#file", peImportFixture);
+    await poll("the PE import fixture", async () => (await text("#filename")) === "pe-import-pointer.exe");
+    await mode("Decode");
+    await runNamed("navigate.goto", '{"offset":512}');
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.follow-branch", '{"index":1}');
+    await waitStatus("PE import slot destination requires runtime loader state");
+    await waitPosition("0000000000000200");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000240");
+    await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
+    await key("Backspace");
+    await waitPosition("0000000000000200");
+    assert.deepEqual(await readFile(peImportFixture), peImportBytes);
+    console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
+
     const overlapFixture = join(directory, "overlap.bin");
     const overlapBytes = Buffer.alloc(0x1704, 0x90);
     Buffer.from("E900E900", "hex").copy(overlapBytes, 0x1700);
