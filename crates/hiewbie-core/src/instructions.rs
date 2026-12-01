@@ -192,10 +192,9 @@ impl DecodedInstruction {
 
 /// Decode at most one instruction. Empty input returns `None`.
 ///
-/// Big-endian instruction interpretations are explicitly unsupported in this
-/// first adapter: ARM BE8/BE32 and container-data endianness are distinct issues.
-/// x86 always uses little-endian instructions. Input beyond the architecture's
-/// maximum instruction length is not passed to a backend.
+/// The byte order describes instruction storage. A32 and Thumb support both
+/// orders. x86 and AArch64 instruction bytes are little-endian. Input beyond
+/// the architecture's maximum instruction length is not passed to a backend.
 pub fn decode_one(
     bytes: &[u8],
     address: VirtualAddress,
@@ -224,16 +223,13 @@ pub(crate) fn decode_in_profile(
     }
     let mode = profile.mode;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
-    Some(if endian != Endian::Little {
-        fallback(bytes, address, mode, DecodeStatus::Unsupported)
-    } else {
-        match mode {
-            DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64 => {
-                x86::decode(bytes, address, profile)
-            }
-            DecodeMode::Arm | DecodeMode::Thumb => arm::decode_arm(bytes, address, mode),
-            DecodeMode::Aarch64 => arm::decode_aarch64(bytes, address),
+    Some(match (mode, endian) {
+        (DecodeMode::Arm | DecodeMode::Thumb, _) => arm::decode_arm(bytes, address, mode, endian),
+        (DecodeMode::X86_16 | DecodeMode::X86_32 | DecodeMode::X86_64, Endian::Little) => {
+            x86::decode(bytes, address, profile)
         }
+        (DecodeMode::Aarch64, Endian::Little) => arm::decode_aarch64(bytes, address),
+        (_, Endian::Big) => fallback(bytes, address, mode, DecodeStatus::Unsupported),
     })
 }
 

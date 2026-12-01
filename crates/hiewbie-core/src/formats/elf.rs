@@ -12,6 +12,8 @@ pub(crate) mod sections;
 pub(crate) use dynamic::DynamicMetadata;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
+const EF_ARM_BE8: u32 = 0x0080_0000;
+
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,
@@ -35,6 +37,25 @@ pub(super) fn parse<S: ByteSource>(
     result.entry = (layout.entry != 0).then_some(VirtualAddress::new(layout.entry));
     let is_64 = layout.bitness == 64;
     let word_width = u64::from(layout.bitness / 8);
+    if machine == Machine::Arm {
+        reader.field(
+            &mut result,
+            "ELF.Flags",
+            u64::from(layout.flags),
+            if is_64 { 48 } else { 36 },
+            4,
+        )?;
+        if layout.flags & EF_ARM_BE8 != 0 {
+            if !is_64 && matches!(layout.file_type, 2 | 3) {
+                result.arm_be8 = true;
+            } else {
+                reader.note(
+                    &mut result,
+                    "ARM BE8 requires a linked ELF32 image. Using the stored ELF byte order.",
+                )?;
+            }
+        }
+    }
     for (name, value, offset, width) in [
         ("Class", if is_64 { 2 } else { 1 }, 4, 1),
         (

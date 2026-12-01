@@ -1408,10 +1408,11 @@ unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
 interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
-can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code. The current
-decoder adapters return `Unsupported` for an explicit big-endian instruction
-override. Automatic AArch64 uses little-endian instruction bytes with either
-executable data order. [AArch64 Decode coverage](aarch64-decode-coverage.md)
+can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+An explicit big-endian override is supported for ARM and Thumb. For x86 and
+AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
+little-endian instruction bytes with either executable data order.
+[AArch64 Decode coverage](aarch64-decode-coverage.md)
 
 The Decode viewport shows addresses, contiguous opcode bytes, mnemonic and
 operands on rows between the title and function keys. The x86 view groups runs
@@ -1462,8 +1463,11 @@ the context cannot be recovered, the first decoded row is marked `IT?`.
 The headless report spells out `Thumb IT context unknown`.
 Start at the IT instruction and decode forward to see its conditions. Byte
 edits, profile changes, and resynchronization invalidate remembered context.
-Explicit big-endian ARM and Thumb decoding displays the unsupported diagnostic
-and preserves the raw bytes.
+For ARM and Thumb, inferred order uses the selected image's data byte order.
+Linked ARM ELF32 images marked `EF_ARM_BE8` use little-endian instructions even
+when ELF headers and data are big-endian. Set `--endian big` or select B to
+interpret raw input as BE32. Thumb32 keeps its two halfwords in instruction
+order. The byte column shows the original file order.
 
 ### Configure Decode keys
 

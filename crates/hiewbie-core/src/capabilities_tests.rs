@@ -24,16 +24,27 @@ fn compiled_catalog_has_unique_valid_descriptions_in_stable_order() {
 
 #[test]
 fn decoder_descriptions_match_actual_compiled_backends_and_orders() {
-    for (id, mode, bytes) in [
-        ("decode.x86-16", DecodeMode::X86_16, &[0x90][..]),
-        ("decode.x86-32", DecodeMode::X86_32, &[0x90]),
-        ("decode.x86-64", DecodeMode::X86_64, &[0x90]),
-        ("decode.arm", DecodeMode::Arm, &[0, 0, 0xA0, 0xE1]),
-        ("decode.thumb", DecodeMode::Thumb, &[0, 0xBF]),
+    for (id, mode, bytes, be32) in [
+        ("decode.x86-16", DecodeMode::X86_16, &[0x90][..], None),
+        ("decode.x86-32", DecodeMode::X86_32, &[0x90], None),
+        ("decode.x86-64", DecodeMode::X86_64, &[0x90], None),
+        (
+            "decode.arm",
+            DecodeMode::Arm,
+            &[0, 0, 0xA0, 0xE1],
+            Some(&[0xE1, 0xA0, 0, 0][..]),
+        ),
+        (
+            "decode.thumb",
+            DecodeMode::Thumb,
+            &[0, 0xBF],
+            Some(&[0xBF, 0]),
+        ),
         (
             "decode.aarch64",
             DecodeMode::Aarch64,
             &[0x1F, 0x20, 3, 0xD5],
+            None,
         ),
     ] {
         let report = current();
@@ -46,12 +57,20 @@ fn decoder_descriptions_match_actual_compiled_backends_and_orders() {
             mode.backend()
         );
         assert_eq!(entry.modes, [mode.to_string()]);
-        assert_eq!(entry.byte_orders, ["little"]);
-        let instruction = decode_one(bytes, VirtualAddress::new(0), mode, Endian::Little).unwrap();
-        assert_eq!(instruction.status, DecodeStatus::Decoded, "{id}");
-        let unsupported = decode_one(bytes, VirtualAddress::new(0), mode, Endian::Big).unwrap();
-        assert_eq!(unsupported.status, DecodeStatus::Unsupported, "{id}");
-        assert!(!unsupported.bytes().is_empty());
+        let little = decode_one(bytes, VirtualAddress::new(0), mode, Endian::Little).unwrap();
+        assert_eq!(little.status, DecodeStatus::Decoded, "{id}");
+        if let Some(be32) = be32 {
+            assert_eq!(entry.byte_orders, ["little", "big"]);
+            let big = decode_one(be32, VirtualAddress::new(0), mode, Endian::Big).unwrap();
+            assert_eq!(big.status, DecodeStatus::Decoded, "{id}");
+            assert_eq!(big.text, little.text);
+            assert_eq!(big.bytes(), be32);
+        } else {
+            assert_eq!(entry.byte_orders, ["little"]);
+            let unsupported = decode_one(bytes, VirtualAddress::new(0), mode, Endian::Big).unwrap();
+            assert_eq!(unsupported.status, DecodeStatus::Unsupported, "{id}");
+            assert!(!unsupported.bytes().is_empty());
+        }
         assert!(!entry.limitations.is_empty());
     }
 }

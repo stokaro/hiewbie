@@ -7,7 +7,7 @@ use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, TextBuffer,
     fallback, fallback_with_reason, instruction,
 };
-use crate::formats::VirtualAddress;
+use crate::formats::{Endian, VirtualAddress};
 
 mod a64_extensions;
 mod armv6_media;
@@ -50,16 +50,18 @@ pub(super) fn decode_arm(
     bytes: &[u8],
     address: VirtualAddress,
     mode: DecodeMode,
+    endian: Endian,
 ) -> DecodedInstruction {
-    decode_arm_inner(bytes, address, mode, None)
+    decode_arm_inner(bytes, address, mode, endian, None)
 }
 
 pub(crate) fn decode_thumb_with_it(
     bytes: &[u8],
     address: VirtualAddress,
+    endian: Endian,
     state: &mut Option<ThumbItState>,
 ) -> DecodedInstruction {
-    let decoded = decode_arm_inner(bytes, address, DecodeMode::Thumb, Some(state));
+    let decoded = decode_arm_inner(bytes, address, DecodeMode::Thumb, endian, Some(state));
     if decoded.status != DecodeStatus::Decoded {
         *state = None;
     }
@@ -70,10 +72,26 @@ fn decode_arm_inner(
     bytes: &[u8],
     address: VirtualAddress,
     mode: DecodeMode,
+    endian: Endian,
     thumb_it: Option<&mut Option<ThumbItState>>,
 ) -> DecodedInstruction {
+    let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
+    let mut little = [0; 4];
+    let input = match endian {
+        Endian::Little => bytes,
+        Endian::Big => {
+            let normalized = &mut little[..bytes.len()];
+            normalized.copy_from_slice(bytes);
+            // A32 uses a word. Thumb stores its halfwords in instruction
+            // order even when each one has a big-endian byte order.
+            for unit in normalized.chunks_exact_mut(mode.alignment()) {
+                unit.reverse();
+            }
+            normalized
+        }
+    };
     if mode == DecodeMode::Arm
-        && let Ok(word) = <[u8; 4]>::try_from(bytes)
+        && let Ok(word) = <[u8; 4]>::try_from(input)
         && let Some(media) = armv6_media::decode(u32::from_le_bytes(word))
     {
         let (text, status) = match media {
@@ -82,7 +100,7 @@ fn decode_arm_inner(
         };
         return instruction(bytes, address, text, status, None);
     }
-    let mut reader = U8Reader::new(bytes);
+    let mut reader = U8Reader::new(input);
     // Permissive decoding constructs an out-of-range paired register for some
     // nonconforming encodings (e.g. d2 ff 20 41). Strict validation must precede
     // that construction. This is a supported backend setting, not panic recovery.
@@ -105,12 +123,12 @@ fn decode_arm_inner(
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
     let branch = if mode == DecodeMode::Arm {
-        arm_branch(&decoded, bytes, address)
+        arm_branch(&decoded, input, address)
     } else {
-        thumb_branch(&decoded, bytes, address)
+        thumb_branch(&decoded, input, address)
     };
     if let Some(state) = thumb_it
-        && let Err(reason) = apply_thumb_it(state, &mut decoded, bytes[0], length, branch.is_some())
+        && let Err(reason) = apply_thumb_it(state, &mut decoded, input[0], length, branch.is_some())
     {
         return instruction(
             &bytes[..length],

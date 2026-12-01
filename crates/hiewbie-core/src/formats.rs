@@ -351,6 +351,8 @@ pub struct Executable {
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
+    /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
+    pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     compressed_sections: Vec<compressed::CompressedSection>,
@@ -416,6 +418,7 @@ impl Executable {
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
+            arm_be8: false,
             elf_dynamic: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
             compressed_sections: Vec::new(),

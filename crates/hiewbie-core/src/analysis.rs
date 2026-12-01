@@ -231,13 +231,17 @@ impl Analysis {
             .or(self.symbol_mode)
             .or(inferred)
             .or_else(|| self.automatic_raw().then_some(DecodeMode::X86_32));
-        let endian = self.interpretation.endian.unwrap_or_else(|| {
-            if mode == Some(DecodeMode::Aarch64) {
+        let endian = self.interpretation.endian.unwrap_or_else(|| match mode {
+            Some(DecodeMode::Aarch64) => {
                 // A64 fetches are always little-endian, including in BE ELF.
                 Endian::Little
-            } else {
-                parsed.map_or(Endian::Little, |image| image.endian)
             }
+            Some(DecodeMode::Arm | DecodeMode::Thumb)
+                if parsed.is_some_and(|image| image.arm_be8) =>
+            {
+                Endian::Little
+            }
+            _ => parsed.map_or(Endian::Little, |image| image.endian),
         });
         DecodeContext {
             mode,
@@ -537,9 +541,9 @@ impl Analysis {
         } else {
             Executable::file_to_va
         };
-        let thumb = mode == DecodeMode::Thumb && context.endian == Endian::Little;
+        let thumb = mode == DecodeMode::Thumb;
         let mut thumb_state = if thumb {
-            self.thumb_it_at(document, start, map_address)?
+            self.thumb_it_at(document, start, map_address, context.endian)?
         } else {
             None
         };
@@ -609,7 +613,7 @@ impl Analysis {
             }
             let state_at_row = thumb_state;
             let mut instruction = if thumb_boundary {
-                decode_thumb_with_it(&buffer[..count], address, &mut thumb_state)
+                decode_thumb_with_it(&buffer[..count], address, context.endian, &mut thumb_state)
             } else if let Some(instruction) =
                 decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
             {

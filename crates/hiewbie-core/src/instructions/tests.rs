@@ -915,8 +915,6 @@ fn unsupported_instruction_endianness_is_visible() {
         DecodeMode::X86_16,
         DecodeMode::X86_32,
         DecodeMode::X86_64,
-        DecodeMode::Arm,
-        DecodeMode::Thumb,
         DecodeMode::Aarch64,
     ] {
         let decoded = decode_one(&[0, 0, 0, 0], VirtualAddress::new(0), mode, Endian::Big).unwrap();
@@ -924,6 +922,39 @@ fn unsupported_instruction_endianness_is_visible() {
         assert_eq!(decoded.length, mode.alignment());
         assert!(decoded.direct_branch.is_none());
         assert!(decoded.text.contains("unsupported"));
+    }
+}
+
+#[test]
+fn arm_and_thumb_big_endian_decode_preserve_stored_bytes_and_pc_semantics() {
+    for (mode, bytes, pc, target) in [
+        (DecodeMode::Arm, &[0xea, 0, 0, 0][..], 0xffff_fffc, 4),
+        (DecodeMode::Thumb, &[0xe0, 0][..], 0xffff_fffe, 2),
+    ] {
+        let row = decode_one(bytes, VirtualAddress::new(pc), mode, Endian::Big).unwrap();
+        assert_eq!(row.status, DecodeStatus::Decoded);
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.direct_branch.unwrap().address.get(), target);
+    }
+
+    // LLD armelfb stores Thumb-32 halfwords in instruction order.
+    let wide = [0xf0, 0x4f, 0x01, 0x80];
+    let row = decode_one(
+        &wide,
+        VirtualAddress::new(0),
+        DecodeMode::Thumb,
+        Endian::Big,
+    )
+    .unwrap();
+    assert_eq!(row.text, "mov.w r1, 0x80");
+    assert_eq!(row.bytes(), &wide);
+    for (mode, stored, consumed) in [
+        (DecodeMode::Arm, &[0x11, 0x22, 0x33][..], 3),
+        (DecodeMode::Thumb, &wide[..3], 2),
+    ] {
+        let row = decode_one(stored, VirtualAddress::new(0), mode, Endian::Big).unwrap();
+        assert_eq!(row.status, DecodeStatus::Truncated);
+        assert_eq!(row.bytes(), &stored[..consumed]);
     }
 }
 

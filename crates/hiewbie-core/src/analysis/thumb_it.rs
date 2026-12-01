@@ -1,4 +1,4 @@
-use crate::formats::{AddressError, EntryMode, Executable, Machine, VirtualAddress};
+use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, VirtualAddress};
 use crate::instructions::{DecodeStatus, ThumbItState, decode_thumb_with_it};
 use crate::{ByteSource, Document, Error, FileOffset};
 
@@ -14,6 +14,7 @@ impl Analysis {
         document: &mut Document<S>,
         offset: FileOffset,
         map: fn(&Executable, FileOffset) -> Result<VirtualAddress, AddressError>,
+        endian: Endian,
     ) -> Result<Option<ThumbItState>, Error> {
         let (address, mapped) = self.address_at_with(offset, map)?;
         if !mapped || address.get() & 1 != 0 {
@@ -59,6 +60,7 @@ impl Analysis {
             let instruction = decode_thumb_with_it(
                 &prefix[at..len],
                 VirtualAddress::new(base + at as u64),
+                endian,
                 &mut next_state,
             );
             let Some(next) = next_state else {

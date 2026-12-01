@@ -424,10 +424,10 @@ const BUILT_INS: &[Capability<'static>] = &[
         status: Status::Limited,
         backend: Some(ARM),
         modes: &["arm"],
-        byte_orders: &["little"],
+        byte_orders: &["little", "big"],
         limitations: &[
             "The decoder does not enforce a strict ARMv6-only instruction set.",
-            "Big-endian instructions are unsupported.",
+            "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",
@@ -512,11 +512,11 @@ const BUILT_INS: &[Capability<'static>] = &[
         status: Status::Limited,
         backend: Some(ARM),
         modes: &["thumb"],
-        byte_orders: &["little"],
+        byte_orders: &["little", "big"],
         limitations: &[
             "IT state is tracked in decoded rows. A jump with no known nearby boundary reports unknown context.",
             "The decoder does not enforce a strict ARM revision.",
-            "Big-endian instructions are unsupported.",
+            "Automatic linked ARM ELF BE8 decoding uses little-endian instructions.",
         ],
         evidence: &[
             "crates/hiewbie-core/src/instructions/tests.rs",

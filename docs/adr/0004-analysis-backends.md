@@ -93,12 +93,15 @@ the available input. Status distinguishes `Decoded`, `Unknown`, `Truncated`, and
 `Unsupported`. `Unknown` means unknown or rejected by the selected backend; it
 does not prove that the bytes are invalid for every CPU revision.
 
-The adapter currently accepts little-endian instruction interpretation only.
-An explicit big-endian interpretation produces `Unsupported` rows with the raw
-bytes preserved. Successful parsing of big-endian ELF or Mach-O metadata does not
-establish support for every machine's instruction order. A64 automatically
-selects little-endian instruction bytes independently of the executable's
-data byte order. Covering ARM BE8/BE32 remains separate work.
+ARM and Thumb accept little-endian and BE32 instruction storage. The adapter
+normalizes BE32 by swapping each A32 word or each Thumb halfword for the backend.
+Decode rows and fallback diagnostics retain the stored bytes. Automatic ARM
+ELF32 selection uses little-endian instruction storage when a linked image has
+`EF_ARM_BE8`. Its headers and data still use the ELF byte order. An explicit
+instruction order overrides metadata. A64 automatically selects little-endian
+instructions with either container data order. An explicit big-endian override
+for x86 or A64 produces `Unsupported` rows with the stored bytes.
+[Arm ELF ABI](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst)
 [AArch64 Decode coverage](../aarch64-decode-coverage.md)
 
 Decoding may start at an unaligned byte address for deliberate resynchronization

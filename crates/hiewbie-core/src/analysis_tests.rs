@@ -1042,10 +1042,124 @@ fn thumb_it_keeps_a_known_boundary_between_pages_and_discards_it_on_resync_or_ed
         .dispatch(Command::SetEndian(Some(Endian::Big)))
         .unwrap();
     let rows = editor.code_viewport(start, 1).unwrap();
-    assert_eq!(rows[0].instruction.status, DecodeStatus::Unsupported);
+    assert_ne!(rows[0].instruction.text, "addne r0, r0, 0x1");
     assert_eq!(rows[0].instruction.bytes(), &[0x40, 0x1c]);
     editor.dispatch(Command::SetEndian(None)).unwrap();
     assert!(editor.code_viewport(start, 1).unwrap()[0].thumb_it_unknown);
+}
+
+// .text from LLVM MC 23.1.6 (armebv7-none-eabi) and LLD armelfb at VA 0x10000,
+// linked with and without --be8. The images below retain only the load segment.
+const ARM_BE32: &[u8] = &[
+    0xe6, 0xbf, 0x0f, 0x31, 0xfa, 0x00, 0x00, 0x01, 0xea, 0xff, 0xff, 0xff, 0xe3, 0x20, 0xf0, 0x00,
+    0xbf, 0x19, 0x1c, 0x40, 0xf0, 0x4f, 0x01, 0x80, 0x08, 0x5b, 0xe7, 0xff, 0xbf, 0x00,
+];
+const ARM_BE8: &[u8] = &[
+    0x31, 0x0f, 0xbf, 0xe6, 0x01, 0x00, 0x00, 0xfa, 0xff, 0xff, 0xff, 0xea, 0x00, 0xf0, 0x20, 0xe3,
+    0x19, 0xbf, 0x40, 0x1c, 0x4f, 0xf0, 0x80, 0x01, 0x5b, 0x08, 0xff, 0xe7, 0x00, 0xbf,
+];
+
+fn arm_msb_elf(code: &[u8], flags: u32, entry: u32, file_type: u16) -> Vec<u8> {
+    let mut bytes = vec![0; 0x100 + code.len()];
+    bytes[..7].copy_from_slice(b"\x7fELF\x01\x02\x01");
+    for (at, value) in [(16, file_type), (18, 40), (40, 52), (42, 32), (44, 1)] {
+        bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
+    }
+    for (at, value) in [
+        (20, 1),
+        (24, entry),
+        (28, 52),
+        (36, flags),
+        (52, 1),
+        (56, 0x100),
+        (60, 0x10000),
+        (64, 0x10000),
+        (68, code.len() as u32),
+        (72, code.len() as u32),
+        (76, 5),
+        (80, 0x100),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    bytes[0x100..].copy_from_slice(code);
+    bytes
+}
+
+#[test]
+fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
+    for (code, flags, order) in [
+        (ARM_BE32, 0x0500_0200, Endian::Big),
+        (ARM_BE8, 0x0580_0200, Endian::Little),
+    ] {
+        let mut editor = editor(arm_msb_elf(code, flags, 0x10000, 2));
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x100));
+        let image = editor.executable().unwrap();
+        assert_eq!(image.endian, Endian::Big);
+        let field = image
+            .fields
+            .iter()
+            .find(|field| field.name == "ELF.Flags")
+            .unwrap();
+        assert_eq!(field.value, u64::from(flags));
+        assert_eq!(field.range.offset, FileOffset::new(36));
+        assert_eq!(editor.decode_context().endian, order);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.text, "rev r0, r1");
+        assert_eq!(rows[0].instruction.bytes(), &code[..4]);
+        assert_eq!(rows[1].instruction.text, "blx 0x10010");
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x110));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+        assert_eq!(editor.decode_context().endian, order);
+        let rows = editor.code_rows(6).unwrap();
+        assert_eq!(rows[1].instruction.text, "addne r0, r0, 0x1");
+        assert_eq!(rows[2].instruction.text, "movne.w r1, 0x80");
+        assert_eq!(rows[2].instruction.bytes(), &code[0x14..0x18]);
+        assert_eq!(rows[4].instruction.text, "beq 0x1001c");
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x100));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        assert_eq!(editor.decode_context().endian, order);
+        editor
+            .dispatch(Command::SetEndian(Some(Endian::Big)))
+            .unwrap();
+        assert_eq!(editor.decode_context().endian, Endian::Big);
+        editor.dispatch(Command::SetEndian(None)).unwrap();
+        assert_eq!(editor.decode_context().endian, order);
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0].instruction.text,
+            "rev r0, r1"
+        );
+        assert!(!editor.document().is_dirty());
+
+        let mut thumb_entry = self::editor(arm_msb_elf(code, flags, 0x10011, 3));
+        let rows = thumb_entry
+            .code_viewport(FileOffset::new(0x118), 2)
+            .unwrap();
+        assert_eq!(thumb_entry.decode_context().endian, order);
+        assert_eq!(rows[0].instruction.text, "lsreq r3, r3, 0x1");
+        assert_eq!(rows[1].instruction.text, "beq 0x1001c");
+        assert!(!rows[0].thumb_it_unknown);
+    }
+}
+
+#[test]
+fn arm_be8_flag_on_a_relocatable_elf_keeps_section_storage_order() {
+    let mut editor = editor(arm_msb_elf(ARM_BE32, 0x0580_0200, 0x10000, 1));
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let rows = editor.code_rows(1).unwrap();
+    assert_eq!(rows[0].instruction.text, "rev r0, r1");
+    assert_eq!(editor.decode_context().endian, Endian::Big);
+    assert!(
+        editor
+            .executable()
+            .unwrap()
+            .notes
+            .iter()
+            .any(|note| note.contains("ARM BE8 requires"))
+    );
 }
 
 #[test]
