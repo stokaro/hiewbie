@@ -1419,6 +1419,15 @@ changes and slice selection clear it; failure leaves the context unchanged.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 
+A32 and Thumb-2 `LDR PC` literal rows support both
+`navigate.open-branch-slot` to inspect the word in Hex and
+`navigate.follow-branch` to follow its checked ARM or Thumb destination.
+Decode labels use the latter action. A resolved branch restores its source
+viewport and interpretation on return. `--disassemble` displays the pointer
+slot and destination separately. Dynamic or relocatable objects may expose a
+checked slot with an unresolved destination. Register-dependent ARM and
+AArch64 branches report that the runtime register state is required.
+
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
@@ -1553,7 +1562,8 @@ operands in raw files. In mapped images it also matches RIP/EIP-relative and
 fixed-address memory operands and full-width address-like immediates. For
 A32, Thumb, and AArch64, it matches direct branches and selected PC-relative
 operands. These include A32 and Thumb ADR and word LDR literals with register
-destinations other than PC, and AArch64 ADR, ADRP, LDR, LDRSW, and PRFM literals.
+destinations including the slot of a literal load into PC, and AArch64 ADR,
+ADRP, LDR, LDRSW, and PRFM literals.
 ADRP matches the page address it encodes. The instruction-aligned Thumb scan
 carries known IT state between chunks. Automatic ARM ELF interpretation uses
 the mapping symbols to select A32 and Thumb ranges and skip marked data.

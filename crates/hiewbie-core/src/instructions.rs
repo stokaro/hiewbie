@@ -214,7 +214,7 @@ pub struct DecodedInstruction {
     /// Direct near branches only. Indirect/far destinations remain unresolved.
     pub direct_branch: Option<BranchTarget>,
     pub x86_far_branch: Option<X86FarBranch>,
-    pub(crate) x86_indirect_branch: bool,
+    pub(crate) indirect_branch: bool,
     pub(crate) x86_cs_far_slot: Option<X86CsFarSlot>,
     pub address_operand: Option<AddressOperand>,
     /// Width in file bytes of the encoded x86 memory displacement, if any.
@@ -293,7 +293,7 @@ fn instruction(
         status,
         direct_branch,
         x86_far_branch: None,
-        x86_indirect_branch: false,
+        indirect_branch: false,
         x86_cs_far_slot: None,
         address_operand: None,
         x86_displacement_bytes: 0,

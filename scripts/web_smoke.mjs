@@ -448,6 +448,31 @@ try {
     await key("Escape");
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
+    const armFixture = join(directory, "arm-literal.bin");
+    const armBytes = Buffer.alloc(0x28);
+    // LLVM MC ldr pc,[pc,#8], with a Thumb address in the literal slot.
+    armBytes.writeUInt32LE(0xe59ff008, 0);
+    armBytes.writeUInt32LE(0x21, 0x10);
+    armBytes.writeUInt16LE(0xbf00, 0x20);
+    await writeFile(armFixture, armBytes);
+    await selectFile("#file", armFixture);
+    await poll("the ARM fixture", async () => (await text("#filename")) === "arm-literal.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"arm"}');
+    await mode("Decode");
+    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await waitPosition("0000000000000010");
+    await poll("the literal pointer slot in Hex", async () => (await text("#position")).includes(" Hex "));
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await key("1");
+    await waitPosition("0000000000000020");
+    await poll("the Thumb destination", async () => (await text("#viewport")).includes("nop"));
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await poll("the restored ARM source", async () => (await text("#viewport")).includes("ldr"));
+    assert.deepEqual(await readFile(armFixture), armBytes);
+    console.log("PASS: Chromium opened an ARM literal slot and followed and returned from its Thumb target.");
+
     const referenceFixture = join(directory, "references.bin");
     const referenceTarget = 0x300;
     const referenceBytes = Buffer.alloc(referenceTarget + 1, 0x90);

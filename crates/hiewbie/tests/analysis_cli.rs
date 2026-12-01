@@ -227,6 +227,28 @@ fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order
 }
 
 #[test]
+fn cli_disassembly_distinguishes_arm_literal_pc_slot_and_thumb_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("interworking.bin");
+    let mut bytes = vec![0; 0x28];
+    put32(&mut bytes, 0, 0xe59f_f008); // ldr pc, [pc, #8]
+    put32(&mut bytes, 0x10, 0x1021);
+    put16(&mut bytes, 0x20, 0xbf00);
+    fs::write(&path, &bytes).unwrap();
+    let report = text(&invoke(
+        &path,
+        &["--disassemble", "--arch=arm", "--base=0x1000"],
+    ));
+    let entry = report
+        .lines()
+        .find(|line| line.contains("08F09FE5"))
+        .unwrap();
+    assert!(entry.contains("[slot VA 0000000000001010+4]"), "{entry}");
+    assert!(entry.contains("-> VA 0000000000001020 (thumb)"), "{entry}");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("thumb.bin");

@@ -107,7 +107,7 @@ pub(super) fn decode(
         result.address_operand = address_operand(&decoded);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
         let near_indirect = decoded.is_call_near_indirect() || decoded.is_jmp_near_indirect();
-        result.x86_indirect_branch = far_indirect || near_indirect;
+        result.indirect_branch = far_indirect || near_indirect;
         if far_indirect
             && mode == DecodeMode::X86_16
             && decoded.segment_prefix() == Register::CS

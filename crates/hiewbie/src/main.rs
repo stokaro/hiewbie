@@ -1190,10 +1190,14 @@ fn write_disassembly<S: ByteSource>(
         if row.thumb_it_unknown {
             write!(output, " ; Thumb IT context unknown")?;
         }
-        if mapped_domain == "DOS"
+        if (mapped_domain == "DOS" || matches!(row.mode, Some(DecodeMode::Arm | DecodeMode::Thumb)))
             && let Some(AddressOperand::Indirect { slot, width }) = row.operand
         {
-            write!(output, "  [slot DOS {:016X}+{width:X}]", slot.get())?;
+            write!(
+                output,
+                "  [slot {mapped_domain} {:016X}+{width:X}]",
+                slot.get()
+            )?;
         }
         if let Some(target) = row.branch_target() {
             write!(

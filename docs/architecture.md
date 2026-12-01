@@ -359,6 +359,14 @@ ARM thread-state metadata retains the original PC and a separate CPSR-derived
 execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
+For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
+slot as an indirect operand. Analysis checks the whole word and reads it in
+image data order or the raw profile's byte order. It resolves the state bit
+and checks the complete minimum destination instruction span and any
+automatic ARM mapping-symbol boundary. This works for explicitly interpreted
+raw files and static ARM ELF32 executables. A loader-dependent value remains
+unresolved while the checked slot stays available for inspection.
+[Arm interworking instructions](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/branch-and-call-sequences-explained)
 
 The instruction reference scan runs on demand against the same logical bytes, selected
 image, and decoder profile. It checks one contiguous address span per step and

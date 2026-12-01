@@ -1101,6 +1101,218 @@ fn arm_msb_elf(code: &[u8], flags: u32, entry: u32, file_type: u16) -> Vec<u8> {
 }
 
 #[test]
+fn arm_be8_literal_pc_follow_uses_data_order_and_restores_context() {
+    // LLVM MC 23.1.6, armv7-none-eabi: ldr pc, [pc, #8], then a
+    // big-endian Thumb pointer. The Thumb NOP uses BE8 code order.
+    let mut code = [0; 0x30];
+    code[..4].copy_from_slice(&[0x08, 0xf0, 0x9f, 0xe5]);
+    code[0x10..0x14].copy_from_slice(&0x1001f_u32.to_be_bytes());
+    code[0x1e..0x20].copy_from_slice(&[0x00, 0xbf]);
+    let mut editor = editor(arm_msb_elf(&code, 0x0580_0200, 0x10000, 2));
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let start = FileOffset::new(0x100);
+    let slot = FileOffset::new(0x110);
+    let target = FileOffset::new(0x11e);
+    let origin = crate::BookmarkViewport {
+        top: FileOffset::new(0xfc),
+        column: 0,
+    };
+    editor.set_navigation_viewport(origin);
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(
+        row.operand,
+        Some(AddressOperand::Indirect {
+            slot: VirtualAddress::new(0x10010),
+            width: 4
+        })
+    );
+    assert_eq!(
+        row.branch_target().unwrap().address,
+        VirtualAddress::new(0x1001e)
+    );
+    assert_eq!(row.branch_target().unwrap().mode, DecodeMode::Thumb);
+    assert_eq!(
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+        Effect::PositionViewport(slot)
+    );
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.cursor(), slot);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.cursor(), start);
+
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::PositionViewport(target)
+    );
+    assert_eq!(editor.cursor(), target);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+    assert_eq!(editor.decode_context().endian, Endian::Little);
+    let row = &editor.code_rows(1).unwrap()[0];
+    assert_eq!(row.instruction.text, "nop");
+    assert!(!row.thumb_it_unknown);
+    assert_eq!(
+        editor.dispatch(Command::ReturnBranch).unwrap(),
+        Effect::RestoreNavigation(origin)
+    );
+    assert_eq!(editor.cursor(), start);
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn thumb_literal_pc_aligns_pc_and_revalidates_edited_target() {
+    for (source, instruction) in [
+        (2, [0xdf, 0xf8, 0x08, 0xf0]),    // ldr.w pc, [pc, #8]
+        (0x12, [0x5f, 0xf8, 0x08, 0xf0]), // ldr.w pc, [pc, #-8]
+    ] {
+        let mut bytes = vec![0; 0x30];
+        bytes[source..source + 4].copy_from_slice(&instruction);
+        put32(&mut bytes, 0x0c, 0x1020);
+        put32(&mut bytes, 0x20, 0xe320_f000);
+        let mut editor = raw(bytes, DecodeMode::Thumb);
+        editor
+            .dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let start = FileOffset::new(source as u64);
+        editor.dispatch(Command::Goto(start)).unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(
+            row.operand,
+            Some(AddressOperand::Indirect {
+                slot: VirtualAddress::new(0x100c),
+                width: 4
+            })
+        );
+        assert_eq!(row.branch_target().unwrap().mode, DecodeMode::Arm);
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x20));
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), start);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x0c), &0x1022_u32.to_le_bytes())
+            .unwrap();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error.to_string().contains("misaligned ARM target"),
+            "{error}"
+        );
+        assert_eq!(editor.cursor(), start);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        editor.dispatch(Command::Undo).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x20));
+    }
+}
+
+#[test]
+fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
+    let mut code = [0; 0x30];
+    code[..4].copy_from_slice(&0xe59f_f008_u32.to_le_bytes()); // ldr pc, [pc, #8]
+    code[0x10..0x14].copy_from_slice(&0x10020_u32.to_be_bytes());
+    let image = arm_msb_elf(&code, 0x0580_0200, 0x10000, 2);
+    let mut zero_fill = image.clone();
+    zero_fill[68..72].copy_from_slice(&0x20_u32.to_be_bytes());
+    let mut overlap = image.clone();
+    overlap[44..46].copy_from_slice(&2_u16.to_be_bytes());
+    for (offset, value) in [
+        (84, 1_u32),
+        (88, 0x128),
+        (92, 0x10020),
+        (96, 0x10020),
+        (100, 8),
+        (104, 8),
+        (108, 5),
+        (112, 1),
+    ] {
+        overlap[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    let mut dynamic = image;
+    dynamic[44..46].copy_from_slice(&2_u16.to_be_bytes());
+    for (offset, value) in [
+        (84, 2_u32),
+        (88, 0x128),
+        (92, 0x10028),
+        (96, 0x10028),
+        (100, 8),
+        (104, 8),
+        (108, 4),
+        (112, 4),
+    ] {
+        dynamic[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    for (image, reason) in [
+        (zero_fill, "zero-fill"),
+        (overlap, "overlapping mappings"),
+        (dynamic, "requires a resolved loader value"),
+    ] {
+        let start = FileOffset::new(0x100);
+        let mut editor = editor(image);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.branch_number, Some(1));
+        assert!(row.branch_target().is_none());
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+        assert_eq!(editor.cursor(), start);
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x110));
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn arm_and_aarch64_register_branches_report_unavailable_runtime_state() {
+    for (mode, bytes) in [
+        (DecodeMode::Arm, [0x10, 0xff, 0x2f, 0xe1]),     // bx r0
+        (DecodeMode::Arm, [0x00, 0xf0, 0x90, 0xe5]),     // ldr pc, [r0]
+        (DecodeMode::Aarch64, [0x00, 0x01, 0x1f, 0xd6]), // br x8
+        (DecodeMode::Aarch64, [0x10, 0x09, 0x1f, 0xd7]), // braa x8, x16
+    ] {
+        let mut editor = raw(bytes.to_vec(), mode);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let row = &editor.code_rows(1).unwrap()[0];
+        assert_eq!(row.instruction.status, DecodeStatus::Decoded);
+        assert!(row.branch_number.is_none());
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(
+            error.to_string().contains("runtime register state"),
+            "{mode}: {error}"
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(editor.decode_context().mode, Some(mode));
+        assert!(editor.dispatch(Command::ReturnBranch).is_err());
+    }
+}
+
+#[test]
+fn thumb_literal_pc_into_nonfinal_it_slot_is_not_a_branch() {
+    // ITT EQ, ldr.w pc, [pc, #8] in the first slot, NOP in the second.
+    let bytes = vec![
+        0x04, 0xbf, 0xdf, 0xf8, 0x08, 0xf0, 0x00, 0xbf, 0, 0, 0, 0, 0x15, 0, 0, 0, 0, 0, 0, 0, 0,
+        0xbf,
+    ];
+    let mut editor = raw(bytes, DecodeMode::Thumb);
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[1].instruction.status, DecodeStatus::InvalidEncoding);
+    assert!(rows[1].operand.is_none());
+    assert!(rows[1].branch_target().is_none());
+}
+
+#[test]
 fn arm_elf_data_order_is_independent_of_a32_and_thumb_instruction_order() {
     for (code, flags, order) in [
         (ARM_BE32, 0x0500_0200, Endian::Big),

@@ -2273,15 +2273,16 @@ impl<S: ByteSource> Editor<S> {
                 .branch_offset(branch.address, self.document.len())?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
-            && !self.analysis.has_macho_loader_pointers()
+            && let Some(mode) = row.mode
+            && !(mode.is_x86() && self.analysis.has_macho_loader_pointers())
         {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
             }
-            let (_, offset) =
+            let (target, offset) =
                 self.analysis
-                    .indirect_destination(&mut self.document, slot, width)?;
-            (offset, self.decode_context().mode)
+                    .indirect_destination(&mut self.document, slot, width, mode)?;
+            (offset, Some(target.mode))
         } else if let Some(operand) = row.operand {
             let offset = self
                 .analysis
@@ -2298,7 +2299,10 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|(source, target)| source != target);
         let changes_context =
             row.dos_far_target.is_some() || exchanged_mode.is_some() || interworking;
-        let kind = if changes_context {
+        let arm_literal = matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb))
+            && matches!(row.operand, Some(AddressOperand::Indirect { .. }));
+        let position_viewport = changes_context || arm_literal;
+        let kind = if position_viewport {
             LocationKind::DecodeContextBranch(self.navigation_position().viewport)
         } else {
             LocationKind::Branch
@@ -2318,7 +2322,7 @@ impl<S: ByteSource> Editor<S> {
             }
             self.analysis.reset_code_window();
         }
-        if interworking
+        if (interworking || arm_literal)
             && target_mode == Some(DecodeMode::Thumb)
             && let Some(branch) = row.branch_target()
         {
@@ -2327,7 +2331,7 @@ impl<S: ByteSource> Editor<S> {
         }
         self.analysis.walk.clear();
         self.cursor = offset;
-        Ok(if changes_context {
+        Ok(if position_viewport {
             Effect::PositionViewport(offset)
         } else {
             Effect::None

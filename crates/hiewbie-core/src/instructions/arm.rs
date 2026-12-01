@@ -177,8 +177,23 @@ fn decode_arm_inner(
     } else {
         thumb_branch(&decoded, input, address)
     };
+    let operand = arm32_address_operand(&input[..length], address, mode);
+    let load_pc = decoded.opcode == armv7::Opcode::LDR
+        && decoded.operands[0] == armv7::Operand::Reg(armv7::Reg::from_u8(15));
+    let indirect = branch.is_none()
+        && (load_pc
+            || matches!(
+                decoded.opcode,
+                armv7::Opcode::BX | armv7::Opcode::BXJ | armv7::Opcode::BLX
+            ));
     if let Some(state) = thumb_it
-        && let Err(reason) = apply_thumb_it(state, &mut decoded, input[0], length, branch.is_some())
+        && let Err(reason) = apply_thumb_it(
+            state,
+            &mut decoded,
+            input[0],
+            length,
+            branch.is_some() || indirect,
+        )
     {
         return instruction(
             &bytes[..length],
@@ -205,31 +220,33 @@ fn decode_arm_inner(
         DecodeStatus::Decoded,
         branch.flatten(),
     );
-    row.address_operand = arm32_address_operand(&input[..length], address, mode);
+    row.address_operand = operand;
+    row.indirect_branch = indirect;
     row
 }
 
 // ARM DDI 0406C.d, ADR and LDR (literal). The PC is aligned before applying
-// the offset. Leave loads into PC and ADR-to-PC to control-flow analysis.
+// the offset. A word load into PC names a slot, without resolving its value.
 fn arm32_address_operand(
     bytes: &[u8],
     address: VirtualAddress,
     mode: DecodeMode,
 ) -> Option<AddressOperand> {
     let ip = u32::try_from(address.get()).ok()?;
-    let (pc, displacement, memory) = match mode {
+    let (pc, displacement, memory, load_pc) = match mode {
         DecodeMode::Arm => {
             let word = u32::from_le_bytes(bytes.try_into().ok()?);
-            if word >> 28 == 15 || (word >> 12) & 15 == 15 {
+            if word >> 28 == 15 {
                 return None;
             }
             let pc = ip.wrapping_add(8) & !3;
             let immediate = (word & 0xff).rotate_right(((word >> 8) & 15) * 2);
+            let pc_destination = (word >> 12) & 15 == 15;
             match word & 0x0fff_0000 {
-                0x028f_0000 => (pc, immediate, false),
-                0x024f_0000 => (pc, immediate.wrapping_neg(), false),
-                0x059f_0000 => (pc, word & 0xfff, true),
-                0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true),
+                0x028f_0000 if !pc_destination => (pc, immediate, false, false),
+                0x024f_0000 if !pc_destination => (pc, immediate.wrapping_neg(), false, false),
+                0x059f_0000 => (pc, word & 0xfff, true, pc_destination),
+                0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true, pc_destination),
                 _ => return None,
             }
         }
@@ -238,18 +255,18 @@ fn arm32_address_operand(
             let pc = ip.wrapping_add(4) & !3;
             let immediate = u32::from(first & 0xff) * 4;
             match (bytes.len(), first & 0xf800) {
-                (2, 0xa000) => (pc, immediate, false),
-                (2, 0x4800) => (pc, immediate, true),
+                (2, 0xa000) => (pc, immediate, false, false),
+                (2, 0x4800) => (pc, immediate, true, false),
                 (4, _) => {
                     let second = u16::from_le_bytes(bytes[2..].try_into().ok()?);
-                    if first & 0xff7f == 0xf85f && second >> 12 != 15 {
+                    if first & 0xff7f == 0xf85f {
                         let offset = u32::from(second & 0xfff);
                         let offset = if first & 0x80 == 0 {
                             offset.wrapping_neg()
                         } else {
                             offset
                         };
-                        (pc, offset, true)
+                        (pc, offset, true, second >> 12 == 15)
                     } else {
                         let register = (second >> 8) & 15;
                         if second & 0x8000 != 0 || matches!(register, 13 | 15) {
@@ -259,8 +276,8 @@ fn arm32_address_operand(
                             (first & 0x0400) << 1 | (second & 0x7000) >> 4 | second & 0x00ff,
                         );
                         match first & 0xfbff {
-                            0xf20f => (pc, offset, false),
-                            0xf2af => (pc, offset.wrapping_neg(), false),
+                            0xf20f => (pc, offset, false, false),
+                            0xf2af => (pc, offset.wrapping_neg(), false, false),
                             _ => return None,
                         }
                     }
@@ -270,8 +287,16 @@ fn arm32_address_operand(
         }
         _ => return None,
     };
+    if load_pc && !ip.is_multiple_of(mode.alignment() as u32) {
+        return None;
+    }
     let address = VirtualAddress::new(u64::from(pc.wrapping_add(displacement)));
-    Some(if memory {
+    Some(if load_pc {
+        AddressOperand::Indirect {
+            slot: address,
+            width: 4,
+        }
+    } else if memory {
         AddressOperand::Memory(address)
     } else {
         AddressOperand::Literal(address)
@@ -309,7 +334,7 @@ fn apply_thumb_it(
     decoded: &mut armv7::Instruction,
     first_byte: u8,
     length: usize,
-    direct_branch: bool,
+    branch: bool,
 ) -> Result<(), &'static str> {
     use armv7::{ConditionCode, Opcode};
 
@@ -334,7 +359,7 @@ fn apply_thumb_it(
     {
         return Err("explicitly conditional instruction inside Thumb IT block");
     }
-    if (direct_branch || matches!(decoded.opcode, Opcode::BX | Opcode::BLX)) && !active.last() {
+    if branch && !active.last() {
         return Err("branch before the final instruction of a Thumb IT block");
     }
     // BKPT is unconditional even when it occupies a slot in an IT block.
@@ -433,6 +458,22 @@ fn decode_aarch64_inner(
             row.address_operand = Some(AddressOperand::Memory(address));
         }
     }
+    row.indirect_branch = matches!(
+        decoded.opcode,
+        a64::Opcode::BR
+            | a64::Opcode::BLR
+            | a64::Opcode::RET
+            | a64::Opcode::BRAA
+            | a64::Opcode::BRAAZ
+            | a64::Opcode::BRAB
+            | a64::Opcode::BRABZ
+            | a64::Opcode::BLRAA
+            | a64::Opcode::BLRAAZ
+            | a64::Opcode::BLRAB
+            | a64::Opcode::BLRABZ
+            | a64::Opcode::RETAA
+            | a64::Opcode::RETAB
+    );
     row
 }
 

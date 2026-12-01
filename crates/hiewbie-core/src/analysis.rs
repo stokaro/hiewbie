@@ -63,6 +63,7 @@ pub struct CodeRow {
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
     pub(crate) dos_far_target: Option<DosAddress>,
+    arm_literal_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
 }
 
@@ -73,6 +74,7 @@ impl CodeRow {
         self.dos_far_target
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
+            .or(self.arm_literal_target)
     }
 }
 
@@ -563,7 +565,8 @@ impl Analysis {
         document: &mut Document<S>,
         slot: VirtualAddress,
         width: usize,
-    ) -> Result<(VirtualAddress, FileOffset), Error> {
+        mode: DecodeMode,
+    ) -> Result<(BranchTarget, FileOffset), Error> {
         if self.has_macho_loader_pointers() {
             return Err(analysis_error(
                 "Mach-O loader pointer has no static code destination",
@@ -574,13 +577,81 @@ impl Analysis {
         }
         let len = document.len();
         let start = self.indirect_pointer_span(slot, width, len)?;
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            if width != 4 {
+                return Err(analysis_error("an ARM literal pointer requires one word"));
+            }
+            return self.arm_literal_destination(document, slot, start);
+        }
         let mut bytes = [0; 8];
         if document.read_at(start, &mut bytes[..width])? != width {
             return Err(analysis_error("indirect pointer is truncated"));
         }
         let address = VirtualAddress::new(u64::from_le_bytes(bytes));
         let offset = self.operand_offset(address, len)?;
-        Ok((address, offset))
+        Ok((BranchTarget { address, mode }, offset))
+    }
+
+    fn arm_literal_destination<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        slot: VirtualAddress,
+        start: FileOffset,
+    ) -> Result<(BranchTarget, FileOffset), Error> {
+        if !slot.get().is_multiple_of(4) {
+            return Err(analysis_error(
+                "ARM literal pointer slot is not word-aligned",
+            ));
+        }
+        let endian = if let Some(image) = &self.executable {
+            let linked_static_arm = image.format == BinaryFormat::Elf32
+                && image.machine == Machine::Arm
+                && image.elf_dynamic.is_none()
+                && image
+                    .fields
+                    .iter()
+                    .any(|field| field.name == "ELF.Type" && field.value == 2);
+            if !linked_static_arm {
+                return Err(analysis_error(
+                    "ARM literal pointer requires a resolved loader value",
+                ));
+            }
+            image.endian
+        } else {
+            self.context().endian
+        };
+        let mut bytes = [0; 4];
+        if document.read_at(start, &mut bytes)? != bytes.len() {
+            return Err(analysis_error("ARM literal pointer is truncated"));
+        }
+        let pointer = match endian {
+            Endian::Little => u32::from_le_bytes(bytes),
+            Endian::Big => u32::from_be_bytes(bytes),
+        };
+        let (mode, address) = match pointer & 3 {
+            0 => (DecodeMode::Arm, pointer),
+            1 | 3 => (DecodeMode::Thumb, pointer & !1),
+            _ => {
+                return Err(analysis_error(
+                    "ARM literal pointer has a misaligned ARM target",
+                ));
+            }
+        };
+        let address = VirtualAddress::new(u64::from(address));
+        let offset = self
+            .indirect_pointer_span(address, mode.alignment(), document.len())
+            .map_err(|error| analysis_error(format!("ARM literal destination: {error}")))?;
+        let mapping = self.arm_mapping_window(offset);
+        if mapping.kind.is_some_and(|kind| kind.mode() != Some(mode))
+            || mapping
+                .end
+                .is_some_and(|end| end.get() - offset.get() < mode.alignment() as u64)
+        {
+            return Err(analysis_error(
+                "ARM literal destination disagrees with the code mapping",
+            ));
+        }
+        Ok((BranchTarget { address, mode }, offset))
     }
 
     pub(crate) fn indirect_pointer_span(
@@ -852,7 +923,9 @@ impl Analysis {
             }
             let mut operand = instruction.address_operand.filter(|operand| {
                 mapped
-                    && (self.executable.is_some() || mode == DecodeMode::Aarch64)
+                    && (self.executable.is_some()
+                        || mode == DecodeMode::Aarch64
+                        || (!mode.is_x86() && matches!(operand, AddressOperand::Indirect { .. })))
                     && self
                         .operand_offset(operand.address(), document.len())
                         .is_ok()
@@ -886,7 +959,7 @@ impl Analysis {
                 }
             } else {
                 let problem = match (
-                    instruction.x86_indirect_branch,
+                    instruction.indirect_branch,
                     instruction.address_operand,
                     operand,
                 ) {
@@ -894,9 +967,10 @@ impl Analysis {
                     (true, Some(AddressOperand::Indirect { .. }), _) => {
                         Some("indirect pointer slot has no checked file mapping")
                     }
-                    (true, _, _) => {
+                    (true, _, _) if mode.is_x86() => {
                         Some("indirect branch requires runtime register or segment state")
                     }
+                    (true, _, _) => Some("indirect branch requires runtime register state"),
                 };
                 (None, problem)
             };
@@ -925,13 +999,15 @@ impl Analysis {
                         None
                     }
                 });
-            let indirect_target = match (numbered, operand, dos_far_target, branch_problem) {
+            let resolved_indirect = match (numbered, operand, dos_far_target, branch_problem) {
                 (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                    .indirect_destination(document, slot, width)
+                    .indirect_destination(document, slot, width, mode)
                     .ok()
-                    .map(|(address, _)| address),
+                    .map(|(target, _)| target),
                 _ => None,
             };
+            let arm_literal_target =
+                resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb));
             let next = offset
                 .get()
                 .checked_add(instruction.length as u64)
@@ -960,9 +1036,10 @@ impl Analysis {
                 branch_number: numbered,
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                 operand,
-                indirect_target,
+                indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
                 dos_far_target,
+                arm_literal_target,
                 branch_problem,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
