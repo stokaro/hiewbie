@@ -1437,6 +1437,7 @@ fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
         overlap[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
     }
     let mut dynamic = image;
+    dynamic[16..18].copy_from_slice(&3_u16.to_be_bytes());
     dynamic[44..46].copy_from_slice(&2_u16.to_be_bytes());
     for (offset, value) in [
         (84, 2_u32),
@@ -1453,7 +1454,7 @@ fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
     for (image, reason) in [
         (zero_fill, "zero-fill"),
         (overlap, "overlapping mappings"),
-        (dynamic, "requires a resolved loader value"),
+        (dynamic, "requires a proven ELF pointer relocation"),
     ] {
         let start = FileOffset::new(0x100);
         let mut editor = editor(image);

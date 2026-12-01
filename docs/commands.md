@@ -1466,9 +1466,13 @@ A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
 Decode labels use the latter action. A resolved branch restores its source
 viewport and interpretation on return. `--disassemble` displays the pointer
-slot and destination separately. Dynamic or relocatable objects may expose a
-checked slot with an unresolved destination. Register-dependent ARM and
-AArch64 branches report that the runtime register state is required.
+slot and any destination available to the viewport without a loader scan.
+For linked ARM ELF32 with PT_DYNAMIC, follow checks the relocation table on
+demand. A unique symbol-zero R_ARM_RELATIVE or RELR entry that covers the
+word can supply a preferred pointer. Bindings, overlapping writes, and
+unavailable metadata leave the checked slot inspectable in Hex.
+Register-dependent ARM and AArch64 branches require runtime register state.
+[Arm ELF32 dynamic relocation rules](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#dynamic-relocations)
 
 Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–6 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, or AArch64; Enter applies it and

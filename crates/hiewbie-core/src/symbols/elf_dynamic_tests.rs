@@ -302,6 +302,188 @@ fn indirect_branch_fixture(bits: u8) -> Fixture {
     file
 }
 
+#[test]
+fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
+    use crate::{BookmarkViewport, Command, Editor, Effect, FileOffset, ViewMode};
+
+    let origin = FileOffset::new(TEXT as u64);
+    let slot = FileOffset::new((TEXT + 8) as u64);
+    let destination = FileOffset::new((TEXT + 0x10) as u64);
+    for (endian, be8) in [
+        (Endian::Little, false),
+        (Endian::Big, false),
+        (Endian::Big, true),
+    ] {
+        for thumb in [false, true] {
+            for kind in [DT_REL, DT_RELA, DT_RELR] {
+                let mut file = arm_literal_fixture(endian, be8, thumb);
+                let pointer = address(TEXT + 0x10) | u64::from(!thumb);
+                let (size, stride) = match kind {
+                    DT_REL => (DT_RELSZ, DT_RELENT),
+                    DT_RELA => (DT_RELASZ, DT_RELAENT),
+                    _ => (DT_RELRSZ, DT_RELRENT),
+                };
+                let record_width = match kind {
+                    DT_REL => 8,
+                    DT_RELA => 12,
+                    _ => 4,
+                };
+                for (index, tag, value) in [
+                    (0, kind, address(REL)),
+                    (1, size, record_width),
+                    (2, stride, record_width),
+                ] {
+                    file.dynamic_tag(index, tag, value);
+                }
+                file.relocate(REL, 0, 23, address(TEXT + 8)); // R_ARM_RELATIVE.
+                if kind == DT_RELA {
+                    file.word(REL + 8, pointer);
+                } else {
+                    file.word(TEXT + 8, pointer);
+                }
+
+                let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+                editor.dispatch(Command::GotoEntry).unwrap();
+                editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+                let viewport = BookmarkViewport {
+                    top: origin,
+                    column: 0,
+                };
+                editor.set_navigation_viewport(viewport);
+                let source_mode = if thumb {
+                    DecodeMode::Thumb
+                } else {
+                    DecodeMode::Arm
+                };
+                let target_mode = if thumb {
+                    DecodeMode::Arm
+                } else {
+                    DecodeMode::Thumb
+                };
+                assert_eq!(editor.decode_context().mode, Some(source_mode));
+                let row = &editor.code_rows(1).unwrap()[0];
+                assert_eq!(row.branch_number, Some(1));
+                assert!(row.branch_target().is_none());
+                assert_eq!(
+                    editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
+                    Effect::PositionViewport(slot)
+                );
+                assert_eq!(editor.mode(), ViewMode::Hex);
+                editor.dispatch(Command::ReturnBranch).unwrap();
+                assert_eq!(editor.cursor(), origin);
+                assert_eq!(
+                    editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                    Effect::PositionViewport(destination)
+                );
+                assert_eq!(editor.decode_context().mode, Some(target_mode));
+                assert_eq!(editor.code_rows(1).unwrap()[0].instruction.text, "nop");
+                assert_eq!(
+                    editor.dispatch(Command::ReturnBranch).unwrap(),
+                    Effect::RestoreNavigation(viewport)
+                );
+                assert_eq!(editor.cursor(), origin);
+                assert_eq!(editor.decode_context().mode, Some(source_mode));
+                assert!(!editor.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
+fn arm_elf_literal_pc_rechecks_loader_records_and_preserves_return_state_on_failure() {
+    use crate::{Command, Editor, FileOffset, ViewMode};
+
+    let origin = FileOffset::new(TEXT as u64);
+    let slot = FileOffset::new((TEXT + 8) as u64);
+    let target = FileOffset::new((TEXT + 0x10) as u64);
+    let mut file = arm_literal_fixture(Endian::Big, true, false);
+    for (index, tag, value) in [
+        (0, DT_REL, address(REL)),
+        (1, DT_RELSZ, 16),
+        (2, DT_RELENT, 8),
+    ] {
+        file.dynamic_tag(index, tag, value);
+    }
+    file.word(TEXT + 8, address(TEXT + 0x10) | 1);
+    file.relocate(REL, 0, 23, address(TEXT + 8));
+    file.relocate(REL + 8, 0, 0, address(TEXT + 11));
+    let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), target);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+
+    for (at, bytes, reason) in [
+        (
+            FileOffset::new((REL + 4) as u64),
+            &0x116_u32.to_be_bytes()[..], // R_ARM_JUMP_SLOT for a symbol.
+            "runtime loader state",
+        ),
+        (
+            FileOffset::new((REL + 12) as u64),
+            &8_u32.to_be_bytes()[..], // R_ARM_ABS8 writes the last slot byte.
+            "overlapping ELF dynamic relocations",
+        ),
+        (
+            FileOffset::new((DYNAMIC + 12) as u64),
+            &15_u32.to_be_bytes()[..],
+            "truncated ELF dynamic relocation",
+        ),
+        (
+            FileOffset::new(7),
+            &[65][..], // ELFOSABI_ARM_FDPIC.
+            "ARM FDPIC",
+        ),
+        (
+            slot,
+            &(address(TEXT + 0x12) as u32).to_be_bytes()[..],
+            "misaligned ARM target",
+        ),
+    ] {
+        editor.document_mut().overwrite(at, bytes).unwrap();
+        let history = editor.navigation_order();
+        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.cursor(), origin);
+        assert_eq!(editor.navigation_order(), history);
+        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        assert_eq!(editor.cursor(), slot);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        editor.dispatch(Command::Undo).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), origin);
+    }
+}
+
+fn arm_literal_fixture(endian: Endian, be8: bool, thumb: bool) -> Fixture {
+    let mut file = fixture(32, endian, false, false);
+    file.strip_sections();
+    file.half(16, 3); // ET_DYN.
+    file.half(18, 40); // EM_ARM.
+    file.word(24, address(TEXT) | u64::from(thumb));
+    file.scalar(36, if be8 { 0x0580_0200 } else { 0x0500_0200 });
+    file.program(2, 2, DYNAMIC, 32);
+    file.dynamic_tag(3, 0, 0);
+    let code_endian = if be8 { Endian::Little } else { endian };
+    if thumb {
+        // ldr.w pc, [pc, #4]
+        put16(&mut file.bytes, TEXT, 0xf8df, code_endian);
+        put16(&mut file.bytes, TEXT + 2, 0xf004, code_endian);
+        put32(&mut file.bytes, TEXT + 0x10, 0xe320_f000, code_endian); // A32 NOP.
+    } else {
+        put32(&mut file.bytes, TEXT, 0xe59f_f000, code_endian); // ldr pc, [pc].
+        put16(&mut file.bytes, TEXT + 0x10, 0xbf00, code_endian); // T16 NOP.
+    }
+    file.word(TEXT + 8, 0);
+    file
+}
+
 fn address(at: usize) -> u64 {
     BASE + at as u64
 }

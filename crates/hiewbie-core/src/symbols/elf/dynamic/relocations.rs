@@ -193,9 +193,18 @@ pub(super) fn branch_pointer<S: ByteSource>(
     ) {
         (Machine::X86, 32, Endian::Little) => 3,
         (Machine::X86_64, 32 | 64, Endian::Little) => 62,
+        (Machine::Arm, 32, _) => {
+            const ELFOSABI_ARM_FDPIC: u8 = 65;
+            if reader.read::<1>(7)?[0] == ELFOSABI_ARM_FDPIC {
+                return Err(FormatError::Unsupported(
+                    "ARM FDPIC pointer relocation requires runtime segment state",
+                ));
+            }
+            40
+        }
         _ => {
             return Err(FormatError::Unsupported(
-                "ELF x86 pointer relocation machine",
+                "ELF branch pointer relocation machine",
             ));
         }
     };

@@ -363,12 +363,17 @@ execution state. A malformed misaligned thread PC is rejected during navigation.
 ELF/PE/TE pointer-style entry metadata can carry a Thumb state bit; only that
 pointer representation is normalized for file navigation.
 For A32 and Thumb-2 literal loads into PC, the decoder emits the PC-relative
-slot as an indirect operand. Analysis checks the whole word and reads it in
-image data order or the raw profile's byte order. It resolves the state bit
-and checks the complete minimum destination instruction span and any
-automatic ARM mapping-symbol boundary. This works for explicitly interpreted
-raw files and static ARM ELF32 executables. A loader-dependent value remains
-unresolved while the checked slot stays available for inspection.
+slot as an indirect operand. Analysis checks the whole word and reads stored
+values in image data order or the raw profile's byte order. It resolves the
+state bit and checks the complete minimum destination instruction span and
+any automatic ARM mapping-symbol boundary. Linked ARM ELF32 with PT_DYNAMIC
+checks the slot's dynamic relocations on follow. A unique full-width
+symbol-zero R_ARM_RELATIVE or RELR update supplies a preferred pointer. A
+fixed-address executable can use its stored word when complete metadata
+proves that loader writes leave the slot alone. This analysis also supports
+explicitly interpreted raw files and static ARM ELF32 executables.
+Loader-dependent values, including ARM FDPIC segment-relative values,
+remain unresolved while the checked slot stays available for inspection.
 The ARM/Thumb decoder classifies PC writes through register operations,
 multiple loads, table branches, and exception returns as control flow. The
 same classification limits those instructions to the final Thumb IT slot

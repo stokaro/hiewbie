@@ -627,7 +627,7 @@ impl Analysis {
             if width != 4 {
                 return Err(analysis_error("an ARM literal pointer requires one word"));
             }
-            return self.arm_literal_destination(document, slot, start);
+            return self.arm_literal_destination(document, slot, start, resolve_loader);
         }
         if let Some(image) = &self.executable
             && image.pe_imports.present()
@@ -661,25 +661,7 @@ impl Analysis {
         } else if let Some(image) = &self.executable
             && image.elf_dynamic.is_some()
         {
-            if !resolve_loader {
-                return Err(analysis_error(
-                    "ELF pointer relocation is checked on follow",
-                ));
-            }
-            match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(
-                |error| match error {
-                    formats::FormatError::Document(error) => error,
-                    other => analysis_error(other),
-                },
-            )? {
-                Some(relocation) => relocation,
-                None if elf_uses_fixed_addresses(image) => RelocatedValue::Stored,
-                None => {
-                    return Err(analysis_error(
-                        "indirect branch requires a proven ELF pointer relocation",
-                    ));
-                }
-            }
+            elf_branch_pointer_value(document, image, slot, width, resolve_loader)?
         } else {
             RelocatedValue::Stored
         };
@@ -712,33 +694,52 @@ impl Analysis {
         document: &mut Document<S>,
         slot: VirtualAddress,
         start: FileOffset,
+        resolve_loader: bool,
     ) -> Result<(BranchTarget, FileOffset), Error> {
         if !slot.get().is_multiple_of(4) {
             return Err(analysis_error(
                 "ARM literal pointer slot is not word-aligned",
             ));
         }
-        let endian = if let Some(image) = &self.executable {
-            let linked_static_arm = image.format == BinaryFormat::Elf32
-                && image.machine == Machine::Arm
-                && image.elf_dynamic.is_none()
-                && elf_uses_fixed_addresses(image);
-            if !linked_static_arm {
+        let (endian, value) = if let Some(image) = &self.executable {
+            if image.format != BinaryFormat::Elf32 || image.machine != Machine::Arm {
                 return Err(analysis_error(
                     "ARM literal pointer requires a resolved loader value",
                 ));
             }
-            image.endian
+            let value = match (elf_file_type(image), image.elf_dynamic.is_some()) {
+                (Some(2 | 3), true) => {
+                    elf_branch_pointer_value(document, image, slot, 4, resolve_loader)?
+                }
+                (Some(2), false) => RelocatedValue::Stored,
+                _ => {
+                    return Err(analysis_error(
+                        "ARM literal pointer requires a resolved loader value",
+                    ));
+                }
+            };
+            (image.endian, value)
         } else {
-            self.context().endian
+            (self.context().endian, RelocatedValue::Stored)
         };
-        let mut bytes = [0; 4];
-        if document.read_at(start, &mut bytes)? != bytes.len() {
-            return Err(analysis_error("ARM literal pointer is truncated"));
-        }
-        let pointer = match endian {
-            Endian::Little => u32::from_le_bytes(bytes),
-            Endian::Big => u32::from_be_bytes(bytes),
+        let pointer = match value {
+            RelocatedValue::Stored => {
+                let mut bytes = [0; 4];
+                if document.read_at(start, &mut bytes)? != bytes.len() {
+                    return Err(analysis_error("ARM literal pointer is truncated"));
+                }
+                match endian {
+                    Endian::Little => u32::from_le_bytes(bytes),
+                    Endian::Big => u32::from_be_bytes(bytes),
+                }
+            }
+            RelocatedValue::Preferred(address) => u32::try_from(address.get())
+                .map_err(|_| analysis_error("ARM literal pointer exceeds 32 bits"))?,
+            RelocatedValue::RuntimeDependent => {
+                return Err(analysis_error(
+                    "ARM literal pointer destination requires runtime loader state",
+                ));
+            }
         };
         let (mode, address) = match pointer & 3 {
             0 => (DecodeMode::Arm, pointer),
@@ -1266,11 +1267,38 @@ fn macho_branch_pointer(
     Ok(relocation.value)
 }
 
-fn elf_uses_fixed_addresses(image: &Executable) -> bool {
+fn elf_file_type(image: &Executable) -> Option<u64> {
     image
         .fields
         .iter()
-        .any(|field| field.name == "ELF.Type" && field.value == 2)
+        .find(|field| field.name == "ELF.Type")
+        .map(|field| field.value)
+}
+
+fn elf_branch_pointer_value<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    slot: VirtualAddress,
+    width: usize,
+    resolve_loader: bool,
+) -> Result<RelocatedValue, Error> {
+    if !resolve_loader {
+        return Err(analysis_error(
+            "ELF pointer relocation is checked on follow",
+        ));
+    }
+    match symbols::inspect_elf_branch_pointer(document, image, slot, width).map_err(|error| {
+        match error {
+            formats::FormatError::Document(error) => error,
+            other => analysis_error(other),
+        }
+    })? {
+        Some(relocation) => Ok(relocation),
+        None if elf_file_type(image) == Some(2) => Ok(RelocatedValue::Stored),
+        None => Err(analysis_error(
+            "indirect branch requires a proven ELF pointer relocation",
+        )),
+    }
 }
 
 pub(crate) fn analysis_error(error: impl std::fmt::Display) -> Error {
