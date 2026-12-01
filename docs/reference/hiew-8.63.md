@@ -912,6 +912,15 @@ under the Search dialog and at a truncated instruction. There, HIEW showed
 `21 90` as one `and` row, while hiewbie displayed the truncated `21` and a
 separate NOP.
 
+A paired Windows replay switched from Hex into Decode at eight positions on
+two generated files. If the selected byte fit in Decode's first page from
+zero, HIEW retained that page even when the selection was inside an
+instruction. Otherwise it decoded from the exact selected byte. At `31h` in
+repeated two-byte instructions, the first row was `31h` at 80×25 and zero at
+100×35. Hiewbie matched every row's address and opcode bytes and the title
+offset in these eight frames. Both editors preserved the files and their
+modification times.
+
 On a generated PE32+ image, mapped memory and MOV literal operands had
 numbered arrows. Their shortcuts opened Hex at the data byte. A near
 indirect jump showed the slot address and followed the file-backed pointer

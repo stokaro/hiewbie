@@ -953,6 +953,7 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
                     additional_files=(prior.name,)) as session:
         session.send(b"\x1b[24;5~", "Visit the other command-line file", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the first file", expect_output=b"current.bin")
+        session.send(F4 + F2, "Select Hex on the reopened file", expect_output=b"PutBlk")
         session.send(F3 + b"42A", "Stage an edit and leave one nibble pending")
         session.send(b"\x1b[21;3~", "Reject Leave during edit", expect_output=b"Save with F9 or discard")
         session.expect_file(b"first-source-data")

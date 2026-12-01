@@ -72,7 +72,9 @@ impl<S: ByteSource> Ui<S> {
             self.top = saved.top;
             self.hex_unaligned = saved.unaligned;
         } else if mode == ViewMode::Code {
-            self.top = cursor.get();
+            // Start with the first Decode page. The renderer reanchors at the
+            // selected byte if that page does not contain it.
+            self.top = 0;
         } else if previous == ViewMode::Text {
             self.top = if entry.is_some() {
                 self.initial_hex_top(cursor)

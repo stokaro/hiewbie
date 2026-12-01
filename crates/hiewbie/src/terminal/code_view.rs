@@ -91,6 +91,9 @@ impl<S: ByteSource> Ui<S> {
             Ok(result) => result,
             Err(error) => {
                 self.notice_view_error(format!("Code unavailable; raw bytes: {error}"));
+                if cursor.get() - self.top >= self.visible_rows as u64 {
+                    self.top = cursor.get();
+                }
                 self.render_bytes(frame, frame.area());
                 return;
             }

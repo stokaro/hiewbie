@@ -4336,6 +4336,26 @@ fn text_control_shift_uses_columns_or_the_wrapped_byte_origin() {
 }
 
 #[test]
+fn entering_decode_retains_the_first_page_only_when_it_contains_the_byte() {
+    let source = [0xcd, 0x21].repeat(256);
+    for (width, height, offset, top) in [(80, 25, 9, 0), (80, 25, 0x31, 0x31), (100, 35, 0x31, 0)] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        screen(&mut ui, width, height);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert_eq!(ui.top, top);
+        let first = code.lines().nth(1).unwrap();
+        let opcode = if top == 0 { "CD21" } else { "21CD" };
+        assert!(first.contains(&format!("{top:08X}: {opcode}")), "{first}");
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_mode_shows_the_line_and_restores_the_binary_position_on_return() {
     let source = b"01234567890123456789012345678901234567\r\n".repeat(60);
     let offset = FileOffset::new(0x241);

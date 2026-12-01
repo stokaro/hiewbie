@@ -63,6 +63,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around
   the middle row without changing its physical offset.
+  When switching from Hex to Decode, keep the first Decode page if it contains
+  the selected byte. Otherwise decode from the selected byte.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.
