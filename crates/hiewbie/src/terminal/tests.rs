@@ -4235,6 +4235,41 @@ fn text_goto_centers_the_requested_row_and_switches_modes_at_the_viewport_origin
 }
 
 #[test]
+fn hex_startup_keeps_the_first_page_or_anchors_the_selected_row() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let source = [0x90; 0x708];
+    for (position, width, height, cursor, top) in [
+        (InitialPosition::Offset("16F".into()), 80, 25, 0x16F, 0),
+        (InitialPosition::Offset("170".into()), 80, 25, 0x170, 0x170),
+        (InitialPosition::Offset("241".into()), 80, 25, 0x241, 0x240),
+        (InitialPosition::Offset("241".into()), 100, 40, 0x241, 0),
+        (InitialPosition::Offset("707".into()), 80, 25, 0x707, 0x700),
+        (InitialPosition::End, 80, 25, 0x707, 0x5A0),
+    ] {
+        let mut ui = ui(&source);
+        let startup = FileStartup {
+            mode: Some(ViewMode::Hex),
+            position,
+            ..FileStartup::default()
+        };
+        startup.apply(&mut ui.editor).unwrap();
+        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+        let frame = screen(&mut ui, width, height);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
+        assert_eq!(ui.top, top);
+        assert!(
+            frame
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{top:08X}:"))
+        );
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn legacy_text_startup_aligns_numeric_offsets_to_the_physical_line() {
     use crate::startup::{FileStartup, InitialPosition};
 

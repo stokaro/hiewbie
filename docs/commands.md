@@ -710,6 +710,9 @@ compatibility work.
 and `/Oc=OEP` starts in Decode at the executable entry point. The letters
 and `END` and `OEP` keywords are case-insensitive. A short or empty Text file
 starts at zero with `/Ot=END`. Numeric offsets use the existing address grammar.
+Hex keeps the first page when it contains a numeric startup offset. Otherwise
+it puts the row containing that byte at the top, even near EOF. `/Oh=END`
+shows the last page and selects its final byte.
 A numeric `/Ot=` opens at the surrounding physical line when its start is in
 the Text read window. If the address points at a line ending, it opens at the
 next line. Native `--offset` selects the exact byte.
@@ -718,13 +721,15 @@ explicit file. Native `--offset`, `--entry`, and `--end` are mutually exclusive.
 A legacy `/O` option supplies both the mode and position, so it conflicts with
 all four native options. Use `--` before a path that resembles an option.
 
-The first explicit opening of an argument through Ctrl+F9 or its shortcuts
-applies the startup options, even if Files already opened that path. Analysis
-options apply before resolving the position and selecting the startup view.
-Duplicate argument slots share the same saved view for a path. Later openings
-restore its saved view and byte position. An invalid initial target exits with
-status 1 before entering the terminal. An invalid target in another argument
-keeps the active document, cursor, and argument index.
+Opening an argument with Ctrl+F9 or its shortcuts reapplies a legacy `/O`
+mode and position, even for the current file. Analysis options apply before
+resolving the position and selecting the startup view. With native options,
+the first explicit opening applies startup settings even if Files already
+opened the path. Subsequent visits with native options or without startup
+options use the saved view and position. Duplicate argument slots share one
+saved view per path. History also uses that saved view. An invalid initial
+target exits with status 1 before entering the terminal. A failed argument
+open keeps the active document, cursor, and argument index.
 
 In view mode, Ctrl+F4 (ReRead) refreshes in-place changes when the path still
 names the same file. Alt+F4 (ReLoad) reopens the current path explicitly,

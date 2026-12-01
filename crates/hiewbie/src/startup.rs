@@ -8,6 +8,7 @@ use hiewbie_core::{ByteSource, Command, Editor, FileOffset, ViewMode};
 pub(crate) struct FileStartup {
     pub(crate) mode: Option<ViewMode>,
     pub(crate) position: InitialPosition,
+    pub(crate) legacy_open: bool,
     pub(crate) architecture: Option<DecodeMode>,
     pub(crate) endian: Option<Endian>,
     pub(crate) base: Option<VirtualAddress>,
@@ -40,10 +41,6 @@ impl InitialPosition {
         } else {
             Self::Offset(value.into())
         }
-    }
-
-    pub(crate) fn needs_text_layout(&self) -> bool {
-        matches!(self, Self::TextOffset(_) | Self::TextEnd)
     }
 }
 

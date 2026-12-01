@@ -213,8 +213,9 @@ impl FileSession {
 
     fn requires_argument_startup(&self, previous: Option<usize>, argument: Option<usize>) -> bool {
         argument.is_some()
-            && previous.is_none_or(|index| !self.recent[index].startup_applied)
             && self.startup != FileStartup::default()
+            && (self.startup.legacy_open
+                || previous.is_none_or(|index| !self.recent[index].startup_applied))
     }
 
     fn select_path(
@@ -271,8 +272,8 @@ impl FileSession {
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.text.encoding.copy_tables_from(&ui.text.encoding);
-        if apply_startup && self.startup.position.needs_text_layout() {
-            next.apply_text_startup(&self.startup.position, ui.viewport_area);
+        if apply_startup {
+            next.apply_startup_viewport(&self.startup.position, ui.viewport_area);
         }
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);

@@ -1279,9 +1279,23 @@ last-page layout and checks its first argument activation through Files and
 the argument list in the native PTY. A registered launch with `/Ot=27` on
 40-byte CRLF lines started on the following line at `28h`. `/Ot=6DA` on the
 varied tabbed fixture started at the physical line origin `5C4h`. Hiewbie
-uses the same line alignment on the first opening of an explicit argument.
-Original conflict precedence and further per-argument startup cases remain
-open.
+uses the same line alignment when applying a legacy startup option.
+
+On a generated 1,800-byte file at 80×25, `/Oh=16F` selected the last visible
+byte of the first page. `/Oh=170` and `/Oh=241` began the viewport at `170h`
+and `240h` while retaining the exact selected byte. At 100×40, `241h` fit on
+the first page, so the viewport began at zero. Numeric `/Oh=707` showed the
+last row at `700h`. On the same file `/Oh=END` selected the final byte and
+showed a full page from `5A0h`.
+
+In registered Windows replays, Ctrl+F11/F12 reopened each argument at its
+startup position with `/Oh=0`, `/Oh=241`, `/Oh=END`, `/Ot=27`, `/Ot=END`,
+and `/Oc=241`. Selecting either the other argument or the current argument
+from Ctrl+F9 reapplied `/Oh=241`. Hiewbie reapplies the legacy `/O` option
+on these routes. Hiewbie keeps the saved view with native flags or without
+startup flags, including when revisiting files through History. The observed
+plain HIEW argument shortcuts reopened at offset zero. Original conflict
+precedence and the Decode viewport origin for `/Oc=END` remain open.
 
 Alt+F4 ReLoad, Ctrl+F4 ReRead, and Alt+F10 Leave were replayed on two
 generated Hex files. ReRead and ReLoad each adopted an in-place byte change

@@ -607,6 +607,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if output.is_some() && paths.len() != 0 {
         return Err("noninteractive inspection accepts one file".into());
     }
+    let legacy_open = legacy_start.is_some();
     let (mode, position) = if let Some((mode, position)) = legacy_start {
         (Some(mode), position)
     } else {
@@ -629,6 +630,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         startup: FileStartup {
             mode,
             position,
+            legacy_open,
             architecture: architecture.flatten(),
             endian,
             base,
@@ -1378,11 +1380,13 @@ mod tests {
                 InitialPosition::End,
             ),
         ] {
+            let legacy_open = arguments[0].starts_with('/');
             let Invocation::Run(options) =
                 parse_args(arguments.into_iter().map(OsString::from)).unwrap()
             else {
                 panic!("expected interactive startup");
             };
+            assert_eq!(options.startup.legacy_open, legacy_open);
             assert_eq!(options.startup.mode, Some(expected_mode));
             assert_eq!(options.startup.position, expected_position);
             assert_eq!(options.path, PathBuf::from("one.bin"));

@@ -225,9 +225,7 @@ fn run_session(
     ui.editor.set_jump_table(settings.jump_table);
     ui.code_colors = settings.code_colors;
     ui.text.encoding.set_tables(text_tables);
-    if startup.position.needs_text_layout() {
-        ui.apply_text_startup(&startup.position, terminal.size()?.into());
-    }
+    ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if startup_macro.is_some() {
         ui.start_macro_replay(startup_macro)

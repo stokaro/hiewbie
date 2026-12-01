@@ -845,6 +845,48 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
             session.finish()
             session.expect_file(program_data if path == program else raw_data, mtime_ns=mtime)
 
+    first_hex = directory / "first-hex.bin"
+    next_hex = directory / "next-hex.bin"
+    first_bytes, next_bytes = b"A" * 1800, b"B" * 2048
+    first_hex.write_bytes(first_bytes)
+    next_hex.write_bytes(next_bytes)
+    first_hex_mtime, next_hex_mtime = first_hex.stat().st_mtime_ns, next_hex.stat().st_mtime_ns
+    with PtySession(binary, first_hex, "Numeric Hex startup and argument viewport", read_only=True,
+                    editor_options=("/Oh=241",), additional_files=(next_hex.name,)) as session:
+        if b"00000240:" not in session.output or b"00000230:" in session.output:
+            session.fail("Hex cold start did not place the target row at the top")
+        session.send(LEFT, "Move to the first byte of the top row")
+        session.send(LEFT, "Scroll back by one row")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        if b"00000230:" not in session.output[before:]:
+            session.fail("Hex did not scroll a row when the cursor crossed the top")
+        session.send(b"\x1b[24;5~", "Open the next argument", expect_output=b"next-hex.bin")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("the next Hex argument did not open with the target row at the top")
+        session.send(b"\x1b[23;5~", "Restore the first argument", expect_output=b"first-hex.bin")
+        before = len(session.output)
+        session.resize(81, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("reopening the first Hex argument did not reapply the legacy offset")
+        session.send(LEFT * 2, "Move above the legacy offset again")
+        session.send(b"\x1b[20;5~", "Open the argument list on the current file", expect_output=b"2 files")
+        session.send(b"\r", "Select the current argument")
+        before = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        frame = session.output[before:]
+        if b"00000240:" not in frame or b"00000230:" in frame:
+            session.fail("selecting the current argument did not reapply the legacy offset")
+        session.send(ESC, "Exit Hex", expect_exit=True)
+        session.finish()
+        session.expect_file(first_bytes, mtime_ns=first_hex_mtime)
+        if next_hex.read_bytes() != next_bytes or next_hex.stat().st_mtime_ns != next_hex_mtime:
+            session.fail("Hex argument navigation changed the second source")
+
     newer = directory / "second.bin"
     lines = b"".join(f"LINE-{number}\r\n".encode() for number in range(41))
     newer.write_bytes(lines)
@@ -886,8 +928,8 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
-        if b"00000016" not in session.output[before:] or b"Wrap" not in session.output[before:]:
-            session.fail("the first argument did not recover its saved position")
+        if b"00000000" not in session.output[before:] or b"Wrap" not in session.output[before:]:
+            session.fail("reopening the first argument did not reapply the legacy Text end position")
         session.send(ESC, "Exit the argument session", expect_exit=True)
         session.finish()
         session.expect_file(raw_data, mtime_ns=first_mtime)

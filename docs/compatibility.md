@@ -51,6 +51,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-002**: Use a HIEW-style keymap and compact function-key bar by default.
 - **UI-003**: Keep current address, bitness, architecture, mode, and dirty state visible.
 - **UI-004**: Preserve useful position and navigation state across mode switches.
+  For numeric Hex startup, keep the first page when it contains the selected
+  byte. Otherwise start on the selected byte's row. Explicit legacy `/O`
+  argument opens reapply the specified mode and position.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.

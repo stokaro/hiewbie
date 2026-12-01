@@ -835,6 +835,30 @@ impl<S: ByteSource> Ui<S> {
         );
     }
 
+    pub(super) fn apply_startup_viewport(
+        &mut self,
+        position: &crate::startup::InitialPosition,
+        area: Rect,
+    ) {
+        use crate::startup::InitialPosition;
+
+        self.viewport_area = area;
+        match (self.editor.mode(), position) {
+            (ViewMode::Text, InitialPosition::TextEnd | InitialPosition::TextOffset(_)) => {
+                self.apply_text_startup(position, area);
+            }
+            (ViewMode::Hex, InitialPosition::Offset(_)) => {
+                // If the initial page had to scroll, open on the target row.
+                self.update_viewport(area);
+                if self.top != 0 {
+                    let stride = self.bytes_per_row as u64;
+                    self.top = self.editor.cursor().get() / stride * stride;
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn update_viewport(&mut self, area: Rect) {
         if self.editor.mode() == ViewMode::Code {
             self.bytes_per_row = 1;

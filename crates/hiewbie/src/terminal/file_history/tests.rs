@@ -369,7 +369,7 @@ fn first_argument_activation_applies_startup_after_a_files_visit() {
 }
 
 #[test]
-fn first_text_argument_activation_aligns_the_legacy_position_and_preserves_later_visits() {
+fn legacy_text_argument_activation_reapplies_the_position_and_preserves_history_visits() {
     use crate::startup::InitialPosition;
 
     let root = tempfile::tempdir().unwrap();
@@ -380,11 +380,12 @@ fn first_text_argument_activation_aligns_the_legacy_position_and_preserves_later
     let startup = FileStartup {
         mode: Some(ViewMode::Text),
         position: InitialPosition::TextOffset("27".into()),
+        legacy_open: true,
         ..FileStartup::default()
     };
     startup.apply(&mut ui.editor).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 25);
-    ui.apply_text_startup(&startup.position, area);
+    ui.apply_startup_viewport(&startup.position, area);
     let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], true, startup);
 
     files.advance(&mut ui, FileNavigation::NextArgument);
@@ -393,8 +394,15 @@ fn first_text_argument_activation_aligns_the_legacy_position_and_preserves_later
     assert_eq!(ui.editor.cursor(), FileOffset::new(40));
     ui.dispatch(Command::Goto(FileOffset::new(48)));
     files.advance(&mut ui, FileNavigation::PreviousArgument);
-    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.select_path(&mut ui, &b, true, None).unwrap();
     assert_eq!(ui.editor.cursor(), FileOffset::new(48));
+    files.select_path(&mut ui, &b, true, Some(1)).unwrap();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(40));
+    ui.dispatch(Command::Goto(FileOffset::new(48)));
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(40));
+    assert!(!ui.editor.document().is_dirty());
     assert_eq!(fs::read(b).unwrap(), source);
 }
 
