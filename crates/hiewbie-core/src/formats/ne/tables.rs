@@ -99,8 +99,9 @@ pub(super) fn inspect(
     base: u64,
     metadata_end: u64,
 ) -> Result<(), FormatError> {
-    let target_os = header[0x36];
-    if !matches!(target_os, 1 | 2) {
+    let target_os = header.get(0x36).copied().unwrap_or(0);
+    let early = header[2] == 4 && target_os == 0;
+    if !early && !matches!(target_os, 1 | 2) {
         return reader.note(
             image,
             format!("NE loader tables for target OS {target_os} are unsupported"),
@@ -168,15 +169,18 @@ pub(super) fn inspect(
         });
         report_table(reader, image, "module references", result)?;
     }
-    let resource_count = usize::from(word(header, 0x34));
-    let resources = if target_os == 1 && resource_count != 0 {
+    let resource_offset = word(header, 0x24);
+    let has_resources = resource_offset != 0 && layout.starts[RESOURCE] != layout.starts[RESIDENT];
+    let windows_resources = target_os == 2
+        || (early
+            && modules
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("KERNEL")));
+    let resources = if target_os == 1 && word(header, 0x34) != 0 {
         layout
             .table(reader, RESOURCE)
-            .and_then(|table| resources::os2(reader, image, table, resource_count))
-    } else if target_os == 2
-        && word(header, 0x24) != 0
-        && layout.starts[RESOURCE] != layout.starts[RESIDENT]
-    {
+            .and_then(|table| resources::os2(reader, image, table, usize::from(word(header, 0x34))))
+    } else if has_resources && windows_resources {
         layout.table(reader, RESOURCE).and_then(|table| {
             let payload_floor = layout.starts[..NONRESIDENT]
                 .iter()
@@ -192,6 +196,8 @@ pub(super) fn inspect(
                 );
             resources::windows(reader, image, table, payload_floor)
         })
+    } else if early && has_resources {
+        reader.note(image, "NE early resource layout is undetermined")
     } else {
         Ok(())
     };

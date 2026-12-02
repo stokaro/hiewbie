@@ -27,6 +27,180 @@ fn inspect_bytes(bytes: Vec<u8>) -> Executable {
 }
 
 #[test]
+fn linker4_ne_bounds_the_fixed_header_and_keeps_loader_tables() {
+    for table in [0x34, 0x36, 0x40] {
+        for resources in [false, true] {
+            let image = inspect_bytes(fixtures::with_link4(table, resources));
+            let header = image.ne.unwrap();
+            let compact = table < 0x40;
+            assert_eq!(
+                header.header,
+                range(HEADER, if compact { 0x34 } else { 0x40 })
+            );
+            assert_eq!(header.segment_table, Some(range(HEADER + table, 32)));
+            assert_eq!(header.target_os, if compact { None } else { Some(0) });
+            for name in [
+                "NE.TargetOS",
+                "NE.AdditionalFlags",
+                "NE.ResourceCount",
+                "NE.ExpectedVersion",
+            ] {
+                assert_eq!(
+                    image.fields.iter().any(|field| field.name == name),
+                    !compact
+                );
+            }
+            assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+            assert_eq!(image.ne_modules(), ["KERNEL"]);
+            assert!(
+                image
+                    .ne_exports()
+                    .iter()
+                    .any(|export| export.name == "First")
+            );
+            let entry = image
+                .records
+                .iter()
+                .find(|row| row.name == "Entry #1")
+                .unwrap();
+            assert_eq!(entry.target, Some(range(ENTRY, 1)));
+            if resources {
+                assert!(image.records.iter().any(|row| {
+                    row.name == "Resource type #10 / id #3" && row.target == Some(range(0x380, 4))
+                }));
+            }
+        }
+    }
+}
+
+#[test]
+fn malformed_or_unidentified_linker4_ne_keeps_raw_data_and_checked_mappings() {
+    for (major, table) in [(4, 0x32), (5, 0x34)] {
+        let mut bytes = fixtures::with_link4(0x34, false);
+        bytes[HEADER + 2] = major;
+        put16(&mut bytes, HEADER + 0x22, table);
+        let image = inspect_bytes(bytes);
+        assert_eq!(image.format, BinaryFormat::Mz);
+        assert!(image.ne.is_none());
+    }
+    let mut bytes = fixtures::with_link4(0x34, false);
+    bytes.truncate(HEADER + 0x34 + 31);
+    assert_eq!(inspect_bytes(bytes).format, BinaryFormat::Mz);
+
+    let mut bytes = fixtures::with_link4(0x36, true);
+    bytes[0x13a..0x140].copy_from_slice(b"DOSAPP");
+    let image = inspect_bytes(bytes);
+    assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+    assert_eq!(image.ne_modules(), ["DOSAPP"]);
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.kind == StructureKind::ResourceData)
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("resource layout is undetermined"))
+    );
+}
+
+#[test]
+fn win16_os_fixups_resolve_source_sites_without_file_targets() {
+    let bytes = fixtures::with_os_fixups();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    for (index, symbols) in [
+        "FIARQQ / FJARQQ",
+        "FISRQQ / FJSRQQ",
+        "FICRQQ / FJCRQQ",
+        "FIERQQ",
+        "FIDRQQ",
+        "FIWRQQ",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let prefix = format!("NE.Fixup[1:{}]", index + 1);
+        let row = image.records.iter().find(|row| row.name == prefix).unwrap();
+        assert_eq!(row.record, range(CODE + 0x22 + index * 8, 8));
+        assert_eq!(row.target, None);
+        assert_eq!(row.status, StructureStatus::Interpreted);
+        assert!(row.detail.contains(symbols), "{}", row.detail);
+        let source = image
+            .records
+            .iter()
+            .find(|row| row.name == format!("{prefix}.Source[1]"))
+            .unwrap();
+        assert_eq!(source.record, range(CODE + index * 2, 2));
+        assert_eq!(source.target, None);
+    }
+    let (index, row) = image
+        .records
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.name == "NE.Fixup[1:1].Source[2]")
+        .unwrap();
+    assert_eq!(row.record, range(CODE + 0x10, 2));
+    let selection = image.structure_ref(index).unwrap();
+    editor
+        .dispatch(Command::GotoStructureRecord(selection))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(CODE + 0x10));
+    assert!(editor.dispatch(Command::GotoStructure(selection)).is_err());
+    assert_eq!(editor.cursor(), offset(CODE + 0x10));
+    assert!(!editor.document().is_dirty());
+
+    for (at, value, reason) in [
+        (
+            CODE + 0x26,
+            7,
+            "unsupported operating-system-specific fixup",
+        ),
+        (
+            CODE + 0x28,
+            1,
+            "unsupported operating-system-specific fixup",
+        ),
+        (CODE + 0x10, 0, "cycle in NE fixup source chain"),
+    ] {
+        let mut malformed = bytes.clone();
+        put16(&mut malformed, at, value);
+        let image = inspect_bytes(malformed);
+        let row = image
+            .records
+            .iter()
+            .find(|row| row.name == "NE.Fixup[1:1]")
+            .unwrap();
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert!(row.detail.contains(reason), "{}", row.detail);
+        assert!(
+            image
+                .records
+                .iter()
+                .all(|row| !row.name.starts_with("NE.Fixup[1:1].Source"))
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name == "NE.Fixup[1:2].Source[1]")
+        );
+    }
+    let mut os2 = bytes;
+    os2[HEADER + 0x36] = 1;
+    let image = inspect_bytes(os2);
+    assert!(
+        image
+            .records
+            .iter()
+            .any(|row| row.name == "NE.Fixup[1:1]" && row.status == StructureStatus::Unsupported)
+    );
+}
+
+#[test]
 fn win16_self_loader_pointers_use_checked_local_fixups_and_raw_sources() {
     let bytes = fixtures::with_self_loader();
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);

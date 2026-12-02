@@ -809,6 +809,50 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
 }
 
 #[test]
+fn compact_ne_summary_marks_missing_fields_and_navigates_recorded_tables() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for table in [0x34, 0x36, 0x40] {
+            let original = ne::with_link4(table, false);
+            let mut ui = ui(&original);
+            ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            key(&mut ui, KeyCode::F(8));
+            let summary = screen(&mut ui, width, height);
+            let compact = table < 0x40;
+            let target_os = if compact {
+                "Not recorded"
+            } else {
+                "(0000)        (0)"
+            };
+            assert!(summary.contains(target_os), "{summary}");
+            assert!(summary.contains(&format!("{table:04X}/{:08X}", ne::HEADER + table)));
+            key(&mut ui, KeyCode::F(2));
+            let flags = screen(&mut ui, width, height);
+            let other_flags = if compact {
+                "Other flags: --"
+            } else {
+                "Other flags: 00"
+            };
+            assert!(flags.contains(other_flags), "{flags}");
+            assert!(!flags.contains("Gangload area"));
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), summary);
+            key(&mut ui, KeyCode::F(7));
+            assert!(screen(&mut ui, width, height).contains("KERNEL"));
+            key(&mut ui, KeyCode::Esc);
+            key(&mut ui, KeyCode::F(5));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::ENTRY as u64));
+            assert!(screen(&mut ui, width, height).contains("NE.00010004"));
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::CODE as u64));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
 fn ne_old_header_has_its_own_checked_dos_entry_and_return_keys() {
     let original = ne::ne();
     let mut app = ui(&original);

@@ -312,12 +312,8 @@ impl Fixups<'_> {
             }
         };
         let flags = bytes[1];
-        if flags & !0x07 != 0 || flags & 3 == 3 {
-            row.detail = if flags & !0x07 != 0 {
-                format!("unsupported relocation flags {flags:02X}")
-            } else {
-                "operating-system-specific fixup".into()
-            };
+        if flags & !0x07 != 0 {
+            row.detail = format!("unsupported relocation flags {flags:02X}");
             return reader.record(image, row);
         }
         let additive = flags & ADDITIVE != 0;
@@ -438,6 +434,26 @@ impl Fixups<'_> {
         let first = word(bytes, 4);
         let second = word(bytes, 6);
         let kind = bytes[1] & 3;
+        if kind == 3 {
+            let symbols = match (image.ne.and_then(|header| header.target_os), first, second) {
+                (Some(2), 1, 0) => "FIARQQ / FJARQQ",
+                (Some(2), 2, 0) => "FISRQQ / FJSRQQ",
+                (Some(2), 3, 0) => "FICRQQ / FJCRQQ",
+                (Some(2), 4, 0) => "FIERQQ",
+                (Some(2), 5, 0) => "FIDRQQ",
+                (Some(2), 6, 0) => "FIWRQQ",
+                _ => return Err(reader.invalid("unsupported operating-system-specific fixup", at)),
+            };
+            return Ok(Target {
+                detail: format!(
+                    "Win16 floating-point OS fixup {first:04X} ({symbols}), runtime only"
+                ),
+                range: None,
+                logical: None,
+                status: StructureStatus::Interpreted,
+                import_name: None,
+            });
+        }
         if kind == 0 {
             if bytes[5] != 0 {
                 return Err(reader.invalid("NE internal fixup has a nonzero reserved byte", at));

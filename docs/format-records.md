@@ -294,7 +294,12 @@ preserved the file bytes and modification time and restored the terminal.
 
 ## NE
 
-The DOS extension pointer locates the fixed NE header. Each segment has an
+The DOS extension pointer locates the NE header. LINK 4 fixtures with a
+nonempty segment table at relative offset `34h` through `3Fh` have a
+`34h`-byte header prefix. Bytes between the prefix and table are padding.
+The panel displays `Not recorded` for the target OS and `--` for fields
+outside the header. Other supported headers use the complete `40h`-byte
+layout. Each segment has an
 eight-byte table record. Its sector value and the header's alignment shift
 determine its file start. The reader handles zero-encoded lengths and minimum
 allocations of 64 KiB. A zero sector denotes allocation without file bytes.
@@ -345,6 +350,7 @@ for a one-based segment ordinal and a zero-based output page.
 | --- | --- |
 | Win16, target OS 2 | Fixed and movable entries, skipped ordinals, constant exports, resident/nonresident names, module references, resource groups with numeric or named identifiers, and stored-segment fixups |
 | OS/2, target OS 1 | Fixed and movable entries, skipped ordinals, resident/nonresident names, module references, and numeric resource records associated with the final segment-table entries, and stored-segment fixups |
+| LINK 4 without a target OS, or with target OS 0 | Checked common entry, name, module, and segment fixup records. A checked `KERNEL` module reference qualifies the Windows resource layout. An ambiguous resource layout produces a diagnostic. |
 | Other target OS values | Fixed header and segment metadata with an explicit unsupported loader-table note |
 
 A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
@@ -369,7 +375,10 @@ expanded view. The raw source row points to the packed stream and Shift+D
 opens the precise logical source. Local segment or entry-ordinal targets
 link to a stored byte or a checked logical location. External references report the module plus name or ordinal, with
 no runtime target. A named import has its own exact counted-string record.
-A malformed chain or unavailable destination preserves the raw record. Edits
+For an explicit Win16 target, the six documented floating-point OS fixup
+subtypes expose their exact source sites and runtime symbol names. The
+runtime supplies the destination. Unknown subtypes and nonzero reserved
+words retain the raw record. A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
 
 For Win16 modules flagged as self-loading, the reader recognizes the
@@ -391,8 +400,8 @@ checked zero-addend target. Escape from the panel restores the NE summary.
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, short early NE headers, and private loader
-algorithms remain open. The paired
+byte-identical. Header layouts before LINK 4, other OS-specific loaders,
+and private loader algorithms remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.

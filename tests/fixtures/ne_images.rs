@@ -154,6 +154,42 @@ pub fn with_loader() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Some fixture consumers only inspect conventional headers.
+pub fn with_link4(segment_offset: usize, resources: bool) -> Vec<u8> {
+    let mut bytes = if resources {
+        with_resources(false)
+    } else {
+        with_loader()
+    };
+    bytes[HEADER + 2] = 4;
+    bytes[HEADER + 0x36] = 0;
+    put16(&mut bytes, HEADER + 0x1e, 1);
+    let imports = if resources { 0x138 } else { 0xf8 };
+    bytes[imports..imports + 8].copy_from_slice(b"\0\x06KERNEL");
+    bytes.copy_within(SEGMENTS..SEGMENTS + 32, HEADER + segment_offset);
+    bytes[HEADER + segment_offset + 32..SEGMENTS + 32].fill(0);
+    put16(&mut bytes, HEADER + 0x22, segment_offset as u16);
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect loader and resource tables.
+pub fn with_os_fixups() -> Vec<u8> {
+    let mut bytes = ne();
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, CODE + 0x20, 6);
+    for (index, kind) in (1..=6).enumerate() {
+        let at = CODE + 0x22 + index * 8;
+        bytes[at] = 5;
+        let additive = index != 0;
+        bytes[at + 1] = if additive { 7 } else { 3 };
+        put16(&mut bytes, at + 2, (index * 2) as u16);
+        put16(&mut bytes, at + 4, kind);
+    }
+    put16(&mut bytes, CODE, 0x10);
+    put16(&mut bytes, CODE + 0x10, 0xffff);
+    bytes
+}
+
 /// Three named exports with distinct ordinal, file-offset, and name orders.
 #[allow(dead_code)] // Some fixture consumers only exercise header and fixup records.
 pub fn with_named_exports() -> Vec<u8> {

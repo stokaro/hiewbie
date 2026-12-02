@@ -208,7 +208,7 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
     [
         ANALYSIS_HELP,
         Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NeFlags))
-            .documented("Inspect the three NE flag bytes"),
+            .documented("Inspect the recorded NE flags"),
         unavailable(3, "Edit", "Structured NE header editing is unavailable"),
         header_jump(
             4,

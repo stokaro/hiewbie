@@ -813,6 +813,39 @@ fn ne_cli_lists_loader_records_and_save_only_edits_requested_byte() {
 }
 
 #[test]
+fn compact_ne_cli_preserves_segment_descriptors_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("link4.exe");
+    let mut original = ne::with_link4(0x36, false);
+    fs::write(&path, &original).unwrap();
+    let headers = text(invoke(&path, &["--headers"]));
+    for absent in [
+        "TargetOS",
+        "AdditionalFlags",
+        "ResourceCount",
+        "ExpectedVersion",
+    ] {
+        assert!(!headers.contains(absent), "{headers}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    for expected in [
+        "ModuleRef #1 KERNEL",
+        "Entry #4",
+        "Record: FO 00000000000000B6+8",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(ne::DATA as u64), &[0x7f])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[ne::DATA] = 0x7f;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(text(invoke(&path, &["--structures"])), structures);
+}
+
+#[test]
 fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ne-fixups.exe");

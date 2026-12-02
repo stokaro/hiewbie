@@ -13,6 +13,7 @@ pub(super) mod iterated;
 mod tables;
 
 const HEADER_SIZE: usize = 64;
+const LINK4_HEADER_SIZE: usize = 0x34;
 const SEGMENT_SIZE: usize = 8;
 const MAX_SECTOR_SHIFT: u16 = (u64::BITS - u16::BITS) as u16;
 const SEGMENT_DATA: u16 = 0x0001;
@@ -56,6 +57,7 @@ pub struct NeHeader {
     pub segment_table: Option<FileRange>,
     pub entry: Option<NeAddress>,
     pub stack: Option<NeAddress>,
+    pub target_os: Option<u8>,
     pub self_loader: Option<NeSelfLoader>,
 }
 
@@ -111,10 +113,27 @@ pub(super) fn parse<S: ByteSource>(
     generation: u64,
     offset: u64,
 ) -> Result<Executable, FormatError> {
-    let bytes = reader.read::<HEADER_SIZE>(offset)?;
-    let word = |at| u16_at(&bytes, at, Endian::Little);
-    let count = usize::from(word(0x1c));
-    let table = offset + u64::from(word(0x22));
+    let mut bytes = [0; HEADER_SIZE];
+    reader.read_into(offset, &mut bytes[..LINK4_HEADER_SIZE])?;
+    let count = usize::from(u16_at(&bytes, 0x1c, Endian::Little));
+    let table_offset = usize::from(u16_at(&bytes, 0x22, Endian::Little));
+    // Linker 4 images can place the segment descriptors immediately after
+    // the alignment word, with optional padding before the table.
+    let header_size = if bytes[2] == 4
+        && count != 0
+        && (LINK4_HEADER_SIZE..HEADER_SIZE).contains(&table_offset)
+    {
+        LINK4_HEADER_SIZE
+    } else {
+        reader.read_into(
+            offset + LINK4_HEADER_SIZE as u64,
+            &mut bytes[LINK4_HEADER_SIZE..],
+        )?;
+        HEADER_SIZE
+    };
+    let bytes = &bytes[..header_size];
+    let word = |at| u16_at(bytes, at, Endian::Little);
+    let table = offset + table_offset as u64;
     let shift = match word(0x32) {
         0 => 9,
         shift @ 1..=MAX_SECTOR_SHIFT => shift,
@@ -128,7 +147,7 @@ pub(super) fn parse<S: ByteSource>(
     let segment_table = if count == 0 {
         None
     } else {
-        if table < offset + HEADER_SIZE as u64 {
+        if table_offset < header_size {
             return Err(reader.invalid("NE segment table starts inside the header", table));
         }
         reader.table(table, count, SEGMENT_SIZE as u64)?;
@@ -145,10 +164,11 @@ pub(super) fn parse<S: ByteSource>(
         16,
     );
     result.ne = Some(NeHeader {
-        header: reader.range(offset, HEADER_SIZE as u64)?,
+        header: reader.range(offset, header_size as u64)?,
         segment_table,
         entry,
         stack,
+        target_os: bytes.get(0x36).copied(),
         self_loader: None,
     });
     result.entry = entry.map(NeAddress::packed);
@@ -175,8 +195,6 @@ pub(super) fn parse<S: ByteSource>(
         (0x2a, "ImportedNameOffset"),
         (0x30, "MovableEntryCount"),
         (0x32, "SectorShift"),
-        (0x34, "ResourceCount"),
-        (0x3e, "ExpectedVersion"),
     ] {
         reader.field(
             &mut result,
@@ -186,8 +204,19 @@ pub(super) fn parse<S: ByteSource>(
             2,
         )?;
     }
+    if header_size == HEADER_SIZE {
+        for (at, name) in [(0x34, "ResourceCount"), (0x3e, "ExpectedVersion")] {
+            reader.field(
+                &mut result,
+                format!("NE.{name}"),
+                u64::from(word(at)),
+                offset + at as u64,
+                2,
+            )?;
+        }
+    }
     for (at, name) in [(0x08, "Checksum"), (0x2c, "NonresidentNameOffset")] {
-        let value = u32_at(&bytes, at, Endian::Little);
+        let value = u32_at(bytes, at, Endian::Little);
         reader.field(
             &mut result,
             format!("NE.{name}"),
@@ -202,16 +231,18 @@ pub(super) fn parse<S: ByteSource>(
         (0x36, "TargetOS"),
         (0x37, "AdditionalFlags"),
     ] {
-        reader.field(
-            &mut result,
-            format!("NE.{name}"),
-            u64::from(bytes[at]),
-            offset + at as u64,
-            1,
-        )?;
+        if let Some(&value) = bytes.get(at) {
+            reader.field(
+                &mut result,
+                format!("NE.{name}"),
+                u64::from(value),
+                offset + at as u64,
+                1,
+            )?;
+        }
     }
 
-    let metadata_end = segment_table.map_or(offset + HEADER_SIZE as u64, |range| table + range.len);
+    let metadata_end = segment_table.map_or(offset + header_size as u64, |range| table + range.len);
     result.ne_segments.reserve_exact(count);
     for index in 0..count {
         let at = table + (index * SEGMENT_SIZE) as u64;
@@ -235,7 +266,7 @@ pub(super) fn parse<S: ByteSource>(
             return Err(reader.invalid("NE file-backed segments overlap", pair[1].offset.get()));
         }
     }
-    tables::inspect(reader, &mut result, &bytes, offset, metadata_end)?;
+    tables::inspect(reader, &mut result, bytes, offset, metadata_end)?;
     Ok(result)
 }
 

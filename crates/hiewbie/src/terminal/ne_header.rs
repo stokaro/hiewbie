@@ -71,19 +71,31 @@ pub(super) fn render(
         };
         format!("{relative:04X}/{absolute:08X}")
     };
-    let os = fields("TargetOS");
-    let system = match os {
-        1 => "OS/2",
-        2 => "Windows",
-        3 => "DOS4",
-        4 => "Win386",
-        _ => "Unknown",
-    };
+    let os = header.target_os.map_or_else(
+        || "Not recorded".to_owned(),
+        |os| {
+            let system = match os {
+                1 => "OS/2",
+                2 => "Windows",
+                3 => "DOS4",
+                4 => "Win386",
+                _ => {
+                    let numeric = format!("({os})");
+                    return format!("({os:04X}) {numeric:>10}");
+                }
+            };
+            format!("({os:04X}) {system:>10}")
+        },
+    );
     let flags = fields("Flags");
+    let other = optional_field(image, "AdditionalFlags")
+        .map_or_else(|| "--".into(), |value| format!("{value:02X}"));
+    let resources = optional_field(image, "ResourceCount")
+        .map_or_else(|| "--".into(), |value| value.to_string());
     let rows = [
         [
             ("Count of file segments", decimal("SegmentCount")),
-            ("OS type", format!("({os:04X}) {system:>10}")),
+            ("OS type", os),
         ],
         [
             ("Segment alignment shift", decimal("SectorShift")),
@@ -106,12 +118,7 @@ pub(super) fn render(
             ),
             (
                 "Flags (Prog Appl Other)",
-                format!(
-                    "{:02X} {:02X} {:02X}",
-                    flags & 0xff,
-                    flags >> 8,
-                    fields("AdditionalFlags")
-                ),
+                format!("{:02X} {:02X} {other}", flags & 0xff, flags >> 8,),
             ),
         ],
         [
@@ -128,7 +135,7 @@ pub(super) fn render(
         ],
         [
             ("Resource table", table("ResourceTableOffset")),
-            ("Count of resources", decimal("ResourceCount")),
+            ("Count of resources", resources),
         ],
         [
             ("Resident Names", table("ResidentNameOffset")),
@@ -238,11 +245,15 @@ fn render_segments(
 }
 
 fn field(image: &Executable, name: &str) -> u64 {
+    optional_field(image, name).unwrap_or(0)
+}
+
+fn optional_field(image: &Executable, name: &str) -> Option<u64> {
     image
         .fields
         .iter()
         .find(|field| field.name.strip_prefix("NE.") == Some(name))
-        .map_or(0, |field| field.value)
+        .map(|field| field.value)
 }
 
 pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
@@ -250,7 +261,7 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
     let flags = field(image, "Flags");
     let program = flags & 0xff;
     let application = flags >> 8;
-    let other = field(image, "AdditionalFlags");
+    let other = optional_field(image, "AdditionalFlags");
     let dgroup = program & 3;
     let isa = (program >> 4) & 7;
     let app_type = application & 7;
@@ -311,16 +322,24 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
                 "DLL or driver"
             }
         ),
-        format!(" 0037:           Other flags: {other:02X}"),
-        format!("   0: Support long filenames: {}", yes_no(other, 0)),
-        format!("   1: 2.X protected mode    : {}", yes_no(other, 1)),
-        format!("   2: 2.X proportional font : {}", yes_no(other, 2)),
-        format!("   3: Gangload area         : {}", yes_no(other, 3)),
     ];
-    frame.render_widget(
-        Paragraph::new(lines.into_iter().map(Line::raw).collect::<Vec<_>>()).style(PANEL),
-        body,
-    );
+    let mut lines = lines.into_iter().map(Line::raw).collect::<Vec<_>>();
+    if let Some(other) = other {
+        lines.extend(
+            [
+                format!(" 0037:           Other flags: {other:02X}"),
+                format!("   0: Support long filenames: {}", yes_no(other, 0)),
+                format!("   1: 2.X protected mode    : {}", yes_no(other, 1)),
+                format!("   2: 2.X proportional font : {}", yes_no(other, 2)),
+                format!("   3: Gangload area         : {}", yes_no(other, 3)),
+            ]
+            .into_iter()
+            .map(Line::raw),
+        );
+    } else {
+        lines.push(Line::raw("                 Other flags: --"));
+    }
+    frame.render_widget(Paragraph::new(lines).style(PANEL), body);
 }
 
 pub(super) fn render_self_loader(
