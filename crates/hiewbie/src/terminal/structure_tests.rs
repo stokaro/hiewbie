@@ -1113,6 +1113,53 @@ fn lx_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry
 }
 
 #[test]
+fn lx_packed_fixup_keys_follow_logical_source_target_and_packed_provenance() {
+    let original = linear::lx_with_packed_chain(true, false);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('t'));
+    let index = ui
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .iter()
+        .position(|row| row.name == "LX.FixupPage[1].Record[4].Link[1]")
+        .unwrap();
+    for _ in 0..index {
+        key(&mut ui, KeyCode::Down);
+    }
+    let selected = screen(&mut ui, 100, 28);
+    for (key_code, modifiers, expected) in [
+        (KeyCode::Char('d'), KeyModifiers::NONE, "L +00000010  C3 90"),
+        (
+            KeyCode::Char('D'),
+            KeyModifiers::SHIFT,
+            "L +00000020  30 00 80 02",
+        ),
+    ] {
+        ui.key(KeyEvent::new(key_code, modifiers));
+        for _ in 0..4 {
+            if ui.logical_section_decoding().is_none() {
+                break;
+            }
+            ui.advance_logical_section();
+        }
+        let output = screen(&mut ui, 100, 28);
+        assert!(output.contains("Stored payload FO 1400+2F"), "{output}");
+        assert!(output.contains(expected), "{expected}\n{output}");
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 28), selected);
+    }
+    key(&mut ui, KeyCode::Char('r'));
+    assert_eq!(
+        ui.editor.cursor(),
+        FileOffset::new(linear::SECOND_PAGE as u64)
+    );
+    assert_eq!(bytes(&mut ui), original);
+}
+
+#[test]
 fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
     for (width, height) in [(80, 25), (100, 35)] {
         for lx in [false, true] {

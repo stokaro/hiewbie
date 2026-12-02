@@ -1,5 +1,20 @@
 //! Bounded OS/2 LX page expansion. File and virtual mappings remain separate.
 
+use crate::formats::compressed::{CompressedSection, Compression};
+
+pub(in crate::formats) fn expand(
+    source: CompressedSection,
+    input: &[u8],
+) -> Result<Vec<u8>, &'static str> {
+    let mut bytes = match source.encoding {
+        Compression::LxIterated(size) => iterated(input, size as usize),
+        Compression::LxExepack2(size) => exepack2(input, size as usize),
+        _ => return Err("unsupported LX packed page encoding"),
+    }?;
+    bytes.truncate(source.decoded_len as usize);
+    Ok(bytes)
+}
+
 pub(in crate::formats) fn iterated(
     mut input: &[u8],
     page_len: usize,

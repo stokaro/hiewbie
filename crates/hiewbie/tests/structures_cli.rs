@@ -570,6 +570,41 @@ fn lx_packed_page_output_marks_page_relative_targets_and_stored_provenance() {
 }
 
 #[test]
+fn lx_packed_fixup_metadata_tracks_exact_raw_saves() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("lx-packed-chain.exe");
+    let mut original = linear::lx_with_packed_chain(true, false);
+    fs::write(&path, &original).unwrap();
+    let inspect_link = |target| {
+        let output = text(invoke(&path, &["--structures"]));
+        let link = output
+            .split_once("LX.FixupPage[1].Record[4].Link[1]")
+            .unwrap()
+            .1;
+        let link = link.split_once("LX.FixupPage[1].Record[5]").unwrap().0;
+        assert!(link.contains("Record: FO 0000000000001400+2F"), "{link}");
+        assert!(
+            link.contains("Logical record: --lx-page 1 L+28+4"),
+            "{link}"
+        );
+        assert!(
+            link.contains(&format!("Logical target: --lx-page 1 L+{target:X}+1")),
+            "{link}"
+        );
+    };
+    inspect_link(0x14);
+    let at = linear::SECOND_PAGE + 1 + 0x28;
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document
+        .overwrite(FileOffset::new(at as u64), &[0x35])
+        .unwrap();
+    save_document(&mut document).unwrap();
+    original[at] = 0x35;
+    assert_eq!(fs::read(&path).unwrap(), original);
+    inspect_link(0x15);
+}
+
+#[test]
 fn ne_cli_lists_loader_records_and_save_only_edits_requested_byte() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("loader.exe");

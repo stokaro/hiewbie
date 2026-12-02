@@ -415,9 +415,12 @@ row retains the complete record and can follow a local object or entry target.
 External modules and procedures remain unresolved. Source rows retain the
 encoded offset and navigate when the entire slot has contiguous backing or
 fits in a single decoded LX page. Signed source offsets describe slots crossing
-a page boundary. An internal
-chain also shows the exact stored word for each link and the checked local
-target it describes. Malformed chains, unsupported source types, and exceeded
+a page boundary. For an internal chain in a stored page, each link shows its
+exact file word and checked local target. For an EXEPACK:1 or EXEPACK:2 page,
+the link has a page-relative source and an independent file or logical target.
+R follows the packed span. D opens the logical target and Shift+D opens the
+logical source. Chains share one expansion per source page and a cumulative
+decoded-byte budget. Cycles, overlapping links, unsupported source types, and exceeded
 budgets leave the underlying bytes and other format metadata available.
 Inspection never applies a fixup or resolves an external through the loader.
 
@@ -436,9 +439,8 @@ fixup rows can link to a range within one decoded page. The stored page bytes
 and numeric header remain independently inspectable. Decode holds one page,
 validates token and output bounds, and invalidates previews after changes.
 
-LE packed variants retain their page-table records. Multi-page logical spans,
-chains stored in packed pages, and the Flags, OldHdr, and EntDDB surfaces
-remain open under
+LE packed variants retain their page-table records. Multi-page logical spans
+and the Flags, OldHdr, and EntDDB surfaces remain open under
 [#68](https://github.com/stokaro/hiewbie/issues/68).
 [IBM LX specification](https://komh.github.io/os2books/os2tk45/lxref.htm).
 [EXEPACK2 format by Wynn and Wu](https://cis-linux1.temple.edu/~jiewu/research/publications/Publication_files/The%20Effect%20of%20Compression%20on%20Performance%20in%20a%20Demand%20Paging%20System.pdf#page=9).

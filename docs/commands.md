@@ -1366,7 +1366,9 @@ lists. **H** shows numeric header fields and **T** shows all structure records.
 For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded
 offset and shows the raw payload separately. **R** follows the exact metadata record from the
-structure list. Use `--lx-page N --section-page P` for CLI output. `N` is the
+structure list. On a packed fixup link, **D** opens the logical target when
+available, **Shift+D** opens the decoded link word, and **R** follows the
+stored packed span. Use `--lx-page N --section-page P` for CLI output. `N` is the
 one-based LX page number and `P` selects the decoded output page, starting at
 zero. See [LX records and packed pages](format-records.md#linear-executables-le-and-lx).
 

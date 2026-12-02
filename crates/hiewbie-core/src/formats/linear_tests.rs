@@ -495,6 +495,156 @@ fn lx_expands_packed_pages_without_giving_logical_targets_file_offsets() {
 }
 
 #[test]
+fn lx_packed_fixup_chains_preserve_the_stream_and_both_logical_coordinates() {
+    for exepack2 in [false, true] {
+        let image = inspect_fixture(fixture::lx_with_packed_chain(exepack2, false));
+        let index = |name: &str| {
+            image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap()
+        };
+        let logical = |offset, len| {
+            Some(compressed::LogicalLocation {
+                section: 1,
+                offset: compressed::LogicalOffset::new(offset),
+                len,
+            })
+        };
+        let chain = index("LX.FixupPage[1].Record[4]");
+        assert_eq!(image.logical_target(chain), logical(0x10, 1));
+        assert_eq!(image.records[chain].status, StructureStatus::Interpreted);
+        for (link, source, target) in [(0, 0x20, 0x10), (1, 0x28, 0x14)] {
+            let link = index(&format!("LX.FixupPage[1].Record[4].Link[{link}]"));
+            assert_eq!(
+                image.records[link].record,
+                image.compressed_sections()[0].payload
+            );
+            assert_eq!(image.records[link].target, None);
+            assert_eq!(image.logical_record(link), logical(source, 4));
+            assert_eq!(image.logical_target(link), logical(target, 1));
+            assert_eq!(
+                image.compressed_at_record(link, false).unwrap().1.get(),
+                target
+            );
+            assert_eq!(
+                image.compressed_at_record(link, true).unwrap().1.get(),
+                source
+            );
+            assert_eq!(
+                image.va_to_file(va(0x10000 + source)),
+                Err(AddressError::Unmapped)
+            );
+        }
+    }
+}
+
+#[test]
+fn lx_rejects_bad_packed_fixup_chains_without_retaining_partial_links() {
+    let raw = fixture::SECOND_PAGE + 4;
+    for (next, displacement, message) in [
+        (0x20, 0x34, "cycle in linear fixup chain"),
+        (0x23, 0x34, "overlapping links in linear fixup chain"),
+        (0xffe, 0x34, "out-of-page link"),
+        (0xfff, 0, "chain target exceeds its object"),
+    ] {
+        let mut bytes = fixture::lx_with_packed_chain(false, false);
+        fixture::dword(&mut bytes, raw + 0x28, (next << 20) | displacement);
+        let image = inspect_fixture(bytes);
+        let chain = linear_row(&image, "FixupPage[1].Record[4]");
+        assert_eq!(chain.status, StructureStatus::Unsupported);
+        assert!(chain.detail.contains(message), "{}", chain.detail);
+        assert!(image.records.iter().all(|row| !row.name.contains(".Link[")));
+        assert!(
+            linear_row(&image, "FixupPage[1].Record[5]")
+                .target
+                .is_none()
+        );
+        assert_eq!(
+            image.compressed_sections()[0].payload.offset,
+            offset(fixture::SECOND_PAGE)
+        );
+    }
+}
+
+#[test]
+fn lx_fixup_expansions_require_a_cumulative_decoded_byte_budget() {
+    use super::MAX_FORMAT_READ_BYTES;
+    use fixture::{DATA, HEADER, OBJECTS, PAGES, dword, word};
+
+    let page_size = 4096;
+    let within_budget = MAX_FORMAT_READ_BYTES / page_size;
+    let pages = within_budget + 1;
+    let map = OBJECTS + 24;
+    let fixup_pages = map + pages * 8;
+    let fixup_records = fixup_pages + (pages + 1) * 4;
+    let chain = [7, 8, 0x20, 0, 1, 0x10, 0];
+    let end = fixup_records + pages * chain.len();
+    let mut bytes = fixture::lx_with_packed_chain(true, true);
+    let packed_size = u16_at(&bytes, PAGES + 4, Endian::Little);
+    let packed = bytes[DATA..][..usize::from(packed_size)].to_vec();
+    bytes.resize(end + packed.len(), 0);
+    for (field, value) in [
+        (0x14, pages),
+        (0x30, end - fixup_pages),
+        (0x38, fixup_pages - OBJECTS),
+        (0x44, 1),
+        (0x48, map - HEADER),
+        (0x50, 0),
+        (0x54, 0),
+        (0x58, 0),
+        (0x5c, 0),
+        (0x68, fixup_pages - HEADER),
+        (0x6c, fixup_records - HEADER),
+        (0x70, 0),
+        (0x74, 0),
+        (0x78, 0),
+        (0x80, end),
+        (0x88, 0),
+        (0x8c, 0),
+    ] {
+        dword(&mut bytes, HEADER + field, value as u32);
+    }
+    dword(&mut bytes, OBJECTS, (pages * page_size) as u32);
+    dword(&mut bytes, OBJECTS + 16, pages as u32);
+    for index in 0..pages {
+        let at = map + 8 * index;
+        dword(&mut bytes, at, 0);
+        word(&mut bytes, at + 4, packed_size);
+        word(&mut bytes, at + 6, 5);
+        let relative = index * chain.len();
+        dword(&mut bytes, fixup_pages + index * 4, relative as u32);
+        bytes[fixup_records + relative..][..chain.len()].copy_from_slice(&chain);
+    }
+    dword(
+        &mut bytes,
+        fixup_pages + pages * 4,
+        (pages * chain.len()) as u32,
+    );
+    bytes[end..].copy_from_slice(&packed);
+    let image = inspect_fixture(bytes);
+    assert_eq!(image.format, BinaryFormat::Lx);
+    assert_eq!(image.compressed_sections().len(), pages);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("linear fixup decoded page bytes")),
+        "{:?}",
+        image.notes
+    );
+    assert_eq!(
+        image
+            .records
+            .iter()
+            .filter(|row| row.name.contains(".Link["))
+            .count(),
+        within_budget * 2
+    );
+}
+
+#[test]
 fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
     use super::linear::packed::{exepack2, iterated};
     // One literal, a short copy with one literal, a mid copy, a long copy with

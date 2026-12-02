@@ -328,24 +328,15 @@ impl DecodeSection {
             return Ok(None);
         }
         if self.source.encoding == Compression::NeIterated || self.source.encoding.is_lx_page() {
-            use super::linear::packed;
-            let bytes = match self.source.encoding {
-                Compression::NeIterated => {
-                    super::ne::iterated::expand(&self.input, self.source.decoded_len as usize)
-                }
-                Compression::LxIterated(page_len) => {
-                    packed::iterated(&self.input, page_len as usize)
-                }
-                Compression::LxExepack2(page_len) => {
-                    packed::exepack2(&self.input, page_len as usize)
-                }
-                _ => unreachable!("checked packed compression type"),
+            let bytes = if self.source.encoding == Compression::NeIterated {
+                super::ne::iterated::expand(&self.input, self.source.decoded_len as usize)
+            } else {
+                super::linear::packed::expand(self.source, &self.input)
             };
-            let mut bytes = bytes.map_err(|message| FormatError::Invalid {
+            let bytes = bytes.map_err(|message| FormatError::Invalid {
                 message,
                 offset: self.source.payload.offset,
             })?;
-            bytes.truncate(self.source.decoded_len as usize);
             return Ok(Some(DecodedSection {
                 generation: self.generation,
                 slice: self.slice,

@@ -213,6 +213,10 @@ pub fn seeds() -> Vec<Seed> {
         ),
         ("lx-iterated-page", linear_fixture::compact_lx_packed(false)),
         ("lx-exepack2-page", linear_fixture::compact_lx_packed(true)),
+        (
+            "lx-packed-chain",
+            linear_fixture::lx_with_packed_chain(true, true),
+        ),
         ("ne-segments", ne_fixture::ne()),
         ("ne-loader-entries-and-names", ne_fixture::with_loader()),
         ("ne-windows-resources", ne_fixture::with_resources(false)),

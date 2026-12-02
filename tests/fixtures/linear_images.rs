@@ -205,6 +205,28 @@ pub fn compact_lx_packed(exepack2: bool) -> Vec<u8> {
     packed_page(compact_with_fixups(true), DATA, exepack2)
 }
 
+#[allow(dead_code)]
+pub fn lx_with_packed_chain(exepack2: bool, compact: bool) -> Vec<u8> {
+    let (mut bytes, at) = if compact {
+        (compact_with_fixups(true), DATA)
+    } else {
+        (with_fixups(true), SECOND_PAGE)
+    };
+    // Include both chain words from the ordinary fixture in a single literal.
+    const INITIALIZED: u8 = 0x2c;
+    let (kind, mut packed) = if exepack2 {
+        (5, vec![INITIALIZED << 2])
+    } else {
+        (1, vec![1, 0, INITIALIZED, 0])
+    };
+    packed.extend_from_slice(&bytes[at..at + usize::from(INITIALIZED)]);
+    packed.extend_from_slice(&[0, 0]);
+    word(&mut bytes, PAGES + 4, packed.len() as u16);
+    word(&mut bytes, PAGES + 6, kind);
+    bytes[at..at + packed.len()].copy_from_slice(&packed);
+    bytes
+}
+
 fn packed_page(mut bytes: Vec<u8>, at: usize, exepack2: bool) -> Vec<u8> {
     let (kind, packed) = if exepack2 {
         // Four literal bytes, then a distance-four long match copying 32 bytes.
