@@ -521,6 +521,28 @@
       "The 12.34 fixture also exercised F1 and F2, then dismissed their dialogs. Copyright text was not shown in these measured panes. F5 still followed code-relative entry 00000004.",
       "The displayed day was zero for the four generated nonzero values. Keep the independently stored day available in the checked field view."
     ],
-    "scope": "Reference only. Candidate auxiliary-header handling remains open."
+    "candidate": {
+      "revision": "487e9c3bd2254626bb9d8e3de9852426f93d5cf8",
+      "fixture_generator": "tests/fixtures/netware_images.rs with_loader(0) for the control and with_product_version(0, fields, notice) for the four version cases. Include the notice in the 12.34 case.",
+      "windows_target": "x86_64-pc-windows-msvc",
+      "windows_runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
+      "windows_start": "Text",
+      "windows_keys": ["Enter", "F8", "F2", "Escape", "F5"],
+      "terminal_sizes": [[80, 25], [100, 35]],
+      "paired_fixtures": 5,
+      "paired_panel_frames": 30,
+      "comparison_rectangle": "The 70-column inner frame and its contents after F8, F2 and Escape. The rectangle is 13 rows without the optional Version row and 14 rows with it.",
+      "compared_cells": 28980,
+      "identical_glyph_and_color_cells": 28800,
+      "blank_foreground_only_differences": 180,
+      "matched_entry_title_and_first_row_addresses": 20,
+      "macos_target": "aarch64-apple-darwin",
+      "macos_runtime": "Native Unix PTY",
+      "macos_start": "Text",
+      "macos_keys": ["Enter", "F8", "F2", "Escape", "F5", "Escape"],
+      "macos_passing_runs": 10,
+      "macos_checks": ["Header geometry and Version row", "Flags and exact restored summary cells", "Entry title and first Hex row", "Fixture bytes and modification time", "Terminal restoration"]
+    },
+    "scope": "Measured generated fixtures and panel cells. The 180 differences are foreground attributes on blank cells with matching backgrounds in Flags. The comparison does not cover the full function bar, terminal font rendering, or packed NetWare layouts."
   }
 }

@@ -1567,9 +1567,16 @@ candidate revision and the comparison scope.
 A separate registered run inserted an optional NetWare version record after
 the variable header. F8 added a Version row below Thread name while leaving
 the fixed Module version at 4. The observed revision characters for 0, 1,
-and 2 were `0`, `c`, and `d`. The displayed day was zero in the measured
-fixtures. The evidence records the supplied numeric fields for comparison.
-[NetWare optional version replay](../evidence/hiew-8.63-windows-netware-headers.json).
+2, and 56 were `0`, `c`, `d`, and `Ü`. The displayed day was zero in the
+measured fixtures. Hiewbie preserves the actual day in its checked numeric
+field view.
+
+The candidate replay uses the same five generated fixtures in Windows at
+80×25 and 100×35. Across 30 summary and Flags frames, every measured glyph
+and visible color matched. On blank cells to the right of the Flags close
+indicator, only the foreground attribute differed. The Enter-to-Hex and
+F8 → F2 → Escape → F5 workflow also passed on the native Apple Silicon PTY.
+[NetWare optional version replay](../evidence/hiew-8.63-windows-netware-headers.json)
 
 The Windows H21 observation and supplied PE32+ header screenshot show an inset
 double frame, gray fill, black shadow, and two columns separated by a single
