@@ -2,7 +2,7 @@
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::codepage::pc_glyph;
-use hiewbie_core::formats::{BinaryFormat, Executable, FileRange, NetWareHeader};
+use hiewbie_core::formats::{BinaryFormat, Executable, FileRange, NetWareHeader, NetWareVersion};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -19,6 +19,40 @@ fn field(image: &Executable, name: &str) -> u64 {
         .map_or(0, |field| field.value)
 }
 
+fn visible_version(image: &Executable, mut version: NetWareVersion) -> Option<NetWareVersion> {
+    // The HIEW summary reads this prefix. The checked header fields expose
+    // the complete values to the field browser and CLI.
+    const SUMMARY_END: u64 = 0xc2;
+
+    let start = image
+        .fields
+        .iter()
+        .find(|field| field.name == "NetWare.ProductVersion.Major")?
+        .range
+        .offset
+        .get();
+    if start > SUMMARY_END {
+        return None;
+    }
+
+    for (index, word) in [
+        &mut version.major,
+        &mut version.minor,
+        &mut version.revision,
+        &mut version.year,
+        &mut version.month,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let visible_bytes = SUMMARY_END.saturating_sub(start + index as u64 * 4).min(4);
+        let mut bytes = word.to_le_bytes();
+        bytes[visible_bytes as usize..].fill(0);
+        *word = u32::from_le_bytes(bytes);
+    }
+    Some(version)
+}
+
 pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -26,7 +60,9 @@ pub(super) fn render(
     module: &NetWareHeader,
     cursor: FileOffset,
 ) {
-    let version = module.product_version;
+    let version = module
+        .product_version
+        .and_then(|version| visible_version(image, version));
     let height = 15 + u16::from(version.is_some());
     let body = dialog_surface_with_dimmed_shadow(frame, area, 74, height, "", PANEL);
     let texts = [
@@ -51,7 +87,7 @@ pub(super) fn render(
         // HIEW 8.63 renders zero in the day position. The field browser
         // retains the actual stored day.
         let line = format!(
-            " Version:    {:>2}.{:02}.{revision} ( 0/{:02}/{:04})",
+            " Version:    {:>2}.{:02}.{revision} ( 0/{:02}/{:>4})",
             version.major, version.minor, version.month, version.year
         );
         frame.render_widget(

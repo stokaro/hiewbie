@@ -485,6 +485,39 @@ fn netware_product_version_matches_measured_rows_and_keeps_header_jumps() {
 }
 
 #[test]
+fn netware_summary_limits_version_display_to_the_measured_prefix() {
+    let source = netware::AUXILIARY_START;
+    let original = netware::with_product_version(0, [3, 5, 0, 2025, 7, 23], false);
+    for (relative, expected) in [
+        (0xa9, Some("Version:     3.05.0 ( 0/07/2025)")),
+        (0xaa, Some("Version:     3.05.0 ( 0/00/2025)")),
+        (0xad, Some("Version:     3.05.0 ( 0/00/ 233)")),
+        (0xba, Some("Version:     0.00.0 ( 0/00/   0)")),
+        (0xbb, None),
+        (0xc1, None),
+    ] {
+        let mut fixture = original.clone();
+        let description_end = relative - 18;
+        fixture[0x82] = (description_end - 0x83) as u8;
+        fixture[0x83..description_end].fill(b'D');
+        fixture[description_end] = 0;
+        fixture[description_end + 1..relative].copy_from_slice(&original[source - 17..source]);
+        fixture[relative..relative + 32].copy_from_slice(&original[source..source + 32]);
+
+        let mut ui = ui(&fixture);
+        key(&mut ui, KeyCode::F(8));
+        let summary = screen(&mut ui, 100, 35);
+        assert!(summary.contains("Generic NLM"), "{summary}");
+        if let Some(expected) = expected {
+            assert!(summary.contains(expected), "{summary}");
+        } else {
+            assert!(!summary.contains("Version:"), "{summary}");
+        }
+        assert_eq!(bytes(&mut ui), fixture);
+    }
+}
+
+#[test]
 fn netware_flags_libraries_and_unload_use_the_native_header_workflow() {
     let original = netware::with_loader(0);
     let mut ui = ui(&original);

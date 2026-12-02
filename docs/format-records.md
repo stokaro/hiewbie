@@ -605,10 +605,19 @@ diagnostic while other tables remain available. Offset and count words
 in the extended and vendor records are visible as metadata. Their
 referenced loader data stays raw.
 
-F8 shows the optional Version row directly below Thread name. The row
-uses the observed revision character and displayed day zero. H and
-`--headers` retain the actual numeric revision and date. T and
-`--structures` show the auxiliary records with checked source spans.
+F8 shows the optional Version row directly below Thread name when the
+whole version marker falls inside the first `C2h` bytes. The display
+zero-fills numeric bytes outside that prefix, uses the observed revision
+character, and shows day zero. H and `--headers` retain the actual numeric
+revision and date. T and `--structures` show the auxiliary records with
+checked source spans.
+The linked Open Watcom NLM, LAN, and DSK fixtures independently confirm those
+three type values, exact entry and exit offsets, and a code-to-data fixup.
+The registered Windows replay matches all measured Entry and Exit jumps.
+The version marker at `C1h` falls outside the summary's visible prefix.
+The native PTY checks save one byte in each linked data range and verify
+the rest of the file byte for byte.
+
 Packed modules, shared loader data, and other fixed header versions and
 module types remain outside the current reader.
 [Windows NetWare observations](evidence/hiew-8.63-windows-netware-headers.json)
