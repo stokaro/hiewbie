@@ -225,6 +225,41 @@ fn pe_widths_have_distinct_addresses_and_backing_fields() {
 }
 
 #[test]
+fn pe_section_field_cap_preserves_late_mapping_fields() {
+    let count = MAX_FORMAT_ENTRIES - 1;
+    let section_table = 0x98 + 96;
+    let headers_size = section_table + count * 40;
+    let mut bytes = pe_fixture(32);
+    bytes.resize(headers_size, 0);
+    bytes[section_table..].fill(0);
+    put16(&mut bytes, 0x86, count as u16, Endian::Little);
+    put32(&mut bytes, 0x98 + 56, headers_size as u32, Endian::Little);
+    put32(&mut bytes, 0x98 + 60, headers_size as u32, Endian::Little);
+    let image = analyze(bytes).unwrap().unwrap();
+    assert_eq!(image.regions.len(), MAX_FORMAT_ENTRIES);
+    assert!(image.fields.len() <= MAX_FORMAT_FIELDS);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("PE header field limit"))
+    );
+    let section = format!("Section[{}].", count - 1);
+    assert!(
+        image
+            .fields
+            .iter()
+            .any(|field| field.name == format!("{section}PointerToRawData"))
+    );
+    assert!(
+        !image
+            .fields
+            .iter()
+            .any(|field| field.name == format!("{section}PointerToRelocations"))
+    );
+}
+
+#[test]
 fn zero_fill_and_file_overlays_have_no_invented_mapping() {
     let image = analyze(pe_fixture(32)).unwrap().unwrap();
     assert_eq!(

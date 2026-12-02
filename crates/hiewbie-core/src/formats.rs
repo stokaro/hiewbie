@@ -399,6 +399,7 @@ pub struct Executable {
     pub notes: Vec<String>,
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
+    pe_file_metadata: Vec<FileRange>,
     pub(crate) pe_imports: pe::ImportDirectories,
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
@@ -474,6 +475,7 @@ impl Executable {
             notes: Vec::new(),
             signature: None,
             pe_image_end: None,
+            pe_file_metadata: Vec::new(),
             pe_imports: pe::ImportDirectories::default(),
             arm_be8: false,
             elf_dynamic: None,

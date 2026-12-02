@@ -390,6 +390,11 @@ fn debug_entries<S: ByteSource>(
                 }),
         };
         let (_, target) = describe_target(&mut detail, mapped);
+        if rva == 0
+            && let Some(payload) = target
+        {
+            image.pe_file_metadata.push(payload);
+        }
         let status = if let Some(payload) = target
             && kind == 2
         {

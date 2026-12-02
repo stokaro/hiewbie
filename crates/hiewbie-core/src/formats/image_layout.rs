@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{AddressError, BinaryFormat, Executable, FileRange, VirtualAddress};
+use super::{AddressError, BinaryFormat, Executable, FileRange, ImageSignature, VirtualAddress};
 use crate::FileOffset;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,6 +11,8 @@ pub enum FileRangeKind {
     Overlap,
     Padding,
     Overlay,
+    PeMetadata,
+    PeOverlay,
     OutsideLoadMap,
 }
 
@@ -21,6 +23,8 @@ impl fmt::Display for FileRangeKind {
             Self::Overlap => "Overlapping file ranges",
             Self::Padding => "Stored padding",
             Self::Overlay => "DOS overlay",
+            Self::PeMetadata => "PE file metadata",
+            Self::PeOverlay => "PE overlay (unclaimed)",
             Self::OutsideLoadMap => "Outside load map",
         })
     }
@@ -94,33 +98,47 @@ impl FileLayout {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SpanClass {
+    Backed,
+    Padding,
+    DosOverlay,
+    PeMetadata,
+}
+
 impl Executable {
     /// Partition the selected slice by storage coverage. Virtual-only
     /// declarations follow the physical rows in their original region order.
-    /// Work and storage scale with parsed regions, regardless of file size.
+    /// Work and storage scale with parsed regions and file-only metadata,
+    /// regardless of file size.
     pub fn file_layout(&self) -> Result<FileLayout, AddressError> {
         let start = self.slice.offset.get();
         let end = self.slice.end()?.get();
+        let is_pe = matches!(self.format, BinaryFormat::Pe32 | BinaryFormat::Pe64);
+        let mut stored_end = start;
         let mut events = Vec::new();
         let mut zero_fill = Vec::new();
-        let mut add_span = |offset: u64, len: u64, class: usize| {
+        let mut add_span = |offset: u64, len: u64, class: SpanClass| {
             if len != 0 {
                 let stop = offset.checked_add(len).ok_or(AddressError::Overflow)?;
                 if offset < start || stop > end {
                     return Err(AddressError::OutsideSection);
                 }
-                events.push((offset, class, 1));
-                events.push((stop, class, -1));
+                events.push((offset, class as usize, 1));
+                events.push((stop, class as usize, -1));
             }
             Ok(())
         };
         for (region_index, region) in self.regions.iter().enumerate() {
             let offset = region.file.offset.get();
             let stored = region.file.len.min(region.memory_size);
-            add_span(offset, stored, 0)?;
+            if is_pe && region.file.len != 0 {
+                stored_end = stored_end.max(region.file.end()?.get());
+            }
+            add_span(offset, stored, SpanClass::Backed)?;
             if stored < region.file.len {
                 let padding = offset.checked_add(stored).ok_or(AddressError::Overflow)?;
-                add_span(padding, region.file.len - stored, 1)?;
+                add_span(padding, region.file.len - stored, SpanClass::Padding)?;
             }
             if stored < region.memory_size {
                 region
@@ -136,22 +154,36 @@ impl Executable {
             }
         }
         if let Some(overlay) = self.dos.and_then(|dos| dos.overlay) {
-            add_span(overlay.offset.get(), overlay.len, 2)?;
+            add_span(overlay.offset.get(), overlay.len, SpanClass::DosOverlay)?;
+        }
+        if is_pe {
+            let certificates = match self.signature {
+                Some(ImageSignature::Pe { certificates, .. }) => certificates,
+                _ => None,
+            };
+            for range in self.pe_file_metadata.iter().copied().chain(certificates) {
+                add_span(range.offset.get(), range.len, SpanClass::PeMetadata)?;
+            }
         }
         events.sort_unstable_by_key(|event| event.0);
         let mut ranges = Vec::new();
-        let mut active = [0i64; 3];
+        let mut active = [0i64; 4];
         let mut position = start;
         // The zero-delta sentinel flushes any raw bytes after the last region.
         for (at, class, delta) in events.into_iter().chain([(end, 0, 0)]) {
             if at > position {
                 let kind = match active {
-                    [backed, padding, overlay] if backed + padding + overlay > 1 => {
+                    [backed, padding, overlay, metadata]
+                        if backed + padding + overlay > 1
+                            || metadata > 0 && backed + padding + overlay != 0 =>
+                    {
                         FileRangeKind::Overlap
                     }
-                    [1, _, _] => FileRangeKind::Backed,
-                    [_, 1, _] => FileRangeKind::Padding,
-                    [_, _, 1] => FileRangeKind::Overlay,
+                    [1, _, _, _] => FileRangeKind::Backed,
+                    [_, 1, _, _] => FileRangeKind::Padding,
+                    [_, _, 1, _] => FileRangeKind::Overlay,
+                    [_, _, _, metadata] if metadata > 0 => FileRangeKind::PeMetadata,
+                    _ if is_pe && position >= stored_end => FileRangeKind::PeOverlay,
                     _ => FileRangeKind::OutsideLoadMap,
                 };
                 ranges.push(ImageRange::File {

@@ -420,6 +420,31 @@ fn netware_cli_dispatches_by_signature_and_type_and_preserves_other_sections() {
 mod pe_directories;
 
 #[test]
+fn pe_headless_ranges_preserve_metadata_boundaries_and_raw_overlays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tail.exe");
+    let original = pe_directories::file_tail_sample(0x8664);
+    fs::write(&path, &original).unwrap();
+    let ranges = text(invoke(&path, &["--ranges"]));
+    for expected in [
+        "FO 0000000000000680+80  Stored padding",
+        "FO 0000000000000760+4  PE file metadata",
+        "FO 0000000000000764+1C  PE overlay (unclaimed)",
+        "FO 0000000000000780+20  PE file metadata",
+        "FO 00000000000007C2+C  PE file metadata",
+        "FO 00000000000007CE+32  PE overlay (unclaimed)",
+    ] {
+        assert!(ranges.contains(expected), "{ranges}");
+    }
+    let structures = text(invoke(&path, &["--structures"]));
+    assert!(structures.contains("PE.COFF.StringTable"));
+    assert!(structures.contains("Target: FO 00000000000007C2+C"));
+    let raw = text(invoke(&path, &["--dump", "--offset=0x7f0"]));
+    assert!(raw.contains("00000000000007F0  4D 5A 78 78"), "{raw}");
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn pe_directory_cli_and_native_save_preserve_certificates_and_overlay() {
     for (machine, name) in [(0x14c, "pe32.exe"), (0x8664, "pe64.exe")] {
         let dir = tempfile::tempdir().unwrap();

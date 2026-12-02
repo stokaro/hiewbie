@@ -59,6 +59,17 @@ padding, a declared DOS overlay, and bytes outside the load map. The outside
 category can include headers, metadata, or unclaimed data. Declared zero-fill
 rows follow the physical rows and report a virtual address and region index.
 
+For PE32 and PE32+, the stored image extent reaches the end of the last
+file-backed header or section, including section padding. The map shows
+checked file-only certificate and debug spans, COFF symbols, and the COFF
+string table as **PE file metadata**. A malformed COFF string length leaves
+the available size field inspectable. Intersections between file-only metadata
+and stored sections show as overlapping file ranges. Unclaimed intervals
+after the stored image extent show as **PE overlay (unclaimed)**. They can
+include payloads whose format or ownership is unknown. A signature inside an
+overlay leaves the bytes in the original PE's file address domain.
+[Microsoft PE/COFF file layout](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-data).
+
 Select a physical row and press **Enter** to move to its first byte, or **B**
 to mark the entire range for the existing block export command. Zero-fill has
 no file destination. An edit or change of image interpretation invalidates
@@ -127,6 +138,24 @@ available when the program count can be validated.
 
 ## PE32 and PE32+
 
+The common field view exposes the PE signature and `DOS.e_lfanew`, plus the
+stored fields below. The section list shows the decoded eight-byte section
+name and its source header. The DOS stub remains available as raw bytes.
+
+| Group | Stored fields |
+| --- | --- |
+| COFF header | `Machine`, `NumberOfSections`, `TimeDateStamp`, `PointerToSymbolTable`, `NumberOfSymbols`, `SizeOfOptionalHeader`, `Characteristics` |
+| Optional header | `Magic`, `MajorLinkerVersion`, `MinorLinkerVersion`, `SizeOfCode`, `SizeOfInitializedData`, `SizeOfUninitializedData`, `AddressOfEntryPoint`, `BaseOfCode`, PE32-only `BaseOfData`, `ImageBase`, `SectionAlignment`, `FileAlignment`, `MajorOperatingSystemVersion`, `MinorOperatingSystemVersion`, `MajorImageVersion`, `MinorImageVersion`, `MajorSubsystemVersion`, `MinorSubsystemVersion`, `Win32VersionValue`, `SizeOfImage`, `SizeOfHeaders`, `CheckSum`, `Subsystem`, `DllCharacteristics`, `SizeOfStackReserve`, `SizeOfStackCommit`, `SizeOfHeapReserve`, `SizeOfHeapCommit`, `LoaderFlags`, `NumberOfRvaAndSizes` |
+| Section header | `Name`, `VirtualSize`, `VirtualAddress`, `SizeOfRawData`, `PointerToRawData`, `PointerToRelocations`, `PointerToLinenumbers`, `NumberOfRelocations`, `NumberOfLinenumbers`, `Characteristics` |
+
+The reserved `Win32VersionValue` and `LoaderFlags` and the four section
+relocation and line-number fields retain their stored values. COFF object
+relocation and line-number payloads stay raw in PE images. At the header-field
+limit, mapping fields are retained for every
+section and the view reports the omitted optional fields. PE base relocations
+use their distinct data directory. Extra optional-header bytes outside the
+declared directory list remain available as raw header bytes.
+
 In the PE header overview, F10 opens the directory inventory, F11 goes to the
 first stored TLS callback when it has checked file backing, and F12 lists
 resource data entries. An absent or unmappable first callback leaves the
@@ -149,7 +178,7 @@ RVA without a span.
 | Debug | 28-byte descriptors and checked raw or file-backed payloads. CodeView RSDS/NB10 show the external PDB path and identity. Unknown signatures remain raw |
 | Export and Import | Raw directory ranges here and ordinary symbol records in their dedicated views |
 | Delay Import and Bound Import | Checked directory ranges. Imports shows delay name/ordinal entries, file slots, and bound DLL dependencies. Symbols includes the delay and bound descriptors and forwarder records |
-| COFF Symbol Table | Exact pointer/count descriptor and bounded table range. Symbols shows short/long names and checked section-relative definitions |
+| COFF Symbol Table | Exact pointer/count descriptor, bounded symbol range, and separate size-prefixed string table record. Symbols shows short/long names and checked section-relative definitions |
 | TLS | Preferred VA fields, file-backed template, zero-fill size, loader-written index, and bounded stored callback records |
 | Exception | AMD64 runtime-function ranges and v1/v2 unwind record spans with checked handler/chained references. AArch64 packed entries, v0 xdata extents, checked handler RVAs, and direct pdata parent links. Other machine layouts, unwind operations, and language-specific data retain raw inspection |
 | Load Configuration | Size-versioned PE32 and PE32+ fields through GuardLongJumpTargetCount. Checked cookie and CFG pointer storage. Bounded x86 SafeSEH, Guard CF function, and address-taken IAT records |
@@ -565,6 +594,14 @@ order and width. AArch64 instruction fetches remain little-endian in either
 container data order, independently of the format records.
 Fat32/fat64 descriptors retain explicit member selection and global file ranges;
 the host CPU does not choose a different member or thread-state layout.
+
+| Group | Common fields and raw limits |
+| --- | --- |
+| Thin header | `CpuType`, `CpuSubtype`, `FileType`, `CommandCount`, `CommandBytes`, `Flags`. Magic chooses width and byte order. The Mach-O64 reserved word stays raw. |
+| Universal header and member descriptors | `SliceCount`, `CpuType`, `CpuSubtype`, `Offset`, `Size`. The alignment exponent is validated. Fat64's reserved word stays raw. Nested fat members are unsupported. |
+| Load commands | `Type` and `Size` for every bounded command. Command-specific interpretation is listed below. |
+| Segments | Name, `VirtualAddress`, `MemorySize`, `FileOffset`, `FileSize`, `MaxProtection`, `InitialProtection`, `SectionCount`, `Flags`. |
+| Sections | Section and segment names, `Address`, `Size`, `FileOffset`, `Alignment`, `RelocationOffset`, `RelocationCount`, `Flags`, `Reserved1`, `Reserved2`, and Mach-O64's `Reserved3`. Reserved values retain their stored bytes when section-specific interpretation is unavailable. |
 
 | Structure | Implemented inspection | Explicit limits |
 | --- | --- | --- |

@@ -49,6 +49,42 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
 }
 
 #[test]
+fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
+    let original = pe::file_tail_sample(0x8664);
+    for (down, label, offset, len) in [
+        (2, "FO 0000000000000680+80  Stored padding", 0x680, 0x80),
+        (
+            5,
+            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            0x764,
+            0x1c,
+        ),
+        (6, "FO 0000000000000780+20  PE file metadata", 0x780, 0x20),
+    ] {
+        let mut ui = ui(&original);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('g'));
+        for _ in 0..down {
+            key(&mut ui, KeyCode::Down);
+        }
+        let output = screen(&mut ui, 80, 25);
+        assert!(output.contains(label), "{output}");
+        key(&mut ui, KeyCode::Char('b'));
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        assert_eq!(ui.editor.cursor(), range.offset);
+        assert_eq!(ui.editor.block_selection().unwrap().range, range);
+        assert_eq!(
+            ui.editor.dispatch(Command::ExportBlock).unwrap(),
+            Effect::ExportBlock(range)
+        );
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
 fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
     let mut ui = ui(&te::te64());
     let origin = FileOffset::new(te::ENTRY as u64);
