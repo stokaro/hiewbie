@@ -530,6 +530,14 @@ fn legacy_extension_rejection(
         )),
         [0x0f, 0x78 | 0x79, ..] if mandatory == Some(&0xf2) => Some((2, "#UD")),
         [0x0f, 0x38, 0x82, ..] if prefixes.contains(&0x66) => Some((3, "#UD")),
+        [0x0f, 0x38, 0xf0 | 0xf1, ..] => match group_one {
+            Some(0xf0) => Some((3, "#UD(lock)")),
+            Some(0xf3) => Some((3, "#UD")),
+            // F2 selects CRC32. The two MOVBE forms require memory and
+            // leave a rejected register ModR/M for the next row.
+            None if matches!(opcode.get(3), Some(0xc0..=0xff)) => Some((3, "#UD(mod)")),
+            _ => None,
+        },
         [0x0f, 0x3a, 0x14..=0x17 | 0x20..=0x22 | 0x60..=0x63, ..]
             if mandatory != Some(&0x66) && !active_lock(prefixes) =>
         {
@@ -788,7 +796,12 @@ pub(super) fn display_instruction(
         | Code::VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 => {
             displayed.set_immediate8(decoded.immediate8() & 31);
         }
-        _ if profile.mode == DecodeMode::X86_16 => display_movbe_16(&mut displayed),
+        Code::Movbe_r16_m16
+        | Code::Movbe_m16_r16
+        | Code::Movbe_r32_m32
+        | Code::Movbe_m32_r32
+        | Code::Movbe_r64_m64
+        | Code::Movbe_m64_r64 => display_movbe_width(&mut displayed, profile.mode, bytes),
         _ if matches!(
             decoded.mnemonic(),
             Mnemonic::Vmaskmovps | Mnemonic::Vmaskmovpd
@@ -840,28 +853,28 @@ pub(super) fn wide_mask_destination(
     .then(|| decoded.op0_register().full_register())
 }
 
-fn display_movbe_16(displayed: &mut Instruction) {
+fn display_movbe_width(displayed: &mut Instruction, mode: DecodeMode, bytes: &[u8]) {
     // HIEW uses a 32-bit default operand width for MOVBE in its 16-bit view.
-    let (code, operand, use_word) = match displayed.code() {
-        Code::Movbe_r16_m16 => (Code::Movbe_r32_m32, 0, false),
-        Code::Movbe_m16_r16 => (Code::Movbe_m32_r32, 1, false),
-        Code::Movbe_r32_m32 => (Code::Movbe_r16_m16, 0, true),
-        Code::Movbe_m32_r32 => (Code::Movbe_m16_r16, 1, true),
+    let (code, operand, use_word) = match (mode, displayed.code()) {
+        (DecodeMode::X86_16, Code::Movbe_r16_m16) => (Code::Movbe_r32_m32, 0, false),
+        (DecodeMode::X86_16, Code::Movbe_m16_r16) => (Code::Movbe_m32_r32, 1, false),
+        (DecodeMode::X86_16, Code::Movbe_r32_m32) => (Code::Movbe_r16_m16, 0, true),
+        (DecodeMode::X86_16, Code::Movbe_m32_r32) => (Code::Movbe_m16_r16, 1, true),
+        // The observed long-mode MOVBE display gives 66 priority over REX.W.
+        (DecodeMode::X86_64, code @ (Code::Movbe_r64_m64 | Code::Movbe_m64_r64))
+            if opcode_start(bytes, mode).is_some_and(|start| bytes[..start].contains(&0x66)) =>
+        {
+            if code == Code::Movbe_r64_m64 {
+                (Code::Movbe_r16_m16, 0, true)
+            } else {
+                (Code::Movbe_m16_r16, 1, true)
+            }
+        }
         _ => return,
     };
     let original = displayed.op_register(operand);
     let register = if use_word {
-        const WORD: [Register; 8] = [
-            Register::AX,
-            Register::CX,
-            Register::DX,
-            Register::BX,
-            Register::SP,
-            Register::BP,
-            Register::SI,
-            Register::DI,
-        ];
-        let Some(&word) = WORD.get(original.number()) else {
+        let Ok(word) = Register::try_from(Register::AX as usize + original.number()) else {
             return;
         };
         word

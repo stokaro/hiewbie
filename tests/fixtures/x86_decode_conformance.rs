@@ -237,6 +237,55 @@ pub fn check_hiew_rtm_boundaries() -> usize {
     cases
 }
 
+pub fn check_hiew_crc_movbe_boundaries() -> usize {
+    let rows = check_hiew_boundaries(&[include_str!("x86-crc-movbe-hiew-8.63.tsv")]);
+    let mode = DecodeMode::X86_64;
+    let address = 0x1000;
+    let rip_crc = [0xf2, 0x0f, 0x38, 0xf1, 0x0d, 4, 0, 0, 0];
+    let wide_movbe = [0x66, 0x48, 0x0f, 0x38, 0xf0, 0x08];
+    for (bytes, operands, target) in [
+        (&rip_crc[..], "ecx", Some(0x100d)),
+        (&wide_movbe[..], "rcx", None),
+    ] {
+        let decoded = decode(bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded);
+        assert_eq!(decoded.bytes(), bytes);
+        assert_eq!(
+            decoded
+                .text
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .next(),
+            Some(operands)
+        );
+        assert_eq!(
+            decoded.address_operand,
+            target.map(|value| hiewbie_core::instructions::AddressOperand::Memory(
+                VirtualAddress::new(value)
+            ))
+        );
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated);
+        assert_eq!(truncated.bytes(), &bytes[..1]);
+    }
+
+    // The rejected MOVBE leaves EB available as the aligned short JMP.
+    let bytes = vec![0x0f, 0x38, 0xf0, 0xeb, 3, 0x90, 0x90, 0x90, 0x90];
+    let mut editor =
+        Editor::new(Document::new(MemorySource::new(bytes)), false).with_hiew_x86_decode();
+    editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(3)))
+    );
+    rows + 5
+}
+
 pub fn check_hiew_extension_boundaries() -> usize {
     let rows = check_hiew_boundaries(&[include_str!("x86-extension-boundaries-hiew-8.63.tsv")]);
     let mut cases = rows;

@@ -676,7 +676,7 @@ fn is_packed_shift(mnemonic: &str) -> bool {
     )
 }
 
-fn signed_rip_memory(
+fn signed_memory_address(
     operand: &str,
     mnemonic: &str,
     mode: Option<DecodeMode>,
@@ -692,13 +692,14 @@ fn signed_rip_memory(
             | "vpcmpestri"
             | "vpcmpistrm"
             | "vpcmpistri"
+            | "crc32"
     ) || is_packed_shift(mnemonic);
     if mode != Some(DecodeMode::X86_64) || displacement_bytes != 4 || !signed_address {
         return None;
     }
     let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()? as i64;
     let value = i32::try_from(value).ok()?;
-    // The reference renders a wrapped negative RIP-relative target with a minus sign.
+    // The reference displays the negative address in signed form for these operands.
     (value < 0).then(|| format!("[-{:09X}]", value.unsigned_abs()))
 }
 
@@ -713,7 +714,7 @@ fn operand_spans(
     let mut spans = Vec::new();
     let mut source = operands;
     while !source.is_empty() {
-        if let Some((memory, size)) = conversion_memory(source, mnemonic) {
+        if let Some((memory, size)) = sized_memory_operand(source, mnemonic) {
             if !size.is_empty() {
                 spans.push(Span::styled(size, dos_style(colors.memory)));
             }
@@ -727,7 +728,7 @@ fn operand_spans(
             && let Some(end) = memory.find(']')
         {
             let operand = &memory[..end];
-            let address = signed_rip_memory(operand, mnemonic, mode, displacement_bytes)
+            let address = signed_memory_address(operand, mnemonic, mode, displacement_bytes)
                 .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
             spans.push(Span::styled(
                 format!("{segment}{address}"),
@@ -875,7 +876,7 @@ fn wide_lane_register(register: &str) -> Option<&str> {
     }
 }
 
-fn conversion_memory<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
+fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
     match mnemonic {
         "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
             .strip_prefix("xmmword ptr ")
@@ -884,6 +885,14 @@ fn conversion_memory<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'
         "vcvtsi2ss" | "vcvtsi2sd" => [("dword ptr ", "d,"), ("qword ptr ", "q,")]
             .into_iter()
             .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
+        "crc32" => [
+            ("byte ptr ", "b,"),
+            ("word ptr ", "w,"),
+            ("dword ptr ", "d,"),
+            ("qword ptr ", "q,"),
+        ]
+        .into_iter()
+        .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
         _ => None,
     }
 }

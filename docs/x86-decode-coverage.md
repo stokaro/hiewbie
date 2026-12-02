@@ -48,6 +48,7 @@ their own capability entries in the [compatibility ledger](compatibility-status.
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
 | Intel SHA extensions | All four SHA-1 and three SHA-256 mnemonics, with register and memory forms | 16/32/64 | HIEW stops before ModR/M. Plain forms show `#UD` and the LOCK forms show `#UD(lock)`. Portable Decode accepts the full architectural encodings. |
+| CRC32 and MOVBE | Both shared opcode selectors, register and memory operands, and legacy and REX prefixes | 16/32/64 | HIEW reports opcode-only prefix and MOVBE register rejections. CRC32 memory operands carry the `b,`, `w,`, `d,`, or `q,` size marker. |
 | Transactional instructions | XABORT, XBEGIN, XEND, XTEST and neighboring immediate MOV selectors | 16/32/64 | HIEW rejects the transactional encodings. Portable Decode consumes the whole instruction and reports the XBEGIN abort target. |
 | XOP | Vector selection, comparison, rotation, shift and multiply, plus immediate BEXTR | 16/32/64 boundary probes and 32/64 portable cases | HIEW interprets the sampled bytes through the legacy POP selector. Reserved selectors stop at the selector byte. |
 | ADX and neighboring `0F 38 F6` encodings | ADCX, ADOX, WRSSD and prefix variants | 16/32/64 boundary probes and 32/64 portable cases | HIEW stops before ModR/M and reports active LOCK on the opcode row. |
@@ -237,6 +238,27 @@ when ignored prefixes precede VMPTRST and declines a static reference when
 an FS base is required. Native and WASM replay check the recorded spans and
 portable controls. The native terminal snapshot checks the displayed bytes
 and instruction cells.
+
+### CRC32 and MOVBE shared opcodes
+
+The [CRC32 and MOVBE corpus](../tests/fixtures/x86-crc-movbe-hiew-8.63.tsv)
+records 230 rows from generated 12-byte NOP-padded slots in the licensed
+HIEW 8.63 Windows x64 console. It covers both `0F 38 F0` and `0F 38 F1`,
+prefix order, register selection, and memory address widths. One 32-bit
+slot start fell inside the preceding instruction and produced no independent
+row.
+
+The HIEW profile uses effective `F2` for CRC32. Effective LOCK or `F3`
+stops before ModR/M, as does a register-only MOVBE. Native Decode uses
+the measured CRC32 memory size markers and signed long-mode addresses.
+HIEW displays a word MOVBE operand when `66` precedes `REX.W`. Portable
+decoding keeps the architectural quadword form and the checked CRC32
+RIP-relative target. Shared tests cover truncation and the aligned F6
+branch immediately following a rejected MOVBE opcode.
+[Intel CRC32 reference][Intel CRC32], [Intel MOVBE reference][Intel MOVBE].
+
+[Intel CRC32]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=371
+[Intel MOVBE]: https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=787
 
 ### SHA opcode boundaries
 

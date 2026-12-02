@@ -6081,6 +6081,13 @@ fn decode_rtm_rows_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_crc_movbe_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-crc-movbe-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_sha_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-sha-hiew-8.63.tsv"

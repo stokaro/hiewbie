@@ -1,0 +1,233 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# Shared CRC32/MOVBE opcode map. Each file uses 12-byte NOP-padded slots.
+16	prefix	0000	No prefix / 0F 38 F0 / C1	0F38F0C1	0F38F0	#UD(mod)
+32	prefix	0000	No prefix / 0F 38 F0 / C1	0F38F0C1	0F38F0	#UD(mod)
+64	prefix	0000	No prefix / 0F 38 F0 / C1	0F38F0C1	0F38F0	#UD(mod)
+16	prefix	000C	No prefix / 0F 38 F0 / 08	0F38F008	0F38F008	movbe        ecx,[bx][si]
+32	prefix	000C	No prefix / 0F 38 F0 / 08	0F38F008	0F38F008	movbe        ecx,[eax]
+64	prefix	000C	No prefix / 0F 38 F0 / 08	0F38F008	0F38F008	movbe        ecx,[rax]
+16	prefix	0018	No prefix / 0F 38 F1 / C1	0F38F1C1	0F38F1	#UD(mod)
+32	prefix	0018	No prefix / 0F 38 F1 / C1	0F38F1C1	0F38F1	#UD(mod)
+64	prefix	0018	No prefix / 0F 38 F1 / C1	0F38F1C1	0F38F1	#UD(mod)
+16	prefix	0024	No prefix / 0F 38 F1 / 08	0F38F108	0F38F108	movbe        [bx][si],ecx
+32	prefix	0024	No prefix / 0F 38 F1 / 08	0F38F108	0F38F108	movbe        [eax],ecx
+64	prefix	0024	No prefix / 0F 38 F1 / 08	0F38F108	0F38F108	movbe        [rax],ecx
+16	prefix	0030	66 / 0F 38 F0 / C1	660F38F0C1	660F38F0	#UD(mod)
+32	prefix	0030	66 / 0F 38 F0 / C1	660F38F0C1	660F38F0	#UD(mod)
+64	prefix	0030	66 / 0F 38 F0 / C1	660F38F0C1	660F38F0	#UD(mod)
+16	prefix	003C	66 / 0F 38 F0 / 08	660F38F008	660F38F008	movbe        cx,[bx][si]
+32	prefix	003C	66 / 0F 38 F0 / 08	660F38F008	660F38F008	movbe        cx,[eax]
+64	prefix	003C	66 / 0F 38 F0 / 08	660F38F008	660F38F008	movbe        cx,[rax]
+16	prefix	0048	66 / 0F 38 F1 / C1	660F38F1C1	660F38F1	#UD(mod)
+32	prefix	0048	66 / 0F 38 F1 / C1	660F38F1C1	660F38F1	#UD(mod)
+64	prefix	0048	66 / 0F 38 F1 / C1	660F38F1C1	660F38F1	#UD(mod)
+16	prefix	0054	66 / 0F 38 F1 / 08	660F38F108	660F38F108	movbe        [bx][si],cx
+32	prefix	0054	66 / 0F 38 F1 / 08	660F38F108	660F38F108	movbe        [eax],cx
+64	prefix	0054	66 / 0F 38 F1 / 08	660F38F108	660F38F108	movbe        [rax],cx
+16	prefix	0000	F2 / 0F 38 F0 / C1	F20F38F0C1	F20F38F0C1	crc32        eax,cl
+32	prefix	0000	F2 / 0F 38 F0 / C1	F20F38F0C1	F20F38F0C1	crc32        eax,cl
+64	prefix	0000	F2 / 0F 38 F0 / C1	F20F38F0C1	F20F38F0C1	crc32        eax,cl
+16	prefix	000C	F2 / 0F 38 F0 / 08	F20F38F008	F20F38F008	crc32        ecx,b,[bx][si]
+32	prefix	000C	F2 / 0F 38 F0 / 08	F20F38F008	F20F38F008	crc32        ecx,b,[eax]
+64	prefix	000C	F2 / 0F 38 F0 / 08	F20F38F008	F20F38F008	crc32        ecx,b,[rax]
+16	prefix	0018	F2 / 0F 38 F1 / C1	F20F38F1C1	F20F38F1C1	crc32        eax,cx
+32	prefix	0018	F2 / 0F 38 F1 / C1	F20F38F1C1	F20F38F1C1	crc32        eax,ecx
+64	prefix	0018	F2 / 0F 38 F1 / C1	F20F38F1C1	F20F38F1C1	crc32        eax,ecx
+16	prefix	0024	F2 / 0F 38 F1 / 08	F20F38F108	F20F38F108	crc32        ecx,w,[bx][si]
+32	prefix	0024	F2 / 0F 38 F1 / 08	F20F38F108	F20F38F108	crc32        ecx,d,[eax]
+64	prefix	0024	F2 / 0F 38 F1 / 08	F20F38F108	F20F38F108	crc32        ecx,d,[rax]
+16	prefix	0030	66F2 / 0F 38 F0 / C1	66F20F38F0C1	66F20F38F0C1	crc32        eax,cl
+32	prefix	0030	66F2 / 0F 38 F0 / C1	66F20F38F0C1	66F20F38F0C1	crc32        eax,cl
+64	prefix	0030	66F2 / 0F 38 F0 / C1	66F20F38F0C1	66F20F38F0C1	crc32        eax,cl
+16	prefix	003C	66F2 / 0F 38 F0 / 08	66F20F38F008	66F20F38F008	crc32        ecx,b,[bx][si]
+32	prefix	003C	66F2 / 0F 38 F0 / 08	66F20F38F008	66F20F38F008	crc32        ecx,b,[eax]
+64	prefix	003C	66F2 / 0F 38 F0 / 08	66F20F38F008	66F20F38F008	crc32        ecx,b,[rax]
+16	prefix	0048	66F2 / 0F 38 F1 / C1	66F20F38F1C1	66F20F38F1C1	crc32        eax,ecx
+32	prefix	0048	66F2 / 0F 38 F1 / C1	66F20F38F1C1	66F20F38F1C1	crc32        eax,cx
+64	prefix	0048	66F2 / 0F 38 F1 / C1	66F20F38F1C1	66F20F38F1C1	crc32        eax,cx
+16	prefix	0054	66F2 / 0F 38 F1 / 08	66F20F38F108	66F20F38F108	crc32        ecx,d,[bx][si]
+32	prefix	0054	66F2 / 0F 38 F1 / 08	66F20F38F108	66F20F38F108	crc32        ecx,w,[eax]
+64	prefix	0054	66F2 / 0F 38 F1 / 08	66F20F38F108	66F20F38F108	crc32        ecx,w,[rax]
+16	prefix	0000	F266 / 0F 38 F0 / C1	F2660F38F0C1	F2660F38F0C1	crc32        eax,cl
+32	prefix	0000	F266 / 0F 38 F0 / C1	F2660F38F0C1	F2660F38F0C1	crc32        eax,cl
+64	prefix	0000	F266 / 0F 38 F0 / C1	F2660F38F0C1	F2660F38F0C1	crc32        eax,cl
+16	prefix	000C	F266 / 0F 38 F0 / 08	F2660F38F008	F2660F38F008	crc32        ecx,b,[bx][si]
+32	prefix	000C	F266 / 0F 38 F0 / 08	F2660F38F008	F2660F38F008	crc32        ecx,b,[eax]
+64	prefix	000C	F266 / 0F 38 F0 / 08	F2660F38F008	F2660F38F008	crc32        ecx,b,[rax]
+16	prefix	0018	F266 / 0F 38 F1 / C1	F2660F38F1C1	F2660F38F1C1	crc32        eax,ecx
+32	prefix	0018	F266 / 0F 38 F1 / C1	F2660F38F1C1	F2660F38F1C1	crc32        eax,cx
+64	prefix	0018	F266 / 0F 38 F1 / C1	F2660F38F1C1	F2660F38F1C1	crc32        eax,cx
+16	prefix	0024	F266 / 0F 38 F1 / 08	F2660F38F108	F2660F38F108	crc32        ecx,d,[bx][si]
+32	prefix	0024	F266 / 0F 38 F1 / 08	F2660F38F108	F2660F38F108	crc32        ecx,w,[eax]
+64	prefix	0024	F266 / 0F 38 F1 / 08	F2660F38F108	F2660F38F108	crc32        ecx,w,[rax]
+16	prefix	0030	F3 / 0F 38 F0 / C1	F30F38F0C1	F30F38F0	#UD
+32	prefix	0030	F3 / 0F 38 F0 / C1	F30F38F0C1	F30F38F0	#UD
+64	prefix	0030	F3 / 0F 38 F0 / C1	F30F38F0C1	F30F38F0	#UD
+16	prefix	003C	F3 / 0F 38 F0 / 08	F30F38F008	F30F38F0	#UD
+32	prefix	003C	F3 / 0F 38 F0 / 08	F30F38F008	F30F38F0	#UD
+64	prefix	003C	F3 / 0F 38 F0 / 08	F30F38F008	F30F38F0	#UD
+16	prefix	0048	F3 / 0F 38 F1 / C1	F30F38F1C1	F30F38F1	#UD
+32	prefix	0048	F3 / 0F 38 F1 / C1	F30F38F1C1	F30F38F1	#UD
+64	prefix	0048	F3 / 0F 38 F1 / C1	F30F38F1C1	F30F38F1	#UD
+16	prefix	0054	F3 / 0F 38 F1 / 08	F30F38F108	F30F38F1	#UD
+32	prefix	0054	F3 / 0F 38 F1 / 08	F30F38F108	F30F38F1	#UD
+64	prefix	0054	F3 / 0F 38 F1 / 08	F30F38F108	F30F38F1	#UD
+16	prefix	0000	F2F3 / 0F 38 F0 / C1	F2F30F38F0C1	F2F30F38F0	#UD
+32	prefix	0000	F2F3 / 0F 38 F0 / C1	F2F30F38F0C1	F2F30F38F0	#UD
+64	prefix	0000	F2F3 / 0F 38 F0 / C1	F2F30F38F0C1	F2F30F38F0	#UD
+16	prefix	000C	F2F3 / 0F 38 F0 / 08	F2F30F38F008	F2F30F38F0	#UD
+32	prefix	000C	F2F3 / 0F 38 F0 / 08	F2F30F38F008	F2F30F38F0	#UD
+64	prefix	000C	F2F3 / 0F 38 F0 / 08	F2F30F38F008	F2F30F38F0	#UD
+16	prefix	0018	F2F3 / 0F 38 F1 / C1	F2F30F38F1C1	F2F30F38F1	#UD
+32	prefix	0018	F2F3 / 0F 38 F1 / C1	F2F30F38F1C1	F2F30F38F1	#UD
+64	prefix	0018	F2F3 / 0F 38 F1 / C1	F2F30F38F1C1	F2F30F38F1	#UD
+16	prefix	0024	F2F3 / 0F 38 F1 / 08	F2F30F38F108	F2F30F38F1	#UD
+32	prefix	0024	F2F3 / 0F 38 F1 / 08	F2F30F38F108	F2F30F38F1	#UD
+64	prefix	0024	F2F3 / 0F 38 F1 / 08	F2F30F38F108	F2F30F38F1	#UD
+16	prefix	0030	F3F2 / 0F 38 F0 / C1	F3F20F38F0C1	F3F20F38F0C1	crc32        eax,cl
+32	prefix	0030	F3F2 / 0F 38 F0 / C1	F3F20F38F0C1	F3F20F38F0C1	crc32        eax,cl
+64	prefix	0030	F3F2 / 0F 38 F0 / C1	F3F20F38F0C1	F3F20F38F0C1	crc32        eax,cl
+16	prefix	003C	F3F2 / 0F 38 F0 / 08	F3F20F38F008	F3F20F38F008	crc32        ecx,b,[bx][si]
+32	prefix	003C	F3F2 / 0F 38 F0 / 08	F3F20F38F008	F3F20F38F008	crc32        ecx,b,[eax]
+64	prefix	003C	F3F2 / 0F 38 F0 / 08	F3F20F38F008	F3F20F38F008	crc32        ecx,b,[rax]
+16	prefix	0048	F3F2 / 0F 38 F1 / C1	F3F20F38F1C1	F3F20F38F1C1	crc32        eax,cx
+32	prefix	0048	F3F2 / 0F 38 F1 / C1	F3F20F38F1C1	F3F20F38F1C1	crc32        eax,ecx
+64	prefix	0048	F3F2 / 0F 38 F1 / C1	F3F20F38F1C1	F3F20F38F1C1	crc32        eax,ecx
+16	prefix	0054	F3F2 / 0F 38 F1 / 08	F3F20F38F108	F3F20F38F108	crc32        ecx,w,[bx][si]
+32	prefix	0054	F3F2 / 0F 38 F1 / 08	F3F20F38F108	F3F20F38F108	crc32        ecx,d,[eax]
+64	prefix	0054	F3F2 / 0F 38 F1 / 08	F3F20F38F108	F3F20F38F108	crc32        ecx,d,[rax]
+16	prefix	0000	F0 / 0F 38 F0 / C1	F00F38F0C1	F00F38F0	#UD(lock)
+32	prefix	0000	F0 / 0F 38 F0 / C1	F00F38F0C1	F00F38F0	#UD(lock)
+64	prefix	0000	F0 / 0F 38 F0 / C1	F00F38F0C1	F00F38F0	#UD(lock)
+16	prefix	000C	F0 / 0F 38 F0 / 08	F00F38F008	F00F38F0	#UD(lock)
+32	prefix	000C	F0 / 0F 38 F0 / 08	F00F38F008	F00F38F0	#UD(lock)
+64	prefix	000C	F0 / 0F 38 F0 / 08	F00F38F008	F00F38F0	#UD(lock)
+16	prefix	0018	F0 / 0F 38 F1 / C1	F00F38F1C1	F00F38F1	#UD(lock)
+32	prefix	0018	F0 / 0F 38 F1 / C1	F00F38F1C1	F00F38F1	#UD(lock)
+64	prefix	0018	F0 / 0F 38 F1 / C1	F00F38F1C1	F00F38F1	#UD(lock)
+16	prefix	0024	F0 / 0F 38 F1 / 08	F00F38F108	F00F38F1	#UD(lock)
+32	prefix	0024	F0 / 0F 38 F1 / 08	F00F38F108	F00F38F1	#UD(lock)
+64	prefix	0024	F0 / 0F 38 F1 / 08	F00F38F108	F00F38F1	#UD(lock)
+16	prefix	0030	F0F2 / 0F 38 F0 / C1	F0F20F38F0C1	F0F20F38F0C1	crc32        eax,cl
+32	prefix	0030	F0F2 / 0F 38 F0 / C1	F0F20F38F0C1	F0F20F38F0C1	crc32        eax,cl
+64	prefix	0030	F0F2 / 0F 38 F0 / C1	F0F20F38F0C1	F0F20F38F0C1	crc32        eax,cl
+16	prefix	003C	F0F2 / 0F 38 F0 / 08	F0F20F38F008	F0F20F38F008	crc32        ecx,b,[bx][si]
+32	prefix	003C	F0F2 / 0F 38 F0 / 08	F0F20F38F008	F0F20F38F008	crc32        ecx,b,[eax]
+64	prefix	003C	F0F2 / 0F 38 F0 / 08	F0F20F38F008	F0F20F38F008	crc32        ecx,b,[rax]
+16	prefix	0048	F0F2 / 0F 38 F1 / C1	F0F20F38F1C1	F0F20F38F1C1	crc32        eax,cx
+32	prefix	0048	F0F2 / 0F 38 F1 / C1	F0F20F38F1C1	F0F20F38F1C1	crc32        eax,ecx
+64	prefix	0048	F0F2 / 0F 38 F1 / C1	F0F20F38F1C1	F0F20F38F1C1	crc32        eax,ecx
+16	prefix	0054	F0F2 / 0F 38 F1 / 08	F0F20F38F108	F0F20F38F108	crc32        ecx,w,[bx][si]
+32	prefix	0054	F0F2 / 0F 38 F1 / 08	F0F20F38F108	F0F20F38F108	crc32        ecx,d,[eax]
+64	prefix	0054	F0F2 / 0F 38 F1 / 08	F0F20F38F108	F0F20F38F108	crc32        ecx,d,[rax]
+16	prefix	0000	F2F0 / 0F 38 F0 / C1	F2F00F38F0C1	F2F00F38F0	#UD(lock)
+32	prefix	0000	F2F0 / 0F 38 F0 / C1	F2F00F38F0C1	F2F00F38F0	#UD(lock)
+64	prefix	0000	F2F0 / 0F 38 F0 / C1	F2F00F38F0C1	F2F00F38F0	#UD(lock)
+16	prefix	000C	F2F0 / 0F 38 F0 / 08	F2F00F38F008	F2F00F38F0	#UD(lock)
+32	prefix	000C	F2F0 / 0F 38 F0 / 08	F2F00F38F008	F2F00F38F0	#UD(lock)
+64	prefix	000C	F2F0 / 0F 38 F0 / 08	F2F00F38F008	F2F00F38F0	#UD(lock)
+16	prefix	0018	F2F0 / 0F 38 F1 / C1	F2F00F38F1C1	F2F00F38F1	#UD(lock)
+32	prefix	0018	F2F0 / 0F 38 F1 / C1	F2F00F38F1C1	F2F00F38F1	#UD(lock)
+64	prefix	0018	F2F0 / 0F 38 F1 / C1	F2F00F38F1C1	F2F00F38F1	#UD(lock)
+16	prefix	0024	F2F0 / 0F 38 F1 / 08	F2F00F38F108	F2F00F38F1	#UD(lock)
+32	prefix	0024	F2F0 / 0F 38 F1 / 08	F2F00F38F108	F2F00F38F1	#UD(lock)
+64	prefix	0024	F2F0 / 0F 38 F1 / 08	F2F00F38F108	F2F00F38F1	#UD(lock)
+16	memory	0030	No prefix / 0F 38 F0 / encoded memory operand	0F38F0457F	0F38F0457F	movbe        eax,[di][07F]
+32	memory	0030	No prefix / 0F 38 F0 / encoded memory operand	0F38F0457F	0F38F0457F	movbe        eax,[ebp][07F]
+64	memory	0030	No prefix / 0F 38 F0 / encoded memory operand	0F38F0457F	0F38F0457F	movbe        eax,[rbp][07F]
+16	memory	003C	No prefix / 0F 38 F0 / encoded memory operand	0F38F0848B78563412	0F38F0848B78	movbe        eax,[si][0788B]
+32	memory	003C	No prefix / 0F 38 F0 / encoded memory operand	0F38F0848B78563412	0F38F0848B78563412	movbe        eax,[ebx][ecx]*4[012345678]
+64	memory	003C	No prefix / 0F 38 F0 / encoded memory operand	0F38F0848B78563412	0F38F0848B78563412	movbe        eax,[rbx][rcx]*4[012345678]
+16	memory	0048	No prefix / 0F 38 F1 / encoded memory operand	0F38F1457F	0F38F1457F	movbe        [di][07F],eax
+32	memory	0048	No prefix / 0F 38 F1 / encoded memory operand	0F38F1457F	0F38F1457F	movbe        [ebp][07F],eax
+64	memory	0048	No prefix / 0F 38 F1 / encoded memory operand	0F38F1457F	0F38F1457F	movbe        [rbp][07F],eax
+16	memory	0054	No prefix / 0F 38 F1 / encoded memory operand	0F38F1848B78563412	0F38F1848B78	movbe        [si][0788B],eax
+32	memory	0054	No prefix / 0F 38 F1 / encoded memory operand	0F38F1848B78563412	0F38F1848B78563412	movbe        [ebx][ecx]*4[012345678],eax
+64	memory	0054	No prefix / 0F 38 F1 / encoded memory operand	0F38F1848B78563412	0F38F1848B78563412	movbe        [rbx][rcx]*4[012345678],eax
+16	memory	0000	F2 / 0F 38 F0 / encoded memory operand	F20F38F0457F	F20F38F0457F	crc32        eax,b,[di][07F]
+32	memory	0000	F2 / 0F 38 F0 / encoded memory operand	F20F38F0457F	F20F38F0457F	crc32        eax,b,[ebp][07F]
+64	memory	0000	F2 / 0F 38 F0 / encoded memory operand	F20F38F0457F	F20F38F0457F	crc32        eax,b,[rbp][07F]
+16	memory	000C	F2 / 0F 38 F0 / encoded memory operand	F20F38F0848B78563412	F20F38F0848B78	crc32        eax,b,[si][0788B]
+32	memory	000C	F2 / 0F 38 F0 / encoded memory operand	F20F38F0848B78563412	F20F38F0848B78563412	crc32        eax,b,[ebx][ecx]*4[012345678]
+64	memory	000C	F2 / 0F 38 F0 / encoded memory operand	F20F38F0848B78563412	F20F38F0848B78563412	crc32        eax,b,[rbx][rcx]*4[012345678]
+16	memory	0018	F2 / 0F 38 F1 / encoded memory operand	F20F38F1457F	F20F38F1457F	crc32        eax,w,[di][07F]
+32	memory	0018	F2 / 0F 38 F1 / encoded memory operand	F20F38F1457F	F20F38F1457F	crc32        eax,d,[ebp][07F]
+64	memory	0018	F2 / 0F 38 F1 / encoded memory operand	F20F38F1457F	F20F38F1457F	crc32        eax,d,[rbp][07F]
+16	memory	0024	F2 / 0F 38 F1 / encoded memory operand	F20F38F1848B78563412	F20F38F1848B78	crc32        eax,w,[si][0788B]
+32	memory	0024	F2 / 0F 38 F1 / encoded memory operand	F20F38F1848B78563412	F20F38F1848B78563412	crc32        eax,d,[ebx][ecx]*4[012345678]
+64	memory	0024	F2 / 0F 38 F1 / encoded memory operand	F20F38F1848B78563412	F20F38F1848B78563412	crc32        eax,d,[rbx][rcx]*4[012345678]
+16	memory	0030	F0 / 0F 38 F0 / encoded memory operand	F00F38F0457F	F00F38F0	#UD(lock)
+32	memory	0030	F0 / 0F 38 F0 / encoded memory operand	F00F38F0457F	F00F38F0	#UD(lock)
+64	memory	0030	F0 / 0F 38 F0 / encoded memory operand	F00F38F0457F	F00F38F0	#UD(lock)
+16	memory	003C	F0 / 0F 38 F0 / encoded memory operand	F00F38F0848B78563412	F00F38F0	#UD(lock)
+32	memory	003C	F0 / 0F 38 F0 / encoded memory operand	F00F38F0848B78563412	F00F38F0	#UD(lock)
+64	memory	003C	F0 / 0F 38 F0 / encoded memory operand	F00F38F0848B78563412	F00F38F0	#UD(lock)
+16	memory	0048	F0 / 0F 38 F1 / encoded memory operand	F00F38F1457F	F00F38F1	#UD(lock)
+32	memory	0048	F0 / 0F 38 F1 / encoded memory operand	F00F38F1457F	F00F38F1	#UD(lock)
+64	memory	0048	F0 / 0F 38 F1 / encoded memory operand	F00F38F1457F	F00F38F1	#UD(lock)
+16	memory	0054	F0 / 0F 38 F1 / encoded memory operand	F00F38F1848B78563412	F00F38F1	#UD(lock)
+32	memory	0054	F0 / 0F 38 F1 / encoded memory operand	F00F38F1848B78563412	F00F38F1	#UD(lock)
+64	memory	0054	F0 / 0F 38 F1 / encoded memory operand	F00F38F1848B78563412	F00F38F1	#UD(lock)
+16	memory	0000	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0457F	F0F20F38F0457F	crc32        eax,b,[di][07F]
+32	memory	0000	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0457F	F0F20F38F0457F	crc32        eax,b,[ebp][07F]
+64	memory	0000	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0457F	F0F20F38F0457F	crc32        eax,b,[rbp][07F]
+16	memory	000C	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0848B78563412	F0F20F38F0848B78	crc32        eax,b,[si][0788B]
+32	memory	000C	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0848B78563412	F0F20F38F0848B78563412	crc32        eax,b,[ebx][ecx]*4[012345678]
+64	memory	000C	F0F2 / 0F 38 F0 / encoded memory operand	F0F20F38F0848B78563412	F0F20F38F0848B78563412	crc32        eax,b,[rbx][rcx]*4[012345678]
+16	memory	0018	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1457F	F0F20F38F1457F	crc32        eax,w,[di][07F]
+32	memory	0018	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1457F	F0F20F38F1457F	crc32        eax,d,[ebp][07F]
+64	memory	0018	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1457F	F0F20F38F1457F	crc32        eax,d,[rbp][07F]
+16	memory	0024	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1848B78563412	F0F20F38F1848B78	crc32        eax,w,[si][0788B]
+32	memory	0024	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1848B78563412	F0F20F38F1848B78563412	crc32        eax,d,[ebx][ecx]*4[012345678]
+64	memory	0024	F0F2 / 0F 38 F1 / encoded memory operand	F0F20F38F1848B78563412	F0F20F38F1848B78563412	crc32        eax,d,[rbx][rcx]*4[012345678]
+16	memory	0030	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0457F	67F20F38F0457F	crc32        eax,b,[ebp][07F]
+32	memory	0030	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0457F	67F20F38F0457F	crc32        eax,b,[di][07F]
+64	memory	0030	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0457F	67F20F38F0457F	crc32        eax,b,[ebp][07F]
+16	memory	003C	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0848B78563412	67F20F38F0848B78563412	crc32        eax,b,[ebx][ecx]*4[012345678]
+32	memory	003C	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0848B78563412	67F20F38F0848B78	crc32        eax,b,[si][0788B]
+64	memory	003C	67F2 / 0F 38 F0 / encoded memory operand	67F20F38F0848B78563412	67F20F38F0848B78563412	crc32        eax,b,[ebx][ecx]*4[012345678]
+16	memory	0048	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1457F	67F20F38F1457F	crc32        eax,w,[ebp][07F]
+32	memory	0048	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1457F	67F20F38F1457F	crc32        eax,d,[di][07F]
+64	memory	0048	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1457F	67F20F38F1457F	crc32        eax,d,[ebp][07F]
+16	memory	0054	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1848B78563412	67F20F38F1848B78563412	crc32        eax,w,[ebx][ecx]*4[012345678]
+32	memory	0054	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1848B78563412	67F20F38F1848B78	crc32        eax,d,[si][0788B]
+64	memory	0054	67F2 / 0F 38 F1 / encoded memory operand	67F20F38F1848B78563412	67F20F38F1848B78563412	crc32        eax,d,[ebx][ecx]*4[012345678]
+16	register-width	0000	F2 / 0F 38 F0 / operand width	F20F38F0C4	F20F38F0C4	crc32        eax,ah
+32	register-width	0000	F2 / 0F 38 F0 / operand width	F20F38F0C4	F20F38F0C4	crc32        eax,ah
+64	register-width	0000	F2 / 0F 38 F0 / operand width	F20F38F0C4	F20F38F0C4	crc32        eax,ah
+16	register-width	000C	F240 / 0F 38 F0 / operand width	F2400F38F0C4	F240	inc          ax
+32	register-width	000C	F240 / 0F 38 F0 / operand width	F2400F38F0C4	F240	inc          eax
+64	register-width	000C	F240 / 0F 38 F0 / operand width	F2400F38F0C4	F2400F38F0C4	crc32        eax,spl
+16	register-width	0018	F248 / 0F 38 F0 / operand width	F2480F38F0C4	F248	dec          ax
+32	register-width	0018	F248 / 0F 38 F0 / operand width	F2480F38F0C4	F248	dec          eax
+64	register-width	0018	F248 / 0F 38 F0 / operand width	F2480F38F0C4	F2480F38F0C4	crc32        rax,spl
+16	register-width	0024	F24F / 0F 38 F0 / operand width	F24F0F38F0DC	F24F	dec          di
+32	register-width	0024	F24F / 0F 38 F0 / operand width	F24F0F38F0DC	F24F	dec          edi
+64	register-width	0024	F24F / 0F 38 F0 / operand width	F24F0F38F0DC	F24F0F38F0DC	crc32        r11,r12b
+16	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F1C1	F248	dec          ax
+32	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F1C1	F248	dec          eax
+64	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F1C1	F2480F38F1C1	crc32        rax,rcx
+16	register-width	003C	F24F / 0F 38 F1 / operand width	F24F0F38F1DC	F24F	dec          di
+32	register-width	003C	F24F / 0F 38 F1 / operand width	F24F0F38F1DC	F24F	dec          edi
+64	register-width	003C	F24F / 0F 38 F1 / operand width	F24F0F38F1DC	F24F0F38F1DC	crc32        r11,r12
+16	register-width	0048	F26648 / 0F 38 F1 / operand width	F266480F38F1C1	F26648	dec          eax
+32	register-width	0048	F26648 / 0F 38 F1 / operand width	F266480F38F1C1	F26648	dec          ax
+64	register-width	0048	F26648 / 0F 38 F1 / operand width	F266480F38F1C1	F266480F38F1C1	crc32        rax,rcx
+16	register-width	0054	48 / 0F 38 F0 / operand width	480F38F008	48	dec          ax
+64	register-width	0054	48 / 0F 38 F0 / operand width	480F38F008	480F38F008	movbe        rcx,[rax]
+16	register-width	0000	48 / 0F 38 F1 / operand width	480F38F108	48	dec          ax
+32	register-width	0000	48 / 0F 38 F1 / operand width	480F38F108	48	dec          eax
+64	register-width	0000	48 / 0F 38 F1 / operand width	480F38F108	480F38F108	movbe        [rax],rcx
+16	register-width	000C	6648 / 0F 38 F0 / operand width	66480F38F008	6648	dec          eax
+32	register-width	000C	6648 / 0F 38 F0 / operand width	66480F38F008	6648	dec          ax
+64	register-width	000C	6648 / 0F 38 F0 / operand width	66480F38F008	66480F38F008	movbe        cx,[rax]
+16	register-width	0018	6648 / 0F 38 F1 / operand width	66480F38F108	6648	dec          eax
+32	register-width	0018	6648 / 0F 38 F1 / operand width	66480F38F108	6648	dec          ax
+64	register-width	0018	6648 / 0F 38 F1 / operand width	66480F38F108	66480F38F108	movbe        [rax],cx
+16	register-width	0024	F241 / 0F 38 F0 / operand width	F2410F38F005AABBCCDD	F241	inc          cx
+32	register-width	0024	F241 / 0F 38 F0 / operand width	F2410F38F005AABBCCDD	F241	inc          ecx
+64	register-width	0024	F241 / 0F 38 F0 / operand width	F2410F38F005AABBCCDD	F2410F38F005AABBCCDD	crc32        eax,b,[-022334428]
+16	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F10C25AABBCCDD	F248	dec          ax
+32	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F10C25AABBCCDD	F248	dec          eax
+64	register-width	0030	F248 / 0F 38 F1 / operand width	F2480F38F10C25AABBCCDD	F2480F38F10C25AABBCCDD	crc32        rcx,q,[-022334456]
