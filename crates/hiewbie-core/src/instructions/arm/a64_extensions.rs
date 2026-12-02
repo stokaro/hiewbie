@@ -23,37 +23,6 @@ pub(super) fn decode(word: u32) -> Option<String> {
     let first = (word >> 5) & 31;
     let second = (word >> 16) & 31;
     let element = ELEMENTS[((word >> 22) & 3) as usize];
-    if word & 0xff3f_fc10 == 0x2518_e000 {
-        let pattern = (word >> 5) & 31;
-        let predicate = destination & 15;
-        return Some(match pattern {
-            31 => format!("ptrue p{predicate}.{element}"),
-            29 => format!("ptrue p{predicate}.{element}, mul4"),
-            30 => format!("ptrue p{predicate}.{element}, mul3"),
-            0 => format!("ptrue p{predicate}.{element}, pow2"),
-            1..=13 => {
-                const LANES: [u16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256];
-                format!(
-                    "ptrue p{predicate}.{element}, vl{}",
-                    LANES[pattern as usize - 1]
-                )
-            }
-            _ => format!("ptrue p{predicate}.{element}, #{pattern}"),
-        });
-    }
-    if let Some(mnemonic) = match word & 0xff20_ec10 {
-        0x2520_0400 => Some("whilelt"),
-        0x2520_0c00 => Some("whilelo"),
-        _ => None,
-    } {
-        let width = if word & (1 << 12) == 0 { 'w' } else { 'x' };
-        let predicate = destination & 15;
-        return Some(format!(
-            "{mnemonic} p{predicate}.{element}, {}, {}",
-            scalar(width, first),
-            scalar(width, second)
-        ));
-    }
     if let Some(mnemonic) = match word & 0xff20_fc00 {
         0x0420_0000 => Some("add"),
         0x0420_0400 => Some("sub"),
@@ -89,6 +58,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
         .or_else(|| predicated_multiply_add(word, destination, first, second, element))
         .or_else(|| super::a64_sve_indexed::decode(word))
         .or_else(|| super::a64_sve_memory::decode(word))
+        .or_else(|| super::a64_sve_predicate::decode(word))
         .or_else(|| super::a64_sme::decode(word))
 }
 

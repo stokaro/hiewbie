@@ -51,9 +51,9 @@ and architecture-revision filtering remain separate work.
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | PTRUE patterns, scalar WHILELT and WHILELO, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
+| SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
-| SVE2 | EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
+| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
 | SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
@@ -217,6 +217,31 @@ A comparison against LLVM objdump 23.1.6 matched all 8,878 instructions in
 a sweep of 16,032 distinct words spanning these opcode spaces, including
 the whole-register displacement range and all scalar-immediate prefetch
 displacements.
+
+## SVE and SVE2 predicates
+
+The SVE supplement decodes PTRUE and PTRUES patterns, PFALSE, PFIRST,
+PNEXT, PTEST, and CNTP. Predicate AND, BIC, EOR, NAND, NOR, ORN, and ORR
+preserve the governing predicate and the flag-setting variants. The
+decoder displays the preferred MOV, MOVS, NOT, and NOTS aliases when the
+encoded register fields agree. SEL retains its separate merge operand or
+uses MOV with a merging governor when the destination equals that operand.
+
+Scalar WHILELT, WHILELE, WHILELO, and WHILELS accept either W or X sources.
+SVE2 adds scalar WHILEGT, WHILEGE, WHILEHI, WHILEHS, WHILEWR, and WHILERW.
+The pointer-overlap forms take X sources. Register 31 in these scalar
+operands displays the zero register. These are predicate values, so the
+decoder emits no branch or address reference for them.
+
+The [predicate corpus](../tests/fixtures/aarch64-sve-predicate.tsv) contains
+391 distinct encodings and seven fixed-bit rejection cases. Assemble the
+source column with LLVM MC 23.1.6 using
+`-triple=aarch64 -mattr=+sve2p1 -show-encoding`. Pass the little-endian bytes
+to the same tool with `-disassemble` to reproduce its preferred spellings
+or rejected input. The fixtures vary element size, predicate registers,
+governors, alias conditions, pattern values, and W/X sources. Native and
+WASM replay also check every truncated tail in this corpus.
+[Arm predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en)
 
 ## SVE indexed arithmetic
 

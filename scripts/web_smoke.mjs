@@ -451,7 +451,8 @@ try {
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(
         "FF431EA5FF437EE5FEF7E7A5FF3F88A4C0A360C5E0A37FE5"
-            + "094060C4FF3F9FE5EF03A085DF037F64DF1FBF64DFEFFF44DF4FFF64DFCB9F44",
+            + "094060C4FF3F9FE5EF03A085DF037F64DF1FBF64DFEFFF44DF4FFF64DFCB9F44"
+            + "22400325AF7B0E25DF17FF259D33FD25",
         "hex",
     );
     await writeFile(sveFixture, sveBytes);
@@ -459,7 +460,7 @@ try {
     await poll("the SVE fixture", async () => (await text("#filename")) === "sve-memory.bin");
     await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
     await mode("Decode");
-    await poll("SVE memory and indexed arithmetic in WASM", async () => {
+    await poll("SVE memory, indexed arithmetic, and predicates in WASM", async () => {
         const viewport = await text("#viewport");
         return [
             "ld1sh { z31.d }, p0/z, [sp, x30, lsl #1]",
@@ -476,10 +477,14 @@ try {
             "sqdmullt z31.d, z30.s, z15.s[3]",
             "bfmlalt z31.s, z30.h, z7.h[7]",
             "sdot z31.s, z30.h, z7.h[3]",
+            "and p2.b, p0/z, p1.b, p3.b",
+            "not p15.b, p14/z, p13.b",
+            "whilele p15.d, x30, xzr",
+            "whilerw p13.d, x28, x29",
         ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(sveFixture), sveBytes);
-    console.log("PASS: Chromium decoded SVE and SVE2 scalable-vector memory and indexed arithmetic.");
+    console.log("PASS: Chromium decoded SVE and SVE2 memory, indexed arithmetic, and predicates.");
 
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
