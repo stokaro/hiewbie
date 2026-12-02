@@ -51,10 +51,11 @@ and architecture-revision filtering remain separate work.
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
 | MTE | IRG and STG examples | Inspection does not interpret tags or tagged pointers |
-| SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, and indexed floating-point multiply and accumulate | Other arithmetic and predicate forms remain open |
-| F64MM | 256-bit block replication with `LD1RO` | Other F64MM forms remain open |
-| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, and indexed integer, complex, and widening multiply and accumulate | Other SVE2 families remain open |
+| SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
+| F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
+| SVE2 | Scalar decreasing and pointer-overlap predicate ranges, EOR3, signed saturating narrow-bottom/top SQXTNB/SQXTNT, vector-base non-temporal gather and scatter, indexed integer, complex, and widening multiply and accumulate, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
+| SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
 | SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, lookup tables, quarter-tile products, and sparse forms remain open |
 
@@ -242,6 +243,35 @@ or rejected input. The fixtures vary element size, predicate registers,
 governors, alias conditions, pattern values, and W/X sources. Native and
 WASM replay also check every truncated tail in this corpus.
 [Arm predicate operations](https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-9-Data-processing---SVE/-C3-9-6-Predicate-operations?lang=en)
+
+## SVE vector and predicate permutations
+
+The SVE supplement decodes `ZIP1/2`, `UZP1/2`, `TRN1/2`, and `REV`
+for both Z and P registers. It also covers signed and unsigned vector
+unpacking, predicate unpacking, single-register `TBL`, destructive `EXT`
+and `SPLICE`, merging bit and element reversal, and `COMPACT` for word
+and doubleword elements. `SEL` uses the merging `MOV` alias when its
+second source equals the destination. F64MM adds quadword `ZIP1/2`,
+`UZP1/2`, and `TRN1/2`.
+
+SVE2 adds constructive `EXT` and `SPLICE`, two-register `TBL`, and
+`TBX`. An adjacent Z register list can wrap from `z31` to `z0`.
+Both forms of `EXT` reconstruct the unsigned eight-bit offset from two
+fields. SVE2.2 adds byte and halfword `COMPACT` and the zeroing
+`RBIT`, `REVB`, `REVH`, `REVW`, and `REVD` forms. Displaying an
+instruction does not establish that the inspected processor implements
+the extension.
+
+The [permutation fixture](../tests/fixtures/aarch64-sve-permute.tsv) has
+268 assembled examples and 14 fixed-bit and width boundary cases. Its
+group headers record the feature flags for LLVM MC 23.1.6. Use
+`-triple=aarch64-none-elf -mattr=FLAGS -show-encoding` for the source
+column and `-disassemble` with the same target and feature flags for the
+stored bytes. Native and WASM replay check exact text, byte preservation,
+reference absence, and every truncated tail. An independent sweep varied bits
+23 through 10 over four low-register patterns. LLVM MC matched all 17,516
+outputs from this supplement among the 65,536 sampled words.
+[LLVM encoding definitions](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/SVEInstrFormats.td)
 
 ## SVE indexed arithmetic
 

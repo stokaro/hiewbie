@@ -23,6 +23,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-prefetch-non-temporal.tsv").lines())
         .chain(include_str!("aarch64-sve-indexed.tsv").lines())
         .chain(include_str!("aarch64-sve-predicate.tsv").lines())
+        .chain(include_str!("aarch64-sve-permute.tsv").lines())
         .chain(include_str!("aarch64-sme.tsv").lines())
         .chain(include_str!("aarch64-pauth.tsv").lines())
         .chain(include_str!("aarch64-ordered-memory.tsv").lines())
@@ -69,6 +70,7 @@ pub fn check_versioned_corpus() -> usize {
                 | "sve-prefetch-non-temporal"
                 | "sve-indexed"
                 | "sve-predicate"
+                | "sve-permute"
                 | "sme-matrix"
                 | "pauth-boundaries"
                 | "lse"

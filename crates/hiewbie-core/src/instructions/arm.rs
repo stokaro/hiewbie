@@ -14,6 +14,7 @@ mod a64_ordered_memory;
 mod a64_sme;
 mod a64_sve_indexed;
 mod a64_sve_memory;
+mod a64_sve_permute;
 mod a64_sve_predicate;
 mod arm_crc;
 mod arm_neon;

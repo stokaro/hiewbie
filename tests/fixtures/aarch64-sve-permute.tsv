@@ -1,0 +1,289 @@
+# LLVM MC 23.1.6, aarch64-none-elf. Each group records its enabled features.
+# Family, stored little-endian bytes, source or encoding description, expected text or status.
+# +sve
+sve-permute	20602205	zip1 z0.b, z1.b, z2.b	zip1 z0.b, z1.b, z2.b
+sve-permute	DF633D05	zip1 z31.b, z30.b, z29.b	zip1 z31.b, z30.b, z29.b
+sve-permute	20402205	zip1 p0.b, p1.b, p2.b	zip1 p0.b, p1.b, p2.b
+sve-permute	CF412D05	zip1 p15.b, p14.b, p13.b	zip1 p15.b, p14.b, p13.b
+sve-permute	20606205	zip1 z0.h, z1.h, z2.h	zip1 z0.h, z1.h, z2.h
+sve-permute	DF637D05	zip1 z31.h, z30.h, z29.h	zip1 z31.h, z30.h, z29.h
+sve-permute	20406205	zip1 p0.h, p1.h, p2.h	zip1 p0.h, p1.h, p2.h
+sve-permute	CF416D05	zip1 p15.h, p14.h, p13.h	zip1 p15.h, p14.h, p13.h
+sve-permute	2060A205	zip1 z0.s, z1.s, z2.s	zip1 z0.s, z1.s, z2.s
+sve-permute	DF63BD05	zip1 z31.s, z30.s, z29.s	zip1 z31.s, z30.s, z29.s
+sve-permute	2040A205	zip1 p0.s, p1.s, p2.s	zip1 p0.s, p1.s, p2.s
+sve-permute	CF41AD05	zip1 p15.s, p14.s, p13.s	zip1 p15.s, p14.s, p13.s
+sve-permute	2060E205	zip1 z0.d, z1.d, z2.d	zip1 z0.d, z1.d, z2.d
+sve-permute	DF63FD05	zip1 z31.d, z30.d, z29.d	zip1 z31.d, z30.d, z29.d
+sve-permute	2040E205	zip1 p0.d, p1.d, p2.d	zip1 p0.d, p1.d, p2.d
+sve-permute	CF41ED05	zip1 p15.d, p14.d, p13.d	zip1 p15.d, p14.d, p13.d
+sve-permute	20642205	zip2 z0.b, z1.b, z2.b	zip2 z0.b, z1.b, z2.b
+sve-permute	DF673D05	zip2 z31.b, z30.b, z29.b	zip2 z31.b, z30.b, z29.b
+sve-permute	20442205	zip2 p0.b, p1.b, p2.b	zip2 p0.b, p1.b, p2.b
+sve-permute	CF452D05	zip2 p15.b, p14.b, p13.b	zip2 p15.b, p14.b, p13.b
+sve-permute	20646205	zip2 z0.h, z1.h, z2.h	zip2 z0.h, z1.h, z2.h
+sve-permute	DF677D05	zip2 z31.h, z30.h, z29.h	zip2 z31.h, z30.h, z29.h
+sve-permute	20446205	zip2 p0.h, p1.h, p2.h	zip2 p0.h, p1.h, p2.h
+sve-permute	CF456D05	zip2 p15.h, p14.h, p13.h	zip2 p15.h, p14.h, p13.h
+sve-permute	2064A205	zip2 z0.s, z1.s, z2.s	zip2 z0.s, z1.s, z2.s
+sve-permute	DF67BD05	zip2 z31.s, z30.s, z29.s	zip2 z31.s, z30.s, z29.s
+sve-permute	2044A205	zip2 p0.s, p1.s, p2.s	zip2 p0.s, p1.s, p2.s
+sve-permute	CF45AD05	zip2 p15.s, p14.s, p13.s	zip2 p15.s, p14.s, p13.s
+sve-permute	2064E205	zip2 z0.d, z1.d, z2.d	zip2 z0.d, z1.d, z2.d
+sve-permute	DF67FD05	zip2 z31.d, z30.d, z29.d	zip2 z31.d, z30.d, z29.d
+sve-permute	2044E205	zip2 p0.d, p1.d, p2.d	zip2 p0.d, p1.d, p2.d
+sve-permute	CF45ED05	zip2 p15.d, p14.d, p13.d	zip2 p15.d, p14.d, p13.d
+sve-permute	20682205	uzp1 z0.b, z1.b, z2.b	uzp1 z0.b, z1.b, z2.b
+sve-permute	DF6B3D05	uzp1 z31.b, z30.b, z29.b	uzp1 z31.b, z30.b, z29.b
+sve-permute	20482205	uzp1 p0.b, p1.b, p2.b	uzp1 p0.b, p1.b, p2.b
+sve-permute	CF492D05	uzp1 p15.b, p14.b, p13.b	uzp1 p15.b, p14.b, p13.b
+sve-permute	20686205	uzp1 z0.h, z1.h, z2.h	uzp1 z0.h, z1.h, z2.h
+sve-permute	DF6B7D05	uzp1 z31.h, z30.h, z29.h	uzp1 z31.h, z30.h, z29.h
+sve-permute	20486205	uzp1 p0.h, p1.h, p2.h	uzp1 p0.h, p1.h, p2.h
+sve-permute	CF496D05	uzp1 p15.h, p14.h, p13.h	uzp1 p15.h, p14.h, p13.h
+sve-permute	2068A205	uzp1 z0.s, z1.s, z2.s	uzp1 z0.s, z1.s, z2.s
+sve-permute	DF6BBD05	uzp1 z31.s, z30.s, z29.s	uzp1 z31.s, z30.s, z29.s
+sve-permute	2048A205	uzp1 p0.s, p1.s, p2.s	uzp1 p0.s, p1.s, p2.s
+sve-permute	CF49AD05	uzp1 p15.s, p14.s, p13.s	uzp1 p15.s, p14.s, p13.s
+sve-permute	2068E205	uzp1 z0.d, z1.d, z2.d	uzp1 z0.d, z1.d, z2.d
+sve-permute	DF6BFD05	uzp1 z31.d, z30.d, z29.d	uzp1 z31.d, z30.d, z29.d
+sve-permute	2048E205	uzp1 p0.d, p1.d, p2.d	uzp1 p0.d, p1.d, p2.d
+sve-permute	CF49ED05	uzp1 p15.d, p14.d, p13.d	uzp1 p15.d, p14.d, p13.d
+sve-permute	206C2205	uzp2 z0.b, z1.b, z2.b	uzp2 z0.b, z1.b, z2.b
+sve-permute	DF6F3D05	uzp2 z31.b, z30.b, z29.b	uzp2 z31.b, z30.b, z29.b
+sve-permute	204C2205	uzp2 p0.b, p1.b, p2.b	uzp2 p0.b, p1.b, p2.b
+sve-permute	CF4D2D05	uzp2 p15.b, p14.b, p13.b	uzp2 p15.b, p14.b, p13.b
+sve-permute	206C6205	uzp2 z0.h, z1.h, z2.h	uzp2 z0.h, z1.h, z2.h
+sve-permute	DF6F7D05	uzp2 z31.h, z30.h, z29.h	uzp2 z31.h, z30.h, z29.h
+sve-permute	204C6205	uzp2 p0.h, p1.h, p2.h	uzp2 p0.h, p1.h, p2.h
+sve-permute	CF4D6D05	uzp2 p15.h, p14.h, p13.h	uzp2 p15.h, p14.h, p13.h
+sve-permute	206CA205	uzp2 z0.s, z1.s, z2.s	uzp2 z0.s, z1.s, z2.s
+sve-permute	DF6FBD05	uzp2 z31.s, z30.s, z29.s	uzp2 z31.s, z30.s, z29.s
+sve-permute	204CA205	uzp2 p0.s, p1.s, p2.s	uzp2 p0.s, p1.s, p2.s
+sve-permute	CF4DAD05	uzp2 p15.s, p14.s, p13.s	uzp2 p15.s, p14.s, p13.s
+sve-permute	206CE205	uzp2 z0.d, z1.d, z2.d	uzp2 z0.d, z1.d, z2.d
+sve-permute	DF6FFD05	uzp2 z31.d, z30.d, z29.d	uzp2 z31.d, z30.d, z29.d
+sve-permute	204CE205	uzp2 p0.d, p1.d, p2.d	uzp2 p0.d, p1.d, p2.d
+sve-permute	CF4DED05	uzp2 p15.d, p14.d, p13.d	uzp2 p15.d, p14.d, p13.d
+sve-permute	20702205	trn1 z0.b, z1.b, z2.b	trn1 z0.b, z1.b, z2.b
+sve-permute	DF733D05	trn1 z31.b, z30.b, z29.b	trn1 z31.b, z30.b, z29.b
+sve-permute	20502205	trn1 p0.b, p1.b, p2.b	trn1 p0.b, p1.b, p2.b
+sve-permute	CF512D05	trn1 p15.b, p14.b, p13.b	trn1 p15.b, p14.b, p13.b
+sve-permute	20706205	trn1 z0.h, z1.h, z2.h	trn1 z0.h, z1.h, z2.h
+sve-permute	DF737D05	trn1 z31.h, z30.h, z29.h	trn1 z31.h, z30.h, z29.h
+sve-permute	20506205	trn1 p0.h, p1.h, p2.h	trn1 p0.h, p1.h, p2.h
+sve-permute	CF516D05	trn1 p15.h, p14.h, p13.h	trn1 p15.h, p14.h, p13.h
+sve-permute	2070A205	trn1 z0.s, z1.s, z2.s	trn1 z0.s, z1.s, z2.s
+sve-permute	DF73BD05	trn1 z31.s, z30.s, z29.s	trn1 z31.s, z30.s, z29.s
+sve-permute	2050A205	trn1 p0.s, p1.s, p2.s	trn1 p0.s, p1.s, p2.s
+sve-permute	CF51AD05	trn1 p15.s, p14.s, p13.s	trn1 p15.s, p14.s, p13.s
+sve-permute	2070E205	trn1 z0.d, z1.d, z2.d	trn1 z0.d, z1.d, z2.d
+sve-permute	DF73FD05	trn1 z31.d, z30.d, z29.d	trn1 z31.d, z30.d, z29.d
+sve-permute	2050E205	trn1 p0.d, p1.d, p2.d	trn1 p0.d, p1.d, p2.d
+sve-permute	CF51ED05	trn1 p15.d, p14.d, p13.d	trn1 p15.d, p14.d, p13.d
+sve-permute	20742205	trn2 z0.b, z1.b, z2.b	trn2 z0.b, z1.b, z2.b
+sve-permute	DF773D05	trn2 z31.b, z30.b, z29.b	trn2 z31.b, z30.b, z29.b
+sve-permute	20542205	trn2 p0.b, p1.b, p2.b	trn2 p0.b, p1.b, p2.b
+sve-permute	CF552D05	trn2 p15.b, p14.b, p13.b	trn2 p15.b, p14.b, p13.b
+sve-permute	20746205	trn2 z0.h, z1.h, z2.h	trn2 z0.h, z1.h, z2.h
+sve-permute	DF777D05	trn2 z31.h, z30.h, z29.h	trn2 z31.h, z30.h, z29.h
+sve-permute	20546205	trn2 p0.h, p1.h, p2.h	trn2 p0.h, p1.h, p2.h
+sve-permute	CF556D05	trn2 p15.h, p14.h, p13.h	trn2 p15.h, p14.h, p13.h
+sve-permute	2074A205	trn2 z0.s, z1.s, z2.s	trn2 z0.s, z1.s, z2.s
+sve-permute	DF77BD05	trn2 z31.s, z30.s, z29.s	trn2 z31.s, z30.s, z29.s
+sve-permute	2054A205	trn2 p0.s, p1.s, p2.s	trn2 p0.s, p1.s, p2.s
+sve-permute	CF55AD05	trn2 p15.s, p14.s, p13.s	trn2 p15.s, p14.s, p13.s
+sve-permute	2074E205	trn2 z0.d, z1.d, z2.d	trn2 z0.d, z1.d, z2.d
+sve-permute	DF77FD05	trn2 z31.d, z30.d, z29.d	trn2 z31.d, z30.d, z29.d
+sve-permute	2054E205	trn2 p0.d, p1.d, p2.d	trn2 p0.d, p1.d, p2.d
+sve-permute	CF55ED05	trn2 p15.d, p14.d, p13.d	trn2 p15.d, p14.d, p13.d
+sve-permute	E03B3805	rev z0.b, z31.b	rev z0.b, z31.b
+sve-permute	1F383805	rev z31.b, z0.b	rev z31.b, z0.b
+sve-permute	E0413405	rev p0.b, p15.b	rev p0.b, p15.b
+sve-permute	0F403405	rev p15.b, p0.b	rev p15.b, p0.b
+sve-permute	20FC3F05	sel z0.b, p15, z1.b, z31.b	sel z0.b, p15, z1.b, z31.b
+sve-permute	1FE03F05	mov z31.b, p8/m, z0.b	mov z31.b, p8/m, z0.b
+sve-permute	E0332105	tbl z0.b, { z31.b }, z1.b	tbl z0.b, { z31.b }, z1.b
+sve-permute	1F303E05	tbl z31.b, { z0.b }, z30.b	tbl z31.b, { z0.b }, z30.b
+sve-permute	E0832C05	splice z0.b, p0, z0.b, z31.b	splice z0.b, p0, z0.b, z31.b
+sve-permute	1F9C2C05	splice z31.b, p7, z31.b, z0.b	splice z31.b, p7, z31.b, z0.b
+sve-permute	E03B7805	rev z0.h, z31.h	rev z0.h, z31.h
+sve-permute	1F387805	rev z31.h, z0.h	rev z31.h, z0.h
+sve-permute	E0417405	rev p0.h, p15.h	rev p0.h, p15.h
+sve-permute	0F407405	rev p15.h, p0.h	rev p15.h, p0.h
+sve-permute	20FC7F05	sel z0.h, p15, z1.h, z31.h	sel z0.h, p15, z1.h, z31.h
+sve-permute	1FE07F05	mov z31.h, p8/m, z0.h	mov z31.h, p8/m, z0.h
+sve-permute	E0336105	tbl z0.h, { z31.h }, z1.h	tbl z0.h, { z31.h }, z1.h
+sve-permute	1F307E05	tbl z31.h, { z0.h }, z30.h	tbl z31.h, { z0.h }, z30.h
+sve-permute	E0836C05	splice z0.h, p0, z0.h, z31.h	splice z0.h, p0, z0.h, z31.h
+sve-permute	1F9C6C05	splice z31.h, p7, z31.h, z0.h	splice z31.h, p7, z31.h, z0.h
+sve-permute	E03BB805	rev z0.s, z31.s	rev z0.s, z31.s
+sve-permute	1F38B805	rev z31.s, z0.s	rev z31.s, z0.s
+sve-permute	E041B405	rev p0.s, p15.s	rev p0.s, p15.s
+sve-permute	0F40B405	rev p15.s, p0.s	rev p15.s, p0.s
+sve-permute	20FCBF05	sel z0.s, p15, z1.s, z31.s	sel z0.s, p15, z1.s, z31.s
+sve-permute	1FE0BF05	mov z31.s, p8/m, z0.s	mov z31.s, p8/m, z0.s
+sve-permute	E033A105	tbl z0.s, { z31.s }, z1.s	tbl z0.s, { z31.s }, z1.s
+sve-permute	1F30BE05	tbl z31.s, { z0.s }, z30.s	tbl z31.s, { z0.s }, z30.s
+sve-permute	E083AC05	splice z0.s, p0, z0.s, z31.s	splice z0.s, p0, z0.s, z31.s
+sve-permute	1F9CAC05	splice z31.s, p7, z31.s, z0.s	splice z31.s, p7, z31.s, z0.s
+sve-permute	E03BF805	rev z0.d, z31.d	rev z0.d, z31.d
+sve-permute	1F38F805	rev z31.d, z0.d	rev z31.d, z0.d
+sve-permute	E041F405	rev p0.d, p15.d	rev p0.d, p15.d
+sve-permute	0F40F405	rev p15.d, p0.d	rev p15.d, p0.d
+sve-permute	20FCFF05	sel z0.d, p15, z1.d, z31.d	sel z0.d, p15, z1.d, z31.d
+sve-permute	1FE0FF05	mov z31.d, p8/m, z0.d	mov z31.d, p8/m, z0.d
+sve-permute	E033E105	tbl z0.d, { z31.d }, z1.d	tbl z0.d, { z31.d }, z1.d
+sve-permute	1F30FE05	tbl z31.d, { z0.d }, z30.d	tbl z31.d, { z0.d }, z30.d
+sve-permute	E083EC05	splice z0.d, p0, z0.d, z31.d	splice z0.d, p0, z0.d, z31.d
+sve-permute	1F9CEC05	splice z31.d, p7, z31.d, z0.d	splice z31.d, p7, z31.d, z0.d
+sve-permute	E0032005	ext z0.b, z0.b, z31.b, #0	ext z0.b, z0.b, z31.b, #0
+sve-permute	071F2005	ext z7.b, z7.b, z24.b, #7	ext z7.b, z7.b, z24.b, #7
+sve-permute	E8022105	ext z8.b, z8.b, z23.b, #8	ext z8.b, z8.b, z23.b, #8
+sve-permute	0F1E2105	ext z15.b, z15.b, z16.b, #15	ext z15.b, z15.b, z16.b, #15
+sve-permute	F0012205	ext z16.b, z16.b, z15.b, #16	ext z16.b, z16.b, z15.b, #16
+sve-permute	1F1C2F05	ext z31.b, z31.b, z0.b, #127	ext z31.b, z31.b, z0.b, #127
+sve-permute	E0033005	ext z0.b, z0.b, z31.b, #128	ext z0.b, z0.b, z31.b, #128
+sve-permute	F8003F05	ext z24.b, z24.b, z7.b, #248	ext z24.b, z24.b, z7.b, #248
+sve-permute	1F1C3F05	ext z31.b, z31.b, z0.b, #255	ext z31.b, z31.b, z0.b, #255
+sve-permute	E03B7005	sunpklo z0.h, z31.b	sunpklo z0.h, z31.b
+sve-permute	1F387005	sunpklo z31.h, z0.b	sunpklo z31.h, z0.b
+sve-permute	E03BB005	sunpklo z0.s, z31.h	sunpklo z0.s, z31.h
+sve-permute	1F38B005	sunpklo z31.s, z0.h	sunpklo z31.s, z0.h
+sve-permute	E03BF005	sunpklo z0.d, z31.s	sunpklo z0.d, z31.s
+sve-permute	1F38F005	sunpklo z31.d, z0.s	sunpklo z31.d, z0.s
+sve-permute	E03B7105	sunpkhi z0.h, z31.b	sunpkhi z0.h, z31.b
+sve-permute	1F387105	sunpkhi z31.h, z0.b	sunpkhi z31.h, z0.b
+sve-permute	E03BB105	sunpkhi z0.s, z31.h	sunpkhi z0.s, z31.h
+sve-permute	1F38B105	sunpkhi z31.s, z0.h	sunpkhi z31.s, z0.h
+sve-permute	E03BF105	sunpkhi z0.d, z31.s	sunpkhi z0.d, z31.s
+sve-permute	1F38F105	sunpkhi z31.d, z0.s	sunpkhi z31.d, z0.s
+sve-permute	E03B7205	uunpklo z0.h, z31.b	uunpklo z0.h, z31.b
+sve-permute	1F387205	uunpklo z31.h, z0.b	uunpklo z31.h, z0.b
+sve-permute	E03BB205	uunpklo z0.s, z31.h	uunpklo z0.s, z31.h
+sve-permute	1F38B205	uunpklo z31.s, z0.h	uunpklo z31.s, z0.h
+sve-permute	E03BF205	uunpklo z0.d, z31.s	uunpklo z0.d, z31.s
+sve-permute	1F38F205	uunpklo z31.d, z0.s	uunpklo z31.d, z0.s
+sve-permute	E03B7305	uunpkhi z0.h, z31.b	uunpkhi z0.h, z31.b
+sve-permute	1F387305	uunpkhi z31.h, z0.b	uunpkhi z31.h, z0.b
+sve-permute	E03BB305	uunpkhi z0.s, z31.h	uunpkhi z0.s, z31.h
+sve-permute	1F38B305	uunpkhi z31.s, z0.h	uunpkhi z31.s, z0.h
+sve-permute	E03BF305	uunpkhi z0.d, z31.s	uunpkhi z0.d, z31.s
+sve-permute	1F38F305	uunpkhi z31.d, z0.s	uunpkhi z31.d, z0.s
+sve-permute	E0413005	punpklo p0.h, p15.b	punpklo p0.h, p15.b
+sve-permute	0F403005	punpklo p15.h, p0.b	punpklo p15.h, p0.b
+sve-permute	E0413105	punpkhi p0.h, p15.b	punpkhi p0.h, p15.b
+sve-permute	0F403105	punpkhi p15.h, p0.b	punpkhi p15.h, p0.b
+sve-permute	E0832705	rbit z0.b, p0/m, z31.b	rbit z0.b, p0/m, z31.b
+sve-permute	1F9C2705	rbit z31.b, p7/m, z0.b	rbit z31.b, p7/m, z0.b
+sve-permute	E0836705	rbit z0.h, p0/m, z31.h	rbit z0.h, p0/m, z31.h
+sve-permute	1F9C6705	rbit z31.h, p7/m, z0.h	rbit z31.h, p7/m, z0.h
+sve-permute	E083A705	rbit z0.s, p0/m, z31.s	rbit z0.s, p0/m, z31.s
+sve-permute	1F9CA705	rbit z31.s, p7/m, z0.s	rbit z31.s, p7/m, z0.s
+sve-permute	E083E705	rbit z0.d, p0/m, z31.d	rbit z0.d, p0/m, z31.d
+sve-permute	1F9CE705	rbit z31.d, p7/m, z0.d	rbit z31.d, p7/m, z0.d
+sve-permute	E0836405	revb z0.h, p0/m, z31.h	revb z0.h, p0/m, z31.h
+sve-permute	1F9C6405	revb z31.h, p7/m, z0.h	revb z31.h, p7/m, z0.h
+sve-permute	E083A405	revb z0.s, p0/m, z31.s	revb z0.s, p0/m, z31.s
+sve-permute	1F9CA405	revb z31.s, p7/m, z0.s	revb z31.s, p7/m, z0.s
+sve-permute	E083E405	revb z0.d, p0/m, z31.d	revb z0.d, p0/m, z31.d
+sve-permute	1F9CE405	revb z31.d, p7/m, z0.d	revb z31.d, p7/m, z0.d
+sve-permute	E083A505	revh z0.s, p0/m, z31.s	revh z0.s, p0/m, z31.s
+sve-permute	1F9CA505	revh z31.s, p7/m, z0.s	revh z31.s, p7/m, z0.s
+sve-permute	E083E505	revh z0.d, p0/m, z31.d	revh z0.d, p0/m, z31.d
+sve-permute	1F9CE505	revh z31.d, p7/m, z0.d	revh z31.d, p7/m, z0.d
+sve-permute	E083E605	revw z0.d, p0/m, z31.d	revw z0.d, p0/m, z31.d
+sve-permute	1F9CE605	revw z31.d, p7/m, z0.d	revw z31.d, p7/m, z0.d
+sve-permute	E083A105	compact z0.s, p0, z31.s	compact z0.s, p0, z31.s
+sve-permute	1F9CA105	compact z31.s, p7, z0.s	compact z31.s, p7, z0.s
+sve-permute	E083E105	compact z0.d, p0, z31.d	compact z0.d, p0, z31.d
+sve-permute	1F9CE105	compact z31.d, p7, z0.d	compact z31.d, p7, z0.d
+# +sve2
+sve-permute	E02B2105	tbl z0.b, { z31.b, z0.b }, z1.b	tbl z0.b, { z31.b, z0.b }, z1.b
+sve-permute	1F283E05	tbl z31.b, { z0.b, z1.b }, z30.b	tbl z31.b, { z0.b, z1.b }, z30.b
+sve-permute	1F2C2105	tbx z31.b, z0.b, z1.b	tbx z31.b, z0.b, z1.b
+sve-permute	E02F3E05	tbx z0.b, z31.b, z30.b	tbx z0.b, z31.b, z30.b
+sve-permute	E09F2D05	splice z0.b, p7, { z31.b, z0.b }	splice z0.b, p7, { z31.b, z0.b }
+sve-permute	1F802D05	splice z31.b, p0, { z0.b, z1.b }	splice z31.b, p0, { z0.b, z1.b }
+sve-permute	E02B6105	tbl z0.h, { z31.h, z0.h }, z1.h	tbl z0.h, { z31.h, z0.h }, z1.h
+sve-permute	1F287E05	tbl z31.h, { z0.h, z1.h }, z30.h	tbl z31.h, { z0.h, z1.h }, z30.h
+sve-permute	1F2C6105	tbx z31.h, z0.h, z1.h	tbx z31.h, z0.h, z1.h
+sve-permute	E02F7E05	tbx z0.h, z31.h, z30.h	tbx z0.h, z31.h, z30.h
+sve-permute	E09F6D05	splice z0.h, p7, { z31.h, z0.h }	splice z0.h, p7, { z31.h, z0.h }
+sve-permute	1F806D05	splice z31.h, p0, { z0.h, z1.h }	splice z31.h, p0, { z0.h, z1.h }
+sve-permute	E02BA105	tbl z0.s, { z31.s, z0.s }, z1.s	tbl z0.s, { z31.s, z0.s }, z1.s
+sve-permute	1F28BE05	tbl z31.s, { z0.s, z1.s }, z30.s	tbl z31.s, { z0.s, z1.s }, z30.s
+sve-permute	1F2CA105	tbx z31.s, z0.s, z1.s	tbx z31.s, z0.s, z1.s
+sve-permute	E02FBE05	tbx z0.s, z31.s, z30.s	tbx z0.s, z31.s, z30.s
+sve-permute	E09FAD05	splice z0.s, p7, { z31.s, z0.s }	splice z0.s, p7, { z31.s, z0.s }
+sve-permute	1F80AD05	splice z31.s, p0, { z0.s, z1.s }	splice z31.s, p0, { z0.s, z1.s }
+sve-permute	E02BE105	tbl z0.d, { z31.d, z0.d }, z1.d	tbl z0.d, { z31.d, z0.d }, z1.d
+sve-permute	1F28FE05	tbl z31.d, { z0.d, z1.d }, z30.d	tbl z31.d, { z0.d, z1.d }, z30.d
+sve-permute	1F2CE105	tbx z31.d, z0.d, z1.d	tbx z31.d, z0.d, z1.d
+sve-permute	E02FFE05	tbx z0.d, z31.d, z30.d	tbx z0.d, z31.d, z30.d
+sve-permute	E09FED05	splice z0.d, p7, { z31.d, z0.d }	splice z0.d, p7, { z31.d, z0.d }
+sve-permute	1F80ED05	splice z31.d, p0, { z0.d, z1.d }	splice z31.d, p0, { z0.d, z1.d }
+sve-permute	E0036005	ext z0.b, { z31.b, z0.b }, #0	ext z0.b, { z31.b, z0.b }, #0
+sve-permute	E71F6005	ext z7.b, { z31.b, z0.b }, #7	ext z7.b, { z31.b, z0.b }, #7
+sve-permute	E8036105	ext z8.b, { z31.b, z0.b }, #8	ext z8.b, { z31.b, z0.b }, #8
+sve-permute	EF1F6105	ext z15.b, { z31.b, z0.b }, #15	ext z15.b, { z31.b, z0.b }, #15
+sve-permute	F0036205	ext z16.b, { z31.b, z0.b }, #16	ext z16.b, { z31.b, z0.b }, #16
+sve-permute	FF1F6F05	ext z31.b, { z31.b, z0.b }, #127	ext z31.b, { z31.b, z0.b }, #127
+sve-permute	E0037005	ext z0.b, { z31.b, z0.b }, #128	ext z0.b, { z31.b, z0.b }, #128
+sve-permute	F8037F05	ext z24.b, { z31.b, z0.b }, #248	ext z24.b, { z31.b, z0.b }, #248
+sve-permute	FF1F7F05	ext z31.b, { z31.b, z0.b }, #255	ext z31.b, { z31.b, z0.b }, #255
+# +sve2p2
+sve-permute	E0A32705	rbit z0.b, p0/z, z31.b	rbit z0.b, p0/z, z31.b
+sve-permute	1FBC2705	rbit z31.b, p7/z, z0.b	rbit z31.b, p7/z, z0.b
+sve-permute	E0A36705	rbit z0.h, p0/z, z31.h	rbit z0.h, p0/z, z31.h
+sve-permute	1FBC6705	rbit z31.h, p7/z, z0.h	rbit z31.h, p7/z, z0.h
+sve-permute	E0A3A705	rbit z0.s, p0/z, z31.s	rbit z0.s, p0/z, z31.s
+sve-permute	1FBCA705	rbit z31.s, p7/z, z0.s	rbit z31.s, p7/z, z0.s
+sve-permute	E0A3E705	rbit z0.d, p0/z, z31.d	rbit z0.d, p0/z, z31.d
+sve-permute	1FBCE705	rbit z31.d, p7/z, z0.d	rbit z31.d, p7/z, z0.d
+sve-permute	E0A36405	revb z0.h, p0/z, z31.h	revb z0.h, p0/z, z31.h
+sve-permute	1FBC6405	revb z31.h, p7/z, z0.h	revb z31.h, p7/z, z0.h
+sve-permute	E0A3A405	revb z0.s, p0/z, z31.s	revb z0.s, p0/z, z31.s
+sve-permute	1FBCA405	revb z31.s, p7/z, z0.s	revb z31.s, p7/z, z0.s
+sve-permute	E0A3E405	revb z0.d, p0/z, z31.d	revb z0.d, p0/z, z31.d
+sve-permute	1FBCE405	revb z31.d, p7/z, z0.d	revb z31.d, p7/z, z0.d
+sve-permute	E0A3A505	revh z0.s, p0/z, z31.s	revh z0.s, p0/z, z31.s
+sve-permute	1FBCA505	revh z31.s, p7/z, z0.s	revh z31.s, p7/z, z0.s
+sve-permute	E0A3E505	revh z0.d, p0/z, z31.d	revh z0.d, p0/z, z31.d
+sve-permute	1FBCE505	revh z31.d, p7/z, z0.d	revh z31.d, p7/z, z0.d
+sve-permute	E0A3E605	revw z0.d, p0/z, z31.d	revw z0.d, p0/z, z31.d
+sve-permute	1FBCE605	revw z31.d, p7/z, z0.d	revw z31.d, p7/z, z0.d
+sve-permute	E0A32E05	revd z0.q, p0/z, z31.q	revd z0.q, p0/z, z31.q
+sve-permute	1FBC2E05	revd z31.q, p7/z, z0.q	revd z31.q, p7/z, z0.q
+sve-permute	E0832105	compact z0.b, p0, z31.b	compact z0.b, p0, z31.b
+sve-permute	1F9C2105	compact z31.b, p7, z0.b	compact z31.b, p7, z0.b
+sve-permute	E0836105	compact z0.h, p0, z31.h	compact z0.h, p0, z31.h
+sve-permute	1F9C6105	compact z31.h, p7, z0.h	compact z31.h, p7, z0.h
+# +sve,+f64mm
+sve-permute	E003A105	zip1 z0.q, z31.q, z1.q	zip1 z0.q, z31.q, z1.q
+sve-permute	1F00BE05	zip1 z31.q, z0.q, z30.q	zip1 z31.q, z0.q, z30.q
+sve-permute	E007A105	zip2 z0.q, z31.q, z1.q	zip2 z0.q, z31.q, z1.q
+sve-permute	1F04BE05	zip2 z31.q, z0.q, z30.q	zip2 z31.q, z0.q, z30.q
+sve-permute	E00BA105	uzp1 z0.q, z31.q, z1.q	uzp1 z0.q, z31.q, z1.q
+sve-permute	1F08BE05	uzp1 z31.q, z0.q, z30.q	uzp1 z31.q, z0.q, z30.q
+sve-permute	E00FA105	uzp2 z0.q, z31.q, z1.q	uzp2 z0.q, z31.q, z1.q
+sve-permute	1F0CBE05	uzp2 z31.q, z0.q, z30.q	uzp2 z31.q, z0.q, z30.q
+sve-permute	E01BA105	trn1 z0.q, z31.q, z1.q	trn1 z0.q, z31.q, z1.q
+sve-permute	1F18BE05	trn1 z31.q, z0.q, z30.q	trn1 z31.q, z0.q, z30.q
+sve-permute	E01FA105	trn2 z0.q, z31.q, z1.q	trn2 z0.q, z31.q, z1.q
+sve-permute	1F1CBE05	trn2 z31.q, z0.q, z30.q	trn2 z31.q, z0.q, z30.q
+# Negative cases checked with +sve2p2,+f64mm.
+sve-permute	007C2005	reserved vector permutation selector	-
+sve-permute	005C2005	reserved predicate permutation selector	-
+sve-permute	00422005	predicate permutation fixed bit 9	-
+sve-permute	10402005	predicate permutation fixed bit 4	-
+sve-permute	10403405	predicate REV fixed bit 4	-
+sve-permute	00383005	vector unpack with byte destination	-
+sve-permute	00802405	merging REVB with byte elements	-
+sve-permute	00806505	merging REVH with halfword elements	-
+sve-permute	0080A605	merging REVW with word elements	-
+sve-permute	00A02405	zeroing REVB with byte elements	-
+sve-permute	00A06505	zeroing REVH with halfword elements	-
+sve-permute	00A0A605	zeroing REVW with word elements	-
+sve-permute	00A06E05	zeroing REVD with non-quadword size selector	-
+sve-permute	0010A005	reserved quadword permutation selector	-

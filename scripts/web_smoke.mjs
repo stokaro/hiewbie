@@ -486,6 +486,32 @@ try {
     assert.deepEqual(await readFile(sveFixture), sveBytes);
     console.log("PASS: Chromium decoded SVE and SVE2 memory, indexed arithmetic, and predicates.");
 
+    const svePermuteFixture = join(directory, "sve-permute.bin");
+    const svePermuteBytes = Buffer.from(
+        "20602205CF412D051FE03F05FF1F7F05E09FED051F1CBE051F9C61051FBC2E05",
+        "hex",
+    );
+    await writeFile(svePermuteFixture, svePermuteBytes);
+    await selectFile("#file", svePermuteFixture);
+    await poll("the SVE permutation fixture", async () => (await text("#filename")) === "sve-permute.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("SVE permutations in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "zip1 z0.b, z1.b, z2.b",
+            "zip1 p15.b, p14.b, p13.b",
+            "mov z31.b, p8/m, z0.b",
+            "ext z31.b, { z31.b, z0.b }, #255",
+            "splice z0.d, p7, { z31.d, z0.d }",
+            "trn2 z31.q, z0.q, z30.q",
+            "compact z31.h, p7, z0.h",
+            "revd z31.q, p7/z, z0.q",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(svePermuteFixture), svePermuteBytes);
+    console.log("PASS: Chromium decoded SVE vector and predicate permutations.");
+
     const smeFixture = join(directory, "sme-matrix.bin");
     const smeBytes = Buffer.from(
         "E3DF9E80F7DFFEA0FFE3C3C0EFFFDEE1EF6320E1AA0008C01F5CBF04",
