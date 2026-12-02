@@ -10,6 +10,7 @@ use super::{
 use crate::formats::{Endian, VirtualAddress};
 
 mod a64_crypto;
+mod a64_encoding;
 mod a64_extensions;
 mod a64_mte;
 mod a64_ordered_memory;
@@ -599,7 +600,9 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
-    if let Some(reason) = a64_simd_structure_encoding_problem(word) {
+    if let Some(reason) =
+        a64_encoding::problem(word).or_else(|| a64_simd_structure_encoding_problem(word))
+    {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text) {
@@ -634,7 +637,9 @@ fn decode_aarch64_inner(
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 
-    if !a64_crypto::valid_advsimd_encoding(word, decoded.opcode) {
+    if decoded.opcode == a64::Opcode::Invalid
+        || !a64_crypto::valid_advsimd_encoding(word, decoded.opcode)
+    {
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
 
@@ -701,7 +706,8 @@ fn decode_aarch64_inner(
     };
     let text = if render_text {
         let mut text = TextBuffer::new();
-        let _ = write!(text, "{decoded}");
+        let suffix = a64_encoding::restore_addsub_extension(word, &mut decoded);
+        let _ = write!(text, "{decoded}{suffix}");
         pc_relative_text(text.finish(), target)
     } else {
         String::new()

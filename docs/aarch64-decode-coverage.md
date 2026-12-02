@@ -43,14 +43,15 @@ and architecture-revision filtering remain separate work.
 
 | Family | Checked coverage | Current limits |
 | --- | --- | --- |
-| Armv8-A scalar baseline | Register and immediate arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
-| Floating point and Advanced SIMD | Representative scalar and vector arithmetic. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
+| Armv8-A scalar baseline | Logical immediates, move-wide instructions, bitfield and extract operations, extended-register arithmetic, stack pairs and immediate-offset memory operations, system register transfers with full X register fields, baseline PSTATE writes, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
+| Floating point and Advanced SIMD | Representative scalar and vector arithmetic, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
 | LSE and LSE128 | CAS/CASP, SWP, the eight atomic load/update families and their store aliases, and all LDCLRP/LDSETP/SWPP ordering variants | FEAT_THE and unrelated optional atomic families remain unqualified |
 | RCpc memory | Representative RCpc and RCpc2 forms. RCpc3 integer pair and single-register writeback, SIMD&FP unscaled offsets, and SIMD lane loads and stores | Instruction decoding does not infer the inspected processor's RCpc revision |
 | Armv8.3-A PAuth and BTI | Register and hint signing and authentication, generic authentication code generation, authenticated loads, branches and returns, and all four BTI hints | Authenticated operands and return destinations require runtime state |
 | Armv9.5-A PAuth_LR | PACM, PC-diversified signing, immediate and register authentication and return forms | Execution feature and control-register state are outside static decoding |
+| FEAT_CPA and FEAT_FPRCVT | Optional | Tagged pair transfers and floating-point register-only integer conversions still need decoder coverage |
 | MTE and MTE2 | Tag and pointer arithmetic, single- and double-granule tag transfers, tagged pair stores, and bulk tag transfers | Inspection does not execute tag checks or resolve register-based addresses |
 | SVE | Predicate initialization, logic, test and count, signed and unsigned increasing scalar comparisons, vector ADD/SUB, 45 merging-predicate arithmetic, logic and multiply-add mnemonics, and contiguous scalar-address loads and stores, including `LD2/3/4` and `ST2/3/4` across all SVE element widths, plus single-element and 128-bit block replication and SVE1 gather loads, scatter stores, whole-register transfers, prefetch, indexed floating-point multiply and accumulate, and vector and predicate permutations | Other arithmetic and predicate forms remain open |
 | F64MM | 256-bit block replication with `LD1RO` and quadword `ZIP1/2`, `UZP1/2`, and `TRN1/2` | Other F64MM forms remain open |
@@ -67,6 +68,34 @@ reports an unimplemented encoding class, the status is `Unsupported`
 with the encoding-class reason. Incomplete words preserve one to three bytes
 and report `Truncated`. The existing repository decoder and the in-tree paths
 each have bounded output.
+
+## Baseline operand fields
+
+The [operand-field fixture](../tests/fixtures/aarch64-baseline-fields.tsv)
+contains 126 recognized encodings, 39 reserved neighbors, and one optional
+tagged pair transfer that retains its raw bytes. Assemble the positive rows
+with LLVM MC 23.1.6 using `-triple=aarch64-unknown-linux-gnu -mattr=+v8a,+fullfp16`
+and `-show-encoding`. The shared native and WASM fixture checks full instructions
+and each one- to three-byte truncation.
+
+The adapter checks logical-immediate element sizes and all-ones elements,
+move-wide operation and halfword selectors, extended arithmetic shifts,
+SIMD register-offset extensions, and scalar fixed-point rounding and scale
+fields. The same checks run before decoding reference candidates.
+For `ADD`, `ADDS`, `SUB`, `SUBS`, and their aliases, the operand text keeps
+`uxtw` or `uxtx` when `lsl` would select a different form or register width.
+[Arm extended-register arithmetic](https://documentation-service.arm.com/static/6245c734b059dc5ff9a8bdab#page=672) ·
+[Arm move-wide fields](https://support.arm.com/documentation/ddi0602/2023-06/Base-Instructions/MOVZ--Move-wide-with-zero-) ·
+[Arm fixed-point conversion](https://support.arm.com/documentation/ddi0602/2025-03/SIMD-FP-Instructions/UCVTF--scalar--fixed-point---Unsigned-fixed-point-convert-to-floating-point--scalar--?lang=en)
+
+An 83,904-word LLVM objdump comparison varied operands across logical
+immediates, bitfields, extract, move-wide, load/store register offsets,
+load/store pairs and immediate offsets, extended arithmetic, and scalar
+floating-point conversions. With `+v9.7a,+fullfp16,+mte` enabled, the previous
+adapter accepted 20,380 words that LLVM left undecoded. The updated adapter
+accepted zero of those words and matched all sampled extended-arithmetic
+operand forms. Optional CPA and FPRCVT coverage and other formatting differences
+remain separate from that result.
 
 ## System registers and scalar range prefetch
 

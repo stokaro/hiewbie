@@ -626,6 +626,27 @@ try {
     assert.deepEqual(await readFile(orderedFixture), orderedBytes);
     console.log("PASS: Chromium decoded AArch64 LSE128 and RCpc3 and displayed the reserved-register diagnostic.");
 
+    const baselineFieldsFixture = join(directory, "aarch64-baseline-fields.bin");
+    const baselineFieldsBytes = Buffer.from("A37F0012FF5335EB4305C072A37F431E1FFC599E", "hex");
+    await writeFile(baselineFieldsFixture, baselineFieldsBytes);
+    await selectFile("#file", baselineFieldsFixture);
+    await poll("the AArch64 baseline fixture", async () =>
+        (await text("#filename")) === "aarch64-baseline-fields.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 operand-field validation in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "reserved all-ones AArch64 logical immediate element",
+            "cmp sp, w21, uxtw #4",
+            "reserved AArch64 move-wide operation or shift",
+            "reserved AArch64 scalar fixed-point conversion operand",
+            "fcvtzu xzr, d0, #0x1",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(baselineFieldsFixture), baselineFieldsBytes);
+    console.log("PASS: Chromium showed AArch64 operand extensions and diagnosed reserved baseline fields.");
+
     const mteFixture = join(directory, "aarch64-mte.bin");
     const mteBytes = Buffer.from("FF3FBF91F42382D1FF7FA069BEFE9F68FEF36FD9", "hex");
     await writeFile(mteFixture, mteBytes);

@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::Aarch64,
+        hiew_x86: false,
+        arm_revision: None,
+    };
+    let address = VirtualAddress::new(0x1ffc);
+    for (word, status) in [
+        (0x1200_7fa3_u32, DecodeStatus::InvalidEncoding), // All-ones logical mask.
+        (0x72c0_0543, DecodeStatus::InvalidEncoding),     // MOVK shift 32 with W register.
+        (0x0b35_17a3, DecodeStatus::InvalidEncoding),     // ADD extension shift 5.
+        (0x3c20_0ba3, DecodeStatus::InvalidEncoding),     // SIMD STR with option 0.
+        (0x1e43_7fa3, DecodeStatus::InvalidEncoding),     // UCVTF W width with scale 31.
+        (0xe880_03a3, DecodeStatus::Unknown),             // Optional STTP absent in backend.
+        (0xeb35_53ff, DecodeStatus::Decoded),             // CMP with W-register UXTW.
+    ] {
+        let bytes = word.to_le_bytes();
+        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        assert_eq!(row.status, status, "{word:08x}");
+        assert_eq!(row.bytes(), bytes);
+        assert_eq!(row.direct_branch, None);
+        assert_eq!(row.address_operand, None);
+        assert!(!row.indirect_branch);
+    }
+}
+
+#[test]
 fn aarch64_ordered_memory_has_the_same_status_during_reference_scans() {
     let profile = InstructionProfile {
         mode: DecodeMode::Aarch64,
