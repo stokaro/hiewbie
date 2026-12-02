@@ -358,25 +358,27 @@ impl SearchDialog {
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => input.display(input.bytes.values()),
             (SearchField::Text, None) => display_characters(self.input.values()),
-            (SearchField::Hex, _) => self.hex_input(),
+            (SearchField::Hex, _) => {
+                let mut cells = String::new();
+                for (index, digit) in self.hex_input().chars().enumerate() {
+                    cells.push(digit);
+                    if index % 2 == 1 {
+                        cells.push(' ');
+                    }
+                }
+                cells
+            }
         }
     }
 
     fn hex_input(&self) -> String {
         let mut input = display_characters(self.input.values());
-        let end = input.trim_ascii_end().len();
         // HIEW previews an unset final low digit as zero and searches that
         // byte on Enter. Keep the actual input open for another digit.
-        if input.as_bytes()[..end]
-            .last()
-            .is_some_and(u8::is_ascii_hexdigit)
-            && !input
-                .bytes()
-                .filter(|byte| !byte.is_ascii_whitespace())
-                .count()
-                .is_multiple_of(2)
+        if !self.input.values().len().is_multiple_of(2)
+            && input.as_bytes().last().is_some_and(u8::is_ascii_hexdigit)
         {
-            input.insert(end, '0');
+            input.push('0');
         }
         input
     }
@@ -384,7 +386,11 @@ impl SearchDialog {
     pub(super) fn caret(&self) -> usize {
         match (self.field, &self.translated) {
             (SearchField::Text, Some(input)) => input.bytes.caret(),
-            _ => self.input.caret(),
+            (SearchField::Text, None) => self.input.caret(),
+            (SearchField::Hex, _) => {
+                let digit = self.input.caret();
+                digit + digit / 2
+            }
         }
     }
 
@@ -435,8 +441,7 @@ impl SearchDialog {
                         .map(|&ch| self.text_profile.byte_width(ch))
                         .sum(),
                 };
-                self.input
-                    .reset(display.chars().map(Some).collect(), offset * 3);
+                self.input.reset(hex_field_units(&display), offset * 2);
                 self.field = SearchField::Hex;
             }
             SearchField::Hex => {
@@ -497,13 +502,7 @@ impl SearchDialog {
         self.direction = direction;
         match (self.field, &mut self.translated) {
             (SearchField::Text, Some(input)) => input.bytes.replace_on_next_input(),
-            (SearchField::Text, None) => self.input.replace_on_next_input(),
-            (SearchField::Hex, _) => {
-                let mut input = self.input.values().to_vec();
-                input.push(Some(' '));
-                self.input.set(input);
-                self.input.replace_on_next_input();
-            }
+            _ => self.input.replace_on_next_input(),
         }
     }
 
@@ -528,8 +527,7 @@ impl SearchDialog {
                 if self.legacy_unicode {
                     return Err("Open Search in Hex to recall this byte query");
                 }
-                self.input
-                    .set(pattern.to_string().chars().map(Some).collect());
+                self.input.set(hex_field_units(&pattern.to_string()));
                 self.field = SearchField::Hex;
             }
             SearchQuery::Mapped { bytes, table } => {
@@ -580,11 +578,12 @@ impl SearchDialog {
                     self.text_profile.byte_width(ch)
                 })
             }
-            (SearchField::Hex, _) => self.input.put(
-                text.chars().map(Some).collect(),
-                MAX_SEARCH_PATTERN_BYTES * 3,
-                |&ch| ch.map_or(1, char::len_utf8),
-            ),
+            (SearchField::Hex, _) => {
+                self.input
+                    .put(hex_field_units(text), MAX_SEARCH_PATTERN_BYTES * 2, |&ch| {
+                        ch.map_or(1, char::len_utf8)
+                    })
+            }
         }
     }
 
@@ -623,11 +622,10 @@ impl SearchDialog {
 
     fn append_instruction(&mut self, bytes: &[u8]) -> Result<(), String> {
         let mut query = if self.field == SearchField::Hex {
-            self.input()
+            self.hex_input()
         } else {
             self.alternate_input()?
         };
-        query.truncate(query.trim_end().len());
         if !query.is_empty() {
             query.push(' ');
         }
@@ -635,8 +633,7 @@ impl SearchDialog {
             &bytes.iter().copied().map(Some).collect::<Vec<_>>(),
         ));
         HexSearchPattern::parse(&query).map_err(|error| error.to_string())?;
-        query.push(' ');
-        self.input.set(query.chars().map(Some).collect());
+        self.input.set(hex_field_units(&query));
         self.field = SearchField::Hex;
         Ok(())
     }
@@ -676,6 +673,13 @@ impl TranslatedSearch {
 
 fn display_characters(units: &[Option<char>]) -> String {
     units.iter().map(|&ch| ch.unwrap_or('?')).collect()
+}
+
+fn hex_field_units(text: &str) -> Vec<Option<char>> {
+    text.chars()
+        .filter(|digit| !digit.is_ascii_whitespace())
+        .map(Some)
+        .collect()
 }
 
 fn format_hex(bytes: &[Option<u8>]) -> String {

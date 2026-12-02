@@ -1140,8 +1140,9 @@ decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Se
 encoding chooser. Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
-Hex compares raw bytes. A lone final hex digit supplies the high digit of a
-byte whose low digit is zero. For example, `4` previews and searches for `40`.
+Hex compares raw bytes. The field displays one space after each byte and
+Left and Right skip these spaces. A lone final hex digit supplies the high digit
+of a byte whose low digit is zero. For example, `4` previews and searches for `40`.
 `?` matches any value in one nibble. For example, `A? ?? ?F` matches three bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
 shows it as `??`. A plain `?` typed in ASCII represents the literal character.
 Tab preserves the wildcard and exact bytes when the character encoding can

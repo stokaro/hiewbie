@@ -1380,8 +1380,11 @@ returned to the same Goto text and caret. A second run showed that typing
 `9` immediately after reopening with `8` replaced it. Typing `B` in the
 middle of a fresh `1234` draft without toggling Insert produced `12B4`.
 
-Hex Search initially focused the hex field. Tab moved to ASCII. Typing
-`ABCDEF` populated both representations. Moving two cells left, pressing
+Hex Search initially focused the hex field. In the 100×25 licensed Windows
+console, typing `414243` displayed `41 42 43` with one space after each byte.
+The caret moved to the first cell of the next byte after the second digit.
+Left and Right skipped the separator. An unset low digit appeared as `0`.
+Tab moved to ASCII. Typing `ABCDEF` populated both representations. Moving two cells left, pressing
 Insert, and typing `Z` produced `ABCDZEF` with matching hex bytes.
 Alt+X truncated the suffix at the caret in both representations. These
 captures establish the selected insertion and trim actions. Clipboard
