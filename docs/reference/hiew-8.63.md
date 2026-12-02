@@ -1484,12 +1484,18 @@ changing the cursor and view.
 
 The bundled H21 NetWare header Help identifies F5 Entry, F6 Exit, and
 Ctrl+F2, Ctrl+F9 and Ctrl+F10 for the custom, code and data file offsets.
-Generated NLM, LAN and DSK fixtures exercise these operations in hiewbie.
-Registered HIEW showed the same 70×13 NetWare summary frame for all three
-module types. The reference replay confirmed all five destinations at 80×25.
-Initialized data appeared at data-relative zero and the other standard target
-labels followed the observed code-relative or physical address domain.
-[Windows NetWare observations](../evidence/hiew-8.63-windows-netware-headers.json)
+Registered HIEW also shows module flags with F2, follows the unload procedure
+with F4, and opens the autoload library list with F7. In that list, Enter
+returns to the summary without changing the file position. F4, F5, F6, and
+Ctrl+F9 enter code-relative Hex addresses. Ctrl+F10 enters initialized data at
+data-relative zero. Ctrl+F2 enters custom data at its physical file offset.
+The current payload is marked with `*` when the summary is reopened.
+
+The [paired Windows NetWare measurements](../evidence/hiew-8.63-windows-netware-headers.json)
+compare the summary, flags and autoload frames at 80×25 and 100×35 using generated
+NLM, LAN and DSK fixtures. All 10,558 measured glyph and color cells and all 17
+checked title and first-row address pairs matched. The evidence records the
+candidate revision and the comparison scope.
 
 The Windows H21 observation and supplied PE32+ header screenshot show an inset
 double frame, gray fill, black shadow, and two columns separated by a single
