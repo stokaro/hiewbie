@@ -7,10 +7,15 @@ use std::{
 };
 
 use hiewbie::file::{FileSource, save_document};
-use hiewbie_core::{Document, FileOffset, formats};
+use hiewbie_core::{
+    Command as EditCommand, Document, Editor, Effect, FileOffset, ViewMode, formats,
+};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos;
+#[path = "../../../tests/fixtures/elf_structures.rs"]
+#[allow(dead_code)]
+mod elf;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear;
 #[path = "../../../tests/fixtures/macho_records.rs"]
@@ -82,6 +87,182 @@ fn te_headers_structures_entry_decode_and_native_save_preserve_stripped_header()
         let entry = formats::VirtualAddress::new(image.entry.unwrap().get() & !1);
         assert_eq!(image.va_to_file(entry).unwrap().get(), 0xf18);
         assert!(text(invoke(&path, &["--headers"])).contains("StrippedSize"));
+    }
+}
+
+#[test]
+fn elf_structures_and_symbol_offsets_follow_insert_undo_discard_and_saved_delete() {
+    fn selections(
+        editor: &mut Editor<FileSource>,
+        section: usize,
+        symbol: usize,
+    ) -> formats::StructureRef {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let record = |name| {
+            image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap()
+        };
+        let table = record("Section[4]");
+        assert_eq!(image.records[table].record.offset.get(), section as u64);
+        let reference = record("Relocation[3:0].Symbol");
+        assert_eq!(
+            image.records[reference].target.unwrap().offset.get(),
+            symbol as u64
+        );
+        image.structure_ref(reference).unwrap()
+    }
+
+    fn reject_stale(editor: &mut Editor<FileSource>, selection: formats::StructureRef) {
+        let cursor = editor.cursor();
+        let error = editor
+            .dispatch(EditCommand::GotoStructure(selection))
+            .unwrap_err();
+        assert!(error.to_string().contains("stale"), "{error}");
+        assert_eq!(editor.cursor(), cursor);
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    for (bits, big) in [(32, false), (32, true), (64, false), (64, true)] {
+        let path = directory.path().join(format!("layout-{bits}-{big}.elf"));
+        let original = elf::file_tail_sample(bits, big);
+        fs::write(&path, &original).unwrap();
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+        editor
+            .dispatch(EditCommand::SetMode(ViewMode::Hex))
+            .unwrap();
+        let section = elf::section_header(bits, 4);
+        let symbol = elf::SYMBOLS + if bits == 64 { 24 } else { 16 };
+        let shoff_field = if bits == 64 { 40 } else { 32 };
+        let word_size = usize::from(bits / 8);
+
+        let stage = |editor: &mut Editor<FileSource>, delta: isize| {
+            let mut expected = original.clone();
+            let boundary = elf::SYMBOLS.saturating_add_signed(delta.min(0));
+            editor
+                .dispatch(EditCommand::Goto(FileOffset::new(boundary as u64)))
+                .unwrap();
+            if delta > 0 {
+                editor
+                    .dispatch(EditCommand::InsertFill {
+                        length: delta as u64,
+                        byte: 0xa5,
+                    })
+                    .unwrap();
+                expected.splice(
+                    boundary..boundary,
+                    std::iter::repeat_n(0xa5, delta as usize),
+                );
+            } else {
+                editor.dispatch(EditCommand::BeginEdit).unwrap();
+                editor
+                    .dispatch(EditCommand::DeleteBytes(delta.unsigned_abs() as u64))
+                    .unwrap();
+                expected.drain(boundary..elf::SYMBOLS);
+            }
+            let shifted = |offset: usize| offset.checked_add_signed(delta).unwrap();
+            let table = shifted(elf::SECTIONS);
+            if bits == 64 {
+                elf::put64(&mut expected, shoff_field, table as u64, big);
+            } else {
+                elf::put32(&mut expected, shoff_field, table as u32, big);
+            }
+            for (index, offset) in [
+                (4, elf::SYMBOLS),
+                (5, elf::STRINGS),
+                (6, elf::SECTION_NAMES),
+                (7, elf::EXTENDED_INDICES),
+                (9, elf::RELR),
+            ] {
+                let field =
+                    shifted(elf::section_header(bits, index)) + if bits == 64 { 24 } else { 16 };
+                if bits == 64 {
+                    elf::put64(&mut expected, field, shifted(offset) as u64, big);
+                } else {
+                    elf::put32(&mut expected, field, shifted(offset) as u32, big);
+                }
+            }
+            editor
+                .document_mut()
+                .overwrite(
+                    FileOffset::new(shoff_field as u64),
+                    &expected[shoff_field..shoff_field + word_size],
+                )
+                .unwrap();
+            let table_end = shifted(elf::section_header(bits, 10));
+            editor
+                .document_mut()
+                .overwrite(FileOffset::new(table as u64), &expected[table..table_end])
+                .unwrap();
+            expected
+        };
+
+        let base = selections(&mut editor, section, symbol);
+        editor
+            .dispatch(EditCommand::SelectFileBlock(formats::FileRange {
+                offset: FileOffset::new(symbol as u64),
+                len: word_size as u64,
+            }))
+            .unwrap();
+        stage(&mut editor, 0x20);
+        assert!(editor.block_selection().is_none());
+        reject_stale(&mut editor, base);
+        let inserted = selections(&mut editor, section + 0x20, symbol + 0x20);
+        editor
+            .dispatch(EditCommand::GotoStructure(inserted))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), (symbol + 0x20) as u64);
+        for _ in 0..3 {
+            editor.dispatch(EditCommand::Undo).unwrap();
+        }
+        assert!(!editor.document().is_dirty());
+        reject_stale(&mut editor, inserted);
+        let undone = selections(&mut editor, section, symbol);
+        for _ in 0..3 {
+            editor.dispatch(EditCommand::Redo).unwrap();
+        }
+        reject_stale(&mut editor, undone);
+        let redone = selections(&mut editor, section + 0x20, symbol + 0x20);
+        editor.dispatch(EditCommand::DiscardEdit).unwrap();
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        reject_stale(&mut editor, redone);
+        selections(&mut editor, section, symbol);
+
+        let expected = stage(&mut editor, -0x20);
+        let pending = selections(&mut editor, section - 0x20, symbol - 0x20);
+        assert_eq!(editor.dispatch(EditCommand::Save).unwrap(), Effect::Save);
+        let source = save_document(editor.document_mut()).unwrap();
+        editor.complete_save(source);
+        assert!(!editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        reject_stale(&mut editor, pending);
+        let persisted = selections(&mut editor, section - 0x20, symbol - 0x20);
+        editor
+            .dispatch(EditCommand::GotoStructure(persisted))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), (symbol - 0x20) as u64);
+
+        let listing = text(invoke(&path, &["--structures"]));
+        assert!(listing.contains(&format!(
+            "Record: FO {:016X}+{:X}",
+            section - 0x20,
+            elf::section_header(bits, 1) - elf::SECTIONS
+        )));
+        assert!(listing.contains(&format!(
+            "Target: FO {:016X}+{:X}",
+            symbol - 0x20,
+            if bits == 64 { 24 } else { 16 }
+        )));
+        let tail = elf::section_header(bits, 10) - 0x20;
+        let ranges = text(invoke(&path, &["--ranges"]));
+        assert!(ranges.contains(&format!(
+            "FO {tail:016X}+{:X}  Unclaimed image tail",
+            expected.len() - tail
+        )));
     }
 }
 

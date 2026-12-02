@@ -111,6 +111,48 @@ fn file_layout_rejects_virtual_only_rows_and_stale_file_selections() {
 }
 
 #[test]
+fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image() {
+    let original = elf::file_tail_sample(64, false);
+    let mut saved = original.clone();
+    elf::put64(&mut saved, 0x48, 0x20, false);
+    elf::put64(&mut saved, 0x50, elf::BASE + 0x20, false);
+    elf::put64(&mut saved, 0x58, elf::BASE + 0x20, false);
+    let origin = FileOffset::new(0x7d0);
+    for (open, follow, target) in [
+        (KeyCode::F(6), KeyCode::Enter, 0x20),
+        (KeyCode::F(4), KeyCode::Enter, 4),
+        (KeyCode::Char('t'), KeyCode::Char('r'), 0x40),
+        (KeyCode::Char('n'), KeyCode::Char('r'), 0x398),
+    ] {
+        let mut ui = ui(&original);
+        ui.editor.dispatch(Command::Goto(origin)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, open);
+        ui.editor.complete_save(MemorySource::new(saved.clone()));
+        key(&mut ui, follow);
+        assert_eq!(ui.editor.cursor(), origin, "{open:?}");
+        assert!(ui.message.contains("stale"), "{open:?}: {}", ui.message);
+        assert!(ui.dialog.is_some());
+        assert!(screen(&mut ui, 80, 25).contains("Metadata selection is stale."));
+        assert_eq!(
+            ui.editor.dispatch(Command::ReturnNavigation).unwrap(),
+            Effect::None
+        );
+        assert_eq!(ui.editor.cursor(), origin);
+
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, open);
+        key(&mut ui, follow);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(target), "{open:?}");
+        assert!(ui.dialog.is_none());
+        ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(bytes(&mut ui), saved);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata() {
     let data = elf::file_tail_sample(64, false);
     let mut viewer = ui(&data);

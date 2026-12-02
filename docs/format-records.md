@@ -50,6 +50,12 @@ structure records has an empty page 0. A failed format interpretation explains
 the error and leaves `--dump` available for raw bytes. Displayed metadata is
 escaped in both terminal and headless output.
 
+The terminal binds field, region, structure, symbol, and slice rows to the
+document generation and selected image used to display the list. When an edit,
+undo, discard, save, or slice change invalidates that image, reopen the list
+before following a row. A rejected selection preserves the cursor and adds no
+return point.
+
 ## Inspecting file and virtual ranges
 
 From the native executable header overview, press **G** to open the image
@@ -719,11 +725,15 @@ Regression sources are:
   object-file cursor and symbol addresses must round-trip to their unique file
   offsets before encoding; automatic and explicit raw address modes remain usable.
 - [Terminal tests](../crates/hiewbie/src/terminal/structure_tests.rs): keys,
-  long-list/detail navigation, tiny screens, raw fallback, and refreshed fields.
+  long-list/detail navigation, tiny screens, raw fallback, and rejection of
+  stale field, region, structure, and symbol rows after save.
 - [Native CLI tests](../crates/hiewbie/tests/structures_cli.rs): all output pages,
   selected-member global offsets, seven TE machine/entry cases, exact native
   save/reopen bytes, all baseline Mach-O thread modes in both byte orders,
   relocation-record save/reopen, malformed fallback, and unknown-machine overrides.
+  ELF32 and ELF64 tests in both byte orders insert and delete before the symbol
+  table, verify section and referenced symbol offsets after undo and discard,
+  and reopen the saved file to verify the exact bytes and tail range.
 - [PTY scenarios](../scripts/pty_smoke.py) and
   [terminal recording](evidence/format-structures.cast): TE entry/target/record
   navigation, unsupported relocation refusal, and fat-member record navigation,
