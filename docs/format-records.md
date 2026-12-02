@@ -279,9 +279,12 @@ eight-byte table record. Its sector value and the header's alignment shift
 determine its file start. The reader handles zero-encoded lengths and minimum
 allocations of 64 KiB. A zero sector denotes allocation without file bytes.
 The difference between the file length and a larger allocation is zero-fill.
-Iterated payloads remain explicitly unsupported. Truncated metadata, overlapping
-backed segments, and out-of-file ranges produce diagnostics while retaining
-valid DOS stub metadata and raw access.
+Iterated segments hold little-endian 16-bit repeat counts and pattern lengths,
+followed by the stored patterns. The checked stream has a separate read-only
+expanded view. The expansion is bounded by the segment length and allocation
+fields, with a 64 KiB ceiling. Truncated metadata, overlapping backed segments,
+and out-of-file ranges produce diagnostics while retaining valid DOS stub
+metadata and raw access.
 
 NE addresses use a one-based segment-table ordinal and a 16-bit offset.
 The shared address carrier packs them as `segment << 16 | offset`.
@@ -308,6 +311,14 @@ record when it remains visible. Enter follows a checked file-backed entry in
 Decode. T shows the complete record list. `--headers`,
 `--structures`, and `--disassemble --entry` share the same metadata.
 
+Enter in the segment table follows an iterated segment's packed bytes. In
+Hex, F5 Entry follows the stored position when the entry offset fits both
+the packed and expanded extents. The Hex row labels show the segment ordinal
+and offset in the packed stream. D on the segment row opens the expanded
+view with its physical provenance. The decoded coordinates do not resolve
+through ordinary file-offset jumps. Use `--ne-segment N --section-page P`
+for a one-based segment ordinal and a zero-based output page.
+
 | On-disk variant | Loader record coverage |
 | --- | --- |
 | Win16, target OS 2 | Fixed and movable entries, skipped ordinals, constant exports, resident/nonresident names, module references, resource groups with numeric or named identifiers, and stored-segment fixups |
@@ -315,7 +326,8 @@ Decode. T shows the complete record list. `--headers`,
 | Other target OS values | Fixed header and segment metadata with an explicit unsupported loader-table note |
 
 A movable entry includes a checked `CD 3F` marker and a segment ordinal. Name
-records link to the checked file byte reached by the export ordinal. The
+records link the export ordinal to checked file bytes or a logical target
+in an iterated segment. The
 module-reference target contains the imported string's length byte and text.
 Windows resource offsets and lengths use the resource table's alignment shift.
 OS/2 resource records use the backing span of each associated segment, with
@@ -326,12 +338,14 @@ usable segment mappings and other independently valid tables.
 A stored segment marked for relocation has a two-byte count after its file
 payload, followed by eight-byte records. The next declared backing region
 bounds the table. The structure list keeps each fixup record and its checked
-source sites separate. Additive records have one file-backed source. Other
+source sites separate. Additive records have one checked source site. Other
 records follow segment-relative word links to `FFFFh`, with explicit overlap,
 cycle, work, record-count, and backing checks. Source types cover the low
 byte, 16-bit selector and offset, 16:16 and 16:32 far pointer, and 32-bit
-offset. Local segment or entry-ordinal targets link to a stored byte when
-available. External references report the module plus name or ordinal, with
+offset. For iterated segments, source offsets and chain links refer to the
+expanded view. The raw source row points to the packed stream and Shift+D
+opens the precise logical source. Local segment or entry-ordinal targets
+link to a stored byte or a checked logical location. External references report the module plus name or ordinal, with
 no runtime target. A named import has its own exact counted-string record.
 A malformed chain or unavailable destination preserves the raw record. Edits
 invalidate selections and never apply relocations.
@@ -339,8 +353,8 @@ invalidate selections and never apply relocations.
 Generated fixtures cover both variants and source/target navigation. A native
 macOS PTY run used an independently linked Win16 fixture to exercise F6, T,
 and the checked entry and module-string jumps. The inspected file remained
-byte-identical. OS-specific fixups, iterated segments, self-loading, and short
-early NE headers remain open. The paired
+byte-identical. OS-specific fixups, self-loading, and short early NE headers
+remain open. The paired
 Windows runs matched 48,312 glyph and color cells in the header and nested
 segment table, including selected rows, reopening, and Escape. A follow-up
 matched 11,164 cells across the Flags, ModRef, and OldHdr inner frames.

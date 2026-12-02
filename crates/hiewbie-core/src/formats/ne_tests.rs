@@ -27,6 +27,125 @@ fn inspect_bytes(bytes: Vec<u8>) -> Executable {
 }
 
 #[test]
+fn iterated_segments_keep_real_packed_bounds_and_read_only_logical_bytes() {
+    for os2 in [false, true] {
+        let packed = fixtures::ITERATED;
+        let bytes = fixtures::with_iterated(os2);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.entry, Some(address(4, 6)));
+        assert_eq!(
+            image.file_to_va(offset(packed)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(image.va_to_file(address(4, 6)), Err(AddressError::Unmapped));
+        assert_eq!(image.records[3].target, Some(range(packed, 11)));
+        let source = image.compressed_sections()[0];
+        assert_eq!(source.section_header, range(SEGMENTS + 3 * 8, 8));
+        assert_eq!(source.payload, range(packed, 11));
+        assert_eq!(source.decoded_len, 10);
+        let mut job = editor
+            .start_compressed_section(image.compressed_section_ref(4).unwrap())
+            .unwrap();
+        let decoded = loop {
+            if let Some(decoded) = editor.step_compressed_section(&mut job).unwrap() {
+                break decoded;
+            }
+        };
+        assert_eq!(
+            decoded.read(compressed::LogicalOffset::new(0), 10),
+            Some(&[0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0xf4, 0xf4][..])
+        );
+        assert!(
+            decoded
+                .read(compressed::LogicalOffset::new(10), 1)
+                .is_none()
+        );
+        assert!(!editor.document().is_dirty());
+        editor
+            .document_mut()
+            .overwrite(offset(packed + 4), &[0xc3])
+            .unwrap();
+        assert!(editor.step_compressed_section(&mut job).is_err());
+    }
+}
+
+#[test]
+fn malformed_iteration_leaves_other_segments_and_raw_access_intact() {
+    for (field, value) in [(0, 0), (0, u16::MAX), (2, 0), (2, 12)] {
+        let packed = fixtures::ITERATED;
+        let mut bytes = fixtures::with_iterated(false);
+        put16(&mut bytes, packed + field, value);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.format, BinaryFormat::Ne);
+        assert_eq!(image.records[0].target, Some(range(CODE, 0x20)));
+        assert_eq!(image.records[3].status, StructureStatus::Unsupported);
+        assert!(image.compressed_sections().is_empty());
+        editor.dispatch(Command::Goto(offset(packed))).unwrap();
+        assert_eq!(editor.cursor(), offset(packed));
+    }
+}
+
+#[test]
+fn iterated_fixups_read_links_from_the_decoded_domain() {
+    use compressed::{LogicalLocation, LogicalOffset};
+
+    let image = inspect_bytes(fixtures::with_iterated_fixups());
+    let logical = |offset, len| {
+        Some(LogicalLocation {
+            section: 4,
+            offset: LogicalOffset::new(offset),
+            len,
+        })
+    };
+    let index = |name| {
+        image
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap()
+    };
+    let first = index("NE.Fixup[4:1]");
+    let second = index("NE.Fixup[4:2]");
+    assert_eq!(
+        image.records[first].record,
+        range(fixtures::ITERATED + 16, 8)
+    );
+    assert_eq!(
+        image.records[second].record,
+        range(fixtures::ITERATED + 24, 8)
+    );
+    for row in [
+        first,
+        second,
+        index("Entry #1"),
+        index("ResidentName First"),
+    ] {
+        assert_eq!(image.records[row].target, None);
+        assert_eq!(image.logical_target(row), logical(6, 1));
+    }
+    let source_sites: Vec<_> = image
+        .records
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.name.starts_with("NE.Fixup[4:") && row.name.contains(".Source"))
+        .map(|(index, row)| (row.record, image.logical_record(index)))
+        .collect();
+    let packed = range(fixtures::ITERATED, 14);
+    assert_eq!(
+        source_sites,
+        [
+            (packed, logical(0, 2)),
+            (packed, logical(4, 2)),
+            (packed, logical(6, 2))
+        ]
+    );
+}
+
+#[test]
 fn header_and_segment_records_link_exact_backing_bytes() {
     let bytes = ne();
     let image = inspect_bytes(bytes.clone());

@@ -78,6 +78,7 @@ pub(super) enum HelpTopic {
     PeChecksum,
     LogicalSection,
     LogicalPage,
+    LogicalSegment,
     DosHeader,
     LinearHeader,
     LinearObjects,
@@ -138,6 +139,7 @@ impl HelpTopic {
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
             Self::LogicalPage => "[LX logical page]",
+            Self::LogicalSegment => "[NE logical segment]",
             Self::DosHeader => "[DOS header]",
             Self::LinearHeader => "[HeaderLX]",
             Self::LinearObjects => "[Linear objects]",
@@ -199,7 +201,9 @@ impl HelpTopic {
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
-            Self::LogicalSection | Self::LogicalPage => [LOGICAL_SECTION, &[], &[]],
+            Self::LogicalSection | Self::LogicalPage | Self::LogicalSegment => {
+                [LOGICAL_SECTION, &[], &[]]
+            }
             Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::NeHeader => [NE_HEADER, &[], &[]],

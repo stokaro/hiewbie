@@ -520,6 +520,49 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
 }
 
 #[test]
+fn ne_iterated_segment_keeps_hiew_hex_jumps_separate_from_logical_navigation() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        for os2 in [false, true] {
+            let original = ne::with_iterated(os2);
+            let mut ui = ui(&original);
+            ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(6));
+            key(&mut ui, KeyCode::End);
+            let selected = screen(&mut ui, width, height);
+            assert!(selected.contains("4/0004 CODE 00000320-0000032B 0032 000B 0020"));
+            key(&mut ui, KeyCode::Char('d'));
+            for _ in 0..4 {
+                if ui.logical_section_decoding().is_none() {
+                    break;
+                }
+                ui.advance_logical_section();
+            }
+            let view = screen(&mut ui, width, height);
+            assert!(view.contains("NE logical segment (read-only)"), "{view}");
+            assert!(view.contains("FO 320+B"), "{view}");
+            assert!(
+                view.contains("L +00000000  90 C3 90 C3 90 C3 90 C3 F4 F4"),
+                "{view}"
+            );
+            key(&mut ui, KeyCode::Esc);
+            assert_eq!(screen(&mut ui, width, height), selected);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::ITERATED as u64));
+            assert!(screen(&mut ui, width, height).contains(".00040000"));
+            key(&mut ui, KeyCode::F(8));
+            key(&mut ui, KeyCode::F(5));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(ne::ITERATED as u64 + 6));
+            assert!(screen(&mut ui, width, height).contains(".00040006"));
+            assert_eq!(bytes(&mut ui), original);
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
 fn ne_flags_and_module_panels_return_to_the_summary() {
     let mut original = ne::with_loader();
     ne::put16(&mut original, ne::HEADER + 0x0c, 0xeb9d);
@@ -1050,7 +1093,7 @@ fn lx_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry
     assert!(selected.contains("Logical target L +10+1"));
     key(&mut ui, KeyCode::Char('d'));
     for _ in 0..4 {
-        if !ui.logical_section_decoding() {
+        if ui.logical_section_decoding().is_none() {
             break;
         }
         ui.advance_logical_section();

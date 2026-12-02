@@ -1422,6 +1422,14 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+For an iterated NE segment, Enter in SegTbl opens the packed bytes in Hex.
+F5 Entry from that header can open the corresponding stored position.
+Use D on the segment or a record with a logical target to inspect the
+read-only expanded bytes. Shift+D follows a logical fixup source. The
+expanded view shows the segment descriptor, packed payload, and decoded
+offsets. The CLI equivalent is `--ne-segment N --section-page P`, where
+`N` starts at one and `P` starts at zero.
+
 In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
 file-backed procedures, and F7 Librar browses the autoload library names.
 Esc or Enter returns from the library list without moving the editor.

@@ -2,12 +2,14 @@
 
 use std::fmt;
 
+use super::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
     StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::ByteSource;
 
+pub(super) mod iterated;
 mod tables;
 
 const HEADER_SIZE: usize = 64;
@@ -73,6 +75,7 @@ pub struct NeSegment {
     pub image_len: u16,
     pub flags: u16,
     pub minimum_allocation: u16,
+    stored: Option<FileRange>,
 }
 
 impl NeSegment {
@@ -80,6 +83,16 @@ impl NeSegment {
     #[must_use]
     pub fn declared_len(self) -> u64 {
         segment_len(self.image_len)
+    }
+
+    /// The complete on-disk segment data, including an iterated stream.
+    #[must_use]
+    pub const fn stored(self) -> Option<FileRange> {
+        self.stored
+    }
+
+    pub const fn is_iterated(self) -> bool {
+        self.sector != 0 && self.flags & SEGMENT_ITERATED != 0
     }
 }
 
@@ -201,10 +214,9 @@ pub(super) fn parse<S: ByteSource>(
         )?;
     }
     let mut ranges = result
-        .regions
+        .ne_segments
         .iter()
-        .filter(|region| region.file.len != 0)
-        .map(|region| region.file)
+        .filter_map(|segment| segment.stored())
         .collect::<Vec<_>>();
     ranges.sort_unstable_by_key(|range| range.offset);
     for pair in ranges.windows(2) {
@@ -225,35 +237,66 @@ fn parse_segment<S: ByteSource>(
     metadata_end: u64,
 ) -> Result<(), FormatError> {
     let bytes = reader.read::<SEGMENT_SIZE>(at)?;
-    let segment = NeSegment {
+    let mut segment = NeSegment {
         sector: u16_at(&bytes, 0, Endian::Little),
         image_len: u16_at(&bytes, 2, Endian::Little),
         flags: u16_at(&bytes, 4, Endian::Little),
         minimum_allocation: u16_at(&bytes, 6, Endian::Little),
+        stored: None,
     };
     let NeSegment { sector, flags, .. } = segment;
     let stored = segment.declared_len();
     let allocation = segment_len(segment.minimum_allocation);
     let executable = flags & SEGMENT_DATA == 0;
     let restricted = flags & SEGMENT_READ_ONLY != 0;
-    let iterated = sector != 0 && flags & SEGMENT_ITERATED != 0;
+    let iterated = segment.is_iterated();
     let file_start = u64::from(sector) << shift;
     if sector != 0 && file_start < metadata_end {
         return Err(reader.invalid("NE segment starts inside the header or segment table", at));
     }
-    let (file, memory_size, backing) = if sector == 0 {
-        (reader.range(0, 0)?, allocation, "allocation only")
-    } else if iterated {
-        reader.range(file_start, 1)?;
-        (reader.range(file_start, 0)?, 0, "iterated data")
-    } else {
-        (
-            reader.range(file_start, stored)?,
-            stored.max(allocation),
-            "file-backed",
-        )
-    };
     let record = reader.range(at, SEGMENT_SIZE as u64)?;
+    let mut target = None;
+    let mut status = StructureStatus::Interpreted;
+    let (file, memory_size, backing) = if sector == 0 {
+        (
+            reader.range(0, 0)?,
+            allocation,
+            "allocation only".to_owned(),
+        )
+    } else if iterated {
+        let file = reader.range(file_start, 0)?;
+        let decoded = reader.range(file_start, stored).and_then(|raw| {
+            segment.stored = Some(raw);
+            let input = read_iterated(reader, raw)?;
+            let len = iterated::walk(&input, stored.max(allocation) as usize, |_, _| {})
+                .map_err(|message| reader.invalid(message, file_start))?;
+            result.compressed_sections.push(CompressedSection {
+                index: usize::from(ordinal),
+                encoding: Compression::NeIterated,
+                section_header: record,
+                compression_header: record,
+                payload: raw,
+                decoded_len: len as u64,
+                decoded_alignment: 1,
+            });
+            target = Some(raw);
+            Ok(len)
+        });
+        let detail = match decoded {
+            Ok(len) => format!("iterated data; raw stream and {len:X} logical bytes"),
+            Err(error @ FormatError::Document(_)) => return Err(error),
+            Err(error) => {
+                status = StructureStatus::Unsupported;
+                format!("iterated data; {error}")
+            }
+        };
+        (file, 0, detail)
+    } else {
+        let file = reader.range(file_start, stored)?;
+        segment.stored = Some(file);
+        target = Some(file);
+        (file, stored.max(allocation), "file-backed".to_owned())
+    };
     let name = format!("Segment {ordinal}");
     reader.region(
         result,
@@ -276,8 +319,8 @@ fn parse_segment<S: ByteSource>(
         name,
         kind: StructureKind::Segment,
         record,
-        target: (file.len != 0).then_some(file),
-        status: if iterated { StructureStatus::Unsupported } else { StructureStatus::Interpreted },
+        target,
+        status,
         detail: format!(
             "{}; {backing}; sector {sector:04X}, length {stored:X}, flags {flags:04X}, minimum allocation {allocation:X}",
             if executable { "code" } else { "data" },
@@ -285,6 +328,39 @@ fn parse_segment<S: ByteSource>(
     })?;
     result.ne_segments.push(segment);
     Ok(())
+}
+
+pub(super) fn read_iterated(
+    reader: &mut Reader<'_, impl ByteSource>,
+    stored: FileRange,
+) -> Result<Vec<u8>, FormatError> {
+    let start = stored.offset.get() - reader.slice.offset.get();
+    let mut input = vec![0; stored.len as usize];
+    let mut at = start;
+    for chunk in input.chunks_mut(crate::MAX_READ_BYTES) {
+        reader.read_into(at, chunk)?;
+        at += chunk.len() as u64;
+    }
+    Ok(input)
+}
+
+fn logical_segment_address(
+    image: &Executable,
+    address: NeAddress,
+    len: u64,
+) -> Option<LogicalLocation> {
+    let section = usize::from(address.segment);
+    let index = image
+        .compressed_sections
+        .binary_search_by_key(&section, |source| source.index)
+        .ok()?;
+    let source = image.compressed_sections[index];
+    let offset = u64::from(address.offset);
+    (offset.checked_add(len)? <= source.decoded_len).then_some(LogicalLocation {
+        section,
+        offset: LogicalOffset::new(offset),
+        len,
+    })
 }
 
 fn address(segment: u16, offset: u16) -> Option<NeAddress> {

@@ -80,19 +80,22 @@ pub(crate) fn write<S: ByteSource>(
             )?,
             _ => {}
         }
-        if let Some(logical) = image.logical_target(index) {
-            let flag = if image.format == hiewbie_core::formats::BinaryFormat::Lx {
-                "--lx-page"
-            } else {
-                "--elf-section"
-            };
-            writeln!(
-                output,
-                "    Logical target: {flag} {} L+{:X}+{:X}",
-                logical.section,
-                logical.offset.get(),
-                logical.len
-            )?;
+        if let Some(kind) = crate::logical_output::Kind::for_format(image.format) {
+            for (label, location) in [
+                ("record", image.logical_record(index)),
+                ("target", image.logical_target(index)),
+            ] {
+                if let Some(logical) = location {
+                    writeln!(
+                        output,
+                        "    Logical {label}: {} {} L+{:X}+{:X}",
+                        kind.flag(),
+                        logical.section,
+                        logical.offset.get(),
+                        logical.len
+                    )?;
+                }
+            }
         }
         writeln!(output, "    Detail: {}", escaped_text(&record.detail))?;
     }

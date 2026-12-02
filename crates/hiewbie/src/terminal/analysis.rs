@@ -762,6 +762,17 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::Entry => {
+                if self.editor.mode() == ViewMode::Hex
+                    && let Some(offset) = self
+                        .editor
+                        .executable()
+                        .and_then(ne_header::stored_iterated_entry)
+                {
+                    return self.analysis_dispatch(
+                        Command::Goto(offset),
+                        "Moved to the stored NE entry position",
+                    );
+                }
                 return self
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }

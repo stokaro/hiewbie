@@ -1,33 +1,57 @@
 use std::io::{self, Write};
 
-use hiewbie_core::formats::compressed::LogicalOffset;
+use hiewbie_core::formats::{BinaryFormat, compressed::LogicalOffset};
 use hiewbie_core::{ByteSource, Editor};
 
 const ROW_BYTES: usize = 16;
 const PAGE_BYTES: usize = 16 * ROW_BYTES;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Kind {
+    ElfSection,
+    LxPage,
+    NeSegment,
+}
+
+impl Kind {
+    pub(crate) fn for_format(format: BinaryFormat) -> Option<Self> {
+        match format {
+            BinaryFormat::Elf32 | BinaryFormat::Elf64 => Some(Self::ElfSection),
+            BinaryFormat::Lx => Some(Self::LxPage),
+            BinaryFormat::Ne => Some(Self::NeSegment),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn flag(self) -> &'static str {
+        match self {
+            Self::ElfSection => "--elf-section",
+            Self::LxPage => "--lx-page",
+            Self::NeSegment => "--ne-segment",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::ElfSection => "ELF section",
+            Self::LxPage => "LX page",
+            Self::NeSegment => "NE segment",
+        }
+    }
+}
+
 pub(crate) fn write<S: ByteSource>(
     editor: &mut Editor<S>,
     index: usize,
     page: usize,
-    lx: bool,
+    kind: Kind,
     output: &mut impl Write,
 ) -> io::Result<()> {
     editor.refresh_analysis();
-    let label = if lx { "LX page" } else { "ELF section" };
-    let (container, header) = if lx {
-        ("object record", "page map record")
-    } else {
-        ("section header", "compression header")
-    };
+    let label = kind.label();
     let reference = editor
         .executable()
-        .filter(|image| {
-            image
-                .compressed_sections()
-                .iter()
-                .any(|source| source.index == index && source.encoding.is_lx_page() == lx)
-        })
+        .filter(|image| Kind::for_format(image.format) == Some(kind))
         .and_then(|image| image.compressed_section_ref(index))
         .ok_or_else(|| {
             io::Error::other(format!("no checked compressed data for {label} {index}"))
@@ -53,16 +77,32 @@ pub(crate) fn write<S: ByteSource>(
         "{label} [{}], read-only logical bytes ({})",
         source.index, source.encoding
     )?;
-    writeln!(
-        output,
-        "Source {container} FO {:016X}+{:X}, {header} FO {:016X}+{:X}, payload FO {:016X}+{:X}",
-        source.section_header.offset.get(),
-        source.section_header.len,
-        source.compression_header.offset.get(),
-        source.compression_header.len,
-        source.payload.offset.get(),
-        source.payload.len,
-    )?;
+    if kind == Kind::NeSegment {
+        writeln!(
+            output,
+            "Source segment descriptor FO {:016X}+{:X}, packed bytes FO {:016X}+{:X}",
+            source.section_header.offset.get(),
+            source.section_header.len,
+            source.payload.offset.get(),
+            source.payload.len,
+        )?;
+    } else {
+        let (container, header) = if kind == Kind::LxPage {
+            ("object record", "page map record")
+        } else {
+            ("section header", "compression header")
+        };
+        writeln!(
+            output,
+            "Source {container} FO {:016X}+{:X}, {header} FO {:016X}+{:X}, payload FO {:016X}+{:X}",
+            source.section_header.offset.get(),
+            source.section_header.len,
+            source.compression_header.offset.get(),
+            source.compression_header.len,
+            source.payload.offset.get(),
+            source.payload.len,
+        )?;
+    }
     let count = PAGE_BYTES.min(decoded.len() - at);
     writeln!(
         output,

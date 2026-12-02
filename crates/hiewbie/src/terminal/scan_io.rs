@@ -21,6 +21,8 @@ use ratatui::{
     widgets::Block,
 };
 
+use crate::logical_output::Kind;
+
 use super::EditorBackend;
 use super::{
     TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, redraw_after_worker_resume,
@@ -44,7 +46,7 @@ pub(super) enum Scan {
     Fill,
     Transfer,
     LogicalSection {
-        lx: bool,
+        kind: Kind,
     },
 }
 
@@ -72,12 +74,9 @@ impl Scan {
             Some(Self::References)
         } else if ui.scan_string_list() {
             Some(Self::Strings)
-        } else if ui.logical_section_decoding() {
-            Some(Self::LogicalSection {
-                lx: ui.logical_section_is_lx(),
-            })
         } else {
-            None
+            ui.logical_section_decoding()
+                .map(|kind| Self::LogicalSection { kind })
         }
     }
 
@@ -299,16 +298,36 @@ impl Scan {
             (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
             (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
             (Self::Transfer, false) => (" Block transfer ", "Checking selected bytes"),
-            (Self::LogicalSection { lx: false }, true) => {
-                (" ELF logical section ", "Canceling section decode")
-            }
-            (Self::LogicalSection { lx: false }, false) => {
-                (" ELF logical section ", "Decoding section")
-            }
-            (Self::LogicalSection { lx: true }, true) => {
+            (
+                Self::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
+                true,
+            ) => (" ELF logical section ", "Canceling section decode"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
+                false,
+            ) => (" ELF logical section ", "Decoding section"),
+            (Self::LogicalSection { kind: Kind::LxPage }, true) => {
                 (" LX logical page ", "Canceling page decode")
             }
-            (Self::LogicalSection { lx: true }, false) => (" LX logical page ", "Decoding page"),
+            (Self::LogicalSection { kind: Kind::LxPage }, false) => {
+                (" LX logical page ", "Decoding page")
+            }
+            (
+                Self::LogicalSection {
+                    kind: Kind::NeSegment,
+                },
+                true,
+            ) => (" NE logical segment ", "Canceling segment decode"),
+            (
+                Self::LogicalSection {
+                    kind: Kind::NeSegment,
+                },
+                false,
+            ) => (" NE logical segment ", "Decoding segment"),
         };
         render_write_notice(
             frame,
@@ -608,7 +627,9 @@ mod tests {
             let revision = editor.document().revision().unwrap();
             gate.store(true, Ordering::Release);
             let _ = read_until_escape(
-                Scan::LogicalSection { lx: false },
+                Scan::LogicalSection {
+                    kind: Kind::ElfSection,
+                },
                 &mut editor,
                 Some(&mut job),
                 &in_read,

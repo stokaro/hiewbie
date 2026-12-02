@@ -1,7 +1,8 @@
 //! Bounded inspection of optional NE loader tables.
 
-use super::{MAX_SECTOR_SHIFT, NeAddress, NeExport, Reader};
+use super::{MAX_SECTOR_SHIFT, NeAddress, NeExport, Reader, logical_segment_address};
 use crate::ByteSource;
+use crate::formats::compressed::LogicalLocation;
 use crate::formats::{
     AddressError, Endian, Executable, FileRange, FormatError, MAX_FORMAT_ENTRIES, StructureKind,
     StructureRecord, StructureStatus, name, u16_at, u32_at,
@@ -231,10 +232,14 @@ fn nonresident_table(
     let overlaps_loader = layout.starts[..NONRESIDENT]
         .iter()
         .any(|&offset| offset >= layout.floor && offset < layout.ceiling && offset >= start);
-    let overlaps_segment = image.regions.iter().any(|region| {
-        let segment = region.file.offset.get();
-        segment != 0 && start < segment + region.file.len.max(1) && end > segment
-    });
+    let overlaps_segment = image
+        .ne_segments()
+        .iter()
+        .filter_map(|segment| segment.stored())
+        .any(|stored| {
+            let segment = stored.offset.get() - reader.slice.offset.get();
+            start < segment + stored.len && end > segment
+        });
     if start < layout.floor || overlaps_loader || overlaps_segment {
         return Err(reader.invalid("NE nonresident names overlap another structure", start));
     }
@@ -276,16 +281,17 @@ fn entry_points(
         };
         table.range(reader, at, (len * count) as u64)?;
         for ordinal in entries.len() + 1..=ordinal_end {
-            let (flags, detail, target, status) = if segment == 0xff {
+            let (flags, detail, target, logical, status) = if segment == 0xff {
                 let [flags, int, vector, segment, low, high] = table.read(reader, at)?;
                 let offset = u16::from_le_bytes([low, high]);
                 if [int, vector] == [0xcd, 0x3f] {
-                    let (detail, target, status) = segment_entry(image, segment, offset);
-                    (flags, format!("movable {detail}"), target, status)
+                    let (detail, target, logical, status) = segment_entry(image, segment, offset);
+                    (flags, format!("movable {detail}"), target, logical, status)
                 } else {
                     (
                         flags,
                         "invalid movable entry marker".to_owned(),
+                        None,
                         None,
                         StructureStatus::Unsupported,
                     )
@@ -298,11 +304,12 @@ fn entry_points(
                         flags,
                         format!("constant {offset:04X}"),
                         None,
+                        None,
                         StructureStatus::Interpreted,
                     )
                 } else {
-                    let (detail, target, status) = segment_entry(image, segment, offset);
-                    (flags, format!("fixed {detail}"), target, status)
+                    let (detail, target, logical, status) = segment_entry(image, segment, offset);
+                    (flags, format!("fixed {detail}"), target, logical, status)
                 }
             };
             let index = image.records.len();
@@ -317,6 +324,9 @@ fn entry_points(
                     detail: format!("{detail}, flags {flags:02X}"),
                 },
             )?;
+            if let Some(logical) = logical {
+                image.logical_targets.insert(index, logical);
+            }
             entries.push(Some(index));
             at += len as u64;
         }
@@ -327,30 +337,42 @@ fn segment_entry(
     image: &Executable,
     segment: u8,
     offset: u16,
-) -> (String, Option<FileRange>, StructureStatus) {
+) -> (
+    String,
+    Option<FileRange>,
+    Option<LogicalLocation>,
+    StructureStatus,
+) {
     let address = NeAddress {
         segment: u16::from(segment),
         offset,
     };
+    if let Some(logical) = logical_segment_address(image, address, 1) {
+        return (
+            format!("{address}, decoded iteration"),
+            None,
+            Some(logical),
+            StructureStatus::Interpreted,
+        );
+    }
     match image.va_to_file(address.packed()) {
         Ok(offset) => (
             address.to_string(),
             Some(FileRange { offset, len: 1 }),
+            None,
             StructureStatus::Interpreted,
         ),
         Err(AddressError::ZeroFill) => (
             format!("{address}, allocation only at offset"),
+            None,
             None,
             StructureStatus::Interpreted,
         ),
         Err(_) => {
             let iterated = usize::from(segment)
                 .checked_sub(1)
-                .and_then(|index| image.records.get(index))
-                .is_some_and(|record| {
-                    record.kind == StructureKind::Segment
-                        && record.status == StructureStatus::Unsupported
-                });
+                .and_then(|index| image.ne_segments().get(index))
+                .is_some_and(|segment| segment.is_iterated());
             let reason = if iterated {
                 "iterated segment"
             } else {
@@ -358,6 +380,7 @@ fn segment_entry(
             };
             (
                 format!("{address}, {reason}"),
+                None,
                 None,
                 StructureStatus::Unsupported,
             )
@@ -386,10 +409,11 @@ fn export_names(
         let record = table.range(reader, at, u64::from(len) + 3)?;
         let name = table.name(reader, at + 1, len)?;
         let ordinal = u16::from_le_bytes(table.read(reader, at + 1 + u64::from(len))?);
-        let entry = usize::from(ordinal)
+        let entry_index = usize::from(ordinal)
             .checked_sub(1)
-            .and_then(|index| entries.get(index).copied().flatten())
-            .map(|index| &image.records[index]);
+            .and_then(|index| entries.get(index).copied().flatten());
+        let entry = entry_index.map(|index| &image.records[index]);
+        let logical = entry_index.and_then(|index| image.logical_target(index));
         let (target, status, detail) = match entry {
             Some(row) => (
                 row.target,
@@ -420,6 +444,9 @@ fn export_names(
                 detail,
             },
         )?;
+        if let Some(logical) = logical {
+            image.logical_targets.insert(record_index, logical);
+        }
         if has_entry {
             image.ne_exports.push(NeExport {
                 name,

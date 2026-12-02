@@ -5,6 +5,7 @@ pub const SEGMENTS: usize = 0xc0;
 pub const CODE: usize = 0x200;
 pub const ENTRY: usize = CODE + 4;
 pub const DATA: usize = 0x300;
+pub const ITERATED: usize = 0x320;
 
 pub fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
@@ -46,6 +47,40 @@ pub fn ne() -> Vec<u8> {
     bytes[ENTRY..ENTRY + 2].copy_from_slice(&[0xeb, 4]); // Near jump to CS:000A.
     bytes[CODE + 0x0a] = 0xc3; // ret
     bytes[DATA] = 0x42;
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect ordinary segments.
+pub fn with_iterated(os2: bool) -> Vec<u8> {
+    let mut bytes = ne();
+    bytes[HEADER + 0x36] = if os2 { 1 } else { 2 };
+    put16(&mut bytes, HEADER + 0x14, 6);
+    put16(&mut bytes, HEADER + 0x16, 4);
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 4, 8);
+    let packed = [4, 0, 2, 0, 0x90, 0xc3, 2, 0, 1, 0, 0xf4];
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 2, packed.len() as u16);
+    bytes[ITERATED..][..packed.len()].copy_from_slice(&packed);
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect ordinary segments.
+pub fn with_iterated_fixups() -> Vec<u8> {
+    let mut bytes = with_loader();
+    bytes[0x101] = 4;
+    put16(&mut bytes, 0x103, 6);
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 4, 0x108);
+    let packed = [
+        1, 0, 10, 0, 4, 0, 0x90, 0xc3, 0xff, 0xff, 0xc3, 0x90, 0x90, 0,
+    ];
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 2, packed.len() as u16);
+    bytes[ITERATED..][..packed.len()].copy_from_slice(&packed);
+    let fixups = [
+        2, 0, // Count immediately after the packed stream.
+        5, 0, 0, 0, 4, 0, 6, 0, // Chain at logical offsets 0 and 4, target 0004:0006.
+        5, 4, 6, 0, 0xff, 0, 1, 0, // Additive at logical offset 6, target entry #1.
+    ];
+    let start = ITERATED + packed.len();
+    bytes[start..][..fixups.len()].copy_from_slice(&fixups);
     bytes
 }
 

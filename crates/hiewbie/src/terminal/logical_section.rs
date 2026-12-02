@@ -1,5 +1,6 @@
 //! Read-only decoded byte positions with stored-byte provenance.
 
+use crate::logical_output::Kind;
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -23,7 +24,7 @@ enum State {
 
 pub(super) struct LogicalSectionDialog {
     origin: AnalysisDialog,
-    lx: bool,
+    kind: Kind,
     state: State,
     top: usize,
     pub(super) help: Option<Help>,
@@ -40,7 +41,8 @@ impl LogicalSectionDialog {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_logical_section(&mut self, origin: AnalysisDialog, source: bool) {
-        let Some((reference, offset)) = self.editor.executable().and_then(|image| {
+        let Some((reference, offset, kind)) = self.editor.executable().and_then(|image| {
+            let kind = Kind::for_format(image.format)?;
             if origin.page.is_symbols() {
                 let index = self.symbol_index(origin.page, origin.selected)?;
                 let table = self.editor.symbols()?;
@@ -56,38 +58,35 @@ impl<S: ByteSource> Ui<S> {
                 Some((
                     image.compressed_section_ref(location.section)?,
                     location.offset,
+                    kind,
                 ))
             } else {
                 let (index, _) = origin.page.structure_rows(image).nth(origin.selected)?;
-                image.compressed_at_record(index, source)
+                let (reference, offset) = image.compressed_at_record(index, source)?;
+                Some((reference, offset, kind))
             }
         }) else {
             self.dialog = Some(Dialog::Analysis(origin));
             return;
         };
-        let lx = self
-            .editor
-            .executable()
-            .is_some_and(|image| image.format == hiewbie_core::formats::BinaryFormat::Lx);
         let state = match self.editor.start_compressed_section(reference) {
             Ok(job) => State::Decoding(job),
             Err(error) => State::Failed(error.to_string()),
         };
         self.dialog = Some(Dialog::LogicalSection(Box::new(LogicalSectionDialog {
             origin,
-            lx,
+            kind,
             state,
             top: (offset.get() as usize) / ROW_BYTES,
             help: None,
         })));
     }
 
-    pub(super) fn logical_section_is_lx(&self) -> bool {
-        matches!(&self.dialog, Some(Dialog::LogicalSection(section)) if section.lx)
-    }
-
-    pub(super) fn logical_section_decoding(&self) -> bool {
-        matches!(&self.dialog, Some(Dialog::LogicalSection(section)) if matches!(section.state, State::Decoding(_)))
+    pub(super) fn logical_section_decoding(&self) -> Option<Kind> {
+        let Some(Dialog::LogicalSection(section)) = &self.dialog else {
+            return None;
+        };
+        matches!(section.state, State::Decoding(_)).then_some(section.kind)
     }
 
     #[cfg(test)]
@@ -134,10 +133,10 @@ impl<S: ByteSource> Ui<S> {
             && key.modifiers.is_empty()
             && !matches!(section.state, State::Decoding(_))
         {
-            section.help = Some(Help::new(if section.lx {
-                HelpTopic::LogicalPage
-            } else {
-                HelpTopic::LogicalSection
+            section.help = Some(Help::new(match section.kind {
+                Kind::ElfSection => HelpTopic::LogicalSection,
+                Kind::LxPage => HelpTopic::LogicalPage,
+                Kind::NeSegment => HelpTopic::LogicalSegment,
             }));
             self.dialog = Some(Dialog::LogicalSection(section));
             return;
@@ -167,10 +166,10 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         section: &LogicalSectionDialog,
     ) {
-        let title = if section.lx {
-            " LX logical page (read-only) "
-        } else {
-            " ELF logical section (read-only) "
+        let (title, label) = match section.kind {
+            Kind::ElfSection => (" ELF logical section (read-only) ", "Section"),
+            Kind::LxPage => (" LX logical page (read-only) ", "Page"),
+            Kind::NeSegment => (" NE logical segment (read-only) ", "Segment"),
         };
         let content = dialog_surface(frame, area, 100, 24, title, PANEL);
         let mut lines = vec![Line::raw(if matches!(section.state, State::Decoding(_)) {
@@ -188,11 +187,10 @@ impl<S: ByteSource> Ui<S> {
                     progress.output_ready,
                     progress.output_len
                 )));
-                lines.push(Line::raw(if section.lx {
-                    "Decoding page. Esc cancels."
-                } else {
-                    "Decoding section. Esc cancels."
-                }));
+                lines.push(Line::raw(format!(
+                    "Decoding {}. Esc cancels.",
+                    label.to_ascii_lowercase()
+                )));
             }
             State::Failed(error) => lines.push(Line::raw(escaped_text(error))),
             State::Ready(view) => {
@@ -200,24 +198,33 @@ impl<S: ByteSource> Ui<S> {
                     view.is_current(self.editor.document().generation(), image)
                 }) {
                     let source = view.source();
-                    let (label, container, header) = if section.lx {
-                        ("Page", "Object record", "page map record")
-                    } else {
-                        ("Section", "Section header", "compression header")
-                    };
                     lines.push(Line::raw(format!(
                         "{label} [{}]  {}  {} logical bytes",
                         source.index,
                         source.encoding,
                         view.len()
                     )));
-                    lines.push(Line::raw(format!(
-                        "{container} FO {:X}+{:X} / {header} FO {:X}+{:X}",
-                        source.section_header.offset.get(),
-                        source.section_header.len,
-                        source.compression_header.offset.get(),
-                        source.compression_header.len,
-                    )));
+                    let provenance = if section.kind == Kind::NeSegment {
+                        format!(
+                            "Segment descriptor FO {:X}+{:X}",
+                            source.section_header.offset.get(),
+                            source.section_header.len
+                        )
+                    } else {
+                        let (container, header) = if section.kind == Kind::LxPage {
+                            ("Object record", "page map record")
+                        } else {
+                            ("Section header", "compression header")
+                        };
+                        format!(
+                            "{container} FO {:X}+{:X} / {header} FO {:X}+{:X}",
+                            source.section_header.offset.get(),
+                            source.section_header.len,
+                            source.compression_header.offset.get(),
+                            source.compression_header.len
+                        )
+                    };
+                    lines.push(Line::raw(provenance));
                     lines.push(Line::raw(format!(
                         "Stored payload FO {:X}+{:X}",
                         source.payload.offset.get(),
@@ -240,11 +247,10 @@ impl<S: ByteSource> Ui<S> {
                         lines.push(Line::raw(line));
                     }
                 } else {
-                    lines.push(Line::raw(if section.lx {
-                        "Logical page is stale. Esc returns."
-                    } else {
-                        "Logical section is stale. Esc returns."
-                    }));
+                    lines.push(Line::raw(format!(
+                        "Logical {} is stale. Esc returns.",
+                        label.to_ascii_lowercase()
+                    )));
                 }
             }
         }

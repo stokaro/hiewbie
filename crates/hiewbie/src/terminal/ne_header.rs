@@ -14,8 +14,39 @@ use super::render::{
 };
 
 pub(super) fn current_segment(image: &Executable, cursor: FileOffset) -> Option<usize> {
-    let address = NeAddress::from_packed(image.file_to_va(cursor).ok()?)?;
+    let address = image
+        .file_to_va(cursor)
+        .ok()
+        .and_then(NeAddress::from_packed)
+        .or_else(|| stored_iterated_address(image, cursor))?;
     Some(usize::from(address.segment - 1))
+}
+
+// Hex displays the packed stream at the original ordinal and stored-byte offset.
+// The expanded address space remains separate from the raw Hex view.
+pub(super) fn stored_iterated_address(image: &Executable, cursor: FileOffset) -> Option<NeAddress> {
+    image.ne?;
+    let source = image
+        .compressed_sections()
+        .iter()
+        .find(|section| section.payload.contains(cursor))?;
+    Some(NeAddress {
+        segment: u16::try_from(source.index).ok()?,
+        offset: u16::try_from(cursor.get() - source.payload.offset.get()).ok()?,
+    })
+}
+
+pub(super) fn stored_iterated_entry(image: &Executable) -> Option<FileOffset> {
+    let address = image.ne?.entry?;
+    let source = image
+        .compressed_sections()
+        .iter()
+        .find(|section| section.index == usize::from(address.segment))?;
+    let offset = u64::from(address.offset);
+    if offset >= source.payload.len || offset >= source.decoded_len {
+        return None;
+    }
+    Some(FileOffset::new(source.payload.offset.get() + offset))
 }
 
 pub(super) fn render(

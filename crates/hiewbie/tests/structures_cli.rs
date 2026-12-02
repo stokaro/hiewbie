@@ -632,3 +632,31 @@ fn ne_cli_retains_fixup_provenance_after_an_exact_chain_byte_edit() {
     assert!(!structures.contains("NE.Fixup[1:1].Source"));
     assert!(structures.contains("Record: FO 0000000000000222+8"));
 }
+
+#[test]
+fn ne_iterated_cli_labels_stored_and_logical_coordinates() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ne-iterated.exe");
+    let original = ne::with_iterated_fixups();
+    fs::write(&path, &original).unwrap();
+    let dump = text(invoke(&path, &["--ne-segment", "4"]));
+    for expected in [
+        "NE segment [4], read-only logical bytes",
+        "Source segment descriptor FO 00000000000000D8+8, packed bytes FO 0000000000000320+E",
+        "Logical page 0 of 1",
+        "L +00000000  04 00 90 C3 FF FF C3 90 90 00",
+    ] {
+        assert!(dump.contains(expected), "{expected}\n{dump}");
+    }
+    assert!(!invoke(&path, &["--ne-segment", "0"]).status.success());
+    assert!(!invoke(&path, &["--ne-segment", "3"]).status.success());
+    assert!(
+        !invoke(&path, &["--ne-segment", "4", "--section-page", "1"])
+            .status
+            .success()
+    );
+    let records = text(invoke(&path, &["--structures"]));
+    assert!(records.contains("Logical target: --ne-segment 4 L+6+1"));
+    assert!(records.contains("Logical record: --ne-segment 4 L+4+2"));
+    assert_eq!(fs::read(path).unwrap(), original);
+}
