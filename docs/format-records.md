@@ -269,6 +269,11 @@ The registered HIEW 8.63 run opened the generated `.com` as ordinary raw
 bytes. Base `100` shifted displayed addresses and Goto but kept the active
 bitness. Hiewbie also provides an explicit program mapping through
 `--dos-com` and `analysis.set-dos-com`.
+A native Apple Silicon PTY check at `9f8f32e` opened the generated
+`COM_SAMPLE` at file offset zero in ordinary Hex and at program offset
+`0100h` in explicit COM Hex and Code. F8 showed the COM entry, F5 followed
+it, and segment-relative Goto reached `0000:0104`. All three sessions
+preserved the file bytes and modification time and restored the terminal.
 [Windows observations](evidence/hiew-8.63-windows-com.json) ·
 [Microsoft DOS COM convention](https://devblogs.microsoft.com/oldnewthing/20200309-00/?p=103547%2F)
 
@@ -438,6 +443,15 @@ page number and zero-based output page index. Entry, name, resource, and
 fixup rows can link to a range within one decoded page. The stored page bytes
 and numeric header remain independently inspectable. Decode holds one page,
 validates token and output bounds, and invalidates previews after changes.
+
+On the generated `lx_with_packed_chain` fixtures, native Apple Silicon PTY
+checks at `9f8f32e` followed the second link to logical target `14h`, its
+logical source word at `28h`, and the packed span at file offset `1400h`.
+The terminal showed the aligned rows at `10h` and `20h` in the logical
+view. Both encoding variants preserved the source bytes and modification
+time and restored the terminal. The native CLI regression edits one byte
+in the packed stream, saves, and confirms that reopening changes the
+decoded target from `14h` to `15h` while preserving all other file bytes.
 
 LE packed variants retain their page-table records. Multi-page logical spans
 and the Flags, OldHdr, and EntDDB surfaces remain open under
