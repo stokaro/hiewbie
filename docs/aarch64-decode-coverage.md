@@ -46,8 +46,9 @@ and architecture-revision filtering remain separate work.
 | Armv8-A scalar baseline | Logical immediates and shifted registers, move-wide instructions, bitfield and extract operations, shifted and extended register arithmetic, carry, conditional compare and select, integer divide and multiply, stack pairs and immediate-offset memory operations, system registers and PSTATE, barriers, direct branches, and PC-relative address/literal forms | Further baseline instructions and system register names need qualification |
 | System hints, FEAT_WFxT, and FEAT_XS | All 128 HINT selectors, WFET and WFIT with all X registers, four DSB nXS domains, and selected PSTATE and flag controls | HINT selectors without a named entry retain their numeric operand. CPU feature and register state are outside static inspection |
 | FEAT_HBC | All condition selectors for BC.cond, displacement limits, checked targets, and F6 navigation | Flag values and whether the branch will be taken depend on runtime state |
-| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. Structure transfers cover vector lists, lane transfers, and replicate loads | Remaining arithmetic, other memory formats, and optional revisions need qualification |
-| FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT from S to BF16 and scalar FRINT32Z/X and FRINT64Z/X in S and D precision | Vector forms have separate coverage. The instruction text does not imply the execution feature is available |
+| Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. Scalar and vector three-same and two-register miscellaneous groups include operand size checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
+| FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
+| Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | SVE and SME forms need qualification |
 | FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
 | FEAT_RPRFM | Range-prefetch operations, including the numeric six-bit operation field and X/SP register distinctions | Runtime addresses and cache behavior depend on processor state |
@@ -148,6 +149,30 @@ the unscaled conversion group. The previous decoder accepted 1,033 reserved
 words and missed five BFCVT words and 288 mixed-width conversion words in
 those sweeps. The 288 words include different register combinations for the
 same instruction forms.
+
+## Advanced SIMD data processing arrangements
+
+The [arrangement corpus](../tests/fixtures/aarch64-advsimd-arrangements.tsv)
+checks 862 allocated words and 191 unallocated controls in the scalar and
+vector three-same and two-register miscellaneous groups. It includes the
+neighboring FP16 vector three-same group. LLVM MC 23.1.6 reassembled every
+positive row to the same word. Native and WASM replay check exact text,
+retained bytes, absence of static navigation targets, and all one- to
+three-byte truncations.
+
+The checks distinguish byte-only PMUL, H or S saturating doubling multiply
+high, D-only scalar comparisons and shifts, and floating-point arrangements
+that require two D lanes. The adapter supplies the BF16 narrow conversions and
+the vector FRINT32X and FRINT64X variants. FAMAX and FAMIN select the FP16,
+FP32, or FP64 arrangement encoded by the instruction.
+[Arm Advanced SIMD encoding tables](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/encodingindex.html)
+[Arm FAMAX arrangements](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_A64_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/famax_advsimd.html)
+
+The comparison against LLVM objdump 23.1.6 used 8,000 words and varied
+each selector for sampled register combinations. The prior decoder
+accepted 945 reserved words and missed 90 allocated words. The revised
+decoder agrees on recognition and operands for the sweep after integer
+immediate spelling is normalized.
 
 ## Unprivileged pair transfers
 

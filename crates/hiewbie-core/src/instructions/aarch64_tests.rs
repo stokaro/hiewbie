@@ -41,6 +41,11 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
         (0x0b35_17a3, DecodeStatus::InvalidEncoding),     // ADD extension shift 5.
         (0x3c20_0ba3, DecodeStatus::InvalidEncoding),     // SIMD STR with option 0.
         (0x1e43_7fa3, DecodeStatus::InvalidEncoding),     // UCVTF W width with scale 31.
+        (0x2e75_9fa3, DecodeStatus::InvalidEncoding),     // PMUL with non-byte elements.
+        (0x5e35_37a3, DecodeStatus::InvalidEncoding),     // Scalar CMGT with B operands.
+        (0x4ea1_6ba3, DecodeStatus::Decoded),             // BFCVTN2 from v29.4s to v3.8h.
+        (0x6e61_fba3, DecodeStatus::Decoded),             // FRINT64X with two D lanes.
+        (0x6ed5_1fa3, DecodeStatus::Decoded),             // FAMIN with eight H lanes.
         (0xeb35_53ff, DecodeStatus::Decoded),             // CMP with W-register UXTW.
     ] {
         let bytes = word.to_le_bytes();

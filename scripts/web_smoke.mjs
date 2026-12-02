@@ -714,6 +714,27 @@ try {
     assert.deepEqual(await readFile(scalarFpFixture), scalarFpBytes);
     console.log("PASS: Chromium decoded AArch64 floating-point comparisons and conversions with reserved-field diagnostics.");
 
+    const advsimdFixture = join(directory, "aarch64-advsimd-arrangements.bin");
+    const advsimdBytes = Buffer.from("A39F752EA36BA14EA3FB616EA3DFB50EA31FD56E", "hex");
+    await writeFile(advsimdFixture, advsimdBytes);
+    await selectFile("#file", advsimdFixture);
+    await poll("the AArch64 Advanced SIMD arrangement fixture", async () =>
+        (await text("#filename")) === "aarch64-advsimd-arrangements.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"aarch64"}');
+    await mode("Decode");
+    await poll("AArch64 Advanced SIMD arrangements in WASM", async () => {
+        const viewport = await text("#viewport");
+        return [
+            "reserved AArch64 Advanced SIMD arrangement",
+            "bfcvtn2 v3.8h, v29.4s",
+            "frint64x v3.2d, v29.2d",
+            "famax v3.2s, v29.2s, v21.2s",
+            "famin v3.8h, v29.8h, v21.8h",
+        ].every((instruction) => viewport.includes(instruction));
+    });
+    assert.deepEqual(await readFile(advsimdFixture), advsimdBytes);
+    console.log("PASS: Chromium decoded Advanced SIMD arrangements and rejected a reserved PMUL size.");
+
     const lsuiFixture = join(directory, "aarch64-lsui-pairs.bin");
     const lsuiBytes = Buffer.from("E07FA0E9A0FFDFECE07F20ECA07F40E8E30F40E9", "hex");
     await writeFile(lsuiFixture, lsuiBytes);

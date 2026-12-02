@@ -9,6 +9,7 @@ use super::{
 };
 use crate::formats::{Endian, VirtualAddress};
 
+mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
 mod a64_extensions;
@@ -603,8 +604,9 @@ fn decode_aarch64_inner(
         return fallback(bytes, address, mode, DecodeStatus::Truncated);
     };
     let word = u32::from_le_bytes(encoding);
-    if let Some(reason) =
-        a64_encoding::problem(word).or_else(|| a64_simd_structure_encoding_problem(word))
+    if let Some(reason) = a64_encoding::problem(word)
+        .or_else(|| a64_advsimd::problem(word))
+        .or_else(|| a64_simd_structure_encoding_problem(word))
     {
         return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
@@ -623,6 +625,7 @@ fn decode_aarch64_inner(
     if let Some(text) = a64_system::decode(word, render_text)
         .or_else(|| a64_scalar::decode(word, render_text))
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
+        .or_else(|| a64_advsimd::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {
         return instruction(bytes, address, text, DecodeStatus::Decoded, None);
