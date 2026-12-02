@@ -5,6 +5,7 @@ pub const SEGMENTS: usize = 0xc0;
 pub const CODE: usize = 0x200;
 pub const ENTRY: usize = CODE + 4;
 pub const DATA: usize = 0x300;
+pub const ITERATED: usize = 0x320;
 
 pub fn put16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
@@ -49,6 +50,75 @@ pub fn ne() -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Some fixture consumers only inspect ordinary segments.
+pub fn with_iterated(os2: bool) -> Vec<u8> {
+    let mut bytes = ne();
+    bytes[HEADER + 0x36] = if os2 { 1 } else { 2 };
+    put16(&mut bytes, HEADER + 0x14, 6);
+    put16(&mut bytes, HEADER + 0x16, 4);
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 4, 8);
+    let packed = [4, 0, 2, 0, 0x90, 0xc3, 2, 0, 1, 0, 0xf4];
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 2, packed.len() as u16);
+    bytes[ITERATED..][..packed.len()].copy_from_slice(&packed);
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect ordinary segments.
+pub fn with_iterated_fixups() -> Vec<u8> {
+    let mut bytes = with_loader();
+    bytes[0x101] = 4;
+    put16(&mut bytes, 0x103, 6);
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 4, 0x108);
+    let packed = [
+        1, 0, 10, 0, 4, 0, 0x90, 0xc3, 0xff, 0xff, 0xc3, 0x90, 0x90, 0,
+    ];
+    put16(&mut bytes, SEGMENTS + 3 * 8 + 2, packed.len() as u16);
+    bytes[ITERATED..][..packed.len()].copy_from_slice(&packed);
+    let fixups = [
+        2, 0, // Count immediately after the packed stream.
+        5, 0, 0, 0, 4, 0, 6, 0, // Chain at logical offsets 0 and 4, target 0004:0006.
+        5, 4, 6, 0, 0xff, 0, 1, 0, // Additive at logical offset 6, target entry #1.
+    ];
+    let start = ITERATED + packed.len();
+    bytes[start..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
+#[allow(dead_code)] // Not every NE scenario needs a private loader.
+pub fn with_self_loader() -> Vec<u8> {
+    let mut bytes = with_loader();
+    put16(&mut bytes, HEADER + 0x0c, 0x0800);
+    put16(&mut bytes, HEADER + 0x14, 0x30);
+    put16(&mut bytes, 0x103, 0x30);
+    put16(&mut bytes, SEGMENTS + 2, 0x40);
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, SEGMENTS + 6, 0x40);
+    bytes[CODE..CODE + 0x40].fill(0);
+    bytes[CODE..CODE + 2].copy_from_slice(b"A0");
+    put16(&mut bytes, CODE + 4, 0xffff); // Single relocation-chain site.
+    for callback in [0x30, 0x34, 0x38] {
+        bytes[CODE + callback] = 0xcb; // Synthetic procedure with a far return.
+    }
+    let fixups = [
+        3, 0, // Records directly after the first stored segment.
+        3, 0, 4, 0, 1, 0, 0x30, 0, // BootApp via a relocation chain.
+        3, 4, 8, 0, 1, 0, 0x34, 0, // LoadAppSeg, zero addend.
+        3, 4, 0x18, 0, 1, 0, 0x38, 0, // ExitProc, zero addend.
+    ];
+    bytes[CODE + 0x40..][..fixups.len()].copy_from_slice(&fixups);
+    bytes
+}
+
+#[allow(dead_code)] // Not every NE scenario follows all private callbacks.
+pub fn with_chained_self_loader() -> Vec<u8> {
+    let mut bytes = with_self_loader();
+    for (slot, record) in [(8, 0x4a), (0x18, 0x52)] {
+        put16(&mut bytes, CODE + slot, 0xffff);
+        bytes[CODE + record + 1] = 0;
+    }
+    bytes
+}
+
 pub fn with_loader() -> Vec<u8> {
     let mut bytes = ne();
     for (field, value) in [
@@ -81,6 +151,61 @@ pub fn with_loader() -> Vec<u8> {
     put16(&mut bytes, 0xf4, 1);
     put16(&mut bytes, 0xf6, 5);
     bytes[0xf8..0x100].copy_from_slice(b"\0\x03GDI\x02IO");
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect conventional headers.
+pub fn with_link4(segment_offset: usize, resources: bool) -> Vec<u8> {
+    let mut bytes = if resources {
+        with_resources(false)
+    } else {
+        with_loader()
+    };
+    bytes[HEADER + 2] = 4;
+    bytes[HEADER + 0x36] = 0;
+    put16(&mut bytes, HEADER + 0x1e, 1);
+    let imports = if resources { 0x138 } else { 0xf8 };
+    bytes[imports..imports + 8].copy_from_slice(b"\0\x06KERNEL");
+    bytes.copy_within(SEGMENTS..SEGMENTS + 32, HEADER + segment_offset);
+    bytes[HEADER + segment_offset + 32..SEGMENTS + 32].fill(0);
+    put16(&mut bytes, HEADER + 0x22, segment_offset as u16);
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect later NE headers.
+pub fn with_link3(segment_offset: usize) -> Vec<u8> {
+    let mut bytes = with_link4(segment_offset, false);
+    bytes[HEADER + 2] = 3;
+    if segment_offset < 0x34 {
+        let segments = HEADER + segment_offset;
+        bytes[HEADER + 0x30..segments].fill(0);
+        bytes.resize(0x610, 0);
+        bytes.copy_within(DATA..DATA + 0x10, 0x400);
+        bytes[0x600] = 0x58;
+        bytes[DATA..ITERATED + 0x10].fill(0);
+        for (ordinal, sector) in [(0, 1), (1, 2), (3, 3)] {
+            put16(&mut bytes, segments + ordinal * 8, sector);
+        }
+        put16(&mut bytes, segments + 3 * 8 + 4, 1);
+    }
+    bytes
+}
+
+#[allow(dead_code)] // Some fixture consumers only inspect loader and resource tables.
+pub fn with_os_fixups() -> Vec<u8> {
+    let mut bytes = ne();
+    put16(&mut bytes, SEGMENTS + 4, 0x0100);
+    put16(&mut bytes, CODE + 0x20, 6);
+    for (index, kind) in (1..=6).enumerate() {
+        let at = CODE + 0x22 + index * 8;
+        bytes[at] = 5;
+        let additive = index != 0;
+        bytes[at + 1] = if additive { 7 } else { 3 };
+        put16(&mut bytes, at + 2, (index * 2) as u16);
+        put16(&mut bytes, at + 4, kind);
+    }
+    put16(&mut bytes, CODE, 0x10);
+    put16(&mut bytes, CODE + 0x10, 0xffff);
     bytes
 }
 

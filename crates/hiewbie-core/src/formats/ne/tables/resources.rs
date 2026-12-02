@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::formats::compressed::{LogicalLocation, LogicalOffset};
+
 use super::{
     ByteSource, Executable, FormatError, MAX_FORMAT_ENTRIES, MAX_SECTOR_SHIFT, Reader,
     StructureKind, StructureRecord, StructureStatus, Table, word,
@@ -25,11 +27,24 @@ pub(super) fn os2(
         let backing = &image.records[segment];
         let target = backing.target;
         let status = backing.status;
-        let location = match (target, status) {
-            (Some(_), _) => "file-backed",
-            (None, StructureStatus::Interpreted) => "allocation only",
-            (None, StructureStatus::Unsupported) => "iterated data",
+        let iterated = image.ne_segments()[segment].is_iterated();
+        let location = if iterated {
+            "iterated data"
+        } else if target.is_some() {
+            "file-backed"
+        } else {
+            "allocation only"
         };
+        let logical = image
+            .compressed_sections
+            .iter()
+            .find(|source| source.index == segment + 1)
+            .map(|source| LogicalLocation {
+                section: source.index,
+                offset: LogicalOffset::new(0),
+                len: source.decoded_len,
+            });
+        let index = image.records.len();
         reader.record(
             image,
             StructureRecord {
@@ -41,6 +56,9 @@ pub(super) fn os2(
                 detail: format!("OS/2 segment {}, {location}", segment + 1),
             },
         )?;
+        if let Some(logical) = logical {
+            image.logical_targets.insert(index, logical);
+        }
     }
     Ok(())
 }

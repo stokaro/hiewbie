@@ -87,7 +87,7 @@ pub(super) fn inspect<S: ByteSource>(
     }
     if header.get(0x58) != 0 {
         let result = loader_table(reader, header, 0x58, &loader)
-            .and_then(|table| names(reader, image, &table, "ResidentName", &entries));
+            .and_then(|table| names(reader, image, &table, true, &entries));
         note_problem(reader, image, "resident names", result)?;
     }
     if header.get(0x8c) != 0 {
@@ -104,7 +104,7 @@ pub(super) fn inspect<S: ByteSource>(
                         start,
                         end: start + len,
                     },
-                    "NonresidentName",
+                    false,
                     &entries,
                 )
             })
@@ -195,10 +195,15 @@ fn entry_table(
         let object_id = u64::from(word(&table.read::<2>(reader, at + 2)?, 0));
         at += 4;
         for ordinal in ordinal..next {
-            let (target, logical, detail, status) = if kind == 4 {
-                let row = table.read::<7>(reader, at)?;
+            table.check(reader, at, size)?;
+            let record = reader.range(at, size)?;
+            let mut row = [0; 7];
+            reader.read_into(at, &mut row[..size as usize])?;
+            let entry_index = image.records.len();
+
+            let (target, logical, detail, status, forwarder) = if kind == 4 {
                 let module = word(&row, 1);
-                let value = dword(&row, 3);
+                let procedure = u32_at(&row, 3, Endian::Little);
                 let domain = if row[0] & 1 != 0 {
                     "ordinal"
                 } else {
@@ -207,14 +212,17 @@ fn entry_table(
                 (
                     None,
                     None,
-                    format!("Unresolved forwarder to import module {module}, {domain} {value:X}"),
+                    format!(
+                        "Unresolved forwarder to import module {module}, {domain} {procedure:X}"
+                    ),
                     StructureStatus::Unsupported,
+                    Some(LinearForwarder { module, procedure }),
                 )
             } else {
                 let offset = if kind == 3 {
-                    dword(&table.read::<5>(reader, at)?, 1)
+                    dword(&row, 1)
                 } else {
-                    u64::from(word(&table.read::<3>(reader, at)?, 1))
+                    u64::from(word(&row, 1))
                 };
                 let object = object_id
                     .checked_sub(1)
@@ -235,22 +243,33 @@ fn entry_table(
                     logical,
                     format!("entry type {kind}, object {object_id}:{offset:X}"),
                     StructureStatus::Interpreted,
+                    None,
                 )
             };
-            table.check(reader, at, size)?;
             record_targeted(
                 reader,
                 image,
                 StructureRecord {
                     name: format!("{format}.Entry[{ordinal}]"),
                     kind: StructureKind::EntryPoint,
-                    record: reader.range(at, size)?,
+                    record,
                     target,
                     status,
                     detail,
                 },
                 logical,
             )?;
+            // The legacy export list tests the low bit for every bundle.
+            // A by-name forwarder still retains its full structure record.
+            if row[0] & 1 != 0 {
+                image.linear_exports.push(LinearExport {
+                    ordinal: ordinal as u16,
+                    name: String::new(),
+                    resident: false,
+                    record_index: entry_index,
+                    forwarder,
+                });
+            }
             at += size;
         }
         ordinal = next;
@@ -261,20 +280,25 @@ fn names(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &mut Executable,
     table: &Table,
-    label: &str,
+    resident: bool,
     entries: &BTreeMap<u64, LocalEntry>,
 ) -> Result<(), FormatError> {
     let mut at = table.start;
     let format = image.format;
+    let label = if resident {
+        "ResidentName"
+    } else {
+        "NonresidentName"
+    };
     loop {
         let [len] = table.read::<1>(reader, at)?;
         if len == 0 {
             return Ok(());
         }
         let text = table.text(reader, at + 1, usize::from(len))?;
-        let ordinal = u64::from(word(&table.read::<2>(reader, at + 1 + u64::from(len))?, 0));
+        let ordinal = word(&table.read::<2>(reader, at + 1 + u64::from(len))?, 0);
         let size = u64::from(len) + 3;
-        let entry = entries.get(&ordinal);
+        let entry = entries.get(&u64::from(ordinal));
         record_targeted(
             reader,
             image,
@@ -288,6 +312,17 @@ fn names(
             },
             entry.and_then(|entry| entry.logical),
         )?;
+        // The resident table is read first. Preserve the first name shown for
+        // each ordinal while retaining all aliases as independent records.
+        if let Ok(index) = image
+            .linear_exports
+            .binary_search_by_key(&ordinal, |entry| entry.ordinal)
+            && image.linear_exports[index].name.is_empty()
+        {
+            let export = &mut image.linear_exports[index];
+            export.name = text;
+            export.resident = resident;
+        }
         at += size;
     }
 }
@@ -313,7 +348,9 @@ fn resources(
             .checked_sub(1)
             .and_then(|index| objects.get(usize::from(index)));
         let target = object.and_then(|object| checked_target(image, object, delta, len));
-        let logical = object.and_then(|object| logical_target(image, object, delta, len));
+        let logical = object
+            .filter(|_| target.is_none())
+            .and_then(|object| logical_target(image, object, delta, len));
         record_targeted(
             reader,
             image,
@@ -324,7 +361,7 @@ fn resources(
                 target,
                 status: StructureStatus::Interpreted,
                 detail: format!(
-                    "object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes or one logical page"
+                    "object {object_id}:{delta:X}, size {len:X}; target requires contiguous stored bytes or a checked logical range"
                 ),
             },
             logical,
@@ -365,11 +402,12 @@ fn imports(
         if len == 0 {
             return Err(reader.invalid("empty linear executable module import", at));
         }
-        let text = table.text(reader, at + 1, usize::from(len))?;
+        let name = table.text(reader, at + 1, usize::from(len))?;
+        let record_index = image.records.len();
         reader.record(
             image,
             StructureRecord {
-                name: format!("{format}.ImportModule[{index}] {text}"),
+                name: format!("{format}.ImportModule[{index}] {name}"),
                 kind: StructureKind::Import,
                 record: reader.range(at, 1 + u64::from(len))?,
                 target: None,
@@ -377,6 +415,9 @@ fn imports(
                 detail: "external module".into(),
             },
         )?;
+        image
+            .linear_import_modules
+            .push(super::LinearImportModule { name, record_index });
         at += 1 + u64::from(len);
     }
     let end = if header.get(0x7c) == 0 {

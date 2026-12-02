@@ -21,13 +21,16 @@ mod input;
 mod integer_edit;
 mod key_hints;
 mod key_report;
+mod legacy_exports;
 mod lifecycle;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_fixture;
 mod linear_header;
 mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
-mod ne_export;
 mod ne_header;
 mod netware_header;
 mod patches;
@@ -1729,6 +1732,11 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
+                Some(Dialog::Analysis(dialog)) if dialog.help.is_none() => dialog
+                    .resource_filter_input
+                    .as_ref()
+                    .filter(|input| input.active_caret().is_some())
+                    .map(|input| input.limit()),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
@@ -1791,9 +1799,18 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
-            Some(Dialog::Analysis(dialog)) if dialog.ne_exports.is_some() => {
-                if let Some(list) = &mut dialog.ne_exports {
+            Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
+                if let Some(list) = &mut dialog.legacy_exports {
                     list.paste(data);
+                }
+            }
+            Some(Dialog::Analysis(dialog)) if dialog.resource_filter_input.is_some() => {
+                if dialog.help.is_none()
+                    && let Some(input) = &mut dialog.resource_filter_input
+                    && input.active_caret().is_some()
+                    && let Err(error) = input.paste(data)
+                {
+                    self.notice(error);
                 }
             }
             Some(Dialog::Strings(browser)) => browser.paste(data),
@@ -1887,7 +1904,14 @@ impl<S: ByteSource> Ui<S> {
         }
         #[cfg(windows)]
         {
-            self.held_modifiers &= key.modifiers;
+            // Shift can be consumed when a console record is converted to a
+            // character such as '*'. Its standalone transitions track release.
+            let reported = if matches!(key.code, KeyCode::Char(_)) {
+                key.modifiers | KeyModifiers::SHIFT
+            } else {
+                key.modifiers
+            };
+            self.held_modifiers &= reported;
         }
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;

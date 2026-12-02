@@ -19,6 +19,26 @@ fn va(value: u64) -> VirtualAddress {
 }
 
 #[test]
+fn invalid_dos_stub_does_not_hide_valid_linear_image() {
+    for lx in [false, true] {
+        let mut bytes = fixture::sample(lx);
+        fixture::word(&mut bytes, 2, 0xffff);
+        let image = inspect_fixture(bytes);
+        assert!(image.dos.is_none());
+        assert!(image.dos_stub.is_none());
+        assert_eq!(
+            image.format,
+            if lx {
+                BinaryFormat::Lx
+            } else {
+                BinaryFormat::Le
+            }
+        );
+        assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
+    }
+}
+
+#[test]
 fn mz_chains_to_le_and_lx_and_loads_only_the_checked_pages() {
     for (lx, format, stride) in [(false, BinaryFormat::Le, 4), (true, BinaryFormat::Lx, 8)] {
         let bytes = fixture::sample(lx);
@@ -27,6 +47,14 @@ fn mz_chains_to_le_and_lx_and_loads_only_the_checked_pages() {
         let image = editor.executable().unwrap();
         assert_eq!(image.format, format);
         assert!(image.dos.is_none());
+        let stub = image.dos_stub.unwrap();
+        assert_eq!(stub.load.offset, offset(0x40));
+        assert_eq!(stub.load.len, fixture::HEADER as u64 - 0x40);
+        assert_eq!(stub.entry_file_offset(), Some(offset(0x40)));
+        assert_eq!(stub.newer_header, Some(offset(fixture::HEADER)));
+        assert!(image.fields.iter().any(|field| {
+            field.name == "DOS.e_ip" && field.range.offset == offset(0x14) && field.range.len == 2
+        }));
         assert_eq!(image.entry, Some(va(0x10010)));
         assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
         assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
@@ -96,6 +124,109 @@ fn linear_chains_reject_invalid_geometry_with_dos_fallback() {
 }
 
 #[test]
+fn one_bad_linear_page_keeps_other_pages_and_exact_record_navigation() {
+    for (lx, format, width, reason) in [
+        (
+            false,
+            BinaryFormat::Le,
+            4,
+            "invalid LE physical page number",
+        ),
+        (
+            true,
+            BinaryFormat::Lx,
+            8,
+            "truncated or out-of-range structure",
+        ),
+    ] {
+        let bytes = fixture::with_bad_first_page(lx, false);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.format, format);
+        assert_eq!(image.entry, None);
+        assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
+        assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name.ends_with(".Page[1]"))
+            .unwrap();
+        let page = &image.records[index];
+        assert_eq!(page.status, StructureStatus::Unsupported);
+        assert_eq!(page.record.offset, offset(fixture::PAGES));
+        assert_eq!(page.record.len, width);
+        assert_eq!(page.target, None);
+        assert!(page.detail.contains(reason), "{page:?}");
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name.ends_with("ImportModule[1] DOS1"))
+        );
+
+        let raw_record = image.structure_ref(index).unwrap();
+        assert!(editor.dispatch(Command::GotoEntry).is_err());
+        assert_eq!(editor.cursor(), offset(0));
+        editor
+            .dispatch(Command::GotoStructureRecord(raw_record))
+            .unwrap();
+        assert_eq!(editor.cursor(), offset(fixture::PAGES));
+        let mut raw = vec![0; bytes.len()];
+        editor.document_mut().read_at(offset(0), &mut raw).unwrap();
+        assert_eq!(raw, bytes);
+    }
+}
+
+#[test]
+fn invalid_lx_page_extent_and_iteration_base_do_not_hide_the_stored_entry() {
+    for kind in [0, 1] {
+        let mut bytes = fixture::sample(true);
+        let second_stored_page = fixture::PAGES + 16;
+        if kind == 0 {
+            fixture::word(&mut bytes, second_stored_page + 4, 0x1001);
+        } else {
+            fixture::word(&mut bytes, second_stored_page + 6, 1);
+            fixture::dword(&mut bytes, fixture::HEADER + 0x4c, fixture::HEADER as u32);
+        }
+        let image = inspect_fixture(bytes);
+        assert_eq!(image.entry, Some(va(0x10010)));
+        assert_eq!(image.va_to_file(va(0x10010)), Ok(offset(fixture::ENTRY)));
+        assert_eq!(image.va_to_file(va(0x12000)), Err(AddressError::Unmapped));
+        let broken = linear_row(&image, "Page[3]");
+        assert_eq!(broken.status, StructureStatus::Unsupported);
+        assert_eq!(broken.record.offset, offset(second_stored_page));
+        assert_eq!(broken.target, None);
+    }
+}
+
+#[test]
+fn reserved_page_kinds_keep_records_without_linear_or_logical_targets() {
+    for lx in [false, true] {
+        let mut bytes = fixture::with_fixups(lx);
+        if lx {
+            fixture::word(&mut bytes, fixture::PAGES + 6, 4);
+        } else {
+            bytes[fixture::PAGES + 3] = 4;
+        }
+        let image = inspect_fixture(bytes);
+        let row = linear_row(&image, "Page[1]");
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert!(row.detail.contains(if lx {
+            "unused LX page kind"
+        } else {
+            "LE range page"
+        }));
+        assert_eq!(row.record.offset, offset(fixture::PAGES));
+        assert_eq!(row.target, None);
+        assert_eq!(image.entry, None);
+        assert!(image.compressed_section_ref(1).is_none());
+        assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
+        assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+    }
+}
+
+#[test]
 fn lx_keeps_encoded_page_bytes_out_of_the_linear_address_map() {
     for kind in [1, 5] {
         let mut bytes = fixture::sample(true);
@@ -140,6 +271,25 @@ fn optional_tables_retain_exact_records_and_only_checked_local_targets() {
         let external = row("Entry[3]");
         assert_eq!(external.record.offset, offset(fixture::ENTRY_TABLE + 15));
         assert!(external.target.is_none() && external.detail.contains("module 1"));
+        let [named, forward] = image.linear_exports() else {
+            panic!("expected the local export and forwarder");
+        };
+        assert_eq!(
+            (named.ordinal, named.name.as_str(), named.resident),
+            (1, "Run", true)
+        );
+        assert_eq!(&image.records[named.record_index], entry);
+        assert!(named.forwarder.is_none());
+        assert_eq!(forward.ordinal, 3);
+        assert!(forward.name.is_empty());
+        assert_eq!(&image.records[forward.record_index], external);
+        assert_eq!(
+            forward.forwarder,
+            Some(LinearForwarder {
+                module: 1,
+                procedure: 0x22
+            })
+        );
         assert_eq!(
             row("ResidentName Mod").record.offset,
             offset(fixture::RESIDENT)
@@ -159,10 +309,37 @@ fn optional_tables_retain_exact_records_and_only_checked_local_targets() {
             row("ImportModule[1] DOS1").record.offset,
             offset(fixture::MODULES)
         );
+        let [module] = image.linear_import_modules() else {
+            panic!("expected one checked import module");
+        };
+        assert_eq!(module.name, "DOS1");
+        assert_eq!(
+            &image.records[module.record_index],
+            row("ImportModule[1] DOS1")
+        );
         assert_eq!(
             row("ImportProcedure[1] Fun").record.offset,
             offset(fixture::MODULES + 6)
         );
+    }
+}
+
+#[test]
+fn linear_export_list_flags_do_not_remove_metadata_or_name_aliases() {
+    for lx in [false, true] {
+        let mut bytes = fixture::with_tables(lx);
+        bytes[fixture::ENTRY_TABLE + 4] = 0;
+        bytes[fixture::ENTRY_TABLE + 15] = 0;
+        let image = inspect_fixture(bytes);
+        assert!(image.linear_exports().is_empty());
+        assert_eq!(
+            linear_row(&image, "Entry[1]").target.unwrap().offset,
+            offset(fixture::ENTRY)
+        );
+        let forward = linear_row(&image, "Entry[3]");
+        assert!(forward.target.is_none());
+        assert!(forward.detail.contains("name offset 22"));
+        assert!(linear_row(&image, "NonresidentName Extra").target.is_some());
     }
 }
 
@@ -387,6 +564,138 @@ fn signed_fixup_source_offsets_follow_contiguous_cross_page_slots() {
 }
 
 #[test]
+fn logical_resource_and_signed_fixup_ranges_cross_multiple_le_or_lx_pages() {
+    for lx in [false, true] {
+        let original = fixture::cross_page_ranges(lx);
+        let mut editor = Editor::new(Document::new(MemorySource::new(original.clone())), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let mut references = Vec::new();
+        for (name, offset, len) in [
+            ("Resource[0] type 9 ID 1", 0xffc, 0x100c),
+            ("FixupPage[1].Record[0].Source[0]", 0xffe, 4),
+            ("FixupPage[2].Record[0].Source[0]", 0xffe, 4),
+        ] {
+            let record = linear_row(image, name);
+            assert!(record.target.is_none(), "{name}");
+            let index = image
+                .records
+                .iter()
+                .position(|row| row.name == record.name)
+                .unwrap();
+            let location = image.logical_target(index).unwrap();
+            assert_eq!(
+                (location.section, location.offset.get(), location.len),
+                (1, offset, len)
+            );
+            assert!(image.compressed_at_record(index, false).is_none());
+            references.push(image.linear_range_at_record(index, false).unwrap());
+        }
+        for (index, reference) in references.into_iter().enumerate() {
+            let mut job = editor.start_linear_range(reference).unwrap();
+            let view = (0..20)
+                .find_map(|_| editor.step_linear_range(&mut job).unwrap())
+                .unwrap();
+            assert_eq!(
+                view.read(0, 4).unwrap(),
+                if lx && index == 0 {
+                    &[0xa1; 4]
+                } else if lx {
+                    &[0xa1, 0xa1, 0xa2, 0xa2]
+                } else {
+                    &[0; 4]
+                }
+            );
+            if index == 0 {
+                let expected = [0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7];
+                assert_eq!(view.read(0x1004, 8), Some(expected.as_slice()));
+                assert_eq!(view.parts().len(), 3);
+                assert!(matches!(view.parts()[0].backing, LinearRangeBacking::Packed(_)) == lx);
+                assert!(matches!(view.parts()[1].backing, LinearRangeBacking::Packed(_)) == lx);
+                assert!(
+                    matches!(view.parts()[2].backing, LinearRangeBacking::Stored(span)
+                    if span == FileRange { offset: offset(fixture::DATA), len: 8 })
+                );
+            }
+            assert!(view.read(view.len(), 1).is_none());
+            assert!(editor.step_linear_range(&mut job).is_err());
+        }
+        assert!(!editor.document().is_dirty());
+        let mut actual = vec![0; original.len()];
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, original);
+    }
+}
+
+#[test]
+fn logical_ranges_preserve_zero_tail_and_reject_invalid_or_stale_pages() {
+    let mut bytes = fixture::cross_page_ranges(true);
+    fixture::dword(&mut bytes, fixture::OBJECTS + 16, 2);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let reference = |image: &Executable| {
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "LX.Resource[0] type 9 ID 1")
+            .unwrap();
+        image.linear_range_at_record(index, false)
+    };
+    let selected = reference(editor.executable().unwrap()).unwrap();
+    let mut job = editor.start_linear_range(selected).unwrap();
+    let view = (0..20)
+        .find_map(|_| editor.step_linear_range(&mut job).unwrap())
+        .unwrap();
+    assert!(matches!(
+        view.parts()[2].origin,
+        LinearRangeOrigin::ZeroTail { offset: 0x2000, .. }
+    ));
+    assert!(matches!(
+        view.parts()[2].backing,
+        LinearRangeBacking::ZeroFill
+    ));
+    assert_eq!(view.read(0x1004, 8), Some(&[0; 8][..]));
+    let mut stale = editor.start_linear_range(selected).unwrap();
+    editor
+        .document_mut()
+        .overwrite(offset(fixture::PAGES + 14), &[2])
+        .unwrap();
+    assert!(editor.step_linear_range(&mut stale).is_err());
+    editor.refresh_analysis();
+    assert!(!view.is_current(editor.document().generation(), editor.executable().unwrap()));
+    assert!(reference(editor.executable().unwrap()).is_none());
+    assert!(editor.start_linear_range(selected).is_err());
+    assert_eq!(editor.executable().unwrap().format, BinaryFormat::Lx);
+    assert_eq!(
+        linear_row(editor.executable().unwrap(), "Resource[0] type 9 ID 1")
+            .record
+            .offset,
+        offset(fixture::RESOURCE)
+    );
+}
+
+#[test]
+fn logical_range_over_the_output_budget_keeps_its_raw_record() {
+    let mut bytes = fixture::cross_page_ranges(true);
+    fixture::dword(&mut bytes, fixture::OBJECTS, 0x90_0000);
+    fixture::dword(&mut bytes, fixture::OBJECTS + 4, 0x100_0000);
+    fixture::dword(&mut bytes, fixture::RESOURCE + 4, 0x80_0001);
+    let image = inspect_fixture(bytes);
+    let record = linear_row(&image, "Resource[0] type 9 ID 1");
+    let index = image
+        .records
+        .iter()
+        .position(|row| row.name == record.name)
+        .unwrap();
+    assert!(record.target.is_none() && image.logical_target(index).is_none());
+    assert!(image.linear_range_at_record(index, false).is_none());
+    assert_eq!(record.record.offset, offset(fixture::RESOURCE));
+}
+
+#[test]
 fn fixup_records_obey_the_shared_budget_without_discarding_the_image() {
     let mut bytes = fixture::sample(false);
     let slot = [0x07, 0, 4, 0, 1, 0x10, 0];
@@ -418,6 +727,139 @@ fn fixup_records_obey_the_shared_budget_without_discarding_the_image() {
             .iter()
             .any(|note| note.contains("structure records exceeds limit"))
     );
+}
+
+#[test]
+fn le_iterated_map_keeps_packed_provenance_and_logical_navigation_separate() {
+    use compressed::{Compression, LogicalOffset};
+
+    let original = fixture::le_iterated(false);
+    let at = original.len() - 14;
+    let mut editor = Editor::new(Document::new(MemorySource::new(original)), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_eq!(image.format, BinaryFormat::Le);
+    assert_eq!(image.va_to_file(va(0x10010)), Err(AddressError::Unmapped));
+    assert_eq!(image.file_to_va(offset(at)), Err(AddressError::Unmapped));
+    assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+    assert_eq!(
+        image.compressed_sections()[0].encoding,
+        Compression::LeIterated(4096)
+    );
+    let entry = image
+        .records
+        .iter()
+        .position(|row| row.name == "LE.Start")
+        .unwrap();
+    assert_eq!(image.records[entry].target, None);
+    assert_eq!(
+        image.logical_target(entry).unwrap().offset,
+        LogicalOffset::new(0x10)
+    );
+    let (page, _) = image.compressed_at_record(entry, false).unwrap();
+    let mut job = editor.start_compressed_section(page).unwrap();
+    assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+    let view = editor.step_compressed_section(&mut job).unwrap().unwrap();
+    assert_eq!(
+        view.source().payload,
+        FileRange {
+            offset: offset(at),
+            len: 10
+        }
+    );
+    assert_eq!(
+        view.source().compression_header.offset,
+        offset(fixture::PAGES)
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(0x20), 8),
+        Some(&[0xc3, 0x90, 0x90, 0x90, 0, 0, 0, 0][..])
+    );
+    assert_eq!(view.read(LogicalOffset::new(4095), 1), Some(&[0][..]));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn le_iterated_physical_slot_expands_a_full_page_from_its_short_stored_span() {
+    use compressed::LogicalOffset;
+
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(fixture::le_iterated_slot(false))),
+        false,
+    );
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    assert_eq!(image.entry, None);
+    assert_eq!(
+        image.file_to_va(offset(fixture::SECOND_PAGE)),
+        Err(AddressError::Unmapped)
+    );
+    let page = image.compressed_section_ref(1).unwrap();
+    let mut job = editor.start_compressed_section(page).unwrap();
+    assert!(editor.step_compressed_section(&mut job).unwrap().is_none());
+    let view = editor.step_compressed_section(&mut job).unwrap().unwrap();
+    assert_eq!(
+        view.source().payload,
+        FileRange {
+            offset: offset(fixture::SECOND_PAGE),
+            len: 8
+        }
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(0), 4),
+        Some(&[0xcc, 0x90, 0x90, 0xc3][..])
+    );
+    assert_eq!(
+        view.read(LogicalOffset::new(4092), 4),
+        Some(&[0xcc, 0x90, 0x90, 0xc3][..])
+    );
+    assert_eq!(editor.cursor(), offset(0));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn bad_le_iteration_never_borrows_a_neighboring_stream_or_hides_stored_pages() {
+    let original = fixture::le_iterated(false);
+    let start = original.len() - 14;
+    for (field, bytes) in [
+        (start, &[0xff, 0xff][..]), // expanded size exceeds the page
+        (start + 2, &[0xff, 0xff]), // pattern exceeds the input
+        (
+            fixture::HEADER + 0x4c,
+            &(fixture::DATA as u32).to_le_bytes(),
+        ), // overlaps stored pages
+        (fixture::PAGES, &[0xff, 0xff, 0xff]), // outside the file
+    ] {
+        let mut malformed = original.clone();
+        malformed[field..field + bytes.len()].copy_from_slice(bytes);
+        let image = inspect_fixture(malformed);
+        assert!(image.compressed_sections().is_empty());
+        assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.name == "LE.Page[1]")
+            .unwrap();
+        assert_eq!(record.target, None);
+        assert_eq!(record.status, StructureStatus::Unsupported);
+    }
+
+    let mut adjacent = original;
+    adjacent.truncate(start + 5);
+    adjacent[fixture::PAGES + 12..fixture::PAGES + 16].copy_from_slice(&[0, 0, 8, 1]);
+    adjacent.extend_from_slice(b"\x00\x10\x01\x00\x42");
+    let image = inspect_fixture(adjacent);
+    assert_eq!(image.compressed_sections().len(), 1);
+    let page = image.compressed_sections()[0];
+    assert_eq!(page.index, 4);
+    assert_eq!(
+        page.payload,
+        FileRange {
+            offset: offset(start + 5),
+            len: 5
+        }
+    );
+    assert_eq!(image.va_to_file(va(0x12000)), Ok(offset(fixture::DATA)));
 }
 
 #[test]
@@ -495,6 +937,156 @@ fn lx_expands_packed_pages_without_giving_logical_targets_file_offsets() {
 }
 
 #[test]
+fn lx_packed_fixup_chains_preserve_the_stream_and_both_logical_coordinates() {
+    for exepack2 in [false, true] {
+        let image = inspect_fixture(fixture::lx_with_packed_chain(exepack2, false));
+        let index = |name: &str| {
+            image
+                .records
+                .iter()
+                .position(|row| row.name == name)
+                .unwrap()
+        };
+        let logical = |offset, len| {
+            Some(compressed::LogicalLocation {
+                section: 1,
+                offset: compressed::LogicalOffset::new(offset),
+                len,
+            })
+        };
+        let chain = index("LX.FixupPage[1].Record[4]");
+        assert_eq!(image.logical_target(chain), logical(0x10, 1));
+        assert_eq!(image.records[chain].status, StructureStatus::Interpreted);
+        for (link, source, target) in [(0, 0x20, 0x10), (1, 0x28, 0x14)] {
+            let link = index(&format!("LX.FixupPage[1].Record[4].Link[{link}]"));
+            assert_eq!(
+                image.records[link].record,
+                image.compressed_sections()[0].payload
+            );
+            assert_eq!(image.records[link].target, None);
+            assert_eq!(image.logical_record(link), logical(source, 4));
+            assert_eq!(image.logical_target(link), logical(target, 1));
+            assert_eq!(
+                image.compressed_at_record(link, false).unwrap().1.get(),
+                target
+            );
+            assert_eq!(
+                image.compressed_at_record(link, true).unwrap().1.get(),
+                source
+            );
+            assert_eq!(
+                image.va_to_file(va(0x10000 + source)),
+                Err(AddressError::Unmapped)
+            );
+        }
+    }
+}
+
+#[test]
+fn lx_rejects_bad_packed_fixup_chains_without_retaining_partial_links() {
+    let raw = fixture::SECOND_PAGE + 4;
+    for (next, displacement, message) in [
+        (0x20, 0x34, "cycle in linear fixup chain"),
+        (0x23, 0x34, "overlapping links in linear fixup chain"),
+        (0xffe, 0x34, "out-of-page link"),
+        (0xfff, 0, "chain target exceeds its object"),
+    ] {
+        let mut bytes = fixture::lx_with_packed_chain(false, false);
+        fixture::dword(&mut bytes, raw + 0x28, (next << 20) | displacement);
+        let image = inspect_fixture(bytes);
+        let chain = linear_row(&image, "FixupPage[1].Record[4]");
+        assert_eq!(chain.status, StructureStatus::Unsupported);
+        assert!(chain.detail.contains(message), "{}", chain.detail);
+        assert!(image.records.iter().all(|row| !row.name.contains(".Link[")));
+        assert!(
+            linear_row(&image, "FixupPage[1].Record[5]")
+                .target
+                .is_none()
+        );
+        assert_eq!(
+            image.compressed_sections()[0].payload.offset,
+            offset(fixture::SECOND_PAGE)
+        );
+    }
+}
+
+#[test]
+fn lx_fixup_expansions_require_a_cumulative_decoded_byte_budget() {
+    use super::MAX_FORMAT_READ_BYTES;
+    use fixture::{DATA, HEADER, OBJECTS, PAGES, dword, word};
+
+    let page_size = 4096;
+    let within_budget = MAX_FORMAT_READ_BYTES / page_size;
+    let pages = within_budget + 1;
+    let map = OBJECTS + 24;
+    let fixup_pages = map + pages * 8;
+    let fixup_records = fixup_pages + (pages + 1) * 4;
+    let chain = [7, 8, 0x20, 0, 1, 0x10, 0];
+    let end = fixup_records + pages * chain.len();
+    let mut bytes = fixture::lx_with_packed_chain(true, true);
+    let packed_size = u16_at(&bytes, PAGES + 4, Endian::Little);
+    let packed = bytes[DATA..][..usize::from(packed_size)].to_vec();
+    bytes.resize(end + packed.len(), 0);
+    for (field, value) in [
+        (0x14, pages),
+        (0x30, end - fixup_pages),
+        (0x38, fixup_pages - OBJECTS),
+        (0x44, 1),
+        (0x48, map - HEADER),
+        (0x50, 0),
+        (0x54, 0),
+        (0x58, 0),
+        (0x5c, 0),
+        (0x68, fixup_pages - HEADER),
+        (0x6c, fixup_records - HEADER),
+        (0x70, 0),
+        (0x74, 0),
+        (0x78, 0),
+        (0x80, end),
+        (0x88, 0),
+        (0x8c, 0),
+    ] {
+        dword(&mut bytes, HEADER + field, value as u32);
+    }
+    dword(&mut bytes, OBJECTS, (pages * page_size) as u32);
+    dword(&mut bytes, OBJECTS + 16, pages as u32);
+    for index in 0..pages {
+        let at = map + 8 * index;
+        dword(&mut bytes, at, 0);
+        word(&mut bytes, at + 4, packed_size);
+        word(&mut bytes, at + 6, 5);
+        let relative = index * chain.len();
+        dword(&mut bytes, fixup_pages + index * 4, relative as u32);
+        bytes[fixup_records + relative..][..chain.len()].copy_from_slice(&chain);
+    }
+    dword(
+        &mut bytes,
+        fixup_pages + pages * 4,
+        (pages * chain.len()) as u32,
+    );
+    bytes[end..].copy_from_slice(&packed);
+    let image = inspect_fixture(bytes);
+    assert_eq!(image.format, BinaryFormat::Lx);
+    assert_eq!(image.compressed_sections().len(), pages);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("linear fixup decoded page bytes")),
+        "{:?}",
+        image.notes
+    );
+    assert_eq!(
+        image
+            .records
+            .iter()
+            .filter(|row| row.name.contains(".Link["))
+            .count(),
+        within_budget * 2
+    );
+}
+
+#[test]
 fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
     use super::linear::packed::{exepack2, iterated};
     // One literal, a short copy with one literal, a mid copy, a long copy with
@@ -516,7 +1108,7 @@ fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
         assert!(exepack2(stream, 4096).is_err());
     }
     let stream = [3, 0, 2, 0, 7, 9, 0, 0];
-    assert_eq!(iterated(&stream, 8).unwrap(), [7, 9, 7, 9, 7, 9, 0, 0]);
+    assert_eq!(iterated(&stream, 8, 4).unwrap(), [7, 9, 7, 9, 7, 9, 0, 0]);
     for stream in [
         &[0xff, 0xff, 1, 0, 1][..],
         &[1, 0, 0, 0],
@@ -524,6 +1116,6 @@ fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
         &[0, 0, 1],
         &[1],
     ] {
-        assert!(iterated(stream, 4096).is_err());
+        assert!(iterated(stream, 4096, 2048).is_err());
     }
 }

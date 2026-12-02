@@ -67,6 +67,158 @@ fn signature_and_type_discriminate_nlm_lan_and_dsk() {
 }
 
 #[test]
+fn netware_auxiliary_headers_keep_exact_fields_and_independent_loader_tables() {
+    let first = fixture::AUXILIARY_START;
+    for module_type in 0..=2 {
+        let bytes = fixture::with_auxiliary(module_type);
+        let image = inspect_bytes(bytes.clone()).unwrap().unwrap();
+        let module = image.netware.as_ref().unwrap();
+        assert_eq!(
+            module.product_version,
+            Some(NetWareVersion {
+                major: 12,
+                minor: 34,
+                revision: 56,
+                year: 2026,
+                month: 12,
+                day: 2,
+            })
+        );
+        assert_eq!(module.libraries, ["TESTLIB", "DEMO"]);
+        assert_eq!(
+            image.va_to_file(VirtualAddress::new(4)),
+            Ok(offset(ENTRY + 0x100))
+        );
+        for (name, at, size, detail) in [
+            ("ProductVersion", first, 32, "12.34.56 2026-12-02"),
+            ("Copyright", first + 32, 28, "generated notice"),
+            (
+                "Extended",
+                first + 60,
+                124,
+                "Message and shared-loader metadata",
+            ),
+            (
+                "CustomHeader",
+                first + 184,
+                28,
+                "Vendor data stamp TestMeta",
+            ),
+        ] {
+            let name = format!("NetWare.{name}");
+            let record = image.records.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(record.record, range(at, size));
+            assert_eq!(record.kind, StructureKind::Header);
+            assert_eq!(record.status, StructureStatus::Interpreted);
+            assert_eq!(record.target, None);
+            assert_eq!(record.detail, detail);
+        }
+        for (name, at, value) in [
+            ("Version", 24, 4),
+            ("ProductVersion.Day", first + 28, 2),
+            ("Extended.LanguageId", first + 68, 0x409),
+            ("Extended.ProductId", first + 156, 12345),
+            ("CustomHeader.DataOffset", first + 196, 0x2f5),
+        ] {
+            let name = format!("NetWare.{name}");
+            let field = image
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .unwrap();
+            assert_eq!(field.range, range(at, 4), "{name}");
+            assert_eq!(field.value, value, "{name}");
+            assert_eq!(
+                u64::from(u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())),
+                value,
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn netware_auxiliary_boundaries_preserve_the_fixed_header_and_prior_records() {
+    let first = fixture::AUXILIARY_START;
+    let version = [3, 5, 1, 2025, 5, 23];
+    for field in [42, 70] {
+        let mut bytes = fixture::with_product_version(0, version, false);
+        put32(&mut bytes, field, (first + 16) as u32);
+        if field == 70 {
+            put32(&mut bytes, 74, 1);
+            bytes[first + 16..first + 24].copy_from_slice(b"\x07TESTLIB");
+        }
+        let image = inspect_bytes(bytes).unwrap().unwrap();
+        let module = image.netware.as_ref().unwrap();
+        assert!(module.product_version.is_none());
+        if field == 70 {
+            assert_eq!(module.libraries, ["TESTLIB"]);
+        }
+        let record = image
+            .records
+            .iter()
+            .find(|row| row.name == "NetWare.ProductVersion")
+            .unwrap();
+        assert_eq!(record.record, range(first, 8));
+        assert_eq!(record.status, StructureStatus::Unsupported);
+        assert!(record.detail.contains("crosses its data boundary"));
+    }
+
+    let mut copyright = fixture::with_product_version(0, version, true);
+    copyright[first + 59] = b'!';
+    let mut custom = fixture::with_auxiliary(0);
+    put32(&mut custom, first + 192, u32::MAX);
+    for (bytes, name, stamp_len) in [
+        (copyright, "NetWare.Copyright", 10),
+        (custom, "NetWare.CustomHeader", 8),
+    ] {
+        let image = inspect_bytes(bytes).unwrap().unwrap();
+        assert!(image.netware.as_ref().unwrap().product_version.is_some());
+        assert_eq!(
+            image.netware.as_ref().unwrap().libraries,
+            ["TESTLIB", "DEMO"]
+        );
+        let record = image.records.iter().find(|row| row.name == name).unwrap();
+        assert_eq!(record.status, StructureStatus::Unsupported);
+        assert_eq!(record.record.len, stamp_len);
+    }
+}
+
+#[test]
+fn netware_auxiliary_count_and_unknown_stamps_stop_without_scanning() {
+    let first = fixture::AUXILIARY_START;
+    let mut bytes = netware(0);
+    for field in [46, 54, 66] {
+        put32(&mut bytes, field, 0);
+    }
+    bytes.truncate(first);
+    for _ in 0..33 {
+        bytes.extend_from_slice(b"CuStHeAd\0\0\0\0");
+    }
+    let image = inspect_bytes(bytes).unwrap().unwrap();
+    assert_eq!(
+        image
+            .records
+            .iter()
+            .filter(|row| row.name == "NetWare.CustomHeader")
+            .count(),
+        32
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("count capped at 32"))
+    );
+
+    let mut bytes = fixture::with_product_version(0, [1, 0, 0, 0, 0, 0], false);
+    bytes.copy_within(first..first + 32, first + 16);
+    bytes[first..first + 8].copy_from_slice(b"Unknown!");
+    let image = inspect_bytes(bytes).unwrap().unwrap();
+    assert!(image.netware.unwrap().product_version.is_none());
+}
+
+#[test]
 fn entry_and_near_branch_are_code_relative_but_data_has_only_file_offsets() {
     let mut editor = Editor::new(Document::new(MemorySource::new(netware(1))), false);
     editor.dispatch(Command::GotoEntry).unwrap();

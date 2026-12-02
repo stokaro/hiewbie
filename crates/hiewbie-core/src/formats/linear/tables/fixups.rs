@@ -1,7 +1,7 @@
 //! Read-only relocation records and source locations for LE/LX.
 
 use super::*;
-use crate::formats::MAX_FORMAT_RECORDS;
+use crate::formats::{MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS};
 
 const CHAIN_END: u16 = 0xfff;
 const SOURCE_LIST: u8 = 0x20;
@@ -62,7 +62,7 @@ pub(super) fn inspect(
     let mut context = Context {
         objects,
         entries,
-        chain_steps: 0,
+        budget: ChainBudget::default(),
     };
     for (index, pair) in offsets.windows(2).enumerate() {
         let page = index as u64;
@@ -87,6 +87,23 @@ pub(super) fn inspect(
             table: Table { start, end },
             at: start,
         };
+        let mut source_page = owners[index].map(|object| {
+            let number = index + 1;
+            let packed = image
+                .compressed_sections
+                .binary_search_by_key(&number, |section| section.index)
+                .ok()
+                .map(|index| PackedChainPage {
+                    source: image.compressed_sections[index],
+                    expanded: None,
+                });
+            SourcePage {
+                object,
+                base: (page - object.first_page) * page_size,
+                size: page_size,
+                packed,
+            }
+        });
         for index in 0.. {
             let start = cursor.at;
             if start == end {
@@ -99,11 +116,7 @@ pub(super) fn inspect(
                     image,
                     id,
                     start..cursor.at,
-                    owners[page as usize].map(|object| SourcePage {
-                        object,
-                        base: (page - object.first_page) * page_size,
-                        size: page_size,
-                    }),
+                    source_page.as_mut(),
                     fixup,
                 )?,
                 Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
@@ -140,15 +153,15 @@ pub(super) fn inspect(
     )
 }
 
-#[derive(Clone, Copy)]
 struct SourcePage<'a> {
     object: &'a Object,
     base: u64,
     size: u64,
+    packed: Option<PackedChainPage>,
 }
 
 impl SourcePage<'_> {
-    fn slot_delta(self, offset: i16, width: u64) -> Option<u64> {
+    fn slot_delta(&self, offset: i16, width: u64) -> Option<u64> {
         let relative = i64::from(offset);
         if relative >= self.size as i64 || relative + width as i64 <= 0 {
             return None;
@@ -156,13 +169,102 @@ impl SourcePage<'_> {
         self.base.checked_add_signed(relative)
     }
 
-    fn slot(self, image: &Executable, offset: i16, width: u64) -> Option<FileRange> {
+    fn slot(&self, image: &Executable, offset: i16, width: u64) -> Option<FileRange> {
         checked_target(image, self.object, self.slot_delta(offset, width)?, width)
     }
 
-    fn logical_slot(self, image: &Executable, offset: i16, width: u64) -> Option<LogicalLocation> {
+    fn logical_slot(&self, image: &Executable, offset: i16, width: u64) -> Option<LogicalLocation> {
         logical_target(image, self.object, self.slot_delta(offset, width)?, width)
     }
+
+    fn chain_word(
+        &mut self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        image: &Executable,
+        offset: u16,
+        budget: &mut ChainBudget,
+    ) -> Result<ChainWord, FormatError> {
+        if let Some(packed) = &mut self.packed {
+            return packed.word(reader, offset, budget);
+        }
+        let record = self.slot(image, offset as i16, 4).ok_or_else(|| {
+            let at = self.object.header.offset.get() - reader.slice.offset.get();
+            reader.invalid("linear fixup chain link has no stored source bytes", at)
+        })?;
+        let at = record.offset.get() - reader.slice.offset.get();
+        Ok(ChainWord {
+            record,
+            logical: None,
+            data: u32::from_le_bytes(reader.read::<4>(at)?),
+        })
+    }
+}
+
+struct PackedChainPage {
+    source: CompressedSection,
+    expanded: Option<Result<Vec<u8>, &'static str>>,
+}
+
+impl PackedChainPage {
+    fn word(
+        &mut self,
+        reader: &mut Reader<'_, impl ByteSource>,
+        offset: u16,
+        budget: &mut ChainBudget,
+    ) -> Result<ChainWord, FormatError> {
+        let location = self.source.payload;
+        let expanded = if let Some(ref expanded) = self.expanded {
+            expanded
+        } else {
+            let size = self.source.decoded_alignment as usize;
+            budget.expanded_bytes = budget
+                .expanded_bytes
+                .checked_add(size)
+                .filter(|&total| total <= MAX_FORMAT_READ_BYTES)
+                .ok_or(FormatError::Limit {
+                    resource: "linear fixup decoded page bytes",
+                    limit: MAX_FORMAT_READ_BYTES,
+                })?;
+            let mut input = vec![0; location.len as usize];
+            let mut at = location.offset.get() - reader.slice.offset.get();
+            for chunk in input.chunks_mut(crate::MAX_READ_BYTES) {
+                reader.read_into(at, chunk)?;
+                at += chunk.len() as u64;
+            }
+            self.expanded
+                .insert(super::super::packed::expand(self.source, &input))
+        };
+        let at = location.offset.get() - reader.slice.offset.get();
+        let expanded = expanded
+            .as_ref()
+            .map_err(|message| reader.invalid(message, at))?;
+        let start = usize::from(offset);
+        let bytes: [u8; 4] = expanded
+            .get(start..)
+            .and_then(|bytes| bytes.first_chunk().copied())
+            .ok_or_else(|| reader.invalid("linear fixup chain link exceeds decoded page", at))?;
+        Ok(ChainWord {
+            record: location,
+            logical: Some(LogicalLocation {
+                section: self.source.index,
+                offset: LogicalOffset::new(u64::from(offset)),
+                len: 4,
+            }),
+            data: u32::from_le_bytes(bytes),
+        })
+    }
+}
+
+struct ChainWord {
+    record: FileRange,
+    logical: Option<LogicalLocation>,
+    data: u32,
+}
+
+#[derive(Default)]
+struct ChainBudget {
+    steps: usize,
+    expanded_bytes: usize,
 }
 
 struct Cursor {
@@ -301,7 +403,7 @@ struct Fixup {
 struct Context<'a> {
     objects: &'a [Object],
     entries: &'a BTreeMap<u64, LocalEntry>,
-    chain_steps: usize,
+    budget: ChainBudget,
 }
 
 impl Context<'_> {
@@ -311,7 +413,7 @@ impl Context<'_> {
         image: &mut Executable,
         id: String,
         span: std::ops::Range<u64>,
-        page: Option<SourcePage<'_>>,
+        mut page: Option<&mut SourcePage<'_>>,
         fixup: Fixup,
     ) -> Result<(), FormatError> {
         let (local, description) = match fixup.target {
@@ -363,10 +465,10 @@ impl Context<'_> {
                 reader,
                 image,
                 &id,
-                page,
+                page.as_deref_mut(),
                 source.offset,
                 local,
-                &mut self.chain_steps,
+                &mut self.budget,
             ) {
                 Ok(rows) => links = rows,
                 Err(error @ (FormatError::Document(_) | FormatError::Limit { .. })) => {
@@ -379,7 +481,7 @@ impl Context<'_> {
                 }
             }
         }
-        let logical = (!fixup.chain)
+        let logical = (status == StructureStatus::Interpreted)
             .then_some(local)
             .flatten()
             .and_then(|(object, offset)| logical_target(image, object, offset, 1));
@@ -397,9 +499,13 @@ impl Context<'_> {
             logical,
         )?;
         for (index, source) in fixup.sources.iter().enumerate() {
-            let target = page.and_then(|page| page.slot(image, source.offset, fixup.width));
-            let logical =
-                page.and_then(|page| page.logical_slot(image, source.offset, fixup.width));
+            let target = page
+                .as_ref()
+                .and_then(|page| page.slot(image, source.offset, fixup.width));
+            let logical = page
+                .as_ref()
+                .filter(|_| target.is_none())
+                .and_then(|page| page.logical_slot(image, source.offset, fixup.width));
             record_targeted(
                 reader,
                 image,
@@ -417,23 +523,33 @@ impl Context<'_> {
                 logical,
             )?;
         }
-        for row in links {
-            reader.record(image, row)?;
+        for link in links {
+            let index = image.records.len();
+            record_targeted(reader, image, link.record, link.logical_target)?;
+            if let Some(source) = link.logical_record {
+                image.logical_records.insert(index, source);
+            }
         }
         Ok(())
     }
+}
+
+struct ChainLink {
+    record: StructureRecord,
+    logical_record: Option<LogicalLocation>,
+    logical_target: Option<LogicalLocation>,
 }
 
 fn chain_rows(
     reader: &mut Reader<'_, impl ByteSource>,
     image: &Executable,
     id: &str,
-    page: Option<SourcePage<'_>>,
+    page: Option<&mut SourcePage<'_>>,
     first_offset: i16,
     local: Option<(&Object, u64)>,
-    chain_steps: &mut usize,
-) -> Result<Vec<StructureRecord>, FormatError> {
-    let here = page.map_or(0, |page| {
+    budget: &mut ChainBudget,
+) -> Result<Vec<ChainLink>, FormatError> {
+    let here = page.as_ref().map_or(0, |page| {
         page.object
             .header
             .offset
@@ -448,50 +564,59 @@ fn chain_rows(
     };
     let mut offset = u16::try_from(first_offset)
         .map_err(|_| reader.invalid("negative fixup chain start", here))?;
-    let mut visited = [false; CHAIN_END as usize];
+    // Distinguish the start of a visited link from its three remaining bytes.
+    const LINK_START: u8 = 2;
+    let mut visited = [0; CHAIN_END as usize + 3];
     let mut rows = Vec::new();
     let mut first_low = None;
     loop {
         if offset >= CHAIN_END || u64::from(offset) + 4 > page.size {
             return Err(reader.invalid("linear fixup chain has an out-of-page link", here));
         }
-        if std::mem::replace(&mut visited[usize::from(offset)], true) {
+        let occupied = &mut visited[usize::from(offset)..][..4];
+        if occupied[0] == LINK_START {
             return Err(reader.invalid("cycle in linear fixup chain", here));
         }
-        if *chain_steps == MAX_FORMAT_ENTRIES {
+        if occupied.iter().any(|&byte| byte != 0) {
+            return Err(reader.invalid("overlapping links in linear fixup chain", here));
+        }
+        occupied.fill(1);
+        occupied[0] = LINK_START;
+        if budget.steps == MAX_FORMAT_ENTRIES {
             return Err(FormatError::Limit {
                 resource: "linear fixup chain steps",
                 limit: MAX_FORMAT_ENTRIES,
             });
         }
-        *chain_steps += 1;
+        budget.steps += 1;
         if image.records.len() + rows.len() + 2 >= MAX_FORMAT_RECORDS {
             return Err(FormatError::Limit {
                 resource: "linear fixup chain rows",
                 limit: MAX_FORMAT_RECORDS,
             });
         }
-        let record = page.slot(image, offset as i16, 4).ok_or_else(|| {
-            reader.invalid("linear fixup chain link has no stored source bytes", here)
-        })?;
-        let at = record.offset.get() - reader.slice.offset.get();
-        let data = u32::from_le_bytes(reader.read::<4>(at)?);
-        let low = i64::from(data & 0xfffff);
-        let delta = delta.checked_add_signed(low - *first_low.get_or_insert(low));
-        let target = delta.and_then(|offset| checked_target(image, object, offset, 1));
-        rows.push(StructureRecord {
-            name: format!("{id}.Link[{}]", rows.len()),
-            kind: StructureKind::Relocation,
+        let ChainWord {
             record,
-            target,
-            status: StructureStatus::Interpreted,
-            detail: format!(
-                "page-relative source {offset:03X}; chain target offset {}",
-                delta.map_or_else(
-                    || "outside target object".into(),
-                    |delta| format!("{delta:X}")
-                )
-            ),
+            logical,
+            data,
+        } = page.chain_word(reader, image, offset, budget)?;
+        let low = i64::from(data & 0xfffff);
+        let delta = delta
+            .checked_add_signed(low - *first_low.get_or_insert(low))
+            .filter(|&offset| offset < object.size)
+            .ok_or_else(|| reader.invalid("linear fixup chain target exceeds its object", here))?;
+        let target = checked_target(image, object, delta, 1);
+        rows.push(ChainLink {
+            record: StructureRecord {
+                name: format!("{id}.Link[{}]", rows.len()),
+                kind: StructureKind::Relocation,
+                record,
+                target,
+                status: StructureStatus::Interpreted,
+                detail: format!("page-relative source {offset:03X}; chain target offset {delta:X}"),
+            },
+            logical_record: logical,
+            logical_target: logical_target(image, object, delta, 1),
         });
         offset = (data >> 20) as u16;
         if offset == CHAIN_END {

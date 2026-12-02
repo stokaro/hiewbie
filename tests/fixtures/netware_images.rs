@@ -88,3 +88,44 @@ pub fn with_loader(module_type: u32) -> Vec<u8> {
     bytes[0x1ee..0x1f3].copy_from_slice(b"\x04Quit");
     bytes
 }
+
+#[allow(dead_code)]
+pub const AUXILIARY_START: usize = 0xa6;
+
+#[allow(dead_code)]
+pub fn with_product_version(module_type: u32, version: [u32; 6], notice: bool) -> Vec<u8> {
+    let mut bytes = with_loader(module_type);
+    let at = AUXILIARY_START;
+    bytes[at..at + 8].copy_from_slice(b"VeRsIoN#");
+    for (index, value) in version.into_iter().enumerate() {
+        put32(&mut bytes, at + 8 + index * 4, value);
+    }
+    if notice {
+        bytes[at + 32..at + 60].copy_from_slice(b"CoPyRiGhT=\x10generated notice\0");
+    }
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn with_auxiliary(module_type: u32) -> Vec<u8> {
+    let mut bytes = with_product_version(module_type, [12, 34, 56, 2026, 12, 2], true);
+    bytes.splice(CODE..CODE, [0; 0x100]);
+    for field in [42, 50, 62, 70, 78, 86, 94, 102] {
+        let start = u32::from_le_bytes(bytes[field..field + 4].try_into().unwrap());
+        put32(&mut bytes, field, start + 0x100);
+    }
+    let extended = AUXILIARY_START + 60;
+    bytes[extended..extended + 8].copy_from_slice(b"MeSsAgEs");
+    put32(&mut bytes, extended + 8, 0x409);
+    put32(&mut bytes, extended + 12, 0x2f0);
+    put32(&mut bytes, extended + 16, 5);
+    put32(&mut bytes, extended + 96, 12345);
+
+    let custom = extended + 124;
+    bytes[custom..custom + 8].copy_from_slice(b"CuStHeAd");
+    put32(&mut bytes, custom + 8, 16);
+    put32(&mut bytes, custom + 12, 0x2f5);
+    put32(&mut bytes, custom + 16, 4);
+    bytes[custom + 20..custom + 28].copy_from_slice(b"TestMeta");
+    bytes
+}

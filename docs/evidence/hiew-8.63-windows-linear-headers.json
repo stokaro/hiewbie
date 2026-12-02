@@ -229,5 +229,545 @@
     "panel_glyph_differences": 0,
     "panel_foreground_or_background_differences": 0,
     "scope": "Panel rectangles exclude the underlying file viewport, title, function-key bar, and the cast shadow outside each rectangle. At 80 columns the initial F8 and F6 function bar glyphs agreed. At 100 columns the candidate distributes slots across the width. The candidate displays file offsets in the linked-image title while HIEW displays a linear address at the mapped destination. Hardware fonts and actions outside the recorded sequence were not compared."
+  },
+  "auxiliary_reference": {
+    "reference": "Registered HIEW 8.63, Windows console",
+    "fixture_generators": [
+      "with_tables(false)",
+      "with_tables(true)"
+    ],
+    "input": "Windows console key records",
+    "scope": "Reference-only observation on ordinary generated images with zero module flags and no device descriptor block.",
+    "flags": "F2 opens a gray module flags panel with a blank command bar. Escape restores the linear summary.",
+    "old_header": "F8 from the linear summary replaces it with the original DOS header. The footer offers F8 NewHdr. Escape leaves both headers and returns to the document.",
+    "entddb": "F10 does not change any glyph or color cell on these fixtures. A distinct VxD fixture is required to observe an available device descriptor block.",
+    "samples": [
+      {
+        "format": "LE",
+        "size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          4,
+          72,
+          18
+        ],
+        "flags_frame": [
+          8,
+          5,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          18,
+          5,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LE",
+        "size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          9,
+          72,
+          18
+        ],
+        "flags_frame": [
+          18,
+          10,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          28,
+          10,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LX",
+        "size": [
+          80,
+          25
+        ],
+        "summary_frame": [
+          4,
+          4,
+          72,
+          18
+        ],
+        "flags_frame": [
+          8,
+          5,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          18,
+          5,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      },
+      {
+        "format": "LX",
+        "size": [
+          100,
+          35
+        ],
+        "summary_frame": [
+          14,
+          9,
+          72,
+          18
+        ],
+        "flags_frame": [
+          18,
+          10,
+          64,
+          16
+        ],
+        "old_dos_frame": [
+          28,
+          10,
+          44,
+          16
+        ],
+        "entddb_changed_cells": 0
+      }
+    ]
+  },
+  "auxiliary_comparison": {
+    "commit": "b3c54318fcfcfc0bf79246804fa184ad84b680fa",
+    "candidate": "x86_64-pc-windows-msvc in the same Windows x64 ConPTY harness",
+    "fixtures": {
+      "base": "tests/fixtures/linear_images.rs, with_tables(false) and with_tables(true)",
+      "changes_relative_to_linear_header": {
+        "all_nonzero": "Version at 0x0C = 0x17000329, fixup checksum at 0x34 = 0x1234, loader checksum at 0x3C = 0x4321, per-page checksum offset at 0x7C = 0xC0, nonresident name checksum at 0x90 = 0x2639",
+        "variants": [
+          {
+            "format": "LE",
+            "cpu": 3,
+            "target_os": 2,
+            "module_flags": "4000A33C"
+          },
+          {
+            "format": "LX",
+            "cpu": 1,
+            "target_os": 3,
+            "module_flags": "00028200"
+          },
+          {
+            "format": "LE",
+            "cpu": 2,
+            "target_os": 4,
+            "module_flags": "00020100"
+          },
+          {
+            "format": "LX",
+            "cpu": 2,
+            "target_os": 5,
+            "module_flags": "00030000"
+          }
+        ]
+      }
+    },
+    "comparison": [
+      {
+        "panel": "flags",
+        "frames": 4,
+        "cells": 4096
+      },
+      {
+        "panel": "escape_to_summary",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "old_dos",
+        "frames": 4,
+        "cells": 2816
+      },
+      {
+        "panel": "entddb_noop",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "set_flags",
+        "frames": 4,
+        "cells": 4096
+      },
+      {
+        "panel": "enter_to_summary",
+        "frames": 4,
+        "cells": 5184
+      },
+      {
+        "panel": "new_header",
+        "frames": 2,
+        "cells": 2592
+      }
+    ],
+    "compared_frames": 26,
+    "panel_cells": 29152,
+    "panel_glyph_differences": 0,
+    "panel_color_differences": 0,
+    "baseline_outer_padding_and_shadow_cells": 2208,
+    "baseline_outer_padding_and_shadow_differences": 0,
+    "entddb_whole_screen_changed_cells": [
+      {
+        "fixture": "le-entddb-80x25",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "le-entddb-100x35",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "lx-entddb-80x25",
+        "reference": 0,
+        "candidate": 0
+      },
+      {
+        "fixture": "lx-entddb-100x35",
+        "reference": 0,
+        "candidate": 0
+      }
+    ],
+    "scope": "Both terminal sizes use the baseline fixtures. Nonzero flags use 80 by 25, and NewHdr uses 100 by 35. The panel total includes the double borders. Surrounding padding and shadow cells are counted separately for the eight baseline Flags and OldHdr frames. The document title, native caret shape, and hardware font are outside the comparison. At 80 columns, Flags and OldHdr footer glyphs match, and slot-number colors and the unavailable Edit styling differ. At 100 columns the candidate distributes slots across the width. EntDDB comparisons cover ordinary modules only."
+  },
+  "device_flag_comparison": {
+    "commit": "2f2d8b02deb4a4f4e5f6a690f1c6a6a2ab715bde",
+    "candidate": "x86_64-pc-windows-msvc in the same Windows x64 ConPTY harness",
+    "size": [
+      80,
+      25
+    ],
+    "keys": [
+      "Enter",
+      "F8",
+      "F2",
+      "Esc",
+      "F10"
+    ],
+    "fixture": "Use with_tables(false) for LE and with_tables(true) for LX. Set the module flags, device ID 0x1234, and DDK version 0x030A. Move export ordinal 1 to object-relative offset 0x20, and place a synthetic 64-byte descriptor at file offset 0x1420 with DDK version 0x030A, device ID 0x1234, major version 1, and name TESTDRV. The missing-export fixture has an empty entry table.",
+    "cases": [
+      {
+        "case": "static",
+        "format": "LE",
+        "module_flags": "00028000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "dynamic",
+        "format": "LE",
+        "module_flags": "00038000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "legacy",
+        "format": "LE",
+        "module_flags": "00008020",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "plain",
+        "format": "LE",
+        "module_flags": "00000000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "missing",
+        "format": "LE",
+        "module_flags": "00028000",
+        "has_first_export": false,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      },
+      {
+        "case": "lx-vdd",
+        "format": "LX",
+        "module_flags": "00028000",
+        "has_first_export": true,
+        "panel_cells": 2320,
+        "reference_changed_cells": 0,
+        "candidate_changed_cells": 0
+      }
+    ],
+    "compared_frames": 12,
+    "panel_cells": 13920,
+    "panel_differences": 0,
+    "scope": "The synthetic fixtures establish the Flags labels and the absence of an EntDDB effect for these inputs. Successful descriptor navigation on a linker-produced driver remains unverified."
+  },
+  "linked_device_probe": {
+    "tool": "Open Watcom 2.0 beta Linux x86-64 build dated 2026-11-27",
+    "linker_reference": "https://open-watcom.github.io/open-watcom-1.9/lguide.html#WinVxD__The_Windows_Virtual_Device_Driver_File_Format",
+    "assembly": [
+      ".386p",
+      ".model flat",
+      ".code",
+      "probe_control:",
+      "    ret",
+      ".data",
+      "    db 12 dup (0A5h)",
+      "public probe_ddb",
+      "probe_ddb:",
+      "    dd 0",
+      "    dw 0400h, 1234h",
+      "    db 1, 2",
+      "    dw 0",
+      "    db \"VXDPROBE\"",
+      "    dd 0",
+      "    dd offset probe_control",
+      "    dd 9 dup (0)",
+      "    dd 80",
+      "    dd 3 dup (0)",
+      "end"
+    ],
+    "commands": [
+      "wasm -q -fo=probe.obj probe.asm",
+      "wlink format windows vxd option nodefaultlibs,map=legacy.map export PROBE_DDB.1=probe_ddb resident file probe.obj name legacy.386",
+      "wlink format windows vxd dynamic option nodefaultlibs,map=dynamic.map export PROBE_DDB.1=probe_ddb resident file probe.obj name dynamic.vxd",
+      "wdump -f legacy.386",
+      "wdump -f dynamic.vxd"
+    ],
+    "tool_note": "The linker ignored the RESIDENT export attribute for both outputs. The fixtures were only inspected as data.",
+    "cases": [
+      {
+        "fixture": "legacy.386",
+        "flags": "00008020",
+        "descriptor_ordinal": 1,
+        "descriptor_file_offset": "000011B4"
+      },
+      {
+        "fixture": "dynamic.vxd",
+        "flags": "00038000",
+        "descriptor_ordinal": 1,
+        "descriptor_file_offset": "000011B4"
+      }
+    ],
+    "independent_entry_and_fixup": {
+      "descriptor_bundle": "type 3, object 2, offset 0xC",
+      "descriptor_entry_record": "FO 0x18C, 5 bytes",
+      "control_procedure_fixup_record": "FO 0x19E, 7 bytes",
+      "control_procedure_fixup_source": "FO 0x11CC, 4 bytes, page-relative offset 36",
+      "control_procedure_target": "FO 0x1A8, object 1:0"
+    },
+    "reference": "Registered HIEW 8.63 at 80×25 and 100×35. F10 EntDDB in the F8 summary left all glyph and color cells unchanged for both drivers at both sizes.",
+    "export_reference": "F9 Export on dynamic.vxd showed nonresident ordinal 1, claimed file offset 0x11B4 and name PROBE_DDB. Enter opened Decode at linear address 0x1100C, which maps to the checked file offset.",
+    "candidate": "The native hiewbie CLI exposed the same exported target and distinct control-procedure fixup source and target. The original F9 Export list is recorded for follow-up."
+  },
+  "import_module_comparison": {
+    "commit": "2b42481e8f490270b1a91305a331cb1be03c11d5",
+    "candidate": "Windows x64 MSVC candidate through the same ConPTY harness as registered HIEW 8.63",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "fixtures": "Use with_tables(false) and with_tables(true). For the two-module variants insert the counted name KBD after DOS1, move the import-procedure table offset and fixup-section end forward by four bytes, and set the module count to two. The empty-import case uses the independently linked dynamic VxD.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F7",
+      "Down",
+      "Enter"
+    ],
+    "closed_frame": "Enter restored each implementation’s own summary frame. The empty-import F7 cases did not change either screen.",
+    "compared_frames": 16,
+    "panel_cells": 9984,
+    "panel_glyph_differences": 0,
+    "panel_color_differences": 0,
+    "outer_regions": [
+      [
+        28,
+        2,
+        24,
+        21
+      ],
+      [
+        38,
+        2,
+        24,
+        31
+      ]
+    ],
+    "scope": "The comparison covers panel bounds, border, padding, module names and selection colors. R is a hiewbie shortcut for the checked raw name record. The function-key bar, viewport and hardware font are outside the match count."
+  },
+  "export_reference": {
+    "fixtures": "with_tables(false) and with_tables(true) plus the linked dynamic VxD",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "observations": "F9 opened the cyan export list with sorting and filter labels. LE and LX both listed the resident name Run as ordinal 1, choosing the resident name where ordinal 1 also had a nonresident name. The unnamed forwarder appeared as ordinal 3. Its numeric display is not a checked file offset.",
+    "frames": [
+      [
+        6,
+        3,
+        68,
+        19
+      ],
+      [
+        6,
+        3,
+        88,
+        29
+      ]
+    ],
+    "scope": "Reference-only observation. The candidate must preserve unresolved forwards and exact source records.",
+    "controls_at_80x25": {
+      "keys": [
+        "Enter",
+        "F8",
+        "F9",
+        "F3",
+        "F4",
+        "F2",
+        "F9",
+        "Esc",
+        "Home",
+        "Enter"
+      ],
+      "sort": "Default and F2 sort by ordinal. F3 keeps the local entry first on these fixtures. F4 sorts the unnamed forwarder before Run and keeps the selected Run row highlighted.",
+      "filter": "F9 opens a 44×3 Enter filter frame at column 18, row 11, prefilled with *. Esc restores the list and selection.",
+      "local_entry": "Enter on the local synthetic export showed a fixup preparation alert, both from Hex and when the header was opened from Decode. The linked VxD export reaches Decode directly."
+    }
+  },
+  "export_comparison": {
+    "commit": "4063327837f0cad1292b3d2b2f25c2df42ceb953",
+    "candidate": "Windows x64 MSVC candidate through the same ConPTY harness as registered HIEW 8.63",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "fixtures": "Use with_tables(false) and with_tables(true) plus the independently linked dynamic VxD. To isolate the list membership, clear bit 0 of either the local entry flags or the forwarder flags. A zero entry count at the start of the table exercises an empty list.",
+    "keys": [
+      "Enter",
+      "F8",
+      "F9",
+      "F3",
+      "F4",
+      "F2",
+      "F9",
+      "Esc",
+      "Home"
+    ],
+    "compared_frames": 30,
+    "panel_cells_examined": 42840,
+    "panel_cells_matched": 42830,
+    "intentional_address_glyph_differences": 10,
+    "panel_color_differences": 0,
+    "empty_list": "Both programs kept their summary unchanged after F9 on the two empty table fixtures.",
+    "flags": "In the two isolated flag variants for each format, both programs list the local row only when its export flag is set and show the ordinal forwarder while its low flag bit is set. By-name forwarders retain their full metadata record in hiewbie.",
+    "linked_jump": "On the linked VxD both programs opened Decode at linear address 0x1100C at both sizes. HIEW prints the export name at the Decode position and hiewbie prints the checked linear address.",
+    "scope": "The comparison covers inner panel and filter geometry, contents, and colors. On the reordered LE fixture, HIEW displays the nominal page-1 offset 0x410, while the checked page map identifies 0x1410. Hiewbie displays the latter. The document view, function bar, and font are outside the match count. Enter rejects unresolved forwarders without leaving the list."
+  },
+  "page_kind_and_malformed_replays": {
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "controls": "Use the two Open Watcom outputs described in linked_fixups. Both first page descriptors begin at file offset 174h.",
+    "routes": [
+      [
+        "Enter",
+        "F8",
+        "F5"
+      ],
+      [
+        "Enter",
+        "F8",
+        "F6",
+        "Enter"
+      ]
+    ],
+    "le": {
+      "fixtures": "Replace the first page row's ordinal and kind with (1,0), (0,4), (1,4), (2,4), (1,2), (1,3), and (1,5). Leave the physical slots and fixups intact.",
+      "entry_routes": 7,
+      "object_routes": 4,
+      "result": "Each route reached the same title address 00010000h and displayed B8 00 00 00 00 C3 from 1A8h, including kind 4 with ordinals 0, 1, and 2."
+    },
+    "lx": {
+      "fixtures": "Keep the original first row (offset 0, length 6, kind 0) as a control. For kind 4 set offset 6 and length 4. Set offset and length to zero for kinds 2 and 3. For kinds 1 and 5 append the encoded first page at 1BAh and point the first row to it, keeping the original physical bytes and fixups.",
+      "packed_fixtures": {
+        "iterated": "Append 01 00 06 00 B8 00 00 02 00 C3 FA 0F 01 00 00.",
+        "exepack2": "Append 18 B8 00 00 02 00 C3 00 00."
+      },
+      "entry_routes": 6,
+      "object_routes": 4,
+      "results": [
+        "The ordinary, kind 4 and EXEPACK:2 routes displayed the original bytes B8 00 00 02 00 C3 from 1B0h. The ordinary first row used the linear address 00010000h. The two other first rows showed the physical address 1B0h.",
+        "The iterated routes showed raw offset Ah in the title and the DOS header in the first row.",
+        "The invalid and zero-filled entry routes showed raw offset 0 in the title and the DOS header in the first row."
+      ]
+    },
+    "interpretation": "These outcomes describe original navigation and presentation. IBM LX section 2.5 marks kind 4 unused. Open Watcom names LE kind 4 as a range without defining a supported backing layout here. Hiewbie preserves both descriptors without a file or logical target.",
+    "candidate": {
+      "source_commit": "91cf980192bb2e1ce3ee7905481d8656d809547e",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT",
+      "replays": 6,
+      "results": [
+        "The ordinary LX entry displays the same backed bytes at file offset 1B0h.",
+        "The two malformed first-page descriptors and the unused LX kind retain the structure selection and cursor after Enter. R follows the exact descriptor at 234h (LE and LX) or 174h (unused kind).",
+        "D expands both packed LX fixtures to B8 00 00 02 00 C3 followed by zeros. The logical view shows the distinct packed spans 1BAh+15 and 1BAh+9. Escape restores the complete selected structure view."
+      ]
+    },
+    "native_macos": {
+      "target": "aarch64-apple-darwin terminal PTY at 100 x 35",
+      "replays": 5,
+      "result": "Checked exact recovery for the two malformed page maps and the unused LX kind. Verified decoded bytes and restoration of the selection for both packed LX variants. All five preserved bytes, modification time and terminal state."
+    }
   }
 }

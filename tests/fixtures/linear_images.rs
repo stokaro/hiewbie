@@ -195,6 +195,49 @@ fn fixups(mut bytes: Vec<u8>, backed_page: usize) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code)] // Only tests for damaged page maps need this variant.
+pub fn with_bad_first_page(lx: bool, compact: bool) -> Vec<u8> {
+    let mut bytes = if compact {
+        compact_with_fixups(lx)
+    } else {
+        with_fixups(lx)
+    };
+    if lx {
+        dword(&mut bytes, PAGES, u32::MAX);
+    } else {
+        bytes[PAGES + 2] = 3;
+    }
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn le_iterated(compact: bool) -> Vec<u8> {
+    let mut bytes = if compact {
+        compact_with_fixups(false)
+    } else {
+        with_fixups(false)
+    };
+    let map = bytes.len() as u32;
+    dword(&mut bytes, HEADER + 0x4c, map);
+    bytes[PAGES..PAGES + 4].copy_from_slice(&[0, 0, 3, 1]);
+    // The map displacement is in bytes. Use a nonzero, unaligned displacement
+    // and trailing data that is outside the two-byte stream terminator.
+    bytes.extend_from_slice(b"map\x09\x00\x04\x00\xc3\x90\x90\x90\x00\x00tail");
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn le_iterated_slot(compact: bool) -> Vec<u8> {
+    let (mut bytes, start) = if compact {
+        (compact_with_fixups(false), DATA)
+    } else {
+        (with_fixups(false), SECOND_PAGE)
+    };
+    bytes[PAGES + 3] = 1;
+    bytes[start..start + 8].copy_from_slice(b"\x00\x04\x04\x00\xcc\x90\x90\xc3");
+    bytes
+}
+
 #[allow(dead_code)]
 pub fn lx_packed(exepack2: bool) -> Vec<u8> {
     packed_page(with_fixups(true), SECOND_PAGE, exepack2)
@@ -203,6 +246,78 @@ pub fn lx_packed(exepack2: bool) -> Vec<u8> {
 #[allow(dead_code)]
 pub fn compact_lx_packed(exepack2: bool) -> Vec<u8> {
     packed_page(compact_with_fixups(true), DATA, exepack2)
+}
+
+#[allow(dead_code)]
+pub fn lx_with_packed_chain(exepack2: bool, compact: bool) -> Vec<u8> {
+    let (mut bytes, at) = if compact {
+        (compact_with_fixups(true), DATA)
+    } else {
+        (with_fixups(true), SECOND_PAGE)
+    };
+    // Include both chain words from the ordinary fixture in a single literal.
+    const INITIALIZED: u8 = 0x2c;
+    let (kind, mut packed) = if exepack2 {
+        (5, vec![INITIALIZED << 2])
+    } else {
+        (1, vec![1, 0, INITIALIZED, 0])
+    };
+    packed.extend_from_slice(&bytes[at..at + usize::from(INITIALIZED)]);
+    packed.extend_from_slice(&[0, 0]);
+    word(&mut bytes, PAGES + 4, packed.len() as u16);
+    word(&mut bytes, PAGES + 6, kind);
+    bytes[at..at + packed.len()].copy_from_slice(&packed);
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn cross_page_ranges(lx: bool) -> Vec<u8> {
+    let mut bytes = with_tables(lx);
+    dword(&mut bytes, RESOURCE + 4, 0x100c);
+    dword(&mut bytes, RESOURCE + 10, 0xffc);
+    bytes[DATA..DATA + 8].copy_from_slice(&[0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7]);
+    let records = [7, 0, 0xfe, 0x0f, 1, 0x10, 0, 7, 0, 0xfe, 0xff, 1, 0x10, 0];
+    for (field, value) in [
+        (0x30, 20 + records.len()),
+        (0x6c, FIXUP_RECORDS - HEADER),
+        (0x70, 0),
+        (0x74, 0),
+        (0x78, 0),
+    ] {
+        dword(&mut bytes, HEADER + field, value as u32);
+    }
+    for (index, relative) in [0, 7, 14, 14, 14].into_iter().enumerate() {
+        dword(&mut bytes, FIXUP_PAGES + index * 4, relative);
+    }
+    bytes[FIXUP_RECORDS..FIXUP_RECORDS + records.len()].copy_from_slice(&records);
+    if lx {
+        let packed = [0, 0x10, 1, 0, 0xa1];
+        word(&mut bytes, PAGES + 4, packed.len() as u16);
+        word(&mut bytes, PAGES + 6, 1);
+        bytes[SECOND_PAGE..][..packed.len()].copy_from_slice(&packed);
+        let second_packed = SECOND_PAGE + 0x100;
+        bytes.resize(second_packed + 5, 0);
+        bytes[second_packed..].copy_from_slice(&[0, 4, 0xa2, 0, 0]);
+        dword(&mut bytes, PAGES + 8, ((second_packed - DATA) >> 4) as u32);
+        word(&mut bytes, PAGES + 12, 5);
+        word(&mut bytes, PAGES + 14, 5);
+    }
+    bytes
+}
+
+#[allow(dead_code)]
+pub fn compact_lx_cross_page_ranges() -> Vec<u8> {
+    let mut bytes = cross_page_ranges(true);
+    let second_packed = SECOND_PAGE + 0x100;
+    bytes.copy_within(SECOND_PAGE..SECOND_PAGE + 5, DATA + 0x20);
+    bytes.copy_within(second_packed..second_packed + 5, DATA + 0x30);
+    dword(&mut bytes, PAGES, 2);
+    dword(&mut bytes, PAGES + 8, 3);
+    word(&mut bytes, PAGES + 20, 8);
+    dword(&mut bytes, HEADER + 0x88, 0);
+    dword(&mut bytes, HEADER + 0x8c, 0);
+    bytes.truncate(DATA + 0x35);
+    bytes
 }
 
 fn packed_page(mut bytes: Vec<u8>, at: usize, exepack2: bool) -> Vec<u8> {

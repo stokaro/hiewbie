@@ -1360,26 +1360,48 @@ table above it. Up and Down select an object. **Enter** follows its first
 checked stored page, **R** follows the exact object-table record, and **Esc**
 returns to the summary. Opening the table from a mapped byte selects its
 object. **F4 GoHdr** jumps to the linear header and **F5 Entry** follows a
-checked stored entry. **F7 Import** and **F9 Export** open the matching record
-lists. **H** shows numeric header fields and **T** shows all structure records.
+checked stored entry. **F7 Import** shows the imported module names above
+the summary. Up and Down select a module. Enter or Esc returns to the
+summary, and **R** follows the exact name record in the file. F7 leaves
+the summary unchanged when there are no modules. **F9 Export** opens the
+export list. **F2 byOrd**, **F3 byOffs**, and **F4 byName** reorder the rows
+without changing the selected entry. **F9 Filter** accepts an ASCII
+wildcard mask. Enter opens a checked local target in Decode or opens
+packed bytes read-only. **R** follows the exact entry-table record. An
+unresolved forwarder preserves the cursor and the selected row. **H**
+shows numeric fields and **T** shows all structure records, including
+name aliases, imported procedures, and fixups.
 
-For LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
+For LE and LX, use **F8**, **T**, then **D** on a packed page or a row with a logical
 target. The read-only view opens the row containing the selected decoded
 offset and shows the raw payload separately. **R** follows the exact metadata record from the
-structure list. Use `--lx-page N --section-page P` for CLI output. `N` is the
-one-based LX page number and `P` selects the decoded output page, starting at
-zero. See [LX records and packed pages](format-records.md#linear-executables-le-and-lx).
+structure list. On a packed fixup link, **D** opens the logical target when
+available, **Shift+D** opens the decoded link word, and **R** follows the
+stored packed span. Use `--le-page N` or `--lx-page N` for CLI output.
+`N` is the one-based image page number. Add `--section-page P` to select
+the decoded output page, starting at zero. See
+[LE and LX records](format-records.md#linear-executables-le-and-lx).
 
-For DOS MZ, F8 opens the DOS header. F2 GoOvr follows the first appended byte,
-F4 Image follows the load module, F5 Entry follows the initial CS:IP, and
-F10 GoHdr follows the header. F6 NewExe follows a recognized newer signature
-when the DOS view is active. In Hex, a successful header jump puts the
-destination's aligned row at the top. H opens exact header fields, and T
-opens relocation records. Enter follows a complete two-byte relocation target.
-R follows the four-byte metadata record. These actions leave stored values
-unchanged. In the view, F5 also accepts a hexadecimal segment:offset such as
-`0003:0004`. The segment is relative to the DOS load module. Unbacked
-addresses leave the cursor in place.
+In LE/LX, D on a resource or fixup site can open a checked read-only range
+spanning multiple pages. Its byte offsets are relative to the selected
+range. The view and `--linear-range N --section-page P` show separate
+provenance for stored, packed, and zero-filled portions. The record number
+N comes from `--structures`; the output page P starts at zero.
+`--linear-source-range N` prefers the logical source, as Shift+D does.
+
+For DOS MZ, F8 opens the DOS header covering the current file position.
+F11 Prev and F12 Next browse contiguous overlay headers without moving the
+cursor. On macOS, Ctrl+N also runs Prev in this panel, and the wide function
+bar displays C-n Prev. F2 GoOvr follows the first byte after the selected
+image. F4 Image, F5 Entry, and F10 GoHdr follow that image's load module,
+initial CS:IP, and header. F6 NewExe follows a recognized newer signature
+from the root DOS header. In Hex, a successful jump puts the destination's
+aligned row at the top. H lists exact header fields, and T lists overlay
+headers and the root relocation records. Enter follows a checked header or
+a complete two-byte relocation target. R follows the selected metadata
+record. In the document view, F5 accepts a hexadecimal segment:offset such
+as `0003:0004`, relative to the root DOS load module. An unbacked address
+leaves the cursor in place.
 
 In Decode, a DOS far jump or call gets a JumpTable label when exactly one
 relocation identifies its immediate segment word, the rest of the instruction
@@ -1422,6 +1444,21 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+For an iterated NE segment, Enter in SegTbl opens the packed bytes in Hex.
+F5 Entry from that header can open the corresponding stored position.
+Use D on the segment or a record with a logical target to inspect the
+read-only expanded bytes. Shift+D follows a logical fixup source. The
+expanded view shows the segment descriptor, packed payload, and decoded
+offsets. The CLI equivalent is `--ne-segment N --section-page P`, where
+`N` starts at one and `P` starts at zero.
+
+In an LE or LX header, F2 Flags shows module flags and numeric metadata.
+Enter or Esc returns to the linear header. F8 OldHdr opens a checked DOS
+stub, with the same file-position commands as the NE DOS panel. F8 NewHdr
+returns to LE or LX, and Esc closes the header. The active image retains its
+linear address mappings. In ordinary LE/LX modules, F10 EntDDB leaves the
+header open without moving the editor.
+
 In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
 file-backed procedures, and F7 Librar browses the autoload library names.
 Esc or Enter returns from the library list without moving the editor.
@@ -1433,10 +1470,13 @@ ordinary Goto uses a file offset.
 
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter follows a checked slot. R follows the selected lookup or DLL descriptor.
-Alt+F6 opens the PE resource-string list, with F9 to filter, J to jump to
-UTF-16 value bytes, R to inspect a slot's length word, and Esc to return to the
-PE header. This list uses the resource tree. The file-wide Strings scan has its
-own command and scope.
+Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
+over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
+Help, Page Up clears the field, Page Down recalls an accepted mask, Enter
+applies it, and Esc keeps the previous mask. In the list, J jumps to the
+UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
+PE header. This list uses the resource tree. The file-wide Strings scan has
+its own command and scope.
 N also exposes embedded COFF symbol records. In T, CodeView targets are the in-file debug payloads. The
 external PDB path is shown as metadata.
 

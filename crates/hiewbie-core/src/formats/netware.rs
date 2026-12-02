@@ -1,4 +1,4 @@
-//! NetWare/x86 version 4 fixed header, with code-relative entry mapping.
+//! NetWare/x86 version 4 headers, with code-relative entry mapping.
 
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{ByteSource, FileOffset};
 
+mod auxiliary;
 mod tables;
 
 const SIGNATURE: [u8; 24] = *b"NetWare Loadable Module\x1a";
@@ -26,6 +27,7 @@ pub struct NetWareHeader {
     pub description: String,
     pub screen_name: String,
     pub thread_name: String,
+    pub product_version: Option<NetWareVersion>,
     pub libraries: Vec<String>,
     pub(crate) symbols: Vec<crate::symbols::Symbol>,
     pub code: Option<FileRange>,
@@ -34,6 +36,17 @@ pub struct NetWareHeader {
     pub exit: Option<FileOffset>,
     pub unload: Option<FileOffset>,
     pub bss_size: u32,
+}
+
+/// The six numeric words stored in a NetWare product version record.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NetWareVersion {
+    pub major: u32,
+    pub minor: u32,
+    pub revision: u32,
+    pub year: u32,
+    pub month: u32,
+    pub day: u32,
 }
 
 pub(super) fn has_signature<S: ByteSource>(
@@ -107,6 +120,7 @@ pub(super) fn parse<S: ByteSource>(
         description,
         screen_name,
         thread_name,
+        product_version: None,
         libraries: Vec::new(),
         symbols: Vec::new(),
         code,
@@ -249,16 +263,19 @@ pub(super) fn parse<S: ByteSource>(
         &mut result,
         "Code addresses are relative to the code payload. Data and custom bytes use file offsets.",
     )?;
-    tables::inspect(
-        reader,
-        &mut result,
-        header_end,
-        &ranges,
-        [70, 78, 86, 94, 102].map(|at| (word(at), word(at + 4))),
-    )?;
+    let directories = [70, 78, 86, 94, 102].map(|at| (word(at), word(at + 4)));
+    let auxiliary_end = directories
+        .iter()
+        .filter(|&&(_, count)| count != 0)
+        .map(|&(offset, _)| u64::from(offset))
+        .chain(ranges.iter().map(|range| range.offset.get()))
+        .filter(|&offset| offset >= header_end)
+        .fold(reader.slice.len, u64::min);
+    auxiliary::inspect(reader, &mut result, header_end, auxiliary_end)?;
+    tables::inspect(reader, &mut result, header_end, &ranges, directories)?;
     reader.note(
         &mut result,
-        "Packed NetWare payloads and auxiliary headers are outside the current interpretation.",
+        "Packed NetWare payloads and shared loader data are outside the current interpretation.",
     )?;
     Ok(result)
 }

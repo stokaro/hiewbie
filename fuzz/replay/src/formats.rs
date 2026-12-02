@@ -108,6 +108,38 @@ pub(crate) fn check(data: &[u8]) {
                 }
                 assert!(read.get() <= CAP);
             }
+            for reference in (0..image.records.len())
+                .filter(|&index| {
+                    image
+                        .logical_target(index)
+                        .is_some_and(|target| target.len <= 32 * 1024)
+                })
+                .filter_map(|index| image.linear_range_at_record(index, false))
+                .take(4)
+            {
+                read.set(0);
+                limit.set(256 * 1024);
+                if let Ok(mut job) = formats::DecodeLinearRange::start(&image, reference) {
+                    for _ in 0..64 {
+                        match job.step(&mut document) {
+                            Ok(None) => {}
+                            Ok(Some(view)) => {
+                                assert_eq!(view.len() as u64, view.location().len);
+                                assert!(view.read(view.len(), 1).is_none());
+                                let mut end = 0;
+                                for part in view.parts() {
+                                    assert_eq!(part.offset, end);
+                                    end += part.len;
+                                }
+                                assert_eq!(end, view.len());
+                                break;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+                assert!(read.get() <= 256 * 1024);
+            }
         }
         // Success, unknown magic and parse failure all preserve raw access.
         read.set(0);

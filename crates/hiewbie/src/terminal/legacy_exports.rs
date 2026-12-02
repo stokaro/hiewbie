@@ -1,7 +1,7 @@
-//! The native list of named NE entry points.
+//! The native export list shared by NE, LE, and LX.
 
 use hiewbie_core::FileOffset;
-use hiewbie_core::formats::{Executable, NeExport, StructureRef};
+use hiewbie_core::formats::{Executable, LinearForwarder, StructureRef};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -20,6 +20,45 @@ pub(super) enum Sort {
     Name,
 }
 
+#[derive(Clone, Copy)]
+struct ExportRow<'a> {
+    name: &'a str,
+    ordinal: u16,
+    resident: bool,
+    record_index: usize,
+    forwarder: Option<LinearForwarder>,
+}
+
+fn row(image: &Executable, index: usize) -> Option<ExportRow<'_>> {
+    if image.ne.is_some() {
+        let item = image.ne_exports().get(index)?;
+        Some(ExportRow {
+            name: &item.name,
+            ordinal: item.ordinal,
+            resident: item.resident,
+            record_index: item.record_index,
+            forwarder: None,
+        })
+    } else {
+        let item = image.linear_exports().get(index)?;
+        Some(ExportRow {
+            name: &item.name,
+            ordinal: item.ordinal,
+            resident: item.resident,
+            record_index: item.record_index,
+            forwarder: item.forwarder,
+        })
+    }
+}
+
+fn export_count(image: &Executable) -> usize {
+    if image.ne.is_some() {
+        image.ne_exports().len()
+    } else {
+        image.linear_exports().len()
+    }
+}
+
 pub(super) struct ExportList {
     origin: StructureRef,
     rows: Vec<usize>,
@@ -32,13 +71,14 @@ pub(super) struct ExportList {
 
 impl ExportList {
     pub(super) fn new(image: &Executable, cursor: FileOffset) -> Option<Self> {
-        if image.ne_exports().is_empty() {
+        let count = export_count(image);
+        if count == 0 {
             return None;
         }
         let origin = image.structure_ref(0)?;
         let mut list = Self {
             origin,
-            rows: (0..image.ne_exports().len()).collect(),
+            rows: (0..count).collect(),
             selected: 0,
             sort: Sort::Ordinal,
             mask: "*".to_owned(),
@@ -49,7 +89,9 @@ impl ExportList {
         list.selected = list
             .rows
             .iter()
-            .position(|&index| target(image, &image.ne_exports()[index]) == Some(cursor))
+            .position(|&index| {
+                row(image, index).and_then(|item| target(image, item)) == Some(cursor)
+            })
             .unwrap_or(0);
         Some(list)
     }
@@ -59,8 +101,8 @@ impl ExportList {
     }
 
     pub(super) fn selection(&self, image: &Executable) -> Option<StructureRef> {
-        let row = image.ne_exports().get(*self.rows.get(self.selected)?)?;
-        image.structure_ref(row.record_index)
+        let item = row(image, *self.rows.get(self.selected)?)?;
+        image.structure_ref(item.record_index)
     }
 
     pub(super) fn sort(&mut self, image: &Executable, sort: Sort) {
@@ -70,14 +112,14 @@ impl ExportList {
 
     fn update(&mut self, image: &Executable) {
         let selected = self.rows.get(self.selected).copied();
-        let names = image.ne_exports();
         self.rows.clear();
-        self.rows
-            .extend(names.iter().enumerate().filter_map(|(index, item)| {
-                wildcard_filter::matches(&self.mask, &item.name).then_some(index)
-            }));
+        self.rows.extend((0..export_count(image)).filter(|&index| {
+            row(image, index).is_some_and(|item| wildcard_filter::matches(&self.mask, item.name))
+        }));
         self.rows.sort_by(|&left, &right| {
-            let (left, right) = (&names[left], &names[right]);
+            let (Some(left), Some(right)) = (row(image, left), row(image, right)) else {
+                return std::cmp::Ordering::Equal;
+            };
             let key = match self.sort {
                 Sort::Ordinal => left.ordinal.cmp(&right.ordinal),
                 Sort::Offset => match (target(image, left), target(image, right)) {
@@ -178,8 +220,8 @@ impl ExportList {
         );
         let visible = usize::from(body.height);
         let first = self.selected.saturating_sub(visible.saturating_sub(1));
-        for (row, &index) in self.rows.iter().skip(first).take(visible).enumerate() {
-            let Some(item) = image.ne_exports().get(index) else {
+        for (line, &index) in self.rows.iter().skip(first).take(visible).enumerate() {
+            let Some(item) = row(image, index) else {
                 break;
             };
             let offset = target(image, item).and_then(|offset| {
@@ -189,13 +231,25 @@ impl ExportList {
                     Some(offset.get())
                 }
             });
-            let address =
-                offset.map_or_else(|| " --------".to_owned(), |value| format!(".{value:08X}"));
-            let kind = if item.resident { 'r' } else { 'n' };
-            let name = escaped_text(&item.name);
+            // HIEW shows the first four bytes of the unresolved forward payload
+            // in the address column. Routing still uses only the checked record.
+            let display = item.forwarder.map(|forwarder| {
+                u64::from(u32::from(forwarder.module) | (forwarder.procedure & 0xffff) << 16)
+            });
+            let address = offset
+                .or(display)
+                .map_or_else(|| " --------".to_owned(), |value| format!(".{value:08X}"));
+            let kind = if item.name.is_empty() {
+                ' '
+            } else if item.resident {
+                'r'
+            } else {
+                'n'
+            };
+            let name = escaped_text(item.name);
             let text = format!("{:>5}{kind} {address} {name}", item.ordinal);
-            let y = body.y + row as u16;
-            if first + row == self.selected {
+            let y = body.y + line as u16;
+            if first + line == self.selected {
                 frame.render_widget(
                     Paragraph::new(text).style(FOCUSED_ROW),
                     Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1),
@@ -220,7 +274,7 @@ impl ExportList {
     }
 }
 
-fn target(image: &Executable, item: &NeExport) -> Option<FileOffset> {
+fn target(image: &Executable, item: ExportRow<'_>) -> Option<FileOffset> {
     image
         .records
         .get(item.record_index)?

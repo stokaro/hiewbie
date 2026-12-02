@@ -27,6 +27,501 @@ fn inspect_bytes(bytes: Vec<u8>) -> Executable {
 }
 
 #[test]
+fn linker4_ne_bounds_the_fixed_header_and_keeps_loader_tables() {
+    for table in [0x34, 0x36, 0x40] {
+        for resources in [false, true] {
+            let image = inspect_bytes(fixtures::with_link4(table, resources));
+            let header = image.ne.unwrap();
+            let compact = table < 0x40;
+            assert_eq!(
+                header.header,
+                range(HEADER, if compact { 0x34 } else { 0x40 })
+            );
+            assert_eq!(header.segment_table, Some(range(HEADER + table, 32)));
+            assert_eq!(header.target_os, if compact { None } else { Some(0) });
+            for name in [
+                "NE.TargetOS",
+                "NE.AdditionalFlags",
+                "NE.ResourceCount",
+                "NE.ExpectedVersion",
+            ] {
+                assert_eq!(
+                    image.fields.iter().any(|field| field.name == name),
+                    !compact
+                );
+            }
+            assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+            assert_eq!(image.ne_modules(), ["KERNEL"]);
+            assert!(
+                image
+                    .ne_exports()
+                    .iter()
+                    .any(|export| export.name == "First")
+            );
+            let entry = image
+                .records
+                .iter()
+                .find(|row| row.name == "Entry #1")
+                .unwrap();
+            assert_eq!(entry.target, Some(range(ENTRY, 1)));
+            if resources {
+                assert!(image.records.iter().any(|row| {
+                    row.name == "Resource type #10 / id #3" && row.target == Some(range(0x380, 4))
+                }));
+            }
+        }
+    }
+}
+
+#[test]
+fn linker3_ne_uses_only_recorded_header_fields_to_map_segments() {
+    for (table, header_len) in [(0x30, 0x30), (0x32, 0x30), (0x34, 0x34), (0x40, 0x40)] {
+        let image = inspect_bytes(fixtures::with_link3(table));
+        let header = image.ne.unwrap();
+        assert_eq!(header.header, range(HEADER, header_len));
+        assert_eq!(header.segment_table, Some(range(HEADER + table, 32)));
+        assert_eq!(image.entry, Some(address(1, 4)));
+        assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+        assert_eq!(image.ne_modules(), ["KERNEL"]);
+        assert!(
+            image
+                .ne_exports()
+                .iter()
+                .any(|export| export.name == "Movable")
+        );
+        for name in ["NE.MovableEntryCount", "NE.SectorShift"] {
+            assert_eq!(
+                image.fields.iter().any(|field| field.name == name),
+                header_len >= 0x34
+            );
+        }
+        let (data, fourth) = if header_len == 0x30 {
+            (0x400, 0x600)
+        } else {
+            (DATA, fixtures::ITERATED)
+        };
+        assert_eq!(image.va_to_file(address(2, 2)), Ok(offset(data + 2)));
+        assert_eq!(image.ne_segments[2].stored(), None);
+        assert_eq!(image.ne_segments[3].stored(), Some(range(fourth, 0x10)));
+        assert!(image.records.iter().any(|record| {
+            record.name == "Entry #4" && record.target == Some(range(data + 2, 1))
+        }));
+    }
+}
+
+#[test]
+fn short_ne_header_keeps_dos_fallback_when_segment_storage_is_invalid() {
+    let mut bytes = fixtures::with_link3(0x30);
+    put16(&mut bytes, HEADER + 0x30 + 8, 1);
+    let image = inspect_bytes(bytes);
+    assert_eq!(image.format, BinaryFormat::Mz);
+    assert!(image.ne.is_none());
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("segments overlap"))
+    );
+
+    let mut bytes = fixtures::with_link3(0x32);
+    bytes.truncate(HEADER + 0x32 + 31);
+    assert_eq!(inspect_bytes(bytes).format, BinaryFormat::Mz);
+}
+
+#[test]
+fn malformed_or_unidentified_linker4_ne_keeps_raw_data_and_checked_mappings() {
+    for (major, table) in [(4, 0x32), (5, 0x34)] {
+        let mut bytes = fixtures::with_link4(0x34, false);
+        bytes[HEADER + 2] = major;
+        put16(&mut bytes, HEADER + 0x22, table);
+        let image = inspect_bytes(bytes);
+        assert_eq!(image.format, BinaryFormat::Mz);
+        assert!(image.ne.is_none());
+    }
+    let mut bytes = fixtures::with_link4(0x34, false);
+    bytes.truncate(HEADER + 0x34 + 31);
+    assert_eq!(inspect_bytes(bytes).format, BinaryFormat::Mz);
+
+    let mut bytes = fixtures::with_link4(0x36, true);
+    bytes[0x13a..0x140].copy_from_slice(b"DOSAPP");
+    let image = inspect_bytes(bytes);
+    assert_eq!(image.va_to_file(address(1, 4)), Ok(offset(ENTRY)));
+    assert_eq!(image.ne_modules(), ["DOSAPP"]);
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.kind == StructureKind::ResourceData)
+    );
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("resource layout is undetermined"))
+    );
+}
+
+#[test]
+fn win16_os_fixups_resolve_source_sites_without_file_targets() {
+    let bytes = fixtures::with_os_fixups();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    editor.refresh_analysis();
+    let image = editor.executable().unwrap();
+    for (index, symbols) in [
+        "FIARQQ / FJARQQ",
+        "FISRQQ / FJSRQQ",
+        "FICRQQ / FJCRQQ",
+        "FIERQQ",
+        "FIDRQQ",
+        "FIWRQQ",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let prefix = format!("NE.Fixup[1:{}]", index + 1);
+        let row = image.records.iter().find(|row| row.name == prefix).unwrap();
+        assert_eq!(row.record, range(CODE + 0x22 + index * 8, 8));
+        assert_eq!(row.target, None);
+        assert_eq!(row.status, StructureStatus::Interpreted);
+        assert!(row.detail.contains(symbols), "{}", row.detail);
+        let source = image
+            .records
+            .iter()
+            .find(|row| row.name == format!("{prefix}.Source[1]"))
+            .unwrap();
+        assert_eq!(source.record, range(CODE + index * 2, 2));
+        assert_eq!(source.target, None);
+    }
+    let (index, row) = image
+        .records
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.name == "NE.Fixup[1:1].Source[2]")
+        .unwrap();
+    assert_eq!(row.record, range(CODE + 0x10, 2));
+    let selection = image.structure_ref(index).unwrap();
+    editor
+        .dispatch(Command::GotoStructureRecord(selection))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(CODE + 0x10));
+    assert!(editor.dispatch(Command::GotoStructure(selection)).is_err());
+    assert_eq!(editor.cursor(), offset(CODE + 0x10));
+    assert!(!editor.document().is_dirty());
+
+    for (at, value, reason) in [
+        (
+            CODE + 0x26,
+            7,
+            "unsupported operating-system-specific fixup",
+        ),
+        (
+            CODE + 0x28,
+            1,
+            "unsupported operating-system-specific fixup",
+        ),
+        (CODE + 0x10, 0, "cycle in NE fixup source chain"),
+    ] {
+        let mut malformed = bytes.clone();
+        put16(&mut malformed, at, value);
+        let image = inspect_bytes(malformed);
+        let row = image
+            .records
+            .iter()
+            .find(|row| row.name == "NE.Fixup[1:1]")
+            .unwrap();
+        assert_eq!(row.status, StructureStatus::Unsupported);
+        assert!(row.detail.contains(reason), "{}", row.detail);
+        assert!(
+            image
+                .records
+                .iter()
+                .all(|row| !row.name.starts_with("NE.Fixup[1:1].Source"))
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name == "NE.Fixup[1:2].Source[1]")
+        );
+    }
+    let mut os2 = bytes;
+    os2[HEADER + 0x36] = 1;
+    let image = inspect_bytes(os2);
+    assert!(
+        image
+            .records
+            .iter()
+            .any(|row| row.name == "NE.Fixup[1:1]" && row.status == StructureStatus::Unsupported)
+    );
+}
+
+#[test]
+fn win16_self_loader_pointers_use_checked_local_fixups_and_raw_sources() {
+    let bytes = fixtures::with_self_loader();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    for (name, source, target) in [
+        ("BootApp", 4, Some(0x30)),
+        ("LoadAppSeg", 8, Some(0x34)),
+        ("MyAlloc", 0x10, None),
+        ("EntryAddrProc", 0x14, None),
+        ("ExitProc", 0x18, Some(0x38)),
+        ("SetOwner", 0x24, None),
+    ] {
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let name = format!("NE.SelfLoader.{name}");
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap();
+        let row = &image.records[index];
+        assert_eq!(row.record, range(CODE + source, 4));
+        assert_eq!(row.target, target.map(|at| range(CODE + at, 1)));
+        assert_eq!(row.status, StructureStatus::Interpreted);
+        assert_eq!(
+            row.kind,
+            if target.is_some() {
+                StructureKind::EntryPoint
+            } else {
+                StructureKind::Import
+            }
+        );
+        let field = image
+            .fields
+            .iter()
+            .find(|field| field.name == name)
+            .unwrap();
+        assert_eq!(field.range, row.record);
+        let selection = image.structure_ref(index).unwrap();
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), offset(CODE + source));
+        let jump = editor.dispatch(Command::GotoStructure(selection));
+        if let Some(target) = target {
+            jump.unwrap();
+            assert_eq!(editor.cursor(), offset(CODE + target));
+        } else {
+            assert!(jump.is_err());
+            assert_eq!(editor.cursor(), offset(CODE + source));
+        }
+    }
+    assert!(!editor.document().is_dirty());
+    let mut actual = vec![0; bytes.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, bytes);
+    let loader = editor
+        .executable()
+        .unwrap()
+        .ne
+        .unwrap()
+        .self_loader
+        .unwrap();
+    assert_eq!(loader.words[0], 0x3041);
+    assert_eq!(loader.startup, Some(offset(CODE + 0x30)));
+    assert_eq!(loader.reload, None);
+    assert_eq!(loader.exit, None);
+    let all_chained = inspect_bytes(fixtures::with_chained_self_loader())
+        .ne
+        .unwrap()
+        .self_loader
+        .unwrap();
+    assert_eq!(all_chained.reload, Some(offset(CODE + 0x34)));
+    assert_eq!(all_chained.exit, Some(offset(CODE + 0x38)));
+}
+
+#[test]
+fn win16_self_loader_recognizes_exact_version_and_never_uses_unchecked_pointers() {
+    let original = fixtures::with_self_loader();
+    let table = |image: &Executable| {
+        image
+            .records
+            .iter()
+            .position(|row| row.name == "NE.SelfLoader")
+            .unwrap()
+    };
+    let target = |image: &Executable, name: &str| {
+        image
+            .records
+            .iter()
+            .find(|row| row.name.strip_prefix("NE.SelfLoader.") == Some(name))
+            .and_then(|row| row.target)
+    };
+    let mut unknown = original.clone();
+    put16(&mut unknown, CODE, 0x00a0);
+    let image = inspect_bytes(unknown);
+    assert_eq!(image.records[table(&image)].record, range(CODE, 0x28));
+    assert_eq!(
+        image.records[table(&image)].status,
+        StructureStatus::Unsupported
+    );
+    assert_eq!(target(&image, "BootApp"), None);
+
+    let mut truncated = original.clone();
+    put16(&mut truncated, SEGMENTS + 2, 0x26);
+    let image = inspect_bytes(truncated);
+    let row = &image.records[table(&image)];
+    assert_eq!(row.record, range(CODE, 0x26));
+    assert_eq!(row.status, StructureStatus::Unsupported);
+    assert!(row.detail.contains("Truncated"));
+
+    let mut stored_selector = original.clone();
+    put16(&mut stored_selector, CODE + 8, 0x34);
+    put16(&mut stored_selector, CODE + 10, 1);
+    let image = inspect_bytes(stored_selector);
+    assert_eq!(target(&image, "LoadAppSeg"), None);
+    assert_eq!(target(&image, "BootApp"), Some(range(CODE + 0x30, 1)));
+
+    let mut out_of_segment = original.clone();
+    put16(&mut out_of_segment, CODE + 0x40 + 2 + 4, 2);
+    put16(&mut out_of_segment, CODE + 0x40 + 2 + 6, 0);
+    let image = inspect_bytes(out_of_segment);
+    assert_eq!(target(&image, "BootApp"), None);
+    assert_eq!(target(&image, "ExitProc"), Some(range(CODE + 0x38, 1)));
+
+    let mut duplicate = original.clone();
+    put16(&mut duplicate, CODE + 0x40, 4);
+    duplicate.copy_within(CODE + 0x42..CODE + 0x4a, CODE + 0x5a);
+    let image = inspect_bytes(duplicate);
+    assert_eq!(target(&image, "BootApp"), None);
+    assert_eq!(target(&image, "LoadAppSeg"), Some(range(CODE + 0x34, 1)));
+
+    let mut os2 = original;
+    os2[HEADER + 0x36] = 1;
+    let image = inspect_bytes(os2);
+    assert!(
+        !image
+            .records
+            .iter()
+            .any(|row| row.name.starts_with("NE.SelfLoader"))
+    );
+    assert!(image.records.iter().any(|row| row.name == "NE.Fixup[1:1]"));
+}
+
+#[test]
+fn iterated_segments_keep_real_packed_bounds_and_read_only_logical_bytes() {
+    for os2 in [false, true] {
+        let packed = fixtures::ITERATED;
+        let bytes = fixtures::with_iterated(os2);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.entry, Some(address(4, 6)));
+        assert_eq!(
+            image.file_to_va(offset(packed)),
+            Err(AddressError::Unmapped)
+        );
+        assert_eq!(image.va_to_file(address(4, 6)), Err(AddressError::Unmapped));
+        assert_eq!(image.records[3].target, Some(range(packed, 11)));
+        let source = image.compressed_sections()[0];
+        assert_eq!(source.section_header, range(SEGMENTS + 3 * 8, 8));
+        assert_eq!(source.payload, range(packed, 11));
+        assert_eq!(source.decoded_len, 10);
+        let mut job = editor
+            .start_compressed_section(image.compressed_section_ref(4).unwrap())
+            .unwrap();
+        let decoded = loop {
+            if let Some(decoded) = editor.step_compressed_section(&mut job).unwrap() {
+                break decoded;
+            }
+        };
+        assert_eq!(
+            decoded.read(compressed::LogicalOffset::new(0), 10),
+            Some(&[0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0xf4, 0xf4][..])
+        );
+        assert!(
+            decoded
+                .read(compressed::LogicalOffset::new(10), 1)
+                .is_none()
+        );
+        assert!(!editor.document().is_dirty());
+        editor
+            .document_mut()
+            .overwrite(offset(packed + 4), &[0xc3])
+            .unwrap();
+        assert!(editor.step_compressed_section(&mut job).is_err());
+    }
+}
+
+#[test]
+fn malformed_iteration_leaves_other_segments_and_raw_access_intact() {
+    for (field, value) in [(0, 0), (0, u16::MAX), (2, 0), (2, 12)] {
+        let packed = fixtures::ITERATED;
+        let mut bytes = fixtures::with_iterated(false);
+        put16(&mut bytes, packed + field, value);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        assert_eq!(image.format, BinaryFormat::Ne);
+        assert_eq!(image.records[0].target, Some(range(CODE, 0x20)));
+        assert_eq!(image.records[3].status, StructureStatus::Unsupported);
+        assert!(image.compressed_sections().is_empty());
+        editor.dispatch(Command::Goto(offset(packed))).unwrap();
+        assert_eq!(editor.cursor(), offset(packed));
+    }
+}
+
+#[test]
+fn iterated_fixups_read_links_from_the_decoded_domain() {
+    use compressed::{LogicalLocation, LogicalOffset};
+
+    let image = inspect_bytes(fixtures::with_iterated_fixups());
+    let logical = |offset, len| {
+        Some(LogicalLocation {
+            section: 4,
+            offset: LogicalOffset::new(offset),
+            len,
+        })
+    };
+    let index = |name| {
+        image
+            .records
+            .iter()
+            .position(|row| row.name == name)
+            .unwrap()
+    };
+    let first = index("NE.Fixup[4:1]");
+    let second = index("NE.Fixup[4:2]");
+    assert_eq!(
+        image.records[first].record,
+        range(fixtures::ITERATED + 16, 8)
+    );
+    assert_eq!(
+        image.records[second].record,
+        range(fixtures::ITERATED + 24, 8)
+    );
+    for row in [
+        first,
+        second,
+        index("Entry #1"),
+        index("ResidentName First"),
+    ] {
+        assert_eq!(image.records[row].target, None);
+        assert_eq!(image.logical_target(row), logical(6, 1));
+    }
+    let source_sites: Vec<_> = image
+        .records
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.name.starts_with("NE.Fixup[4:") && row.name.contains(".Source"))
+        .map(|(index, row)| (row.record, image.logical_record(index)))
+        .collect();
+    let packed = range(fixtures::ITERATED, 14);
+    assert_eq!(
+        source_sites,
+        [
+            (packed, logical(0, 2)),
+            (packed, logical(4, 2)),
+            (packed, logical(6, 2))
+        ]
+    );
+}
+
+#[test]
 fn header_and_segment_records_link_exact_backing_bytes() {
     let bytes = ne();
     let image = inspect_bytes(bytes.clone());

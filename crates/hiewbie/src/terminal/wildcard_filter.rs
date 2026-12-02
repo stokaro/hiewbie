@@ -133,27 +133,170 @@ fn mask_character(character: char) -> bool {
 
 pub(super) fn matches(pattern: &str, name: &str) -> bool {
     let pattern = pattern.as_bytes();
-    let mut index = 0;
-    let mut star = None;
-    let mut remaining = name.chars();
-    while let Some(character) = remaining.next() {
-        while pattern.get(index) == Some(&b'*') {
-            index += 1;
-            // Retry this character from immediately after the last star if needed.
-            star = Some((index, remaining.clone()));
-        }
-        match pattern.get(index) {
-            Some(b'?') => index += 1,
-            Some(byte) if char::from(*byte).eq_ignore_ascii_case(&character) => index += 1,
-            _ => match &mut star {
-                Some((retry_index, retry)) => {
-                    index = *retry_index;
-                    remaining = retry.clone();
-                    retry.next();
-                }
-                None => return false,
-            },
+    match_whole(
+        name.chars(),
+        pattern.len(),
+        |index| pattern.get(index) == Some(&b'*'),
+        |index, character| match pattern.get(index) {
+            Some(b'?') => true,
+            Some(byte) => char::from(*byte).eq_ignore_ascii_case(&character),
+            None => false,
+        },
+    )
+}
+
+/// The PE resource list matches UTF-16 code units and accepts the legacy
+/// character-set syntax as well as ordinary wildcards.
+#[derive(Default)]
+pub(super) struct ResourceMask {
+    source: String,
+    pattern: Option<Vec<ResourceAtom>>,
+    negate: bool,
+}
+
+enum ResourceAtom {
+    AnySequence,
+    AnyUnit,
+    Literal(u16),
+    Set {
+        ranges: Vec<(u16, u16)>,
+        negate: bool,
+    },
+}
+
+const STAR: u16 = b'*' as u16;
+const QUESTION: u16 = b'?' as u16;
+const OPEN_SET: u16 = b'{' as u16;
+const CLOSE_SET: u16 = b'}' as u16;
+const NEGATE: u16 = b'!' as u16;
+const DASH: u16 = b'-' as u16;
+
+impl ResourceMask {
+    pub(super) fn new(source: String) -> Self {
+        let (mask, negate) = source
+            .strip_prefix('!')
+            .map_or((source.as_str(), false), |mask| (mask, true));
+        let pattern = Self::parse(&mask.encode_utf16().collect::<Vec<_>>());
+        Self {
+            source,
+            pattern,
+            negate,
         }
     }
-    pattern[index..].iter().all(|&byte| byte == b'*')
+
+    pub(super) fn source(&self) -> &str {
+        &self.source
+    }
+
+    pub(super) fn matches(&self, value: &str) -> bool {
+        if self.source.is_empty() {
+            return true;
+        }
+        let Some(pattern) = &self.pattern else {
+            return false;
+        };
+        let matched = match_whole(
+            value.encode_utf16().map(fold_unit),
+            pattern.len(),
+            |index| matches!(pattern.get(index), Some(ResourceAtom::AnySequence)),
+            |index, unit| match pattern.get(index) {
+                Some(ResourceAtom::AnyUnit) => true,
+                Some(ResourceAtom::Literal(expected)) => unit == *expected,
+                Some(ResourceAtom::Set { ranges, negate }) => {
+                    ranges
+                        .iter()
+                        .any(|&(first, last)| (first..=last).contains(&unit))
+                        ^ negate
+                }
+                _ => false,
+            },
+        );
+        matched ^ self.negate
+    }
+
+    fn parse(mut units: &[u16]) -> Option<Vec<ResourceAtom>> {
+        let mut pattern = Vec::new();
+        while let Some((&unit, rest)) = units.split_first() {
+            units = rest;
+            let atom = match unit {
+                STAR => ResourceAtom::AnySequence,
+                QUESTION => ResourceAtom::AnyUnit,
+                OPEN_SET => {
+                    let close = units.iter().position(|&unit| unit == CLOSE_SET)?;
+                    let (set, remaining) = units.split_at(close);
+                    units = &remaining[1..];
+                    parse_set(set)?
+                }
+                _ => ResourceAtom::Literal(fold_unit(unit)),
+            };
+            pattern.push(atom);
+        }
+        Some(pattern)
+    }
+}
+
+fn parse_set(mut units: &[u16]) -> Option<ResourceAtom> {
+    let negate = units.first() == Some(&NEGATE);
+    if negate {
+        units = &units[1..];
+    }
+    if units.is_empty() {
+        return None;
+    }
+    let mut ranges = Vec::new();
+    while let Some((&first, remaining)) = units.split_first() {
+        let first = fold_unit(first);
+        if let [DASH, last, rest @ ..] = remaining {
+            let last = fold_unit(*last);
+            if first > last {
+                return None;
+            }
+            ranges.push((first, last));
+            units = rest;
+        } else {
+            ranges.push((first, first));
+            units = remaining;
+        }
+    }
+    Some(ResourceAtom::Set { ranges, negate })
+}
+
+fn fold_unit(unit: u16) -> u16 {
+    // A one-unit fold preserves wildcard widths and leaves surrogate pairs
+    // and expanding uppercase mappings intact.
+    let Some(character) = char::from_u32(u32::from(unit)) else {
+        return unit;
+    };
+    let mut upper = character.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(c), None) => u16::try_from(u32::from(c)).unwrap_or(unit),
+        _ => unit,
+    }
+}
+
+fn match_whole<I: Iterator + Clone>(
+    mut text: I,
+    pattern_len: usize,
+    is_star: impl Fn(usize) -> bool,
+    accepts: impl Fn(usize, I::Item) -> bool,
+) -> bool {
+    let mut index = 0;
+    let mut star = None;
+    while let Some(unit) = text.next() {
+        while is_star(index) {
+            index += 1;
+            // Retry this unit from immediately after the last star if needed.
+            star = Some((index, text.clone()));
+        }
+        if accepts(index, unit) {
+            index += 1;
+        } else if let Some((retry_index, retry)) = &mut star {
+            index = *retry_index;
+            text = retry.clone();
+            retry.next();
+        } else {
+            return false;
+        }
+    }
+    (index..pattern_len).all(is_star)
 }
