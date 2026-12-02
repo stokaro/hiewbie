@@ -95,6 +95,57 @@ pub fn check_hiew_predicate_boundaries() -> usize {
     count + 2
 }
 
+pub fn check_hiew_fma3_boundaries() -> usize {
+    let corpus = include_str!("x86-fma3-hiew-8.63.tsv");
+    let mut cases = check_hiew_boundaries(&[corpus]);
+    for record in corpus.lines().filter(|row| !row.starts_with('#')) {
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, family, _, source, input, ..] = fields.as_slice() else {
+            panic!("malformed FMA3 fixture row: {record}");
+        };
+        if !matches!(
+            (*bits, *family),
+            ("32" | "64", "register" | "memory" | "scalar-lig") | ("64", "x64")
+        ) {
+            continue;
+        }
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let bytes: Vec<_> = (0..input.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&input[index..index + 2], 16).unwrap())
+            .collect();
+        let address = 0x1000;
+        let decoded = decode(&bytes, mode, address);
+        assert_eq!(decoded.status, DecodeStatus::Decoded, "{record}");
+        assert_eq!(decoded.bytes(), bytes, "{record}");
+        assert_eq!(
+            decoded.text.split_whitespace().next(),
+            source.split_whitespace().next(),
+            "{record}"
+        );
+        assert_eq!(decoded.direct_branch, None, "{record}");
+        if source.contains("[rip") {
+            let displacement = i32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
+            let target = (address + bytes.len() as u64)
+                .checked_add_signed(i64::from(displacement))
+                .unwrap();
+            assert_eq!(
+                decoded.address_operand,
+                Some(hiewbie_core::instructions::AddressOperand::Memory(
+                    VirtualAddress::new(target)
+                )),
+                "{record}"
+            );
+        }
+        let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
+        assert_eq!(truncated.status, DecodeStatus::Truncated, "{record}");
+        assert_eq!(truncated.bytes(), &bytes[..1], "{record}");
+        assert_eq!(truncated.address_operand, None, "{record}");
+        cases += 2;
+    }
+    cases
+}
+
 fn check_hiew_boundaries(corpora: &[&str]) -> usize {
     let rows = corpora
         .iter()

@@ -326,6 +326,30 @@ fn hiew_wide_aligned_scan_finds_the_branch_after_invalid_vex_l() {
 }
 
 #[test]
+fn hiew_fma3_prefix_rejection_leaves_modrm_available_to_aligned_reference_scan() {
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let rejected = [0xc4, 0xe2, 0x68, 0x98];
+        let data = [rejected.as_slice(), &[0xeb, 2, 0x90, 0x90, 0xc3]].concat();
+        let mut hiew = raw(data, mode).with_hiew_x86_decode();
+        hiew.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let rows = hiew.code_viewport(FileOffset::new(0), 2).unwrap();
+        assert_eq!(rows[0].instruction.bytes(), rejected);
+        assert_eq!(rows[0].instruction.text, "#UD");
+        assert!(rows[0].branch_target().is_none());
+        assert_eq!(rows[1].offset, FileOffset::new(4));
+        assert_eq!(rows[1].branch_number, Some(1));
+
+        hiew.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+        hiew.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut hiew, 1),
+            SearchProgress::Found(FileOffset::new(4))
+        );
+        assert!(!hiew.document().is_dirty());
+    }
+}
+
+#[test]
 fn mapped_reference_search_matches_virtual_operands_and_rejects_stale_continuation() {
     let mut bytes = pe32();
     let optional = 0x98;

@@ -5985,6 +5985,13 @@ fn decode_vector_predicates_match_observed_instruction_cells() {
 }
 
 #[test]
+fn decode_fma3_rows_match_observed_instruction_cells() {
+    assert_observed_instruction_cells(include_str!(
+        "../../../../tests/fixtures/x86-fma3-hiew-8.63.tsv"
+    ));
+}
+
+#[test]
 fn decode_system_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-system-hiew-8.63.tsv"
@@ -6037,11 +6044,12 @@ fn assert_observed_instruction_cells(corpus: &str) {
             continue;
         }
         let fields: Vec<_> = record.split('\t').collect();
-        let [bits, _, _, _, input, shown, expected] = fields.as_slice() else {
+        let [bits, _, offset, _, input, shown, expected] = fields.as_slice() else {
             panic!("malformed fixture row: {record}");
         };
-        let mut bytes = [0x90; 16];
-        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+        let offset = usize::from_str_radix(offset, 16).unwrap();
+        let mut bytes = vec![0x90; offset + 16];
+        for (index, value) in bytes[offset..].iter_mut().take(input.len() / 2).enumerate() {
             *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
         }
         let mut ui = ui(&bytes);
@@ -6052,6 +6060,10 @@ fn assert_observed_instruction_cells(corpus: &str) {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset as u64)))
+            .unwrap();
+        ui.top = offset as u64;
         let output = screen(&mut ui, 100, 25);
         let row: Vec<_> = output.lines().nth(1).unwrap().chars().collect();
         let opcodes = row[12..42].iter().collect::<String>();

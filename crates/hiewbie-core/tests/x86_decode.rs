@@ -12,6 +12,11 @@ fn hiew_fp_comparisons_and_clmul_preserve_predicate_bytes() {
 }
 
 #[test]
+fn hiew_fma3_rows_preserve_observed_boundaries_and_portable_shapes() {
+    assert_eq!(conformance::check_hiew_fma3_boundaries(), 1974);
+}
+
+#[test]
 fn hiew_system_rows_preserve_observed_boundaries_and_diagnostics() {
     assert_eq!(conformance::check_hiew_system_boundaries(), 673);
 }

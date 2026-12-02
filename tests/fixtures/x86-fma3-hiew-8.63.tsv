@@ -1,0 +1,1077 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells.
+# Bitness, family, offset, assembly or explicit encoding, input, visible bytes, instruction cells.
+# LLVM MC 23.1.6 .code32/.code64. Each file has at most eight sequences in 16-byte NOP-padded slots.
+16	register	0000	vfmadd132ps xmm1, xmm2, xmm3	C4E26998CB	C4	#UD(mod)
+32	register	0000	vfmadd132ps xmm1, xmm2, xmm3	C4E26998CB	C4E26998CB	vfmadd132ps  xmm1,xmm2,xmm3
+64	register	0000	vfmadd132ps xmm1, xmm2, xmm3	C4E26998CB	C4E26998CB	vfmadd132ps  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249986CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249986CB3E0	C4E249986CB3E0	vfmadd132ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249986CB3E0	C4E249986CB3E0	vfmadd132ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd132ps ymm4, ymm5, ymm6	C4E25598E6	C4	#UD(mod)
+32	register	0020	vfmadd132ps ymm4, ymm5, ymm6	C4E25598E6	C4E25598E6	vfmadd132ps  ymm4,ymm5,ymm6
+64	register	0020	vfmadd132ps ymm4, ymm5, ymm6	C4E25598E6	C4E25598E6	vfmadd132ps  ymm4,ymm5,ymm6
+16	memory	0030	vfmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26598547D7F	C4	#UD(mod)
+32	memory	0030	vfmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26598547D7F	C4E26598547D7F	vfmadd132ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26598547D7F	C4E26598547D7F	vfmadd132ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmadd132pd xmm1, xmm2, xmm3	C4E2E998CB	C4	#UD(mod)
+32	register	0040	vfmadd132pd xmm1, xmm2, xmm3	C4E2E998CB	C4E2E998CB	vfmadd132pd  xmm1,xmm2,xmm3
+64	register	0040	vfmadd132pd xmm1, xmm2, xmm3	C4E2E998CB	C4E2E998CB	vfmadd132pd  xmm1,xmm2,xmm3
+16	memory	0050	vfmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9986CB3E0	C4	#UD(mod)
+32	memory	0050	vfmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9986CB3E0	C4E2C9986CB3E0	vfmadd132pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9986CB3E0	C4E2C9986CB3E0	vfmadd132pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmadd132pd ymm4, ymm5, ymm6	C4E2D598E6	C4	#UD(mod)
+32	register	0060	vfmadd132pd ymm4, ymm5, ymm6	C4E2D598E6	C4E2D598E6	vfmadd132pd  ymm4,ymm5,ymm6
+64	register	0060	vfmadd132pd ymm4, ymm5, ymm6	C4E2D598E6	C4E2D598E6	vfmadd132pd  ymm4,ymm5,ymm6
+16	memory	0070	vfmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E598547D7F	C4	#UD(mod)
+32	memory	0070	vfmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E598547D7F	C4E2E598547D7F	vfmadd132pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E598547D7F	C4E2E598547D7F	vfmadd132pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmadd132ss xmm1, xmm2, xmm3	C4E26999CB	C4	#UD(mod)
+32	register	0000	vfmadd132ss xmm1, xmm2, xmm3	C4E26999CB	C4E26999CB	vfmadd132ss  xmm1,xmm2,xmm3
+64	register	0000	vfmadd132ss xmm1, xmm2, xmm3	C4E26999CB	C4E26999CB	vfmadd132ss  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249996CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249996CB3E0	C4E249996CB3E0	vfmadd132ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249996CB3E0	C4E249996CB3E0	vfmadd132ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd132sd xmm1, xmm2, xmm3	C4E2E999CB	C4	#UD(mod)
+32	register	0020	vfmadd132sd xmm1, xmm2, xmm3	C4E2E999CB	C4E2E999CB	vfmadd132sd  xmm1,xmm2,xmm3
+64	register	0020	vfmadd132sd xmm1, xmm2, xmm3	C4E2E999CB	C4E2E999CB	vfmadd132sd  xmm1,xmm2,xmm3
+16	memory	0030	vfmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9996CB3E0	C4	#UD(mod)
+32	memory	0030	vfmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9996CB3E0	C4E2C9996CB3E0	vfmadd132sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9996CB3E0	C4E2C9996CB3E0	vfmadd132sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfmsub132ps xmm1, xmm2, xmm3	C4E2699ACB	C4	#UD(mod)
+32	register	0040	vfmsub132ps xmm1, xmm2, xmm3	C4E2699ACB	C4E2699ACB	vfmsub132ps  xmm1,xmm2,xmm3
+64	register	0040	vfmsub132ps xmm1, xmm2, xmm3	C4E2699ACB	C4E2699ACB	vfmsub132ps  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499A6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499A6CB3E0	C4E2499A6CB3E0	vfmsub132ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499A6CB3E0	C4E2499A6CB3E0	vfmsub132ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub132ps ymm4, ymm5, ymm6	C4E2559AE6	C4	#UD(mod)
+32	register	0060	vfmsub132ps ymm4, ymm5, ymm6	C4E2559AE6	C4E2559AE6	vfmsub132ps  ymm4,ymm5,ymm6
+64	register	0060	vfmsub132ps ymm4, ymm5, ymm6	C4E2559AE6	C4E2559AE6	vfmsub132ps  ymm4,ymm5,ymm6
+16	memory	0070	vfmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659A547D7F	C4	#UD(mod)
+32	memory	0070	vfmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659A547D7F	C4E2659A547D7F	vfmsub132ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659A547D7F	C4E2659A547D7F	vfmsub132ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsub132pd xmm1, xmm2, xmm3	C4E2E99ACB	C4	#UD(mod)
+32	register	0000	vfmsub132pd xmm1, xmm2, xmm3	C4E2E99ACB	C4E2E99ACB	vfmsub132pd  xmm1,xmm2,xmm3
+64	register	0000	vfmsub132pd xmm1, xmm2, xmm3	C4E2E99ACB	C4E2E99ACB	vfmsub132pd  xmm1,xmm2,xmm3
+16	memory	0010	vfmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99A6CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99A6CB3E0	C4E2C99A6CB3E0	vfmsub132pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99A6CB3E0	C4E2C99A6CB3E0	vfmsub132pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsub132pd ymm4, ymm5, ymm6	C4E2D59AE6	C4	#UD(mod)
+32	register	0020	vfmsub132pd ymm4, ymm5, ymm6	C4E2D59AE6	C4E2D59AE6	vfmsub132pd  ymm4,ymm5,ymm6
+64	register	0020	vfmsub132pd ymm4, ymm5, ymm6	C4E2D59AE6	C4E2D59AE6	vfmsub132pd  ymm4,ymm5,ymm6
+16	memory	0030	vfmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59A547D7F	C4	#UD(mod)
+32	memory	0030	vfmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59A547D7F	C4E2E59A547D7F	vfmsub132pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59A547D7F	C4E2E59A547D7F	vfmsub132pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsub132ss xmm1, xmm2, xmm3	C4E2699BCB	C4	#UD(mod)
+32	register	0040	vfmsub132ss xmm1, xmm2, xmm3	C4E2699BCB	C4E2699BCB	vfmsub132ss  xmm1,xmm2,xmm3
+64	register	0040	vfmsub132ss xmm1, xmm2, xmm3	C4E2699BCB	C4E2699BCB	vfmsub132ss  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499B6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499B6CB3E0	C4E2499B6CB3E0	vfmsub132ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499B6CB3E0	C4E2499B6CB3E0	vfmsub132ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub132sd xmm1, xmm2, xmm3	C4E2E99BCB	C4	#UD(mod)
+32	register	0060	vfmsub132sd xmm1, xmm2, xmm3	C4E2E99BCB	C4E2E99BCB	vfmsub132sd  xmm1,xmm2,xmm3
+64	register	0060	vfmsub132sd xmm1, xmm2, xmm3	C4E2E99BCB	C4E2E99BCB	vfmsub132sd  xmm1,xmm2,xmm3
+16	memory	0070	vfmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99B6CB3E0	C4	#UD(mod)
+32	memory	0070	vfmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99B6CB3E0	C4E2C99B6CB3E0	vfmsub132sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99B6CB3E0	C4E2C99B6CB3E0	vfmsub132sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfnmadd132ps xmm1, xmm2, xmm3	C4E2699CCB	C4	#UD(mod)
+32	register	0000	vfnmadd132ps xmm1, xmm2, xmm3	C4E2699CCB	C4E2699CCB	vfnmadd132ps xmm1,xmm2,xmm3
+64	register	0000	vfnmadd132ps xmm1, xmm2, xmm3	C4E2699CCB	C4E2699CCB	vfnmadd132ps xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499C6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499C6CB3E0	C4E2499C6CB3E0	vfnmadd132ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499C6CB3E0	C4E2499C6CB3E0	vfnmadd132ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd132ps ymm4, ymm5, ymm6	C4E2559CE6	C4	#UD(mod)
+32	register	0020	vfnmadd132ps ymm4, ymm5, ymm6	C4E2559CE6	C4E2559CE6	vfnmadd132ps ymm4,ymm5,ymm6
+64	register	0020	vfnmadd132ps ymm4, ymm5, ymm6	C4E2559CE6	C4E2559CE6	vfnmadd132ps ymm4,ymm5,ymm6
+16	memory	0030	vfnmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659C547D7F	C4	#UD(mod)
+32	memory	0030	vfnmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659C547D7F	C4E2659C547D7F	vfnmadd132ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659C547D7F	C4E2659C547D7F	vfnmadd132ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmadd132pd xmm1, xmm2, xmm3	C4E2E99CCB	C4	#UD(mod)
+32	register	0040	vfnmadd132pd xmm1, xmm2, xmm3	C4E2E99CCB	C4E2E99CCB	vfnmadd132pd xmm1,xmm2,xmm3
+64	register	0040	vfnmadd132pd xmm1, xmm2, xmm3	C4E2E99CCB	C4E2E99CCB	vfnmadd132pd xmm1,xmm2,xmm3
+16	memory	0050	vfnmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99C6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99C6CB3E0	C4E2C99C6CB3E0	vfnmadd132pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99C6CB3E0	C4E2C99C6CB3E0	vfnmadd132pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmadd132pd ymm4, ymm5, ymm6	C4E2D59CE6	C4	#UD(mod)
+32	register	0060	vfnmadd132pd ymm4, ymm5, ymm6	C4E2D59CE6	C4E2D59CE6	vfnmadd132pd ymm4,ymm5,ymm6
+64	register	0060	vfnmadd132pd ymm4, ymm5, ymm6	C4E2D59CE6	C4E2D59CE6	vfnmadd132pd ymm4,ymm5,ymm6
+16	memory	0070	vfnmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59C547D7F	C4	#UD(mod)
+32	memory	0070	vfnmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59C547D7F	C4E2E59C547D7F	vfnmadd132pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59C547D7F	C4E2E59C547D7F	vfnmadd132pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmadd132ss xmm1, xmm2, xmm3	C4E2699DCB	C4	#UD(mod)
+32	register	0000	vfnmadd132ss xmm1, xmm2, xmm3	C4E2699DCB	C4E2699DCB	vfnmadd132ss xmm1,xmm2,xmm3
+64	register	0000	vfnmadd132ss xmm1, xmm2, xmm3	C4E2699DCB	C4E2699DCB	vfnmadd132ss xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499D6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499D6CB3E0	C4E2499D6CB3E0	vfnmadd132ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499D6CB3E0	C4E2499D6CB3E0	vfnmadd132ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd132sd xmm1, xmm2, xmm3	C4E2E99DCB	C4	#UD(mod)
+32	register	0020	vfnmadd132sd xmm1, xmm2, xmm3	C4E2E99DCB	C4E2E99DCB	vfnmadd132sd xmm1,xmm2,xmm3
+64	register	0020	vfnmadd132sd xmm1, xmm2, xmm3	C4E2E99DCB	C4E2E99DCB	vfnmadd132sd xmm1,xmm2,xmm3
+16	memory	0030	vfnmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99D6CB3E0	C4	#UD(mod)
+32	memory	0030	vfnmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99D6CB3E0	C4E2C99D6CB3E0	vfnmadd132sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfnmadd132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99D6CB3E0	C4E2C99D6CB3E0	vfnmadd132sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfnmsub132ps xmm1, xmm2, xmm3	C4E2699ECB	C4	#UD(mod)
+32	register	0040	vfnmsub132ps xmm1, xmm2, xmm3	C4E2699ECB	C4E2699ECB	vfnmsub132ps xmm1,xmm2,xmm3
+64	register	0040	vfnmsub132ps xmm1, xmm2, xmm3	C4E2699ECB	C4E2699ECB	vfnmsub132ps xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499E6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499E6CB3E0	C4E2499E6CB3E0	vfnmsub132ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2499E6CB3E0	C4E2499E6CB3E0	vfnmsub132ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub132ps ymm4, ymm5, ymm6	C4E2559EE6	C4	#UD(mod)
+32	register	0060	vfnmsub132ps ymm4, ymm5, ymm6	C4E2559EE6	C4E2559EE6	vfnmsub132ps ymm4,ymm5,ymm6
+64	register	0060	vfnmsub132ps ymm4, ymm5, ymm6	C4E2559EE6	C4E2559EE6	vfnmsub132ps ymm4,ymm5,ymm6
+16	memory	0070	vfnmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659E547D7F	C4	#UD(mod)
+32	memory	0070	vfnmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659E547D7F	C4E2659E547D7F	vfnmsub132ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2659E547D7F	C4E2659E547D7F	vfnmsub132ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmsub132pd xmm1, xmm2, xmm3	C4E2E99ECB	C4	#UD(mod)
+32	register	0000	vfnmsub132pd xmm1, xmm2, xmm3	C4E2E99ECB	C4E2E99ECB	vfnmsub132pd xmm1,xmm2,xmm3
+64	register	0000	vfnmsub132pd xmm1, xmm2, xmm3	C4E2E99ECB	C4E2E99ECB	vfnmsub132pd xmm1,xmm2,xmm3
+16	memory	0010	vfnmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99E6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99E6CB3E0	C4E2C99E6CB3E0	vfnmsub132pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C99E6CB3E0	C4E2C99E6CB3E0	vfnmsub132pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmsub132pd ymm4, ymm5, ymm6	C4E2D59EE6	C4	#UD(mod)
+32	register	0020	vfnmsub132pd ymm4, ymm5, ymm6	C4E2D59EE6	C4E2D59EE6	vfnmsub132pd ymm4,ymm5,ymm6
+64	register	0020	vfnmsub132pd ymm4, ymm5, ymm6	C4E2D59EE6	C4E2D59EE6	vfnmsub132pd ymm4,ymm5,ymm6
+16	memory	0030	vfnmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59E547D7F	C4	#UD(mod)
+32	memory	0030	vfnmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59E547D7F	C4E2E59E547D7F	vfnmsub132pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E59E547D7F	C4E2E59E547D7F	vfnmsub132pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmsub132ss xmm1, xmm2, xmm3	C4E2699FCB	C4	#UD(mod)
+32	register	0040	vfnmsub132ss xmm1, xmm2, xmm3	C4E2699FCB	C4E2699FCB	vfnmsub132ss xmm1,xmm2,xmm3
+64	register	0040	vfnmsub132ss xmm1, xmm2, xmm3	C4E2699FCB	C4E2699FCB	vfnmsub132ss xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499F6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499F6CB3E0	C4E2499F6CB3E0	vfnmsub132ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub132ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E2499F6CB3E0	C4E2499F6CB3E0	vfnmsub132ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub132sd xmm1, xmm2, xmm3	C4E2E99FCB	C4	#UD(mod)
+32	register	0060	vfnmsub132sd xmm1, xmm2, xmm3	C4E2E99FCB	C4E2E99FCB	vfnmsub132sd xmm1,xmm2,xmm3
+64	register	0060	vfnmsub132sd xmm1, xmm2, xmm3	C4E2E99FCB	C4E2E99FCB	vfnmsub132sd xmm1,xmm2,xmm3
+16	memory	0070	vfnmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99F6CB3E0	C4	#UD(mod)
+32	memory	0070	vfnmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99F6CB3E0	C4E2C99F6CB3E0	vfnmsub132sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfnmsub132sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C99F6CB3E0	C4E2C99F6CB3E0	vfnmsub132sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfmaddsub132ps xmm1, xmm2, xmm3	C4E26996CB	C4	#UD(mod)
+32	register	0000	vfmaddsub132ps xmm1, xmm2, xmm3	C4E26996CB	C4E26996CB	vfmaddsub132ps xmm1,xmm2,xmm3
+64	register	0000	vfmaddsub132ps xmm1, xmm2, xmm3	C4E26996CB	C4E26996CB	vfmaddsub132ps xmm1,xmm2,xmm3
+16	memory	0010	vfmaddsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249966CB3E0	C4	#UD(mod)
+32	memory	0010	vfmaddsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249966CB3E0	C4E249966CB3E0	vfmaddsub132ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmaddsub132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249966CB3E0	C4E249966CB3E0	vfmaddsub132ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmaddsub132ps ymm4, ymm5, ymm6	C4E25596E6	C4	#UD(mod)
+32	register	0020	vfmaddsub132ps ymm4, ymm5, ymm6	C4E25596E6	C4E25596E6	vfmaddsub132ps ymm4,ymm5,ymm6
+64	register	0020	vfmaddsub132ps ymm4, ymm5, ymm6	C4E25596E6	C4E25596E6	vfmaddsub132ps ymm4,ymm5,ymm6
+16	memory	0030	vfmaddsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26596547D7F	C4	#UD(mod)
+32	memory	0030	vfmaddsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26596547D7F	C4E26596547D7F	vfmaddsub132ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmaddsub132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26596547D7F	C4E26596547D7F	vfmaddsub132ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmaddsub132pd xmm1, xmm2, xmm3	C4E2E996CB	C4	#UD(mod)
+32	register	0040	vfmaddsub132pd xmm1, xmm2, xmm3	C4E2E996CB	C4E2E996CB	vfmaddsub132pd xmm1,xmm2,xmm3
+64	register	0040	vfmaddsub132pd xmm1, xmm2, xmm3	C4E2E996CB	C4E2E996CB	vfmaddsub132pd xmm1,xmm2,xmm3
+16	memory	0050	vfmaddsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9966CB3E0	C4	#UD(mod)
+32	memory	0050	vfmaddsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9966CB3E0	C4E2C9966CB3E0	vfmaddsub132pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmaddsub132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9966CB3E0	C4E2C9966CB3E0	vfmaddsub132pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmaddsub132pd ymm4, ymm5, ymm6	C4E2D596E6	C4	#UD(mod)
+32	register	0060	vfmaddsub132pd ymm4, ymm5, ymm6	C4E2D596E6	C4E2D596E6	vfmaddsub132pd ymm4,ymm5,ymm6
+64	register	0060	vfmaddsub132pd ymm4, ymm5, ymm6	C4E2D596E6	C4E2D596E6	vfmaddsub132pd ymm4,ymm5,ymm6
+16	memory	0070	vfmaddsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E596547D7F	C4	#UD(mod)
+32	memory	0070	vfmaddsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E596547D7F	C4E2E596547D7F	vfmaddsub132pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmaddsub132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E596547D7F	C4E2E596547D7F	vfmaddsub132pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsubadd132ps xmm1, xmm2, xmm3	C4E26997CB	C4	#UD(mod)
+32	register	0000	vfmsubadd132ps xmm1, xmm2, xmm3	C4E26997CB	C4E26997CB	vfmsubadd132ps xmm1,xmm2,xmm3
+64	register	0000	vfmsubadd132ps xmm1, xmm2, xmm3	C4E26997CB	C4E26997CB	vfmsubadd132ps xmm1,xmm2,xmm3
+16	memory	0010	vfmsubadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249976CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsubadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249976CB3E0	C4E249976CB3E0	vfmsubadd132ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsubadd132ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249976CB3E0	C4E249976CB3E0	vfmsubadd132ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsubadd132ps ymm4, ymm5, ymm6	C4E25597E6	C4	#UD(mod)
+32	register	0020	vfmsubadd132ps ymm4, ymm5, ymm6	C4E25597E6	C4E25597E6	vfmsubadd132ps ymm4,ymm5,ymm6
+64	register	0020	vfmsubadd132ps ymm4, ymm5, ymm6	C4E25597E6	C4E25597E6	vfmsubadd132ps ymm4,ymm5,ymm6
+16	memory	0030	vfmsubadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26597547D7F	C4	#UD(mod)
+32	memory	0030	vfmsubadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26597547D7F	C4E26597547D7F	vfmsubadd132ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsubadd132ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E26597547D7F	C4E26597547D7F	vfmsubadd132ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsubadd132pd xmm1, xmm2, xmm3	C4E2E997CB	C4	#UD(mod)
+32	register	0040	vfmsubadd132pd xmm1, xmm2, xmm3	C4E2E997CB	C4E2E997CB	vfmsubadd132pd xmm1,xmm2,xmm3
+64	register	0040	vfmsubadd132pd xmm1, xmm2, xmm3	C4E2E997CB	C4E2E997CB	vfmsubadd132pd xmm1,xmm2,xmm3
+16	memory	0050	vfmsubadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9976CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsubadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9976CB3E0	C4E2C9976CB3E0	vfmsubadd132pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsubadd132pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9976CB3E0	C4E2C9976CB3E0	vfmsubadd132pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsubadd132pd ymm4, ymm5, ymm6	C4E2D597E6	C4	#UD(mod)
+32	register	0060	vfmsubadd132pd ymm4, ymm5, ymm6	C4E2D597E6	C4E2D597E6	vfmsubadd132pd ymm4,ymm5,ymm6
+64	register	0060	vfmsubadd132pd ymm4, ymm5, ymm6	C4E2D597E6	C4E2D597E6	vfmsubadd132pd ymm4,ymm5,ymm6
+16	memory	0070	vfmsubadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E597547D7F	C4	#UD(mod)
+32	memory	0070	vfmsubadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E597547D7F	C4E2E597547D7F	vfmsubadd132pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsubadd132pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E597547D7F	C4E2E597547D7F	vfmsubadd132pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmadd213ps xmm1, xmm2, xmm3	C4E269A8CB	C4	#UD(mod)
+32	register	0000	vfmadd213ps xmm1, xmm2, xmm3	C4E269A8CB	C4E269A8CB	vfmadd213ps  xmm1,xmm2,xmm3
+64	register	0000	vfmadd213ps xmm1, xmm2, xmm3	C4E269A8CB	C4E269A8CB	vfmadd213ps  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A86CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A86CB3E0	C4E249A86CB3E0	vfmadd213ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A86CB3E0	C4E249A86CB3E0	vfmadd213ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd213ps ymm4, ymm5, ymm6	C4E255A8E6	C4	#UD(mod)
+32	register	0020	vfmadd213ps ymm4, ymm5, ymm6	C4E255A8E6	C4E255A8E6	vfmadd213ps  ymm4,ymm5,ymm6
+64	register	0020	vfmadd213ps ymm4, ymm5, ymm6	C4E255A8E6	C4E255A8E6	vfmadd213ps  ymm4,ymm5,ymm6
+16	memory	0030	vfmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A8547D7F	C4	#UD(mod)
+32	memory	0030	vfmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A8547D7F	C4E265A8547D7F	vfmadd213ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A8547D7F	C4E265A8547D7F	vfmadd213ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmadd213pd xmm1, xmm2, xmm3	C4E2E9A8CB	C4	#UD(mod)
+32	register	0040	vfmadd213pd xmm1, xmm2, xmm3	C4E2E9A8CB	C4E2E9A8CB	vfmadd213pd  xmm1,xmm2,xmm3
+64	register	0040	vfmadd213pd xmm1, xmm2, xmm3	C4E2E9A8CB	C4E2E9A8CB	vfmadd213pd  xmm1,xmm2,xmm3
+16	memory	0050	vfmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A86CB3E0	C4	#UD(mod)
+32	memory	0050	vfmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A86CB3E0	C4E2C9A86CB3E0	vfmadd213pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A86CB3E0	C4E2C9A86CB3E0	vfmadd213pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmadd213pd ymm4, ymm5, ymm6	C4E2D5A8E6	C4	#UD(mod)
+32	register	0060	vfmadd213pd ymm4, ymm5, ymm6	C4E2D5A8E6	C4E2D5A8E6	vfmadd213pd  ymm4,ymm5,ymm6
+64	register	0060	vfmadd213pd ymm4, ymm5, ymm6	C4E2D5A8E6	C4E2D5A8E6	vfmadd213pd  ymm4,ymm5,ymm6
+16	memory	0070	vfmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A8547D7F	C4	#UD(mod)
+32	memory	0070	vfmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A8547D7F	C4E2E5A8547D7F	vfmadd213pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A8547D7F	C4E2E5A8547D7F	vfmadd213pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmadd213ss xmm1, xmm2, xmm3	C4E269A9CB	C4	#UD(mod)
+32	register	0000	vfmadd213ss xmm1, xmm2, xmm3	C4E269A9CB	C4E269A9CB	vfmadd213ss  xmm1,xmm2,xmm3
+64	register	0000	vfmadd213ss xmm1, xmm2, xmm3	C4E269A9CB	C4E269A9CB	vfmadd213ss  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249A96CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249A96CB3E0	C4E249A96CB3E0	vfmadd213ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249A96CB3E0	C4E249A96CB3E0	vfmadd213ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd213sd xmm1, xmm2, xmm3	C4E2E9A9CB	C4	#UD(mod)
+32	register	0020	vfmadd213sd xmm1, xmm2, xmm3	C4E2E9A9CB	C4E2E9A9CB	vfmadd213sd  xmm1,xmm2,xmm3
+64	register	0020	vfmadd213sd xmm1, xmm2, xmm3	C4E2E9A9CB	C4E2E9A9CB	vfmadd213sd  xmm1,xmm2,xmm3
+16	memory	0030	vfmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9A96CB3E0	C4	#UD(mod)
+32	memory	0030	vfmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9A96CB3E0	C4E2C9A96CB3E0	vfmadd213sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9A96CB3E0	C4E2C9A96CB3E0	vfmadd213sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfmsub213ps xmm1, xmm2, xmm3	C4E269AACB	C4	#UD(mod)
+32	register	0040	vfmsub213ps xmm1, xmm2, xmm3	C4E269AACB	C4E269AACB	vfmsub213ps  xmm1,xmm2,xmm3
+64	register	0040	vfmsub213ps xmm1, xmm2, xmm3	C4E269AACB	C4E269AACB	vfmsub213ps  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AA6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AA6CB3E0	C4E249AA6CB3E0	vfmsub213ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AA6CB3E0	C4E249AA6CB3E0	vfmsub213ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub213ps ymm4, ymm5, ymm6	C4E255AAE6	C4	#UD(mod)
+32	register	0060	vfmsub213ps ymm4, ymm5, ymm6	C4E255AAE6	C4E255AAE6	vfmsub213ps  ymm4,ymm5,ymm6
+64	register	0060	vfmsub213ps ymm4, ymm5, ymm6	C4E255AAE6	C4E255AAE6	vfmsub213ps  ymm4,ymm5,ymm6
+16	memory	0070	vfmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AA547D7F	C4	#UD(mod)
+32	memory	0070	vfmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AA547D7F	C4E265AA547D7F	vfmsub213ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AA547D7F	C4E265AA547D7F	vfmsub213ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsub213pd xmm1, xmm2, xmm3	C4E2E9AACB	C4	#UD(mod)
+32	register	0000	vfmsub213pd xmm1, xmm2, xmm3	C4E2E9AACB	C4E2E9AACB	vfmsub213pd  xmm1,xmm2,xmm3
+64	register	0000	vfmsub213pd xmm1, xmm2, xmm3	C4E2E9AACB	C4E2E9AACB	vfmsub213pd  xmm1,xmm2,xmm3
+16	memory	0010	vfmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AA6CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AA6CB3E0	C4E2C9AA6CB3E0	vfmsub213pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AA6CB3E0	C4E2C9AA6CB3E0	vfmsub213pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsub213pd ymm4, ymm5, ymm6	C4E2D5AAE6	C4	#UD(mod)
+32	register	0020	vfmsub213pd ymm4, ymm5, ymm6	C4E2D5AAE6	C4E2D5AAE6	vfmsub213pd  ymm4,ymm5,ymm6
+64	register	0020	vfmsub213pd ymm4, ymm5, ymm6	C4E2D5AAE6	C4E2D5AAE6	vfmsub213pd  ymm4,ymm5,ymm6
+16	memory	0030	vfmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AA547D7F	C4	#UD(mod)
+32	memory	0030	vfmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AA547D7F	C4E2E5AA547D7F	vfmsub213pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AA547D7F	C4E2E5AA547D7F	vfmsub213pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsub213ss xmm1, xmm2, xmm3	C4E269ABCB	C4	#UD(mod)
+32	register	0040	vfmsub213ss xmm1, xmm2, xmm3	C4E269ABCB	C4E269ABCB	vfmsub213ss  xmm1,xmm2,xmm3
+64	register	0040	vfmsub213ss xmm1, xmm2, xmm3	C4E269ABCB	C4E269ABCB	vfmsub213ss  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AB6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AB6CB3E0	C4E249AB6CB3E0	vfmsub213ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AB6CB3E0	C4E249AB6CB3E0	vfmsub213ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub213sd xmm1, xmm2, xmm3	C4E2E9ABCB	C4	#UD(mod)
+32	register	0060	vfmsub213sd xmm1, xmm2, xmm3	C4E2E9ABCB	C4E2E9ABCB	vfmsub213sd  xmm1,xmm2,xmm3
+64	register	0060	vfmsub213sd xmm1, xmm2, xmm3	C4E2E9ABCB	C4E2E9ABCB	vfmsub213sd  xmm1,xmm2,xmm3
+16	memory	0070	vfmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AB6CB3E0	C4	#UD(mod)
+32	memory	0070	vfmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AB6CB3E0	C4E2C9AB6CB3E0	vfmsub213sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AB6CB3E0	C4E2C9AB6CB3E0	vfmsub213sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfnmadd213ps xmm1, xmm2, xmm3	C4E269ACCB	C4	#UD(mod)
+32	register	0000	vfnmadd213ps xmm1, xmm2, xmm3	C4E269ACCB	C4E269ACCB	vfnmadd213ps xmm1,xmm2,xmm3
+64	register	0000	vfnmadd213ps xmm1, xmm2, xmm3	C4E269ACCB	C4E269ACCB	vfnmadd213ps xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AC6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AC6CB3E0	C4E249AC6CB3E0	vfnmadd213ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AC6CB3E0	C4E249AC6CB3E0	vfnmadd213ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd213ps ymm4, ymm5, ymm6	C4E255ACE6	C4	#UD(mod)
+32	register	0020	vfnmadd213ps ymm4, ymm5, ymm6	C4E255ACE6	C4E255ACE6	vfnmadd213ps ymm4,ymm5,ymm6
+64	register	0020	vfnmadd213ps ymm4, ymm5, ymm6	C4E255ACE6	C4E255ACE6	vfnmadd213ps ymm4,ymm5,ymm6
+16	memory	0030	vfnmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AC547D7F	C4	#UD(mod)
+32	memory	0030	vfnmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AC547D7F	C4E265AC547D7F	vfnmadd213ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AC547D7F	C4E265AC547D7F	vfnmadd213ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmadd213pd xmm1, xmm2, xmm3	C4E2E9ACCB	C4	#UD(mod)
+32	register	0040	vfnmadd213pd xmm1, xmm2, xmm3	C4E2E9ACCB	C4E2E9ACCB	vfnmadd213pd xmm1,xmm2,xmm3
+64	register	0040	vfnmadd213pd xmm1, xmm2, xmm3	C4E2E9ACCB	C4E2E9ACCB	vfnmadd213pd xmm1,xmm2,xmm3
+16	memory	0050	vfnmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AC6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AC6CB3E0	C4E2C9AC6CB3E0	vfnmadd213pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AC6CB3E0	C4E2C9AC6CB3E0	vfnmadd213pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmadd213pd ymm4, ymm5, ymm6	C4E2D5ACE6	C4	#UD(mod)
+32	register	0060	vfnmadd213pd ymm4, ymm5, ymm6	C4E2D5ACE6	C4E2D5ACE6	vfnmadd213pd ymm4,ymm5,ymm6
+64	register	0060	vfnmadd213pd ymm4, ymm5, ymm6	C4E2D5ACE6	C4E2D5ACE6	vfnmadd213pd ymm4,ymm5,ymm6
+16	memory	0070	vfnmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AC547D7F	C4	#UD(mod)
+32	memory	0070	vfnmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AC547D7F	C4E2E5AC547D7F	vfnmadd213pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AC547D7F	C4E2E5AC547D7F	vfnmadd213pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmadd213ss xmm1, xmm2, xmm3	C4E269ADCB	C4	#UD(mod)
+32	register	0000	vfnmadd213ss xmm1, xmm2, xmm3	C4E269ADCB	C4E269ADCB	vfnmadd213ss xmm1,xmm2,xmm3
+64	register	0000	vfnmadd213ss xmm1, xmm2, xmm3	C4E269ADCB	C4E269ADCB	vfnmadd213ss xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AD6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AD6CB3E0	C4E249AD6CB3E0	vfnmadd213ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AD6CB3E0	C4E249AD6CB3E0	vfnmadd213ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd213sd xmm1, xmm2, xmm3	C4E2E9ADCB	C4	#UD(mod)
+32	register	0020	vfnmadd213sd xmm1, xmm2, xmm3	C4E2E9ADCB	C4E2E9ADCB	vfnmadd213sd xmm1,xmm2,xmm3
+64	register	0020	vfnmadd213sd xmm1, xmm2, xmm3	C4E2E9ADCB	C4E2E9ADCB	vfnmadd213sd xmm1,xmm2,xmm3
+16	memory	0030	vfnmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AD6CB3E0	C4	#UD(mod)
+32	memory	0030	vfnmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AD6CB3E0	C4E2C9AD6CB3E0	vfnmadd213sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfnmadd213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AD6CB3E0	C4E2C9AD6CB3E0	vfnmadd213sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfnmsub213ps xmm1, xmm2, xmm3	C4E269AECB	C4	#UD(mod)
+32	register	0040	vfnmsub213ps xmm1, xmm2, xmm3	C4E269AECB	C4E269AECB	vfnmsub213ps xmm1,xmm2,xmm3
+64	register	0040	vfnmsub213ps xmm1, xmm2, xmm3	C4E269AECB	C4E269AECB	vfnmsub213ps xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AE6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AE6CB3E0	C4E249AE6CB3E0	vfnmsub213ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249AE6CB3E0	C4E249AE6CB3E0	vfnmsub213ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub213ps ymm4, ymm5, ymm6	C4E255AEE6	C4	#UD(mod)
+32	register	0060	vfnmsub213ps ymm4, ymm5, ymm6	C4E255AEE6	C4E255AEE6	vfnmsub213ps ymm4,ymm5,ymm6
+64	register	0060	vfnmsub213ps ymm4, ymm5, ymm6	C4E255AEE6	C4E255AEE6	vfnmsub213ps ymm4,ymm5,ymm6
+16	memory	0070	vfnmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AE547D7F	C4	#UD(mod)
+32	memory	0070	vfnmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AE547D7F	C4E265AE547D7F	vfnmsub213ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265AE547D7F	C4E265AE547D7F	vfnmsub213ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmsub213pd xmm1, xmm2, xmm3	C4E2E9AECB	C4	#UD(mod)
+32	register	0000	vfnmsub213pd xmm1, xmm2, xmm3	C4E2E9AECB	C4E2E9AECB	vfnmsub213pd xmm1,xmm2,xmm3
+64	register	0000	vfnmsub213pd xmm1, xmm2, xmm3	C4E2E9AECB	C4E2E9AECB	vfnmsub213pd xmm1,xmm2,xmm3
+16	memory	0010	vfnmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AE6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AE6CB3E0	C4E2C9AE6CB3E0	vfnmsub213pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9AE6CB3E0	C4E2C9AE6CB3E0	vfnmsub213pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmsub213pd ymm4, ymm5, ymm6	C4E2D5AEE6	C4	#UD(mod)
+32	register	0020	vfnmsub213pd ymm4, ymm5, ymm6	C4E2D5AEE6	C4E2D5AEE6	vfnmsub213pd ymm4,ymm5,ymm6
+64	register	0020	vfnmsub213pd ymm4, ymm5, ymm6	C4E2D5AEE6	C4E2D5AEE6	vfnmsub213pd ymm4,ymm5,ymm6
+16	memory	0030	vfnmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AE547D7F	C4	#UD(mod)
+32	memory	0030	vfnmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AE547D7F	C4E2E5AE547D7F	vfnmsub213pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5AE547D7F	C4E2E5AE547D7F	vfnmsub213pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmsub213ss xmm1, xmm2, xmm3	C4E269AFCB	C4	#UD(mod)
+32	register	0040	vfnmsub213ss xmm1, xmm2, xmm3	C4E269AFCB	C4E269AFCB	vfnmsub213ss xmm1,xmm2,xmm3
+64	register	0040	vfnmsub213ss xmm1, xmm2, xmm3	C4E269AFCB	C4E269AFCB	vfnmsub213ss xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AF6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AF6CB3E0	C4E249AF6CB3E0	vfnmsub213ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub213ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249AF6CB3E0	C4E249AF6CB3E0	vfnmsub213ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub213sd xmm1, xmm2, xmm3	C4E2E9AFCB	C4	#UD(mod)
+32	register	0060	vfnmsub213sd xmm1, xmm2, xmm3	C4E2E9AFCB	C4E2E9AFCB	vfnmsub213sd xmm1,xmm2,xmm3
+64	register	0060	vfnmsub213sd xmm1, xmm2, xmm3	C4E2E9AFCB	C4E2E9AFCB	vfnmsub213sd xmm1,xmm2,xmm3
+16	memory	0070	vfnmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AF6CB3E0	C4	#UD(mod)
+32	memory	0070	vfnmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AF6CB3E0	C4E2C9AF6CB3E0	vfnmsub213sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfnmsub213sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9AF6CB3E0	C4E2C9AF6CB3E0	vfnmsub213sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfmaddsub213ps xmm1, xmm2, xmm3	C4E269A6CB	C4	#UD(mod)
+32	register	0000	vfmaddsub213ps xmm1, xmm2, xmm3	C4E269A6CB	C4E269A6CB	vfmaddsub213ps xmm1,xmm2,xmm3
+64	register	0000	vfmaddsub213ps xmm1, xmm2, xmm3	C4E269A6CB	C4E269A6CB	vfmaddsub213ps xmm1,xmm2,xmm3
+16	memory	0010	vfmaddsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A66CB3E0	C4	#UD(mod)
+32	memory	0010	vfmaddsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A66CB3E0	C4E249A66CB3E0	vfmaddsub213ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmaddsub213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A66CB3E0	C4E249A66CB3E0	vfmaddsub213ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmaddsub213ps ymm4, ymm5, ymm6	C4E255A6E6	C4	#UD(mod)
+32	register	0020	vfmaddsub213ps ymm4, ymm5, ymm6	C4E255A6E6	C4E255A6E6	vfmaddsub213ps ymm4,ymm5,ymm6
+64	register	0020	vfmaddsub213ps ymm4, ymm5, ymm6	C4E255A6E6	C4E255A6E6	vfmaddsub213ps ymm4,ymm5,ymm6
+16	memory	0030	vfmaddsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A6547D7F	C4	#UD(mod)
+32	memory	0030	vfmaddsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A6547D7F	C4E265A6547D7F	vfmaddsub213ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmaddsub213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A6547D7F	C4E265A6547D7F	vfmaddsub213ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmaddsub213pd xmm1, xmm2, xmm3	C4E2E9A6CB	C4	#UD(mod)
+32	register	0040	vfmaddsub213pd xmm1, xmm2, xmm3	C4E2E9A6CB	C4E2E9A6CB	vfmaddsub213pd xmm1,xmm2,xmm3
+64	register	0040	vfmaddsub213pd xmm1, xmm2, xmm3	C4E2E9A6CB	C4E2E9A6CB	vfmaddsub213pd xmm1,xmm2,xmm3
+16	memory	0050	vfmaddsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A66CB3E0	C4	#UD(mod)
+32	memory	0050	vfmaddsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A66CB3E0	C4E2C9A66CB3E0	vfmaddsub213pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmaddsub213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A66CB3E0	C4E2C9A66CB3E0	vfmaddsub213pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmaddsub213pd ymm4, ymm5, ymm6	C4E2D5A6E6	C4	#UD(mod)
+32	register	0060	vfmaddsub213pd ymm4, ymm5, ymm6	C4E2D5A6E6	C4E2D5A6E6	vfmaddsub213pd ymm4,ymm5,ymm6
+64	register	0060	vfmaddsub213pd ymm4, ymm5, ymm6	C4E2D5A6E6	C4E2D5A6E6	vfmaddsub213pd ymm4,ymm5,ymm6
+16	memory	0070	vfmaddsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A6547D7F	C4	#UD(mod)
+32	memory	0070	vfmaddsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A6547D7F	C4E2E5A6547D7F	vfmaddsub213pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmaddsub213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A6547D7F	C4E2E5A6547D7F	vfmaddsub213pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsubadd213ps xmm1, xmm2, xmm3	C4E269A7CB	C4	#UD(mod)
+32	register	0000	vfmsubadd213ps xmm1, xmm2, xmm3	C4E269A7CB	C4E269A7CB	vfmsubadd213ps xmm1,xmm2,xmm3
+64	register	0000	vfmsubadd213ps xmm1, xmm2, xmm3	C4E269A7CB	C4E269A7CB	vfmsubadd213ps xmm1,xmm2,xmm3
+16	memory	0010	vfmsubadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A76CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsubadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A76CB3E0	C4E249A76CB3E0	vfmsubadd213ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsubadd213ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249A76CB3E0	C4E249A76CB3E0	vfmsubadd213ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsubadd213ps ymm4, ymm5, ymm6	C4E255A7E6	C4	#UD(mod)
+32	register	0020	vfmsubadd213ps ymm4, ymm5, ymm6	C4E255A7E6	C4E255A7E6	vfmsubadd213ps ymm4,ymm5,ymm6
+64	register	0020	vfmsubadd213ps ymm4, ymm5, ymm6	C4E255A7E6	C4E255A7E6	vfmsubadd213ps ymm4,ymm5,ymm6
+16	memory	0030	vfmsubadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A7547D7F	C4	#UD(mod)
+32	memory	0030	vfmsubadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A7547D7F	C4E265A7547D7F	vfmsubadd213ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsubadd213ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265A7547D7F	C4E265A7547D7F	vfmsubadd213ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsubadd213pd xmm1, xmm2, xmm3	C4E2E9A7CB	C4	#UD(mod)
+32	register	0040	vfmsubadd213pd xmm1, xmm2, xmm3	C4E2E9A7CB	C4E2E9A7CB	vfmsubadd213pd xmm1,xmm2,xmm3
+64	register	0040	vfmsubadd213pd xmm1, xmm2, xmm3	C4E2E9A7CB	C4E2E9A7CB	vfmsubadd213pd xmm1,xmm2,xmm3
+16	memory	0050	vfmsubadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A76CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsubadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A76CB3E0	C4E2C9A76CB3E0	vfmsubadd213pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsubadd213pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9A76CB3E0	C4E2C9A76CB3E0	vfmsubadd213pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsubadd213pd ymm4, ymm5, ymm6	C4E2D5A7E6	C4	#UD(mod)
+32	register	0060	vfmsubadd213pd ymm4, ymm5, ymm6	C4E2D5A7E6	C4E2D5A7E6	vfmsubadd213pd ymm4,ymm5,ymm6
+64	register	0060	vfmsubadd213pd ymm4, ymm5, ymm6	C4E2D5A7E6	C4E2D5A7E6	vfmsubadd213pd ymm4,ymm5,ymm6
+16	memory	0070	vfmsubadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A7547D7F	C4	#UD(mod)
+32	memory	0070	vfmsubadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A7547D7F	C4E2E5A7547D7F	vfmsubadd213pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsubadd213pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5A7547D7F	C4E2E5A7547D7F	vfmsubadd213pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmadd231ps xmm1, xmm2, xmm3	C4E269B8CB	C4	#UD(mod)
+32	register	0000	vfmadd231ps xmm1, xmm2, xmm3	C4E269B8CB	C4E269B8CB	vfmadd231ps  xmm1,xmm2,xmm3
+64	register	0000	vfmadd231ps xmm1, xmm2, xmm3	C4E269B8CB	C4E269B8CB	vfmadd231ps  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B86CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B86CB3E0	C4E249B86CB3E0	vfmadd231ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B86CB3E0	C4E249B86CB3E0	vfmadd231ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd231ps ymm4, ymm5, ymm6	C4E255B8E6	C4	#UD(mod)
+32	register	0020	vfmadd231ps ymm4, ymm5, ymm6	C4E255B8E6	C4E255B8E6	vfmadd231ps  ymm4,ymm5,ymm6
+64	register	0020	vfmadd231ps ymm4, ymm5, ymm6	C4E255B8E6	C4E255B8E6	vfmadd231ps  ymm4,ymm5,ymm6
+16	memory	0030	vfmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B8547D7F	C4	#UD(mod)
+32	memory	0030	vfmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B8547D7F	C4E265B8547D7F	vfmadd231ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B8547D7F	C4E265B8547D7F	vfmadd231ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmadd231pd xmm1, xmm2, xmm3	C4E2E9B8CB	C4	#UD(mod)
+32	register	0040	vfmadd231pd xmm1, xmm2, xmm3	C4E2E9B8CB	C4E2E9B8CB	vfmadd231pd  xmm1,xmm2,xmm3
+64	register	0040	vfmadd231pd xmm1, xmm2, xmm3	C4E2E9B8CB	C4E2E9B8CB	vfmadd231pd  xmm1,xmm2,xmm3
+16	memory	0050	vfmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B86CB3E0	C4	#UD(mod)
+32	memory	0050	vfmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B86CB3E0	C4E2C9B86CB3E0	vfmadd231pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B86CB3E0	C4E2C9B86CB3E0	vfmadd231pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmadd231pd ymm4, ymm5, ymm6	C4E2D5B8E6	C4	#UD(mod)
+32	register	0060	vfmadd231pd ymm4, ymm5, ymm6	C4E2D5B8E6	C4E2D5B8E6	vfmadd231pd  ymm4,ymm5,ymm6
+64	register	0060	vfmadd231pd ymm4, ymm5, ymm6	C4E2D5B8E6	C4E2D5B8E6	vfmadd231pd  ymm4,ymm5,ymm6
+16	memory	0070	vfmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B8547D7F	C4	#UD(mod)
+32	memory	0070	vfmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B8547D7F	C4E2E5B8547D7F	vfmadd231pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B8547D7F	C4E2E5B8547D7F	vfmadd231pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmadd231ss xmm1, xmm2, xmm3	C4E269B9CB	C4	#UD(mod)
+32	register	0000	vfmadd231ss xmm1, xmm2, xmm3	C4E269B9CB	C4E269B9CB	vfmadd231ss  xmm1,xmm2,xmm3
+64	register	0000	vfmadd231ss xmm1, xmm2, xmm3	C4E269B9CB	C4E269B9CB	vfmadd231ss  xmm1,xmm2,xmm3
+16	memory	0010	vfmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249B96CB3E0	C4	#UD(mod)
+32	memory	0010	vfmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249B96CB3E0	C4E249B96CB3E0	vfmadd231ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249B96CB3E0	C4E249B96CB3E0	vfmadd231ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4	#UD(mod)
+32	register	0020	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4E2E9B9CB	vfmadd231sd  xmm1,xmm2,xmm3
+64	register	0020	vfmadd231sd xmm1, xmm2, xmm3	C4E2E9B9CB	C4E2E9B9CB	vfmadd231sd  xmm1,xmm2,xmm3
+16	memory	0030	vfmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9B96CB3E0	C4	#UD(mod)
+32	memory	0030	vfmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9B96CB3E0	C4E2C9B96CB3E0	vfmadd231sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9B96CB3E0	C4E2C9B96CB3E0	vfmadd231sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfmsub231ps xmm1, xmm2, xmm3	C4E269BACB	C4	#UD(mod)
+32	register	0040	vfmsub231ps xmm1, xmm2, xmm3	C4E269BACB	C4E269BACB	vfmsub231ps  xmm1,xmm2,xmm3
+64	register	0040	vfmsub231ps xmm1, xmm2, xmm3	C4E269BACB	C4E269BACB	vfmsub231ps  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BA6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BA6CB3E0	C4E249BA6CB3E0	vfmsub231ps  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BA6CB3E0	C4E249BA6CB3E0	vfmsub231ps  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub231ps ymm4, ymm5, ymm6	C4E255BAE6	C4	#UD(mod)
+32	register	0060	vfmsub231ps ymm4, ymm5, ymm6	C4E255BAE6	C4E255BAE6	vfmsub231ps  ymm4,ymm5,ymm6
+64	register	0060	vfmsub231ps ymm4, ymm5, ymm6	C4E255BAE6	C4E255BAE6	vfmsub231ps  ymm4,ymm5,ymm6
+16	memory	0070	vfmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BA547D7F	C4	#UD(mod)
+32	memory	0070	vfmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BA547D7F	C4E265BA547D7F	vfmsub231ps  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BA547D7F	C4E265BA547D7F	vfmsub231ps  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsub231pd xmm1, xmm2, xmm3	C4E2E9BACB	C4	#UD(mod)
+32	register	0000	vfmsub231pd xmm1, xmm2, xmm3	C4E2E9BACB	C4E2E9BACB	vfmsub231pd  xmm1,xmm2,xmm3
+64	register	0000	vfmsub231pd xmm1, xmm2, xmm3	C4E2E9BACB	C4E2E9BACB	vfmsub231pd  xmm1,xmm2,xmm3
+16	memory	0010	vfmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BA6CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BA6CB3E0	C4E2C9BA6CB3E0	vfmsub231pd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BA6CB3E0	C4E2C9BA6CB3E0	vfmsub231pd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsub231pd ymm4, ymm5, ymm6	C4E2D5BAE6	C4	#UD(mod)
+32	register	0020	vfmsub231pd ymm4, ymm5, ymm6	C4E2D5BAE6	C4E2D5BAE6	vfmsub231pd  ymm4,ymm5,ymm6
+64	register	0020	vfmsub231pd ymm4, ymm5, ymm6	C4E2D5BAE6	C4E2D5BAE6	vfmsub231pd  ymm4,ymm5,ymm6
+16	memory	0030	vfmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BA547D7F	C4	#UD(mod)
+32	memory	0030	vfmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BA547D7F	C4E2E5BA547D7F	vfmsub231pd  ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BA547D7F	C4E2E5BA547D7F	vfmsub231pd  ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsub231ss xmm1, xmm2, xmm3	C4E269BBCB	C4	#UD(mod)
+32	register	0040	vfmsub231ss xmm1, xmm2, xmm3	C4E269BBCB	C4E269BBCB	vfmsub231ss  xmm1,xmm2,xmm3
+64	register	0040	vfmsub231ss xmm1, xmm2, xmm3	C4E269BBCB	C4E269BBCB	vfmsub231ss  xmm1,xmm2,xmm3
+16	memory	0050	vfmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BB6CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BB6CB3E0	C4E249BB6CB3E0	vfmsub231ss  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BB6CB3E0	C4E249BB6CB3E0	vfmsub231ss  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsub231sd xmm1, xmm2, xmm3	C4E2E9BBCB	C4	#UD(mod)
+32	register	0060	vfmsub231sd xmm1, xmm2, xmm3	C4E2E9BBCB	C4E2E9BBCB	vfmsub231sd  xmm1,xmm2,xmm3
+64	register	0060	vfmsub231sd xmm1, xmm2, xmm3	C4E2E9BBCB	C4E2E9BBCB	vfmsub231sd  xmm1,xmm2,xmm3
+16	memory	0070	vfmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BB6CB3E0	C4	#UD(mod)
+32	memory	0070	vfmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BB6CB3E0	C4E2C9BB6CB3E0	vfmsub231sd  xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BB6CB3E0	C4E2C9BB6CB3E0	vfmsub231sd  xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfnmadd231ps xmm1, xmm2, xmm3	C4E269BCCB	C4	#UD(mod)
+32	register	0000	vfnmadd231ps xmm1, xmm2, xmm3	C4E269BCCB	C4E269BCCB	vfnmadd231ps xmm1,xmm2,xmm3
+64	register	0000	vfnmadd231ps xmm1, xmm2, xmm3	C4E269BCCB	C4E269BCCB	vfnmadd231ps xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BC6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BC6CB3E0	C4E249BC6CB3E0	vfnmadd231ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BC6CB3E0	C4E249BC6CB3E0	vfnmadd231ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd231ps ymm4, ymm5, ymm6	C4E255BCE6	C4	#UD(mod)
+32	register	0020	vfnmadd231ps ymm4, ymm5, ymm6	C4E255BCE6	C4E255BCE6	vfnmadd231ps ymm4,ymm5,ymm6
+64	register	0020	vfnmadd231ps ymm4, ymm5, ymm6	C4E255BCE6	C4E255BCE6	vfnmadd231ps ymm4,ymm5,ymm6
+16	memory	0030	vfnmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BC547D7F	C4	#UD(mod)
+32	memory	0030	vfnmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BC547D7F	C4E265BC547D7F	vfnmadd231ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BC547D7F	C4E265BC547D7F	vfnmadd231ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmadd231pd xmm1, xmm2, xmm3	C4E2E9BCCB	C4	#UD(mod)
+32	register	0040	vfnmadd231pd xmm1, xmm2, xmm3	C4E2E9BCCB	C4E2E9BCCB	vfnmadd231pd xmm1,xmm2,xmm3
+64	register	0040	vfnmadd231pd xmm1, xmm2, xmm3	C4E2E9BCCB	C4E2E9BCCB	vfnmadd231pd xmm1,xmm2,xmm3
+16	memory	0050	vfnmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BC6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BC6CB3E0	C4E2C9BC6CB3E0	vfnmadd231pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BC6CB3E0	C4E2C9BC6CB3E0	vfnmadd231pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmadd231pd ymm4, ymm5, ymm6	C4E2D5BCE6	C4	#UD(mod)
+32	register	0060	vfnmadd231pd ymm4, ymm5, ymm6	C4E2D5BCE6	C4E2D5BCE6	vfnmadd231pd ymm4,ymm5,ymm6
+64	register	0060	vfnmadd231pd ymm4, ymm5, ymm6	C4E2D5BCE6	C4E2D5BCE6	vfnmadd231pd ymm4,ymm5,ymm6
+16	memory	0070	vfnmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BC547D7F	C4	#UD(mod)
+32	memory	0070	vfnmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BC547D7F	C4E2E5BC547D7F	vfnmadd231pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BC547D7F	C4E2E5BC547D7F	vfnmadd231pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmadd231ss xmm1, xmm2, xmm3	C4E269BDCB	C4	#UD(mod)
+32	register	0000	vfnmadd231ss xmm1, xmm2, xmm3	C4E269BDCB	C4E269BDCB	vfnmadd231ss xmm1,xmm2,xmm3
+64	register	0000	vfnmadd231ss xmm1, xmm2, xmm3	C4E269BDCB	C4E269BDCB	vfnmadd231ss xmm1,xmm2,xmm3
+16	memory	0010	vfnmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BD6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BD6CB3E0	C4E249BD6CB3E0	vfnmadd231ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmadd231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BD6CB3E0	C4E249BD6CB3E0	vfnmadd231ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmadd231sd xmm1, xmm2, xmm3	C4E2E9BDCB	C4	#UD(mod)
+32	register	0020	vfnmadd231sd xmm1, xmm2, xmm3	C4E2E9BDCB	C4E2E9BDCB	vfnmadd231sd xmm1,xmm2,xmm3
+64	register	0020	vfnmadd231sd xmm1, xmm2, xmm3	C4E2E9BDCB	C4E2E9BDCB	vfnmadd231sd xmm1,xmm2,xmm3
+16	memory	0030	vfnmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BD6CB3E0	C4	#UD(mod)
+32	memory	0030	vfnmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BD6CB3E0	C4E2C9BD6CB3E0	vfnmadd231sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0030	vfnmadd231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BD6CB3E0	C4E2C9BD6CB3E0	vfnmadd231sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0040	vfnmsub231ps xmm1, xmm2, xmm3	C4E269BECB	C4	#UD(mod)
+32	register	0040	vfnmsub231ps xmm1, xmm2, xmm3	C4E269BECB	C4E269BECB	vfnmsub231ps xmm1,xmm2,xmm3
+64	register	0040	vfnmsub231ps xmm1, xmm2, xmm3	C4E269BECB	C4E269BECB	vfnmsub231ps xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BE6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BE6CB3E0	C4E249BE6CB3E0	vfnmsub231ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249BE6CB3E0	C4E249BE6CB3E0	vfnmsub231ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub231ps ymm4, ymm5, ymm6	C4E255BEE6	C4	#UD(mod)
+32	register	0060	vfnmsub231ps ymm4, ymm5, ymm6	C4E255BEE6	C4E255BEE6	vfnmsub231ps ymm4,ymm5,ymm6
+64	register	0060	vfnmsub231ps ymm4, ymm5, ymm6	C4E255BEE6	C4E255BEE6	vfnmsub231ps ymm4,ymm5,ymm6
+16	memory	0070	vfnmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BE547D7F	C4	#UD(mod)
+32	memory	0070	vfnmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BE547D7F	C4E265BE547D7F	vfnmsub231ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfnmsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265BE547D7F	C4E265BE547D7F	vfnmsub231ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfnmsub231pd xmm1, xmm2, xmm3	C4E2E9BECB	C4	#UD(mod)
+32	register	0000	vfnmsub231pd xmm1, xmm2, xmm3	C4E2E9BECB	C4E2E9BECB	vfnmsub231pd xmm1,xmm2,xmm3
+64	register	0000	vfnmsub231pd xmm1, xmm2, xmm3	C4E2E9BECB	C4E2E9BECB	vfnmsub231pd xmm1,xmm2,xmm3
+16	memory	0010	vfnmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BE6CB3E0	C4	#UD(mod)
+32	memory	0010	vfnmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BE6CB3E0	C4E2C9BE6CB3E0	vfnmsub231pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfnmsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9BE6CB3E0	C4E2C9BE6CB3E0	vfnmsub231pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfnmsub231pd ymm4, ymm5, ymm6	C4E2D5BEE6	C4	#UD(mod)
+32	register	0020	vfnmsub231pd ymm4, ymm5, ymm6	C4E2D5BEE6	C4E2D5BEE6	vfnmsub231pd ymm4,ymm5,ymm6
+64	register	0020	vfnmsub231pd ymm4, ymm5, ymm6	C4E2D5BEE6	C4E2D5BEE6	vfnmsub231pd ymm4,ymm5,ymm6
+16	memory	0030	vfnmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BE547D7F	C4	#UD(mod)
+32	memory	0030	vfnmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BE547D7F	C4E2E5BE547D7F	vfnmsub231pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfnmsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5BE547D7F	C4E2E5BE547D7F	vfnmsub231pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfnmsub231ss xmm1, xmm2, xmm3	C4E269BFCB	C4	#UD(mod)
+32	register	0040	vfnmsub231ss xmm1, xmm2, xmm3	C4E269BFCB	C4E269BFCB	vfnmsub231ss xmm1,xmm2,xmm3
+64	register	0040	vfnmsub231ss xmm1, xmm2, xmm3	C4E269BFCB	C4E269BFCB	vfnmsub231ss xmm1,xmm2,xmm3
+16	memory	0050	vfnmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BF6CB3E0	C4	#UD(mod)
+32	memory	0050	vfnmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BF6CB3E0	C4E249BF6CB3E0	vfnmsub231ss xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfnmsub231ss xmm5, xmm6, dword ptr [ebx + esi*4 - 32]	C4E249BF6CB3E0	C4E249BF6CB3E0	vfnmsub231ss xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfnmsub231sd xmm1, xmm2, xmm3	C4E2E9BFCB	C4	#UD(mod)
+32	register	0060	vfnmsub231sd xmm1, xmm2, xmm3	C4E2E9BFCB	C4E2E9BFCB	vfnmsub231sd xmm1,xmm2,xmm3
+64	register	0060	vfnmsub231sd xmm1, xmm2, xmm3	C4E2E9BFCB	C4E2E9BFCB	vfnmsub231sd xmm1,xmm2,xmm3
+16	memory	0070	vfnmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BF6CB3E0	C4	#UD(mod)
+32	memory	0070	vfnmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BF6CB3E0	C4E2C9BF6CB3E0	vfnmsub231sd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0070	vfnmsub231sd xmm5, xmm6, qword ptr [ebx + esi*4 - 32]	C4E2C9BF6CB3E0	C4E2C9BF6CB3E0	vfnmsub231sd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0000	vfmaddsub231ps xmm1, xmm2, xmm3	C4E269B6CB	C4	#UD(mod)
+32	register	0000	vfmaddsub231ps xmm1, xmm2, xmm3	C4E269B6CB	C4E269B6CB	vfmaddsub231ps xmm1,xmm2,xmm3
+64	register	0000	vfmaddsub231ps xmm1, xmm2, xmm3	C4E269B6CB	C4E269B6CB	vfmaddsub231ps xmm1,xmm2,xmm3
+16	memory	0010	vfmaddsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B66CB3E0	C4	#UD(mod)
+32	memory	0010	vfmaddsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B66CB3E0	C4E249B66CB3E0	vfmaddsub231ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmaddsub231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B66CB3E0	C4E249B66CB3E0	vfmaddsub231ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmaddsub231ps ymm4, ymm5, ymm6	C4E255B6E6	C4	#UD(mod)
+32	register	0020	vfmaddsub231ps ymm4, ymm5, ymm6	C4E255B6E6	C4E255B6E6	vfmaddsub231ps ymm4,ymm5,ymm6
+64	register	0020	vfmaddsub231ps ymm4, ymm5, ymm6	C4E255B6E6	C4E255B6E6	vfmaddsub231ps ymm4,ymm5,ymm6
+16	memory	0030	vfmaddsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B6547D7F	C4	#UD(mod)
+32	memory	0030	vfmaddsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B6547D7F	C4E265B6547D7F	vfmaddsub231ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmaddsub231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B6547D7F	C4E265B6547D7F	vfmaddsub231ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmaddsub231pd xmm1, xmm2, xmm3	C4E2E9B6CB	C4	#UD(mod)
+32	register	0040	vfmaddsub231pd xmm1, xmm2, xmm3	C4E2E9B6CB	C4E2E9B6CB	vfmaddsub231pd xmm1,xmm2,xmm3
+64	register	0040	vfmaddsub231pd xmm1, xmm2, xmm3	C4E2E9B6CB	C4E2E9B6CB	vfmaddsub231pd xmm1,xmm2,xmm3
+16	memory	0050	vfmaddsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B66CB3E0	C4	#UD(mod)
+32	memory	0050	vfmaddsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B66CB3E0	C4E2C9B66CB3E0	vfmaddsub231pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmaddsub231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B66CB3E0	C4E2C9B66CB3E0	vfmaddsub231pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmaddsub231pd ymm4, ymm5, ymm6	C4E2D5B6E6	C4	#UD(mod)
+32	register	0060	vfmaddsub231pd ymm4, ymm5, ymm6	C4E2D5B6E6	C4E2D5B6E6	vfmaddsub231pd ymm4,ymm5,ymm6
+64	register	0060	vfmaddsub231pd ymm4, ymm5, ymm6	C4E2D5B6E6	C4E2D5B6E6	vfmaddsub231pd ymm4,ymm5,ymm6
+16	memory	0070	vfmaddsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B6547D7F	C4	#UD(mod)
+32	memory	0070	vfmaddsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B6547D7F	C4E2E5B6547D7F	vfmaddsub231pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmaddsub231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B6547D7F	C4E2E5B6547D7F	vfmaddsub231pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0000	vfmsubadd231ps xmm1, xmm2, xmm3	C4E269B7CB	C4	#UD(mod)
+32	register	0000	vfmsubadd231ps xmm1, xmm2, xmm3	C4E269B7CB	C4E269B7CB	vfmsubadd231ps xmm1,xmm2,xmm3
+64	register	0000	vfmsubadd231ps xmm1, xmm2, xmm3	C4E269B7CB	C4E269B7CB	vfmsubadd231ps xmm1,xmm2,xmm3
+16	memory	0010	vfmsubadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B76CB3E0	C4	#UD(mod)
+32	memory	0010	vfmsubadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B76CB3E0	C4E249B76CB3E0	vfmsubadd231ps xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0010	vfmsubadd231ps xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E249B76CB3E0	C4E249B76CB3E0	vfmsubadd231ps xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0020	vfmsubadd231ps ymm4, ymm5, ymm6	C4E255B7E6	C4	#UD(mod)
+32	register	0020	vfmsubadd231ps ymm4, ymm5, ymm6	C4E255B7E6	C4E255B7E6	vfmsubadd231ps ymm4,ymm5,ymm6
+64	register	0020	vfmsubadd231ps ymm4, ymm5, ymm6	C4E255B7E6	C4E255B7E6	vfmsubadd231ps ymm4,ymm5,ymm6
+16	memory	0030	vfmsubadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B7547D7F	C4	#UD(mod)
+32	memory	0030	vfmsubadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B7547D7F	C4E265B7547D7F	vfmsubadd231ps ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0030	vfmsubadd231ps ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E265B7547D7F	C4E265B7547D7F	vfmsubadd231ps ymm2,ymm3,[rbp][rdi]*2[07F]
+16	register	0040	vfmsubadd231pd xmm1, xmm2, xmm3	C4E2E9B7CB	C4	#UD(mod)
+32	register	0040	vfmsubadd231pd xmm1, xmm2, xmm3	C4E2E9B7CB	C4E2E9B7CB	vfmsubadd231pd xmm1,xmm2,xmm3
+64	register	0040	vfmsubadd231pd xmm1, xmm2, xmm3	C4E2E9B7CB	C4E2E9B7CB	vfmsubadd231pd xmm1,xmm2,xmm3
+16	memory	0050	vfmsubadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B76CB3E0	C4	#UD(mod)
+32	memory	0050	vfmsubadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B76CB3E0	C4E2C9B76CB3E0	vfmsubadd231pd xmm5,xmm6,[ebx][esi]*4[-020]
+64	memory	0050	vfmsubadd231pd xmm5, xmm6, xmmword ptr [ebx + esi*4 - 32]	C4E2C9B76CB3E0	C4E2C9B76CB3E0	vfmsubadd231pd xmm5,xmm6,[rbx][rsi]*4[-020]
+16	register	0060	vfmsubadd231pd ymm4, ymm5, ymm6	C4E2D5B7E6	C4	#UD(mod)
+32	register	0060	vfmsubadd231pd ymm4, ymm5, ymm6	C4E2D5B7E6	C4E2D5B7E6	vfmsubadd231pd ymm4,ymm5,ymm6
+64	register	0060	vfmsubadd231pd ymm4, ymm5, ymm6	C4E2D5B7E6	C4E2D5B7E6	vfmsubadd231pd ymm4,ymm5,ymm6
+16	memory	0070	vfmsubadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B7547D7F	C4	#UD(mod)
+32	memory	0070	vfmsubadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B7547D7F	C4E2E5B7547D7F	vfmsubadd231pd ymm2,ymm3,[ebp][edi]*2[07F]
+64	memory	0070	vfmsubadd231pd ymm2, ymm3, ymmword ptr [ebp + edi*2 + 127]	C4E2E5B7547D7F	C4E2E5B7547D7F	vfmsubadd231pd ymm2,ymm3,[rbp][rdi]*2[07F]
+16	prefix	0000	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=0	C4E26898CB	C4	#UD(mod)
+32	prefix	0000	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=0	C4E26898CB	C4E26898	#UD
+64	prefix	0000	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=0	C4E26898CB	C4E26898	#UD
+16	prefix	0010	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A98CB	C4	#UD(mod)
+32	prefix	0010	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A98CB	C4E26A98	#UD
+64	prefix	0010	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A98CB	C4E26A98	#UD
+16	prefix	0020	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B98CB	C4	#UD(mod)
+32	prefix	0020	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B98CB	C4E26B98	#UD
+64	prefix	0020	vfmadd132ps xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B98CB	C4E26B98	#UD
+16	prefix	0030	vfmadd132ps xmm1, xmm2, xmm3 with leading byte 66	66C4E26998CB	66C4	#UD(mod)
+32	prefix	0030	vfmadd132ps xmm1, xmm2, xmm3 with leading byte 66	66C4E26998CB	66C4E269	#UD()
+64	prefix	0030	vfmadd132ps xmm1, xmm2, xmm3 with leading byte 66	66C4E26998CB	66C4E269	#UD()
+16	prefix	0040	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F0	F0C4E26998CB	F0C4	#UD(lock)
+32	prefix	0040	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F0	F0C4E26998CB	F0C4E269	#UD()
+64	prefix	0040	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F0	F0C4E26998CB	F0C4E269	#UD()
+16	prefix	0050	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F2	F2C4E26998CB	F2C4	#UD(mod)
+32	prefix	0050	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F2	F2C4E26998CB	F2C4E269	#UD()
+64	prefix	0050	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F2	F2C4E26998CB	F2C4E269	#UD()
+16	prefix	0060	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F3	F3C4E26998CB	F3C4	#UD(mod)
+32	prefix	0060	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F3	F3C4E26998CB	F3C4E269	#UD()
+64	prefix	0060	vfmadd132ps xmm1, xmm2, xmm3 with leading byte F3	F3C4E26998CB	F3C4E269	#UD()
+16	prefix	0070	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E898CB	C4	#UD(mod)
+32	prefix	0070	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E898CB	C4E2E898	#UD
+64	prefix	0070	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E898CB	C4E2E898	#UD
+16	prefix	0000	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA98CB	C4	#UD(mod)
+32	prefix	0000	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA98CB	C4E2EA98	#UD
+64	prefix	0000	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA98CB	C4E2EA98	#UD
+16	prefix	0010	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB98CB	C4	#UD(mod)
+32	prefix	0010	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB98CB	C4E2EB98	#UD
+64	prefix	0010	vfmadd132pd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB98CB	C4E2EB98	#UD
+16	prefix	0020	vfmadd132pd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E998CB	66C4	#UD(mod)
+32	prefix	0020	vfmadd132pd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E998CB	66C4E2E9	#UD()
+64	prefix	0020	vfmadd132pd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E998CB	66C4E2E9	#UD()
+16	prefix	0030	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E998CB	F0C4	#UD(lock)
+32	prefix	0030	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E998CB	F0C4E2E9	#UD()
+64	prefix	0030	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E998CB	F0C4E2E9	#UD()
+16	prefix	0040	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E998CB	F2C4	#UD(mod)
+32	prefix	0040	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E998CB	F2C4E2E9	#UD()
+64	prefix	0040	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E998CB	F2C4E2E9	#UD()
+16	prefix	0050	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E998CB	F3C4	#UD(mod)
+32	prefix	0050	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E998CB	F3C4E2E9	#UD()
+64	prefix	0050	vfmadd132pd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E998CB	F3C4E2E9	#UD()
+16	scalar-lig	0060	vfmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D99CB	C4	#UD(mod)
+32	scalar-lig	0060	vfmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D99CB	C4E26D99CB	vfmadd132ss  xmm1,xmm2,xmm3
+64	scalar-lig	0060	vfmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D99CB	C4E26D99CB	vfmadd132ss  xmm1,xmm2,xmm3
+16	prefix	0070	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=0	C4E26899CB	C4	#UD(mod)
+32	prefix	0070	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=0	C4E26899CB	C4E26899	#UD
+64	prefix	0070	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=0	C4E26899CB	C4E26899	#UD
+16	prefix	0000	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A99CB	C4	#UD(mod)
+32	prefix	0000	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A99CB	C4E26A99	#UD
+64	prefix	0000	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=2	C4E26A99CB	C4E26A99	#UD
+16	prefix	0010	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B99CB	C4	#UD(mod)
+32	prefix	0010	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B99CB	C4E26B99	#UD
+64	prefix	0010	vfmadd132ss xmm1, xmm2, xmm3 with VEX.pp=3	C4E26B99CB	C4E26B99	#UD
+16	prefix	0020	vfmadd132ss xmm1, xmm2, xmm3 with leading byte 66	66C4E26999CB	66C4	#UD(mod)
+32	prefix	0020	vfmadd132ss xmm1, xmm2, xmm3 with leading byte 66	66C4E26999CB	66C4E269	#UD()
+64	prefix	0020	vfmadd132ss xmm1, xmm2, xmm3 with leading byte 66	66C4E26999CB	66C4E269	#UD()
+16	prefix	0030	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F0	F0C4E26999CB	F0C4	#UD(lock)
+32	prefix	0030	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F0	F0C4E26999CB	F0C4E269	#UD()
+64	prefix	0030	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F0	F0C4E26999CB	F0C4E269	#UD()
+16	prefix	0040	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F2	F2C4E26999CB	F2C4	#UD(mod)
+32	prefix	0040	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F2	F2C4E26999CB	F2C4E269	#UD()
+64	prefix	0040	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F2	F2C4E26999CB	F2C4E269	#UD()
+16	prefix	0050	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F3	F3C4E26999CB	F3C4	#UD(mod)
+32	prefix	0050	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F3	F3C4E26999CB	F3C4E269	#UD()
+64	prefix	0050	vfmadd132ss xmm1, xmm2, xmm3 with leading byte F3	F3C4E26999CB	F3C4E269	#UD()
+16	scalar-lig	0060	vfmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED99CB	C4	#UD(mod)
+32	scalar-lig	0060	vfmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED99CB	C4E2ED99CB	vfmadd132sd  xmm1,xmm2,xmm3
+64	scalar-lig	0060	vfmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED99CB	C4E2ED99CB	vfmadd132sd  xmm1,xmm2,xmm3
+16	prefix	0070	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E899CB	C4	#UD(mod)
+32	prefix	0070	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E899CB	C4E2E899	#UD
+64	prefix	0070	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=0	C4E2E899CB	C4E2E899	#UD
+16	prefix	0000	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA99CB	C4	#UD(mod)
+32	prefix	0000	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA99CB	C4E2EA99	#UD
+64	prefix	0000	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=2	C4E2EA99CB	C4E2EA99	#UD
+16	prefix	0010	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB99CB	C4	#UD(mod)
+32	prefix	0010	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB99CB	C4E2EB99	#UD
+64	prefix	0010	vfmadd132sd xmm1, xmm2, xmm3 with VEX.pp=3	C4E2EB99CB	C4E2EB99	#UD
+16	prefix	0020	vfmadd132sd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E999CB	66C4	#UD(mod)
+32	prefix	0020	vfmadd132sd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E999CB	66C4E2E9	#UD()
+64	prefix	0020	vfmadd132sd xmm1, xmm2, xmm3 with leading byte 66	66C4E2E999CB	66C4E2E9	#UD()
+16	prefix	0030	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E999CB	F0C4	#UD(lock)
+32	prefix	0030	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E999CB	F0C4E2E9	#UD()
+64	prefix	0030	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F0	F0C4E2E999CB	F0C4E2E9	#UD()
+16	prefix	0040	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E999CB	F2C4	#UD(mod)
+32	prefix	0040	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E999CB	F2C4E2E9	#UD()
+64	prefix	0040	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F2	F2C4E2E999CB	F2C4E2E9	#UD()
+16	prefix	0050	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E999CB	F3C4	#UD(mod)
+32	prefix	0050	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E999CB	F3C4E2E9	#UD()
+64	prefix	0050	vfmadd132sd xmm1, xmm2, xmm3 with leading byte F3	F3C4E2E999CB	F3C4E2E9	#UD()
+16	scalar-lig	0060	vfmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9BCB	C4	#UD(mod)
+32	scalar-lig	0060	vfmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9BCB	C4E26D9BCB	vfmsub132ss  xmm1,xmm2,xmm3
+64	scalar-lig	0060	vfmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9BCB	C4E26D9BCB	vfmsub132ss  xmm1,xmm2,xmm3
+16	scalar-lig	0070	vfmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9BCB	C4	#UD(mod)
+32	scalar-lig	0070	vfmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9BCB	C4E2ED9BCB	vfmsub132sd  xmm1,xmm2,xmm3
+64	scalar-lig	0070	vfmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9BCB	C4E2ED9BCB	vfmsub132sd  xmm1,xmm2,xmm3
+16	scalar-lig	0000	vfnmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9DCB	C4	#UD(mod)
+32	scalar-lig	0000	vfnmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9DCB	C4E26D9DCB	vfnmadd132ss xmm1,xmm2,xmm3
+64	scalar-lig	0000	vfnmadd132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9DCB	C4E26D9DCB	vfnmadd132ss xmm1,xmm2,xmm3
+16	scalar-lig	0010	vfnmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9DCB	C4	#UD(mod)
+32	scalar-lig	0010	vfnmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9DCB	C4E2ED9DCB	vfnmadd132sd xmm1,xmm2,xmm3
+64	scalar-lig	0010	vfnmadd132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9DCB	C4E2ED9DCB	vfnmadd132sd xmm1,xmm2,xmm3
+16	scalar-lig	0020	vfnmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9FCB	C4	#UD(mod)
+32	scalar-lig	0020	vfnmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9FCB	C4E26D9FCB	vfnmsub132ss xmm1,xmm2,xmm3
+64	scalar-lig	0020	vfnmsub132ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26D9FCB	C4E26D9FCB	vfnmsub132ss xmm1,xmm2,xmm3
+16	scalar-lig	0030	vfnmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9FCB	C4	#UD(mod)
+32	scalar-lig	0030	vfnmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9FCB	C4E2ED9FCB	vfnmsub132sd xmm1,xmm2,xmm3
+64	scalar-lig	0030	vfnmsub132sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2ED9FCB	C4E2ED9FCB	vfnmsub132sd xmm1,xmm2,xmm3
+16	scalar-lig	0040	vfmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DA9CB	C4	#UD(mod)
+32	scalar-lig	0040	vfmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DA9CB	C4E26DA9CB	vfmadd213ss  xmm1,xmm2,xmm3
+64	scalar-lig	0040	vfmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DA9CB	C4E26DA9CB	vfmadd213ss  xmm1,xmm2,xmm3
+16	scalar-lig	0050	vfmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDA9CB	C4	#UD(mod)
+32	scalar-lig	0050	vfmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDA9CB	C4E2EDA9CB	vfmadd213sd  xmm1,xmm2,xmm3
+64	scalar-lig	0050	vfmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDA9CB	C4E2EDA9CB	vfmadd213sd  xmm1,xmm2,xmm3
+16	scalar-lig	0060	vfmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DABCB	C4	#UD(mod)
+32	scalar-lig	0060	vfmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DABCB	C4E26DABCB	vfmsub213ss  xmm1,xmm2,xmm3
+64	scalar-lig	0060	vfmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DABCB	C4E26DABCB	vfmsub213ss  xmm1,xmm2,xmm3
+16	scalar-lig	0070	vfmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDABCB	C4	#UD(mod)
+32	scalar-lig	0070	vfmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDABCB	C4E2EDABCB	vfmsub213sd  xmm1,xmm2,xmm3
+64	scalar-lig	0070	vfmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDABCB	C4E2EDABCB	vfmsub213sd  xmm1,xmm2,xmm3
+16	scalar-lig	0000	vfnmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DADCB	C4	#UD(mod)
+32	scalar-lig	0000	vfnmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DADCB	C4E26DADCB	vfnmadd213ss xmm1,xmm2,xmm3
+64	scalar-lig	0000	vfnmadd213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DADCB	C4E26DADCB	vfnmadd213ss xmm1,xmm2,xmm3
+16	scalar-lig	0010	vfnmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDADCB	C4	#UD(mod)
+32	scalar-lig	0010	vfnmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDADCB	C4E2EDADCB	vfnmadd213sd xmm1,xmm2,xmm3
+64	scalar-lig	0010	vfnmadd213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDADCB	C4E2EDADCB	vfnmadd213sd xmm1,xmm2,xmm3
+16	scalar-lig	0020	vfnmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DAFCB	C4	#UD(mod)
+32	scalar-lig	0020	vfnmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DAFCB	C4E26DAFCB	vfnmsub213ss xmm1,xmm2,xmm3
+64	scalar-lig	0020	vfnmsub213ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DAFCB	C4E26DAFCB	vfnmsub213ss xmm1,xmm2,xmm3
+16	scalar-lig	0030	vfnmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDAFCB	C4	#UD(mod)
+32	scalar-lig	0030	vfnmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDAFCB	C4E2EDAFCB	vfnmsub213sd xmm1,xmm2,xmm3
+64	scalar-lig	0030	vfnmsub213sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDAFCB	C4E2EDAFCB	vfnmsub213sd xmm1,xmm2,xmm3
+16	scalar-lig	0040	vfmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DB9CB	C4	#UD(mod)
+32	scalar-lig	0040	vfmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DB9CB	C4E26DB9CB	vfmadd231ss  xmm1,xmm2,xmm3
+64	scalar-lig	0040	vfmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DB9CB	C4E26DB9CB	vfmadd231ss  xmm1,xmm2,xmm3
+16	scalar-lig	0050	vfmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDB9CB	C4	#UD(mod)
+32	scalar-lig	0050	vfmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDB9CB	C4E2EDB9CB	vfmadd231sd  xmm1,xmm2,xmm3
+64	scalar-lig	0050	vfmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDB9CB	C4E2EDB9CB	vfmadd231sd  xmm1,xmm2,xmm3
+16	scalar-lig	0060	vfmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBBCB	C4	#UD(mod)
+32	scalar-lig	0060	vfmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBBCB	C4E26DBBCB	vfmsub231ss  xmm1,xmm2,xmm3
+64	scalar-lig	0060	vfmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBBCB	C4E26DBBCB	vfmsub231ss  xmm1,xmm2,xmm3
+16	scalar-lig	0070	vfmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBBCB	C4	#UD(mod)
+32	scalar-lig	0070	vfmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBBCB	C4E2EDBBCB	vfmsub231sd  xmm1,xmm2,xmm3
+64	scalar-lig	0070	vfmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBBCB	C4E2EDBBCB	vfmsub231sd  xmm1,xmm2,xmm3
+16	scalar-lig	0000	vfnmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBDCB	C4	#UD(mod)
+32	scalar-lig	0000	vfnmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBDCB	C4E26DBDCB	vfnmadd231ss xmm1,xmm2,xmm3
+64	scalar-lig	0000	vfnmadd231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBDCB	C4E26DBDCB	vfnmadd231ss xmm1,xmm2,xmm3
+16	scalar-lig	0010	vfnmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBDCB	C4	#UD(mod)
+32	scalar-lig	0010	vfnmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBDCB	C4E2EDBDCB	vfnmadd231sd xmm1,xmm2,xmm3
+64	scalar-lig	0010	vfnmadd231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBDCB	C4E2EDBDCB	vfnmadd231sd xmm1,xmm2,xmm3
+16	scalar-lig	0020	vfnmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBFCB	C4	#UD(mod)
+32	scalar-lig	0020	vfnmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBFCB	C4E26DBFCB	vfnmsub231ss xmm1,xmm2,xmm3
+64	scalar-lig	0020	vfnmsub231ss xmm1, xmm2, xmm3 with VEX.L=1	C4E26DBFCB	C4E26DBFCB	vfnmsub231ss xmm1,xmm2,xmm3
+16	scalar-lig	0030	vfnmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBFCB	C4	#UD(mod)
+32	scalar-lig	0030	vfnmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBFCB	C4E2EDBFCB	vfnmsub231sd xmm1,xmm2,xmm3
+64	scalar-lig	0030	vfnmsub231sd xmm1, xmm2, xmm3 with VEX.L=1	C4E2EDBFCB	C4E2EDBFCB	vfnmsub231sd xmm1,xmm2,xmm3
+16	selector	0040	VEX 0F38 opcode 94	C4E26994CB	C4	#UD(mod)
+32	selector	0040	VEX 0F38 opcode 94	C4E26994CB	C4E26994	#UD
+64	selector	0040	VEX 0F38 opcode 94	C4E26994CB	C4E26994	#UD
+16	selector	0050	VEX 0F38 opcode 95	C4E26995CB	C4	#UD(mod)
+32	selector	0050	VEX 0F38 opcode 95	C4E26995CB	C4E26995	#UD
+64	selector	0050	VEX 0F38 opcode 95	C4E26995CB	C4E26995	#UD
+16	selector	0060	VEX 0F38 opcode A4	C4E269A4CB	C4	#UD(mod)
+32	selector	0060	VEX 0F38 opcode A4	C4E269A4CB	C4E269A4	#UD
+64	selector	0060	VEX 0F38 opcode A4	C4E269A4CB	C4E269A4	#UD
+16	selector	0070	VEX 0F38 opcode A5	C4E269A5CB	C4	#UD(mod)
+32	selector	0070	VEX 0F38 opcode A5	C4E269A5CB	C4E269A5	#UD
+64	selector	0070	VEX 0F38 opcode A5	C4E269A5CB	C4E269A5	#UD
+16	selector	0000	VEX 0F38 opcode B4	C4E269B4CB	C4	#UD(mod)
+32	selector	0000	VEX 0F38 opcode B4	C4E269B4CB	C4E269B4	#UD
+64	selector	0000	VEX 0F38 opcode B4	C4E269B4CB	C4E269B4	#UD
+16	selector	0010	VEX 0F38 opcode B5	C4E269B5CB	C4	#UD(mod)
+32	selector	0010	VEX 0F38 opcode B5	C4E269B5CB	C4E269B5	#UD
+64	selector	0010	VEX 0F38 opcode B5	C4E269B5CB	C4E269B5	#UD
+16	x64	0020	vfmadd132ss xmm15, xmm8, xmm14	C4423999FE	C44239	les          ax,[bp][si][039]
+32	x64	0020	vfmadd132ss xmm15, xmm8, xmm14	C4423999FE	C44239	les          eax,[edx][039]
+64	x64	0020	vfmadd132ss xmm15, xmm8, xmm14	C4423999FE	C4423999FE	vfmadd132ss  xmm15,xmm8,xmm14
+16	x64	0030	vfmsub132sd xmm9, xmm12, qword ptr [rip + 32]	C462999B0D20000000	C46299	les          sp,[bp][si][-067]
+32	x64	0030	vfmsub132sd xmm9, xmm12, qword ptr [rip + 32]	C462999B0D20000000	C46299	les          esp,[edx][-067]
+64	x64	0030	vfmsub132sd xmm9, xmm12, qword ptr [rip + 32]	C462999B0D20000000	C462999B0D20000000	vfmsub132sd  xmm9,xmm12,[000000059]
+16	x64	0040	vfnmadd132ps ymm15, ymm10, ymm14	C4422D9CFE	C4422D	les          ax,[bp][si][02D]
+32	x64	0040	vfnmadd132ps ymm15, ymm10, ymm14	C4422D9CFE	C4422D	les          eax,[edx][02D]
+64	x64	0040	vfnmadd132ps ymm15, ymm10, ymm14	C4422D9CFE	C4422D9CFE	vfnmadd132ps ymm15,ymm10,ymm14
+16	x64	0050	vfnmsub132pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BD9E4CDCE0	C402	les          ax,[bp][si]
+32	x64	0050	vfnmsub132pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BD9E4CDCE0	C402	les          eax,[edx]
+64	x64	0050	vfnmsub132pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BD9E4CDCE0	C402BD9E4CDCE0	vfnmsub132pd ymm9,ymm8,[r12][r11]*8[-020]
+16	x64	0060	vfmaddsub132ps xmm8, xmm9, xmmword ptr [rip - 32]	C462319605E0FFFFFF	C46231	les          sp,[bp][si][031]
+32	x64	0060	vfmaddsub132ps xmm8, xmm9, xmmword ptr [rip - 32]	C462319605E0FFFFFF	C46231	les          esp,[edx][031]
+64	x64	0060	vfmaddsub132ps xmm8, xmm9, xmmword ptr [rip - 32]	C462319605E0FFFFFF	C462319605E0FFFFFF	vfmaddsub132ps xmm8,xmm9,[000000049]
+16	x64	0070	vfmsubadd132pd ymm10, ymm8, ymm15	C442BD97D7	C442BD	les          ax,[bp][si][-043]
+32	x64	0070	vfmsubadd132pd ymm10, ymm8, ymm15	C442BD97D7	C442BD	les          eax,[edx][-043]
+64	x64	0070	vfmsubadd132pd ymm10, ymm8, ymm15	C442BD97D7	C442BD97D7	vfmsubadd132pd ymm10,ymm8,ymm15
+16	x64	0000	vfmadd213ss xmm15, xmm8, xmm14	C44239A9FE	C44239	les          ax,[bp][si][039]
+32	x64	0000	vfmadd213ss xmm15, xmm8, xmm14	C44239A9FE	C44239	les          eax,[edx][039]
+64	x64	0000	vfmadd213ss xmm15, xmm8, xmm14	C44239A9FE	C44239A9FE	vfmadd213ss  xmm15,xmm8,xmm14
+16	x64	0010	vfmsub213sd xmm9, xmm12, qword ptr [rip + 32]	C46299AB0D20000000	C46299	les          sp,[bp][si][-067]
+32	x64	0010	vfmsub213sd xmm9, xmm12, qword ptr [rip + 32]	C46299AB0D20000000	C46299	les          esp,[edx][-067]
+64	x64	0010	vfmsub213sd xmm9, xmm12, qword ptr [rip + 32]	C46299AB0D20000000	C46299AB0D20000000	vfmsub213sd  xmm9,xmm12,[000000039]
+16	x64	0020	vfnmadd213ps ymm15, ymm10, ymm14	C4422DACFE	C4422D	les          ax,[bp][si][02D]
+32	x64	0020	vfnmadd213ps ymm15, ymm10, ymm14	C4422DACFE	C4422D	les          eax,[edx][02D]
+64	x64	0020	vfnmadd213ps ymm15, ymm10, ymm14	C4422DACFE	C4422DACFE	vfnmadd213ps ymm15,ymm10,ymm14
+16	x64	0030	vfnmsub213pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDAE4CDCE0	C402	les          ax,[bp][si]
+32	x64	0030	vfnmsub213pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDAE4CDCE0	C402	les          eax,[edx]
+64	x64	0030	vfnmsub213pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDAE4CDCE0	C402BDAE4CDCE0	vfnmsub213pd ymm9,ymm8,[r12][r11]*8[-020]
+16	x64	0040	vfmaddsub213ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231A605E0FFFFFF	C46231	les          sp,[bp][si][031]
+32	x64	0040	vfmaddsub213ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231A605E0FFFFFF	C46231	les          esp,[edx][031]
+64	x64	0040	vfmaddsub213ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231A605E0FFFFFF	C46231A605E0FFFFFF	vfmaddsub213ps xmm8,xmm9,[000000029]
+16	x64	0050	vfmsubadd213pd ymm10, ymm8, ymm15	C442BDA7D7	C442BD	les          ax,[bp][si][-043]
+32	x64	0050	vfmsubadd213pd ymm10, ymm8, ymm15	C442BDA7D7	C442BD	les          eax,[edx][-043]
+64	x64	0050	vfmsubadd213pd ymm10, ymm8, ymm15	C442BDA7D7	C442BDA7D7	vfmsubadd213pd ymm10,ymm8,ymm15
+16	x64	0060	vfmadd231ss xmm15, xmm8, xmm14	C44239B9FE	C44239	les          ax,[bp][si][039]
+32	x64	0060	vfmadd231ss xmm15, xmm8, xmm14	C44239B9FE	C44239	les          eax,[edx][039]
+64	x64	0060	vfmadd231ss xmm15, xmm8, xmm14	C44239B9FE	C44239B9FE	vfmadd231ss  xmm15,xmm8,xmm14
+16	x64	0070	vfmsub231sd xmm9, xmm12, qword ptr [rip + 32]	C46299BB0D20000000	C46299	les          sp,[bp][si][-067]
+32	x64	0070	vfmsub231sd xmm9, xmm12, qword ptr [rip + 32]	C46299BB0D20000000	C46299	les          esp,[edx][-067]
+64	x64	0070	vfmsub231sd xmm9, xmm12, qword ptr [rip + 32]	C46299BB0D20000000	C46299BB0D20000000	vfmsub231sd  xmm9,xmm12,[000000099]
+16	x64	0000	vfnmadd231ps ymm15, ymm10, ymm14	C4422DBCFE	C4422D	les          ax,[bp][si][02D]
+32	x64	0000	vfnmadd231ps ymm15, ymm10, ymm14	C4422DBCFE	C4422D	les          eax,[edx][02D]
+64	x64	0000	vfnmadd231ps ymm15, ymm10, ymm14	C4422DBCFE	C4422DBCFE	vfnmadd231ps ymm15,ymm10,ymm14
+16	x64	0010	vfnmsub231pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDBE4CDCE0	C402	les          ax,[bp][si]
+32	x64	0010	vfnmsub231pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDBE4CDCE0	C402	les          eax,[edx]
+64	x64	0010	vfnmsub231pd ymm9, ymm8, ymmword ptr [r12 + r11*8 - 32]	C402BDBE4CDCE0	C402BDBE4CDCE0	vfnmsub231pd ymm9,ymm8,[r12][r11]*8[-020]
+16	x64	0020	vfmaddsub231ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231B605E0FFFFFF	C46231	les          sp,[bp][si][031]
+32	x64	0020	vfmaddsub231ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231B605E0FFFFFF	C46231	les          esp,[edx][031]
+64	x64	0020	vfmaddsub231ps xmm8, xmm9, xmmword ptr [rip - 32]	C46231B605E0FFFFFF	C46231B605E0FFFFFF	vfmaddsub231ps xmm8,xmm9,[9]
+16	x64	0030	vfmsubadd231pd ymm10, ymm8, ymm15	C442BDB7D7	C442BD	les          ax,[bp][si][-043]
+32	x64	0030	vfmsubadd231pd ymm10, ymm8, ymm15	C442BDB7D7	C442BD	les          eax,[edx][-043]
+64	x64	0030	vfmsubadd231pd ymm10, ymm8, ymm15	C442BDB7D7	C442BDB7D7	vfmsubadd231pd ymm10,ymm8,ymm15
+16	mandatory	0000	VEX 0F38 opcode 96 with pp=0	C4E26896CB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode 96 with pp=0	C4E26896CB	C4E26896	#UD
+64	mandatory	0000	VEX 0F38 opcode 96 with pp=0	C4E26896CB	C4E26896	#UD
+16	mandatory	0010	VEX 0F38 opcode 96 with pp=2	C4E26A96CB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode 96 with pp=2	C4E26A96CB	C4E26A96	#UD
+64	mandatory	0010	VEX 0F38 opcode 96 with pp=2	C4E26A96CB	C4E26A96	#UD
+16	mandatory	0020	VEX 0F38 opcode 96 with pp=3	C4E26B96CB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode 96 with pp=3	C4E26B96CB	C4E26B96	#UD
+64	mandatory	0020	VEX 0F38 opcode 96 with pp=3	C4E26B96CB	C4E26B96	#UD
+16	mandatory	0030	VEX 0F38 opcode 97 with pp=0	C4E26897CB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode 97 with pp=0	C4E26897CB	C4E26897	#UD
+64	mandatory	0030	VEX 0F38 opcode 97 with pp=0	C4E26897CB	C4E26897	#UD
+16	mandatory	0040	VEX 0F38 opcode 97 with pp=2	C4E26A97CB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode 97 with pp=2	C4E26A97CB	C4E26A97	#UD
+64	mandatory	0040	VEX 0F38 opcode 97 with pp=2	C4E26A97CB	C4E26A97	#UD
+16	mandatory	0050	VEX 0F38 opcode 97 with pp=3	C4E26B97CB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode 97 with pp=3	C4E26B97CB	C4E26B97	#UD
+64	mandatory	0050	VEX 0F38 opcode 97 with pp=3	C4E26B97CB	C4E26B97	#UD
+16	mandatory	0060	VEX 0F38 opcode 98 with pp=0	C4E26898CB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode 98 with pp=0	C4E26898CB	C4E26898	#UD
+64	mandatory	0060	VEX 0F38 opcode 98 with pp=0	C4E26898CB	C4E26898	#UD
+16	mandatory	0070	VEX 0F38 opcode 98 with pp=2	C4E26A98CB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode 98 with pp=2	C4E26A98CB	C4E26A98	#UD
+64	mandatory	0070	VEX 0F38 opcode 98 with pp=2	C4E26A98CB	C4E26A98	#UD
+16	mandatory	0000	VEX 0F38 opcode 98 with pp=3	C4E26B98CB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode 98 with pp=3	C4E26B98CB	C4E26B98	#UD
+64	mandatory	0000	VEX 0F38 opcode 98 with pp=3	C4E26B98CB	C4E26B98	#UD
+16	mandatory	0010	VEX 0F38 opcode 99 with pp=0	C4E26899CB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode 99 with pp=0	C4E26899CB	C4E26899	#UD
+64	mandatory	0010	VEX 0F38 opcode 99 with pp=0	C4E26899CB	C4E26899	#UD
+16	mandatory	0020	VEX 0F38 opcode 99 with pp=2	C4E26A99CB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode 99 with pp=2	C4E26A99CB	C4E26A99	#UD
+64	mandatory	0020	VEX 0F38 opcode 99 with pp=2	C4E26A99CB	C4E26A99	#UD
+16	mandatory	0030	VEX 0F38 opcode 99 with pp=3	C4E26B99CB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode 99 with pp=3	C4E26B99CB	C4E26B99	#UD
+64	mandatory	0030	VEX 0F38 opcode 99 with pp=3	C4E26B99CB	C4E26B99	#UD
+16	mandatory	0040	VEX 0F38 opcode 9A with pp=0	C4E2689ACB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode 9A with pp=0	C4E2689ACB	C4E2689A	#UD
+64	mandatory	0040	VEX 0F38 opcode 9A with pp=0	C4E2689ACB	C4E2689A	#UD
+16	mandatory	0050	VEX 0F38 opcode 9A with pp=2	C4E26A9ACB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode 9A with pp=2	C4E26A9ACB	C4E26A9A	#UD
+64	mandatory	0050	VEX 0F38 opcode 9A with pp=2	C4E26A9ACB	C4E26A9A	#UD
+16	mandatory	0060	VEX 0F38 opcode 9A with pp=3	C4E26B9ACB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode 9A with pp=3	C4E26B9ACB	C4E26B9A	#UD
+64	mandatory	0060	VEX 0F38 opcode 9A with pp=3	C4E26B9ACB	C4E26B9A	#UD
+16	mandatory	0070	VEX 0F38 opcode 9B with pp=0	C4E2689BCB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode 9B with pp=0	C4E2689BCB	C4E2689B	#UD
+64	mandatory	0070	VEX 0F38 opcode 9B with pp=0	C4E2689BCB	C4E2689B	#UD
+16	mandatory	0000	VEX 0F38 opcode 9B with pp=2	C4E26A9BCB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode 9B with pp=2	C4E26A9BCB	C4E26A9B	#UD
+64	mandatory	0000	VEX 0F38 opcode 9B with pp=2	C4E26A9BCB	C4E26A9B	#UD
+16	mandatory	0010	VEX 0F38 opcode 9B with pp=3	C4E26B9BCB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode 9B with pp=3	C4E26B9BCB	C4E26B9B	#UD
+64	mandatory	0010	VEX 0F38 opcode 9B with pp=3	C4E26B9BCB	C4E26B9B	#UD
+16	mandatory	0020	VEX 0F38 opcode 9C with pp=0	C4E2689CCB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode 9C with pp=0	C4E2689CCB	C4E2689C	#UD
+64	mandatory	0020	VEX 0F38 opcode 9C with pp=0	C4E2689CCB	C4E2689C	#UD
+16	mandatory	0030	VEX 0F38 opcode 9C with pp=2	C4E26A9CCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode 9C with pp=2	C4E26A9CCB	C4E26A9C	#UD
+64	mandatory	0030	VEX 0F38 opcode 9C with pp=2	C4E26A9CCB	C4E26A9C	#UD
+16	mandatory	0040	VEX 0F38 opcode 9C with pp=3	C4E26B9CCB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode 9C with pp=3	C4E26B9CCB	C4E26B9C	#UD
+64	mandatory	0040	VEX 0F38 opcode 9C with pp=3	C4E26B9CCB	C4E26B9C	#UD
+16	mandatory	0050	VEX 0F38 opcode 9D with pp=0	C4E2689DCB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode 9D with pp=0	C4E2689DCB	C4E2689D	#UD
+64	mandatory	0050	VEX 0F38 opcode 9D with pp=0	C4E2689DCB	C4E2689D	#UD
+16	mandatory	0060	VEX 0F38 opcode 9D with pp=2	C4E26A9DCB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode 9D with pp=2	C4E26A9DCB	C4E26A9D	#UD
+64	mandatory	0060	VEX 0F38 opcode 9D with pp=2	C4E26A9DCB	C4E26A9D	#UD
+16	mandatory	0070	VEX 0F38 opcode 9D with pp=3	C4E26B9DCB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode 9D with pp=3	C4E26B9DCB	C4E26B9D	#UD
+64	mandatory	0070	VEX 0F38 opcode 9D with pp=3	C4E26B9DCB	C4E26B9D	#UD
+16	mandatory	0000	VEX 0F38 opcode 9E with pp=0	C4E2689ECB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode 9E with pp=0	C4E2689ECB	C4E2689E	#UD
+64	mandatory	0000	VEX 0F38 opcode 9E with pp=0	C4E2689ECB	C4E2689E	#UD
+16	mandatory	0010	VEX 0F38 opcode 9E with pp=2	C4E26A9ECB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode 9E with pp=2	C4E26A9ECB	C4E26A9E	#UD
+64	mandatory	0010	VEX 0F38 opcode 9E with pp=2	C4E26A9ECB	C4E26A9E	#UD
+16	mandatory	0020	VEX 0F38 opcode 9E with pp=3	C4E26B9ECB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode 9E with pp=3	C4E26B9ECB	C4E26B9E	#UD
+64	mandatory	0020	VEX 0F38 opcode 9E with pp=3	C4E26B9ECB	C4E26B9E	#UD
+16	mandatory	0030	VEX 0F38 opcode 9F with pp=0	C4E2689FCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode 9F with pp=0	C4E2689FCB	C4E2689F	#UD
+64	mandatory	0030	VEX 0F38 opcode 9F with pp=0	C4E2689FCB	C4E2689F	#UD
+16	mandatory	0040	VEX 0F38 opcode 9F with pp=2	C4E26A9FCB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode 9F with pp=2	C4E26A9FCB	C4E26A9F	#UD
+64	mandatory	0040	VEX 0F38 opcode 9F with pp=2	C4E26A9FCB	C4E26A9F	#UD
+16	mandatory	0050	VEX 0F38 opcode 9F with pp=3	C4E26B9FCB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode 9F with pp=3	C4E26B9FCB	C4E26B9F	#UD
+64	mandatory	0050	VEX 0F38 opcode 9F with pp=3	C4E26B9FCB	C4E26B9F	#UD
+16	mandatory	0060	VEX 0F38 opcode A6 with pp=0	C4E268A6CB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode A6 with pp=0	C4E268A6CB	C4E268A6	#UD
+64	mandatory	0060	VEX 0F38 opcode A6 with pp=0	C4E268A6CB	C4E268A6	#UD
+16	mandatory	0070	VEX 0F38 opcode A6 with pp=2	C4E26AA6CB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode A6 with pp=2	C4E26AA6CB	C4E26AA6	#UD
+64	mandatory	0070	VEX 0F38 opcode A6 with pp=2	C4E26AA6CB	C4E26AA6	#UD
+16	mandatory	0000	VEX 0F38 opcode A6 with pp=3	C4E26BA6CB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode A6 with pp=3	C4E26BA6CB	C4E26BA6	#UD
+64	mandatory	0000	VEX 0F38 opcode A6 with pp=3	C4E26BA6CB	C4E26BA6	#UD
+16	mandatory	0010	VEX 0F38 opcode A7 with pp=0	C4E268A7CB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode A7 with pp=0	C4E268A7CB	C4E268A7	#UD
+64	mandatory	0010	VEX 0F38 opcode A7 with pp=0	C4E268A7CB	C4E268A7	#UD
+16	mandatory	0020	VEX 0F38 opcode A7 with pp=2	C4E26AA7CB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode A7 with pp=2	C4E26AA7CB	C4E26AA7	#UD
+64	mandatory	0020	VEX 0F38 opcode A7 with pp=2	C4E26AA7CB	C4E26AA7	#UD
+16	mandatory	0030	VEX 0F38 opcode A7 with pp=3	C4E26BA7CB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode A7 with pp=3	C4E26BA7CB	C4E26BA7	#UD
+64	mandatory	0030	VEX 0F38 opcode A7 with pp=3	C4E26BA7CB	C4E26BA7	#UD
+16	mandatory	0040	VEX 0F38 opcode A8 with pp=0	C4E268A8CB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode A8 with pp=0	C4E268A8CB	C4E268A8	#UD
+64	mandatory	0040	VEX 0F38 opcode A8 with pp=0	C4E268A8CB	C4E268A8	#UD
+16	mandatory	0050	VEX 0F38 opcode A8 with pp=2	C4E26AA8CB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode A8 with pp=2	C4E26AA8CB	C4E26AA8	#UD
+64	mandatory	0050	VEX 0F38 opcode A8 with pp=2	C4E26AA8CB	C4E26AA8	#UD
+16	mandatory	0060	VEX 0F38 opcode A8 with pp=3	C4E26BA8CB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode A8 with pp=3	C4E26BA8CB	C4E26BA8	#UD
+64	mandatory	0060	VEX 0F38 opcode A8 with pp=3	C4E26BA8CB	C4E26BA8	#UD
+16	mandatory	0070	VEX 0F38 opcode A9 with pp=0	C4E268A9CB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode A9 with pp=0	C4E268A9CB	C4E268A9	#UD
+64	mandatory	0070	VEX 0F38 opcode A9 with pp=0	C4E268A9CB	C4E268A9	#UD
+16	mandatory	0000	VEX 0F38 opcode A9 with pp=2	C4E26AA9CB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode A9 with pp=2	C4E26AA9CB	C4E26AA9	#UD
+64	mandatory	0000	VEX 0F38 opcode A9 with pp=2	C4E26AA9CB	C4E26AA9	#UD
+16	mandatory	0010	VEX 0F38 opcode A9 with pp=3	C4E26BA9CB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode A9 with pp=3	C4E26BA9CB	C4E26BA9	#UD
+64	mandatory	0010	VEX 0F38 opcode A9 with pp=3	C4E26BA9CB	C4E26BA9	#UD
+16	mandatory	0020	VEX 0F38 opcode AA with pp=0	C4E268AACB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode AA with pp=0	C4E268AACB	C4E268AA	#UD
+64	mandatory	0020	VEX 0F38 opcode AA with pp=0	C4E268AACB	C4E268AA	#UD
+16	mandatory	0030	VEX 0F38 opcode AA with pp=2	C4E26AAACB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode AA with pp=2	C4E26AAACB	C4E26AAA	#UD
+64	mandatory	0030	VEX 0F38 opcode AA with pp=2	C4E26AAACB	C4E26AAA	#UD
+16	mandatory	0040	VEX 0F38 opcode AA with pp=3	C4E26BAACB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode AA with pp=3	C4E26BAACB	C4E26BAA	#UD
+64	mandatory	0040	VEX 0F38 opcode AA with pp=3	C4E26BAACB	C4E26BAA	#UD
+16	mandatory	0050	VEX 0F38 opcode AB with pp=0	C4E268ABCB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode AB with pp=0	C4E268ABCB	C4E268AB	#UD
+64	mandatory	0050	VEX 0F38 opcode AB with pp=0	C4E268ABCB	C4E268AB	#UD
+16	mandatory	0060	VEX 0F38 opcode AB with pp=2	C4E26AABCB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode AB with pp=2	C4E26AABCB	C4E26AAB	#UD
+64	mandatory	0060	VEX 0F38 opcode AB with pp=2	C4E26AABCB	C4E26AAB	#UD
+16	mandatory	0070	VEX 0F38 opcode AB with pp=3	C4E26BABCB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode AB with pp=3	C4E26BABCB	C4E26BAB	#UD
+64	mandatory	0070	VEX 0F38 opcode AB with pp=3	C4E26BABCB	C4E26BAB	#UD
+16	mandatory	0000	VEX 0F38 opcode AC with pp=0	C4E268ACCB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode AC with pp=0	C4E268ACCB	C4E268AC	#UD
+64	mandatory	0000	VEX 0F38 opcode AC with pp=0	C4E268ACCB	C4E268AC	#UD
+16	mandatory	0010	VEX 0F38 opcode AC with pp=2	C4E26AACCB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode AC with pp=2	C4E26AACCB	C4E26AAC	#UD
+64	mandatory	0010	VEX 0F38 opcode AC with pp=2	C4E26AACCB	C4E26AAC	#UD
+16	mandatory	0020	VEX 0F38 opcode AC with pp=3	C4E26BACCB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode AC with pp=3	C4E26BACCB	C4E26BAC	#UD
+64	mandatory	0020	VEX 0F38 opcode AC with pp=3	C4E26BACCB	C4E26BAC	#UD
+16	mandatory	0030	VEX 0F38 opcode AD with pp=0	C4E268ADCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode AD with pp=0	C4E268ADCB	C4E268AD	#UD
+64	mandatory	0030	VEX 0F38 opcode AD with pp=0	C4E268ADCB	C4E268AD	#UD
+16	mandatory	0040	VEX 0F38 opcode AD with pp=2	C4E26AADCB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode AD with pp=2	C4E26AADCB	C4E26AAD	#UD
+64	mandatory	0040	VEX 0F38 opcode AD with pp=2	C4E26AADCB	C4E26AAD	#UD
+16	mandatory	0050	VEX 0F38 opcode AD with pp=3	C4E26BADCB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode AD with pp=3	C4E26BADCB	C4E26BAD	#UD
+64	mandatory	0050	VEX 0F38 opcode AD with pp=3	C4E26BADCB	C4E26BAD	#UD
+16	mandatory	0060	VEX 0F38 opcode AE with pp=0	C4E268AECB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode AE with pp=0	C4E268AECB	C4E268AE	#UD
+64	mandatory	0060	VEX 0F38 opcode AE with pp=0	C4E268AECB	C4E268AE	#UD
+16	mandatory	0070	VEX 0F38 opcode AE with pp=2	C4E26AAECB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode AE with pp=2	C4E26AAECB	C4E26AAE	#UD
+64	mandatory	0070	VEX 0F38 opcode AE with pp=2	C4E26AAECB	C4E26AAE	#UD
+16	mandatory	0000	VEX 0F38 opcode AE with pp=3	C4E26BAECB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode AE with pp=3	C4E26BAECB	C4E26BAE	#UD
+64	mandatory	0000	VEX 0F38 opcode AE with pp=3	C4E26BAECB	C4E26BAE	#UD
+16	mandatory	0010	VEX 0F38 opcode AF with pp=0	C4E268AFCB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode AF with pp=0	C4E268AFCB	C4E268AF	#UD
+64	mandatory	0010	VEX 0F38 opcode AF with pp=0	C4E268AFCB	C4E268AF	#UD
+16	mandatory	0020	VEX 0F38 opcode AF with pp=2	C4E26AAFCB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode AF with pp=2	C4E26AAFCB	C4E26AAF	#UD
+64	mandatory	0020	VEX 0F38 opcode AF with pp=2	C4E26AAFCB	C4E26AAF	#UD
+16	mandatory	0030	VEX 0F38 opcode AF with pp=3	C4E26BAFCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode AF with pp=3	C4E26BAFCB	C4E26BAF	#UD
+64	mandatory	0030	VEX 0F38 opcode AF with pp=3	C4E26BAFCB	C4E26BAF	#UD
+16	mandatory	0040	VEX 0F38 opcode B6 with pp=0	C4E268B6CB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode B6 with pp=0	C4E268B6CB	C4E268B6	#UD
+64	mandatory	0040	VEX 0F38 opcode B6 with pp=0	C4E268B6CB	C4E268B6	#UD
+16	mandatory	0050	VEX 0F38 opcode B6 with pp=2	C4E26AB6CB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode B6 with pp=2	C4E26AB6CB	C4E26AB6	#UD
+64	mandatory	0050	VEX 0F38 opcode B6 with pp=2	C4E26AB6CB	C4E26AB6	#UD
+16	mandatory	0060	VEX 0F38 opcode B6 with pp=3	C4E26BB6CB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode B6 with pp=3	C4E26BB6CB	C4E26BB6	#UD
+64	mandatory	0060	VEX 0F38 opcode B6 with pp=3	C4E26BB6CB	C4E26BB6	#UD
+16	mandatory	0070	VEX 0F38 opcode B7 with pp=0	C4E268B7CB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode B7 with pp=0	C4E268B7CB	C4E268B7	#UD
+64	mandatory	0070	VEX 0F38 opcode B7 with pp=0	C4E268B7CB	C4E268B7	#UD
+16	mandatory	0000	VEX 0F38 opcode B7 with pp=2	C4E26AB7CB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode B7 with pp=2	C4E26AB7CB	C4E26AB7	#UD
+64	mandatory	0000	VEX 0F38 opcode B7 with pp=2	C4E26AB7CB	C4E26AB7	#UD
+16	mandatory	0010	VEX 0F38 opcode B7 with pp=3	C4E26BB7CB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode B7 with pp=3	C4E26BB7CB	C4E26BB7	#UD
+64	mandatory	0010	VEX 0F38 opcode B7 with pp=3	C4E26BB7CB	C4E26BB7	#UD
+16	mandatory	0020	VEX 0F38 opcode B8 with pp=0	C4E268B8CB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode B8 with pp=0	C4E268B8CB	C4E268B8	#UD
+64	mandatory	0020	VEX 0F38 opcode B8 with pp=0	C4E268B8CB	C4E268B8	#UD
+16	mandatory	0030	VEX 0F38 opcode B8 with pp=2	C4E26AB8CB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode B8 with pp=2	C4E26AB8CB	C4E26AB8	#UD
+64	mandatory	0030	VEX 0F38 opcode B8 with pp=2	C4E26AB8CB	C4E26AB8	#UD
+16	mandatory	0040	VEX 0F38 opcode B8 with pp=3	C4E26BB8CB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode B8 with pp=3	C4E26BB8CB	C4E26BB8	#UD
+64	mandatory	0040	VEX 0F38 opcode B8 with pp=3	C4E26BB8CB	C4E26BB8	#UD
+16	mandatory	0050	VEX 0F38 opcode B9 with pp=0	C4E268B9CB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode B9 with pp=0	C4E268B9CB	C4E268B9	#UD
+64	mandatory	0050	VEX 0F38 opcode B9 with pp=0	C4E268B9CB	C4E268B9	#UD
+16	mandatory	0060	VEX 0F38 opcode B9 with pp=2	C4E26AB9CB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode B9 with pp=2	C4E26AB9CB	C4E26AB9	#UD
+64	mandatory	0060	VEX 0F38 opcode B9 with pp=2	C4E26AB9CB	C4E26AB9	#UD
+16	mandatory	0070	VEX 0F38 opcode B9 with pp=3	C4E26BB9CB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode B9 with pp=3	C4E26BB9CB	C4E26BB9	#UD
+64	mandatory	0070	VEX 0F38 opcode B9 with pp=3	C4E26BB9CB	C4E26BB9	#UD
+16	mandatory	0000	VEX 0F38 opcode BA with pp=0	C4E268BACB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode BA with pp=0	C4E268BACB	C4E268BA	#UD
+64	mandatory	0000	VEX 0F38 opcode BA with pp=0	C4E268BACB	C4E268BA	#UD
+16	mandatory	0010	VEX 0F38 opcode BA with pp=2	C4E26ABACB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode BA with pp=2	C4E26ABACB	C4E26ABA	#UD
+64	mandatory	0010	VEX 0F38 opcode BA with pp=2	C4E26ABACB	C4E26ABA	#UD
+16	mandatory	0020	VEX 0F38 opcode BA with pp=3	C4E26BBACB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode BA with pp=3	C4E26BBACB	C4E26BBA	#UD
+64	mandatory	0020	VEX 0F38 opcode BA with pp=3	C4E26BBACB	C4E26BBA	#UD
+16	mandatory	0030	VEX 0F38 opcode BB with pp=0	C4E268BBCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode BB with pp=0	C4E268BBCB	C4E268BB	#UD
+64	mandatory	0030	VEX 0F38 opcode BB with pp=0	C4E268BBCB	C4E268BB	#UD
+16	mandatory	0040	VEX 0F38 opcode BB with pp=2	C4E26ABBCB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode BB with pp=2	C4E26ABBCB	C4E26ABB	#UD
+64	mandatory	0040	VEX 0F38 opcode BB with pp=2	C4E26ABBCB	C4E26ABB	#UD
+16	mandatory	0050	VEX 0F38 opcode BB with pp=3	C4E26BBBCB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode BB with pp=3	C4E26BBBCB	C4E26BBB	#UD
+64	mandatory	0050	VEX 0F38 opcode BB with pp=3	C4E26BBBCB	C4E26BBB	#UD
+16	mandatory	0060	VEX 0F38 opcode BC with pp=0	C4E268BCCB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode BC with pp=0	C4E268BCCB	C4E268BC	#UD
+64	mandatory	0060	VEX 0F38 opcode BC with pp=0	C4E268BCCB	C4E268BC	#UD
+16	mandatory	0070	VEX 0F38 opcode BC with pp=2	C4E26ABCCB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode BC with pp=2	C4E26ABCCB	C4E26ABC	#UD
+64	mandatory	0070	VEX 0F38 opcode BC with pp=2	C4E26ABCCB	C4E26ABC	#UD
+16	mandatory	0000	VEX 0F38 opcode BC with pp=3	C4E26BBCCB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode BC with pp=3	C4E26BBCCB	C4E26BBC	#UD
+64	mandatory	0000	VEX 0F38 opcode BC with pp=3	C4E26BBCCB	C4E26BBC	#UD
+16	mandatory	0010	VEX 0F38 opcode BD with pp=0	C4E268BDCB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode BD with pp=0	C4E268BDCB	C4E268BD	#UD
+64	mandatory	0010	VEX 0F38 opcode BD with pp=0	C4E268BDCB	C4E268BD	#UD
+16	mandatory	0020	VEX 0F38 opcode BD with pp=2	C4E26ABDCB	C4	#UD(mod)
+32	mandatory	0020	VEX 0F38 opcode BD with pp=2	C4E26ABDCB	C4E26ABD	#UD
+64	mandatory	0020	VEX 0F38 opcode BD with pp=2	C4E26ABDCB	C4E26ABD	#UD
+16	mandatory	0030	VEX 0F38 opcode BD with pp=3	C4E26BBDCB	C4	#UD(mod)
+32	mandatory	0030	VEX 0F38 opcode BD with pp=3	C4E26BBDCB	C4E26BBD	#UD
+64	mandatory	0030	VEX 0F38 opcode BD with pp=3	C4E26BBDCB	C4E26BBD	#UD
+16	mandatory	0040	VEX 0F38 opcode BE with pp=0	C4E268BECB	C4	#UD(mod)
+32	mandatory	0040	VEX 0F38 opcode BE with pp=0	C4E268BECB	C4E268BE	#UD
+64	mandatory	0040	VEX 0F38 opcode BE with pp=0	C4E268BECB	C4E268BE	#UD
+16	mandatory	0050	VEX 0F38 opcode BE with pp=2	C4E26ABECB	C4	#UD(mod)
+32	mandatory	0050	VEX 0F38 opcode BE with pp=2	C4E26ABECB	C4E26ABE	#UD
+64	mandatory	0050	VEX 0F38 opcode BE with pp=2	C4E26ABECB	C4E26ABE	#UD
+16	mandatory	0060	VEX 0F38 opcode BE with pp=3	C4E26BBECB	C4	#UD(mod)
+32	mandatory	0060	VEX 0F38 opcode BE with pp=3	C4E26BBECB	C4E26BBE	#UD
+64	mandatory	0060	VEX 0F38 opcode BE with pp=3	C4E26BBECB	C4E26BBE	#UD
+16	mandatory	0070	VEX 0F38 opcode BF with pp=0	C4E268BFCB	C4	#UD(mod)
+32	mandatory	0070	VEX 0F38 opcode BF with pp=0	C4E268BFCB	C4E268BF	#UD
+64	mandatory	0070	VEX 0F38 opcode BF with pp=0	C4E268BFCB	C4E268BF	#UD
+16	mandatory	0000	VEX 0F38 opcode BF with pp=2	C4E26ABFCB	C4	#UD(mod)
+32	mandatory	0000	VEX 0F38 opcode BF with pp=2	C4E26ABFCB	C4E26ABF	#UD
+64	mandatory	0000	VEX 0F38 opcode BF with pp=2	C4E26ABFCB	C4E26ABF	#UD
+16	mandatory	0010	VEX 0F38 opcode BF with pp=3	C4E26BBFCB	C4	#UD(mod)
+32	mandatory	0010	VEX 0F38 opcode BF with pp=3	C4E26BBFCB	C4E26BBF	#UD
+64	mandatory	0010	VEX 0F38 opcode BF with pp=3	C4E26BBFCB	C4E26BBF	#UD

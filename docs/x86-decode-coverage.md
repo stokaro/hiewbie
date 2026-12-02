@@ -36,7 +36,7 @@ file at the offsets in its rows.
 | SSE through SSE4.2 and SSE4a | `movaps`, `paddq`, `haddps`, `pabsb`, `pmulld`, `pcmpistri`, `extrq`, `insertq` | 16/32/64 | Selected forms and both EXTRQ forms decode. INSERTQ stops at its opcode. |
 | POPCNT, AES-NI, PCLMULQDQ | `popcnt`, `aesenc`, `pclmulqdq` | 16/32/64 | Decoded in all three modes. |
 | AVX | 128/256-bit arithmetic, moves, comparisons, conversions, permutations, masked stores, and immediate controls | 16/32/64 | Sampled forms decode in 32/64. The 16-bit VEX inputs show legacy opcode diagnostics. Broadcasts valid in AVX2 with a register source show `#UD(mod)`. |
-| FMA3 and RDRAND | `vfmadd132ps`, `rdrand` | 16/32/64 | RDRAND decoded in all three modes. FMA3 decoded in 32/64, and its 16-bit sample starts with `C4 #UD(mod)`. |
+| FMA3 and RDRAND | All FMA3 mnemonics, register and memory forms, and `rdrand` | 16/32/64 | RDRAND decoded in all three modes. FMA3 decoded in 32/64 on valid inputs. In 16-bit mode the VEX start uses legacy decoding. |
 | AVX2 | `vpxor ymm`, `vpaddd ymm`, `vpshufb ymm`, `vperm2i128`, `vpbroadcastd` | 32/64 | The first three forms show `#UD(vex.L)`. The other forms show `#UD`. Each row stops at the opcode. |
 | BMI1 and BMI2 | `tzcnt`, `andn`, `bzhi`, `pext`, `pdep`, `bextr`, `blsi`, `blsmsk`, `blsr`, `rorx`, `mulx` | 16/32/64 | HIEW displays TZCNT as BSF. In 32/64 the tested VEX forms stop at the opcode with `#UD`. |
 | F16C and FMA4 | `vcvtph2ps`, `vcvtps2ph`, `vfmaddps` | 16/32/64 | In 32/64 the tested 128- and 256-bit forms stop at the opcode with `#UD`. Portable Decode accepts the full encodings. |
@@ -278,6 +278,26 @@ and shuffle controls use the width and sign of the immediate byte. Long AVX mnem
 In the 16-bit view, MOVBE defaults to a 32-bit register and switches to a 16-bit
 register with an operand-size prefix. These display rules preserve the
 architectural operand and address information in the portable decoder.
+
+### FMA3 encodings
+
+The [FMA3 corpus](../tests/fixtures/x86-fma3-hiew-8.63.tsv) covers all 60
+mnemonics for the 132, 213, and 231 operand orders. It checks scalar XMM
+and packed XMM/YMM widths, register and memory sources, extended registers,
+and RIP-relative memory operands. LLVM MC 23.1.6 assembled the sources for
+32-bit and 64-bit x86. Use the recorded bytes for the mutated rows and pad
+each sequence to 16 bytes with NOPs. The 358 sequences were inspected in
+16-, 32-, and 64-bit views of registered HIEW 8.63 at 100×120.
+
+For each of the 30 FMA3 opcodes, a non-`66` VEX mandatory-prefix field
+shows `#UD` through the opcode in the 32-bit and 64-bit views. The six
+neighboring selectors at `94h`/`95h`, `A4h`/`A5h`, and `B4h`/`B5h`
+also stop at the opcode with the tested field values. Decode and the aligned
+F6 scan resume at ModR/M. Scalar VEX.L is ignored on the valid cases tested,
+and the instruction width follows the actual bytes. Portable Decode uses
+iced-x86 and checks the valid instructions, RIP-relative metadata, and
+truncation independently of the HIEW rejection rules.
+[Intel FMA3 instruction encodings](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2c-manual.pdf#page=135)
 
 ### SSE and AVX comparison predicates
 
