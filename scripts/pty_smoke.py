@@ -508,6 +508,12 @@ class PtySession:
             output_marker=output_marker,
         )
 
+    def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
+        # Draw edit mode before saving so the return of Quit marks adoption
+        # of the published file, even if the save never draws a progress dialog.
+        self.send(F3 + digits, "Stage Hex patch", expect_output=b"EDITMODE")
+        self.send(F9, label, commit_path=path)
+
     def send_signal(self, command: bytes) -> None:
         if self.poll_editor() is not None or self.release_writer is None:
             self.fail("cannot signal an exited application")
@@ -4474,21 +4480,21 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
     expected = bytearray(original)
     with PtySession(binary, path, "TE structure source and target bytes", record=record) as session:
         session.send(F8 + F5, "Headers: follow TE entry through stripped-header bias")
-        session.send(F3 + b"CC" + F9, "Patch and save exactly entry byte F18", commit_path=path)
+        session.save_hex_patch(b"CC", "Patch and save exactly entry byte F18", path)
         expected[0xF18] = 0xCC
         session.expect_file(bytes(expected))
         session.send(F8 + b"t\r", "T structures / Enter: follow first section target F08")
-        session.send(F3 + b"A5" + F9, "Patch and save exactly section byte F08", commit_path=path)
+        session.save_hex_patch(b"A5", "Patch and save exactly section byte F08", path)
         expected[0xF08] = 0xA5
         session.expect_file(bytes(expected))
         session.send(F8 + b"tr", "T structures / R: follow exact section record 28")
-        session.send(F3 + b"54" + F9, "Rename first section byte without changing TE translation fields", commit_path=path)
+        session.save_hex_patch(b"54", "Rename first section byte without changing TE translation fields", path)
         expected[40] = 0x54
         session.expect_file(bytes(expected))
         session.send(F8 + b"t" + DOWN * 5, "Select unsupported relocation type15")
         session.send(b"\r", "Enter leaves the unknown relocation selected", require_output=False)
         session.send(b"r", "R still follows raw relocation record 1F12")
-        session.send(F3 + b"31" + F9, "Save one metadata byte without applying relocations", commit_path=path)
+        session.save_hex_patch(b"31", "Save one metadata byte without applying relocations", path)
         expected[0x1F12] = 0x31
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reopen refreshed structures after the save")
@@ -4504,7 +4510,7 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.send(F8 + b"s" + DOWN + b"\r", "Select second universal member explicitly")
         session.send(b"t\r", "Unknown command target is unavailable; raw record remains accessible")
         session.send(b"r", "Follow member-relative command as global file offset21C")
-        session.send(F3 + b"01" + F9, "Save one raw load-command byte in the second member", commit_path=path)
+        session.save_hex_patch(b"01", "Save one raw load-command byte in the second member", path)
         expected = bytearray(original)
         expected[0x21C] = 1
         session.expect_file(bytes(expected))
@@ -4621,24 +4627,24 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F4 + F2, "Select Hex")
         select(b"Relocation[3:0]", "Select RELA: affected bytes differ from metadata and symbol")
         session.send(b"\r", "Follow checked affected bytes at file offset 0x208")
-        session.send(F3 + b"CC" + F9, "Save 0xCC only at affected byte 0x208", commit_path=path)
+        session.save_hex_patch(b"CC", "Save 0xCC only at affected byte 0x208", path)
         expected[0x208] = 0xcc
         session.expect_file(bytes(expected))
         select(b"Relocation[3:0].Symbol", "Select the raw symbol dependency")
         session.send(b"\r", "Follow symbol record 0x398; definition is at 0x288")
-        session.send(F3 + b"02" + F9, "Save 0x02 only at symbol name index byte 0x398", commit_path=path)
+        session.save_hex_patch(b"02", "Save 0x02 only at symbol name index byte 0x398", path)
         expected[0x398] = 2
         session.expect_file(bytes(expected))
         session.send(F5 + b"208\r", "Return to known physical offset 0x208")
         select(b"Relocation[3:1]", "Select unknown relocation type 255")
         session.send(b"\r", "Enter leaves the unknown ELF relocation selected", require_output=False)
         session.send(ESC, "Cancel unsupported navigation without moving the cursor")
-        session.send(F3 + b"A5" + F9, "Save 0xA5 only at byte 0x208 to prove the cursor stayed", commit_path=path)
+        session.save_hex_patch(b"A5", "Save 0xA5 only at byte 0x208 to prove the cursor stayed", path)
         expected[0x208] = 0xa5
         session.expect_file(bytes(expected))
         select(b"Relocation[3:1]", "Reopen the unknown relocation after edits")
         session.send(b"r", "Follow its exact source record 0x318")
-        session.send(F3 + b"18" + F9, "Save 0x18 only at raw relocation offset byte 0x318", commit_path=path)
+        session.save_hex_patch(b"18", "Save 0x18 only at raw relocation offset byte 0x318", path)
         expected[0x318] = 0x18
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reinspect ELF structures after the saves")
@@ -4671,7 +4677,7 @@ def dos_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(BACKSPACE, "Return from the branch")
         session.send(F4 + F2, "Select Hex for byte editing")
         session.send(F8 + b"t\r", "Follow the relocation's stored word")
-        session.send(F3 + b"EF" + F9, "Save one byte of the stored word without applying relocation", commit_path=path)
+        session.save_hex_patch(b"EF", "Save one byte of the stored word without applying relocation", path)
         expected[0x7C] = 0xEF
         session.expect_file(bytes(expected))
         session.send(F5 + b"0003:0004\r", "Go to the load-relative segment:offset")
@@ -4846,7 +4852,7 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(BACKSPACE, "Return to the entry")
         session.send(F4 + F2, "Select Hex to edit the target byte")
         session.send(F5 + b".A\r", "Resolve the short dotted address within segment 1")
-        session.send(F3 + b"90" + F9, "Save one byte at logical address 0001:000A", commit_path=path)
+        session.save_hex_patch(b"90", "Save one byte at logical address 0001:000A", path)
         expected[0x20A] = 0x90
         session.expect_file(bytes(expected))
         session.send(ESC, "Exit NE view", expect_exit=True)
@@ -4880,7 +4886,7 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         session.send(F4 + F2, "Select Hex")
         session.send(F8 + F1, "Open NetWare header Help", expect_output=b"[NetWare header]")
         session.send(DOWN * 8 + b" ", "Follow initialized data without using Ctrl+F10")
-        session.send(F3 + b"7F" + F9, "Save one initialized data byte", commit_path=path)
+        session.save_hex_patch(b"7F", "Save one initialized data byte", path)
         expected[0x130] = 0x7f
         session.expect_file(bytes(expected))
         session.send(ESC, "Exit NetWare view", expect_exit=True)
