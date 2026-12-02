@@ -677,11 +677,11 @@
     "reference": "Registered HIEW 8.63",
     "windows_target": "x86_64-pc-windows-msvc",
     "windows_runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
-    "fixture_base": "tests/fixtures/ne_images.rs with_self_loader()",
+    "fixture_base": "tests/fixtures/ne_images.rs with_self_loader() at candidate c9153d2, with numeric markers",
     "fixtures": [
-      "Win16 self-loading bit set and first-segment loader table at file offset 200h with version A0",
+      "Win16 self-loading bit set and first-segment loader bytes at file offset 200h with numeric marker 00A0h",
       "Same bytes with the NE self-loading bit clear",
-      "Same bytes as the first fixture with loader version A1"
+      "Same bytes as the first fixture with numeric marker 00A1h"
     ],
     "terminal_sizes": [[80, 25], [100, 35]],
     "start_mode": "Text",
@@ -705,6 +705,52 @@
       "passing_runs": 6,
       "scope": "Each fixture and size exercised SelfLd, Flags, F5 Entry, SegTbl Enter, exact fixture bytes, modification time, and terminal restoration."
     },
-    "scope": "The paired region is the 72 by 15 NE summary frame beneath any Flags or SegTbl overlay. The function bar comparison covers the six SelfLd label cells. Loader record structure and procedure navigation are covered by hiewbie core and CLI tests."
+    "scope": "The paired region is the 72 by 15 NE summary frame beneath any Flags or SegTbl overlay. The function bar comparison covers the six SelfLd label cells. The separate ASCII replay below covers the active loader panel."
+  },
+  "ascii_self_loader_replay": {
+    "candidate": "1b45f25472c62fab7014a13f8454130e43ac0371",
+    "reference": "Registered HIEW 8.63",
+    "windows_target": "x86_64-pc-windows-msvc",
+    "windows_runtime": "Windows Server Core 2022 x64 console in a Hyper-V container",
+    "fixtures": {
+      "mixed": "tests/fixtures/ne_images.rs with_self_loader()",
+      "chained": "tests/fixtures/ne_images.rs with_chained_self_loader()"
+    },
+    "marker_bytes": ["41", "30"],
+    "terminal_sizes": [[80, 25], [100, 35]],
+    "start_mode": "Text",
+    "mixed_keys": ["Enter", "F8", "F10", "Escape"],
+    "chained_keys": ["Enter", "F8", "F10", "F5", "F8", "F10", "F2", "F8", "F10", "F6"],
+    "windows_comparison": {
+      "inner_panel_size": [30, 16],
+      "paired_inner_frames": 8,
+      "matched_glyph_and_color_cells": 3840,
+      "matched_function_label_cells": 240,
+      "matching_escape_returns": 2,
+      "matching_callback_jumps": 6,
+      "start": "NE.00010030",
+      "reload": "NE.00010034",
+      "exit": "NE.00010038"
+    },
+    "macos_checks": {
+      "target": "aarch64-apple-darwin",
+      "terminal": "Native Unix PTY",
+      "passing_runs": 4,
+      "scope": "Both fixtures at both sizes checked SelfLd, Escape restoring the summary, available callback jumps, unchanged fixture bytes and modification time, and terminal restoration."
+    },
+    "scope": "The comparison covers the SelfLd inner panel, function label text and colors, restored summary on Escape, and the callback addresses in Hex. The window title, full function bar geometry, font, and caret are outside this comparison."
+  },
+  "early_header_reference": {
+    "reference": "Registered HIEW 8.63, Windows Server Core 2022 x64 console in a Hyper-V container",
+    "terminal_size": [100, 35],
+    "fixture_base": "tests/fixtures/ne_images.rs with_loader()",
+    "fixture_changes": "Set linker major to 4, clear target OS, and use one module reference to a counted KERNEL string. For the compact samples, move the 32-byte segment table from C0h to B4h or B6h and update the relative table offset to 34h or 36h. Keep backed segment and other table locations unchanged.",
+    "keys": ["Enter", "F8", "F2", "Escape", "F5", "F8", "F6"],
+    "observations": [
+      "All three fixtures opened the NE summary with four segments and linker major 4.",
+      "The ordinary 40h header displayed OS numeric zero. Both compact fixtures displayed 20h from the overlapping segment table.",
+      "F5 reached NE.00010004 and SegTbl listed the first code range 200h through 220h for all three fixtures."
+    ],
+    "scope": "Reference observations of generated compact layouts. Candidate parser support remains open."
   }
 }
