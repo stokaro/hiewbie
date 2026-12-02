@@ -1519,6 +1519,16 @@ imports retain the summary after F7. The Windows comparison against
 `2b42481` matched all 9,984 glyph and color cells in 16 panel states across
 both sizes. Two native macOS ARM64 PTY cases checked module selection,
 return, raw record navigation, and unchanged file bytes and modification time.
+
+On the Open Watcom-linked LE page-kind probes, all eleven Entry and object
+routes showed the same physical bytes. Kind 4 did so even when its first
+descriptor had ordinal zero. The linked LX controls and mutations expose
+a different pattern. Kind 4 and EXEPACK:2 again display the original
+physical page, the iterated variant shows the DOS header, and the invalid
+and zero-filled entries remain at raw offset zero. These observations
+describe reference navigation on the measured files. Hiewbie preserves the
+raw descriptors, does not resolve an unavailable absolute or logical page,
+and opens checked packed bytes through an explicit read-only action.
 [Windows LE/LX observations](../evidence/hiew-8.63-windows-linear-headers.json).
 
 H21's NE header Help identifies F4 GoHdr, F5 Entry, F6 SegTbl and Ctrl+F2

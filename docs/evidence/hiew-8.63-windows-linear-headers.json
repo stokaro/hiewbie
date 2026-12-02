@@ -706,5 +706,68 @@
     "flags": "In the two isolated flag variants for each format, both programs list the local row only when its export flag is set and show the ordinal forwarder while its low flag bit is set. By-name forwarders retain their full metadata record in hiewbie.",
     "linked_jump": "On the linked VxD both programs opened Decode at linear address 0x1100C at both sizes. HIEW prints the export name at the Decode position and hiewbie prints the checked linear address.",
     "scope": "The comparison covers inner panel and filter geometry, contents, and colors. On the reordered LE fixture, HIEW displays the nominal page-1 offset 0x410, while the checked page map identifies 0x1410. Hiewbie displays the latter. The document view, function bar, and font are outside the match count. Enter rejects unresolved forwarders without leaving the list."
+  },
+  "page_kind_and_malformed_replays": {
+    "reference": "Registered HIEW 8.63 in the Windows Server Core 2022 x64 console",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "controls": "Use the two Open Watcom outputs described in linked_fixups. Both first page descriptors begin at file offset 174h.",
+    "routes": [
+      [
+        "Enter",
+        "F8",
+        "F5"
+      ],
+      [
+        "Enter",
+        "F8",
+        "F6",
+        "Enter"
+      ]
+    ],
+    "le": {
+      "fixtures": "Replace the first page row's ordinal and kind with (1,0), (0,4), (1,4), (2,4), (1,2), (1,3), and (1,5). Leave the physical slots and fixups intact.",
+      "entry_routes": 7,
+      "object_routes": 4,
+      "result": "Each route reached the same title address 00010000h and displayed B8 00 00 00 00 C3 from 1A8h, including kind 4 with ordinals 0, 1, and 2."
+    },
+    "lx": {
+      "fixtures": "Keep the original first row (offset 0, length 6, kind 0) as a control. For kind 4 set offset 6 and length 4. Set offset and length to zero for kinds 2 and 3. For kinds 1 and 5 append the encoded first page at 1BAh and point the first row to it, keeping the original physical bytes and fixups.",
+      "packed_fixtures": {
+        "iterated": "Append 01 00 06 00 B8 00 00 02 00 C3 FA 0F 01 00 00.",
+        "exepack2": "Append 18 B8 00 00 02 00 C3 00 00."
+      },
+      "entry_routes": 6,
+      "object_routes": 4,
+      "results": [
+        "The ordinary, kind 4 and EXEPACK:2 routes displayed the original bytes B8 00 00 02 00 C3 from 1B0h. The ordinary first row used the linear address 00010000h. The two other first rows showed the physical address 1B0h.",
+        "The iterated routes showed raw offset Ah in the title and the DOS header in the first row.",
+        "The invalid and zero-filled entry routes showed raw offset 0 in the title and the DOS header in the first row."
+      ]
+    },
+    "interpretation": "These outcomes describe original navigation and presentation. IBM LX section 2.5 marks kind 4 unused. Open Watcom names LE kind 4 as a range without defining a supported backing layout here. Hiewbie preserves both descriptors without a file or logical target.",
+    "candidate": {
+      "source_commit": "91cf980192bb2e1ce3ee7905481d8656d809547e",
+      "target": "x86_64-pc-windows-msvc, statically linked CRT",
+      "replays": 6,
+      "results": [
+        "The ordinary LX entry displays the same backed bytes at file offset 1B0h.",
+        "The two malformed first-page descriptors and the unused LX kind retain the structure selection and cursor after Enter. R follows the exact descriptor at 234h (LE and LX) or 174h (unused kind).",
+        "D expands both packed LX fixtures to B8 00 00 02 00 C3 followed by zeros. The logical view shows the distinct packed spans 1BAh+15 and 1BAh+9. Escape restores the complete selected structure view."
+      ]
+    },
+    "native_macos": {
+      "target": "aarch64-apple-darwin terminal PTY at 100 x 35",
+      "replays": 5,
+      "result": "Checked exact recovery for the two malformed page maps and the unused LX kind. Verified decoded bytes and restoration of the selection for both packed LX variants. All five preserved bytes, modification time and terminal state."
+    }
   }
 }
